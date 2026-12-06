@@ -13,6 +13,8 @@ const LANDING_ATTITUDE_RATE = 20;
 const LANDING_SETTLE_TIME = 0.25;
 const AIR_PITCH_MAX = 0.35;
 
+const LEVEL = Object.freeze({ pitch: 0, roll: 0 });
+
 function lerpAngle(a: number, b: number, t: number) {
   const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
   return a + d * t;
@@ -28,7 +30,7 @@ export function supportPitchRoll(
   nz: number,
   heading: number,
 ): { pitch: number; roll: number } {
-  if (nx === 0 && nz === 0) return { pitch: 0, roll: 0 };
+  if (nx === 0 && nz === 0) return LEVEL;
   const s = Math.sin(heading);
   const c = Math.cos(heading);
   const nFwd = nx * s + nz * c;
@@ -109,17 +111,9 @@ export class Car implements CarEntity {
         this.landingSettle = Math.max(0, this.landingSettle - dt);
       }
       const n = p.support;
-      if (n.nx === 0 && n.nz === 0) {
-        targetRootPitch = 0;
-        targetRootRoll = 0;
-      } else {
-        const s = Math.sin(heading);
-        const c = Math.cos(heading);
-        const nFwd = n.nx * s + n.nz * c;
-        const nRight = -n.nx * c + n.nz * s;
-        targetRootPitch = Math.atan2(nFwd, n.ny);
-        targetRootRoll = Math.atan2(nRight, Math.hypot(n.ny, nFwd));
-      }
+      const attitude = supportPitchRoll(n.nx, n.ny, n.nz, heading);
+      targetRootPitch = attitude.pitch;
+      targetRootRoll = attitude.roll;
     }
     const ka = 1 - Math.exp(-attitudeRate * dt);
     this.rootPitch = (this.rootPitch || 0) + (targetRootPitch - (this.rootPitch || 0)) * ka;

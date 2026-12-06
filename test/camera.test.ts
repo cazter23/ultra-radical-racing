@@ -104,6 +104,19 @@ describe('camera effects', () => {
     bus.emit('nitroStart', { car: car as unknown as CarEntity });
     expect((chase as unknown as { kickFov: number }).kickFov).toBe(CAMERA.nitroKickFov);
   });
+
+  it('a hard landing shakes the camera even with FX off; a soft one does not', () => {
+    FX.enabled = false;
+    const car = fakeCar();
+    const world = { player: car } as unknown as World<Car>;
+    const bus = new EventBus<GameEvents>();
+    const { chase } = cameraSystem(world, bus, new THREE.PerspectiveCamera());
+    const shake = () => (chase as unknown as { shake: number }).shake;
+    bus.emit('landing', { car: car as unknown as CarEntity, impact: 2, airTime: 0.3 });
+    expect(shake()).toBe(0);
+    bus.emit('landing', { car: car as unknown as CarEntity, impact: 10, airTime: 0.9 });
+    expect(shake()).toBeCloseTo(10 / 25, 9);
+  });
 });
 
 describe('camera fx helpers', () => {

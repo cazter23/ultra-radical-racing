@@ -16,8 +16,10 @@ export function cameraSystem(world: World<Car>, bus: GameBus, camera: THREE.Pers
   bus.on('wallHit', ({ car, impact }) => {
     if (car === world.player && impact > 3) chase.addShake(Math.min(1, impact / 25));
   });
-  // TODO(E5): subscribe to `landing` once E5 adds it to GameEvents — impact-style shake
-  // scaling with `impact` (like `wallHit`), ignoring `FX.enabled`.
+  // Landing is impact feedback like wallHit, so it ignores FX.enabled (decision 0011 §5).
+  bus.on('landing', ({ car, impact }) => {
+    if (car === world.player && impact > 3) chase.addShake(Math.min(1, impact / 25));
+  });
   bus.on('gearShift', ({ car, up }) => {
     chase.effectsOn = FX.enabled;
     if (car === world.player && up) chase.kick(CAMERA.gearKickFov, CAMERA.gearKickShake, CAMERA.gearKickBack);
