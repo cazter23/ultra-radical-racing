@@ -19,8 +19,8 @@ if (args.includes('--dump')) {
           // Check elevation on the branch without adding fields absent from main to the dumps.
           if (resolve(option('--dump')) === resolve(branch)) {
             cars.forEach((car, index) => {
-              if (car.y !== 0 || car.vy !== 0 || car.grounded !== true || car.airborne !== false) {
-                throw new Error(`${scenario.name}: step ${step + 1}, car ${index}: flat elevation state changed`);
+              if (!Object.is(car.y, 0) || !Object.is(car.vy, 0) || car.grounded !== true || car.airborne !== false) {
+                throw new Error(`${scenario.name}: step ${step + 1}, car ${index}: y=${Object.is(car.y, -0) ? '-0' : car.y}, vy=${Object.is(car.vy, -0) ? '-0' : car.vy}, grounded=${car.grounded}, airborne=${car.airborne}`);
               }
               const h = car.support;
               if (h.y !== 0 || h.nx !== 0 || h.ny !== 1 || h.nz !== 0 || car.supportMisses !== 0 || car.lookAheadMisses !== 0) {

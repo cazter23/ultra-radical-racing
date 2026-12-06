@@ -1,5 +1,6 @@
 import { NITRO } from './nitroConfig';
 import { applyGrip, longitudinal, steerAndYaw } from './handling';
+import { groundedVy } from './ground';
 import { wallResponse } from './collision';
 import { createCarBody, yawRotation, PROBE_LIFT, LAUNCH_LOOKAHEAD } from './carBody';
 import { carsWithin, relativeSpeed, wallGap } from './proximity';
@@ -52,14 +53,14 @@ export class CarPhysics {
   nearMissWall = false;
   nearMissCar = false;
 
-  // Elevation plumbing only (decision 0011, E1): the Y lock and flat handling stay unchanged.
+  // Ground support at the body origin (decision 0011).
   grounded = true;
   airborne = false;
   airTime = 0;
   landImpact = 0;
   readonly support = { y: 0, nx: 0, ny: 1, nz: 0 };
   private readonly aheadSupport = { y: 0, nx: 0, ny: 1, nz: 0 };
-  // Diagnostics only: no gameplay reads either probe result or these counters in E2.
+  // Probe miss counters for the flat parity gate.
   supportMisses = 0;
   lookAheadMisses = 0;
 
@@ -155,6 +156,7 @@ export class CarPhysics {
     const frame = applyGrip(this, grip, dt);
     const vmax = drainNitro(this, inp, dt);
     longitudinal(this, frame, inp, this.boosting, vmax, dt);
+    this.vy = groundedVy(this.support, this.y, this.vx, this.vz, dt);
     this.syncBody();
   }
 
@@ -165,6 +167,7 @@ export class CarPhysics {
   afterStep(dvx: number, dvz: number) {
     const p = this.body.translation();
     this.x = p.x;
+    this.y = p.y;
     this.z = p.z;
     this.vx += dvx;
     this.vz += dvz;
@@ -179,7 +182,7 @@ export class CarPhysics {
   }
 
   private probeGround() {
-    // Observe only. E3 will use the surfaces; Y, grounded and all handling remain untouched here.
+    // Refresh the plane for the next drive.
     if (!this.physics.groundBelow(this.x, this.y + PROBE_LIFT, this.z, PROBE_LIFT + 0.25, this.support)) {
       this.supportMisses++;
     }
@@ -202,7 +205,7 @@ export class CarPhysics {
   /** Body ← handling: heading (rotation is locked, so Rapier never turns it) and velocity. */
   private syncBody() {
     this.body.setRotation(yawRotation(this.heading), true);
-    this.body.setLinvel({ x: this.vx, y: 0, z: this.vz }, true);
+    this.body.setLinvel({ x: this.vx, y: this.vy, z: this.vz }, true);
   }
 }
 

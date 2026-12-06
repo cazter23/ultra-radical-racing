@@ -12,8 +12,8 @@ describe('flat driving golden traces (fixed inputs only)', () => {
       const hash = traceHash();
       runScenario(scenario, (snapshot, cars, step) => {
         for (const [index, car] of cars.entries()) {
-          if (car.y !== 0 || car.vy !== 0 || car.grounded !== true || car.airborne !== false) {
-            throw new Error(`${scenario.name}, step ${step + 1}, car ${index}: flat elevation state changed`);
+          if (!Object.is(car.y, 0) || !Object.is(car.vy, 0) || car.grounded !== true || car.airborne !== false) {
+            throw new Error(`${scenario.name}, step ${step + 1}, car ${index}: y=${Object.is(car.y, -0) ? '-0' : car.y}, vy=${Object.is(car.vy, -0) ? '-0' : car.vy}, grounded=${car.grounded}, airborne=${car.airborne}`);
           }
         }
         for (const car of cars) {

@@ -40,14 +40,13 @@ export function yawRotation(heading: number) {
 }
 
 /**
- * A dynamic body on the flat track: Y translation locked (phase 3 lifts it) and every rotation
- * locked, because heading belongs to handling. Unit mass, so impulses read as velocity changes (m/s).
+ * A dynamic body with free translation and every rotation locked, because heading belongs to handling. Unit mass, so impulses read as velocity changes (m/s).
  * No friction: a bump only pushes along the contact normal, as before.
  */
 export function createCarBody(physics: PhysicsWorld) {
   const body = physics.world.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic()
-      .enabledTranslations(true, false, true)
+      .enabledTranslations(true, true, true)
       .lockRotations()
       .setGravityScale(0)
       .setCanSleep(false)
