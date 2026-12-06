@@ -46,6 +46,28 @@ The feel targets are what `test/handling.test.ts` enforces. Each **test limit** 
 | `driftHoldGrip` | How long a drift holds after Shift is released. |
 | `bodyRoll`, `bodyRollMax` | Visual lean only. |
 
+## AI racing (`AI` in `src/ai/aiConfig.ts`)
+
+`test/aiRacing.test.ts` runs 3-lap all-AI races across five seeds (`1234`, `42`, `991122`, `7`, `2025`) on both the default 3 km loop and the 1.505 km flat test route (`?track=test`). The player autopilot (`skill >= 1`) keeps the reference behaviour so `?autopilot` tests remain comparable; rivals (`skill < 1`) use per-driver pace/character, side-by-side overtaking, wall-safe small mistakes, straight-line nitro and a per-driver seeded RNG.
+
+| Route (3 laps, 5 seeds) | Metric | Measured (mean / range) | Test limit |
+|---|---|---|---|
+| Default loop (3 km) | Finish spread (1st–6th) | 9.09 s (7.02–10.32 s) | mean ≥ 5.5 s, min ≥ 4.5 s |
+| Default loop (3 km) | Overtakes after lap 1 | 5.0 (3–8) | mean ≥ 3.5, min ≥ 2 |
+| Default loop (3 km) | Wall-impact steps / stuck resets | 0 / 0 | 0 / 0 |
+| Flat test route (1.505 km) | Finish spread (1st–6th) | 8.15 s (6.74–10.33 s) | mean ≥ 5.0 s, min ≥ 4.0 s |
+| Flat test route (1.505 km) | Overtakes after lap 1 | 6.0 (1–13) | mean ≥ 3.5 |
+| Flat test route (1.505 km) | Wall-touch steps / stuck resets | 0 / 0 | ≤ 5 / 0 |
+
+| Knob | Effect |
+|---|---|
+| `topSpeedSpread` / `cornerSkillSpread` / `brakePointSpread` | Per-driver straight cap, share of `lateralGrip`, and braking-horizon scaling from `(1 - skill)`. |
+| `traitJitter` | Seeded per-driver cornering/braking personality contrast so rivals differ beyond a single skill scalar. |
+| `passLookAhead`, `passClearance`, `sideClearance` | Look-ahead distance to initiate a pass, passing-lane offset, and minimum centre-to-centre separation kept from cars alongside (`> 2 × CAR_HALF_WIDTH = 2.2 m`). |
+| `passHysteresis`, `passHoldTime`, `laneChangeRate` | Room advantage and hold duration before switching passing sides, plus lateral tracking rate while overtaking. |
+| `mistakeRate`, `mistakeStrength` | Average small mistakes per minute per rival (early brake, mid-corner lift, or wall-clamped wide line); `0` disables. |
+| `nitroMinTank`, `nitroMinSpeed`, `nitroStraightAhead`, `nitroMaxCurvature`, `nitroClearAhead` | Conditions for rivals to fire nitro on clear straights and shut it off before corners or traffic. |
+
 ## History
 
 - **Prototype → c7dbaf5:** turning felt GTA 4-heavy. Path response went from 0.63–0.86 s to 0.23–0.28 s, normal-turn slide from 11–15° to 3–4°, and settle from 0.52 s to 0.18 s. See [decision 0002](decisions/0002-arcade-grip-model.md).

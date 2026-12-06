@@ -95,7 +95,12 @@ describe('determinism', () => {
     }
     let bumps = 0;
     for (let i = 0; i < seconds / DT; i++) {
-      cars.forEach((c, k) => c.drive(drivers[k].drive(c, cars, i * DT, DT), DT));
+      cars.forEach((c, k) => {
+        const inp = drivers[k].drive(c, cars, i * DT, DT);
+        // Trigger back-of-grid nitro into the opening pack so Rapier contact resolution is exercised.
+        if (k === total - 1 && i < 4 / DT) inp.nitro = true;
+        c.drive(inp, DT);
+      });
       bumps += stepCars(physics, cars, DT).length;
       senseCars(cars, DT);
     }

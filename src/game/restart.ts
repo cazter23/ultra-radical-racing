@@ -3,16 +3,22 @@
 import { gridSlot } from './grid';
 import type { World } from './world';
 
+export interface RestartOptions {
+  /** Give every AI driver a fresh RNG seed and lane-wobble phase (default false: exact deterministic restart). */
+  reroll?: boolean;
+}
+
 /**
- * Resets `world` back to an identical fresh start:
+ * Resets `world` back to an identical fresh start (or a freshly seeded race when `reroll: true`):
  * - clears `time`, `contacts`, `inputs` and `drivetrains`
  * - rebuilds the Rapier `PhysicsWorld` so broad-phase/solver state matches a brand-new world
  * - resets every `CarPhysics` (nitro, velocity, steer, flags, timers, new Rapier body) and places
- *   each car on its `gridSlot`, and resets every `AIDriver`
+ *   each car on its `gridSlot`, and resets every `AIDriver` (re-rolling seeds/phase if `reroll`)
  * - runs `world.resetHooks` (clearing `eventDetection` memory, resetting `race` to countdown,
  *   clearing post-finish cool-down AI, and resetting any browser-side HUD/audio/speed-line state)
  */
-export function restartRace(world: World): void {
+export function restartRace(world: World, opts: RestartOptions = {}): void {
+  const reroll = opts.reroll ?? false;
   world.time = 0;
   world.contacts = [];
   world.inputs.clear();
@@ -26,7 +32,7 @@ export function restartRace(world: World): void {
     const car = world.cars[k];
     car.phys.reset();
     car.phys.placeAt(world.track.wrapS(slot.s), slot.lane);
-    car.driver?.reset?.();
+    car.driver?.reset?.(reroll);
   }
 
   for (const hook of world.resetHooks) hook();

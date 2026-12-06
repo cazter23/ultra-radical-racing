@@ -98,7 +98,7 @@ export class Game {
     });
     const handleRestart = () => {
       if (document.activeElement?.tagName === 'INPUT') return;
-      restartRace(world);
+      restartRace(world, { reroll: true });
       this.acc = 0;
       for (const car of world.cars) {
         car.resetVisual();
