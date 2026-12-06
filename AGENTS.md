@@ -10,8 +10,12 @@ This file is the source of truth for every coding agent. `CLAUDE.md` imports it.
 npm install
 npm run dev        # Vite dev server (http://localhost:5173)
 npm run build      # tsc type-check + production build
-npm test           # headless handling / AI / track tests (Vitest, about 4 s)
+npm test           # headless handling / AI / track / flat golden tests (Vitest, about 5 s)
+npm run golden:update # explicitly regenerate fixed-input flat hashes; never run by tests
+node scripts/parity.mjs --base <main-checkout> # full exact review gate, including AI races
 ```
+
+- **Golden traces:** any change that regenerates `test/flatGolden.json` must call it out and explain why in its summary. See the golden/parity workflow in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 - **`?track=test`** selects the flat 1.505 km variable-width fixture; omit it for the original loop.
 - **`?autopilot`** in the URL hands the player car to the AI, for hands-off checks.

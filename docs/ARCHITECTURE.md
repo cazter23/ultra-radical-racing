@@ -284,3 +284,21 @@ The compiler currently accepts one forward flat edge with continuous barriers on
   - Traffic cars are lighter-weight drivers: a lane follower producing `DriveInput`, or kinematic until they're hit. They join the world with a new `role`.
   - Crashes free the cars' yaw lock (the contact's spin feeds `yawRate`) and raise the CCD prediction for oncoming traffic (decision 0009).
 - **Particles, rival engine audio, race logic (phases 1 and 5).** New systems that subscribe to events. Audio so far is the player car only.
+
+## Flat golden traces and the parity review gate (E1)
+
+`test/flatScenarios.ts` is the branch-owned scenario harness. It runs the real fixed-step systems at 120 Hz and records only fields present on the E1 starting main, `33af1b3`. Fixed inputs cover the TUNING.md hold/release, tap and Shift-drift runs at their documented speeds on both routes, 3 s free runs, a legacy sweeper scrape, a narrow-street scrape, and nitro-speed wall hits (legacy 15/45/90 degrees, test route 45 degrees). Handling/free runs omit walls, as in the handling tests. Scrapes and hits use the actual route walls. Fixed-input runs exclude the race system to prevent post-finish AI from entering the golden baseline.
+
+Every step records all specified car fields (`x, z, heading, vx, vz, yawRate, steer, fwdSpeed, latSpeed, slip, longAccel, drifting, handbraking, nitro, boosting, nearMissWall, nearMissCar, wallImpact, proj.s, proj.lateral`), touching sets with stable car indices, car contacts, and every bus emission (including gear/race events). Race snapshots include phase, clock, progress, laps, positions, standings, results, intervals and wrong-way state.
+
+`test/flatParity.test.ts` checks one committed FNV-1a/32 hash per fixed-input scenario in `test/flatGolden.json`. `test/flatTrace.ts` hashes normalized little-endian Float64 bits: either zero becomes +0 and every NaN becomes one canonical quiet NaN. Typed structural markers, lengths and sorted keys also protect event/contact shape and ordering. **AI races are excluded from npm test's goldens.** `npm run golden:update` is the only regeneration command and is never run by tests. Any change regenerating this file must explicitly say so and explain why in its summary. E1 records the initial baseline before changing src; subsequent plumbing changes must pass it without regeneration.
+
+For the review gate, prepare a main checkout with the same installed dependencies (PowerShell example; choose a new path):
+
+```powershell
+git worktree add --detach C:/path/to/parity-main main
+Copy-Item -Recurse node_modules C:/path/to/parity-main/node_modules
+node scripts/parity.mjs --base C:/path/to/parity-main
+```
+
+The script loads this branch's harness through Vite, redirecting its source imports to each checkout's own `src/`. It writes full per-step JSONL dumps under `node_modules/.cache/e1-parity/{base,branch}` and compares them exactly, reporting the first differing scenario, step (1-based), car index and field. Signed zeros compare equal, and NaNs compare equal (non-finite numbers have lossless tagged JSON representations). It also runs a seeded six-car 90 s AI race on each route, with real race systems and events; **only this gate compares AI races**. A fresh local clone of main is equivalent to a detached worktree when work must stay inside one checkout.

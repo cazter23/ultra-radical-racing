@@ -1,0 +1,28 @@
+{
+  "format": "fnv1a32-normalized-float64-le-v1",
+  "baseline": "33af1b33b259ea03b62e49ed5673d289835e3b49",
+  "scenarios": {
+    "legacy/hold-120": "88661e2b",
+    "legacy/tap-120": "ef58cf83",
+    "legacy/hold-200": "edc57dcf",
+    "legacy/tap-200": "5ccd75a1",
+    "legacy/hold-250": "18d6414d",
+    "legacy/tap-250": "f2ec74ba",
+    "legacy/drift-200": "702361a3",
+    "legacy/free-3s": "0c4b850f",
+    "legacy/scrape": "2504d7fb",
+    "legacy/wall-15": "77b086b7",
+    "legacy/wall-45": "ecdf0f18",
+    "legacy/wall-90": "0e01b698",
+    "test/hold-120": "252adc09",
+    "test/tap-120": "96491ae3",
+    "test/hold-200": "516e4264",
+    "test/tap-200": "7f132c09",
+    "test/hold-250": "78836764",
+    "test/tap-250": "74254cf9",
+    "test/drift-200": "16ac42e6",
+    "test/free-3s": "3d4ab019",
+    "test/scrape": "4b162d1b",
+    "test/wall-45": "66b06737"
+  }
+}
