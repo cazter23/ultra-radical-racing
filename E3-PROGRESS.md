@@ -1,4 +1,4 @@
-# E3 checkpoint 1 ? blocked on exact flat parity
+# E3 checkpoint 1 — fallback verified
 
 Worktree branch `phase3/e3-lift-y` starts at `6a908c1`. The comparison used the main checkout at `C:\Users\User\Projects\ultra-radical-racing`, at `78a176b` with S1. The harness passes the route start to S1's grid function. The checkpoint branch's two-argument function ignores that extra argument.
 
@@ -21,4 +21,4 @@ Before edits, `node scripts/ground-cost.mjs` measured the following times in mic
 
 ## Resume
 
-The requested stop condition applies. Await a decision on 0011 risk 1's fallback (lock Y on exactly level support while grounded, unlock otherwise). If authorized, prove checkpoint 1 parity before proceeding to contacts, the full controller, tests, cost, muted browser checks and docs. The full build and suite have not been run at this stop.
+Fallback authorized and verified. The body locks Y only while grounded at the exact height of a level support. The flat golden suite passed (25/25); parity against main: IDENTICAL: 24 scenarios, both routes, including both 90 s AI races. Next: checkpoint 2, 3D contacts. No open checkpoint 1 issues.

@@ -73,6 +73,7 @@ export class CarPhysics {
   maxSpeedMul = 1; // AI skill
   proj: TrackProjection = { index: -1, s: 0, lateral: 0, tx: 0, tz: 1 };
 
+  private yLocked = false;
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
 
@@ -83,6 +84,7 @@ export class CarPhysics {
     const { body, collider } = createCarBody(physics);
     this.body = body;
     this.collider = collider;
+    this.syncYLock();
   }
 
   get speed() {
@@ -116,6 +118,8 @@ export class CarPhysics {
     const { body, collider } = createCarBody(this.physics);
     this.body = body;
     this.collider = collider;
+    this.yLocked = false;
+    this.syncYLock();
   }
 
   /** Teleports the car onto the track, at rest. Also the AI's stuck reset. */
@@ -202,8 +206,19 @@ export class CarPhysics {
     return this.proj.s;
   }
 
+  /** Keep the flat solver path only while resting exactly on a level support (0011 risk 1). */
+  private syncYLock() {
+    const lock = this.grounded && this.y === this.support.y
+      && this.support.nx === 0 && this.support.nz === 0 && this.support.ny === 1;
+    if (lock !== this.yLocked) {
+      this.body.setEnabledTranslations(true, !lock, true, true);
+      this.yLocked = lock;
+    }
+  }
+
   /** Body ← handling: heading (rotation is locked, so Rapier never turns it) and velocity. */
   private syncBody() {
+    this.syncYLock();
     this.body.setRotation(yawRotation(this.heading), true);
     this.body.setLinvel({ x: this.vx, y: this.vy, z: this.vz }, true);
   }
