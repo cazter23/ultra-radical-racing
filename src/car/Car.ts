@@ -35,6 +35,14 @@ export class Car implements CarEntity {
     this.vis = buildCarMesh(hex);
   }
 
+  /** Clears smoothed cosmetic motion (called on race restart before syncing to the grid pose). */
+  resetVisual() {
+    this.boostVis = 0;
+    this.roll = 0;
+    this.pitch = 0;
+    this.wheelSpin = 0;
+  }
+
   /** Interpolates between physics steps and drives all the cosmetic motion. */
   syncVisual(alpha: number, dt: number, time: number) {
     const p = this.phys;

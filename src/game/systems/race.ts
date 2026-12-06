@@ -80,43 +80,54 @@ function wrappedDelta(fromS: number, toS: number, length: number): number {
  */
 export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): System {
   const L = world.track.length;
-  const totalLaps0 = Math.max(1, Math.round(RACE.laps));
-  const carsMap = new Map<CarEntity, CarRaceState>();
-  const trackers: CarTracker[] = [];
+  const runCountdown = opts.countdown ?? true;
 
-  for (const car of world.cars) {
-    const progress = wrappedDelta(TRACK.startS, car.phys.s, L);
-    const lap = Math.max(1, Math.min(totalLaps0, Math.floor(progress / L) + 1));
-    const state: CarRaceState = {
-      car,
-      progress,
-      lap,
-      lapTimes: [],
-      finishTime: null,
-      position: 1,
+  let carsMap!: Map<CarEntity, CarRaceState>;
+  let trackers!: CarTracker[];
+  let race!: RaceState;
+  let lastAnnounced = Infinity;
+  let raceStartTime = 0;
+
+  function initRace() {
+    const totalLaps0 = Math.max(1, Math.round(RACE.laps));
+    carsMap = new Map<CarEntity, CarRaceState>();
+    trackers = [];
+
+    for (const car of world.cars) {
+      const progress = wrappedDelta(TRACK.startS, car.phys.s, L);
+      const lap = Math.max(1, Math.min(totalLaps0, Math.floor(progress / L) + 1));
+      const state: CarRaceState = {
+        car,
+        progress,
+        lap,
+        lapTimes: [],
+        finishTime: null,
+        position: 1,
+      };
+      carsMap.set(car, state);
+      trackers.push({ state, prevS: car.phys.s, completedLaps: 0, lapStartTime: 0 });
+    }
+
+    // Initial standings: strictly by progress descending, preserving car order on ties.
+    const standings = trackers.map((t) => t.state);
+    standings.sort((a, b) => b.progress - a.progress);
+    standings.forEach((s, i) => (s.position = i + 1));
+
+    race = {
+      phase: runCountdown ? 'countdown' : 'racing',
+      countdownLeft: runCountdown ? Math.max(0, RACE.countdownSeconds) : 0,
+      elapsed: 0,
+      cars: carsMap,
+      standings,
+      results: null,
     };
-    carsMap.set(car, state);
-    trackers.push({ state, prevS: car.phys.s, completedLaps: 0, lapStartTime: 0 });
+    world.race = race;
+    lastAnnounced = Infinity;
+    raceStartTime = world.time;
   }
 
-  // Initial standings: strictly by progress descending, preserving car order on ties.
-  const standings = trackers.map((t) => t.state);
-  standings.sort((a, b) => b.progress - a.progress);
-  standings.forEach((s, i) => (s.position = i + 1));
-
-  const runCountdown = opts.countdown ?? true;
-  const race: RaceState = {
-    phase: runCountdown ? 'countdown' : 'racing',
-    countdownLeft: runCountdown ? Math.max(0, RACE.countdownSeconds) : 0,
-    elapsed: 0,
-    cars: carsMap,
-    standings,
-    results: null,
-  };
-  world.race = race;
-
-  let lastAnnounced = Infinity;
-  let raceStartTime = world.time;
+  initRace();
+  world.resetHooks.push(initRace);
 
   function updateStandings(exact: boolean) {
     const finished: CarRaceState[] = [];

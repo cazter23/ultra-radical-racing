@@ -142,6 +142,7 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   raceF.add(RACE, 'laps', 1, 10, 1);
   raceF.add(RACE, 'countdownSeconds', 0, 10, 1);
   raceF.add(RACE, 'finishGraceSeconds', 0, 30, 1);
+  raceF.add(RACE, 'cooldownSpeedMul', 0.2, 1, 0.05);
   const fx = gui.addFolder('Render');
   fx.add(RENDER, 'bloomStrength', 0, 3).onChange((v: number) => (bloom.strength = v));
   fx.add(RENDER, 'bloomRadius', 0, 1.5).onChange((v: number) => (bloom.radius = v));

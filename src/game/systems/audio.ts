@@ -28,6 +28,15 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard): Syst
   let sinceShift = Infinity;
   let lastShiftUp = true;
 
+  world.resetHooks.push(() => {
+    rpm = 0;
+    throttle = 0;
+    drifting = false;
+    boosting = false;
+    sinceShift = Infinity;
+    lastShiftUp = true;
+  });
+
   const start = () => {
     if (!engine) {
       try {

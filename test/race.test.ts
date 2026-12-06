@@ -3,13 +3,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
 import { AI } from '../src/ai/aiConfig';
+import { CAR } from '../src/car/carConfig';
 import { CarPhysics } from '../src/car/CarPhysics';
 import { EventBus, type GameEvents } from '../src/game/events';
 import { gridSlot } from '../src/game/grid';
 import { RACE } from '../src/game/raceConfig';
+import { restartRace } from '../src/game/restart';
 import { createStepSystems, stepWorld } from '../src/game/stepSystems';
 import type { RaceOptions } from '../src/game/systems/race';
-import { createWorld, type CarEntity } from '../src/game/world';
+import { createWorld, type CarEntity, type World } from '../src/game/world';
 import { emptyInput, type DriveInput } from '../src/input/Keyboard';
 import { TRACK } from '../src/track/trackConfig';
 import { DT, getTrack, newPhysics, seededRandom } from './harness';
@@ -479,5 +481,269 @@ describe('full all-AI race (2 laps)', () => {
     expect(raceFinishes).toHaveLength(1);
     expect(carFinishes).toHaveLength(totalCars);
     expect(lapCompletes).toHaveLength(totalCars * RACE.laps);
+  });
+});
+
+/** Exact IEEE-754 bit-level hash of every car's full physics + projection + race + drivetrain state. */
+function hashWorldState(world: World): string {
+  // Two independent 32-bit FNV-1a lanes over exact Float64 bit patterns (zero Node-only imports).
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  const f64 = new Float64Array(1);
+  const u32 = new Uint32Array(f64.buffer);
+  const mix = (v: number) => {
+    h1 = Math.imul(h1 ^ (v >>> 0), 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ ((v >>> 0) + 0x9e3779b9), 0x85ebca6b) >>> 0;
+  };
+  const pushNum = (n: number) => {
+    f64[0] = n;
+    mix(u32[0]);
+    mix(u32[1]);
+  };
+  const pushBool = (b: boolean) => mix(b ? 0xa5a5a5a5 : 0x5a5a5a5a);
+  const pushStr = (s: string) => {
+    mix(s.length);
+    for (let i = 0; i < s.length; i++) mix(s.charCodeAt(i));
+  };
+
+  pushNum(world.time);
+  const race = world.race!;
+  pushStr(race.phase);
+  pushNum(race.countdownLeft);
+  pushNum(race.elapsed);
+  pushBool(race.results !== null);
+
+  for (const car of world.cars) {
+    const p = car.phys;
+    pushNum(p.x);
+    pushNum(p.z);
+    pushNum(p.heading);
+    pushNum(p.vx);
+    pushNum(p.vz);
+    pushNum(p.yawRate);
+    pushNum(p.steer);
+    pushNum(p.nitro);
+    pushNum(p.slip);
+    pushNum(p.fwdSpeed);
+    pushBool(p.drifting);
+    pushBool(p.boosting);
+    pushNum(p.proj.index);
+    pushNum(p.proj.s);
+    pushNum(p.proj.lateral);
+    pushNum(p.proj.tx);
+    pushNum(p.proj.tz);
+
+    const rc = race.cars.get(car)!;
+    pushNum(rc.progress);
+    pushNum(rc.lap);
+    pushNum(rc.position);
+    pushNum(rc.finishTime ?? -1);
+    pushNum(rc.lapTimes.length);
+    for (const lt of rc.lapTimes) pushNum(lt);
+
+    const dr = world.drivetrains.get(car);
+    pushNum(dr?.gear ?? 0);
+    pushNum(dr?.rpm ?? 0);
+  }
+  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
+
+function subscribeAllEvents(bus: EventBus<GameEvents>): string[] {
+  const log: string[] = [];
+  const names: (keyof GameEvents)[] = [
+    'wallHit',
+    'nearMiss',
+    'driftStart',
+    'driftEnd',
+    'nitroStart',
+    'nitroEnd',
+    'carHit',
+    'gearShift',
+    'countdown',
+    'raceStart',
+    'lapComplete',
+    'carFinished',
+    'raceFinish',
+  ];
+  for (const name of names) {
+    bus.on(name, (payload: unknown) => {
+      if (name === 'countdown') {
+        log.push(`countdown:${(payload as { secondsLeft: number }).secondsLeft}`);
+      } else {
+        log.push(name);
+      }
+    });
+  }
+  return log;
+}
+
+describe('restartRace and post-finish flow', () => {
+  it('restart equals a fresh start: bit-identical per-step state over 30 s after a 20 s run', () => {
+    // World A: run 20 s (including nitro bursts and bumps), restart, then record 30 s step-by-step.
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom(42));
+    const a = makeGrid(true);
+    let bumpsBefore = 0;
+    for (let i = 0; i < seconds(20); i++) {
+      // Trigger player nitro mid-run so nitro, boost and gear states diverge heavily before restart.
+      a.playerInput.nitro = i > seconds(5) && i < seconds(9);
+      stepWorld(a.world, a.systems, DT);
+      bumpsBefore += a.world.contacts.length;
+    }
+    a.playerInput.nitro = false;
+    expect(a.world.time).toBeCloseTo(20, 4);
+    expect(a.world.race!.phase).toBe('racing');
+    expect(bumpsBefore).toBeGreaterThan(0);
+
+    restartRace(a.world);
+    const restartedHashes: string[] = [hashWorldState(a.world)];
+    for (let i = 0; i < seconds(30); i++) {
+      stepWorld(a.world, a.systems, DT);
+      restartedHashes.push(hashWorldState(a.world));
+    }
+
+    // World B: fresh world with the same seed, running the exact same 30 s.
+    vi.mocked(Math.random).mockImplementation(seededRandom(42));
+    const b = makeGrid(true);
+    const freshHashes: string[] = [hashWorldState(b.world)];
+    for (let i = 0; i < seconds(30); i++) {
+      stepWorld(b.world, b.systems, DT);
+      freshHashes.push(hashWorldState(b.world));
+    }
+
+    expect(restartedHashes).toHaveLength(freshHashes.length);
+    for (let i = 0; i < freshHashes.length; i++) {
+      if (restartedHashes[i] !== freshHashes[i]) {
+        expect.fail(`Diverged at step ${i}: restarted=${restartedHashes[i]} fresh=${freshHashes[i]}`);
+      }
+    }
+    expect(restartedHashes).toEqual(freshHashes);
+  });
+
+  it('restarting mid-countdown emits no stray events and starts a fresh countdown', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom(11));
+    const { world, bus, systems } = makeGrid(true);
+    const log = subscribeAllEvents(bus);
+
+    // Run 1.5 s into the 3 s countdown (3 and 2 have ticked).
+    for (let i = 0; i < seconds(1.5); i++) stepWorld(world, systems, DT);
+    expect(log).toEqual(['countdown:3', 'countdown:2']);
+
+    log.length = 0;
+    restartRace(world);
+    expect(log).toEqual([]);
+    expect(world.race!.phase).toBe('countdown');
+
+    // Step through the full new countdown: only 3, 2, 1, raceStart.
+    for (let i = 0; i < seconds(RACE.countdownSeconds); i++) stepWorld(world, systems, DT);
+    expect(log).toEqual(['countdown:3', 'countdown:2', 'countdown:1', 'raceStart']);
+  });
+
+  it('restarting mid-race while drifting and boosting emits no stray driftEnd/nitroEnd/gearShift events', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom(19));
+    const { world, bus, playerInput, systems } = makeGrid(false);
+    const log = subscribeAllEvents(bus);
+
+    // Clear countdown, accelerate on the front straight, then steer left across the road to drift + boost.
+    playerInput.throttle = 1;
+    for (let i = 0; i < seconds(RACE.countdownSeconds + 2.5); i++) stepWorld(world, systems, DT);
+    playerInput.steer = -1;
+    playerInput.handbrake = true;
+    playerInput.nitro = true;
+    let sawBoth = false;
+    for (let i = 0; i < seconds(1.5); i++) {
+      stepWorld(world, systems, DT);
+      if (world.player.phys.drifting && world.player.phys.boosting) {
+        sawBoth = true;
+        break;
+      }
+    }
+    expect(sawBoth).toBe(true);
+    expect(world.drivetrains.get(world.player)!.gear).toBeGreaterThan(1);
+
+    // Clear log and restart right in the middle of drift + boost + high gear.
+    log.length = 0;
+    restartRace(world);
+    expect(log).toEqual([]);
+    expect(world.player.phys.drifting).toBe(false);
+    expect(world.player.phys.boosting).toBe(false);
+
+    // Step through the new countdown: only clean countdown ticks and raceStart (no stray end/shift events).
+    for (let i = 0; i < seconds(RACE.countdownSeconds); i++) stepWorld(world, systems, DT);
+    expect(log).toEqual(['countdown:3', 'countdown:2', 'countdown:1', 'raceStart']);
+  });
+
+  it('restarting after the race finishes emits no stray events and runs a clean new race start', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom(23));
+    RACE.laps = 1;
+    const { world, bus, systems } = makeGrid(true);
+    const log = subscribeAllEvents(bus);
+
+    for (let i = 0; i < seconds(90) && world.race!.phase !== 'finished'; i++) {
+      stepWorld(world, systems, DT);
+    }
+    expect(world.race!.phase).toBe('finished');
+    // Let finished cars cruise for 2 s before restarting.
+    for (let i = 0; i < seconds(2); i++) stepWorld(world, systems, DT);
+
+    log.length = 0;
+    restartRace(world);
+    expect(log).toEqual([]);
+    expect(world.race!.phase).toBe('countdown');
+    expect(world.race!.results).toBeNull();
+
+    for (let i = 0; i < seconds(RACE.countdownSeconds); i++) stepWorld(world, systems, DT);
+    expect(log).toEqual(['countdown:3', 'countdown:2', 'countdown:1', 'raceStart']);
+    expect(world.race!.phase).toBe('racing');
+  });
+
+  it('hands the manual player to cool-down AI with nitro off and slows finished rivals to cruising speed', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom(31));
+    RACE.laps = 1;
+    const track = getTrack();
+    const physics = newPhysics(track);
+    const pPlayer = new CarPhysics(track, physics);
+    const pRival = new CarPhysics(track, physics);
+    // Start close to the lap-1 finish so the test stays fast, with a rival just ahead.
+    pRival.placeAt(TRACK.startS - 10, -4.5);
+    pPlayer.placeAt(TRACK.startS - 20, 4.5);
+
+    const rival: CarEntity = { phys: pRival, role: 'rival', driver: new AIDriver(track, -4.5, 0.98) };
+    const player: CarEntity = { phys: pPlayer, role: 'player', driver: null };
+    const world = createWorld(track, [rival, player]);
+    const bus = new EventBus<GameEvents>();
+    const manualInput: DriveInput = { ...emptyInput() };
+    const systems = createStepSystems(world, bus, () => manualInput, { countdown: false });
+
+    // Drive the manual player around lap 1 using a temporary helper AI until right before the line.
+    const helperAI = new AIDriver(track, 4.5, 1, 0);
+    for (let i = 0; i < seconds(80); i++) {
+      const playerFinished = world.race!.cars.get(player)!.finishTime !== null;
+      if (playerFinished) break;
+      const aiIn = helperAI.drive(pPlayer, world.physList, world.time, DT);
+      Object.assign(manualInput, aiIn);
+      stepWorld(world, systems, DT);
+    }
+    expect(world.race!.cars.get(player)!.finishTime).not.toBeNull();
+    expect(world.race!.cars.get(rival)!.finishTime).not.toBeNull();
+
+    // After finishing, player mashes nitro + full right steer + zero throttle: AI cool-down must ignore
+    // manual input, keep nitro off, stay cleanly on the road, and cruise at the lower cool-down speed.
+    pPlayer.nitro = 1;
+    manualInput.throttle = 0;
+    manualInput.brake = 0;
+    manualInput.steer = 1;
+    manualInput.nitro = true;
+
+    for (let i = 0; i < seconds(8); i++) {
+      stepWorld(world, systems, DT);
+      expect(pPlayer.boosting).toBe(false);
+      expect(pPlayer.wallImpact).toBe(0);
+    }
+
+    const cruiseCap = CAR.maxSpeed * RACE.cooldownSpeedMul;
+    expect(pPlayer.fwdSpeed).toBeGreaterThan(25);
+    expect(pPlayer.fwdSpeed).toBeLessThan(cruiseCap + 6);
+    expect(pRival.fwdSpeed).toBeGreaterThan(25);
+    expect(pRival.fwdSpeed).toBeLessThan(cruiseCap + 6);
   });
 });

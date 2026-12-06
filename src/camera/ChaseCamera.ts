@@ -45,6 +45,13 @@ export class ChaseCamera {
     const h = car.vis.root.rotation.y;
     this.dir.set(Math.sin(h), 0, Math.cos(h));
     this.lookDir.copy(this.dir);
+    this.shake = 0;
+    this.lagAccel = 0;
+    this.kickFov = 0;
+    this.kickShake = 0;
+    this.kickBack = 0;
+    this.dist = CAMERA.distance;
+    this.fov = CAMERA.baseFov;
     this.update(car, 1);
   }
 

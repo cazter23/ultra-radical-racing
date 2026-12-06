@@ -16,7 +16,7 @@ npm test           # headless handling / AI / track tests (Vitest, <1 s)
 - **`?autopilot`** in the URL hands the player car to the AI, for hands-off checks.
 - **`?mute`** starts the game with all audio muted (M still toggles).
 - **Agents always run the game muted:** open it with `?mute` (e.g. `?autopilot&mute`). Any key or pointer event, even a synthetic one, starts the audio, and the user hears it.
-- **In-game keys:** WASD/arrows drive, Shift drift, Space nitro, R reset car, H readout, `` ` `` tuning panel, M mute, F phase 1 effects on/off (HUD shows FX ON/OFF), E engine voice: electric (default), recorded petrol loops, synth placeholder (HUD shows ENG).
+- **In-game keys:** WASD/arrows drive, Shift drift, Space nitro, R reset car, Enter restart race, H readout, `` ` `` tuning panel, M mute, F phase 1 effects on/off (HUD shows FX ON/OFF), E engine voice: electric (default), recorded petrol loops, synth placeholder (HUD shows ENG).
 
 ## Layout
 
@@ -27,9 +27,10 @@ src/
   game/world.ts        World + CarEntity {phys, role, driver}                [Node-safe]
   game/events.ts       typed event bus + the event catalogue                 [Node-safe]
   game/system.ts       System { step?, frame? }                              [Node-safe]
-  game/stepSystems.ts  the fixed-step list: drive → physics → nitro → detect events → gears [Node-safe]
-  game/systems/        one file per system (driving, physics, nitro, eventDetection, gears are Node-safe;
-                       visuals, camera, speedLines, bloomKick, audio, hud, render are per-frame, browser-only)
+  game/stepSystems.ts  the fixed-step list: drive → physics → nitro → detect events → gears → race [Node-safe]
+  game/systems/        one file per system (driving, physics, nitro, eventDetection, gears, race are Node-safe;
+                       visuals, camera, speedLines, bloomKick, audio, hud, raceHud, render are per-frame, browser-only)
+  game/restart.ts      restartRace(world): resets world, Rapier physics, cars, AI and system hooks [Node-safe]
   game/grid.ts         starting grid slots (shared by game and tests)       [Node-safe]
   game/fx.ts           FX.enabled, the F-key A/B switch for phase 1 effects   [Node-safe]
   input/Keyboard.ts    DriveInput: the one input shape for player and AI
@@ -56,7 +57,7 @@ src/
   Tuning, one file per area next to the code it tunes:
     car/carConfig.ts (CAR, CAR_COLORS)   car/nitroConfig.ts (NITRO)   ai/aiConfig.ts (AI)
     camera/cameraConfig.ts (CAMERA)   render/renderConfig.ts (RENDER, SPEED_LINES)   track/trackConfig.ts (TRACK)
-    car/drivetrainConfig.ts (DRIVETRAIN)   audio/audioConfig.ts (AUDIO)
+    car/drivetrainConfig.ts (DRIVETRAIN)   audio/audioConfig.ts (AUDIO)   game/raceConfig.ts (RACE)
 public/audio/          static audio assets, served as-is: engine/ holds the engine loops + CREDITS.md (CC0 only)
 scripts/               one-off asset tools (prepare-engine-loops.mjs builds the engine loops)
 test/                  Vitest: handling feel, AI race, track geometry, events, game wiring

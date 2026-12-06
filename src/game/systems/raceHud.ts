@@ -357,6 +357,18 @@ const CSS = `
   color: #ff7ae9;
   text-shadow: 0 1px 4px rgba(5, 2, 12, 0.95), 0 0 8px rgba(255, 43, 214, 0.85);
 }
+
+#${ROOT_ID} .rh-res-footer {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(0, 255, 255, 0.2);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #9ff;
+  text-shadow: 0 1px 4px rgba(5, 2, 12, 0.95), 0 0 8px rgba(0, 255, 255, 0.65);
+}
 `;
 
 function ensureStyles() {
@@ -418,6 +430,7 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
         </thead>
         <tbody id="rh-res-body"></tbody>
       </table>
+      <div class="rh-res-footer">PRESS ENTER TO RESTART</div>
     </div>
   `;
   document.body.appendChild(root);
@@ -573,6 +586,14 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
   let lastLap = '';
   let lastLapTime = '';
   let lastBest = '';
+
+  world.resetHooks.push(() => {
+    hideBanner();
+    resultsEl.classList.remove('rh-open');
+    resBodyEl.textContent = '';
+    playerFinishPos = null;
+    lastPos = lastTotal = lastLap = lastLapTime = lastBest = '';
+  });
 
   return {
     frame(dt) {
