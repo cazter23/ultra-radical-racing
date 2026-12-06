@@ -57,6 +57,9 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   ai.add(AI, 'lateralGrip', 15, 80);
   ai.add(AI, 'steerGain', 0.5, 6);
   ai.add(AI, 'wallMargin', 1.5, 5);
+  ai.add(AI, 'tightCornerGain', 100, 500);
+  ai.add(AI, 'tightCornerMarginMax', 1, 6);
+  ai.add(AI, 'tightCornerChordComp', 0, 1);
   ai.add(AI, 'topSpeedBase', 0.8, 1);
   ai.add(AI, 'topSpeedSpread', 0, 2.5);
   ai.add(AI, 'speedJitter', 0, 0.1);

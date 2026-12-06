@@ -335,6 +335,11 @@ export class AIDriver {
         : 0;
     const leftMargin = wallMargin + (nearSignedC < 0 ? tightExtra : 0); // left turn → inside is left
     const rightMargin = wallMargin + (nearSignedC > 0 ? tightExtra : 0); // right turn → inside is right
+    // Pure-pursuit chord-cuts toward the inside of tight bends by ~chordShift, so aiming at `lane`
+    // places the car at `lat ≈ lane + chordShift`. Subtract `chordShift` when turning physical
+    // neighbour offsets (`oLat ± clear`) into lookahead lanes.
+    const chordShift =
+      nearSignedC > 0 ? tightExtra * AI.tightCornerChordComp : nearSignedC < 0 ? -tightExtra * AI.tightCornerChordComp : 0;
     const left = Math.max(0, Math.min(section.leftWidth, p.leftWidth) - leftMargin);
     const right = Math.max(0, Math.min(section.rightWidth, p.rightWidth) - rightMargin);
     const passLeft = Math.max(0, Math.min(left, ahead.leftWidth - leftMargin));
@@ -413,28 +418,30 @@ export class AIDriver {
 
     if (blocker) {
       const bl = blocker.proj.lateral;
-      const leftLane = bl - passClear;
-      const rightLane = bl + passClear;
+      const leftPhys = bl - passClear;
+      const rightPhys = bl + passClear;
+      const leftLane = leftPhys - chordShift;
+      const rightLane = rightPhys - chordShift;
 
       // Full-clearance check for starting a new pass or switching sides.
-      const leftOpen = leftLane >= -passLeft && this.isLaneFree(car, blocker, others, s, blockGap, leftLane, sideClear);
+      const leftOpen = leftLane >= -passLeft && this.isLaneFree(car, blocker, others, s, blockGap, leftPhys, sideClear);
       const rightOpen =
-        rightLane <= passRight && this.isLaneFree(car, blocker, others, s, blockGap, rightLane, sideClear);
-      const leftRoom = bl - -passLeft;
-      const rightRoom = passRight - bl;
+        rightLane <= passRight && this.isLaneFree(car, blocker, others, s, blockGap, rightPhys, sideClear);
+      const leftRoom = bl - chordShift - -passLeft;
+      const rightRoom = passRight - (bl - chordShift);
 
       // "Truly closed" check for an already-committed passing side: only closed when the car
       // physically cannot fit on that side (not merely when the other side has slightly more room).
-      const leftHoldLane = Math.max(-left, leftLane);
-      const rightHoldLane = Math.min(right, rightLane);
+      const leftHoldPhys = Math.max(-left + chordShift, leftPhys);
+      const rightHoldPhys = Math.min(right + chordShift, rightPhys);
       const leftStillFits =
-        bl - -left >= minPassRoom &&
-        bl - -passLeft >= minPassRoom &&
-        this.isLaneFree(car, blocker, others, s, blockGap, leftHoldLane, minBodyGap + 0.5);
+        bl - chordShift - -left >= minPassRoom &&
+        bl - chordShift - -passLeft >= minPassRoom &&
+        this.isLaneFree(car, blocker, others, s, blockGap, leftHoldPhys, minBodyGap + 0.5);
       const rightStillFits =
-        right - bl >= minPassRoom &&
-        passRight - bl >= minPassRoom &&
-        this.isLaneFree(car, blocker, others, s, blockGap, rightHoldLane, minBodyGap + 0.5);
+        right - (bl - chordShift) >= minPassRoom &&
+        passRight - (bl - chordShift) >= minPassRoom &&
+        this.isLaneFree(car, blocker, others, s, blockGap, rightHoldPhys, minBodyGap + 0.5);
 
       let chosen: -1 | 0 | 1 = this.passSide;
       if (chosen === -1) {
@@ -543,16 +550,16 @@ export class AIDriver {
       }
 
       if (sign === -1) {
-        // We are on the neighbour's LEFT; keep our lane <= oLat - sideClear.
-        const cap = oLat - sideClear;
+        // We are on the neighbour's LEFT; keep our lane <= oLat - sideClear - chordShift.
+        const cap = oLat - sideClear - chordShift;
         if (cap < -left) {
           squeezed = true;
           if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, other.fwdSpeed - 3);
         }
         maxAllowed = Math.min(maxAllowed, cap);
       } else {
-        // We are on the neighbour's RIGHT; keep our lane >= oLat + sideClear.
-        const floor = oLat + sideClear;
+        // We are on the neighbour's RIGHT; keep our lane >= oLat + sideClear - chordShift.
+        const floor = oLat + sideClear - chordShift;
         if (floor > right) {
           squeezed = true;
           if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, other.fwdSpeed - 3);
@@ -575,12 +582,11 @@ export class AIDriver {
     if (minAllowed <= maxAllowed) {
       desiredLane = Math.max(minAllowed, Math.min(maxAllowed, desiredLane));
     } else {
-      // Truly squeezed (two cars on both sides or car + narrow wall): do NOT take the midpoint
-      // into another car's door — hold the safer wall side and yield behind the leading car.
+      // Truly squeezed (two cars on both sides or car + narrow wall): do NOT cross the neighbour
+      // or take the midpoint into its door — hold OUR side's wall and yield behind the leading car.
       squeezed = true;
       if (nearestAlongside) {
-        const oLat = nearestAlongside.proj.lateral;
-        desiredLane = oLat > 0 ? -left : right;
+        desiredLane = nearestAlongsideSign < 0 ? -left : right;
         if (wrapDelta(s, nearestAlongside.s, t.length) > -0.4) {
           squeezeYieldSpeed = Math.min(squeezeYieldSpeed, nearestAlongside.fwdSpeed - 4);
         }

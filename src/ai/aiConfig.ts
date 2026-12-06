@@ -10,8 +10,9 @@ export const AI = {
   // Road margin & tight-corner chord-cut protection (rivals)
   wallMargin: 3.0, // m kept from local road edges
   tightCornerCurv: 0.012, // 1/m — curvature above which inside-wall chord-cut margin kicks in
-  tightCornerGain: 320, // m² — extra inside margin per unit curvature above tightCornerCurv
-  tightCornerMarginMax: 4.2, // m — cap on extra inside-wall margin in tight hairpins
+  tightCornerGain: 280, // m² — extra inside margin per unit curvature above tightCornerCurv
+  tightCornerMarginMax: 3.8, // m — cap on extra inside-wall margin in tight hairpins
+  tightCornerChordComp: 0.7, // fraction of tight-corner margin subtracted from neighbour offsets for chord-cut
 
   // Per-driver character (rivals only; player autopilot at skill=1 keeps reference behaviour)
   topSpeedBase: 0.915, // straight-line speed cap share for the fastest rival (anchors near drag-limited speed)

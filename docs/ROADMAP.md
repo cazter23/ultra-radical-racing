@@ -132,6 +132,7 @@ These three changes go in before phase 1, which is the first phase to need them.
 - ✅ Restart (Enter / `restartRace`) and post-finish cool-down drive.
 - ✅ A5: marker-based intervals ahead/behind and final finish gap; debounced velocity-based wrong-way warning, transition event and HUD. Covered in `test/raceGaps.test.ts`.
 - ✅ A7: rivals race. Per-driver pace and character, overtaking with side clearance and hysteresis, small wall-safe mistakes, straight-line nitro, a seeded RNG per driver, and `restartRace(world, { reroll })` (Enter rerolls). Rival-only overtakes, contact, side flips and post-nitro braking are measured in `test/aiRacing.test.ts`; numbers in [TUNING.md](TUNING.md). No rubber-banding.
+- ✅ A10: narrow-road and tight-corner rival contact fix (`AIDriver.ts` squeezed-wall hold + `tightCornerChordComp` chord-cut compensation for neighbour offsets); 3-lap test-route rival contact drops from 21.8 (max 49) to 0 across all 5 seeds while keeping overtakes at 2–9 (mean 6.2) and default-loop contact at 0.
 
 **Done when**
 - ✅ A full race can be started, run, finished and restarted cleanly.

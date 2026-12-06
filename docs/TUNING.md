@@ -48,24 +48,24 @@ The feel targets are what `test/handling.test.ts` enforces. Each **test limit** 
 
 ## AI racing (`AI` in `src/ai/aiConfig.ts`)
 
-`test/aiRacing.test.ts` runs 2-lap all-AI races across three canonical seeds (`1234`, `42`, `991122`) on both the default 3 km loop and the 1.505 km flat test route (`?track=test`) to keep the full test suite around ~5 s. The player autopilot (`skill >= 1`) keeps the reference behaviour so `?autopilot` tests remain comparable; **overtakes and car-to-car contacts below exclude the player slot and measure rivals only**. On 3-lap races over five seeds (`1234`, `42`, `991122`, `7`, `2025`), after the side-chatter fix: rival-only overtakes after lap 1 are 3–8 (default) and 2–12 (test), rival-only contact steps 0 on every default-loop seed and 2–49 (mean 26) on the test route, finish spread 4.7–9.8 s (default) and 6.3–9.6 s (test), with zero rapid side flips, wall impacts or stuck resets.
+`test/aiRacing.test.ts` runs 2-lap all-AI races across three canonical seeds (`1234`, `42`, `991122`) on both the default 3 km loop and the 1.505 km flat test route (`?track=test`) to keep the full test suite around ~5 s. The player autopilot (`skill >= 1`) keeps the reference behaviour so `?autopilot` tests remain comparable; **overtakes and car-to-car contacts below exclude the player slot and measure rivals only**. On 3-lap races over five seeds (`1234`, `42`, `991122`, `7`, `2024`), after the squeezed-side and tight-corner chord-cut fixes: rival-only overtakes after lap 1 are 3–10 (mean 5.0, default) and 2–9 (mean 6.2, test), rival-only contact steps are 0 on every seed on both routes, finish spread is 4.27–9.79 s (default) and 7.32–9.21 s (test), with zero rapid side flips, wall impacts/touches, post-nitro braking or stuck resets.
 
 | Route (2 laps, 3 seeds) | Metric (rivals only where noted) | Measured (mean / range) | Test limit |
 |---|---|---|---|
-| Default loop (3 km) | Finish spread (1st–6th) | 3.42 s (2.93–4.37 s) | mean ≥ 3.0 s, min ≥ 2.5 s |
-| Default loop (3 km) | Rival-only overtakes after lap 1 | 5.7 (4–8) | mean ≥ 3.5, min ≥ 2 |
-| Default loop (3 km) | Rival-only contact steps | 0.3 (0–1) | ≤ 10 per race |
+| Default loop (3 km) | Finish spread (1st–6th) | 3.56 s (2.70–4.81 s) | mean ≥ 3.0 s, min ≥ 2.5 s |
+| Default loop (3 km) | Rival-only overtakes after lap 1 | 4.7 (3–8) | mean ≥ 3.5, min ≥ 2 |
+| Default loop (3 km) | Rival-only contact steps | 0.0 (0–0) | ≤ 10 per race |
 | Default loop (3 km) | Unforced early side switches / straight post-boost brake steps | 0 / 0 | 0 / 0 |
 | Default loop (3 km) | Wall-impact steps / stuck resets | 0 / 0 | 0 / 0 |
-| Flat test route (1.505 km) | Finish spread (1st–6th) | 4.86 s (4.54–5.46 s) | mean ≥ 4.0 s, min ≥ 3.5 s |
-| Flat test route (1.505 km) | Rival-only overtakes after lap 1 | 3.0 (2–4) | mean ≥ 2.5, min ≥ 2 |
-| Flat test route (1.505 km) | Rival-only contact steps | 18.0 (0–45) | mean ≤ 30, max ≤ 60 |
+| Flat test route (1.505 km) | Finish spread (1st–6th) | 5.00 s (4.45–5.51 s) | mean ≥ 4.0 s, min ≥ 3.5 s |
+| Flat test route (1.505 km) | Rival-only overtakes after lap 1 | 4.3 (2–8) | mean ≥ 2.5, min ≥ 2 |
+| Flat test route (1.505 km) | Rival-only contact steps | 0.0 (0–0) | mean ≤ 3, max ≤ 8 |
 | Flat test route (1.505 km) | Unforced early side switches / straight post-boost brake steps | 0 / 0 | 0 / 0 |
 | Flat test route (1.505 km) | Wall-touch steps / stuck resets | 0 / 0 | ≤ 5 / 0 |
 
 | Knob | Effect |
 |---|---|
-| `wallMargin`, `tightCornerCurv`, `tightCornerGain`, `tightCornerMarginMax` | Road-edge buffer and extra inside-wall margin on tight bends (hairpins) to offset pure-pursuit chord cutting. |
+| `wallMargin`, `tightCornerCurv`, `tightCornerGain`, `tightCornerMarginMax`, `tightCornerChordComp` | Road-edge buffer, extra inside-wall margin on tight bends (hairpins) to offset pure-pursuit chord cutting, and fraction of that margin subtracted from neighbour lateral offsets so passing and side-by-side separation stay accurate in tight corners. |
 | `topSpeedBase`, `topSpeedSpread`, `speedJitter` | Straight-line cap anchored near drag-limited top speed, scaled by skill and traded against cornering via driver archetype. |
 | `cornerSkillSpread`, `brakePointSpread`, `traitJitter` | Share of `lateralGrip`, braking-horizon scaling, and seeded corner/brake personality contrast. |
 | `passLookAhead`, `passRoomAhead`, `passClearance`, `passMinGap` | Look-ahead for blockers and tapers, passing-lane offset, and minimum clearance before a committed side counts as closed. |

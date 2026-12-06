@@ -289,14 +289,14 @@ describe('AI racing: flat test route (2 laps, 3 seeds)', () => {
     vi.restoreAllMocks();
   });
 
-  it('finishes cleanly with zero stuck resets, wall touches ≤ 5 and low rival contact (mean ≤ 30, max ≤ 60)', () => {
+  it('finishes cleanly with zero stuck resets, wall touches ≤ 5 and low rival contact (mean ≤ 3, max ≤ 8)', () => {
     const avgTouch = rows.reduce((a, r) => a + r.rivalTouchSteps, 0) / rows.length;
-    expect(avgTouch).toBeLessThanOrEqual(30);
+    expect(avgTouch).toBeLessThanOrEqual(3);
     for (const r of rows) {
       expect(r.finished).toBe(6);
       expect(r.stuckResets).toBe(0);
       expect(r.wallTouchSteps).toBeLessThanOrEqual(5);
-      expect(r.rivalTouchSteps).toBeLessThanOrEqual(60);
+      expect(r.rivalTouchSteps).toBeLessThanOrEqual(8);
     }
   });
 
@@ -337,6 +337,42 @@ describe('AI low-speed passing, RNG & restartRace({ reroll })', () => {
       const driver = new AIDriver(track, 0, 0.92, 0);
       driver.drive(rival, [rival, stopped], 0, DT);
       expect(driver.currentPassSide).not.toBe(0);
+    } finally {
+      physics.world.free();
+    }
+  });
+
+  it('holds its own wall side without crossing into a rival when squeezed on the same side of centreline', () => {
+    const track = new FlatRoute(TEST_TRACK);
+    const physics = new PhysicsWorld(track);
+    try {
+      const inner = new CarPhysics(track, physics);
+      const outer = new CarPhysics(track, physics);
+      // Both cars on +lateral entering the right-hand hairpin where inside margin shrinks `right`.
+      inner.placeAt(455, 0.5);
+      outer.placeAt(455, 5.2);
+      const innerDriver = new AIDriver(track, -2, 0.9, 0);
+      const outerDriver = new AIDriver(track, 5.2, 0.92, 0);
+      const cars: CarEntity[] = [
+        { phys: inner, role: 'player', driver: innerDriver },
+        { phys: outer, role: 'rival', driver: outerDriver },
+      ];
+      const world = createWorld(track, cars);
+      const bus = new EventBus<GameEvents>();
+      const systems = createStepSystems(world, bus, emptyInput, { countdown: false });
+      inner.vx = Math.sin(inner.heading) * 35;
+      inner.vz = Math.cos(inner.heading) * 35;
+      inner.fwdSpeed = 35;
+      outer.vx = Math.sin(outer.heading) * 35;
+      outer.vz = Math.cos(outer.heading) * 35;
+      outer.fwdSpeed = 35;
+      let touches = 0;
+      for (let k = 0; k < Math.round(1.5 / DT); k++) {
+        stepWorld(world, systems, DT);
+        if (outer.touching.has(inner)) touches++;
+      }
+      expect(touches).toBe(0);
+      expect(outer.proj.lateral).toBeGreaterThan(inner.proj.lateral);
     } finally {
       physics.world.free();
     }
