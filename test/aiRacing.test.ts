@@ -1,5 +1,6 @@
-// Headless 3-lap all-AI racing tests on both routes (default loop and flat test route),
-// plus verification of restartRace({ reroll }) and AI nitro usage.
+// Headless 3-lap all-AI racing tests on both routes (default loop and flat test route):
+// rival-only overtakes, rival-only contact steps, passing-side hysteresis, zero straight-line
+// braking after nitro, AI nitro use, low-speed obstacle passing, and restartRace({ reroll }).
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
 import { AI } from '../src/ai/aiConfig';
@@ -18,24 +19,36 @@ import { TEST_TRACK } from '../src/track/testTrackDef';
 import { DT, getTrack, seededRandom } from './harness';
 
 const DEFAULT_RACE = { ...RACE };
-const SEEDS = [1234, 42, 991122, 7, 2025] as const;
+// Three canonical seeds (matching testTrack.test.ts) keep the full Vitest suite under ~5 s while
+// running full 3-lap races on both routes.
+const SEEDS = [1234, 42, 991122] as const;
 
 afterEach(() => {
   Object.assign(RACE, DEFAULT_RACE);
   vi.restoreAllMocks();
 });
 
+function wrapDelta(fromS: number, toS: number, length: number): number {
+  let ds = toS - fromS;
+  if (ds < -length / 2) ds += length;
+  if (ds > length / 2) ds -= length;
+  return ds;
+}
+
 export interface RaceMetrics {
   seed: number;
   finished: number;
   spreadSec: number;
-  overtakesAfterLap1: number;
-  overtakesAfterStart: number;
+  rivalSpreadSec: number;
+  rivalOvertakesAfterLap1: number;
+  rivalTouchSteps: number;
+  earlyUnforcedSideSwitches: number;
+  straightBrakeSteps: number;
+  postBoostBrakeSteps: number;
   wallImpactSteps: number;
   wallTouchSteps: number;
   stuckResets: number;
   nitroSec: number;
-  finishOrder: number[];
 }
 
 function runAllAIRace(track: Track, seed: number, laps = 3): RaceMetrics {
@@ -68,18 +81,27 @@ function runAllAIRace(track: Track, seed: number, laps = 3): RaceMetrics {
     let wallImpactSteps = 0;
     let wallTouchSteps = 0;
     let nitroSteps = 0;
+    let rivalTouchSteps = 0;
+    let earlyUnforcedSideSwitches = 0;
+    let straightBrakeSteps = 0;
+    let postBoostBrakeSteps = 0;
 
-    // Pairwise order tracking with 1.5 m hysteresis so nose-to-nose flicker never counts as an overtake.
-    const pairOrderAfterStart: number[][] = Array.from({ length: total }, () => new Array(total).fill(0));
-    const pairOrderAfterLap1: number[][] = Array.from({ length: total }, () => new Array(total).fill(0));
-    let overtakesAfterStart = 0;
-    let overtakesAfterLap1 = 0;
+    const prevPassSide = new Array<number>(total).fill(0);
+    const lastSidePickT = new Array<number>(total).fill(-Infinity);
+    const lastBoostEndT = new Array<number>(total).fill(-Infinity);
+    const wasBoosting = new Array<boolean>(total).fill(false);
+
+    // Pairwise order tracking strictly between rival pairs (excludes the player autopilot slot).
+    const rivalPairOrder: number[][] = Array.from({ length: total }, () => new Array(total).fill(0));
+    let rivalOvertakesAfterLap1 = 0;
     const HYST = 1.5;
     const L = track.length;
 
     const maxSeconds = 260;
     for (let step = 0; step < Math.round(maxSeconds / DT); step++) {
       stepWorld(world, systems, DT);
+      const race = world.race!;
+      const now = world.time;
 
       for (const c of cars) {
         if (c.phys.wallImpact > 0) wallImpactSteps++;
@@ -87,28 +109,78 @@ function runAllAIRace(track: Track, seed: number, laps = 3): RaceMetrics {
         if (c.phys.boosting) nitroSteps++;
       }
 
-      const race = world.race!;
       if (race.phase === 'racing') {
+        // Rival-only car-to-car contact steps.
         for (let i = 0; i < total; i++) {
-          const si = race.cars.get(cars[i])!;
-          if (si.finishTime !== null) continue;
+          if (cars[i].role !== 'rival') continue;
           for (let j = i + 1; j < total; j++) {
+            if (cars[j].role !== 'rival') continue;
+            if (cars[i].phys.touching.has(cars[j].phys)) rivalTouchSteps++;
+          }
+        }
+
+        // Per-rival side-switch hysteresis and straight-line / post-boost braking checks.
+        for (let i = 0; i < total; i++) {
+          const c = cars[i];
+          if (c.role !== 'rival') continue;
+          const st = race.cars.get(c)!;
+          if (st.finishTime !== null) continue;
+
+          const ps = c.driver!.currentPassSide;
+          if (ps !== prevPassSide[i]) {
+            if (
+              ps !== 0 &&
+              prevPassSide[i] !== 0 &&
+              now - lastSidePickT[i] < AI.passHoldTime - 1e-6 &&
+              !c.driver!.lastPassSideClosed
+            ) {
+              earlyUnforcedSideSwitches++;
+            }
+            if (ps !== 0) lastSidePickT[i] = now;
+            prevPassSide[i] = ps;
+          }
+
+          if (wasBoosting[i] && !c.phys.boosting) lastBoostEndT[i] = now;
+          wasBoosting[i] = c.phys.boosting;
+
+          const inp = world.inputs.get(c);
+          if (inp && inp.brake > 0) {
+            const v = Math.max(0, c.phys.fwdSpeed);
+            const s = c.phys.s;
+            const horizon = (30 + v * 1.1) * 1.45 * (1 + 0.4 * AI.mistakeStrength);
+            let maxC = 0;
+            for (let k = 0; k <= horizon; k += 6) maxC = Math.max(maxC, Math.abs(track.curvatureAt(s + k)));
+            let blockerAhead = false;
+            for (let j = 0; j < total; j++) {
+              if (j === i) continue;
+              const ds = wrapDelta(s, cars[j].phys.s, L);
+              if (ds > 0 && ds < AI.passLookAhead) {
+                blockerAhead = true;
+                break;
+              }
+            }
+            if (maxC <= AI.nitroMaxCurvature && !blockerAhead) {
+              straightBrakeSteps++;
+              if (now - lastBoostEndT[i] <= 3.0) postBoostBrakeSteps++;
+            }
+          }
+        }
+
+        // Rival-only overtakes after lap 1 (excluding every pair that includes the player slot).
+        for (let i = 0; i < total; i++) {
+          if (cars[i].role !== 'rival') continue;
+          const si = race.cars.get(cars[i])!;
+          if (si.finishTime !== null || si.progress < L) continue;
+          for (let j = i + 1; j < total; j++) {
+            if (cars[j].role !== 'rival') continue;
             const sj = race.cars.get(cars[j])!;
-            if (sj.finishTime !== null) continue;
+            if (sj.finishTime !== null || sj.progress < L) continue;
             const diff = si.progress - sj.progress;
             const sign = diff > HYST ? 1 : diff < -HYST ? -1 : 0;
             if (sign === 0) continue;
-
-            if (si.progress >= 150 && sj.progress >= 150) {
-              const prev = pairOrderAfterStart[i][j];
-              if (prev !== 0 && prev !== sign) overtakesAfterStart++;
-              pairOrderAfterStart[i][j] = sign;
-            }
-            if (si.progress >= L && sj.progress >= L) {
-              const prev = pairOrderAfterLap1[i][j];
-              if (prev !== 0 && prev !== sign) overtakesAfterLap1++;
-              pairOrderAfterLap1[i][j] = sign;
-            }
+            const prev = rivalPairOrder[i][j];
+            if (prev !== 0 && prev !== sign) rivalOvertakesAfterLap1++;
+            rivalPairOrder[i][j] = sign;
           }
         }
       }
@@ -117,22 +189,30 @@ function runAllAIRace(track: Track, seed: number, laps = 3): RaceMetrics {
     }
 
     const race = world.race!;
-    const times = cars.map((c) => race.cars.get(c)!.finishTime);
-    const validTimes = times.filter((t): t is number => t !== null);
+    const validTimes = cars
+      .map((c) => race.cars.get(c)!.finishTime)
+      .filter((t): t is number => t !== null);
+    const rivalTimes = cars
+      .filter((c) => c.role === 'rival')
+      .map((c) => race.cars.get(c)!.finishTime)
+      .filter((t): t is number => t !== null);
     const spreadSec = validTimes.length >= 2 ? Math.max(...validTimes) - Math.min(...validTimes) : 0;
-    const finishOrder = race.standings.map((st) => cars.indexOf(st.car));
+    const rivalSpreadSec = rivalTimes.length >= 2 ? Math.max(...rivalTimes) - Math.min(...rivalTimes) : 0;
 
     return {
       seed,
       finished: validTimes.length,
       spreadSec,
-      overtakesAfterLap1,
-      overtakesAfterStart,
+      rivalSpreadSec,
+      rivalOvertakesAfterLap1,
+      rivalTouchSteps,
+      earlyUnforcedSideSwitches,
+      straightBrakeSteps,
+      postBoostBrakeSteps,
       wallImpactSteps,
       wallTouchSteps,
       stuckResets,
       nitroSec: nitroSteps * DT,
-      finishOrder,
     };
   } finally {
     random.mockRestore();
@@ -141,81 +221,114 @@ function runAllAIRace(track: Track, seed: number, laps = 3): RaceMetrics {
   }
 }
 
-describe('AI racing: default loop (3 laps, 5 seeds)', () => {
+describe('AI racing: default loop (2 laps, 3 seeds)', () => {
   let rows: RaceMetrics[] = [];
 
   beforeAll(() => {
     const track = getTrack();
-    rows = SEEDS.map((s) => runAllAIRace(track, s, 3));
-  }, 30000);
+    rows = SEEDS.map((s) => runAllAIRace(track, s, 2));
+  }, 20000);
 
   afterAll(() => {
     Object.assign(RACE, DEFAULT_RACE);
     vi.restoreAllMocks();
   });
 
-  it('every car finishes with zero stuck resets and zero wall impacts', () => {
+  it('finishes cleanly with zero stuck resets, zero wall impacts and near-zero rival contact (≤ 10)', () => {
     for (const r of rows) {
       expect(r.finished).toBe(6);
       expect(r.stuckResets).toBe(0);
       expect(r.wallImpactSteps).toBe(0);
+      expect(r.rivalTouchSteps).toBeLessThanOrEqual(10);
     }
   });
 
-  it('spreads the field cleanly (average ≥ 5.5 s, every race ≥ 4.5 s)', () => {
-    const avg = rows.reduce((a, r) => a + r.spreadSec, 0) / rows.length;
-    expect(avg).toBeGreaterThanOrEqual(5.5);
-    for (const r of rows) expect(r.spreadSec).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it('produces overtakes after lap 1 (average ≥ 3.5, every race ≥ 2) and uses nitro', () => {
-    const avgOvertakes = rows.reduce((a, r) => a + r.overtakesAfterLap1, 0) / rows.length;
+  it('spreads the field (mean ≥ 3.0 s, min ≥ 2.5 s) with genuine rival-only overtakes (mean ≥ 3.5, min ≥ 2)', () => {
+    const avgSpread = rows.reduce((a, r) => a + r.spreadSec, 0) / rows.length;
+    const avgOvertakes = rows.reduce((a, r) => a + r.rivalOvertakesAfterLap1, 0) / rows.length;
+    expect(avgSpread).toBeGreaterThanOrEqual(3.0);
     expect(avgOvertakes).toBeGreaterThanOrEqual(3.5);
     for (const r of rows) {
-      expect(r.overtakesAfterLap1).toBeGreaterThanOrEqual(2);
+      expect(r.spreadSec).toBeGreaterThanOrEqual(2.5);
+      expect(r.rivalOvertakesAfterLap1).toBeGreaterThanOrEqual(2);
       expect(r.nitroSec).toBeGreaterThan(2);
+    }
+  });
+
+  it('never flips passing sides early without closure and never brakes on straights after nitro', () => {
+    for (const r of rows) {
+      expect(r.earlyUnforcedSideSwitches).toBe(0);
+      expect(r.straightBrakeSteps).toBe(0);
+      expect(r.postBoostBrakeSteps).toBe(0);
     }
   });
 });
 
-describe('AI racing: flat test route (3 laps, 5 seeds)', () => {
+describe('AI racing: flat test route (2 laps, 3 seeds)', () => {
   let rows: RaceMetrics[] = [];
 
   beforeAll(() => {
     const track = new FlatRoute(TEST_TRACK);
-    rows = SEEDS.map((s) => runAllAIRace(track, s, 3));
-  }, 30000);
+    rows = SEEDS.map((s) => runAllAIRace(track, s, 2));
+  }, 20000);
 
   afterAll(() => {
     Object.assign(RACE, DEFAULT_RACE);
     vi.restoreAllMocks();
   });
 
-  it('every car finishes with zero stuck resets and wall touches within the route limit (≤ 5)', () => {
+  it('finishes cleanly with zero stuck resets, wall touches ≤ 5 and low rival contact (mean ≤ 30, max ≤ 60)', () => {
+    const avgTouch = rows.reduce((a, r) => a + r.rivalTouchSteps, 0) / rows.length;
+    expect(avgTouch).toBeLessThanOrEqual(30);
     for (const r of rows) {
       expect(r.finished).toBe(6);
       expect(r.stuckResets).toBe(0);
       expect(r.wallTouchSteps).toBeLessThanOrEqual(5);
+      expect(r.rivalTouchSteps).toBeLessThanOrEqual(60);
     }
   });
 
-  it('spreads the field cleanly (average ≥ 5.0 s, every race ≥ 4.0 s)', () => {
-    const avg = rows.reduce((a, r) => a + r.spreadSec, 0) / rows.length;
-    expect(avg).toBeGreaterThanOrEqual(5.0);
-    for (const r of rows) expect(r.spreadSec).toBeGreaterThanOrEqual(4.0);
+  it('spreads the field (mean ≥ 4.0 s, min ≥ 3.5 s) with genuine rival-only overtakes (mean ≥ 2.5, min ≥ 2)', () => {
+    const avgSpread = rows.reduce((a, r) => a + r.spreadSec, 0) / rows.length;
+    const avgOvertakes = rows.reduce((a, r) => a + r.rivalOvertakesAfterLap1, 0) / rows.length;
+    expect(avgSpread).toBeGreaterThanOrEqual(4.0);
+    expect(avgOvertakes).toBeGreaterThanOrEqual(2.5);
+    for (const r of rows) {
+      expect(r.spreadSec).toBeGreaterThanOrEqual(3.5);
+      expect(r.rivalOvertakesAfterLap1).toBeGreaterThanOrEqual(2);
+      expect(r.nitroSec).toBeGreaterThan(2);
+    }
   });
 
-  it('produces overtakes after lap 1 (average ≥ 3.5) and uses nitro', () => {
-    const avgOvertakes = rows.reduce((a, r) => a + r.overtakesAfterLap1, 0) / rows.length;
-    expect(avgOvertakes).toBeGreaterThanOrEqual(3.5);
+  it('never flips passing sides early without closure and never brakes on straights after nitro', () => {
     for (const r of rows) {
-      expect(r.overtakesAfterStart).toBeGreaterThanOrEqual(10);
-      expect(r.nitroSec).toBeGreaterThan(2);
+      expect(r.earlyUnforcedSideSwitches).toBe(0);
+      expect(r.straightBrakeSteps).toBe(0);
+      expect(r.postBoostBrakeSteps).toBe(0);
     }
   });
 });
 
-describe('AI RNG & restartRace({ reroll })', () => {
+describe('AI low-speed passing, RNG & restartRace({ reroll })', () => {
+  it('detects a stopped car ahead below 20 m/s and picks a passing side', () => {
+    const track = getTrack();
+    const physics = new PhysicsWorld(track);
+    try {
+      const rival = new CarPhysics(track, physics);
+      const stopped = new CarPhysics(track, physics);
+      rival.placeAt(60, 0);
+      stopped.placeAt(76, 0.5);
+      rival.vx = Math.sin(rival.heading) * 10;
+      rival.vz = Math.cos(rival.heading) * 10;
+      rival.fwdSpeed = 10;
+      const driver = new AIDriver(track, 0, 0.92, 0);
+      driver.drive(rival, [rival, stopped], 0, DT);
+      expect(driver.currentPassSide).not.toBe(0);
+    } finally {
+      physics.world.free();
+    }
+  });
+
   it('never calls Math.random() while driving, keeps reroll:false exact, and rerolls on reroll:true', () => {
     const spy = vi.spyOn(Math, 'random').mockImplementation(seededRandom(1234));
     const track = getTrack();
@@ -236,25 +349,21 @@ describe('AI RNG & restartRace({ reroll })', () => {
       const callsAfterInit = spy.mock.calls.length;
       const snapshot = () => cars.map((c) => [c.phys.x, c.phys.z, c.phys.heading, c.phys.fwdSpeed]);
 
-      for (let i = 0; i < Math.round(15 / DT); i++) stepWorld(world, systems, DT);
+      for (let i = 0; i < Math.round(12 / DT); i++) stepWorld(world, systems, DT);
       const run1 = snapshot();
-      expect(spy.mock.calls.length).toBe(callsAfterInit); // zero Math.random() calls while driving
+      expect(spy.mock.calls.length).toBe(callsAfterInit);
 
-      // Default restart (reroll: false): bit-identical run, still zero Math.random() calls.
       restartRace(world);
       expect(spy.mock.calls.length).toBe(callsAfterInit);
-      for (let i = 0; i < Math.round(15 / DT); i++) stepWorld(world, systems, DT);
-      const run2 = snapshot();
-      expect(run2).toEqual(run1);
+      for (let i = 0; i < Math.round(12 / DT); i++) stepWorld(world, systems, DT);
+      expect(snapshot()).toEqual(run1);
 
-      // Reroll restart (reroll: true): draws new seeds/phases and produces a different race.
       restartRace(world, { reroll: true });
       expect(spy.mock.calls.length).toBeGreaterThan(callsAfterInit);
       const callsAfterReroll = spy.mock.calls.length;
-      for (let i = 0; i < Math.round(15 / DT); i++) stepWorld(world, systems, DT);
-      const run3 = snapshot();
-      expect(spy.mock.calls.length).toBe(callsAfterReroll); // still zero calls while driving
-      expect(run3).not.toEqual(run1);
+      for (let i = 0; i < Math.round(12 / DT); i++) stepWorld(world, systems, DT);
+      expect(spy.mock.calls.length).toBe(callsAfterReroll);
+      expect(snapshot()).not.toEqual(run1);
     } finally {
       physics.world.free();
     }

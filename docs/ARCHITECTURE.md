@@ -269,7 +269,7 @@ The compiler currently accepts one forward flat edge with continuous barriers on
 - `test/camera.test.ts` checks that with FX off the shake, lag and kicks add exactly nothing.
 - `test/race.test.ts` checks the race rules and restart flow: countdown hold and release, unwrapped progress and lap counting, reversing over the line, `placeAt` teleport clamping, stable positions for level cars, finish-grace finalisation, a full 2-lap all-AI race, bit-identical 30 s restart vs fresh world, zero stray events on mid-countdown/mid-race/post-finish restarts, and post-finish cool-down AI.
 - `test/raceGaps.test.ts` checks prescribed-speed intervals, stable matching speeds, recorded history with a stopped leader, non-divisible lap lengths/lapping, missing history, teleports/reversing, final gaps, tuning/restart resets, curved-tangent wrong-way delay/clear behavior, spin/slow/countdown exclusions and exactly-once events.
-- `test/aiRacing.test.ts` runs 3-lap all-AI races over 5 seeds on both the default loop and flat test route (checking finish spread, overtakes after lap 1, AI nitro usage, zero stuck resets, and route wall limits), plus `restartRace({ reroll })` and zero `Math.random()` calls while driving.
+- `test/aiRacing.test.ts` runs 2-lap all-AI races over 3 canonical seeds on both the default loop and flat test route (checking finish spread, rival-only overtakes after lap 1, rival-only contact steps, zero unforced early side switches, zero post-boost straight-line braking, AI nitro usage, zero stuck resets, and route wall limits), plus low-speed obstacle passing, `restartRace({ reroll })` and zero `Math.random()` calls while driving.
 
 ## Extension points (planned)
 

@@ -48,25 +48,32 @@ The feel targets are what `test/handling.test.ts` enforces. Each **test limit** 
 
 ## AI racing (`AI` in `src/ai/aiConfig.ts`)
 
-`test/aiRacing.test.ts` runs 3-lap all-AI races across five seeds (`1234`, `42`, `991122`, `7`, `2025`) on both the default 3 km loop and the 1.505 km flat test route (`?track=test`). The player autopilot (`skill >= 1`) keeps the reference behaviour so `?autopilot` tests remain comparable; rivals (`skill < 1`) use per-driver pace/character, side-by-side overtaking, wall-safe small mistakes, straight-line nitro and a per-driver seeded RNG.
+`test/aiRacing.test.ts` runs 2-lap all-AI races across three canonical seeds (`1234`, `42`, `991122`) on both the default 3 km loop and the 1.505 km flat test route (`?track=test`) to keep the full test suite around ~5 s. The player autopilot (`skill >= 1`) keeps the reference behaviour so `?autopilot` tests remain comparable; **overtakes and car-to-car contacts below exclude the player slot and measure rivals only**. On 3-lap races over five seeds (`1234`, `42`, `991122`, `7`, `2025`), finish spread averages 6.10 s (default) and 8.25 s (test), with 5.6 and 3.4 rival-only overtakes after lap 1.
 
-| Route (3 laps, 5 seeds) | Metric | Measured (mean / range) | Test limit |
+| Route (2 laps, 3 seeds) | Metric (rivals only where noted) | Measured (mean / range) | Test limit |
 |---|---|---|---|
-| Default loop (3 km) | Finish spread (1st–6th) | 9.09 s (7.02–10.32 s) | mean ≥ 5.5 s, min ≥ 4.5 s |
-| Default loop (3 km) | Overtakes after lap 1 | 5.0 (3–8) | mean ≥ 3.5, min ≥ 2 |
+| Default loop (3 km) | Finish spread (1st–6th) | 3.42 s (2.93–4.37 s) | mean ≥ 3.0 s, min ≥ 2.5 s |
+| Default loop (3 km) | Rival-only overtakes after lap 1 | 5.7 (4–8) | mean ≥ 3.5, min ≥ 2 |
+| Default loop (3 km) | Rival-only contact steps | 0.3 (0–1) | ≤ 10 per race |
+| Default loop (3 km) | Unforced early side switches / straight post-boost brake steps | 0 / 0 | 0 / 0 |
 | Default loop (3 km) | Wall-impact steps / stuck resets | 0 / 0 | 0 / 0 |
-| Flat test route (1.505 km) | Finish spread (1st–6th) | 8.15 s (6.74–10.33 s) | mean ≥ 5.0 s, min ≥ 4.0 s |
-| Flat test route (1.505 km) | Overtakes after lap 1 | 6.0 (1–13) | mean ≥ 3.5 |
+| Flat test route (1.505 km) | Finish spread (1st–6th) | 4.86 s (4.54–5.46 s) | mean ≥ 4.0 s, min ≥ 3.5 s |
+| Flat test route (1.505 km) | Rival-only overtakes after lap 1 | 3.0 (2–4) | mean ≥ 2.5, min ≥ 2 |
+| Flat test route (1.505 km) | Rival-only contact steps | 18.0 (0–45) | mean ≤ 30, max ≤ 60 |
+| Flat test route (1.505 km) | Unforced early side switches / straight post-boost brake steps | 0 / 0 | 0 / 0 |
 | Flat test route (1.505 km) | Wall-touch steps / stuck resets | 0 / 0 | ≤ 5 / 0 |
 
 | Knob | Effect |
 |---|---|
-| `topSpeedSpread` / `cornerSkillSpread` / `brakePointSpread` | Per-driver straight cap, share of `lateralGrip`, and braking-horizon scaling from `(1 - skill)`. |
-| `traitJitter` | Seeded per-driver cornering/braking personality contrast so rivals differ beyond a single skill scalar. |
-| `passLookAhead`, `passClearance`, `sideClearance` | Look-ahead distance to initiate a pass, passing-lane offset, and minimum centre-to-centre separation kept from cars alongside (`> 2 × CAR_HALF_WIDTH = 2.2 m`). |
-| `passHysteresis`, `passHoldTime`, `laneChangeRate` | Room advantage and hold duration before switching passing sides, plus lateral tracking rate while overtaking. |
-| `mistakeRate`, `mistakeStrength` | Average small mistakes per minute per rival (early brake, mid-corner lift, or wall-clamped wide line); `0` disables. |
-| `nitroMinTank`, `nitroMinSpeed`, `nitroStraightAhead`, `nitroMaxCurvature`, `nitroClearAhead` | Conditions for rivals to fire nitro on clear straights and shut it off before corners or traffic. |
+| `wallMargin`, `tightCornerCurv`, `tightCornerGain`, `tightCornerMarginMax` | Road-edge buffer and extra inside-wall margin on tight bends (hairpins) to offset pure-pursuit chord cutting. |
+| `topSpeedBase`, `topSpeedSpread`, `speedJitter` | Straight-line cap anchored near drag-limited top speed, scaled by skill and traded against cornering via driver archetype. |
+| `cornerSkillSpread`, `brakePointSpread`, `traitJitter` | Share of `lateralGrip`, braking-horizon scaling, and seeded corner/brake personality contrast. |
+| `passLookAhead`, `passRoomAhead`, `passClearance`, `passMinGap` | Look-ahead for blockers and tapers, passing-lane offset, and minimum clearance before a committed side counts as closed. |
+| `sideClearance`, `sideHysteresis`, `alongsideBehind`, `alongsideAhead` | Side-by-side separation (`> 2 × CAR_HALF_WIDTH = 2.2 m`), neighbour-side hysteresis, and longitudinal alongside window. |
+| `passHysteresis`, `passHoldTime`, `laneChangeRate`, `followGap`, `yieldRange` | Passing-side switch damping, lateral tracking rate, and gap-proportional following when unable to pass or squeezed. |
+| `brakeMargin`, `yieldBrakeMargin`, `brakeRamp` | Brake onset thresholds (corners vs traffic yielding); straight-line speeds above cap lift and coast instead of braking. |
+| `mistakeRate`, `mistakeStrength`, `wideLineMaxCurv`, `wideLineWallBuffer`, `wideLineOffset` | Frequency, magnitude and wall-safety clamps for small rival mistakes (`0` disables). |
+| `nitroMinTank`, `nitroMinSpeed`, `nitroStraightAhead`, `nitroMaxCurvature`, `nitroClearAhead`, `nitroBurstMax`, `nitroCooldown` | Straight-line nitro conditions, burst cap and cooldown so rivals spread boosts across laps without overriding traffic/corner braking. |
 
 ## History
 

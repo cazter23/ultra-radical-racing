@@ -18,7 +18,7 @@ function wrapDelta(fromS: number, toS: number, length: number): number {
 /**
  * Pure-pursuit racing AI with per-driver character, clean side-by-side overtaking,
  * wall-safe small mistakes, straight-line nitro, and a self-contained seeded RNG
- * so deterministic restarts stay bit-identical.
+ * so deterministic restarts stay bit-identical. Hot path is allocation-free.
  */
 export class AIDriver {
   private out = emptyInput();
@@ -36,13 +36,18 @@ export class AIDriver {
   private rngState = 0;
 
   // Per-driver personality draws in [-1, 1], derived from the seeded RNG on init/reset.
-  private cornerBias = 0;
+  private archetype = 0; // +1 = straight-line charger, -1 = cornering specialist
   private brakeBias = 0;
   private nitroEagerness = 0;
 
   // Overtaking state with side hysteresis.
   private passSide: -1 | 0 | 1 = 0;
   private passHoldT = 0;
+  private lastSwitchClosed = false;
+
+  // Hysteresis for which side of the nearest alongside neighbour we hold.
+  private alongsideCar: CarPhysics | null = null;
+  private alongsideSign: -1 | 0 | 1 = 0;
 
   // Small mistake state (rivals only).
   private mistakeKind: MistakeKind = 'none';
@@ -50,8 +55,9 @@ export class AIDriver {
   private mistakeCooldown = 0;
   private mistakeWideSign = 0;
 
-  // Nitro latch + cooldown so boosts don't flicker every tick.
+  // Nitro latch, burst timer & cooldown so boosts don't flicker or dump the whole tank on lap 1.
   private nitroActive = false;
+  private nitroBurstT = 0;
   private nitroCooldown = 0;
 
   /** Player autopilot (skill >= 1) keeps today's reference behaviour so `?autopilot` tests stay comparable. */
@@ -74,6 +80,16 @@ export class AIDriver {
     this.initFromSeed();
   }
 
+  /** Current chosen passing side (-1 left, 0 none, +1 right); read-only diagnostic for tests. */
+  get currentPassSide(): -1 | 0 | 1 {
+    return this.passSide;
+  }
+
+  /** True on the step a committed passing side was dropped/switched because that side truly closed. */
+  get lastPassSideClosed(): boolean {
+    return this.lastSwitchClosed;
+  }
+
   /** Mulberry32 PRNG in [0, 1). Deterministic for any 32-bit seed. */
   private nextRand(): number {
     let t = (this.rngState = (this.rngState + 0x6d2b79f5) >>> 0);
@@ -86,16 +102,19 @@ export class AIDriver {
   private initFromSeed() {
     this.rngState = this.initialSeed;
     if (this.isAutopilot) {
-      this.cornerBias = 0;
+      this.archetype = 0;
       this.brakeBias = 0;
       this.nitroEagerness = 0;
       this.mistakeCooldown = Infinity;
+      this.nitroCooldown = 0;
     } else {
-      // Paired slightly against each other so some rivals are corner specialists and others straight-line chargers.
-      this.cornerBias = this.nextRand() * 2 - 1;
-      this.brakeBias = -this.cornerBias * 0.5 + (this.nextRand() * 2 - 1) * 0.5;
+      // Contrasting archetype: +1 favours straight speed, -1 favours cornering grip & late braking.
+      this.archetype = this.nextRand() * 2 - 1;
+      this.brakeBias = this.archetype * 0.5 + (this.nextRand() * 2 - 1) * 0.5;
       this.nitroEagerness = this.nextRand(); // [0, 1)
-      this.mistakeCooldown = 6 + this.nextRand() * 14;
+      this.mistakeCooldown = 5 + this.nextRand() * 12;
+      // Stagger initial nitro readiness so rivals don't all dump their starting tank on the first straight.
+      this.nitroCooldown = 1.5 + this.nitroEagerness * 28;
     }
   }
 
@@ -118,10 +137,14 @@ export class AIDriver {
     this.stuckT = 0;
     this.passSide = 0;
     this.passHoldT = 0;
+    this.lastSwitchClosed = false;
+    this.alongsideCar = null;
+    this.alongsideSign = 0;
     this.mistakeKind = 'none';
     this.mistakeT = 0;
     this.mistakeWideSign = 0;
     this.nitroActive = false;
+    this.nitroBurstT = 0;
     this.nitroCooldown = 0;
     this.initFromSeed();
   }
@@ -132,10 +155,13 @@ export class AIDriver {
    */
   snapLane(lateral: number, s: number) {
     const p = this.track.sampleAt(s, this.section);
-    this.lane = Math.max(-(p.leftWidth - 3), Math.min(p.rightWidth - 3, lateral));
+    const margin = AI.wallMargin;
+    this.lane = Math.max(-(p.leftWidth - margin), Math.min(p.rightWidth - margin, lateral));
     this.avoid = 0;
     this.passSide = 0;
     this.passHoldT = 0;
+    this.alongsideCar = null;
+    this.alongsideSign = 0;
   }
 
   drive(car: CarPhysics, others: CarPhysics[], time: number, dt: number, speedMul = 1): DriveInput {
@@ -161,7 +187,8 @@ export class AIDriver {
 
     let blocker: CarPhysics | null = null;
     let blockGap = Infinity;
-    for (const other of others) {
+    for (let i = 0; i < others.length; i++) {
+      const other = others[i];
       if (other === car) continue;
       const ds = wrapDelta(s, other.s, t.length);
       if (ds > 0 && ds < 28 && Math.abs(other.proj.lateral - (lane + this.avoid)) < 3.6 && ds < blockGap) {
@@ -213,6 +240,29 @@ export class AIDriver {
     return o;
   }
 
+  private isLaneFree(
+    car: CarPhysics,
+    blocker: CarPhysics,
+    others: CarPhysics[],
+    s: number,
+    blockGap: number,
+    candLane: number,
+    clearance: number,
+  ): boolean {
+    const len = this.track.length;
+    const behind = -AI.alongsideBehind;
+    const ahead = blockGap + 14;
+    for (let i = 0; i < others.length; i++) {
+      const other = others[i];
+      if (other === car || other === blocker) continue;
+      const ds = wrapDelta(s, other.s, len);
+      if (ds > behind && ds < ahead && Math.abs(other.proj.lateral - candLane) < clearance) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   private driveRival(car: CarPhysics, others: CarPhysics[], time: number, dt: number, speedMul: number): DriveInput {
     const t = this.track;
     const o = this.out;
@@ -220,23 +270,30 @@ export class AIDriver {
     const s = car.s;
     const myLat = car.proj.lateral;
     const coolingDown = speedMul < 1;
+    this.lastSwitchClosed = false;
 
     const L = AI.lookAheadBase + v * AI.lookAheadPerSpeed;
     const section = t.sampleAt(s, this.section);
     const p = t.sampleAt(s + L, this.pt);
-    const ahead = t.sampleAt(s + Math.max(L + 18, 45), this.aheadSection);
+    const ahead = t.sampleAt(s + Math.max(L + 22, AI.passRoomAhead), this.aheadSection);
 
     // --- 1. Per-driver character & curvature scan ----------------------------
     const deficit = Math.max(0, 1 - this.skill);
+    // Anchor straight cap near the car's drag-limited speed (~0.884 × CAR.maxSpeed) and trade speed
+    // against cornering grip via `archetype` so rivals battle on both straights and bends.
+    const speedShare = Math.max(
+      0.76,
+      Math.min(1, AI.topSpeedBase - Math.max(0, deficit - 0.04) * AI.topSpeedSpread + this.archetype * AI.speedJitter),
+    );
     const cornerShare = Math.max(
-      0.72,
-      Math.min(0.99, 1 - deficit * AI.cornerSkillSpread + this.cornerBias * AI.traitJitter),
+      0.74,
+      Math.min(0.99, 1 - deficit * AI.cornerSkillSpread - this.archetype * AI.traitJitter),
     );
     const brakeScale = Math.max(
       1.0,
-      Math.min(1.45, 1 + deficit * AI.brakePointSpread + (this.brakeBias + 1) * 0.5 * AI.traitJitter * 1.5),
+      Math.min(1.45, 1 + deficit * AI.brakePointSpread + (this.brakeBias + 1) * 0.5 * AI.traitJitter * 1.4),
     );
-    const straightCap = CAR.maxSpeed * Math.max(0.75, 1 - deficit * AI.topSpeedSpread) * speedMul;
+    const straightCap = CAR.maxSpeed * speedShare * speedMul;
 
     const baseHorizon = (30 + v * 1.1) * brakeScale;
     const effectiveHorizon =
@@ -263,8 +320,11 @@ export class AIDriver {
 
     // Road bounds with extra inside-wall margin on tight bends (e.g. 40 m hairpin) because
     // pure-pursuit chord-cuts toward the inside of a tight curve.
-    const wallMargin = 3;
-    const tightExtra = nearMaxC > 0.012 ? Math.min(4.2, (nearMaxC - 0.012) * 320) : 0;
+    const wallMargin = AI.wallMargin;
+    const tightExtra =
+      nearMaxC > AI.tightCornerCurv
+        ? Math.min(AI.tightCornerMarginMax, (nearMaxC - AI.tightCornerCurv) * AI.tightCornerGain)
+        : 0;
     const leftMargin = wallMargin + (nearSignedC < 0 ? tightExtra : 0); // left turn → inside is left
     const rightMargin = wallMargin + (nearSignedC > 0 ? tightExtra : 0); // right turn → inside is right
     const left = Math.max(0, Math.min(section.leftWidth, p.leftWidth) - leftMargin);
@@ -295,28 +355,42 @@ export class AIDriver {
     let desiredLane = this.baseLane + Math.sin(time * 0.11 + this.phase) * 4;
 
     // Wide-line mistake nudges toward the outside of the turn, strictly inside an extra wall safety buffer.
-    if (this.mistakeT > 0 && this.mistakeKind === 'wideLine' && this.mistakeWideSign !== 0 && nearMaxC < 0.016) {
-      const safeLeft = Math.max(0, left - 1.2);
-      const safeRight = Math.max(0, right - 1.2);
+    if (
+      this.mistakeT > 0 &&
+      this.mistakeKind === 'wideLine' &&
+      this.mistakeWideSign !== 0 &&
+      nearMaxC < AI.wideLineMaxCurv
+    ) {
+      const safeLeft = Math.max(0, left - AI.wideLineWallBuffer);
+      const safeRight = Math.max(0, right - AI.wideLineWallBuffer);
       desiredLane = Math.max(
         -safeLeft,
-        Math.min(safeRight, desiredLane + this.mistakeWideSign * 2.5 * AI.mistakeStrength),
+        Math.min(safeRight, desiredLane + this.mistakeWideSign * AI.wideLineOffset * AI.mistakeStrength),
       );
     }
     desiredLane = Math.max(-left, Math.min(right, desiredLane));
 
-    const passClear = Math.max(CAR_HALF_WIDTH * 2 + 0.8, AI.passClearance);
-    const sideClear = Math.max(CAR_HALF_WIDTH * 2 + 0.6, AI.sideClearance);
+    const minBodyGap = CAR_HALF_WIDTH * 2;
+    const passClear = Math.max(minBodyGap + 0.8, AI.passClearance);
+    const sideClear = Math.max(minBodyGap + 0.6, AI.sideClearance);
+    const minPassRoom = minBodyGap + AI.passMinGap;
+
+    // Detect closest blocker ahead (works at low speeds too for stopped/crashed cars or closing traffic,
+    // while avoiding launch swerves when the grid accelerates together at matched speeds).
     let blocker: CarPhysics | null = null;
     let blockGap = Infinity;
-    for (const other of others) {
+    for (let i = 0; i < others.length; i++) {
+      const other = others[i];
       if (other === car) continue;
       const ds = wrapDelta(s, other.s, t.length);
       if (ds <= 0 || ds >= AI.passLookAhead) continue;
       const oLat = other.proj.lateral;
       const blocksPath = Math.abs(oLat - myLat) < passClear * 0.9 || Math.abs(oLat - desiredLane) < passClear * 0.9;
       if (!blocksPath) continue;
-      if (v > 20 && (v > other.fwdSpeed + 0.5 || (baseTarget > other.fwdSpeed + 1.5 && ds < 32))) {
+      const closing = v > other.fwdSpeed + 0.5;
+      const slowObstacle = v > 2 && other.fwdSpeed < 5;
+      const fasterPace = v > baseTarget - 4 && baseTarget > other.fwdSpeed + 1.5 && ds < AI.passLookAhead * 0.8;
+      if (closing || slowObstacle || fasterPace) {
         if (ds < blockGap) {
           blocker = other;
           blockGap = ds;
@@ -326,55 +400,73 @@ export class AIDriver {
 
     let passingCleanly = false;
     let activelyAvoiding = false;
+    let yieldCap = Infinity;
 
     if (blocker) {
       const bl = blocker.proj.lateral;
       const leftLane = bl - passClear;
       const rightLane = bl + passClear;
 
-      const laneFreeOfOthers = (candLane: number) => {
-        for (const other of others) {
-          if (other === car || other === blocker) continue;
-          const ds = wrapDelta(s, other.s, t.length);
-          if (ds > -8 && ds < blockGap + 14 && Math.abs(other.proj.lateral - candLane) < sideClear) {
-            return false;
-          }
-        }
-        return true;
-      };
+      // Full-clearance check for starting a new pass or switching sides.
+      const leftOpen = leftLane >= -passLeft && this.isLaneFree(car, blocker, others, s, blockGap, leftLane, sideClear);
+      const rightOpen =
+        rightLane <= passRight && this.isLaneFree(car, blocker, others, s, blockGap, rightLane, sideClear);
+      const leftRoom = bl - -passLeft;
+      const rightRoom = passRight - bl;
 
-      const leftOk = leftLane >= -passLeft && laneFreeOfOthers(leftLane);
-      const rightOk = rightLane <= passRight && laneFreeOfOthers(rightLane);
-      const leftRoom = leftOk ? bl - -passLeft : -Infinity;
-      const rightRoom = rightOk ? passRight - bl : -Infinity;
+      // "Truly closed" check for an already-committed passing side: only closed when the car
+      // physically cannot fit on that side (not merely when the other side has slightly more room).
+      const leftHoldLane = Math.max(-left, leftLane);
+      const rightHoldLane = Math.min(right, rightLane);
+      const leftStillFits =
+        bl - -left >= minPassRoom &&
+        bl - -passLeft >= minPassRoom &&
+        this.isLaneFree(car, blocker, others, s, blockGap, leftHoldLane, minBodyGap + 0.5);
+      const rightStillFits =
+        right - bl >= minPassRoom &&
+        passRight - bl >= minPassRoom &&
+        this.isLaneFree(car, blocker, others, s, blockGap, rightHoldLane, minBodyGap + 0.5);
 
       let chosen: -1 | 0 | 1 = this.passSide;
       if (chosen === -1) {
-        if (!leftOk) {
-          chosen = rightOk ? 1 : 0;
-          this.passHoldT = chosen !== 0 ? AI.passHoldTime : 0;
-        } else if (rightOk && this.passHoldT <= 0 && rightRoom > leftRoom + AI.passHysteresis) {
+        if (!leftStillFits) {
+          this.lastSwitchClosed = true;
+          // Side truly closed: drop behind unless the other side is cleanly open and hold expired.
+          if (rightOpen && this.passHoldT <= 0) {
+            chosen = 1;
+            this.passHoldT = AI.passHoldTime;
+          } else {
+            chosen = 0;
+            this.passHoldT = 0;
+          }
+        } else if (rightOpen && this.passHoldT <= 0 && rightRoom > leftRoom + AI.passHysteresis) {
           chosen = 1;
           this.passHoldT = AI.passHoldTime;
         }
       } else if (chosen === 1) {
-        if (!rightOk) {
-          chosen = leftOk ? -1 : 0;
-          this.passHoldT = chosen !== 0 ? AI.passHoldTime : 0;
-        } else if (leftOk && this.passHoldT <= 0 && leftRoom > rightRoom + AI.passHysteresis) {
+        if (!rightStillFits) {
+          this.lastSwitchClosed = true;
+          if (leftOpen && this.passHoldT <= 0) {
+            chosen = -1;
+            this.passHoldT = AI.passHoldTime;
+          } else {
+            chosen = 0;
+            this.passHoldT = 0;
+          }
+        } else if (leftOpen && this.passHoldT <= 0 && leftRoom > rightRoom + AI.passHysteresis) {
           chosen = -1;
           this.passHoldT = AI.passHoldTime;
         }
       } else {
-        if (leftOk && rightOk) {
+        if (leftOpen && rightOpen) {
           if (myLat < bl - 0.6 && leftRoom >= rightRoom - 1.5) chosen = -1;
           else if (myLat > bl + 0.6 && rightRoom >= leftRoom - 1.5) chosen = 1;
           else chosen = leftRoom >= rightRoom ? -1 : 1;
           this.passHoldT = AI.passHoldTime;
-        } else if (leftOk) {
+        } else if (leftOpen) {
           chosen = -1;
           this.passHoldT = AI.passHoldTime;
-        } else if (rightOk) {
+        } else if (rightOpen) {
           chosen = 1;
           this.passHoldT = AI.passHoldTime;
         }
@@ -390,33 +482,111 @@ export class AIDriver {
       this.passSide = 0;
     }
 
-    // Side-by-side protection: never steer into a car alongside us (uses proj.lateral + capsule clearance).
+    // --- 4. Side-by-side protection (strict alongside window, hysteresis, yield on squeeze) ---
+    // Excludes cars behind (-alongsideBehind) and blockers further ahead (+alongsideAhead).
     let minAllowed = -left;
     let maxAllowed = right;
-    for (const other of others) {
+    let nearestAlongside: CarPhysics | null = null;
+    let nearestAlongsideDist = Infinity;
+    let nearestAlongsideSign: -1 | 0 | 1 = 0;
+    let squeezed = false;
+    let squeezeYieldSpeed = Infinity;
+
+    for (let i = 0; i < others.length; i++) {
+      const other = others[i];
       if (other === car) continue;
       const ds = wrapDelta(s, other.s, t.length);
-      if (ds <= -7.5 || ds >= 9.5) continue;
+      if (ds <= -AI.alongsideBehind || ds >= AI.alongsideAhead) continue;
+      // Exclude the blocker ahead when our noses haven't overlapped yet (overtaking handles it).
+      if (other === blocker && ds > minBodyGap + 0.6) continue;
+
       const oLat = other.proj.lateral;
-      if (oLat >= myLat) {
-        maxAllowed = Math.min(maxAllowed, oLat - sideClear);
+      // Determine which side of this neighbour we are on, with hysteresis against sign flips.
+      let sign: -1 | 1;
+      if (other === this.alongsideCar && this.alongsideSign !== 0) {
+        if (this.alongsideSign === -1) {
+          sign = myLat > oLat + AI.sideHysteresis ? 1 : -1;
+        } else {
+          sign = myLat < oLat - AI.sideHysteresis ? -1 : 1;
+        }
+      } else if (Math.abs(myLat - oLat) < AI.sideHysteresis && this.passSide !== 0) {
+        sign = this.passSide;
       } else {
-        minAllowed = Math.max(minAllowed, oLat + sideClear);
+        sign = myLat < oLat ? -1 : 1;
       }
+
+      const dAbs = Math.abs(ds);
+      if (dAbs < nearestAlongsideDist) {
+        nearestAlongsideDist = dAbs;
+        nearestAlongside = other;
+        nearestAlongsideSign = sign;
+      }
+
+      if (sign === -1) {
+        // We are on the neighbour's LEFT; keep our lane <= oLat - sideClear.
+        const cap = oLat - sideClear;
+        if (cap < -left) {
+          squeezed = true;
+          if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, other.fwdSpeed - 3);
+        }
+        maxAllowed = Math.min(maxAllowed, cap);
+      } else {
+        // We are on the neighbour's RIGHT; keep our lane >= oLat + sideClear.
+        const floor = oLat + sideClear;
+        if (floor > right) {
+          squeezed = true;
+          if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, other.fwdSpeed - 3);
+        }
+        minAllowed = Math.max(minAllowed, floor);
+      }
+
+      // Narrow road ahead while side-by-side: trailing car yields cleanly before entering the funnel.
+      if (passLeft + passRight < sideClear + 1.2 && ds > -0.2) {
+        squeezed = true;
+        squeezeYieldSpeed = Math.min(squeezeYieldSpeed, other.fwdSpeed - 3.5);
+      }
+
       if (Math.abs(oLat - desiredLane) < sideClear) activelyAvoiding = true;
     }
+
+    this.alongsideCar = nearestAlongside;
+    this.alongsideSign = nearestAlongsideSign;
+
     if (minAllowed <= maxAllowed) {
       desiredLane = Math.max(minAllowed, Math.min(maxAllowed, desiredLane));
     } else {
-      desiredLane = Math.max(-left, Math.min(right, (minAllowed + maxAllowed) * 0.5));
+      // Truly squeezed (two cars on both sides or car + narrow wall): do NOT take the midpoint
+      // into another car's door — hold the safer wall side and yield behind the leading car.
+      squeezed = true;
+      if (nearestAlongside) {
+        const oLat = nearestAlongside.proj.lateral;
+        desiredLane = oLat > 0 ? -left : right;
+        if (wrapDelta(s, nearestAlongside.s, t.length) > -0.4) {
+          squeezeYieldSpeed = Math.min(squeezeYieldSpeed, nearestAlongside.fwdSpeed - 4);
+        }
+      } else {
+        desiredLane = Math.max(-left, Math.min(right, myLat));
+      }
     }
     desiredLane = Math.max(-left, Math.min(right, desiredLane));
 
-    const trackRate = activelyAvoiding ? AI.laneChangeRate : 2.0;
+    if (squeezed && squeezeYieldSpeed < Infinity) {
+      yieldCap = Math.min(yieldCap, Math.max(0, squeezeYieldSpeed));
+      this.passSide = 0;
+      this.passHoldT = 0;
+    }
+
+    // Never let a stale lagged `this.lane` keep aiming *into* an alongside neighbour's side.
+    if (minAllowed <= maxAllowed) {
+      if (this.lane < minAllowed && myLat > this.lane) this.lane = Math.min(minAllowed, myLat);
+      if (this.lane > maxAllowed && myLat < this.lane) this.lane = Math.max(maxAllowed, myLat);
+    }
+    const outsideCorridor = minAllowed <= maxAllowed && (this.lane < minAllowed || this.lane > maxAllowed);
+    const trackRate = outsideCorridor ? AI.laneChangeRate * 2.4 : activelyAvoiding ? AI.laneChangeRate : 2.0;
     this.lane += (desiredLane - this.lane) * Math.min(1, trackRate * dt);
     this.lane = Math.max(-left, Math.min(right, this.lane));
 
-    // --- 4. Pure-pursuit steering --------------------------------------------
+    // --- 5. Pure-pursuit steering --------------------------------------------
     const tx = p.x - p.tz * this.lane;
     const tz = p.z + p.tx * this.lane;
     const dx = tx - car.x;
@@ -428,30 +598,44 @@ export class AIDriver {
     const angle = Math.atan2(r, f);
     o.steer = Math.max(-1, Math.min(1, angle * AI.steerGain));
 
-    // --- 5. Speed control (only yield if blocked with no room or right behind rear bumper) ---
-    let target = baseTarget;
-    let yieldCap = Infinity;
+    // --- 6. Speed control: coast above straight cap, brake only for corners or blockers ---
     if (blocker) {
       const latGap = Math.abs(blocker.proj.lateral - myLat);
-      const noseToTailRisk = latGap < CAR_HALF_WIDTH * 2 + 0.5;
-      if (!passingCleanly && blockGap < 16) {
-        yieldCap = blocker.fwdSpeed + 1.5;
-      } else if (noseToTailRisk && blockGap < 9) {
-        yieldCap = blocker.fwdSpeed + 1.5;
+      const noseToTailRisk = latGap < minBodyGap + 0.7;
+      const closeBlocked = !passingCleanly && blockGap < AI.yieldRange;
+      const closeBehind = noseToTailRisk && blockGap < Math.max(AI.followGap + 5, 12);
+      if (closeBlocked || closeBehind) {
+        // Gap-proportional following speed: slow gently below blocker when closer than followGap so
+        // we never push its rear bumper (capsules touch at 3.0 m) without over-braking in corners.
+        const gapErr = blockGap - AI.followGap;
+        const followSpeed = Math.max(0, blocker.fwdSpeed + Math.max(-2.2, Math.min(0.6, gapErr * 0.75)));
+        yieldCap = Math.min(yieldCap, followSpeed);
       }
-      target = Math.min(target, yieldCap);
     }
 
-    // --- 6. AI nitro (rivals only, on clear straights) -----------------------
-    const useNitro = this.updateNitro(car, others, dt, v, s, myLat, cornerTarget, coolingDown);
-    o.nitro = useNitro;
+    const target = Math.min(baseTarget, yieldCap);
+    // Brake ONLY for corners or blockers/squeezes — never brake on a straight just because
+    // post-nitro speed is above straightCap (lift throttle and coast down smoothly instead).
+    const cornerBrake =
+      v > cornerTarget + AI.brakeMargin ? Math.min(1, (v - cornerTarget) / AI.brakeRamp) : 0;
+    const yieldBrake =
+      yieldCap < Infinity && v > yieldCap + AI.yieldBrakeMargin
+        ? Math.min(1, (v - yieldCap) / AI.brakeRamp)
+        : 0;
+    const brake = Math.max(cornerBrake, yieldBrake);
 
+    // --- 7. AI nitro (rivals only, on clear straights, never overrides braking) ---
+    const useNitro =
+      brake > 0 || yieldCap < Infinity
+        ? this.stopNitro()
+        : this.updateNitro(car, others, dt, v, s, myLat, cornerTarget, coolingDown, blocker !== null && !passingCleanly);
+
+    o.nitro = useNitro;
     o.throttle = useNitro || v < target ? 1 : 0;
-    const brakeRef = coolingDown ? Math.min(cornerTarget, yieldCap) : target;
-    o.brake = !useNitro && v > brakeRef + 4 ? Math.min(1, (v - brakeRef) / 10) : 0;
+    o.brake = brake;
     o.handbrake = false;
 
-    // --- 7. Stuck recovery ---------------------------------------------------
+    // --- 8. Stuck recovery ---------------------------------------------------
     if (v < 2) this.stuckT += dt;
     else this.stuckT = 0;
     if (this.stuckT > 3) {
@@ -459,6 +643,15 @@ export class AIDriver {
       this.stuckT = 0;
     }
     return o;
+  }
+
+  private stopNitro(): boolean {
+    if (this.nitroActive) {
+      this.nitroActive = false;
+      this.nitroBurstT = 0;
+      this.nitroCooldown = Math.max(this.nitroCooldown, AI.nitroCooldown);
+    }
+    return false;
   }
 
   private updateMistakes(
@@ -513,18 +706,16 @@ export class AIDriver {
     myLat: number,
     cornerTarget: number,
     coolingDown: boolean,
+    blocked: boolean,
   ): boolean {
     if (this.nitroCooldown > 0) this.nitroCooldown = Math.max(0, this.nitroCooldown - dt);
 
-    if (coolingDown || this.mistakeT > 0) {
-      this.nitroActive = false;
-      return false;
+    if (coolingDown || this.mistakeT > 0 || blocked) {
+      return this.stopNitro();
     }
 
     if (car.nitro <= 0.02) {
-      if (this.nitroActive) this.nitroCooldown = 0.8;
-      this.nitroActive = false;
-      return false;
+      return this.stopNitro();
     }
 
     const t = this.track;
@@ -537,7 +728,8 @@ export class AIDriver {
 
     let clearAhead = true;
     const latCheck = CAR_HALF_WIDTH * 2 + 1.0;
-    for (const other of others) {
+    for (let i = 0; i < others.length; i++) {
+      const other = others[i];
       if (other === car) continue;
       const ds = wrapDelta(s, other.s, t.length);
       if (ds > 0 && ds < AI.nitroClearAhead) {
@@ -549,11 +741,11 @@ export class AIDriver {
     }
 
     if (this.nitroActive) {
-      if (!straightOk || !clearAhead || cornerTarget < v + 3) {
-        this.nitroActive = false;
-        this.nitroCooldown = 0.8;
+      this.nitroBurstT += dt;
+      if (!straightOk || !clearAhead || cornerTarget < v + 3 || this.nitroBurstT >= AI.nitroBurstMax) {
+        return this.stopNitro();
       }
-      return this.nitroActive;
+      return true;
     }
 
     const startTank = Math.min(0.9, AI.nitroMinTank + this.nitroEagerness * 0.14);
@@ -566,6 +758,7 @@ export class AIDriver {
       cornerTarget > v + 8
     ) {
       this.nitroActive = true;
+      this.nitroBurstT = 0;
     }
     return this.nitroActive;
   }
