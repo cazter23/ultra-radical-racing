@@ -10,7 +10,7 @@ export interface NetworkMeshData {
 }
 
 /** Closed rectangular loft, with consistent outward winding and optional end caps. */
-function loft(rows: Vec3[][], closed: boolean): NetworkMeshData {
+function loft(rows: Vec3[][], closed: boolean, omitFace = -1): NetworkMeshData {
   const vertices = new Float32Array(rows.flatMap(row => row.flatMap(p => [p.x, p.y, p.z])));
   const indices: number[] = [];
   const center = (row: Vec3[]) => ({
@@ -34,7 +34,9 @@ function loft(rows: Vec3[][], closed: boolean): NetworkMeshData {
   for (let i=0; i<count; i++) {
     const j=(i+1)%rows.length, ci=center(rows[i]), cj=center(rows[j]);
     const inside={ x:(ci.x+cj.x)/2, y:(ci.y+cj.y)/2, z:(ci.z+cj.z)/2 };
-    for (let k=0; k<4; k++) face(i*4+k, i*4+(k+1)%4, j*4+(k+1)%4, j*4+k, inside);
+    for (let k=0; k<4; k++) {
+      if (k !== omitFace) face(i*4+k, i*4+(k+1)%4, j*4+(k+1)%4, j*4+k, inside);
+    }
   }
   if (!closed) {
     face(0,1,2,3,center(rows[1]));
@@ -79,7 +81,8 @@ export function buildNetworkStructures(route: NetworkRoute): NetworkMeshData[] {
         {x:x+rx*r,y:y-thickness,z:z+rz*r}, {x:x+rx*l,y:y-thickness,z:z+rz*l},
       ]);
     }
-    result.push(loft(rows,false));
+    // The road ribbon supplies the top face; duplicating it causes depth fighting.
+    result.push(loft(rows,false,0));
     for (const pier of edge.piers ?? []) {
       const radius=pier.radius ?? 1;
       const y=rows[0][0].y-thickness;
@@ -109,11 +112,12 @@ export function buildNetworkStructureColliders(route: NetworkRoute): NetworkMesh
       const a=k*4+2,b=k*4+3,c=(k+1)*4+3,d=(k+1)*4+2;
       indices.push(a,b,c,a,c,d);
     }
-    result.push({vertices:slab.vertices,indices:new Uint32Array(indices),
-      undersideY: Math.min(...Array.from(slab.vertices).filter((_,i)=>i%12===7))});
+    let undersideY = Infinity;
+    for (let i = 7; i < slab.vertices.length; i += 12) undersideY = Math.min(undersideY, slab.vertices[i]);
+    result.push({ vertices: slab.vertices, indices: new Uint32Array(indices), undersideY });
     for (const _pier of edge.piers ?? []) {
       const pier = visible[cursor++];
-      result.push({ ...pier, undersideY: result[result.length - 1].undersideY });
+      result.push({ ...pier, undersideY });
     }
   }
   return result;

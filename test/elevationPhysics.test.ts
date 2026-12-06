@@ -30,7 +30,9 @@ function edgeS(id: string, distance = 0) {
   return route.occurrences.find(o => o.edgeId === id)!.startS + distance;
 }
 function coastAt(car: CarPhysics, speed: number) {
-  const entrySpeed = speed / (1 - (CAR.drag + 0.15) * DT);
+  const beforeDrag = speed / (1 - (CAR.drag + 0.15) * DT);
+  const entrySpeed = speed > CAR.maxSpeed
+    ? (beforeDrag - CAR.maxSpeed * 1.2 * DT) / (1 - 1.2 * DT) : beforeDrag;
   car.vx = Math.sin(car.heading) * entrySpeed;
   car.vz = Math.cos(car.heading) * entrySpeed;
   car.drive(emptyInput(), DT);
@@ -112,12 +114,14 @@ it('retains confirmed progress on a projection miss and throughout a fall from y
   expect(car.routeProjection.hint.edgeId).toBe('street');
 });
 
-it('0011 test 6: nitro top speed stays grounded across the R=500 ramp crest and bridge entry', () => {
-  const { physics, car } = rig(edgeS('ramp', 60));
+it.each([60, 90, 114])('0011 test 6: nitro top speed stays grounded across the R=500 crest (start %s m)', start => {
+  const { physics, car } = rig(edgeS('ramp', start));
   const speed = CAR.maxSpeed * NITRO.speedMult;
   let airSteps = 0;
   for (let step = 0; step < 500 && car.x < -80; step++) {
-    coastAt(car, speed); stepCars(physics, [car], DT);
+    coastAt(car, speed);
+    expect(car.speed).toBeCloseTo(speed, 10);
+    stepCars(physics, [car], DT);
     if (!car.grounded) airSteps++;
   }
   expect(car.x).toBeGreaterThanOrEqual(-80);

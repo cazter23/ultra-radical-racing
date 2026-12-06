@@ -17,6 +17,7 @@ node scripts/parity.mjs --base <main-checkout> # full exact review gate, includi
 
 - **Golden traces:** any change that regenerates `test/flatGolden.json` must call it out and explain why in its summary. See the golden/parity workflow in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+- **`?track=elevation`** selects the 2.252 km figure-eight with a ramp, y = 8 bridge over the street, and jump (e.g. `?track=elevation&autopilot&mute`).
 - **`?track=test`** selects the flat 1.505 km variable-width fixture; omit it for the original loop.
 - **`?autopilot`** in the URL hands the player car to the AI, for hands-off checks.
 - **`?mute`** starts the game with all audio muted (M still toggles).

@@ -136,7 +136,7 @@ export class Game {
     });
 
     // Expose a handle for debugging in the console.
-    (window as unknown as { urr: unknown }).urr = { cars, track, player: world.player, scene, physics, game: this };
+    (window as unknown as { urr: unknown }).urr = { cars, track, player: world.player, scene, camera, physics, game: this };
   }
 
   start() {

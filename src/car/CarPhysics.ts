@@ -126,6 +126,7 @@ export class CarPhysics {
     this.lastWallT = -10;
     this.t = 0;
     this.proj = { index: -1, s: 0, lateral: 0, tx: 0, tz: 1 };
+    this.routeProjection.s = this.routeProjection.u = this.routeProjection.lateral = this.routeProjection.surfaceY = 0;
     this.routeProjection.hint.occurrence = -1;
     this.routeProjection.hint.edgeId = '';
     this.routeProjection.hint.segment = -1;

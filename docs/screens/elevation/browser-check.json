@@ -1,0 +1,102 @@
+{
+  "url": "http://127.0.0.1:5175/?track=elevation&autopilot&mute",
+  "browser": "Headless Chrome, 1440x900, SwiftShader",
+  "method": "Seed 1234; real Game.frame callbacks advanced by 100 ms; fixed systems unchanged. Software rendering limited to captures. Camera moved only for captures.",
+  "captures": [
+    {
+      "name": "ramp",
+      "time": 22.19999999999938,
+      "x": -177.25714111328125,
+      "y": 3.8170013427734375,
+      "z": 2.889882802963257,
+      "s": 1008.4871833110569,
+      "grounded": true,
+      "edge": "ramp",
+      "speed": 57.300481769786714
+    },
+    {
+      "name": "bridge-crossing",
+      "time": 25.099999999999216,
+      "x": -2.256204605102539,
+      "y": 8.000005722045898,
+      "z": 2.9999473094940186,
+      "s": 1183.6200856617506,
+      "grounded": true,
+      "edge": "bridge",
+      "speed": 61.603363243799926
+    },
+    {
+      "name": "jump",
+      "time": 26.699999999999125,
+      "x": 96.52726745605469,
+      "y": 10.501558303833008,
+      "z": 2.999985456466675,
+      "s": 1273.718270089703,
+      "grounded": false,
+      "edge": "jump",
+      "speed": 61.82035866265961
+    }
+  ],
+  "errors": [],
+  "result": {
+    "time": 35.09999999999865,
+    "cars": [
+      {
+        "x": 385.8760986328125,
+        "y": 0,
+        "z": -47.903717041015625,
+        "s": 1602.680166980009,
+        "grounded": true,
+        "edge": "southLoop"
+      },
+      {
+        "x": 391.86383056640625,
+        "y": 0,
+        "z": -163.44740295410156,
+        "s": 1718.4271934410615,
+        "grounded": true,
+        "edge": "southLoop"
+      },
+      {
+        "x": 384.0461730957031,
+        "y": 0,
+        "z": -39.9722785949707,
+        "s": 1593.7641438834214,
+        "grounded": true,
+        "edge": "southLoop"
+      },
+      {
+        "x": 394.1387634277344,
+        "y": 0,
+        "z": -87.68382263183594,
+        "s": 1642.6636131187959,
+        "grounded": true,
+        "edge": "southLoop"
+      },
+      {
+        "x": 381.9476318359375,
+        "y": 0,
+        "z": -28.247880935668945,
+        "s": 1581.036679870744,
+        "grounded": true,
+        "edge": "southLoop"
+      },
+      {
+        "x": 393.5000305175781,
+        "y": 0,
+        "z": -152.11265563964844,
+        "s": 1707.0924461266084,
+        "grounded": true,
+        "edge": "southLoop"
+      }
+    ],
+    "airSamples": [
+      12,
+      16,
+      12,
+      12,
+      10,
+      15
+    ]
+  }
+}
