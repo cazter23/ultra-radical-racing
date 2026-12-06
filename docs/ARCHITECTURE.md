@@ -39,9 +39,10 @@ A system is `{ step?(dt), frame?(dt, alpha, time) }` ([`game/system.ts`](../src/
 | 3 | `speedLines` | Faint wind streaks from ~150 km/h. Still points of air in the world, to the sides of the car's path and low, each drawn as a motion-blur trail along the car's velocity, so they follow turns and drifts. One dynamic, depth-tested mesh in the scene, kept under the bloom threshold. |
 | 4 | `bloomKick` | Bloom strength += nitro kick |
 | 5 | `audio` | Web Audio for the player car. The engine voice is a synthesised electric motor by default ([decision 0008](decisions/0008-electric-motor-voice.md)); E cycles it to recorded petrol loops ([decision 0007](decisions/0007-engine-samples.md)) and a synth placeholder. Everything else is synthesised ([decision 0006](decisions/0006-procedural-audio.md)). Creates the `AudioContext` on the first key press or click. Subscribes to `gearShift`, `driftStart/End`, `nitroStart/End`, `nearMiss`, `wallHit`, `carHit`. |
-| 6 | `hud` | `devTools.update` (HUD readout, including FX ON/OFF) |
-| 7 | `raceHud` | Neon race HUD DOM overlay (`game/systems/raceHud.ts`): centred countdown (`3, 2, 1, GO`), live position and adjacent-car intervals, flashing wrong-way warning, lap, current/best lap timers, `LAP N` / `FINAL LAP` flash, player finish banner and post-race results table. Subscribes to `countdown`, `raceStart`, `lapComplete`, `carFinished`, `raceFinish`, `wrongWay` and reads `world.race` (read-only). |
-| 8 | `render` | `composer.render()`: RenderPass → UnrealBloomPass → OutputPass |
+| 6 | `rumble` | Gamepad `dual-rumble` vibration for the player car (`game/systems/rumble.ts`). Subscribes to `wallHit`, `carHit` (always on), and `nearMiss`, `nitroStart/End`, `driftStart/End`, `gearShift` (honour `FX.enabled`), plus continuous boost/drift feedback. Fails silently when no actuator is present or unsupported. |
+| 7 | `hud` | `devTools.update` (HUD readout, including FX ON/OFF) |
+| 8 | `raceHud` | Neon race HUD DOM overlay (`game/systems/raceHud.ts`): centred countdown (`3, 2, 1, GO`), live position and adjacent-car intervals, flashing wrong-way warning, lap, current/best lap timers, `LAP N` / `FINAL LAP` flash, player finish banner and post-race results table. Subscribes to `countdown`, `raceStart`, `lapComplete`, `carFinished`, `raceFinish`, `wrongWay` and reads `world.race` (read-only). |
+| 9 | `render` | `composer.render()`: RenderPass → UnrealBloomPass → OutputPass |
 
 Order matters: visuals before camera (the camera follows the interpolated transform), speed lines after the camera (they face it and recycle once behind it), render last.
 
@@ -142,6 +143,7 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `audio/AudioEngine.ts` | The Web Audio graph and one-shots: the three engine voices, loads the engine loops. Browser-only. | audioCurves, evCurves, engineMix, engineSamples |
 | `camera/cameraFx.ts`, `render/speedLineCurves.ts` | Pure shake, lag and speed-line maths. Node-safe. | configs |
 | `debug/devTools.ts` | HUD, lil-gui (edits config live), key toggles | the configs |
+| `input/Keyboard.ts`, `gamepad.ts`, `PlayerInput.ts` | `DriveInput` contract, keyboard listener + shared press-handler map, Node-safe standard-layout gamepad mapping (radial stick deadzone, curve, trigger deadzones, axis merging, press-edge tracker), and browser `PlayerInput` poller combining keyboard + first connected standard gamepad (allocation-free) | `inputConfig` |
 
 ### Config files
 
@@ -159,6 +161,7 @@ One per area; the lil-gui panel edits them live, so read values at the point of 
 | `audio/audioConfig.ts` | `AUDIO` (volumes, mute, sound-design curve parameters) |
 | `game/raceConfig.ts` | `RACE` (`laps`, `countdownSeconds`, `finishGraceSeconds`, `cooldownSpeedMul`, `gapMarkerSpacing`, `wrongWaySeconds`, `wrongWayMinSpeed`, `wrongWayClearSeconds`; `?laps=N` overrides `laps`) |
 | `traffic/trafficConfig.ts` | `TRAFFIC` (cruise speeds, IDM parameters, pool/window/density caps, fixed simulation-side visibility bounds; unwired until T1) |
+| `input/inputConfig.ts` | `INPUT` (stick radial deadzone, steer curve exponent, trigger deadzone, rumble on/off, global strength and per-event rumble strengths) |
 
 The camera effects live in `CAMERA` and the speed lines in `SPEED_LINES` (in `render/renderConfig.ts`).
 

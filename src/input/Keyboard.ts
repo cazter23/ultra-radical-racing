@@ -29,6 +29,11 @@ export class Keyboard {
     this.pressHandlers.set(code, fn);
   }
 
+  /** Fires a registered press handler (used by gamepad action buttons to share the same map). */
+  triggerPress(code: string) {
+    this.pressHandlers.get(code)?.();
+  }
+
   private any(...codes: string[]) {
     return codes.some((c) => this.down.has(c));
   }

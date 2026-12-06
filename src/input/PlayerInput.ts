@@ -1,0 +1,96 @@
+// Browser-side combined player input: Keyboard + first connected standard-mapping Gamepad.
+// Allocation-free per read; with no pad connected, returns Keyboard.read() directly.
+import { GamepadActionTracker, mapGamepad, mergeDriveInputs } from './gamepad';
+import { emptyInput, type DriveInput, type Keyboard } from './Keyboard';
+
+export interface DualRumbleParams {
+  startDelay?: number;
+  duration: number;
+  weakMagnitude: number;
+  strongMagnitude: number;
+}
+
+export interface RumbleActuator {
+  playEffect(type: 'dual-rumble', params: DualRumbleParams): Promise<unknown> | unknown;
+  reset?(): Promise<unknown> | unknown;
+}
+
+/** Returns the first connected standard-mapping gamepad, or null if none / unsupported. */
+export function findStandardGamepad(): Gamepad | null {
+  if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return null;
+  const pads = navigator.getGamepads();
+  if (!pads) return null;
+  for (let i = 0; i < pads.length; i++) {
+    const p = pads[i];
+    if (p && p.connected && p.mapping === 'standard') return p;
+  }
+  return null;
+}
+
+/** Extracts a `dual-rumble`-capable vibration actuator from a Gamepad, or null if unavailable. */
+export function getRumbleActuator(pad: Gamepad | null): RumbleActuator | null {
+  if (!pad) return null;
+  const act = (pad as unknown as { vibrationActuator?: RumbleActuator | null }).vibrationActuator;
+  if (!act || typeof act.playEffect !== 'function') return null;
+  return act;
+}
+
+export class PlayerInput {
+  private readonly kb: Keyboard;
+  private readonly actions = new GamepadActionTracker();
+  private readonly padOut = emptyInput();
+  private readonly mergedOut = emptyInput();
+  private readonly dispatchPress: (code: string) => void;
+  private _connected = false;
+  private onConnectionChange?: (connected: boolean) => void;
+
+  constructor(kb: Keyboard, onConnectionChange?: (connected: boolean) => void) {
+    this.kb = kb;
+    this.onConnectionChange = onConnectionChange;
+    this.dispatchPress = (code: string) => this.kb.triggerPress(code);
+
+    if (typeof window !== 'undefined') {
+      const refresh = () => this.setConnected(findStandardGamepad() !== null);
+      window.addEventListener('gamepadconnected', refresh);
+      window.addEventListener('gamepaddisconnected', () => {
+        this.actions.reset();
+        refresh();
+      });
+      refresh();
+    }
+  }
+
+  get connected(): boolean {
+    return this._connected;
+  }
+
+  /** Returns the active standard gamepad's vibration actuator, or null if none / unsupported. */
+  getActuator(): RumbleActuator | null {
+    return getRumbleActuator(findStandardGamepad());
+  }
+
+  /**
+   * Dispatches pad action-button press edges (restart, reset, FX). Call once per rendered frame,
+   * outside the fixed step, so actions land between steps exactly like a key press does.
+   */
+  pollActions(): void {
+    const pad = findStandardGamepad();
+    this.setConnected(pad !== null);
+    this.actions.poll(pad, this.dispatchPress);
+  }
+
+  /** Reads keyboard and gamepad and merges per axis. Called from the fixed step; never fires actions. */
+  read(): DriveInput {
+    const kbInput = this.kb.read();
+    const pad = findStandardGamepad();
+    if (!pad) return kbInput;
+    mapGamepad(pad, this.padOut);
+    return mergeDriveInputs(kbInput, this.padOut, this.mergedOut);
+  }
+
+  private setConnected(next: boolean) {
+    if (next === this._connected) return;
+    this._connected = next;
+    this.onConnectionChange?.(next);
+  }
+}

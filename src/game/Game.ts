@@ -8,6 +8,7 @@ import { CAR_COLORS } from '../car/carConfig';
 import { AI } from '../ai/aiConfig';
 import { createDevTools } from '../debug/devTools';
 import { Keyboard } from '../input/Keyboard';
+import { PlayerInput } from '../input/PlayerInput';
 import { buildEnvironment } from '../render/environment';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { createPostFx } from '../render/postfx';
@@ -27,6 +28,7 @@ import { cameraSystem } from './systems/camera';
 import { hudSystem } from './systems/hud';
 import { raceHudSystem } from './systems/raceHud';
 import { renderSystem } from './systems/render';
+import { rumbleSystem } from './systems/rumble';
 import { speedLinesSystem } from './systems/speedLines';
 import { visualsSystem } from './systems/visuals';
 import { createWorld, type World } from './world';
@@ -38,10 +40,11 @@ export class Game {
   readonly bus = new EventBus<GameEvents>();
   /** Run at 120 Hz, in this order: drive → physics (Rapier) → nitro + near-miss → detect events → gears → race. */
   readonly stepSystems: System[];
-  /** Run once per rendered frame, in this order: visuals → camera → speed lines → bloom kick → audio → HUD → race HUD → render. */
+  /** Run once per rendered frame, in this order: visuals → camera → speed lines → bloom kick → audio → rumble → HUD → race HUD → render. */
   readonly frameSystems: System[];
 
   private acc = 0;
+  private readonly input: PlayerInput;
   private last = 0;
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, autopilot: boolean, trackName: 'legacy' | 'test' = 'legacy') {
@@ -72,10 +75,16 @@ export class Game {
 
     // --- Input / tools ------------------------------------------------------
     const kb = new Keyboard();
+    const hint = document.getElementById('hint');
+    const baseHint = hint?.innerHTML ?? '';
+    const padHint = '<br />Pad: L-stick steer · RT/LT gas/brake · A nitro · B/RB drift · View reset · Start restart · Y FX';
+    const input = (this.input = new PlayerInput(kb, (connected) => {
+      if (hint) hint.innerHTML = connected ? baseHint + padHint : baseHint;
+    }));
     const dev = createDevTools(kb, renderer, scene, fx.bloom);
 
     // --- Systems ------------------------------------------------------------
-    this.stepSystems = createStepSystems(world, this.bus, () => kb.read());
+    this.stepSystems = createStepSystems(world, this.bus, () => input.read());
     const cam = cameraSystem(world, this.bus, camera);
     this.frameSystems = [
       visualsSystem(world),
@@ -83,6 +92,7 @@ export class Game {
       speedLinesSystem(world, scene, camera),
       bloomKickSystem(world, fx.bloom),
       audioSystem(world, this.bus, kb),
+      rumbleSystem(world, this.bus, () => input.getActuator()),
       hudSystem(world, dev, autopilot),
       raceHudSystem(world, this.bus),
       renderSystem(fx),
@@ -133,6 +143,7 @@ export class Game {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.acc += dt;
+    this.input.pollActions(); // pad restart/reset/FX between steps, like a key press
 
     while (this.acc >= STEP) {
       stepWorld(this.world, this.stepSystems, STEP);

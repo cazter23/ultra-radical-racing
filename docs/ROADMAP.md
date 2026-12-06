@@ -141,4 +141,5 @@ These three changes go in before phase 1, which is the first phase to need them.
 
 ## Later
 
+- **Gamepad input & rumble (done):** standard-layout controller support (`src/input/gamepad.ts`, `src/input/PlayerInput.ts`, `src/input/inputConfig.ts`) working simultaneously with keyboard (largest magnitude wins per axis), press-edge action routing, and event-driven `dual-rumble` feedback (`src/game/systems/rumble.ts`, respecting `FX.enabled` for speed-feel effects).
 - **Sound pass.** The phase 1 audio is a placeholder. Don't spend time on it until this pass. Then rethink the engine voice, wind and effects together, ideally once traffic and the city exist, so the mix can be judged in context. Start from decisions 0006–0008.
