@@ -1,10 +1,12 @@
 // Headless helpers for measuring car feel. Only imports Node-safe modules
-// (no DOM): Track, CarPhysics, AIDriver, the configs, game/ systems and events.
-import { CarPhysics } from '../src/car/CarPhysics';
+// (no DOM): Track, CarPhysics, PhysicsWorld, AIDriver, the configs, game/ systems and events.
+// Rapier's WASM is initialised by test/setup.ts before any test runs.
+import { CarPhysics, senseCars, stepCars } from '../src/car/CarPhysics';
 import { EventBus, type GameEvents } from '../src/game/events';
 import { createStepSystems, stepWorld } from '../src/game/stepSystems';
 import { createWorld, type CarEntity } from '../src/game/world';
 import { emptyInput, type DriveInput } from '../src/input/Keyboard';
+import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { Track } from '../src/track/Track';
 
 export const DT = 1 / 120;
@@ -20,6 +22,19 @@ export function openTrack(): Track {
   const t = new Track();
   (t as unknown as { halfWidth: number }).halfWidth = 1e5;
   return t;
+}
+
+/** A fresh Rapier world for `track`; an `openTrack()` gets no wall colliders. */
+export function newPhysics(track: Track): PhysicsWorld {
+  return new PhysicsWorld(track, { walls: track.halfWidth < 1e4 });
+}
+
+/** One fixed step for bare cars outside a World: handling, then the physics and nitro steps (the game's order). */
+export function stepBare(physics: PhysicsWorld, cars: CarPhysics[], inputs: DriveInput[]) {
+  cars.forEach((c, k) => c.drive(inputs[k], DT));
+  const contacts = stepCars(physics, cars, DT);
+  senseCars(cars, DT);
+  return contacts;
 }
 
 export interface Sample {
@@ -38,7 +53,8 @@ export interface Sample {
  * Speed is held by capping max speed at the starting speed and holding throttle.
  */
 export function simulate(track: Track, kmh: number, seconds: number, inputAt: (t: number) => Partial<DriveInput>) {
-  const car = new CarPhysics(track);
+  const physics = newPhysics(track);
+  const car = new CarPhysics(track, physics);
   car.placeAt(60, 0);
   const v = kmh / 3.6;
   car.vx = Math.sin(car.heading) * v;
@@ -50,7 +66,7 @@ export function simulate(track: Track, kmh: number, seconds: number, inputAt: (t
   let prevVel = Math.atan2(car.vx, car.vz);
   for (let i = 0; i < Math.round(seconds / DT); i++) {
     const t = i * DT;
-    car.step({ ...emptyInput(), throttle: 1, ...inputAt(t) }, DT);
+    stepBare(physics, [car], [{ ...emptyInput(), throttle: 1, ...inputAt(t) }]);
     const va = Math.atan2(car.vx, car.vz);
     const dva = Math.atan2(Math.sin(va - prevVel), Math.cos(va - prevVel));
     prevVel = va;
@@ -108,7 +124,7 @@ export function seededRandom(seed = 1234) {
  * the game. `input` is the player's held keys; `events` logs every event emitted.
  */
 export function eventRig(track: Track, kmh: number, opts: { s?: number; lane?: number } = {}) {
-  const phys = new CarPhysics(track);
+  const phys = new CarPhysics(track, newPhysics(track));
   phys.placeAt(opts.s ?? 60, opts.lane ?? 0);
   const v = kmh / 3.6;
   phys.vx = Math.sin(phys.heading) * v;

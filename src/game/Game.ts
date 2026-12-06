@@ -9,6 +9,7 @@ import { AI } from '../ai/aiConfig';
 import { createDevTools } from '../debug/devTools';
 import { Keyboard } from '../input/Keyboard';
 import { buildEnvironment } from '../render/environment';
+import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { createPostFx } from '../render/postfx';
 import { Track } from '../track/Track';
 import { buildTrackMesh } from '../track/trackMesh';
@@ -31,7 +32,7 @@ const STEP = 1 / 120;
 export class Game {
   readonly world: World<Car>;
   readonly bus = new EventBus<GameEvents>();
-  /** Run at 120 Hz, in this order: drive → collide → detect events → gears. */
+  /** Run at 120 Hz, in this order: drive → physics (Rapier) → nitro + near-miss → detect events → gears. */
   readonly stepSystems: System[];
   /** Run once per rendered frame, in this order: visuals → camera → speed lines → bloom kick → audio → HUD → render. */
   readonly frameSystems: System[];
@@ -47,7 +48,9 @@ export class Game {
     buildEnvironment(scene, track);
     const fx = createPostFx(renderer, scene, camera);
 
-    // --- Cars ---------------------------------------------------------------
+    // --- Physics + cars ------------------------------------------------------
+    // Rapier's WASM is already compiled: main.ts awaits initPhysics() first.
+    const physics = new PhysicsWorld(track);
     const total = AI.count + 1;
     const cars: Car[] = [];
     for (let k = 0; k < total; k++) {
@@ -55,7 +58,7 @@ export class Game {
       const color = slot.isPlayer ? CAR_COLORS[0] : CAR_COLORS[(k % (CAR_COLORS.length - 1)) + 1];
       const aiDriven = !slot.isPlayer || autopilot;
       const driver = aiDriven ? new AIDriver(track, slot.aiLane, slot.skill) : null;
-      const car = new Car(track, color, slot.isPlayer ? 'player' : 'rival', driver);
+      const car = new Car(track, physics, color, slot.isPlayer ? 'player' : 'rival', driver);
       car.phys.placeAt(track.wrapS(slot.s), slot.lane);
       scene.add(car.vis.root);
       cars.push(car);
@@ -100,7 +103,7 @@ export class Game {
     });
 
     // Expose a handle for debugging in the console.
-    (window as unknown as { urr: unknown }).urr = { cars, track, player: world.player, scene, game: this };
+    (window as unknown as { urr: unknown }).urr = { cars, track, player: world.player, scene, physics, game: this };
   }
 
   start() {

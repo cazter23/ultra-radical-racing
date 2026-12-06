@@ -1,14 +1,60 @@
+import { RAPIER } from '../physics/rapier';
+import type { PhysicsWorld } from '../physics/PhysicsWorld';
+import { wallLine } from '../physics/trackWalls';
 import type { Track } from '../track/Track';
 
 /**
- * The car's footprint, shared by collision (which Rapier replaces) and near-miss
- * sensing (which stays). Values are unchanged from the original CarPhysics.
+ * The car's footprint and its Rapier body, shared by the physics step and near-miss sensing.
+ * The collider is a capsule lying along the car (decision 0009), sized to keep the old numbers
+ * where they matter: the centre stops 1.1 m from a wall it runs along, and two cars nose to tail
+ * bump at 3 m between centres.
  */
 
-/** Car radius for car-vs-car bumps (m). */
-export const CAR_RADIUS = 1.5;
+/** Capsule radius = half the car's width (m). */
+export const CAR_HALF_WIDTH = 1.1;
+/** Half the capsule's length, tip to tip (m). */
+export const CAR_HALF_LENGTH = 1.5;
+/** Car-vs-car bounciness (Rapier restitution). Walls use 0 in Rapier and the car's own response instead. */
+export const CAR_RESTITUTION = 0.3;
+/**
+ * Soft-CCD prediction distance (m). Larger than a car moves in one step at top speed with nitro
+ * (94.5 m/s → 0.79 m), so Rapier catches a contact in the step it happens instead of letting the car
+ * sink in first. Phase 4 oncoming traffic closes at twice that; revisit then.
+ */
+export const CAR_CCD_PREDICTION = 1;
 
-/** Furthest the car's centre may sit from the centreline before it touches a wall (m). */
+/** Furthest the car's centre may sit from the centreline before its side touches a wall (m). */
 export function wallLimit(track: Track) {
-  return track.halfWidth + 0.4 - 1.1;
+  return wallLine(track) - CAR_HALF_WIDTH;
+}
+
+/** Quaternion for a yaw of `heading` about +Y (car meshes face +Z with rotation.y = heading). */
+export function yawRotation(heading: number) {
+  return { x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) };
+}
+
+/**
+ * A dynamic body on the flat track: Y translation locked (phase 3 lifts it) and every rotation
+ * locked, because heading belongs to handling. Unit mass, so impulses read as velocity changes (m/s).
+ * No friction: a bump only pushes along the contact normal, as before.
+ */
+export function createCarBody(physics: PhysicsWorld) {
+  const body = physics.world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic()
+      .enabledTranslations(true, false, true)
+      .lockRotations()
+      .setGravityScale(0)
+      .setCanSleep(false)
+      .setSoftCcdPrediction(CAR_CCD_PREDICTION),
+  );
+  const q = Math.SQRT1_2; // capsules run along local Y; turn it to lie along the car (+Z)
+  const collider = physics.world.createCollider(
+    RAPIER.ColliderDesc.capsule(CAR_HALF_LENGTH - CAR_HALF_WIDTH, CAR_HALF_WIDTH)
+      .setRotation({ x: q, y: 0, z: 0, w: q })
+      .setMass(1)
+      .setFriction(0)
+      .setRestitution(CAR_RESTITUTION),
+    body,
+  );
+  return { body, collider };
 }

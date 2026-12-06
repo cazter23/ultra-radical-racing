@@ -1,6 +1,6 @@
 # 0001: Custom arcade physics for the prototype
 
-- **Status:** accepted. It will be superseded by [0003](0003-rapier-for-crashes.md) when phase 2 lands.
+- **Status:** superseded by [0003](0003-rapier-for-crashes.md), implemented in phase 2 ([0009](0009-rapier-car-bodies.md))
 - **Date:** 2026-12-05
 
 ## Context

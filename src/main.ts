@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AUDIO } from './audio/audioConfig';
 import { Game } from './game/Game';
+import { initPhysics } from './physics/rapier';
 import { RENDER } from './render/renderConfig';
 
 const params = new URLSearchParams(location.search);
@@ -14,4 +15,5 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = RENDER.exposure;
 document.body.appendChild(renderer.domElement);
 
+await initPhysics(); // Rapier WASM: compile before the Game builds its physics world
 new Game(renderer, new THREE.Scene(), autopilot).start();

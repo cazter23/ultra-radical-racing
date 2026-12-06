@@ -6,7 +6,7 @@ import { createDrivetrain, gearCount, stepDrivetrain } from '../src/car/drivetra
 import { DRIVETRAIN } from '../src/car/drivetrainConfig';
 import type { GameEvents } from '../src/game/events';
 import { emptyInput } from '../src/input/Keyboard';
-import { DT, eventRig, openTrack } from './harness';
+import { DT, eventRig, newPhysics, openTrack, stepBare } from './harness';
 
 const seconds = (s: number) => Math.round(s / DT);
 
@@ -76,12 +76,14 @@ describe('drivetrain on a real run', () => {
 
   it('does not touch physics: a run through the systems matches a bare CarPhysics run', () => {
     const rig = eventRig(openTrack(), 0);
-    const bare = new CarPhysics(openTrack());
+    const open = openTrack();
+    const physics = newPhysics(open);
+    const bare = new CarPhysics(open, physics);
     bare.placeAt(60, 0);
     const input = { ...emptyInput(), throttle: 1 };
     for (let i = 0; i < seconds(8); i++) {
       rig.step();
-      bare.step(input, DT);
+      stepBare(physics, [bare], [input]);
     }
     expect(rig.phys.x).toBe(bare.x);
     expect(rig.phys.z).toBe(bare.z);

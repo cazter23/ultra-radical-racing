@@ -6,7 +6,7 @@ import { EventBus, type GameEvents } from '../src/game/events';
 import { createStepSystems, stepWorld } from '../src/game/stepSystems';
 import { createWorld } from '../src/game/world';
 import { emptyInput } from '../src/input/Keyboard';
-import { DT, eventRig, getTrack, openTrack } from './harness';
+import { DT, eventRig, getTrack, newPhysics, openTrack } from './harness';
 
 const seconds = (s: number) => Math.round(s / DT);
 
@@ -78,8 +78,9 @@ describe('nitro events', () => {
 describe('carHit and nearMiss', () => {
   it('a rear-end bump emits one carHit and one car nearMiss each, not one per step', () => {
     const track = getTrack();
-    const a = new CarPhysics(track);
-    const b = new CarPhysics(track);
+    const physics = newPhysics(track);
+    const a = new CarPhysics(track, physics);
+    const b = new CarPhysics(track, physics);
     a.placeAt(60, 0);
     b.placeAt(66, 0);
     a.vx = Math.sin(a.heading) * 50;

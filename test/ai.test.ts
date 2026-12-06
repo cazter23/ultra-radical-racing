@@ -2,10 +2,10 @@
 // checks the pack drives the circuit cleanly.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
-import { CarPhysics, collideCars } from '../src/car/CarPhysics';
+import { CarPhysics, senseCars, stepCars } from '../src/car/CarPhysics';
 import { AI } from '../src/ai/aiConfig';
 import { gridSlot } from '../src/game/grid';
-import { DT, getTrack, seededRandom } from './harness';
+import { DT, getTrack, newPhysics, seededRandom } from './harness';
 
 const SECONDS = 90;
 
@@ -19,12 +19,13 @@ interface Result {
 function race(): Result {
   const track = getTrack();
   const total = AI.count + 1;
+  const physics = newPhysics(track);
   const cars: CarPhysics[] = [];
   const drivers: AIDriver[] = [];
   const resets = new Array(total).fill(0);
   for (let k = 0; k < total; k++) {
     const slot = gridSlot(k, total);
-    const car = new CarPhysics(track);
+    const car = new CarPhysics(track, physics);
     car.placeAt(track.wrapS(slot.s), slot.lane);
     // Count AI stuck-recovery teleports (they call placeAt).
     const place = car.placeAt.bind(car);
@@ -43,8 +44,10 @@ function race(): Result {
   const walls = cars.map(() => 0);
   let t = 0;
   for (let i = 0; i < SECONDS / DT; i++) {
-    cars.forEach((c, k) => c.step(drivers[k].drive(c, cars, t, DT), DT));
-    collideCars(cars, DT);
+    // Same order as the game's fixed step: per car AI then handling, then one physics step for all.
+    cars.forEach((c, k) => c.drive(drivers[k].drive(c, cars, t, DT), DT));
+    stepCars(physics, cars, DT);
+    senseCars(cars, DT);
     t += DT;
     cars.forEach((c, k) => {
       let d = c.s - prev[k];

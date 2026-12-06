@@ -12,16 +12,17 @@ import { createStepSystems, stepWorld } from '../src/game/stepSystems';
 import { cameraSystem } from '../src/game/systems/camera';
 import { createWorld, type CarEntity, type World } from '../src/game/world';
 import { emptyInput } from '../src/input/Keyboard';
-import { DT, eventRig, getTrack, seededRandom } from './harness';
+import { DT, eventRig, getTrack, newPhysics, seededRandom } from './harness';
 
 /** A grid of 6 AI cars; the player-role car is AI-driven too, as under `?autopilot`. */
 function autopilotWorld() {
   const track = getTrack();
   const total = AI.count + 1;
+  const physics = newPhysics(track);
   const cars: CarEntity[] = [];
   for (let k = 0; k < total; k++) {
     const slot = gridSlot(k, total);
-    const phys = new CarPhysics(track);
+    const phys = new CarPhysics(track, physics);
     phys.placeAt(track.wrapS(slot.s), slot.lane);
     cars.push({ phys, role: slot.isPlayer ? 'player' : 'rival', driver: new AIDriver(track, slot.aiLane, slot.skill) });
   }
@@ -71,7 +72,7 @@ describe('camera shake subscriber', () => {
     const camera = new THREE.PerspectiveCamera();
     const { chase } = cameraSystem(r.world as unknown as World<Car>, r.bus, camera);
     const shake = vi.spyOn(chase, 'addShake');
-    const rival: CarEntity = { phys: new CarPhysics(getTrack()), role: 'rival', driver: null };
+    const rival: CarEntity = { phys: new CarPhysics(getTrack(), r.world.physics), role: 'rival', driver: null };
     return { r, shake, rival };
   }
 

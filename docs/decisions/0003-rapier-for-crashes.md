@@ -1,6 +1,6 @@
 # 0003: Rapier for crash physics
 
-- **Status:** accepted, not implemented (roadmap phase 2)
+- **Status:** accepted, implemented in phase 2 (how: [0009](0009-rapier-car-bodies.md))
 - **Date:** 2026-12-05
 
 ## Context

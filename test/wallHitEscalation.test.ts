@@ -5,10 +5,10 @@ import { CarPhysics } from '../src/car/CarPhysics';
 import { EventBus, type GameEvents } from '../src/game/events';
 import { eventDetectionSystem } from '../src/game/systems/eventDetection';
 import { createWorld } from '../src/game/world';
-import { DT, getTrack } from './harness';
+import { DT, getTrack, newPhysics } from './harness';
 
 function rig() {
-  const phys = new CarPhysics(getTrack());
+  const phys = new CarPhysics(getTrack(), newPhysics(getTrack()));
   const car = { phys, role: 'player' as const, driver: null };
   const world = createWorld(getTrack(), [car]);
   const bus = new EventBus<GameEvents>();

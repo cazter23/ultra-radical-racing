@@ -1,17 +1,26 @@
 import { NITRO } from './nitroConfig';
 import { applyGrip, longitudinal, steerAndYaw } from './handling';
-import { integrate } from './integrate';
-import { bumpCars, collideWalls } from './collision';
+import { wallResponse } from './collision';
+import { createCarBody, yawRotation } from './carBody';
 import { carsWithin, relativeSpeed, wallGap } from './proximity';
 import { drainNitro, fillCarNearMiss, fillNitro } from './nitro';
 import type { DriveInput } from '../input/Keyboard';
+import type { PhysicsWorld } from '../physics/PhysicsWorld';
+import type { RAPIER } from '../physics/rapier';
 import { Track, type TrackProjection } from '../track/Track';
 
 /**
- * Arcade car model on a flat XZ plane. Owns the car state; the work is done by
- * plain functions in handling, integrate, collision, proximity and nitro.
+ * Arcade car on a Rapier body (decision 0009). Owns the car state; handling, nitro and proximity
+ * are plain functions over it, and Rapier moves the body and resolves contacts.
+ * A fixed step for all cars is: `drive` each car (handling sets heading and velocity) →
+ * `stepCars` (one Rapier step, read back, walls, car contacts) → `senseCars` (nitro fills,
+ * near-misses).
  * Conventions: heading h → forward f = (sin h, cos h), right r = (-cos h, sin h).
  * Positive steer (right) decreases h.
+ *
+ * `x, z` are read back from the body after each step; move a car only with `placeAt`. `heading`,
+ * `vx, vz` and `yawRate` belong to handling: they're written to the body before the Rapier step,
+ * and after it the velocity takes the contact impulses and the wall response.
  */
 export class CarPhysics {
   x = 0;
@@ -39,34 +48,49 @@ export class CarPhysics {
   nearMissCar = false;
 
   wallImpact = 0; // impact speed this step (for camera shake)
+  /** Cars this one touched in the last step (read by near-miss sensing, which skips them). */
+  readonly touching = new Set<CarPhysics>();
   private lastWallT = -10;
   private t = 0;
 
   maxSpeedMul = 1; // AI skill
   proj: TrackProjection = { index: -1, s: 0, lateral: 0, tx: 0, tz: 1 };
 
-  constructor(private track: Track) {}
+  readonly body: RAPIER.RigidBody;
+  readonly collider: RAPIER.Collider;
+
+  constructor(
+    private track: Track,
+    readonly physics: PhysicsWorld,
+  ) {
+    const { body, collider } = createCarBody(physics);
+    this.body = body;
+    this.collider = collider;
+  }
 
   get speed() {
     return Math.hypot(this.vx, this.vz);
   }
 
+  /** Teleports the car onto the track, at rest. Also the AI's stuck reset. */
   placeAt(s: number, lateral: number) {
     const p = this.track.sampleAt(s, { x: 0, z: 0, tx: 0, tz: 1 });
     this.x = this.prevX = p.x - p.tz * lateral;
     this.z = this.prevZ = p.z + p.tx * lateral;
     this.heading = this.prevHeading = Math.atan2(p.tx, p.tz);
     this.vx = this.vz = this.yawRate = this.steer = 0;
+    this.body.setTranslation({ x: this.x, y: 0, z: this.z }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.syncBody();
     this.proj.index = -1;
     this.track.project(this.x, this.z, -1, this.proj);
   }
 
   /**
-   * One fixed step, in this order: steer/yaw → grip → nitro drain → longitudinal
-   * → integrate → walls → nitro fill. Rapier replaces integrate + walls (and
-   * `collideCars`' bump); handling and nitro stay.
+   * The handling half of a fixed step, in this order: steer/yaw → grip → nitro drain →
+   * longitudinal. Writes the new heading and velocity to the body; the car moves in `stepCars`.
    */
-  step(inp: DriveInput, dt: number) {
+  drive(inp: DriveInput, dt: number) {
     this.t += dt;
     this.prevX = this.x;
     this.prevZ = this.z;
@@ -78,18 +102,42 @@ export class CarPhysics {
     const frame = applyGrip(this, grip, dt);
     const vmax = drainNitro(this, inp, dt);
     longitudinal(this, frame, inp, this.boosting, vmax, dt);
+    this.syncBody();
+  }
 
-    integrate(this, dt);
-
+  /**
+   * After the Rapier step: read the position back, add the car-contact velocity change `dvx, dvz`
+   * (unit mass, so impulse = Δv), project onto the track, then the wall response if a wall is touched.
+   */
+  afterStep(dvx: number, dvz: number) {
+    const p = this.body.translation();
+    this.x = p.x;
+    this.z = p.z;
+    this.vx += dvx;
+    this.vz += dvz;
     this.track.project(this.x, this.z, this.proj.index, this.proj);
-    if (collideWalls(this, this.track)) this.lastWallT = this.t;
+    const wall = this.physics.wallContact(this.collider);
+    if (wall) {
+      this.lastWallT = this.t;
+      wallResponse(this, wall.nx, wall.nz);
+    }
+    this.syncBody();
+  }
 
+  /** Drift and wall near-miss nitro fills, from this step's state. */
+  fillNitro(dt: number) {
     fillNitro(this, wallGap(this.track, this.proj.lateral), this.t - this.lastWallT, dt);
   }
 
   /** Track progress in metres, continuous across laps. */
   get s() {
     return this.proj.s;
+  }
+
+  /** Body ← handling: heading (rotation is locked, so Rapier never turns it) and velocity. */
+  private syncBody() {
+    this.body.setRotation(yawRotation(this.heading), true);
+    this.body.setLinvel({ x: this.vx, y: 0, z: this.vz }, true);
   }
 }
 
@@ -102,25 +150,66 @@ export interface CarContact {
 }
 
 /**
- * Circle-vs-circle bumping between cars, plus car near-miss nitro.
- * Returns the bumps that exchanged momentum this step (empty almost always).
- * One pair loop: per pair, the bump response, then near-miss sensing + fill if the
- * cars didn't touch. Two passes would change results when 3+ cars bunch up.
+ * The physics half of a fixed step for every car in `physics`: one Rapier step, then per pair the
+ * car-vs-car impulse (and whether they touch), then per car the read-back and wall response.
+ * Returns the bumps that exchanged momentum, in car order (a before b).
  */
-export function collideCars(cars: CarPhysics[], dt: number): CarContact[] {
+export function stepCars(physics: PhysicsWorld, cars: CarPhysics[], dt: number): CarContact[] {
+  physics.step(dt);
+
+  const index = new Map<number, number>();
+  cars.forEach((c, i) => {
+    index.set(c.collider.handle, i);
+    c.touching.clear();
+  });
+  const dvx = new Array<number>(cars.length).fill(0);
+  const dvz = new Array<number>(cars.length).fill(0);
   const contacts: CarContact[] = [];
+  const js: number[] = [];
+  for (let i = 0; i < cars.length; i++) {
+    const a = cars[i];
+    js.length = 0;
+    physics.forEachPair(a.collider, (other) => {
+      const j = index.get(other.handle);
+      if (j !== undefined && j > i) js.push(j);
+    });
+    js.sort((p, q) => p - q);
+    for (const j of js) {
+      const b = cars[j];
+      const hit = physics.impulseBetween(a.collider, b.collider);
+      if (hit.impulse > 0) {
+        contacts.push({ a, b, impulse: hit.impulse });
+        dvx[i] -= hit.nx * hit.impulse;
+        dvz[i] -= hit.nz * hit.impulse;
+        dvx[j] += hit.nx * hit.impulse;
+        dvz[j] += hit.nz * hit.impulse;
+      }
+      if (hit.impulse > 0 || physics.touching(a.collider, b.collider)) {
+        a.touching.add(b);
+        b.touching.add(a);
+      }
+    }
+  }
+  cars.forEach((c, i) => c.afterStep(dvx[i], dvz[i]));
+  return contacts;
+}
+
+/**
+ * Nitro fills and near-miss sensing after the physics step: each car's drift and wall near-miss
+ * fill, then one pair loop for car near-misses. Pairs that touched this step are a bump, not a
+ * near-miss, so they're skipped (as before the port).
+ */
+export function senseCars(cars: CarPhysics[], dt: number) {
+  for (const c of cars) c.fillNitro(dt);
   for (const c of cars) c.nearMissCar = false;
   for (let i = 0; i < cars.length; i++) {
     for (let j = i + 1; j < cars.length; j++) {
       const a = cars[i];
       const b = cars[j];
-      // Broad phase is the near-miss radius (it's larger than a bump), as before the split.
-      if (!carsWithin(a, b, NITRO.carNearMissDist)) continue;
-      if (bumpCars(a, b, contacts)) continue;
+      if (!carsWithin(a, b, NITRO.carNearMissDist) || a.touching.has(b)) continue;
       const rel = relativeSpeed(a, b);
       fillCarNearMiss(a, rel, dt);
       fillCarNearMiss(b, rel, dt);
     }
   }
-  return contacts;
 }

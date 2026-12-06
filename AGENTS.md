@@ -1,6 +1,6 @@
 # Ultra Radical Racing: agent guide
 
-A 3D browser street racer in **Three.js + Vite + TypeScript**. It's at the prototype stage: a neon loop track, an arcade car with drift and nitro, 5 AI opponents, a chase camera and bloom. Next it heads toward **neon city street racing with traffic** (see [docs/VISION.md](docs/VISION.md) and [docs/ROADMAP.md](docs/ROADMAP.md)).
+A 3D browser street racer in **Three.js + Vite + TypeScript**, with **Rapier** physics under arcade handling. It's at the prototype stage: a neon loop track, an arcade car with drift and nitro, 5 AI opponents, a chase camera and bloom. Next it heads toward **neon city street racing with traffic** (see [docs/VISION.md](docs/VISION.md) and [docs/ROADMAP.md](docs/ROADMAP.md)).
 
 This file is the source of truth for every coding agent. `CLAUDE.md` imports it.
 
@@ -27,16 +27,20 @@ src/
   game/world.ts        World + CarEntity {phys, role, driver}                [Node-safe]
   game/events.ts       typed event bus + the event catalogue                 [Node-safe]
   game/system.ts       System { step?, frame? }                              [Node-safe]
-  game/stepSystems.ts  the fixed-step list: drive → collide → detect events [Node-safe]
-  game/systems/        one file per system (driving, collisions, eventDetection, gears are Node-safe;
+  game/stepSystems.ts  the fixed-step list: drive → physics → nitro → detect events → gears [Node-safe]
+  game/systems/        one file per system (driving, physics, nitro, eventDetection, gears are Node-safe;
                        visuals, camera, speedLines, bloomKick, audio, hud, render are per-frame, browser-only)
   game/grid.ts         starting grid slots (shared by game and tests)       [Node-safe]
   game/fx.ts           FX.enabled, the F-key A/B switch for phase 1 effects   [Node-safe]
   input/Keyboard.ts    DriveInput: the one input shape for player and AI
-  car/CarPhysics.ts    owns car state; step() calls the modules below      [Node-safe]
-  car/handling.ts, integrate.ts, collision.ts, proximity.ts, nitro.ts, carBody.ts
-                       steer/grip/drift, move, wall + car response, near-miss sensing, nitro meter
-                       (Rapier replaces integrate + collision)              [all Node-safe]
+  physics/rapier.ts    Rapier import + initPhysics() (async WASM init)    [Node-safe]
+  physics/PhysicsWorld.ts  the Rapier world: wall colliders, step, contact queries  [Node-safe]
+  physics/trackWalls.ts    wall line + wall trimesh built from the Track    [Node-safe]
+  car/CarPhysics.ts    owns car state + its Rapier body; drive() = handling, stepCars() = Rapier
+                       step + walls + contacts, senseCars() = nitro + near-miss  [Node-safe]
+  car/handling.ts, collision.ts, proximity.ts, nitro.ts, carBody.ts
+                       steer/grip/drift, wall response, near-miss sensing, nitro meter,
+                       capsule footprint + body                             [all Node-safe]
   car/Car.ts           physics + visuals glue, interpolation, nitro visuals
   car/carMesh.ts       procedural car model
   car/drivetrain.ts    cosmetic gear + rpm from speed and throttle           [Node-safe]
@@ -69,6 +73,7 @@ docs/                  vision, roadmap, architecture, tuning targets, decision r
   - A sign slip here mirrors the steering. Test it.
 - **Fixed timestep.**
   - Physics steps at 120 Hz in `Game.ts` (the fixed-step systems), and rendering interpolates using `prevX/prevZ/prevHeading`.
+  - One Rapier `world.step()` per fixed step for every car, in the `physics` system. Never step the Rapier world anywhere else.
   - Physics must never use frame `dt` or wall-clock time.
 - **Systems and events.**
   - New behaviour (audio, particles, traffic, race logic) is a **system** added to `Game`'s ordered lists, not an edit to the loop. See "How to add a system" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -79,7 +84,8 @@ docs/                  vision, roadmap, architecture, tuning targets, decision r
   - Read `CAR.x` at the point of use. Never copy values into module-level constants.
   - New tunables go in the config file of the area they tune, plus a slider in `devTools.ts` if they affect feel. Don't make a new catch-all config file.
 - **One input shape.** Player and AI both produce a `DriveInput` and share `CarPhysics`. Don't fork physics per driver.
-- **Node-safe modules** (`Track`, `CarPhysics`, `AIDriver`, the config files, and the files marked in Layout under `game/`) are imported by tests.
+- **Physics init is async.** Rapier's WASM must be compiled before any `PhysicsWorld` exists: `main.ts` awaits `initPhysics()` before `new Game`, and tests get it from `test/setup.ts`. A car needs a world (`new CarPhysics(track, physics)`); move it only with `placeAt` ([decision 0009](docs/decisions/0009-rapier-car-bodies.md)).
+- **Node-safe modules** (`Track`, `CarPhysics`, `physics/`, `AIDriver`, the config files, and the files marked in Layout under `game/`) are imported by tests.
   - They must not touch `window`/`document`/WebGL at import time.
   - Keep DOM and Three.js scene code in the mesh, render, camera and debug modules, and in `Game.ts` and the per-frame systems.
 - **Speed-feel effects honour `FX.enabled`.** Any new camera, screen or audio effect that is part of the speed feel must do exactly nothing when it is false, so F gives a true A/B.

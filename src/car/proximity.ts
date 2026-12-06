@@ -2,12 +2,11 @@ import { wallLimit } from './carBody';
 import type { Track } from '../track/Track';
 
 /**
- * Near-miss sensing: how close the car is to a wall or another car. Kept out of
- * collision because Rapier reports contacts, not near-misses, so this stays when
- * Rapier replaces the collision response.
+ * Near-miss sensing: how close the car is to a wall or another car. Rapier reports
+ * contacts, not near-misses, so this stays ours.
  */
 
-/** Space left between the car and the nearer wall (m); negative never survives `collideWalls`. */
+/** Space left between the car's side and the nearer wall (m), along the track normal. About 0 while touching. */
 export function wallGap(track: Track, lateral: number) {
   return wallLimit(track) - Math.abs(lateral);
 }

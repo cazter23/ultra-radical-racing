@@ -3,6 +3,7 @@ import type { AIDriver } from '../ai/AIDriver';
 import type { CarEntity, CarRole } from '../game/world';
 import { CAR } from './carConfig';
 import type { DriveInput } from '../input/Keyboard';
+import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import { Track } from '../track/Track';
 import { buildCarMesh, type CarVisual } from './carMesh';
 import { CarPhysics } from './CarPhysics';
@@ -24,12 +25,13 @@ export class Car implements CarEntity {
 
   constructor(
     track: Track,
+    physics: PhysicsWorld,
     hex: number,
     readonly role: CarRole = 'rival',
     readonly driver: AIDriver | null = null,
   ) {
     this.hex = hex;
-    this.phys = new CarPhysics(track);
+    this.phys = new CarPhysics(track, physics);
     this.vis = buildCarMesh(hex);
   }
 

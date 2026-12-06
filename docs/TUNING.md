@@ -4,7 +4,7 @@ The feel targets are what `test/handling.test.ts` enforces. Each **test limit** 
 
 ## How it's measured
 
-`test/harness.ts` puts a `CarPhysics` on an open copy of the track (walls pushed away) at a held speed, then applies keyboard-style full right lock.
+`test/harness.ts` puts a `CarPhysics` in its own Rapier world on an open copy of the track (walls pushed away, no wall colliders) at a held speed, then applies keyboard-style full right lock.
 
 - **Path response:** time until the *direction of travel* (not the nose) reaches 90% of its final turn rate. This is what "weighty" feels like.
 - **Steady slide:** the angle between the nose and the direction of travel in a normal turn (no Shift).

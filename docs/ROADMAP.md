@@ -56,7 +56,9 @@ These three changes go in before phase 1, which is the first phase to need them.
 - Handling tests are unchanged.
 - Audio starts only after user input (browser autoplay rules).
 
-## ⬜ Phase 2: Rapier port
+## 🟨 Phase 2: Rapier port
+
+**Status:** built, **waiting on a play-through.** The user judges whether the feel is the same. All tests pass with only their setup changed. The measured before/after (handling identical, free paths within 0.7 mm, wall and bump results within a few per cent, a clean AI race) is in [decision 0009](decisions/0009-rapier-car-bodies.md).
 
 **Scope**
 - ✅ **First, as a refactor before any Rapier code:** split `CarPhysics` into
@@ -65,14 +67,14 @@ These three changes go in before phase 1, which is the first phase to need them.
   - **collision:** walls and car-vs-car response only
   - **nitro:** the meter, plus fills that stay per-step and continuous (not driven by events). Near-miss sensing (`proximity.ts`) is kept outside collision, because Rapier gives contacts, not near-misses.
 
-  Done: a pure refactor, with every test unchanged and a step-by-step state dump identical to before. Next, integrate and collision get replaced by Rapier.
-- Move car physics onto Rapier rigid bodies, keeping the current arcade feel: custom handling forces on top, not a sim vehicle.
-- Static colliders for track walls.
-- Car-to-car contact through Rapier.
+  Done: a pure refactor, with every test unchanged and a step-by-step state dump identical to before. Integrate and the collision response were then replaced by Rapier (below).
+- ✅ Move car physics onto Rapier rigid bodies, keeping the current arcade feel: custom handling on top, not a sim vehicle. Handling sets heading and velocity; Rapier moves the body ([decision 0009](decisions/0009-rapier-car-bodies.md)).
+- ✅ Static colliders for track walls: one closed triangle-mesh band per wall, with our glance-off response on top.
+- ✅ Car-to-car contact through Rapier: capsule colliders, restitution 0.3.
 
 **Done when**
-- `test/handling.test.ts` and `test/ai.test.ts` pass, with the harness adapted to Rapier and no loosened thresholds.
-- The game feels the same.
+- ✅ `test/handling.test.ts` and `test/ai.test.ts` pass, with the harness adapted to Rapier and no loosened thresholds.
+- ⬜ The game feels the same (play-through).
 - See [decision 0003](decisions/0003-rapier-for-crashes.md).
 
 ## ⬜ Phase 3: City track

@@ -2,7 +2,7 @@ import type { DriveInput } from '../../input/Keyboard';
 import type { System } from '../system';
 import type { World } from '../world';
 
-/** Fixed step 1: pick each car's input (AI or player), then run its physics. */
+/** Fixed step 1: pick each car's input (AI or player), then run its handling (the car moves in the physics system). */
 export function drivingSystem(world: World, readPlayerInput: () => DriveInput): System {
   return {
     step(dt) {
@@ -14,7 +14,7 @@ export function drivingSystem(world: World, readPlayerInput: () => DriveInput): 
           input.nitro = playerInput.nitro; // autopilot still lets you test nitro
         }
         world.inputs.set(car, input);
-        car.phys.step(input, dt);
+        car.phys.drive(input, dt);
       }
     },
   };

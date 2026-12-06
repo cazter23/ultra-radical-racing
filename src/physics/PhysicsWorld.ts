@@ -1,0 +1,106 @@
+// The Rapier world: static track walls plus whatever bodies the game adds (cars for now).
+// Node-safe once `initPhysics()` has resolved. See docs/decisions/0009-rapier-car-bodies.md.
+import { RAPIER } from './rapier';
+import { wallMesh } from './trackWalls';
+import type { Track } from '../track/Track';
+
+/**
+ * Two colliders closer than this count as touching (m). Rapier leaves resting contacts within about
+ * 1 mm (its allowed linear error); speculative contacts stop bodies at ~0.
+ */
+export const TOUCH_DIST = 0.005;
+
+/** A wall the collider is touching: the contact normal (unit, in XZ) points from the collider into the wall. */
+export interface WallContact {
+  nx: number;
+  nz: number;
+  distance: number;
+}
+
+/** What one contact pair exchanged in the last step. The normal (unit, XZ) points from the first collider to the second. */
+export interface PairImpulse {
+  impulse: number;
+  nx: number;
+  nz: number;
+}
+
+export class PhysicsWorld {
+  readonly world: RAPIER.World;
+  private readonly walls: RAPIER.Collider[] = [];
+
+  /**
+   * `walls: false` leaves the track's walls out (open-ground handling tests). Otherwise each wall is
+   * one static triangle-mesh collider with no friction and no restitution: Rapier only stops the
+   * car at the wall, and the car's own wall response (`car/collision.ts`) sets how it leaves.
+   */
+  constructor(track: Track | null, opts: { walls?: boolean } = {}) {
+    this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+    if (track && opts.walls !== false) {
+      for (const side of [1, -1] as const) {
+        const { vertices, indices } = wallMesh(track, side);
+        const desc = RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
+          .setFriction(0)
+          .setRestitution(0)
+          // Min beats the cars' Average rule, so a car-wall contact never bounces inside Rapier.
+          .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+          .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min);
+        this.walls.push(this.world.createCollider(desc));
+      }
+    }
+  }
+
+  /** One Rapier step of `dt` seconds (the game's fixed step). */
+  step(dt: number) {
+    if (this.world.timestep !== dt) this.world.timestep = dt;
+    this.world.step();
+  }
+
+  /** The nearest wall `collider` touches after the last step, or null. Uses the current poses, not last step's manifolds. */
+  wallContact(collider: RAPIER.Collider): WallContact | null {
+    let best: WallContact | null = null;
+    for (const wall of this.walls) {
+      const c = collider.contactCollider(wall, TOUCH_DIST);
+      if (!c || c.distance > TOUCH_DIST || (best && c.distance >= best.distance)) continue;
+      const l = Math.hypot(c.normal1.x, c.normal1.z) || 1;
+      best = { nx: c.normal1.x / l, nz: c.normal1.z / l, distance: c.distance };
+    }
+    return best;
+  }
+
+  /** Colliders whose contact pair with `collider` is live (bounding boxes, padded by the CCD prediction, overlap). */
+  forEachPair(collider: RAPIER.Collider, f: (other: RAPIER.Collider) => void) {
+    this.world.contactPairsWith(collider, f);
+  }
+
+  /** The total normal impulse the solver applied between `a` and `b` in the last step (0 if none). */
+  impulseBetween(a: RAPIER.Collider, b: RAPIER.Collider): PairImpulse {
+    const out: PairImpulse = { impulse: 0, nx: 0, nz: 0 };
+    this.world.contactPair(a, b, (m, flipped) => {
+      let imp = 0;
+      for (let k = 0; k < m.numContacts(); k++) imp += m.contactImpulse(k);
+      if (imp <= 0) return;
+      const n = m.normal();
+      const s = flipped ? -1 : 1;
+      out.impulse += imp;
+      out.nx += n.x * s * imp;
+      out.nz += n.z * s * imp;
+    });
+    const l = Math.hypot(out.nx, out.nz);
+    if (l > 0) {
+      out.nx /= l;
+      out.nz /= l;
+    }
+    return out;
+  }
+
+  /** True if `a` and `b` touch at their current poses. */
+  touching(a: RAPIER.Collider, b: RAPIER.Collider) {
+    const c = a.contactCollider(b, TOUCH_DIST);
+    return !!c && c.distance <= TOUCH_DIST;
+  }
+
+  /** Releases the WASM memory. The world is unusable afterwards. */
+  free() {
+    this.world.free();
+  }
+}

@@ -1,9 +1,10 @@
-// The simulated world: track, cars, player, sim clock. Node-safe: type imports only, so headless
-// tests can build a World from bare physics cars.
+// The simulated world: track, cars, physics world, player, sim clock. Node-safe: type imports only,
+// so headless tests can build a World from bare physics cars.
 import type { AIDriver } from '../ai/AIDriver';
 import type { CarContact, CarPhysics } from '../car/CarPhysics';
 import type { DrivetrainState } from '../car/drivetrain';
 import type { DriveInput } from '../input/Keyboard';
+import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { Track } from '../track/Track';
 
 /** What a car is for. Traffic joins this union in phase 4. */
@@ -20,12 +21,14 @@ export interface CarEntity {
 export interface World<C extends CarEntity = CarEntity> {
   track: Track;
   cars: C[];
-  /** `cars[i].phys`, kept in step with `cars`, for the AI and `collideCars`. */
+  /** `cars[i].phys`, kept in step with `cars`, for the AI and the physics step. */
   physList: CarPhysics[];
+  /** The Rapier world every car's body lives in (taken from the cars). */
+  physics: PhysicsWorld;
   player: C;
   /** Sim seconds, advanced once per fixed step (never by frame time). */
   time: number;
-  /** Car-vs-car bumps from this step's collision system; read by event detection. */
+  /** Car-vs-car bumps from this step's physics system; read by event detection. */
   contacts: CarContact[];
   /** The input each car used this step, set by the driving system. Read by the gear system. */
   inputs: Map<CarEntity, DriveInput>;
@@ -36,5 +39,7 @@ export interface World<C extends CarEntity = CarEntity> {
 export function createWorld<C extends CarEntity>(track: Track, cars: C[]): World<C> {
   const player = cars.find((c) => c.role === 'player');
   if (!player) throw new Error('World needs a player car');
-  return { track, cars, physList: cars.map((c) => c.phys), player, time: 0, contacts: [], inputs: new Map(), drivetrains: new Map() };
+  const physics = player.phys.physics;
+  if (cars.some((c) => c.phys.physics !== physics)) throw new Error('Every car must live in the same PhysicsWorld');
+  return { track, cars, physList: cars.map((c) => c.phys), physics, player, time: 0, contacts: [], inputs: new Map(), drivetrains: new Map() };
 }
