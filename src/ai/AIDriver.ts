@@ -43,6 +43,10 @@ export class AIDriver {
   // Overtaking state with side hysteresis.
   private passSide: -1 | 0 | 1 = 0;
   private passHoldT = 0;
+  /** After a committed side closes, wait this long before committing to any side again (stops pack chatter). */
+  private reopenT = 0;
+  /** The side that closed; during `reopenT` only this side may be re-committed. */
+  private droppedSide: -1 | 0 | 1 = 0;
   private lastSwitchClosed = false;
 
   // Hysteresis for which side of the nearest alongside neighbour we hold.
@@ -137,6 +141,8 @@ export class AIDriver {
     this.stuckT = 0;
     this.passSide = 0;
     this.passHoldT = 0;
+    this.reopenT = 0;
+    this.droppedSide = 0;
     this.lastSwitchClosed = false;
     this.alongsideCar = null;
     this.alongsideSign = 0;
@@ -160,6 +166,8 @@ export class AIDriver {
     this.avoid = 0;
     this.passSide = 0;
     this.passHoldT = 0;
+    this.reopenT = 0;
+    this.droppedSide = 0;
     this.alongsideCar = null;
     this.alongsideSign = 0;
   }
@@ -351,6 +359,7 @@ export class AIDriver {
 
     // --- 3. Overtaking & side-by-side lane selection -------------------------
     if (this.passHoldT > 0) this.passHoldT = Math.max(0, this.passHoldT - dt);
+    if (this.reopenT > 0) this.reopenT = Math.max(0, this.reopenT - dt);
 
     let desiredLane = this.baseLane + Math.sin(time * 0.11 + this.phase) * 4;
 
@@ -436,8 +445,10 @@ export class AIDriver {
             chosen = 1;
             this.passHoldT = AI.passHoldTime;
           } else {
+            this.droppedSide = chosen;
             chosen = 0;
             this.passHoldT = 0;
+            this.reopenT = AI.passReopenDelay;
           }
         } else if (rightOpen && this.passHoldT <= 0 && rightRoom > leftRoom + AI.passHysteresis) {
           chosen = 1;
@@ -450,23 +461,32 @@ export class AIDriver {
             chosen = -1;
             this.passHoldT = AI.passHoldTime;
           } else {
+            this.droppedSide = chosen;
             chosen = 0;
             this.passHoldT = 0;
+            this.reopenT = AI.passReopenDelay;
           }
         } else if (leftOpen && this.passHoldT <= 0 && leftRoom > rightRoom + AI.passHysteresis) {
           chosen = -1;
           this.passHoldT = AI.passHoldTime;
         }
       } else {
-        if (leftOpen && rightOpen) {
+        // Right after a side closed, only that same side may be re-committed (no left-right chatter).
+        // Never commit to the far side of a close blocker: that means cutting across its line.
+        const tooCloseToCross = blockGap < AI.passCrossGap;
+        const leftAllowed =
+          leftOpen && !(this.reopenT > 0 && this.droppedSide === 1) && !(tooCloseToCross && myLat > bl + 1);
+        const rightAllowed =
+          rightOpen && !(this.reopenT > 0 && this.droppedSide === -1) && !(tooCloseToCross && myLat < bl - 1);
+        if (leftAllowed && rightAllowed) {
           if (myLat < bl - 0.6 && leftRoom >= rightRoom - 1.5) chosen = -1;
           else if (myLat > bl + 0.6 && rightRoom >= leftRoom - 1.5) chosen = 1;
           else chosen = leftRoom >= rightRoom ? -1 : 1;
           this.passHoldT = AI.passHoldTime;
-        } else if (leftOpen) {
+        } else if (leftAllowed) {
           chosen = -1;
           this.passHoldT = AI.passHoldTime;
-        } else if (rightOpen) {
+        } else if (rightAllowed) {
           chosen = 1;
           this.passHoldT = AI.passHoldTime;
         }
@@ -572,6 +592,10 @@ export class AIDriver {
 
     if (squeezed && squeezeYieldSpeed < Infinity) {
       yieldCap = Math.min(yieldCap, Math.max(0, squeezeYieldSpeed));
+      if (this.passSide !== 0) {
+        this.droppedSide = this.passSide;
+        this.reopenT = AI.passReopenDelay;
+      }
       this.passSide = 0;
       this.passHoldT = 0;
     }

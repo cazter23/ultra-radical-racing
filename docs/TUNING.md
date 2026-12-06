@@ -48,7 +48,7 @@ The feel targets are what `test/handling.test.ts` enforces. Each **test limit** 
 
 ## AI racing (`AI` in `src/ai/aiConfig.ts`)
 
-`test/aiRacing.test.ts` runs 2-lap all-AI races across three canonical seeds (`1234`, `42`, `991122`) on both the default 3 km loop and the 1.505 km flat test route (`?track=test`) to keep the full test suite around ~5 s. The player autopilot (`skill >= 1`) keeps the reference behaviour so `?autopilot` tests remain comparable; **overtakes and car-to-car contacts below exclude the player slot and measure rivals only**. On 3-lap races over five seeds (`1234`, `42`, `991122`, `7`, `2025`), finish spread averages 6.10 s (default) and 8.25 s (test), with 5.6 and 3.4 rival-only overtakes after lap 1.
+`test/aiRacing.test.ts` runs 2-lap all-AI races across three canonical seeds (`1234`, `42`, `991122`) on both the default 3 km loop and the 1.505 km flat test route (`?track=test`) to keep the full test suite around ~5 s. The player autopilot (`skill >= 1`) keeps the reference behaviour so `?autopilot` tests remain comparable; **overtakes and car-to-car contacts below exclude the player slot and measure rivals only**. On 3-lap races over five seeds (`1234`, `42`, `991122`, `7`, `2025`), after the side-chatter fix: rival-only overtakes after lap 1 are 3–8 (default) and 2–12 (test), rival-only contact steps 0 on every default-loop seed and 2–49 (mean 26) on the test route, finish spread 4.7–9.8 s (default) and 6.3–9.6 s (test), with zero rapid side flips, wall impacts or stuck resets.
 
 | Route (2 laps, 3 seeds) | Metric (rivals only where noted) | Measured (mean / range) | Test limit |
 |---|---|---|---|
@@ -70,7 +70,8 @@ The feel targets are what `test/handling.test.ts` enforces. Each **test limit** 
 | `cornerSkillSpread`, `brakePointSpread`, `traitJitter` | Share of `lateralGrip`, braking-horizon scaling, and seeded corner/brake personality contrast. |
 | `passLookAhead`, `passRoomAhead`, `passClearance`, `passMinGap` | Look-ahead for blockers and tapers, passing-lane offset, and minimum clearance before a committed side counts as closed. |
 | `sideClearance`, `sideHysteresis`, `alongsideBehind`, `alongsideAhead` | Side-by-side separation (`> 2 × CAR_HALF_WIDTH = 2.2 m`), neighbour-side hysteresis, and longitudinal alongside window. |
-| `passHysteresis`, `passHoldTime`, `laneChangeRate`, `followGap`, `yieldRange` | Passing-side switch damping, lateral tracking rate, and gap-proportional following when unable to pass or squeezed. |
+| `passCrossGap` | Closer than this to a blocker, a rival never commits to the blocker's far side, so it can't cut across the blocker's line. |
+| `passHysteresis`, `passHoldTime`, `passReopenDelay`, `laneChangeRate`, `followGap`, `yieldRange` | Passing-side switch damping, the wait after a committed side closes before picking any side again, lateral tracking rate, and gap-proportional following when unable to pass or squeezed. |
 | `brakeMargin`, `yieldBrakeMargin`, `brakeRamp` | Brake onset thresholds (corners vs traffic yielding); straight-line speeds above cap lift and coast instead of braking. |
 | `mistakeRate`, `mistakeStrength`, `wideLineMaxCurv`, `wideLineWallBuffer`, `wideLineOffset` | Frequency, magnitude and wall-safety clamps for small rival mistakes (`0` disables). |
 | `nitroMinTank`, `nitroMinSpeed`, `nitroStraightAhead`, `nitroMaxCurvature`, `nitroClearAhead`, `nitroBurstMax`, `nitroCooldown` | Straight-line nitro conditions, burst cap and cooldown so rivals spread boosts across laps without overriding traffic/corner braking. |

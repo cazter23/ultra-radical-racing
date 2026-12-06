@@ -43,6 +43,8 @@ export interface RaceMetrics {
   rivalOvertakesAfterLap1: number;
   rivalTouchSteps: number;
   earlyUnforcedSideSwitches: number;
+  /** Opposite-side commitments sooner than `AI.passReopenDelay` after the last one, even through a 'no side' step. */
+  rapidSideFlips: number;
   straightBrakeSteps: number;
   postBoostBrakeSteps: number;
   wallImpactSteps: number;
@@ -83,6 +85,8 @@ function runAllAIRace(track: Track, seed: number, laps = 3): RaceMetrics {
     let nitroSteps = 0;
     let rivalTouchSteps = 0;
     let earlyUnforcedSideSwitches = 0;
+    let rapidSideFlips = 0;
+    const lastNonZeroSide = new Array<number>(total).fill(0);
     let straightBrakeSteps = 0;
     let postBoostBrakeSteps = 0;
 
@@ -136,7 +140,13 @@ function runAllAIRace(track: Track, seed: number, laps = 3): RaceMetrics {
             ) {
               earlyUnforcedSideSwitches++;
             }
-            if (ps !== 0) lastSidePickT[i] = now;
+            if (ps !== 0 && lastNonZeroSide[i] === -ps && now - lastSidePickT[i] < AI.passReopenDelay - 1e-6) {
+              rapidSideFlips++;
+            }
+            if (ps !== 0) {
+              lastSidePickT[i] = now;
+              lastNonZeroSide[i] = ps;
+            }
             prevPassSide[i] = ps;
           }
 
@@ -207,6 +217,7 @@ function runAllAIRace(track: Track, seed: number, laps = 3): RaceMetrics {
       rivalOvertakesAfterLap1,
       rivalTouchSteps,
       earlyUnforcedSideSwitches,
+      rapidSideFlips,
       straightBrakeSteps,
       postBoostBrakeSteps,
       wallImpactSteps,
@@ -258,6 +269,7 @@ describe('AI racing: default loop (2 laps, 3 seeds)', () => {
   it('never flips passing sides early without closure and never brakes on straights after nitro', () => {
     for (const r of rows) {
       expect(r.earlyUnforcedSideSwitches).toBe(0);
+      expect(r.rapidSideFlips).toBe(0);
       expect(r.straightBrakeSteps).toBe(0);
       expect(r.postBoostBrakeSteps).toBe(0);
     }
@@ -303,6 +315,7 @@ describe('AI racing: flat test route (2 laps, 3 seeds)', () => {
   it('never flips passing sides early without closure and never brakes on straights after nitro', () => {
     for (const r of rows) {
       expect(r.earlyUnforcedSideSwitches).toBe(0);
+      expect(r.rapidSideFlips).toBe(0);
       expect(r.straightBrakeSteps).toBe(0);
       expect(r.postBoostBrakeSteps).toBe(0);
     }

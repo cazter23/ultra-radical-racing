@@ -69,6 +69,8 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   ai.add(AI, 'sideHysteresis', 0.1, 2);
   ai.add(AI, 'passHysteresis', 0.5, 5);
   ai.add(AI, 'passHoldTime', 0.2, 3);
+  ai.add(AI, 'passReopenDelay', 0, 2);
+  ai.add(AI, 'passCrossGap', 0, 40);
   ai.add(AI, 'laneChangeRate', 1, 8);
   ai.add(AI, 'followGap', 3.5, 12);
   ai.add(AI, 'mistakeRate', 0, 10);

@@ -31,6 +31,8 @@ export const AI = {
   alongsideBehind: 3.6, // m behind car centre counted as alongside (capsule length = 3.0 m)
   alongsideAhead: 4.4, // m ahead of car centre counted as alongside (excludes blockers further ahead)
   passHysteresis: 2.2, // m extra room required on the other side before switching sides
+  passCrossGap: 15, // m: closer than this, never commit to the blocker's far side (no cutting across it)
+  passReopenDelay: 0.6, // s to wait after a committed side closes before committing to any side again
   passHoldTime: 1.2, // s minimum time to hold a chosen passing side while it stays open
   laneChangeRate: 3.6, // 1/s lateral tracking rate while passing or giving room
   followGap: 6.5, // m centre-to-centre safe following gap when unable to pass (> 3.0 m capsule length)
