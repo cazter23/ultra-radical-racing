@@ -25,8 +25,9 @@ export interface PairImpulse {
 }
 
 export class PhysicsWorld {
-  readonly world: RAPIER.World;
+  world: RAPIER.World;
   private readonly walls: RAPIER.Collider[] = [];
+  private readonly wallMeshes: { vertices: Float32Array; indices: Uint32Array }[] = [];
 
   /**
    * `walls: false` leaves the track's walls out (open-ground handling tests). Otherwise each wall is
@@ -34,19 +35,36 @@ export class PhysicsWorld {
    * car at the wall, and the car's own wall response (`car/collision.ts`) sets how it leaves.
    */
   constructor(track: Track | null, opts: { walls?: boolean } = {}) {
-    this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
     if (track && opts.walls !== false) {
       for (const side of [1, -1] as const) {
-        const { vertices, indices } = wallMesh(track, side);
-        const desc = RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
-          .setFriction(0)
-          .setRestitution(0)
-          // Min beats the cars' Average rule, so a car-wall contact never bounces inside Rapier.
-          .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
-          .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min);
-        this.walls.push(this.world.createCollider(desc));
+        this.wallMeshes.push(wallMesh(track, side));
       }
     }
+    this.world = this.buildWorld();
+  }
+
+  private buildWorld(): RAPIER.World {
+    const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+    this.walls.length = 0;
+    for (const { vertices, indices } of this.wallMeshes) {
+      const desc = RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
+        .setFriction(0)
+        .setRestitution(0)
+        // Min beats the cars' Average rule, so a car-wall contact never bounces inside Rapier.
+        .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+        .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min);
+      this.walls.push(world.createCollider(desc));
+    }
+    return world;
+  }
+
+  /**
+   * Rebuilds the underlying Rapier world cleanly (same static walls, fresh broad-phase/solver state),
+   * freeing the old WASM world. Every car body must be recreated afterwards via `CarPhysics.reset()`.
+   */
+  reset() {
+    this.world.free();
+    this.world = this.buildWorld();
   }
 
   /** One Rapier step of `dt` seconds (the game's fixed step). */

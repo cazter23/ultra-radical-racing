@@ -64,6 +64,12 @@ export function speedLinesSystem(world: World<Car>, scene: THREE.Scene, camera: 
   const section = createSection();
   let level = 0;
 
+  world.resetHooks.push(() => {
+    level = 0;
+    active.fill(0);
+    mesh.visible = false;
+  });
+
   /** Put streak i somewhere ahead of the car, to one side, low, and inside the walls. */
   function respawn(i: number, cx: number, cz: number, dx: number, dz: number, fresh: boolean) {
     streakSpawn(Math.random(), Math.random(), Math.random(), Math.random(), fresh, spot);

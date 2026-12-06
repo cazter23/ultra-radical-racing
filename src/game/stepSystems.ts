@@ -6,17 +6,29 @@ import { eventDetectionSystem } from './systems/eventDetection';
 import { gearSystem } from './systems/gears';
 import { nitroSystem } from './systems/nitro';
 import { physicsSystem } from './systems/physics';
+import { raceSystem, type RaceOptions } from './systems/race';
 import type { System } from './system';
 import type { World } from './world';
 
-/** Order matters: drive → physics (Rapier) → nitro + near-miss → detect events → gears. */
-export function createStepSystems(world: World, bus: GameBus, readPlayerInput: () => DriveInput): System[] {
+/**
+ * Order matters: drive → physics (Rapier) → nitro + near-miss → detect events → gears → race.
+ * `race` comes after `physics` (and the other per-step car systems) because it needs this step's
+ * projected track positions (`phys.s`) to update progress, laps, standings and finish state; when
+ * its countdown ends, `driving` releases every car on the very next step.
+ */
+export function createStepSystems(
+  world: World,
+  bus: GameBus,
+  readPlayerInput: () => DriveInput,
+  raceOpts?: RaceOptions,
+): System[] {
   return [
     drivingSystem(world, readPlayerInput),
     physicsSystem(world),
     nitroSystem(world),
     eventDetectionSystem(world, bus),
     gearSystem(world, bus),
+    raceSystem(world, bus, raceOpts),
   ];
 }
 

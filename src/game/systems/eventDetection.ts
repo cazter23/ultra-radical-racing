@@ -29,6 +29,7 @@ interface Prev {
  */
 export function eventDetectionSystem(world: World, bus: GameBus): System {
   const prev = new Map<CarEntity, Prev>();
+  world.resetHooks.push(() => prev.clear());
   const stateOf = (car: CarEntity) => {
     let s = prev.get(car);
     if (!s) {

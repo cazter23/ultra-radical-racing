@@ -6,6 +6,7 @@ import type { DrivetrainState } from '../car/drivetrain';
 import type { DriveInput } from '../input/Keyboard';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { Track } from '../track/Track';
+import type { RaceState } from './systems/race';
 
 /** What a car is for. Traffic joins this union in phase 4. */
 export type CarRole = 'player' | 'rival';
@@ -34,6 +35,10 @@ export interface World<C extends CarEntity = CarEntity> {
   inputs: Map<CarEntity, DriveInput>;
   /** Cosmetic gear and rpm per car, owned by the gear system. Read by audio. */
   drivetrains: Map<CarEntity, DrivetrainState>;
+  /** Race phase, progress, laps, standings and results, owned by the race system. */
+  race: RaceState | null;
+  /** Callbacks invoked by `restartRace(world)` after resetting physics and cars, so systems clear closure state. */
+  resetHooks: (() => void)[];
 }
 
 export function createWorld<C extends CarEntity>(track: Track, cars: C[]): World<C> {
@@ -41,5 +46,17 @@ export function createWorld<C extends CarEntity>(track: Track, cars: C[]): World
   if (!player) throw new Error('World needs a player car');
   const physics = player.phys.physics;
   if (cars.some((c) => c.phys.physics !== physics)) throw new Error('Every car must live in the same PhysicsWorld');
-  return { track, cars, physList: cars.map((c) => c.phys), physics, player, time: 0, contacts: [], inputs: new Map(), drivetrains: new Map() };
+  return {
+    track,
+    cars,
+    physList: cars.map((c) => c.phys),
+    physics,
+    player,
+    time: 0,
+    contacts: [],
+    inputs: new Map(),
+    drivetrains: new Map(),
+    race: null,
+    resetHooks: [],
+  };
 }

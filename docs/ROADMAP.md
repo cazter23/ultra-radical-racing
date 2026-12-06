@@ -116,14 +116,17 @@ These three changes go in before phase 1, which is the first phase to need them.
 - Crashes look dramatic.
 - AI rivals still finish laps.
 
-## ⬜ Phase 5: Racing
+## ✅ Phase 5: Racing
+
+**Status:** done. Headless race rules (`game/systems/race.ts`, `game/raceConfig.ts`, `?laps=N`), the neon race HUD (`game/systems/raceHud.ts`), repeatable in-place restart (`game/restart.ts`, Enter key with instant camera snap) and post-finish cool-down AI driving are in and verified both headlessly (`test/race.test.ts`, including bit-identical restart) and end-to-end in muted browser runs.
 
 **Scope**
-- Laps, positions, start countdown, finish, results.
-- Basic HUD (speed, nitro, position, lap).
+- ✅ Laps, positions, start countdown, finish, results (headless fixed-step system).
+- ✅ Basic HUD (speed, nitro, position, lap, countdown, results).
+- ✅ Restart (Enter / `restartRace`) and post-finish cool-down drive.
 
 **Done when**
-- A full race can be started, run and finished.
+- ✅ A full race can be started, run, finished and restarted cleanly.
 
 ## Later
 

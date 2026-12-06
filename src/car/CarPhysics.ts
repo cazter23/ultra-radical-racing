@@ -22,6 +22,8 @@ import { Track, type TrackProjection } from '../track/Track';
  * `vx, vz` and `yawRate` belong to handling: they're written to the body before the Rapier step,
  * and after it the velocity takes the contact impulses and the wall response.
  */
+export const STARTING_NITRO = 0.35;
+
 export class CarPhysics {
   x = 0;
   z = 0;
@@ -42,7 +44,7 @@ export class CarPhysics {
   drifting = false;
   handbraking = false;
 
-  nitro = 0.35;
+  nitro = STARTING_NITRO;
   boosting = false;
   nearMissWall = false;
   nearMissCar = false;
@@ -56,8 +58,8 @@ export class CarPhysics {
   maxSpeedMul = 1; // AI skill
   proj: TrackProjection = { index: -1, s: 0, lateral: 0, tx: 0, tz: 1 };
 
-  readonly body: RAPIER.RigidBody;
-  readonly collider: RAPIER.Collider;
+  body: RAPIER.RigidBody;
+  collider: RAPIER.Collider;
 
   constructor(
     private track: Track,
@@ -70,6 +72,28 @@ export class CarPhysics {
 
   get speed() {
     return Math.hypot(this.vx, this.vz);
+  }
+
+  /**
+   * Resets every physics field back to fresh-start defaults and recreates the Rapier body in
+   * `this.physics` (called after `physics.reset()` during `restartRace`, before `placeAt`).
+   */
+  reset() {
+    this.x = this.z = this.heading = 0;
+    this.vx = this.vz = this.yawRate = this.steer = 0;
+    this.prevX = this.prevZ = this.prevHeading = 0;
+    this.fwdSpeed = this.latSpeed = this.slip = this.longAccel = 0;
+    this.drifting = this.handbraking = false;
+    this.nitro = STARTING_NITRO;
+    this.boosting = this.nearMissWall = this.nearMissCar = false;
+    this.wallImpact = 0;
+    this.touching.clear();
+    this.lastWallT = -10;
+    this.t = 0;
+    this.proj = { index: -1, s: 0, lateral: 0, tx: 0, tz: 1 };
+    const { body, collider } = createCarBody(this.physics);
+    this.body = body;
+    this.collider = collider;
   }
 
   /** Teleports the car onto the track, at rest. Also the AI's stuck reset. */

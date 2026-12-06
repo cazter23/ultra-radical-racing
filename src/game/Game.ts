@@ -18,12 +18,14 @@ import { buildTrackMesh } from '../track/trackMesh';
 import { EventBus, type GameEvents } from './events';
 import { FX } from './fx';
 import { gridSlot } from './grid';
+import { restartRace } from './restart';
 import { createStepSystems, stepWorld } from './stepSystems';
 import type { System } from './system';
 import { audioSystem } from './systems/audio';
 import { bloomKickSystem } from './systems/bloomKick';
 import { cameraSystem } from './systems/camera';
 import { hudSystem } from './systems/hud';
+import { raceHudSystem } from './systems/raceHud';
 import { renderSystem } from './systems/render';
 import { speedLinesSystem } from './systems/speedLines';
 import { visualsSystem } from './systems/visuals';
@@ -34,9 +36,9 @@ const STEP = 1 / 120;
 export class Game {
   readonly world: World<Car>;
   readonly bus = new EventBus<GameEvents>();
-  /** Run at 120 Hz, in this order: drive → physics (Rapier) → nitro + near-miss → detect events → gears. */
+  /** Run at 120 Hz, in this order: drive → physics (Rapier) → nitro + near-miss → detect events → gears → race. */
   readonly stepSystems: System[];
-  /** Run once per rendered frame, in this order: visuals → camera → speed lines → bloom kick → audio → HUD → render. */
+  /** Run once per rendered frame, in this order: visuals → camera → speed lines → bloom kick → audio → HUD → race HUD → render. */
   readonly frameSystems: System[];
 
   private acc = 0;
@@ -82,6 +84,7 @@ export class Game {
       bloomKickSystem(world, fx.bloom),
       audioSystem(world, this.bus, kb),
       hudSystem(world, dev, autopilot),
+      raceHudSystem(world, this.bus),
       renderSystem(fx),
     ];
 
@@ -90,9 +93,22 @@ export class Game {
     });
     kb.onPress('KeyR', () => {
       world.player.phys.placeAt(world.player.phys.s, 0);
+      world.player.syncVisual(1, 0, 0);
       cam.chase.snap(world.player);
     });
-    world.player.syncVisual(1, 0, 0);
+    const handleRestart = () => {
+      if (document.activeElement?.tagName === 'INPUT') return;
+      restartRace(world);
+      this.acc = 0;
+      for (const car of world.cars) {
+        car.resetVisual();
+        car.syncVisual(1, 0, 0);
+      }
+      cam.chase.snap(world.player);
+    };
+    kb.onPress('Enter', handleRestart);
+    kb.onPress('NumpadEnter', handleRestart);
+    for (const car of world.cars) car.syncVisual(1, 0, 0);
     cam.chase.snap(world.player);
 
     window.addEventListener('resize', () => {

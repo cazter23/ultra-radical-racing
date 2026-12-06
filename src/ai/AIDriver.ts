@@ -12,17 +12,34 @@ export class AIDriver {
   private lane: number;
   private avoid = 0;
   private stuckT = 0;
-  private phase = Math.random() * Math.PI * 2;
+  private phase: number;
 
   constructor(
     private track: RaceRoute,
     private baseLane: number,
     readonly skill: number,
+    phase = Math.random() * Math.PI * 2,
   ) {
     this.lane = baseLane;
+    this.phase = phase;
   }
 
-  drive(car: CarPhysics, others: CarPhysics[], time: number, dt: number): DriveInput {
+  /** Resets dynamic driving state back to a fresh start (keeps `phase` for deterministic restarts). */
+  reset() {
+    this.out = emptyInput();
+    this.pt = { x: 0, z: 0, tx: 0, tz: 1 };
+    this.lane = this.baseLane;
+    this.avoid = 0;
+    this.stuckT = 0;
+  }
+
+  /** Snaps the target lane to the car's current lateral position (smooth takeover on post-finish cool-down). */
+  snapLane(lateral: number) {
+    const hw = this.track.halfWidth - 3;
+    this.lane = Math.max(-hw, Math.min(hw, lateral));
+  }
+
+  drive(car: CarPhysics, others: CarPhysics[], time: number, dt: number, speedMul = 1): DriveInput {
     const t = this.track;
     const o = this.out;
     const v = Math.max(0, car.fwdSpeed);
@@ -75,11 +92,16 @@ export class AIDriver {
     let maxC = 0;
     const horizon = 30 + v * 1.1;
     for (let k = 0; k <= horizon; k += 6) maxC = Math.max(maxC, Math.abs(t.curvatureAt(s + k)));
-    let target = Math.min(CAR.maxSpeed * this.skill, Math.sqrt(AI.lateralGrip / Math.max(maxC, 1e-4)));
+    const cornerTarget = Math.sqrt(AI.lateralGrip / Math.max(maxC, 1e-4));
+    let target = Math.min(CAR.maxSpeed * this.skill * speedMul, cornerTarget);
     if (blocker && blockGap < 12) target = Math.min(target, blocker.fwdSpeed + 2);
 
     o.throttle = v < target ? 1 : 0;
-    o.brake = v > target + 4 ? Math.min(1, (v - target) / 10) : 0;
+    // When cruising at a lower post-finish speed (`speedMul < 1`), coast gently instead of slamming
+    // the brakes on the straight, while still braking normally for corners and slower cars ahead.
+    const brakeRef =
+      speedMul < 1 ? Math.min(cornerTarget, blocker && blockGap < 12 ? blocker.fwdSpeed + 2 : Infinity) : target;
+    o.brake = v > brakeRef + 4 ? Math.min(1, (v - brakeRef) / 10) : 0;
     o.nitro = false;
     o.handbrake = false;
 

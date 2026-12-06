@@ -1,17 +1,63 @@
+import { AIDriver } from '../../ai/AIDriver';
 import type { DriveInput } from '../../input/Keyboard';
+import { gridSlot } from '../grid';
+import { RACE } from '../raceConfig';
 import type { System } from '../system';
 import type { World } from '../world';
 
-/** Fixed step 1: pick each car's input (AI or player), then run its handling (the car moves in the physics system). */
+const HOLD_BRAKE: DriveInput = { throttle: 0, brake: 1, steer: 0, nitro: false, handbrake: false };
+const HOLD_STILL: DriveInput = { throttle: 0, brake: 0, steer: 0, nitro: false, handbrake: false };
+
+/**
+ * Fixed step 1: pick each car's input (AI or player), then run its handling (the car moves in the
+ * physics system). Holds every car during countdown, and hands finished cars (including the player)
+ * to cool-down AI cruising at `RACE.cooldownSpeedMul` with nitro off.
+ */
 export function drivingSystem(world: World, readPlayerInput: () => DriveInput): System {
+  let playerCooldownAI: AIDriver | null = null;
+  world.resetHooks.push(() => {
+    playerCooldownAI = null;
+  });
+
   return {
     step(dt) {
+      const race = world.race;
+      const held = race?.phase === 'countdown';
+      const raceOver = race?.phase === 'finished';
       const playerInput = readPlayerInput();
-      for (const car of world.cars) {
-        const d = car.driver;
-        const input = d ? d.drive(car.phys, world.physList, world.time, dt) : playerInput;
-        if (d && car === world.player) {
-          input.nitro = playerInput.nitro; // autopilot still lets you test nitro
+      for (let k = 0; k < world.cars.length; k++) {
+        const car = world.cars[k];
+        let input: DriveInput;
+        if (held) {
+          // Hold every car on the grid during countdown. `handling.ts` reverses on brake at <= 0.5 m/s,
+          // so only apply full brake while moving forward and zero out once stopped.
+          input = car.phys.fwdSpeed > 0.5 ? HOLD_BRAKE : HOLD_STILL;
+        } else {
+          const carFinished = raceOver || race?.cars.get(car)?.finishTime != null;
+          if (carFinished) {
+            let driver = car.driver;
+            if (!driver && car === world.player) {
+              if (!playerCooldownAI) {
+                const slot = gridSlot(k, world.cars.length);
+                // Fixed phase avoids consuming Math.random() mid-race on manual takeover.
+                playerCooldownAI = new AIDriver(world.track, slot.aiLane, slot.skill, 0);
+                playerCooldownAI.snapLane(car.phys.proj.lateral);
+              }
+              driver = playerCooldownAI;
+            }
+            if (driver) {
+              input = driver.drive(car.phys, world.physList, world.time, dt, RACE.cooldownSpeedMul);
+              input.nitro = false;
+            } else {
+              input = HOLD_STILL;
+            }
+          } else {
+            const d = car.driver;
+            input = d ? d.drive(car.phys, world.physList, world.time, dt) : playerInput;
+            if (d && car === world.player) {
+              input.nitro = playerInput.nitro; // autopilot still lets you test nitro
+            }
+          }
         }
         world.inputs.set(car, input);
         car.phys.drive(input, dt);
