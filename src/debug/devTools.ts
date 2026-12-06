@@ -57,6 +57,7 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   car.add(CAR, 'wallScrub', 0, 1);
   car.add(CAR, 'bodyRoll', 0, 0.006);
   car.add(CAR, 'bodyRollMax', 0, 0.15);
+  car.add(CAR, 'airPitchFollow', 0, 1);
   const nitro = gui.addFolder('Nitro');
   nitro.add(NITRO, 'drainRate', 0.05, 1);
   nitro.add(NITRO, 'driftFill', 0, 1);
@@ -107,6 +108,9 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   cam.add(CAMERA, 'velocityBlend', 0, 1);
   cam.add(CAMERA, 'posSharpness', 1, 30);
   cam.add(CAMERA, 'lookSharpness', 1, 40);
+  cam.add(CAMERA, 'heightSharpness', 1, 20);
+  cam.add(CAMERA, 'slopeLook', 0, 1.5);
+  cam.add(CAMERA, 'groundClearance', 0.4, 3);
   const sf = gui.addFolder('Speed feel: camera');
   sf.add(CAMERA, 'shakeStartKmh', 50, 300);
   sf.add(CAMERA, 'shakeFullKmh', 100, 400);

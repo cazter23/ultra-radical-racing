@@ -8,9 +8,35 @@ import type { DrivingRoute } from '../track/DrivingRoute';
 import { buildCarMesh, type CarVisual } from './carMesh';
 import { CarPhysics } from './CarPhysics';
 
+const GROUND_ATTITUDE_RATE = 14;
+const LANDING_ATTITUDE_RATE = 20;
+const LANDING_SETTLE_TIME = 0.25;
+const AIR_PITCH_MAX = 0.35;
+
 function lerpAngle(a: number, b: number, t: number) {
   const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
   return a + d * t;
+}
+
+/**
+ * Target root pitch (rad, nose-up negative) and roll (rad) for a support normal at `heading`
+ * with rotation order 'YXZ'. Returns exact {0, 0} on a level normal (0, 1, 0).
+ */
+export function supportPitchRoll(
+  nx: number,
+  ny: number,
+  nz: number,
+  heading: number,
+): { pitch: number; roll: number } {
+  if (nx === 0 && nz === 0) return { pitch: 0, roll: 0 };
+  const s = Math.sin(heading);
+  const c = Math.cos(heading);
+  const nFwd = nx * s + nz * c;
+  const nRight = -nx * c + nz * s;
+  return {
+    pitch: Math.atan2(nFwd, ny),
+    roll: Math.atan2(nRight, Math.hypot(ny, nFwd)),
+  };
 }
 
 export class Car implements CarEntity {
@@ -20,6 +46,10 @@ export class Car implements CarEntity {
   boostVis = 0; // smoothed 0..1 for visuals/camera
   private roll = 0;
   private pitch = 0;
+  private rootPitch = 0;
+  private rootRoll = 0;
+  private wasAirborne = false;
+  private landingSettle = 0;
   private wheelSpin = 0;
   readonly hex: number;
 
@@ -33,6 +63,7 @@ export class Car implements CarEntity {
     this.hex = hex;
     this.phys = new CarPhysics(track, physics);
     this.vis = buildCarMesh(hex);
+    this.vis.root.rotation.order = 'YXZ';
   }
 
   /** Clears smoothed cosmetic motion (called on race restart before syncing to the grid pose). */
@@ -40,6 +71,10 @@ export class Car implements CarEntity {
     this.boostVis = 0;
     this.roll = 0;
     this.pitch = 0;
+    this.rootPitch = 0;
+    this.rootRoll = 0;
+    this.wasAirborne = false;
+    this.landingSettle = 0;
     this.wheelSpin = 0;
   }
 
@@ -52,7 +87,45 @@ export class Car implements CarEntity {
       p.prevY + (p.y - p.prevY) * alpha,
       p.prevZ + (p.z - p.prevZ) * alpha,
     );
-    root.rotation.y = lerpAngle(p.prevHeading, p.heading, alpha);
+    const heading = lerpAngle(p.prevHeading, p.heading, alpha);
+    root.rotation.order = 'YXZ';
+    root.rotation.y = heading;
+
+    let targetRootPitch: number;
+    let targetRootRoll: number;
+    let attitudeRate = GROUND_ATTITUDE_RATE;
+    if (p.airborne) {
+      this.wasAirborne = true;
+      this.landingSettle = 0;
+      targetRootPitch = THREE.MathUtils.clamp(-Math.atan2(p.vy, p.speed) * CAR.airPitchFollow, -AIR_PITCH_MAX, AIR_PITCH_MAX);
+      targetRootRoll = 0;
+    } else {
+      if (this.wasAirborne) {
+        this.wasAirborne = false;
+        this.landingSettle = LANDING_SETTLE_TIME;
+      }
+      if (this.landingSettle > 0) {
+        attitudeRate = LANDING_ATTITUDE_RATE;
+        this.landingSettle = Math.max(0, this.landingSettle - dt);
+      }
+      const n = p.support;
+      if (n.nx === 0 && n.nz === 0) {
+        targetRootPitch = 0;
+        targetRootRoll = 0;
+      } else {
+        const s = Math.sin(heading);
+        const c = Math.cos(heading);
+        const nFwd = n.nx * s + n.nz * c;
+        const nRight = -n.nx * c + n.nz * s;
+        targetRootPitch = Math.atan2(nFwd, n.ny);
+        targetRootRoll = Math.atan2(nRight, Math.hypot(n.ny, nFwd));
+      }
+    }
+    const ka = 1 - Math.exp(-attitudeRate * dt);
+    this.rootPitch = (this.rootPitch || 0) + (targetRootPitch - (this.rootPitch || 0)) * ka;
+    this.rootRoll = (this.rootRoll || 0) + (targetRootRoll - (this.rootRoll || 0)) * ka;
+    root.rotation.x = this.rootPitch;
+    root.rotation.z = this.rootRoll;
 
     const k = 1 - Math.exp(-14 * dt);
     const targetRoll = THREE.MathUtils.clamp(p.yawRate * p.fwdSpeed * CAR.bodyRoll, -CAR.bodyRollMax, CAR.bodyRollMax);

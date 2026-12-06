@@ -7,6 +7,9 @@ export const CAMERA = {
   lookAhead: 7,
   posSharpness: 12, // how fast the camera swings round behind the car (1/s)
   lookSharpness: 20,
+  heightSharpness: 6, // how fast camera height and look grade follow elevation (1/s)
+  slopeLook: 0.5, // fraction of road grade added to the look-ahead height
+  groundClearance: 1.2, // m minimum camera height above the road beneath it
   baseFov: 68,
   speedFov: 14,
   nitroFov: 10,

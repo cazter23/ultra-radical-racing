@@ -79,19 +79,23 @@ export function speedLinesSystem(world: World<Car>, scene: THREE.Scene, camera: 
     let x = cx + dx * spot.ahead - dz * spot.lateral;
     let z = cz + dz * spot.ahead + dx * spot.lateral;
     const track = world.track;
-    let surfaceY = 0;
     if (track instanceof NetworkRoute) {
       const car = world.player.phys;
-      const projected = track.project(x, car.y, z, car.routeProjection.hint, networkProjection);
-      if (projected) {
+      const aheadSign = dx * car.proj.tx + dz * car.proj.tz >= 0 ? 1 : -1;
+      const aheadS = track.wrapS(car.proj.s + aheadSign * spot.ahead);
+      const refSec = track.sampleAt(aheadS, section);
+      const refY = refSec.position.y;
+      const projected = track.project(x, refY, z, car.routeProjection.hint, networkProjection);
+      if (projected && Math.abs(projected.surfaceY - refY) <= 2.0) {
         proj.s = projected.s;
         proj.lateral = projected.lateral;
-        surfaceY = projected.surfaceY;
         const frame = track.sampleAt(projected.s, section);
         proj.tx = frame.tx; proj.tz = frame.tz;
       } else {
-        Object.assign(proj, car.proj);
-        surfaceY = car.routeProjection.surfaceY;
+        proj.s = aheadS;
+        proj.tx = refSec.tx;
+        proj.tz = refSec.tz;
+        proj.lateral = (x - refSec.x) * -refSec.tz + (z - refSec.z) * refSec.tx;
       }
     } else track.project(x, z, world.player.phys.proj.index, proj);
     const p = track.sampleAt(proj.s, section);
@@ -103,7 +107,7 @@ export function speedLinesSystem(world: World<Car>, scene: THREE.Scene, camera: 
       z -= proj.tx * over;
     }
     px[i] = x;
-    py[i] = surfaceY + spot.height;
+    py[i] = p.position.y + spot.height;
     pz[i] = z;
     vary[i] = 0.6 + Math.random() * 0.8;
   }

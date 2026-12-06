@@ -32,6 +32,7 @@ export const CAR = {
   wallScrub: 0.25, // tangential speed lost on a head-on hit (scaled by impact angle)
   bodyRoll: 0.0012, // visual lean per (yaw rate × speed)
   bodyRollMax: 0.045, // rad (~2.6°)
+  airPitchFollow: 0.5, // visual nose follow of flight path in the air (clamped ±0.35 rad)
 };
 
 export const CAR_COLORS = [0x00f0ff, 0xff2bd6, 0xffd400, 0x39ff14, 0xff5a1f, 0x8a5cff];

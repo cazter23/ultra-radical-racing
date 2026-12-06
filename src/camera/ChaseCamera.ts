@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { CAR } from '../car/carConfig';
+import type { GroundHit } from '../physics/PhysicsWorld';
 import { CAMERA } from './cameraConfig';
 import { lagOffset, shakeAmplitude, smoothNoise } from './cameraFx';
 import type { Car } from '../car/Car';
+
+const CLEARANCE_PROBE_LIFT = 1.5; // m above cam.y; stays below any stacked overpass deck
 
 /**
  * Follows in car-relative space (smoothed direction + distance) rather than
@@ -14,7 +17,10 @@ export class ChaseCamera {
   private shake = 0;
   private fov = CAMERA.baseFov;
   private dist = CAMERA.distance;
+  private carYs: number | null = null;
+  private grade = 0;
   private tmp = new THREE.Vector3();
+  private groundHit: GroundHit = { y: 0, nx: 0, ny: 1, nz: 0 };
 
   /**
    * The phase 1 speed-feel effects (speed shake, acceleration lag, kicks). When false they add
@@ -43,8 +49,15 @@ export class ChaseCamera {
 
   snap(car: Car) {
     const h = car.vis.root.rotation.y;
+    const p = car.phys;
     this.dir.set(Math.sin(h), 0, Math.cos(h));
     this.lookDir.copy(this.dir);
+    this.carYs = car.vis.root.position.y;
+    const n = p.support;
+    this.grade =
+      n && !p.airborne && (n.nx !== 0 || n.nz !== 0)
+        ? -(n.nx * this.dir.x + n.nz * this.dir.z) / n.ny
+        : 0;
     this.shake = 0;
     this.lagAccel = 0;
     this.kickFov = 0;
@@ -82,6 +95,15 @@ export class ChaseCamera {
     this.dir.lerp(target, 1 - Math.exp(-CAMERA.posSharpness * dt)).normalize();
     this.lookDir.lerp(fwd, 1 - Math.exp(-CAMERA.lookSharpness * dt)).normalize();
 
+    const hk = 1 - Math.exp(-CAMERA.heightSharpness * dt);
+    this.carYs = this.carYs === null ? pos.y : this.carYs + (pos.y - this.carYs) * hk;
+    const n = p.support;
+    const targetGrade =
+      n && !p.airborne && (n.nx !== 0 || n.nz !== 0)
+        ? -(n.nx * fwd.x + n.nz * fwd.z) / n.ny
+        : 0;
+    this.grade += (targetGrade - this.grade) * hk;
+
     const speedRatio = Math.min(1.4, Math.abs(p.fwdSpeed) / CAR.maxSpeed);
     const targetDist = CAMERA.distance + CAMERA.distanceSpeedAdd * speedRatio + car.boostVis * 1.0;
     this.dist += (targetDist - this.dist) * (1 - Math.exp(-4 * dt));
@@ -90,7 +112,7 @@ export class ChaseCamera {
     const dist = fxOn ? this.dist + lagOffset(this.lagAccel) + this.kickBack : this.dist;
     cam.position.set(
       pos.x - this.dir.x * dist,
-      pos.y + CAMERA.height - speedRatio * 0.3,
+      this.carYs + CAMERA.height - speedRatio * 0.3,
       pos.z - this.dir.z * dist,
     );
 
@@ -102,9 +124,19 @@ export class ChaseCamera {
       this.shake *= Math.exp(-7 * dt);
     }
 
+    // Read-only ground clearance probe (starts below any deck above). Never fires on flat roads.
+    const physics = p.physics;
+    if (physics) {
+      const maxDrop = CLEARANCE_PROBE_LIFT + CAMERA.groundClearance;
+      if (physics.groundBelow(cam.position.x, cam.position.y + CLEARANCE_PROBE_LIFT, cam.position.z, maxDrop, this.groundHit)) {
+        const minY = this.groundHit.y + CAMERA.groundClearance;
+        if (cam.position.y < minY) cam.position.y = minY;
+      }
+    }
+
     cam.lookAt(
       pos.x + this.lookDir.x * CAMERA.lookAhead,
-      pos.y + 1.1,
+      this.carYs + 1.1 + CAMERA.lookAhead * this.grade * CAMERA.slopeLook,
       pos.z + this.lookDir.z * CAMERA.lookAhead,
     );
 

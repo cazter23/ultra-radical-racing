@@ -1,0 +1,673 @@
+{
+  "legacy": {
+    "before": {
+      "t": 9.99166666666674,
+      "x": 0.8237375020980835,
+      "y": 0,
+      "z": 133.6980743408203,
+      "kmh": 221.4430879262998,
+      "camY": 2.649836111698638,
+      "rotX": 0,
+      "rotZ": 0
+    },
+    "after": {
+      "t": 9.99166666666674,
+      "x": 0.8237375020980835,
+      "y": 0,
+      "z": 133.6980743408203,
+      "kmh": 221.4430879262998,
+      "camY": 2.649836111698638,
+      "rotX": 0,
+      "rotZ": 0
+    },
+    "byteIdentical": true
+  },
+  "elevation": {
+    "bridgeFromStreet": {
+      "file": "e6-bridge-from-street.png",
+      "t": 6.166666666666763,
+      "x": -2.3777382373809814,
+      "y": 0,
+      "z": -46.14970397949219,
+      "vy": 0,
+      "kmh": 205.51562570010816,
+      "grounded": true,
+      "airborne": false,
+      "rootPitchDeg": 0,
+      "rootRollDeg": 0,
+      "camX": -2.0109878930232186,
+      "camY": 2.662307350472966,
+      "camZ": -55.45273312118946,
+      "camRightY": 0.0006430830080580699,
+      "camPitchDeg": -5.60961501740838,
+      "occ": "street",
+      "s": 203.8502960205078
+    },
+    "ramp": {
+      "file": "e6-ramp.png",
+      "t": 22.83333333333268,
+      "x": -183.41140747070312,
+      "y": 3.386202812194824,
+      "z": 0.3715783357620239,
+      "vy": 3.9803100872872874,
+      "kmh": 204.70028510643007,
+      "grounded": true,
+      "airborne": false,
+      "rootPitchDeg": -4.004120060262207,
+      "rootRollDeg": 0.009176073919685446,
+      "camX": -192.53672640772947,
+      "camY": 5.38776432334234,
+      "camZ": 0.3445320942679585,
+      "camRightY": -0.0002151417949441889,
+      "camPitchDeg": -4.79429864889671,
+      "occ": "ramp",
+      "s": 1002.3178574264367
+    },
+    "crest": {
+      "file": "e6-crest.png",
+      "t": 23.99999999999928,
+      "x": -114.73507690429688,
+      "y": 7.783013820648193,
+      "z": 0.5057878494262695,
+      "vy": 1.805681667391441,
+      "kmh": 216.8691503096404,
+      "grounded": true,
+      "airborne": false,
+      "rootPitchDeg": -2.114585053292402,
+      "rootRollDeg": 0.0013391455089313217,
+      "camX": -123.86889525570969,
+      "camY": 9.94097099312451,
+      "camZ": 0.4959494514469244,
+      "camRightY": 0.0008171075030185965,
+      "camPitchDeg": -5.049149760199611,
+      "occ": "ramp",
+      "s": 1071.1390806597644
+    },
+    "midJump": {
+      "file": "e6-mid-jump.png",
+      "t": 27.716666666665734,
+      "x": 113.6161117553711,
+      "y": 11.000011444091797,
+      "z": 0.8203847408294678,
+      "vy": -0.3521119157985938,
+      "kmh": 222.60211593373256,
+      "grounded": false,
+      "airborne": true,
+      "rootPitchDeg": -0.31826345906031706,
+      "rootRollDeg": 0.00006376690725822479,
+      "camX": 104.48639049881534,
+      "camY": 13.318501395409804,
+      "camZ": 0.7930144535294824,
+      "camRightY": 0.0005004154369543101,
+      "camPitchDeg": -5.5072598723400965,
+      "occ": "jump",
+      "s": 1273.80488923406
+    },
+    "landing": {
+      "file": "e6-landing.png",
+      "t": 28.74999999999901,
+      "x": 171.36839294433594,
+      "y": 2.2631592750549316,
+      "z": 5.232359409332275,
+      "vy": -4.2907267247224885,
+      "kmh": 153.55339613993965,
+      "grounded": true,
+      "airborne": false,
+      "rootPitchDeg": 7.551415304229922,
+      "rootRollDeg": -0.4791723180395215,
+      "camX": 162.8117380702264,
+      "camY": 7.147734675302013,
+      "camZ": 3.5990826562701983,
+      "camRightY": 7.017114907192923e-8,
+      "camPitchDeg": -6.2763882400107205,
+      "occ": "jump",
+      "s": 1357.7203787107833
+    }
+  },
+  "crestTelemetry": [
+    {
+      "t": 23.667,
+      "x": -134.72,
+      "carY": 6.795,
+      "camY": 8.757,
+      "kmh": 214.6,
+      "rootPitchDeg": -4,
+      "camPitchDeg": -4.75,
+      "camRightY": -0.000263
+    },
+    {
+      "t": 23.683,
+      "x": -133.73,
+      "carY": 6.863,
+      "camY": 8.813,
+      "kmh": 214.8,
+      "rootPitchDeg": -3.96,
+      "camPitchDeg": -4.75,
+      "camRightY": -0.000158
+    },
+    {
+      "t": 23.7,
+      "x": -132.73,
+      "carY": 6.929,
+      "camY": 8.87,
+      "kmh": 214.9,
+      "rootPitchDeg": -3.92,
+      "camPitchDeg": -4.75,
+      "camRightY": -0.000001
+    },
+    {
+      "t": 23.717,
+      "x": -131.74,
+      "carY": 6.993,
+      "camY": 8.935,
+      "kmh": 215,
+      "rootPitchDeg": -3.85,
+      "camPitchDeg": -4.76,
+      "camRightY": 0.000136
+    },
+    {
+      "t": 23.733,
+      "x": -130.74,
+      "carY": 7.055,
+      "camY": 9.008,
+      "kmh": 215.1,
+      "rootPitchDeg": -3.78,
+      "camPitchDeg": -4.77,
+      "camRightY": 0.000182
+    },
+    {
+      "t": 23.75,
+      "x": -129.74,
+      "carY": 7.115,
+      "camY": 9.087,
+      "kmh": 215.3,
+      "rootPitchDeg": -3.7,
+      "camPitchDeg": -4.77,
+      "camRightY": 0.000031
+    },
+    {
+      "t": 23.767,
+      "x": -128.75,
+      "carY": 7.174,
+      "camY": 9.164,
+      "kmh": 215.4,
+      "rootPitchDeg": -3.61,
+      "camPitchDeg": -4.79,
+      "camRightY": -0.000256
+    },
+    {
+      "t": 23.783,
+      "x": -127.75,
+      "carY": 7.23,
+      "camY": 9.236,
+      "kmh": 215.5,
+      "rootPitchDeg": -3.52,
+      "camPitchDeg": -4.8,
+      "camRightY": -0.000544
+    },
+    {
+      "t": 23.8,
+      "x": -126.75,
+      "carY": 7.285,
+      "camY": 9.3,
+      "kmh": 215.6,
+      "rootPitchDeg": -3.43,
+      "camPitchDeg": -4.81,
+      "camRightY": -0.000699
+    },
+    {
+      "t": 23.817,
+      "x": -125.75,
+      "carY": 7.337,
+      "camY": 9.363,
+      "kmh": 215.7,
+      "rootPitchDeg": -3.33,
+      "camPitchDeg": -4.82,
+      "camRightY": -0.000712
+    },
+    {
+      "t": 23.833,
+      "x": -124.75,
+      "carY": 7.388,
+      "camY": 9.425,
+      "kmh": 215.8,
+      "rootPitchDeg": -3.23,
+      "camPitchDeg": -4.84,
+      "camRightY": -0.00074
+    },
+    {
+      "t": 23.85,
+      "x": -123.75,
+      "carY": 7.436,
+      "camY": 9.486,
+      "kmh": 215.9,
+      "rootPitchDeg": -3.13,
+      "camPitchDeg": -4.85,
+      "camRightY": -0.000771
+    },
+    {
+      "t": 23.867,
+      "x": -122.75,
+      "carY": 7.483,
+      "camY": 9.544,
+      "kmh": 216.1,
+      "rootPitchDeg": -3.02,
+      "camPitchDeg": -4.87,
+      "camRightY": -0.000793
+    },
+    {
+      "t": 23.883,
+      "x": -121.75,
+      "carY": 7.527,
+      "camY": 9.595,
+      "kmh": 216.2,
+      "rootPitchDeg": -2.91,
+      "camPitchDeg": -4.89,
+      "camRightY": -0.00078
+    },
+    {
+      "t": 23.9,
+      "x": -120.75,
+      "carY": 7.57,
+      "camY": 9.642,
+      "kmh": 216.3,
+      "rootPitchDeg": -2.8,
+      "camPitchDeg": -4.9,
+      "camRightY": -0.00069
+    },
+    {
+      "t": 23.917,
+      "x": -119.75,
+      "carY": 7.61,
+      "camY": 9.689,
+      "kmh": 216.4,
+      "rootPitchDeg": -2.69,
+      "camPitchDeg": -4.92,
+      "camRightY": -0.000568
+    },
+    {
+      "t": 23.933,
+      "x": -118.75,
+      "carY": 7.649,
+      "camY": 9.741,
+      "kmh": 216.5,
+      "rootPitchDeg": -2.58,
+      "camPitchDeg": -4.94,
+      "camRightY": -0.000468
+    },
+    {
+      "t": 23.95,
+      "x": -117.75,
+      "carY": 7.685,
+      "camY": 9.793,
+      "kmh": 216.6,
+      "rootPitchDeg": -2.46,
+      "camPitchDeg": -4.96,
+      "camRightY": -0.000427
+    },
+    {
+      "t": 23.967,
+      "x": -116.74,
+      "carY": 7.72,
+      "camY": 9.844,
+      "kmh": 216.7,
+      "rootPitchDeg": -2.35,
+      "camPitchDeg": -4.98,
+      "camRightY": -0.000173
+    },
+    {
+      "t": 23.983,
+      "x": -115.74,
+      "carY": 7.752,
+      "camY": 9.893,
+      "kmh": 216.8,
+      "rootPitchDeg": -2.23,
+      "camPitchDeg": -5.01,
+      "camRightY": 0.000247
+    },
+    {
+      "t": 24.017,
+      "x": -113.73,
+      "carY": 7.812,
+      "camY": 9.988,
+      "kmh": 217,
+      "rootPitchDeg": -2,
+      "camPitchDeg": -5.05,
+      "camRightY": 0.000817
+    },
+    {
+      "t": 24.033,
+      "x": -112.73,
+      "carY": 7.838,
+      "camY": 10.036,
+      "kmh": 217.1,
+      "rootPitchDeg": -1.88,
+      "camPitchDeg": -5.07,
+      "camRightY": 0.000632
+    },
+    {
+      "t": 24.05,
+      "x": -111.72,
+      "carY": 7.863,
+      "camY": 10.082,
+      "kmh": 217.1,
+      "rootPitchDeg": -1.77,
+      "camPitchDeg": -5.09,
+      "camRightY": 0.000209
+    },
+    {
+      "t": 24.067,
+      "x": -110.72,
+      "carY": 7.885,
+      "camY": 10.125,
+      "kmh": 217.2,
+      "rootPitchDeg": -1.65,
+      "camPitchDeg": -5.12,
+      "camRightY": -0.000246
+    },
+    {
+      "t": 24.083,
+      "x": -109.71,
+      "carY": 7.906,
+      "camY": 10.163,
+      "kmh": 217.3,
+      "rootPitchDeg": -1.54,
+      "camPitchDeg": -5.14,
+      "camRightY": -0.000523
+    },
+    {
+      "t": 24.1,
+      "x": -108.7,
+      "carY": 7.924,
+      "camY": 10.196,
+      "kmh": 217.4,
+      "rootPitchDeg": -1.42,
+      "camPitchDeg": -5.16,
+      "camRightY": -0.000525
+    },
+    {
+      "t": 24.117,
+      "x": -107.7,
+      "carY": 7.941,
+      "camY": 10.226,
+      "kmh": 217.5,
+      "rootPitchDeg": -1.31,
+      "camPitchDeg": -5.19,
+      "camRightY": -0.000464
+    },
+    {
+      "t": 24.133,
+      "x": -106.69,
+      "carY": 7.955,
+      "camY": 10.256,
+      "kmh": 217.6,
+      "rootPitchDeg": -1.2,
+      "camPitchDeg": -5.21,
+      "camRightY": -0.000388
+    },
+    {
+      "t": 24.15,
+      "x": -105.68,
+      "carY": 7.968,
+      "camY": 10.288,
+      "kmh": 217.7,
+      "rootPitchDeg": -1.08,
+      "camPitchDeg": -5.23,
+      "camRightY": -0.000331
+    },
+    {
+      "t": 24.167,
+      "x": -104.67,
+      "carY": 7.978,
+      "camY": 10.325,
+      "kmh": 217.7,
+      "rootPitchDeg": -0.97,
+      "camPitchDeg": -5.26,
+      "camRightY": -0.000298
+    },
+    {
+      "t": 24.183,
+      "x": -103.66,
+      "carY": 7.987,
+      "camY": 10.364,
+      "kmh": 217.8,
+      "rootPitchDeg": -0.85,
+      "camPitchDeg": -5.28,
+      "camRightY": -0.000116
+    },
+    {
+      "t": 24.2,
+      "x": -102.66,
+      "carY": 7.993,
+      "camY": 10.4,
+      "kmh": 217.9,
+      "rootPitchDeg": -0.74,
+      "camPitchDeg": -5.31,
+      "camRightY": 0.000152
+    },
+    {
+      "t": 24.217,
+      "x": -101.65,
+      "carY": 7.998,
+      "camY": 10.428,
+      "kmh": 218,
+      "rootPitchDeg": -0.62,
+      "camPitchDeg": -5.33,
+      "camRightY": 0.000387
+    },
+    {
+      "t": 24.233,
+      "x": -100.64,
+      "carY": 8,
+      "camY": 10.449,
+      "kmh": 218.1,
+      "rootPitchDeg": -0.51,
+      "camPitchDeg": -5.35,
+      "camRightY": 0.000469
+    },
+    {
+      "t": 24.25,
+      "x": -99.63,
+      "carY": 8,
+      "camY": 10.468,
+      "kmh": 218.1,
+      "rootPitchDeg": -0.4,
+      "camPitchDeg": -5.38,
+      "camRightY": 0.000404
+    },
+    {
+      "t": 24.267,
+      "x": -98.62,
+      "carY": 8,
+      "camY": 10.486,
+      "kmh": 218.2,
+      "rootPitchDeg": -0.32,
+      "camPitchDeg": -5.4,
+      "camRightY": 0.000281
+    },
+    {
+      "t": 24.283,
+      "x": -97.61,
+      "carY": 8,
+      "camY": 10.502,
+      "kmh": 218.3,
+      "rootPitchDeg": -0.25,
+      "camPitchDeg": -5.42,
+      "camRightY": 0.000158
+    },
+    {
+      "t": 24.3,
+      "x": -96.6,
+      "carY": 8,
+      "camY": 10.514,
+      "kmh": 218.4,
+      "rootPitchDeg": -0.2,
+      "camPitchDeg": -5.44,
+      "camRightY": 0.000093
+    },
+    {
+      "t": 24.317,
+      "x": -95.58,
+      "carY": 8,
+      "camY": 10.522,
+      "kmh": 218.4,
+      "rootPitchDeg": -0.16,
+      "camPitchDeg": -5.46,
+      "camRightY": 0.000044
+    },
+    {
+      "t": 24.333,
+      "x": -94.57,
+      "carY": 8,
+      "camY": 10.527,
+      "kmh": 218.5,
+      "rootPitchDeg": -0.13,
+      "camPitchDeg": -5.48,
+      "camRightY": -0.000093
+    },
+    {
+      "t": 24.35,
+      "x": -93.56,
+      "carY": 8,
+      "camY": 10.533,
+      "kmh": 218.6,
+      "rootPitchDeg": -0.1,
+      "camPitchDeg": -5.49,
+      "camRightY": -0.00025
+    },
+    {
+      "t": 24.367,
+      "x": -92.55,
+      "carY": 8,
+      "camY": 10.543,
+      "kmh": 218.6,
+      "rootPitchDeg": -0.08,
+      "camPitchDeg": -5.5,
+      "camRightY": -0.000357
+    },
+    {
+      "t": 24.383,
+      "x": -91.54,
+      "carY": 8,
+      "camY": 10.551,
+      "kmh": 218.7,
+      "rootPitchDeg": -0.06,
+      "camPitchDeg": -5.52,
+      "camRightY": -0.000367
+    },
+    {
+      "t": 24.4,
+      "x": -90.52,
+      "carY": 8,
+      "camY": 10.559,
+      "kmh": 218.8,
+      "rootPitchDeg": -0.05,
+      "camPitchDeg": -5.53,
+      "camRightY": -0.000349
+    },
+    {
+      "t": 24.417,
+      "x": -89.51,
+      "carY": 8,
+      "camY": 10.566,
+      "kmh": 218.8,
+      "rootPitchDeg": -0.04,
+      "camPitchDeg": -5.54,
+      "camRightY": -0.000324
+    },
+    {
+      "t": 24.433,
+      "x": -88.5,
+      "carY": 8,
+      "camY": 10.572,
+      "kmh": 218.9,
+      "rootPitchDeg": -0.03,
+      "camPitchDeg": -5.54,
+      "camRightY": -0.000304
+    },
+    {
+      "t": 24.45,
+      "x": -87.48,
+      "carY": 8,
+      "camY": 10.575,
+      "kmh": 219,
+      "rootPitchDeg": -0.02,
+      "camPitchDeg": -5.55,
+      "camRightY": -0.000296
+    },
+    {
+      "t": 24.467,
+      "x": -86.47,
+      "carY": 8,
+      "camY": 10.575,
+      "kmh": 219,
+      "rootPitchDeg": -0.02,
+      "camPitchDeg": -5.56,
+      "camRightY": -0.000261
+    },
+    {
+      "t": 24.483,
+      "x": -85.46,
+      "carY": 8,
+      "camY": 10.575,
+      "kmh": 219.1,
+      "rootPitchDeg": -0.02,
+      "camPitchDeg": -5.56,
+      "camRightY": -0.000202
+    },
+    {
+      "t": 24.5,
+      "x": -84.44,
+      "carY": 8,
+      "camY": 10.577,
+      "kmh": 219.1,
+      "rootPitchDeg": -0.01,
+      "camPitchDeg": -5.57,
+      "camRightY": -0.000147
+    },
+    {
+      "t": 24.517,
+      "x": -83.43,
+      "carY": 8,
+      "camY": 10.585,
+      "kmh": 219.2,
+      "rootPitchDeg": -0.01,
+      "camPitchDeg": -5.58,
+      "camRightY": -0.000123
+    },
+    {
+      "t": 24.533,
+      "x": -82.41,
+      "carY": 8,
+      "camY": 10.598,
+      "kmh": 219.3,
+      "rootPitchDeg": -0.01,
+      "camPitchDeg": -5.58,
+      "camRightY": -0.000002
+    },
+    {
+      "t": 24.55,
+      "x": -81.4,
+      "carY": 8,
+      "camY": 10.611,
+      "kmh": 219.3,
+      "rootPitchDeg": -0.01,
+      "camPitchDeg": -5.58,
+      "camRightY": 0.000271
+    },
+    {
+      "t": 24.567,
+      "x": -80.38,
+      "carY": 8,
+      "camY": 10.619,
+      "kmh": 219.4,
+      "rootPitchDeg": 0,
+      "camPitchDeg": -5.59,
+      "camRightY": 0.000564
+    }
+  ],
+  "errors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}
