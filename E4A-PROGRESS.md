@@ -1,16 +1,14 @@
 # E4a Progress
 
 ## Completed
-- **Checkpoint 1:** Multi-edge 3D route types in `src/track/route.ts`, authoring validator in `src/track/routeValidator.ts`, and `NetworkRoute` compiler & runtime in `src/track/NetworkRoute.ts`.
-  - Plan segments (`line`, `arc`, `cubic`), vertical profiles (`grade`, parabolic `curve` with sag/crest radius), keyed profiles, jump flags, reverse traversals, shared seam vertices, barrier runs, 2D quad-clipping deck-clearance & headroom validator, and 3D spatial-grid projection.
-  - Unit tests in `test/elevationRoute.test.ts` verifying compilation, reverse traversal, seam gap / vertical step / closure / barrier / ribbon mismatch / deck clearance / headroom rejection, and jump ranges.
+- **Checkpoint 1:** Multi-edge 3D route types (`src/track/route.ts`), authoring validator (`src/track/routeValidator.ts`), `NetworkRoute` compiler/runtime (`src/track/NetworkRoute.ts`), and validator/seam/clearance unit tests.
+- **Checkpoint 2:** Authored 0011 §8 figure-eight fixture in `src/track/elevationTrackDef.ts` (`ELEVATION_TRACK`, `ELEVATION_START_S = 130`), plus vertical profile (ramp +7%, sag R=300, crest R=500, jump crest top 10.10 m R=20, drop -10%, drop sag R=300, jump flag), grid-fit, and AI straight-curvature tests in `test/elevationRoute.test.ts` (10 tests passing).
 
 ## Next
-- **Checkpoint 2:** Author `src/track/elevationTrackDef.ts` (0011 §8 figure-eight fixture) plus vertical profile, start line, grid fit, and AI curvature tests.
-- **Checkpoint 3:** 3D projection with hints tests (0011 test 3 projection cases, stale hints both ways, halfway point y=4, timing/cost).
-- **Checkpoint 4:** `src/track/routeGround.ts` ground triangle builder, 0011 test 2 (`GroundIndex` vs `proj.surfaceY` < 5 mm), docs updates (`ROADMAP.md`, `ARCHITECTURE.md`, `0011` amendment), full `npm run build`, `npm test`, and `scripts/parity.mjs` check; delete `E4A-PROGRESS.md` in final commit.
+- **Checkpoint 3:** 3D projection with hints tests (0011 test 3 projection cases: under bridge -> street y=0, on bridge -> bridge y=8, stale-hint recovery in both directions in one call, halfway y=4 -> street, full-route signed round-trip, allocation-free reuse, and projection cost measurement).
+- **Checkpoint 4:** `src/track/routeGround.ts` ground triangle builder, 0011 test 2 (`GroundIndex` vs `proj.surfaceY` < 5 mm every 0.5 m at lateral 0 and ±(width - 1.2)), docs updates (`ROADMAP.md`, `ARCHITECTURE.md`, `0011` amendment), full `npm run build`, `npm test`, and `scripts/parity.mjs` check; delete `E4A-PROGRESS.md` in final commit.
 
-## Open decisions / notes
-- 0011 §8 ramp: `7.7 m` level + `86.3 m` at `+7%` sums to `y = 8.001 m` (1.0 mm over `bridge` at `y = 8.000 m`). Exact lengths `54/7 ≈ 7.7143 m` and `604/7 ≈ 86.2857 m` round to `7.7` / `86.3` and close `y = 8.000000 m` with 0 mm error.
-- 0011 §8 jump flag: `jump flag u ∈ [70, 100]` was written in `x`-coordinates alongside the `by x` profile (`60–80, 80–90, 90–94 crest, 94–179, 179–209`); in edge-local `u` (starting at `x = 60`), `x ∈ [70, 100]` corresponds to `u ∈ [10, 40]` covering the `R = 20` crest at `u ≈ [30.08, 34.09]`.
-- Width transition between `street` (7 m) and `deck` (6 m) at `northLoop -> ramp` and `jump -> southLoop` will use keyed 40 m tapers on `northLoop` end and `southLoop` start so all seams share exact left/right ribbon vertices.
+## Deviations from 0011 §8 (to note in 0011 amendment & final report)
+1. `edges.ramp` lengths: `54/7 ≈ 7.7143 m` level and `604/7 ≈ 86.2857 m` at `+7%` (rounds to 0011's `7.7 m` and `86.3 m`) so the ramp ends at exact `y = 8.000 m` (0 mm seam error instead of +1.0 mm).
+2. `edges.jump` jump flag: `u ∈ [10, 40]` (i.e. `x ∈ [70, 100]` since the edge starts at `x = 60`), covering the `R = 20` crest at `u ≈ [30.08, 34.09]` instead of `u ∈ [70, 100]` (`x ∈ [130, 160]` on the straight drop).
+3. `northLoop` end / `southLoop` start: 40 m keyed width tapers between `street` (7 m, ±7.4 barriers) and `deck` (6 m, ±6.4 barriers) so all seams share exact left/right ribbon vertices with continuous barriers.

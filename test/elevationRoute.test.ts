@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { AI } from '../src/ai/aiConfig';
+import { CAR_HALF_WIDTH } from '../src/car/carBody';
+import { gridSlot } from '../src/game/grid';
 import { NetworkRoute } from '../src/track/NetworkRoute';
+import { ELEVATION_START_S, ELEVATION_TRACK } from '../src/track/elevationTrackDef';
 import { createSection, type NetworkRouteDefinition, type RoadProfile } from '../src/track/route';
 
 const streetProfile = (halfWidth = 6): RoadProfile => ({
@@ -248,5 +252,111 @@ describe('NetworkRoute compiler & validator', () => {
     expect(route.isJumpAt(40)).toBe(true);
     expect(route.isJumpAt(65)).toBe(false);
     expect(route.sampleAt(40, createSection()).jump).toBe(true);
+  });
+});
+
+describe('0011 §8 elevation acceptance fixture', () => {
+  const route = new NetworkRoute(ELEVATION_TRACK);
+  const sec = createSection();
+
+  it('compiles a ~2.25 km figure-eight with exact seams and 8 m / 7 m overpass clearances', () => {
+    expect(route.length).toBeGreaterThan(2240);
+    expect(route.length).toBeLessThan(2265);
+    expect(route.occurrences.map(o => o.edgeId)).toEqual([
+      'street', 'northLoop', 'ramp', 'bridge', 'jump', 'southLoop',
+    ]);
+    expect(route.validation.maxSeamGap).toBeLessThan(1e-9);
+    expect(route.validation.maxSeamVerticalStep).toBeLessThan(1e-9);
+    expect(route.validation.minSurfaceClearance).toBeCloseTo(8, 6);
+    expect(route.validation.minHeadroom).toBeCloseTo(7, 6);
+    expect(route.startS).toBe(ELEVATION_START_S);
+  });
+
+  it('matches 0011 §8 vertical profile numbers on the ramp, bridge, jump crest and drop sag', () => {
+    const rampOcc = route.occurrences.find(o => o.edgeId === 'ramp')!;
+    const bridgeOcc = route.occurrences.find(o => o.edgeId === 'bridge')!;
+    const jumpOcc = route.occurrences.find(o => o.edgeId === 'jump')!;
+    const rampEdge = route.edgeById('ramp')!;
+    const jumpEdge = route.edgeById('jump')!;
+
+    // Street under bridge (z = 0, s = 250) is at y = 0; bridge over street (x = 0, bridge u = 100) is at y = 8.
+    const under = route.sampleAt(250, sec);
+    expect(under.position.x).toBeCloseTo(0, 6);
+    expect(under.position.z).toBeCloseTo(0, 6);
+    expect(under.position.y).toBe(0);
+
+    const over = route.sampleAt(bridgeOcc.startS + 100, sec);
+    expect(over.position.x).toBeCloseTo(0, 6);
+    expect(over.position.z).toBeCloseTo(0, 6);
+    expect(over.position.y).toBeCloseTo(8, 6);
+
+    // Ramp: sag R = 300, constant +7 % grade, crest R = 500, reaches y = 8 at end.
+    const rampSagS = rampOcc.startS + rampEdge.planToArc(18);
+    expect(1 / -route.verticalCurvatureAt(rampSagS)).toBeCloseTo(300, 6);
+
+    const rampMidS = rampOcc.startS + rampEdge.planToArc(70);
+    const rampMid = route.sampleAt(rampMidS, sec);
+    const rampGrade = rampMid.tangent.y / Math.hypot(rampMid.tangent.x, rampMid.tangent.z);
+    expect(rampGrade).toBeCloseTo(0.07, 5);
+    expect(route.verticalCurvatureAt(rampMidS)).toBeCloseTo(0, 9);
+
+    const rampCrestS = rampOcc.startS + rampEdge.planToArc(130);
+    expect(1 / route.verticalCurvatureAt(rampCrestS)).toBeCloseTo(500, 6);
+    expect(route.isJumpAt(rampCrestS)).toBe(false);
+
+    const rampEnd = route.sampleAt(rampOcc.endS, sec);
+    expect(rampEnd.position.y).toBeCloseTo(8, 6);
+
+    // Jump: 60–80 sag R=200 (y 8→9), 80–90 +10 % (→10), 90–94 crest R=20 (top 10.10),
+    // 94–179 −10 % (→1.5), 179–209 sag R=300 → 0 % (y 0).
+    const atJumpX = (x: number) => route.sampleAt(jumpOcc.startS + jumpEdge.planToArc(x - 60), createSection());
+    const jumpSAtX = (x: number) => jumpOcc.startS + jumpEdge.planToArc(x - 60);
+
+    expect(atJumpX(60).position.y).toBeCloseTo(8.0, 5);
+    expect(1 / -route.verticalCurvatureAt(jumpSAtX(70))).toBeCloseTo(200, 6);
+    expect(atJumpX(80).position.y).toBeCloseTo(9.0, 4);
+
+    const climb = atJumpX(85);
+    expect(climb.tangent.y / Math.hypot(climb.tangent.x, climb.tangent.z)).toBeCloseTo(0.10, 4);
+    expect(atJumpX(90).position.y).toBeCloseTo(10.0, 4);
+
+    // Crest top at x = 92: 10.10 ± 0.01, R = 20 m, flagged as jump.
+    const crestTop = atJumpX(92);
+    expect(crestTop.position.x).toBeCloseTo(92, 4);
+    expect(Math.abs(crestTop.position.y - 10.10)).toBeLessThan(0.01);
+    expect(crestTop.position.y).toBeCloseTo(10.10, 4);
+    expect(1 / route.verticalCurvatureAt(jumpSAtX(92))).toBeCloseTo(20, 6);
+    expect(route.isJumpAt(jumpSAtX(92))).toBe(true);
+    expect(crestTop.jump).toBe(true);
+
+    // Drop: −10 % from x = 94 to 179 (y: 10 → 1.5).
+    expect(atJumpX(94).position.y).toBeCloseTo(10.0, 4);
+    const dropMid = atJumpX(136);
+    expect(dropMid.tangent.y / Math.hypot(dropMid.tangent.x, dropMid.tangent.z)).toBeCloseTo(-0.10, 4);
+    expect(dropMid.position.y).toBeCloseTo(5.8, 3);
+    expect(atJumpX(179).position.y).toBeCloseTo(1.5, 4);
+
+    // Drop sag: R = 300 from x = 179 to 209, returns to y = 0.
+    expect(1 / -route.verticalCurvatureAt(jumpSAtX(194))).toBeCloseTo(300, 6);
+    expect(atJumpX(209).position.y).toBeCloseTo(0.0, 5);
+    expect(route.isJumpAt(jumpSAtX(136))).toBe(false);
+  });
+
+  it('fits every starting grid capsule behind the start line with straight AI curvature', () => {
+    for (let k = 0; k < 6; k++) {
+      const slot = gridSlot(k, 6, route.startS);
+      const p = route.sampleAt(slot.s, sec);
+      expect(slot.s).toBeGreaterThan(0);
+      expect(slot.s).toBeLessThan(route.startS);
+      expect(p.position.y).toBe(0);
+      expect(slot.lane - CAR_HALF_WIDTH).toBeGreaterThan(-p.leftWidth);
+      expect(slot.lane + CAR_HALF_WIDTH).toBeLessThan(p.rightWidth);
+    }
+
+    const from = gridSlot(5, 6, route.startS).s;
+    const to = route.startS + 50;
+    const distances = [from, to, ...Array.from(route.sampleS).filter(s => s >= from && s <= to)];
+    const maximum = Math.max(...distances.map(s => Math.abs(route.curvatureAt(s))));
+    expect(maximum).toBeLessThan(AI.nitroMaxCurvature);
   });
 });
