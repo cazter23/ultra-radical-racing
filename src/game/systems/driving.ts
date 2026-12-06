@@ -62,6 +62,7 @@ export function drivingSystem(world: World, readPlayerInput: () => DriveInput): 
         world.inputs.set(car, input);
         car.phys.drive(input, dt);
       }
+      world.traffic?.driveCivilians(dt);
     },
   };
 }

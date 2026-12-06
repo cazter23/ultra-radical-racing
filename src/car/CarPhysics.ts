@@ -1,13 +1,13 @@
 import { NITRO } from './nitroConfig';
 import { CAR } from './carConfig';
-import { applyGrip, longitudinal, steerAndYaw, steerInAir } from './handling';
+import { applyGrip, longitudinal, steerAndYaw, steerInAir, type BodyFrame } from './handling';
 import { driveGround, updateSupport } from './ground';
 import { wallResponse } from './collision';
-import { CAR_HALF_WIDTH, createCarBody, yawRotation } from './carBody';
+import { CAR_HALF_WIDTH, createCarBody, type CarBodyOptions } from './carBody';
 import { carsWithin, relativeSpeed, wallGap } from './proximity';
 import { drainNitro, fillCarNearMiss, fillNitro } from './nitro';
 import type { DriveInput } from '../input/Keyboard';
-import type { PhysicsWorld } from '../physics/PhysicsWorld';
+import type { PhysicsWorld, WallContact } from '../physics/PhysicsWorld';
 import type { RAPIER } from '../physics/rapier';
 import type { TrackProjection } from '../track/Track';
 import type { DrivingRoute } from '../track/DrivingRoute';
@@ -72,6 +72,7 @@ export class CarPhysics {
   lookAheadMisses = 0;
 
   wallImpact = 0; // impact speed this step (for camera shake)
+  touchingWall = false;
   /** Cars this one touched in the last step (read by near-miss sensing, which skips them). */
   readonly touching = new Set<CarPhysics>();
   private lastWallT = -10;
@@ -84,6 +85,15 @@ export class CarPhysics {
   readonly routeProjection = createProjection();
   private readonly routeSection = createSection();
 
+  // Reusable scratch objects to keep hot-path driving and body sync allocation-free.
+  private readonly bodyFrame: BodyFrame = { fx: 0, fz: 1, rx: -1, rz: 0, fwd: 0, lat: 0 };
+  private readonly tmpVec = { x: 0, y: 0, z: 0 };
+  private readonly tmpQuat = { x: 0, y: 0, z: 0, w: 1 };
+  private readonly tmpZero = { x: 0, y: 0, z: 0 };
+  private readonly tmpWall: WallContact = { nx: 0, nz: 0, distance: 0 };
+
+  private readonly startEnabled: boolean;
+  private readonly lockYaw: boolean;
   private yLocked = false;
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
@@ -91,11 +101,18 @@ export class CarPhysics {
   constructor(
     private track: DrivingRoute,
     readonly physics: PhysicsWorld,
+    opts?: CarBodyOptions,
   ) {
-    const { body, collider } = createCarBody(physics);
+    this.startEnabled = opts?.enabled ?? true;
+    this.lockYaw = opts?.lockYaw ?? true;
+    const { body, collider } = opts ? createCarBody(physics, opts) : createCarBody(physics);
     this.body = body;
     this.collider = collider;
-    this.syncYLock();
+    if (this.startEnabled) {
+      this.syncYLock();
+    } else {
+      this.yLocked = true;
+    }
   }
 
   get isYLocked() {
@@ -127,6 +144,7 @@ export class CarPhysics {
     this.nitro = STARTING_NITRO;
     this.boosting = this.nearMissWall = this.nearMissCar = false;
     this.wallImpact = 0;
+    this.touchingWall = false;
     this.touching.clear();
     this.lastWallT = -10;
     this.t = 0;
@@ -135,11 +153,102 @@ export class CarPhysics {
     this.routeProjection.hint.occurrence = -1;
     this.routeProjection.hint.edgeId = '';
     this.routeProjection.hint.segment = -1;
-    const { body, collider } = createCarBody(this.physics);
+    const { body, collider } =
+      this.startEnabled && this.lockYaw
+        ? createCarBody(this.physics)
+        : createCarBody(this.physics, { enabled: this.startEnabled, lockYaw: this.lockYaw });
     this.body = body;
     this.collider = collider;
-    this.yLocked = false;
-    this.syncYLock();
+    if (this.startEnabled) {
+      this.yLocked = false;
+      this.syncYLock();
+    } else {
+      this.yLocked = true;
+    }
+  }
+
+  /**
+   * Activates a pooled civilian body at an explicit world pose and forward speed without allocating.
+   * Resets both current and previous poses, velocities, locks, sleep and projection together (0012 §3).
+   */
+  activateAt(x: number, y: number, z: number, heading: number, speed: number) {
+    this.x = this.prevX = x;
+    this.y = this.prevY = y;
+    this.z = this.prevZ = z;
+    this.heading = this.prevHeading = heading;
+    this.vx = Math.sin(heading) * speed;
+    this.vz = Math.cos(heading) * speed;
+    this.vy = 0;
+    this.fwdSpeed = speed;
+    this.latSpeed = 0;
+    this.yawRate = 0;
+    this.steer = 0;
+    this.slip = 0;
+    this.longAccel = 0;
+    this.drifting = false;
+    this.handbraking = false;
+    this.nitro = 0;
+    this.boosting = false;
+    this.nearMissWall = false;
+    this.nearMissCar = false;
+    this.wallImpact = 0;
+    this.touchingWall = false;
+    this.touching.clear();
+    this.lastWallT = -10;
+    this.t = 0;
+    this.grounded = true;
+    this.airborne = false;
+    this.airTime = this.landImpact = this.landedAirTime = 0;
+    this.projectionValid = false;
+    this.support.y = y;
+    this.support.nx = this.support.nz = 0;
+    this.support.ny = 1;
+    this.supportMisses = this.lookAheadMisses = 0;
+
+    this.body.setEnabled(true);
+    this.collider.setEnabled(true);
+    this.body.setEnabledTranslations(true, false, true, false);
+    this.yLocked = true;
+    if (!this.lockYaw) {
+      this.body.setEnabledRotations(false, true, false, false);
+    }
+    this.tmpVec.x = x;
+    this.tmpVec.y = y;
+    this.tmpVec.z = z;
+    this.body.setTranslation(this.tmpVec, true);
+    this.tmpQuat.x = 0;
+    this.tmpQuat.y = Math.sin(heading * 0.5);
+    this.tmpQuat.z = 0;
+    this.tmpQuat.w = Math.cos(heading * 0.5);
+    this.body.setRotation(this.tmpQuat, true);
+    this.tmpVec.x = this.vx;
+    this.tmpVec.y = 0;
+    this.tmpVec.z = this.vz;
+    this.body.setLinvel(this.tmpVec, true);
+    this.body.setAngvel(this.tmpZero, true);
+    this.proj.index = -1;
+    if (this.track instanceof NetworkRoute) this.projectNetwork(false);
+    else this.track.project(x, z, -1, this.proj);
+  }
+
+  /** Disables a pooled civilian body and collider on legal retirement (zero allocations). */
+  deactivate() {
+    this.body.setEnabled(false);
+    this.collider.setEnabled(false);
+    this.vx = this.vy = this.vz = 0;
+    this.fwdSpeed = this.latSpeed = this.yawRate = this.steer = this.slip = this.longAccel = 0;
+    this.drifting = this.handbraking = this.boosting = false;
+    this.nearMissWall = this.nearMissCar = false;
+    this.wallImpact = 0;
+    this.touchingWall = false;
+    this.touching.clear();
+  }
+
+  /** Reads solved yaw angle and angular velocity from a yaw-unlocked Rapier body before sync overwrites them. */
+  readSolvedYaw() {
+    const rot = this.body.rotation();
+    this.heading = 2 * Math.atan2(rot.y, rot.w);
+    this.yawRate = this.body.angvel().y;
   }
 
   /** Teleports the car onto the track, at rest. Also the AI's stuck reset. */
@@ -187,7 +296,7 @@ export class CarPhysics {
       steerInAir(this, inp, this.boosting, dt);
     } else {
       const grip = steerAndYaw(this, inp, dt);
-      const frame = applyGrip(this, grip, dt);
+      const frame = applyGrip(this, grip, dt, this.bodyFrame);
       const vmax = drainNitro(this, inp, dt);
       let gradeAccel = 0;
       if (this.grounded) {
@@ -217,10 +326,15 @@ export class CarPhysics {
     if (!(this.track instanceof NetworkRoute)) {
       this.track.project(this.x, this.z, this.proj.index, this.proj);
     }
-    const wall = this.physics.wallContact(this.collider, this.grounded ? undefined : this.readVerticalWallVelocity);
-    if (wall) {
+    const hasWall = this.physics.wallContactInto(
+      this.collider,
+      this.tmpWall,
+      this.grounded ? undefined : this.readVerticalWallVelocity,
+    );
+    this.touchingWall = hasWall;
+    if (hasWall) {
       this.lastWallT = this.t;
-      wallResponse(this, wall.nx, wall.nz);
+      wallResponse(this, this.tmpWall.nx, this.tmpWall.nz);
     }
     this.probeGround(dt);
     if (!this.grounded && (this.airTime > 3 || this.y < this.physics.lowestGroundY - 20)) {
@@ -285,11 +399,22 @@ export class CarPhysics {
     }
   }
 
-  /** Body ← handling: heading (rotation is locked, so Rapier never turns it) and velocity. */
+  /** Body ← handling: heading and velocity. For yaw-unlocked civilians, zeroes physical angvel at solve entry. */
   private syncBody(bodyVy = this.vy) {
     this.syncYLock();
-    this.body.setRotation(yawRotation(this.heading), true);
-    this.body.setLinvel({ x: this.vx, y: bodyVy, z: this.vz }, true);
+    const half = this.heading * 0.5;
+    this.tmpQuat.x = 0;
+    this.tmpQuat.y = Math.sin(half);
+    this.tmpQuat.z = 0;
+    this.tmpQuat.w = Math.cos(half);
+    this.body.setRotation(this.tmpQuat, true);
+    this.tmpVec.x = this.vx;
+    this.tmpVec.y = bodyVy;
+    this.tmpVec.z = this.vz;
+    this.body.setLinvel(this.tmpVec, true);
+    if (!this.lockYaw) {
+      this.body.setAngvel(this.tmpZero, false);
+    }
   }
 }
 

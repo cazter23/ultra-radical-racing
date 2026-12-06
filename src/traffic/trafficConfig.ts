@@ -4,6 +4,9 @@
 // never copy them into module-level constants. Node-safe; never reads CAMERA.
 
 export const TRAFFIC = {
+  // --- Feature switch (OFF by default until T3 rival avoidance ships; ?traffic turns it on) ---
+  enabled: false,
+
   // --- Cruise speed & lane following (0012 §2) -----------------------------------
   cruiseSpeedMin: 14, // m/s
   cruiseSpeedMax: 22, // m/s

@@ -9,7 +9,11 @@ import type { World } from '../world';
 export function physicsSystem(world: World): System {
   return {
     step(dt) {
-      world.contacts = stepCars(world.physics, world.physList, dt);
+      if (world.traffic) {
+        world.traffic.stepPhysics(world, dt);
+      } else {
+        world.contacts = stepCars(world.physics, world.physList, dt);
+      }
     },
   };
 }

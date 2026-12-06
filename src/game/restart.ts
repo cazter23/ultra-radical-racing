@@ -35,5 +35,8 @@ export function restartRace(world: World, opts: RestartOptions = {}): void {
     car.driver?.reset?.(reroll);
   }
 
+  // Rebuild disabled traffic pool bodies in slot order AFTER the six grid bodies (decision 0012 §3).
+  world.traffic?.reset(world, { reroll });
+
   for (const hook of world.resetHooks) hook();
 }

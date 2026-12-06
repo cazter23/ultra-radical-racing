@@ -152,9 +152,24 @@ export class PhysicsWorld {
     } else this.world.step();
   }
 
-  /** The nearest wall `collider` touches after the last step, or null. Uses the current poses, not last step's manifolds. */
-  wallContact(collider: RAPIER.Collider, onVerticalContact?: () => void): WallContact | null {
-    let best: WallContact | null = null;
+  private impulseTarget: PairImpulse | null = null;
+  private readonly accumulateImpulse = (m: RAPIER.TempContactManifold, flipped: boolean) => {
+    let imp = 0;
+    for (let k = 0; k < m.numContacts(); k++) imp += m.contactImpulse(k);
+    if (imp <= 0) return;
+    const n = m.normal();
+    const s = flipped ? -1 : 1;
+    const out = this.impulseTarget!;
+    out.impulse += imp;
+    out.nx += n.x * s * imp;
+    out.ny += n.y * s * imp;
+    out.nz += n.z * s * imp;
+  };
+
+  /** Allocation-free wall contact query writing into caller-owned `out`. Returns true on contact. */
+  wallContactInto(collider: RAPIER.Collider, out: WallContact, onVerticalContact?: () => void): boolean {
+    let found = false;
+    let bestDist = Infinity;
     for (const wall of this.walls) {
       const underside = this.undersideLevels.get(wall.handle);
       if (underside !== undefined && collider.translation().y > underside) continue;
@@ -164,11 +179,21 @@ export class PhysicsWorld {
         onVerticalContact?.();
         continue;
       }
-      if (best && c.distance >= best.distance) continue;
+      if (found && c.distance >= bestDist) continue;
       const l = Math.hypot(c.normal1.x, c.normal1.z) || 1;
-      best = { nx: c.normal1.x / l, nz: c.normal1.z / l, distance: c.distance };
+      out.nx = c.normal1.x / l;
+      out.nz = c.normal1.z / l;
+      out.distance = c.distance;
+      bestDist = c.distance;
+      found = true;
     }
-    return best;
+    return found;
+  }
+
+  /** The nearest wall `collider` touches after the last step, or null. Uses the current poses, not last step's manifolds. */
+  wallContact(collider: RAPIER.Collider, onVerticalContact?: () => void): WallContact | null {
+    const out: WallContact = { nx: 0, nz: 0, distance: 0 };
+    return this.wallContactInto(collider, out, onVerticalContact) ? out : null;
   }
 
   /** Colliders whose contact pair with `collider` is live (bounding boxes, padded by the CCD prediction, overlap). */
@@ -176,21 +201,21 @@ export class PhysicsWorld {
     this.world.contactPairsWith(collider, f);
   }
 
+  /** Allocation-free version of `impulseBetween` writing into caller-owned `out`. */
+  impulseBetweenInto(a: RAPIER.Collider, b: RAPIER.Collider, out: PairImpulse): PairImpulse {
+    out.impulse = 0;
+    out.nx = 0;
+    out.ny = 0;
+    out.nz = 0;
+    this.impulseTarget = out;
+    this.world.contactPair(a, b, this.accumulateImpulse);
+    this.impulseTarget = null;
+    return out;
+  }
+
   /** The total normal impulse the solver applied between `a` and `b` in the last step (0 if none). */
   impulseBetween(a: RAPIER.Collider, b: RAPIER.Collider): PairImpulse {
-    const out: PairImpulse = { impulse: 0, nx: 0, ny: 0, nz: 0 };
-    this.world.contactPair(a, b, (m, flipped) => {
-      let imp = 0;
-      for (let k = 0; k < m.numContacts(); k++) imp += m.contactImpulse(k);
-      if (imp <= 0) return;
-      const n = m.normal();
-      const s = flipped ? -1 : 1;
-      out.impulse += imp;
-      out.nx += n.x * s * imp;
-      out.ny += n.y * s * imp;
-      out.nz += n.z * s * imp;
-    });
-    return out;
+    return this.impulseBetweenInto(a, b, { impulse: 0, nx: 0, ny: 0, nz: 0 });
   }
 
   /** True if `a` and `b` touch at their current poses. */

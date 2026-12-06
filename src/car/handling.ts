@@ -68,7 +68,7 @@ export type GripState = Pick<SteerState, 'heading' | 'vx' | 'vz'>;
  * Arcade model: grip rotates the velocity *direction* toward the nose, so
  * speed survives a drift. Slip is capped so a drift can never become a spin.
  */
-export function applyGrip(c: GripState, grip: number, dt: number): BodyFrame {
+export function applyGrip(c: GripState, grip: number, dt: number, out?: BodyFrame): BodyFrame {
   const fx = Math.sin(c.heading);
   const fz = Math.cos(c.heading);
   const rx = -fz;
@@ -90,7 +90,18 @@ export function applyGrip(c: GripState, grip: number, dt: number): BodyFrame {
     c.vx = fx * f0 + rx * l0;
     c.vz = fz * f0 + rz * l0;
   }
-  return { fx, fz, rx, rz, fwd: c.vx * fx + c.vz * fz, lat: c.vx * rx + c.vz * rz };
+  const fwd = c.vx * fx + c.vz * fz;
+  const lat = c.vx * rx + c.vz * rz;
+  if (out) {
+    out.fx = fx;
+    out.fz = fz;
+    out.rx = rx;
+    out.rz = rz;
+    out.fwd = fwd;
+    out.lat = lat;
+    return out;
+  }
+  return { fx, fz, rx, rz, fwd, lat };
 }
 
 /** What the longitudinal step reads and writes. */

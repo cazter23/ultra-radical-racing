@@ -6,6 +6,7 @@ import type { DrivetrainState } from '../car/drivetrain';
 import type { DriveInput } from '../input/Keyboard';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { DrivingRoute } from '../track/DrivingRoute';
+import type { TrafficRuntime } from '../traffic/TrafficRuntime';
 import type { RaceState } from './systems/race';
 
 /** What a car is for. Traffic joins this union in phase 4. */
@@ -37,6 +38,8 @@ export interface World<C extends CarEntity = CarEntity> {
   drivetrains: Map<CarEntity, DrivetrainState>;
   /** Race phase, progress, laps, standings and results, owned by the race system. */
   race: RaceState | null;
+  /** Pooled civilian traffic runtime when enabled on a flat route, else null. */
+  traffic: TrafficRuntime | null;
   /** Callbacks invoked by `restartRace(world)` after resetting physics and cars, so systems clear closure state. */
   resetHooks: (() => void)[];
 }
@@ -57,6 +60,7 @@ export function createWorld<C extends CarEntity>(track: DrivingRoute, cars: C[])
     inputs: new Map(),
     drivetrains: new Map(),
     race: null,
+    traffic: null,
     resetHooks: [],
   };
 }

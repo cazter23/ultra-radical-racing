@@ -34,8 +34,12 @@ import { raceHudSystem } from './systems/raceHud';
 import { renderSystem } from './systems/render';
 import { rumbleSystem } from './systems/rumble';
 import { speedLinesSystem } from './systems/speedLines';
+import { trafficVisualsSystem } from './systems/trafficVisuals';
 import { visualsSystem } from './systems/visuals';
 import { createWorld, type World } from './world';
+import { TRAFFIC } from '../traffic/trafficConfig';
+import { attachTraffic } from '../traffic/TrafficRuntime';
+import { TrafficVisuals } from '../traffic/trafficVisuals';
 
 const STEP = 1 / 120;
 
@@ -77,6 +81,8 @@ export class Game {
     }
     const world = createWorld(track, cars);
     this.world = world;
+    const traffic = TRAFFIC.enabled ? attachTraffic(world) : null;
+    const trafficVis = traffic ? new TrafficVisuals(traffic, scene) : null;
 
     // --- Input / tools ------------------------------------------------------
     const kb = new Keyboard();
@@ -93,6 +99,7 @@ export class Game {
     const cam = cameraSystem(world, this.bus, camera);
     this.frameSystems = [
       visualsSystem(world),
+      ...(trafficVis ? [trafficVisualsSystem(trafficVis)] : []),
       cam.system,
       speedLinesSystem(world, scene, camera),
       bloomKickSystem(world, fx.bloom),
@@ -119,11 +126,13 @@ export class Game {
         car.resetVisual();
         car.syncVisual(1, 0, 0);
       }
+      trafficVis?.sync(1);
       cam.chase.snap(world.player);
     };
     kb.onPress('Enter', handleRestart);
     kb.onPress('NumpadEnter', handleRestart);
     for (const car of world.cars) car.syncVisual(1, 0, 0);
+    trafficVis?.sync(1);
     cam.chase.snap(world.player);
 
     window.addEventListener('resize', () => {
@@ -136,7 +145,17 @@ export class Game {
     });
 
     // Expose a handle for debugging in the console.
-    (window as unknown as { urr: unknown }).urr = { cars, track, player: world.player, scene, camera, physics, game: this };
+    (window as unknown as { urr: unknown }).urr = {
+      cars,
+      track,
+      player: world.player,
+      traffic: world.traffic,
+      scene,
+      camera,
+      physics,
+      renderer,
+      game: this,
+    };
   }
 
   start() {

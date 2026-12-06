@@ -4,6 +4,7 @@ import { Game } from './game/Game';
 import { RACE } from './game/raceConfig';
 import { initPhysics } from './physics/rapier';
 import { RENDER } from './render/renderConfig';
+import { TRAFFIC } from './traffic/trafficConfig';
 
 const params = new URLSearchParams(location.search);
 const autopilot = params.has('autopilot');
@@ -12,6 +13,7 @@ const track = trackParam === 'elevation' ? 'elevation' : trackParam === 'test' ?
 if (params.has('mute')) AUDIO.muted = true; // start silent (agents test with this); M still toggles
 const lapsParam = Number(params.get('laps'));
 if (Number.isInteger(lapsParam) && lapsParam >= 1) RACE.laps = lapsParam;
+if (params.has('traffic')) TRAFFIC.enabled = true; // off by default until T3 rival avoidance ships
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));

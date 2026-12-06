@@ -41,28 +41,40 @@ export function yawRotation(heading: number) {
   return { x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) };
 }
 
+export interface CarBodyOptions {
+  /** Whether the rigid body and collider start enabled in Rapier (default true). */
+  enabled?: boolean;
+  /** Lock yaw rotation (true for racers whose heading belongs to handling; false for civilians per 0012 §1). */
+  lockYaw?: boolean;
+}
+
 /**
- * A dynamic body with free translation and every rotation locked, because heading belongs to handling. Unit mass, so impulses read as velocity changes (m/s).
- * No friction: a bump only pushes along the contact normal, as before.
+ * A dynamic body with free translation and every rotation locked by default, because heading belongs
+ * to handling. Unit mass, so impulses read as velocity changes (m/s). No friction: a bump only pushes
+ * along the contact normal, as before.
+ * When `opts` is omitted, runs the exact default racer creation path.
  */
-export function createCarBody(physics: PhysicsWorld) {
-  const body = physics.world.createRigidBody(
-    RAPIER.RigidBodyDesc.dynamic()
-      .enabledTranslations(true, true, true)
-      .lockRotations()
-      .setGravityScale(0)
-      .setCanSleep(false)
-      .setSoftCcdPrediction(CAR_CCD_PREDICTION),
-  );
+export function createCarBody(physics: PhysicsWorld, opts?: CarBodyOptions) {
+  const enabled = opts?.enabled ?? true;
+  const lockYaw = opts?.lockYaw ?? true;
+  const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
+    .enabledTranslations(true, enabled, true)
+    .setGravityScale(0)
+    .setCanSleep(false)
+    .setSoftCcdPrediction(CAR_CCD_PREDICTION);
+  if (lockYaw) bodyDesc.lockRotations();
+  else bodyDesc.enabledRotations(false, true, false);
+  if (!enabled) bodyDesc.setEnabled(false);
+
+  const body = physics.world.createRigidBody(bodyDesc);
   const q = Math.SQRT1_2; // capsules run along local Y; turn it to lie along the car (+Z)
-  const collider = physics.world.createCollider(
-    RAPIER.ColliderDesc.capsule(CAR_HALF_LENGTH - CAR_HALF_WIDTH, CAR_HALF_WIDTH)
-      .setRotation({ x: q, y: 0, z: 0, w: q })
-      .setCollisionGroups(CAR_GROUPS)
-      .setMass(1)
-      .setFriction(0)
-      .setRestitution(CAR_RESTITUTION),
-    body,
-  );
+  const colDesc = RAPIER.ColliderDesc.capsule(CAR_HALF_LENGTH - CAR_HALF_WIDTH, CAR_HALF_WIDTH)
+    .setRotation({ x: q, y: 0, z: 0, w: q })
+    .setCollisionGroups(CAR_GROUPS)
+    .setMass(1)
+    .setFriction(0)
+    .setRestitution(CAR_RESTITUTION);
+  if (!enabled) colDesc.setEnabled(false);
+  const collider = physics.world.createCollider(colDesc, body);
   return { body, collider };
 }

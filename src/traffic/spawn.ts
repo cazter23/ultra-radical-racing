@@ -111,6 +111,7 @@ export function computeDensityTarget(
   routeLength: number,
   eligibleLaneCount: number,
   poolCapacity: number,
+  maxActiveCap = TRAFFIC.maxActive,
 ): number {
   if (routeLength <= 0 || eligibleLaneCount <= 0 || poolCapacity <= 0) return 0;
   const windowLen = Math.min(
@@ -120,7 +121,7 @@ export function computeDensityTarget(
   const laneMetres = windowLen * eligibleLaneCount;
   const perCar = TRAFFIC.laneMetresPerCar;
   const raw = perCar > 0 ? Math.floor(laneMetres / perCar) : 0;
-  const cap = Math.min(TRAFFIC.maxActive, poolCapacity);
+  const cap = Math.min(Math.max(0, Math.floor(maxActiveCap)), poolCapacity);
   return raw < 0 ? 0 : raw > cap ? cap : raw;
 }
 
@@ -191,6 +192,7 @@ export class TrafficSpawner {
   private readonly candSection: Section = createSection();
 
   private initialSeed: number;
+  private raceCap: number;
   private tick = 0;
   private laneCursor = 0;
 
@@ -211,6 +213,7 @@ export class TrafficSpawner {
     this.laneBlocked = new Uint8Array(Math.max(1, lanes.length));
 
     this.initialSeed = (options.seed ?? TRAFFIC.defaultSeed) >>> 0;
+    this.raceCap = Math.min(Math.max(0, Math.floor(TRAFFIC.maxActive)), pool.capacity);
     this.spawnRng = { state: this.initialSeed };
     this.rerollRng = { state: (this.initialSeed ^ 0x517cc1b7) >>> 0 };
     const slotRngs: RngStream[] = new Array(pool.capacity);
@@ -227,6 +230,11 @@ export class TrafficSpawner {
 
   get currentTick(): number {
     return this.tick;
+  }
+
+  /** Frozen population cap for the current race (0012 §6: never changes mid-race). */
+  get cap(): number {
+    return this.raceCap;
   }
 
   /** Direct access to a slot's deterministic Mulberry32 stream (for future turn/trait draws). */
@@ -255,6 +263,7 @@ export class TrafficSpawner {
     for (let i = 0; i < this.slotRngs.length; i++) {
       this.slotRngs[i].state = deriveSlotSeed(this.initialSeed, i);
     }
+    this.raceCap = Math.min(Math.max(0, Math.floor(TRAFFIC.maxActive)), this.pool.capacity);
     this.tick = 0;
     this.laneCursor = 0;
     this.pool.reset();
@@ -262,11 +271,13 @@ export class TrafficSpawner {
 
   /**
    * Retires active slots that have left the route window (`[-windowBehind, +windowAhead]`),
-   * are hidden according to `TRAFFIC`'s visibility values, and are clear of every external vehicle.
+   * are hidden according to `TRAFFIC`'s visibility values, are clear of every external vehicle,
+   * and have no active contact pair (`inContact?.[slot.id] === 0`).
    */
   recycleOutOfWindow(
     player: Readonly<PlayerReference>,
     others: readonly ExternalVehicle[],
+    inContact?: Readonly<Uint8Array>,
   ): number {
     const length = this.route.length;
     const minBehind = -TRAFFIC.windowBehind;
@@ -278,6 +289,7 @@ export class TrafficSpawner {
     for (let i = 0; i < this.pool.capacity; i++) {
       const slot = this.pool.slots[i];
       if (!slot.active) continue;
+      if (inContact && inContact[slot.id]) continue;
       const ds = wrapDelta(player.u, slot.u, length);
       if (ds >= minBehind && ds <= maxAhead) continue;
       if (isPointVisible(player, slot.x, slot.y, slot.z)) continue;
@@ -311,7 +323,7 @@ export class TrafficSpawner {
     const laneCount = this.eligibleLaneIds.length;
     if (laneCount === 0 || this.route.length <= 0) return 0;
 
-    const target = computeDensityTarget(this.route.length, laneCount, this.pool.capacity);
+    const target = computeDensityTarget(this.route.length, laneCount, this.pool.capacity, this.raceCap);
     if (this.pool.activeCount >= target) return 0;
 
     const requireHidden = !(options.allowVisible ?? false);
@@ -339,8 +351,9 @@ export class TrafficSpawner {
   step(
     player: Readonly<PlayerReference>,
     others: readonly ExternalVehicle[],
+    inContact?: Readonly<Uint8Array>,
   ): number {
-    this.recycleOutOfWindow(player, others);
+    this.recycleOutOfWindow(player, others, inContact);
 
     const interval = Math.max(1, Math.floor(TRAFFIC.spawnCheckIntervalTicks));
     const shouldCheck = this.tick % interval === 0;
@@ -350,7 +363,7 @@ export class TrafficSpawner {
     const laneCount = this.eligibleLaneIds.length;
     if (laneCount === 0 || this.route.length <= 0) return 0;
 
-    const target = computeDensityTarget(this.route.length, laneCount, this.pool.capacity);
+    const target = computeDensityTarget(this.route.length, laneCount, this.pool.capacity, this.raceCap);
     if (this.pool.activeCount >= target) return 0;
 
     const candidates = Math.max(0, Math.floor(TRAFFIC.spawnCandidatesPerCheck));
