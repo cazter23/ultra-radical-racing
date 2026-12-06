@@ -1,6 +1,6 @@
 # 0007: Recorded engine loops, crossfaded by rpm
 
-- **Status:** accepted. Partly supersedes [0006](0006-procedural-audio.md), for the engine layer only.
+- **Status:** accepted. Partly supersedes [0006](0006-procedural-audio.md), for the engine layer only. Since [0008](0008-electric-motor-voice.md) the loops are no longer the default voice: the electric motor is, and E cycles to the loops.
 - **Date:** 2026-12-06
 
 ## Context

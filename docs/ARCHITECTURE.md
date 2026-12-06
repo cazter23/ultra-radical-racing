@@ -36,7 +36,7 @@ A system is `{ step?(dt), frame?(dt, alpha, time) }` ([`game/system.ts`](../src/
 | 2 | `camera` | `ChaseCamera.update`: car-relative smoothing, FOV with speed and nitro, plus the phase 1 speed shake and acceleration lag. Subscribes to `wallHit` (shake), `gearShift` (upshifts) and `nitroStart` (kicks). |
 | 3 | `speedLines` | Faint wind streaks from ~150 km/h. Still points of air in the world, to the sides of the car's path and low, each drawn as a motion-blur trail along the car's velocity, so they follow turns and drifts. One dynamic, depth-tested mesh in the scene, kept under the bloom threshold. |
 | 4 | `bloomKick` | Bloom strength += nitro kick |
-| 5 | `audio` | Web Audio for the player car. The engine is recorded loops ([decision 0007](decisions/0007-engine-samples.md)); everything else is synthesised ([decision 0006](decisions/0006-procedural-audio.md)). Creates the `AudioContext` on the first key press or click. E toggles the engine between the loops and the synth placeholder. Subscribes to `gearShift`, `driftStart/End`, `nitroStart/End`, `nearMiss`, `wallHit`, `carHit`. |
+| 5 | `audio` | Web Audio for the player car. The engine voice is a synthesised electric motor by default ([decision 0008](decisions/0008-electric-motor-voice.md)); E cycles it to recorded petrol loops ([decision 0007](decisions/0007-engine-samples.md)) and a synth placeholder. Everything else is synthesised ([decision 0006](decisions/0006-procedural-audio.md)). Creates the `AudioContext` on the first key press or click. Subscribes to `gearShift`, `driftStart/End`, `nitroStart/End`, `nearMiss`, `wallHit`, `carHit`. |
 | 6 | `hud` | `devTools.update` (HUD readout, including FX ON/OFF) |
 | 7 | `render` | `composer.render()`: RenderPass → UnrealBloomPass → OutputPass |
 
@@ -96,9 +96,10 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `render/` | Sky, floor, towers, lights; post-fx composer | Track (for placement) |
 | `car/drivetrain.ts` | Cosmetic gear and rpm from speed and throttle. Node-safe. | drivetrainConfig |
 | `audio/audioCurves.ts` | Pure pitch, gain and filter curves. Node-safe. | audioConfig, drivetrainConfig |
+| `audio/evCurves.ts` | Pure electric-car curves: motor and gear whine pitch from road speed, inverter whistle, sport-sound layer, tyre roar, low-speed warning hum; gains from speed and throttle. Node-safe. | audioConfig |
 | `audio/engineMix.ts` | Pure maths for the sampled engine: rpm crossfade weights, playback rate, on/off-load blend. Node-safe. | none |
 | `audio/engineSamples.ts` | Manifest of the engine loops (file, rpm, on/off load) and their load status. Node-safe data. | none |
-| `audio/AudioEngine.ts` | The Web Audio graph and one-shots; loads the engine loops. Browser-only. | audioCurves, engineMix, engineSamples |
+| `audio/AudioEngine.ts` | The Web Audio graph and one-shots: the three engine voices, loads the engine loops. Browser-only. | audioCurves, evCurves, engineMix, engineSamples |
 | `camera/cameraFx.ts`, `render/speedLineCurves.ts` | Pure shake, lag and speed-line maths. Node-safe. | configs |
 | `debug/devTools.ts` | HUD, lil-gui (edits config live), key toggles | the configs |
 
@@ -121,6 +122,8 @@ The camera effects live in `CAMERA` and the speed lines in `SPEED_LINES` (in `re
 
 ## Audio assets and loading
 
+The default electric voice is pure synthesis and needs no assets. The rest of this section is about the recorded petrol loops (the `samples` voice).
+
 - **Where.** Static audio lives in `public/audio/`, which Vite serves as-is (no import, no hashing). The engine loops are `public/audio/engine/{on,off}_{low,high}.wav` (one engine, ~2500 and ~6250 rpm, full load and zero load): 16-bit mono 48 kHz WAV (not MP3, whose encoder padding makes loops click). `CREDITS.md` next to them gives source, author, licence and edits for each. Only CC0 or public-domain files, because the repo is public.
 - **Manifest.** `audio/engineSamples.ts` lists each loop's file, its measured rpm and whether it is on-load or off-load. Adding or swapping a loop means editing the manifest and CREDITS.md; the test checks they match the files.
 - **Preparing loops.** `scripts/prepare-engine-loops.mjs` (plain Node) turns the raw recordings into loops: high-pass, resample to 48 kHz, pick an in-phase loop point, crossfade the seam, one common gain. `analyze` prints spectrum peaks for measuring rpm. The raw files are not committed.
@@ -135,7 +138,7 @@ The camera effects live in `CAMERA` and the speed lines in `SPEED_LINES` (in `re
 
 ## Testing
 
-`test/` runs headless in Node through Vitest. Tests import only the Node-safe modules: `Track`, `CarPhysics`, `AIDriver`, the configs, `game/world`, `game/events`, `game/stepSystems`, `game/fx`, `car/drivetrain`, `audio/audioCurves`, `audio/engineMix`, `audio/engineSamples`, `camera/cameraFx`, `render/speedLineCurves` and `game/systems/{driving,collisions,eventDetection,gears,camera}`. Not `Game.ts`, which needs a renderer.
+`test/` runs headless in Node through Vitest. Tests import only the Node-safe modules: `Track`, `CarPhysics`, `AIDriver`, the configs, `game/world`, `game/events`, `game/stepSystems`, `game/fx`, `car/drivetrain`, `audio/audioCurves`, `audio/evCurves`, `audio/engineMix`, `audio/engineSamples`, `camera/cameraFx`, `render/speedLineCurves` and `game/systems/{driving,collisions,eventDetection,gears,camera}`. Not `Game.ts`, which needs a renderer.
 
 - `test/harness.ts` simulates a car at a held speed and measures turn response. `eventRig` runs one car through the real fixed-step systems and logs events.
 - `test/handling.test.ts` guards the feel targets in [TUNING.md](TUNING.md).
@@ -146,6 +149,8 @@ The camera effects live in `CAMERA` and the speed lines in `SPEED_LINES` (in `re
 - `test/drivetrain.test.ts` checks the gearbox: gears 1 to 6 in order, one `gearShift` per shift, rpm range, downshifts when braking, no hunting, no effect on physics.
 - `test/wallHitEscalation.test.ts` checks the scrape-plus-hard-hit rule with scripted impacts.
 - `test/audioCurves.test.ts` pins the sound curves (pitch with rpm, wind roughly speed², screech silent unless drifting).
+- `test/wind.test.ts` pins the wind's buffet and whistle curves and the gust envelope (seamless loop, within ±1, slow enough not to wobble).
+- `test/evCurves.test.ts` pins the electric voice: whine proportional to speed in a real EV range, gear whine at a non-integer ratio, falling inverter whistle, whine following torque with regen when lifted, tyre roar growing with speed, warning hum gone by ~30 km/h.
 - `test/engineMix.test.ts` pins the sampled engine maths: equal-power crossfade, only the two nearest loops active, playback rate and its clamp.
 - `test/engineSamples.test.ts` checks the loop manifest: sorted by rpm, every file exists under `public/` and is a WAV, the set is under 1.5 MB, every file has a CC0 entry in `CREDITS.md`.
 - `test/camera.test.ts` checks that with FX off the shake, lag and kicks add exactly nothing.

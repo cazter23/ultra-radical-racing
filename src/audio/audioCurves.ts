@@ -54,6 +54,45 @@ export function windFilterHz(speed: number): number {
   return AUDIO.windFilterMin + (AUDIO.windFilterMax - AUDIO.windFilterMin) * Math.min(1, windShape(speed));
 }
 
+/** Wind buffet (low rumble) loudness: speed², like the rush. */
+export function windBuffetGain(speed: number): number {
+  return AUDIO.windBuffetGain * windShape(speed);
+}
+
+/** Wind whistle centre (Hz): an aeroacoustic tone, so it rises in proportion to speed. */
+export function windWhistleHz(speed: number): number {
+  return AUDIO.windWhistleBaseHz + AUDIO.windWhistleHzPerMps * Math.max(0, speed);
+}
+
+/** Wind whistle loudness: silent below windWhistleStart, eases in to full by windWhistleFull. */
+export function windWhistleGain(speed: number): number {
+  const k = clamp01((speed - AUDIO.windWhistleStart) / (AUDIO.windWhistleFull - AUDIO.windWhistleStart));
+  return AUDIO.windWhistleGain * k * k;
+}
+
+/**
+ * A seamless looping gust envelope: smooth random values in [-1, 1], `seconds` long at `sampleRate`,
+ * with about `rate` random turning points per second (Catmull-Rom through random points, wrapping
+ * round, so the end flows into the start). `random` is injectable so tests are deterministic.
+ */
+export function gustEnvelope(seconds: number, sampleRate: number, rate: number, random: () => number = Math.random): Float32Array {
+  const points = Math.max(4, Math.round(seconds * rate));
+  const v = new Float32Array(points);
+  for (let i = 0; i < points; i++) v[i] = random() * 2 - 1;
+  const n = Math.round(seconds * sampleRate);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = (i / n) * points;
+    const k = Math.floor(p);
+    const t = p - k;
+    const p0 = v[(k - 1 + points) % points], p1 = v[k % points], p2 = v[(k + 1) % points], p3 = v[(k + 2) % points];
+    const y =
+      0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+    out[i] = y < -1 ? -1 : y > 1 ? 1 : y;
+  }
+  return out;
+}
+
 /** Tyre screech loudness: silent unless drifting, then follows slip and speed. */
 export function screechGain(drifting: boolean, slip: number, speed: number): number {
   if (!drifting) return 0;

@@ -2,7 +2,7 @@ import GUI from 'lil-gui';
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import * as THREE from 'three';
 import { AI } from '../ai/aiConfig';
-import { AUDIO } from '../audio/audioConfig';
+import { AUDIO, ENGINE_VOICES } from '../audio/audioConfig';
 import { ENGINE_SAMPLE_STATE } from '../audio/engineSamples';
 import { CAMERA } from '../camera/cameraConfig';
 import { CAR } from '../car/carConfig';
@@ -101,7 +101,17 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   au.add(AUDIO, 'whoosh', 0, 1.5);
   au.add(AUDIO, 'crunch', 0, 1.5);
   au.add(AUDIO, 'nitro', 0, 1.5);
-  au.add(AUDIO, 'engineSamples').name('engine samples (E)').listen();
+  au.add(AUDIO, 'engineVoice', ENGINE_VOICES).name('engine voice (E)').listen();
+  au.add(AUDIO, 'evLevel', 0, 2).name('ev level');
+  au.add(AUDIO, 'evWhineHzPerMps', 8, 60).name('ev whine Hz per m/s');
+  au.add(AUDIO, 'evRegenLoad', 0, 1).name('ev whine when lifted');
+  au.add(AUDIO, 'evSecondGain', 0, 1).name('ev whine octave');
+  au.add(AUDIO, 'evGearGain', 0, 1.5).name('ev gear whine');
+  au.add(AUDIO, 'evGearRipple', 0, 1).name('ev gear ripple');
+  au.add(AUDIO, 'evInverterGain', 0, 0.6).name('ev inverter whistle');
+  au.add(AUDIO, 'evBodyGain', 0, 1.5).name('ev sport sound');
+  au.add(AUDIO, 'evRoadGain', 0, 1.5).name('ev tyre roar');
+  au.add(AUDIO, 'evAvasGain', 0, 1).name('ev low-speed hum');
   au.add(AUDIO, 'sampleLevel', 0, 2);
   au.add(AUDIO, 'sampleCrossfade', 0, 1);
   au.add(AUDIO, 'sampleMaxPitchUp', 0, 1.5);
@@ -114,7 +124,11 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   au.add(AUDIO, 'shiftDipDepth', 0, 1);
   au.add(AUDIO, 'shiftDipTime', 0.02, 0.5);
   au.add(AUDIO, 'downshiftBlipRpm', 0, 2500);
-  au.add(AUDIO, 'windGain', 0, 1.5);
+  au.add(AUDIO, 'windGain', 0, 1.5).name('wind rush');
+  au.add(AUDIO, 'windFilterMax', 600, 6000).name('wind brightness Hz');
+  au.add(AUDIO, 'windBuffetGain', 0, 1.5).name('wind buffet');
+  au.add(AUDIO, 'windWhistleGain', 0, 0.6).name('wind whistle');
+  au.add(AUDIO, 'windGust', 0, 2).name('wind gusts');
   au.add(AUDIO, 'screechGain', 0, 1.5);
   const gearsF = gui.addFolder('Gears (sound and camera only)');
   gearsF.add(DRIVETRAIN, 'shiftUpRpm', 4000, 8000);
@@ -153,7 +167,9 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
         AUDIO.muted ? '<b style="color:#f66">MUTED</b>' : '',
       ].join(' ');
       const st = ENGINE_SAMPLE_STATE.status;
-      const eng = AUDIO.engineSamples && st === 'ready' ? 'SAMPLES' : AUDIO.engineSamples && st !== 'idle' ? `SYNTH (${st})` : 'SYNTH';
+      const v = AUDIO.engineVoice;
+      const eng =
+        v === 'electric' ? 'ELECTRIC' : v === 'synth' ? 'SYNTH' : st === 'ready' ? 'SAMPLES' : `SAMPLES→SYNTH (${st})`;
       text.innerHTML = `${Math.round(p.speed * 3.6)} km/h · ${fps.toFixed(0)} fps · FX ${FX.enabled ? 'ON' : 'OFF'} · ENG ${eng}<br>${tags || '&nbsp;'}`;
     },
   };
