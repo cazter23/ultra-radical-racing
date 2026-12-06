@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RENDER } from '../config';
+import { RENDER } from './renderConfig';
 import { Track } from '../track/Track';
 import { glow } from '../track/trackMesh';
 

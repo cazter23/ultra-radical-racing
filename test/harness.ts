@@ -1,6 +1,9 @@
 // Headless helpers for measuring car feel. Only imports Node-safe modules
-// (no DOM): Track, CarPhysics, AIDriver, config.
+// (no DOM): Track, CarPhysics, AIDriver, the configs, game/ systems and events.
 import { CarPhysics } from '../src/car/CarPhysics';
+import { EventBus, type GameEvents } from '../src/game/events';
+import { createStepSystems, stepWorld } from '../src/game/stepSystems';
+import { createWorld, type CarEntity } from '../src/game/world';
 import { emptyInput, type DriveInput } from '../src/input/Keyboard';
 import { Track } from '../src/track/Track';
 
@@ -98,4 +101,29 @@ export function seededRandom(seed = 1234) {
     s = (s * 1664525 + 1013904223) >>> 0;
     return s / 2 ** 32;
   };
+}
+
+/**
+ * One car on the front straight inside a headless World, driven by the same fixed-step systems as
+ * the game. `input` is the player's held keys; `events` logs every event emitted.
+ */
+export function eventRig(track: Track, kmh: number, opts: { s?: number; lane?: number } = {}) {
+  const phys = new CarPhysics(track);
+  phys.placeAt(opts.s ?? 60, opts.lane ?? 0);
+  const v = kmh / 3.6;
+  phys.vx = Math.sin(phys.heading) * v;
+  phys.vz = Math.cos(phys.heading) * v;
+  const car: CarEntity = { phys, role: 'player', driver: null };
+  const world = createWorld(track, [car]);
+  const bus = new EventBus<GameEvents>();
+  const input: DriveInput = { ...emptyInput(), throttle: 1 };
+  const systems = createStepSystems(world, bus, () => input);
+
+  const events: { type: keyof GameEvents; t: number; payload: unknown }[] = [];
+  for (const type of ['wallHit', 'nearMiss', 'driftStart', 'driftEnd', 'nitroStart', 'nitroEnd', 'carHit'] as const) {
+    bus.on(type, (payload) => events.push({ type, t: world.time, payload }));
+  }
+  const step = () => stepWorld(world, systems, DT);
+  const count = (type: keyof GameEvents) => events.filter((e) => e.type === type).length;
+  return { world, car, phys, bus, input, events, step, count };
 }

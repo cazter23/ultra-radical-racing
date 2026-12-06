@@ -1,4 +1,5 @@
-import { AI, CAR } from '../config';
+import { AI } from './aiConfig';
+import { CAR } from '../car/carConfig';
 import type { CarPhysics } from '../car/CarPhysics';
 import { emptyInput, type DriveInput } from '../input/Keyboard';
 import { Track } from '../track/Track';

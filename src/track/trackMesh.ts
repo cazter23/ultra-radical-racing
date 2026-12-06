@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TRACK } from '../config';
+import { TRACK } from './trackConfig';
 import { Track } from './Track';
 
 const CYAN = 0x00e5ff;

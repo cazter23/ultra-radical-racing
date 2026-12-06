@@ -20,9 +20,15 @@ npm test           # headless handling / AI / track tests (Vitest, <1 s)
 
 ```
 src/
-  main.ts              bootstrap + fixed-timestep loop (the only place that wires modules together)
-  config.ts            ALL tuning numbers (car, nitro, AI, camera, render)
-  game/grid.ts         starting grid slots (shared by game and tests)
+  main.ts              creates the renderer + scene, then starts the Game
+  game/Game.ts         world setup, car spawning, event bus, the two system lists, the loop
+  game/world.ts        World + CarEntity {phys, role, driver}                [Node-safe]
+  game/events.ts       typed event bus + the event catalogue                 [Node-safe]
+  game/system.ts       System { step?, frame? }                              [Node-safe]
+  game/stepSystems.ts  the fixed-step list: drive → collide → detect events [Node-safe]
+  game/systems/        one file per system (driving, collisions, eventDetection are Node-safe;
+                       visuals, camera, bloomKick, hud, render are per-frame, browser-only)
+  game/grid.ts         starting grid slots (shared by game and tests)       [Node-safe]
   input/Keyboard.ts    DriveInput: the one input shape for player and AI
   car/CarPhysics.ts    arcade car model, wall + car collisions, nitro fill   [Node-safe]
   car/Car.ts           physics + visuals glue, interpolation, nitro visuals
@@ -34,7 +40,10 @@ src/
   camera/ChaseCamera.ts
   render/              environment (sky, floor, towers) and post-processing (bloom)
   debug/devTools.ts    HUD + lil-gui tuning panel
-test/                  Vitest: handling feel, AI race, track geometry
+  Tuning, one file per area next to the code it tunes:
+    car/carConfig.ts (CAR, CAR_COLORS)   car/nitroConfig.ts (NITRO)   ai/aiConfig.ts (AI)
+    camera/cameraConfig.ts (CAMERA)   render/renderConfig.ts (RENDER)   track/trackConfig.ts (TRACK)
+test/                  Vitest: handling feel, AI race, track geometry, events, game wiring
 docs/                  vision, roadmap, architecture, tuning targets, decision records
 ```
 
@@ -49,14 +58,18 @@ docs/                  vision, roadmap, architecture, tuning targets, decision r
 - **Fixed timestep.**
   - Physics steps at 120 Hz in `main.ts`, and rendering interpolates using `prevX/prevZ/prevHeading`.
   - Physics must never use frame `dt` or wall-clock time.
-- **Tuning lives in `config.ts`.**
+- **Systems and events.**
+  - New behaviour (audio, particles, traffic, race logic) is a **system** added to `Game`'s ordered lists, not an edit to the loop. See "How to add a system" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+  - Gameplay moments (`wallHit`, `nearMiss`, `driftStart/End`, `nitroStart/End`, `carHit`) are **events** on the bus. React with `bus.on`; don't poll `CarPhysics` flags from new code.
+  - `CarPhysics` stays unaware of the bus; the `eventDetection` system emits from the fixed step. Fixed-step systems use only the `dt` they're given, never frame time.
+- **Tuning lives in the per-area config files** (`carConfig.ts`, `nitroConfig.ts`, `aiConfig.ts`, `cameraConfig.ts`, `renderConfig.ts`, `trackConfig.ts`; paths in Layout above).
   - The config objects are mutable because the lil-gui panel edits them live.
   - Read `CAR.x` at the point of use. Never copy values into module-level constants.
-  - New tunables go in `config.ts`, plus a slider in `devTools.ts` if they affect feel.
+  - New tunables go in the config file of the area they tune, plus a slider in `devTools.ts` if they affect feel. Don't make a new catch-all config file.
 - **One input shape.** Player and AI both produce a `DriveInput` and share `CarPhysics`. Don't fork physics per driver.
-- **Node-safe modules** (`Track`, `CarPhysics`, `AIDriver`, `config`, `game/`) are imported by tests.
+- **Node-safe modules** (`Track`, `CarPhysics`, `AIDriver`, the config files, and the files marked in Layout under `game/`) are imported by tests.
   - They must not touch `window`/`document`/WebGL at import time.
-  - Keep DOM and Three.js scene code in the mesh, render, camera and debug modules.
+  - Keep DOM and Three.js scene code in the mesh, render, camera and debug modules, and in `Game.ts` and the per-frame systems.
 - **Glow.**
   - Bloom threshold is ~0.55, so things glow by using HDR colours: `glow(hex, k)` with `k > 1` on `MeshBasicMaterial`.
   - Always render through the post-fx composer (HalfFloat target), not `renderer.render`.
@@ -76,7 +89,7 @@ docs/                  vision, roadmap, architecture, tuning targets, decision r
 
 ## Working rules
 
-- **Stay in scope.** Touch only the files your task needs. If you must change a shared file (`config.ts`, `main.ts`), keep the edit small and list it in your summary.
+- **Stay in scope.** Touch only the files your task needs. If you must change a shared file (a config file, `Game.ts`, `main.ts`), keep the edit small and list it in your summary.
 - **One branch per task.** Commit or push only when the user asks.
 - **New dependencies** need a one-line reason in your summary (and a decision note if they're structural, like Rapier).
 - **Don't reopen settled decisions** in [docs/decisions/](docs/decisions/) without new evidence. Propose a superseding note instead.

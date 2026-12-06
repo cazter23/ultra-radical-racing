@@ -1,4 +1,5 @@
-import { CAR, NITRO } from '../config';
+import { CAR } from './carConfig';
+import { NITRO } from './nitroConfig';
 import type { DriveInput } from '../input/Keyboard';
 import { Track, type TrackProjection } from '../track/Track';
 
@@ -202,9 +203,21 @@ export class CarPhysics {
   }
 }
 
-/** Circle-vs-circle bumping between cars, plus car near-miss nitro. */
-export function collideCars(cars: CarPhysics[], dt: number) {
+/** One car-vs-car bump that actually exchanged momentum this step. */
+export interface CarContact {
+  a: CarPhysics;
+  b: CarPhysics;
+  /** Velocity change applied to each car along the contact normal (m/s, unit mass). */
+  impulse: number;
+}
+
+/**
+ * Circle-vs-circle bumping between cars, plus car near-miss nitro.
+ * Returns the bumps that exchanged momentum this step (empty almost always).
+ */
+export function collideCars(cars: CarPhysics[], dt: number): CarContact[] {
   const R = 1.5;
+  const contacts: CarContact[] = [];
   for (const c of cars) c.nearMissCar = false;
   for (let i = 0; i < cars.length; i++) {
     for (let j = i + 1; j < cars.length; j++) {
@@ -230,6 +243,7 @@ export function collideCars(cars: CarPhysics[], dt: number) {
           a.vz -= nz * jImp;
           b.vx += nx * jImp;
           b.vz += nz * jImp;
+          contacts.push({ a, b, impulse: jImp });
         }
       } else {
         const rel = Math.hypot(b.vx - a.vx, b.vz - a.vz);
@@ -242,4 +256,5 @@ export function collideCars(cars: CarPhysics[], dt: number) {
       }
     }
   }
+  return contacts;
 }

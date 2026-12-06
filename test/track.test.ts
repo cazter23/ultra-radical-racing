@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TRACK } from '../src/config';
+import { TRACK } from '../src/track/trackConfig';
 import { getTrack } from './harness';
 
 describe('track', () => {

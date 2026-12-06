@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { CAR } from '../config';
+import type { AIDriver } from '../ai/AIDriver';
+import type { CarEntity, CarRole } from '../game/world';
+import { CAR } from './carConfig';
 import type { DriveInput } from '../input/Keyboard';
 import { Track } from '../track/Track';
 import { buildCarMesh, type CarVisual } from './carMesh';
@@ -10,7 +12,7 @@ function lerpAngle(a: number, b: number, t: number) {
   return a + d * t;
 }
 
-export class Car {
+export class Car implements CarEntity {
   readonly phys: CarPhysics;
   readonly vis: CarVisual;
   input!: DriveInput;
@@ -20,7 +22,12 @@ export class Car {
   private wheelSpin = 0;
   private hex: number;
 
-  constructor(track: Track, hex: number, readonly isPlayer = false) {
+  constructor(
+    track: Track,
+    hex: number,
+    readonly role: CarRole = 'rival',
+    readonly driver: AIDriver | null = null,
+  ) {
     this.hex = hex;
     this.phys = new CarPhysics(track);
     this.vis = buildCarMesh(hex);

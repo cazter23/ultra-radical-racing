@@ -1,4 +1,5 @@
-import { AI, TRACK } from '../config';
+import { AI } from '../ai/aiConfig';
+import { TRACK } from '../track/trackConfig';
 
 export interface GridSlot {
   s: number; // track distance (unwrapped; wrap with Track.wrapS)

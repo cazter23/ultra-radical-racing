@@ -1,0 +1,117 @@
+// Browser-side game: builds the world, owns the event bus and the two ordered system lists, and
+// runs the loop. Not Node-safe (Three.js scene, DOM, requestAnimationFrame); tests use
+// `stepSystems.ts` and `world.ts` instead.
+import * as THREE from 'three';
+import { AIDriver } from '../ai/AIDriver';
+import { Car } from '../car/Car';
+import { CAR_COLORS } from '../car/carConfig';
+import { AI } from '../ai/aiConfig';
+import { createDevTools } from '../debug/devTools';
+import { Keyboard } from '../input/Keyboard';
+import { buildEnvironment } from '../render/environment';
+import { createPostFx } from '../render/postfx';
+import { Track } from '../track/Track';
+import { buildTrackMesh } from '../track/trackMesh';
+import { EventBus, type GameEvents } from './events';
+import { gridSlot } from './grid';
+import { createStepSystems, stepWorld } from './stepSystems';
+import type { System } from './system';
+import { bloomKickSystem } from './systems/bloomKick';
+import { cameraSystem } from './systems/camera';
+import { hudSystem } from './systems/hud';
+import { renderSystem } from './systems/render';
+import { visualsSystem } from './systems/visuals';
+import { createWorld, type World } from './world';
+
+const STEP = 1 / 120;
+
+export class Game {
+  readonly world: World<Car>;
+  readonly bus = new EventBus<GameEvents>();
+  /** Run at 120 Hz, in this order: drive → collide → detect events. */
+  readonly stepSystems: System[];
+  /** Run once per rendered frame, in this order: visuals → camera → bloom kick → HUD → render. */
+  readonly frameSystems: System[];
+
+  private acc = 0;
+  private last = 0;
+
+  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, autopilot: boolean) {
+    const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 7000);
+
+    const track = new Track();
+    scene.add(buildTrackMesh(track));
+    buildEnvironment(scene, track);
+    const fx = createPostFx(renderer, scene, camera);
+
+    // --- Cars ---------------------------------------------------------------
+    const total = AI.count + 1;
+    const cars: Car[] = [];
+    for (let k = 0; k < total; k++) {
+      const slot = gridSlot(k, total);
+      const color = slot.isPlayer ? CAR_COLORS[0] : CAR_COLORS[(k % (CAR_COLORS.length - 1)) + 1];
+      const aiDriven = !slot.isPlayer || autopilot;
+      const driver = aiDriven ? new AIDriver(track, slot.aiLane, slot.skill) : null;
+      const car = new Car(track, color, slot.isPlayer ? 'player' : 'rival', driver);
+      car.phys.placeAt(track.wrapS(slot.s), slot.lane);
+      scene.add(car.vis.root);
+      cars.push(car);
+    }
+    const world = createWorld(track, cars);
+    this.world = world;
+
+    // --- Input / tools ------------------------------------------------------
+    const kb = new Keyboard();
+    const dev = createDevTools(kb, renderer, scene, fx.bloom);
+
+    // --- Systems ------------------------------------------------------------
+    this.stepSystems = createStepSystems(world, this.bus, () => kb.read());
+    const cam = cameraSystem(world, this.bus, camera);
+    this.frameSystems = [
+      visualsSystem(world),
+      cam.system,
+      bloomKickSystem(world, fx.bloom),
+      hudSystem(world, dev, autopilot),
+      renderSystem(fx),
+    ];
+
+    kb.onPress('KeyR', () => {
+      world.player.phys.placeAt(world.player.phys.s, 0);
+      cam.chase.snap(world.player);
+    });
+    world.player.syncVisual(1, 0, 0);
+    cam.chase.snap(world.player);
+
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      renderer.setSize(w, h);
+      fx.resize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    });
+
+    // Expose a handle for debugging in the console.
+    (window as unknown as { urr: unknown }).urr = { cars, track, player: world.player, scene };
+  }
+
+  start() {
+    this.last = performance.now();
+    requestAnimationFrame(this.frame);
+  }
+
+  private frame = (now: number) => {
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    this.acc += dt;
+
+    while (this.acc >= STEP) {
+      stepWorld(this.world, this.stepSystems, STEP);
+      this.acc -= STEP;
+    }
+
+    const alpha = this.acc / STEP;
+    for (const s of this.frameSystems) s.frame?.(dt, alpha, now / 1000);
+    requestAnimationFrame(this.frame);
+  };
+}

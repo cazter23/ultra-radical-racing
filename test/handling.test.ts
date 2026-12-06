@@ -2,7 +2,7 @@
 // values recorded in docs/TUNING.md. If you change the feel on purpose, update
 // both the thresholds here and that doc, and say so in your summary.
 import { describe, expect, it } from 'vitest';
-import { CAR } from '../src/config';
+import { CAR } from '../src/car/carConfig';
 import { openTrack, simulate, turnResponse } from './harness';
 
 const track = openTrack();

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { CAMERA, CAR } from '../config';
+import { CAR } from '../car/carConfig';
+import { CAMERA } from './cameraConfig';
 import type { Car } from '../car/Car';
 
 /**

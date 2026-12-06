@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TRACK } from '../config';
+import { TRACK } from './trackConfig';
 import { TRACK_POINTS } from './trackDef';
 
 export interface TrackProjection {

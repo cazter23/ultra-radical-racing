@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
 import { CarPhysics, collideCars } from '../src/car/CarPhysics';
-import { AI } from '../src/config';
+import { AI } from '../src/ai/aiConfig';
 import { gridSlot } from '../src/game/grid';
 import { DT, getTrack, seededRandom } from './harness';
 

@@ -34,7 +34,7 @@ The feel targets are what `test/handling.test.ts` enforces. Each **test limit** 
 
 **AI** (90 s headless race, 6 AI cars, seeded randomness): about 1.8 laps each, minimum 204–211 km/h after the start, with zero wall hits and zero stuck resets. Test limits are ≥ 1.6 laps, ≥ 170 km/h, 0 walls and 0 resets.
 
-## What the main knobs do (`CAR` in `src/config.ts`)
+## What the main knobs do (`CAR` in `src/car/carConfig.ts`)
 
 | Knob | Effect |
 |---|---|

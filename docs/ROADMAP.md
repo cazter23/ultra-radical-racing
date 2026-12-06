@@ -11,7 +11,7 @@ Each phase should end with something you can drive and judge. Status values are 
 - Handling retune for snappy turn-in ([decision 0002](decisions/0002-arcade-grip-model.md))
 - Headless test suite and agent docs
 
-## ⬜ Prep: architecture for parallel work
+## ✅ Prep: architecture for parallel work
 
 These three changes go in before phase 1, which is the first phase to need them. They should be **pure refactors**: the game plays exactly the same.
 

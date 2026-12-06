@@ -1,7 +1,11 @@
 import GUI from 'lil-gui';
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import * as THREE from 'three';
-import { AI, CAMERA, CAR, NITRO, RENDER } from '../config';
+import { AI } from '../ai/aiConfig';
+import { CAMERA } from '../camera/cameraConfig';
+import { CAR } from '../car/carConfig';
+import { NITRO } from '../car/nitroConfig';
+import { RENDER } from '../render/renderConfig';
 import type { Car } from '../car/Car';
 import type { Keyboard } from '../input/Keyboard';
 
