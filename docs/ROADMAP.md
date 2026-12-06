@@ -112,11 +112,13 @@ These three changes go in before phase 1, which is the first phase to need them.
 - Crashes look dramatic.
 - AI rivals still finish laps.
 
-## ⬜ Phase 5: Racing
+## 🟨 Phase 5: Racing
+
+**Status:** in progress. Headless race rules are in (`game/systems/race.ts`, `game/raceConfig.ts`, `?laps=N`, `test/race.test.ts`): start countdown holding every car, unwrapped progress with reverse and teleport handling, lap counting and lap times, stable positions, finish grace period and race events. Race HUD is next.
 
 **Scope**
-- Laps, positions, start countdown, finish, results.
-- Basic HUD (speed, nitro, position, lap).
+- ✅ Laps, positions, start countdown, finish, results (headless fixed-step system).
+- ⬜ Basic HUD (speed, nitro, position, lap, countdown, results).
 
 **Done when**
 - A full race can be started, run and finished.

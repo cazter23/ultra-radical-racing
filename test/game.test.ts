@@ -59,6 +59,7 @@ describe('?autopilot wiring', () => {
 
   it('the keyboard still controls nitro on the autopilot car', () => {
     const { world, keys, systems } = autopilotWorld();
+    while (world.race!.phase === 'countdown') stepWorld(world, systems, DT);
     keys.nitro = true;
     for (let i = 0; i < 30; i++) stepWorld(world, systems, DT);
     expect(world.player.phys.boosting).toBe(true);

@@ -23,11 +23,12 @@ A system is `{ step?(dt), frame?(dt, alpha, time) }` ([`game/system.ts`](../src/
 
 | # | System | Does |
 |---|---|---|
-| 1 | `driving` | Each car: `AIDriver.drive` or player input → `CarPhysics.drive` (handling: sets heading and velocity on the body). The player keeps nitro control under `?autopilot`. |
+| 1 | `driving` | Each car: `AIDriver.drive` or player input → `CarPhysics.drive` (handling: sets heading and velocity on the body). Holds every car (zero throttle, full brake while rolling) during `world.race.phase === 'countdown'`. The player keeps nitro control under `?autopilot`. |
 | 2 | `physics` | `stepCars`: one Rapier `world.step()` for all cars, then car-vs-car impulses, then per car the read-back, `Track.project` and the wall response. Leaves the bumps in `world.contacts`. |
 | 3 | `nitro` | `senseCars`: drift and wall near-miss fills per car, then car near-miss sensing and fill. |
 | 4 | `eventDetection` | Compares each car's physics state with the previous step and emits events. |
 | 5 | `gears` | Cosmetic gearbox per car from speed and the step's throttle (`car/drivetrain.ts`). Emits `gearShift`. Never feeds physics. |
+| 6 | `race` | Race rules (`game/systems/race.ts`): countdown, unwrapped progress from `TRACK.startS` (teleport-clamped), laps and lap times, stable standings, finish and grace period. Runs after `physics` because it needs this step's projected `phys.s`; when countdown hits zero, `driving` releases all cars on the next step. Owns `world.race` and emits the race events. |
 
 **Per-frame systems** (`Game.ts`, `game/systems/`), in order. Browser-only:
 
@@ -57,11 +58,11 @@ Order matters: visuals before camera (the camera follows the interpolated transf
 `game/world.ts` (Node-safe):
 
 ```ts
-World  { track, cars, physList, physics, player, time, contacts, inputs, drivetrains }
+World  { track, cars, physList, physics, player, time, contacts, inputs, drivetrains, race }
 CarEntity { phys: CarPhysics, role: 'player' | 'rival', driver: AIDriver | null }
 ```
 
-The browser `Car` (`car/Car.ts`) is a `CarEntity` plus visuals (`vis`). `driver` is null when the keyboard drives the car. `role` is where traffic joins later. `world.physics` is the `PhysicsWorld` every car's body lives in; `createWorld` takes it from the cars and checks they share it. `world.time` is sim seconds, advanced once per fixed step. `world.inputs` holds the `DriveInput` each car used this step (set by `driving`), and `world.drivetrains` the cosmetic gear and rpm per car (owned by `gears`); audio reads both.
+The browser `Car` (`car/Car.ts`) is a `CarEntity` plus visuals (`vis`). `driver` is null when the keyboard drives the car. `role` is where traffic joins later. `world.physics` is the `PhysicsWorld` every car's body lives in; `createWorld` takes it from the cars and checks they share it. `world.time` is sim seconds, advanced once per fixed step. `world.inputs` holds the `DriveInput` each car used this step (set by `driving`), and `world.drivetrains` the cosmetic gear and rpm per car (owned by `gears`); audio reads both. `world.race` (`RaceState | null`, owned by `race`) holds `phase` (`'countdown' | 'racing' | 'finished'`), `countdownLeft`, `elapsed`, per-car `cars` map (`progress`, `lap`, `lapTimes`, `finishTime`, `position`), live `standings`, and final `results` once finished.
 
 ## Events
 
@@ -75,6 +76,11 @@ The browser `Car` (`car/Car.ts`) is a `CarEntity` plus visuals (`vis`). `driver`
 | `nitroStart` / `nitroEnd` | `{ car }` | `boosting` turns on or off. Also fires when the tank runs dry. |
 | `carHit` | `{ a, b, impulse }` | Two cars bump. `impulse` is the velocity change each car received (m/s). |
 | `gearShift` | `{ car, gear, up }` | The cosmetic gearbox changed gear. `gear` is the new gear (1 to 6). Emitted for every car; players and rivals both get downshifts when slowing. |
+| `countdown` | `{ secondsLeft }` | Start countdown tick, emitted once per whole second (e.g. `3`, `2`, `1`). |
+| `raceStart` | *(none)* | Countdown reached zero; cars are released and the race clock starts. |
+| `lapComplete` | `{ car, lap, lapTime }` | A car completed `lap` (1-based, up to `RACE.laps`). `lapTime` is seconds for that lap. Reversing and re-crossing does not re-emit. |
+| `carFinished` | `{ car, position, time }` | A car reached `RACE.laps × track.length`. `position` is 1-based; `time` is race seconds since `raceStart`. |
+| `raceFinish` | `{ results }` | The player has finished and either every car has finished or `RACE.finishGraceSeconds` has passed. `results` ranks finished cars by finish time, then unfinished cars by progress. |
 
 Each is emitted once per transition, never every step. `car` is the `CarEntity`; compare with `world.player` for player-only effects.
 
@@ -126,6 +132,7 @@ One per area; the lil-gui panel edits them live, so read values at the point of 
 | `track/trackConfig.ts` | `TRACK` |
 | `car/drivetrainConfig.ts` | `DRIVETRAIN` (gear ratios, shift points; cosmetic) |
 | `audio/audioConfig.ts` | `AUDIO` (volumes, mute, sound-design curve parameters) |
+| `game/raceConfig.ts` | `RACE` (`laps`, `countdownSeconds`, `finishGraceSeconds`; `?laps=N` overrides `laps`) |
 
 The camera effects live in `CAMERA` and the speed lines in `SPEED_LINES` (in `render/renderConfig.ts`).
 
@@ -195,7 +202,7 @@ Nitro fills stay per-step and continuous, read from the state. They are not driv
 
 ## Testing
 
-`test/` runs headless in Node through Vitest. `test/setup.ts` awaits `initPhysics()` before each test file. Tests import only the Node-safe modules: `Track`, `CarPhysics` (and the car modules it calls), `physics/*`, `AIDriver`, the configs, `game/world`, `game/events`, `game/stepSystems`, `game/fx`, `car/drivetrain`, `audio/audioCurves`, `audio/evCurves`, `audio/engineMix`, `audio/engineSamples`, `camera/cameraFx`, `render/speedLineCurves` and `game/systems/{driving,physics,nitro,eventDetection,gears,camera}`. Not `Game.ts`, which needs a renderer.
+`test/` runs headless in Node through Vitest. `test/setup.ts` awaits `initPhysics()` before each test file. Tests import only the Node-safe modules: `Track`, `CarPhysics` (and the car modules it calls), `physics/*`, `AIDriver`, the configs, `game/world`, `game/events`, `game/stepSystems`, `game/fx`, `car/drivetrain`, `audio/audioCurves`, `audio/evCurves`, `audio/engineMix`, `audio/engineSamples`, `camera/cameraFx`, `render/speedLineCurves` and `game/systems/{driving,physics,nitro,eventDetection,gears,race,camera}`. Not `Game.ts`, which needs a renderer.
 
 - `test/harness.ts` simulates a car at a held speed and measures turn response.
   - `newPhysics(track)` gives a fresh `PhysicsWorld`. An `openTrack()` gets no wall colliders.
@@ -215,6 +222,7 @@ Nitro fills stay per-step and continuous, read from the state. They are not driv
 - `test/engineMix.test.ts` pins the sampled engine maths: equal-power crossfade, only the two nearest loops active, playback rate and its clamp.
 - `test/engineSamples.test.ts` checks the loop manifest: sorted by rpm, every file exists under `public/` and is a WAV, the set is under 1.5 MB, every file has a CC0 entry in `CREDITS.md`.
 - `test/camera.test.ts` checks that with FX off the shake, lag and kicks add exactly nothing.
+- `test/race.test.ts` checks the race rules: countdown hold and release, unwrapped progress and lap counting, reversing over the line, `placeAt` teleport clamping, stable positions for level cars, finish-grace finalisation, and a full 2-lap all-AI race.
 
 ## Extension points (planned)
 

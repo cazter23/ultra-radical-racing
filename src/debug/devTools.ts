@@ -9,6 +9,7 @@ import { CAR } from '../car/carConfig';
 import { DRIVETRAIN } from '../car/drivetrainConfig';
 import { NITRO } from '../car/nitroConfig';
 import { FX } from '../game/fx';
+import { RACE } from '../game/raceConfig';
 import { RENDER, SPEED_LINES } from '../render/renderConfig';
 import type { Car } from '../car/Car';
 import type { Keyboard } from '../input/Keyboard';
@@ -137,6 +138,10 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   gearsF.add(DRIVETRAIN, 'shiftDownLiftRpm', 1200, 4500);
   gearsF.add(DRIVETRAIN, 'minShiftTime', 0.05, 0.8);
   gearsF.add(DRIVETRAIN, 'launchRpm', 1500, 8000);
+  const raceF = gui.addFolder('Race');
+  raceF.add(RACE, 'laps', 1, 10, 1);
+  raceF.add(RACE, 'countdownSeconds', 0, 10, 1);
+  raceF.add(RACE, 'finishGraceSeconds', 0, 30, 1);
   const fx = gui.addFolder('Render');
   fx.add(RENDER, 'bloomStrength', 0, 3).onChange((v: number) => (bloom.strength = v));
   fx.add(RENDER, 'bloomRadius', 0, 1.5).onChange((v: number) => (bloom.radius = v));

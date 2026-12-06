@@ -133,7 +133,7 @@ export function eventRig(track: Track, kmh: number, opts: { s?: number; lane?: n
   const world = createWorld(track, [car]);
   const bus = new EventBus<GameEvents>();
   const input: DriveInput = { ...emptyInput(), throttle: 1 };
-  const systems = createStepSystems(world, bus, () => input);
+  const systems = createStepSystems(world, bus, () => input, { countdown: false });
 
   const events: { type: keyof GameEvents; t: number; payload: unknown }[] = [];
   for (const type of ['wallHit', 'nearMiss', 'driftStart', 'driftEnd', 'nitroStart', 'nitroEnd', 'carHit'] as const) {

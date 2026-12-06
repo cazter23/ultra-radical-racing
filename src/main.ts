@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { AUDIO } from './audio/audioConfig';
 import { Game } from './game/Game';
+import { RACE } from './game/raceConfig';
 import { initPhysics } from './physics/rapier';
 import { RENDER } from './render/renderConfig';
 
 const params = new URLSearchParams(location.search);
 const autopilot = params.has('autopilot');
 if (params.has('mute')) AUDIO.muted = true; // start silent (agents test with this); M still toggles
+const lapsParam = Number(params.get('laps'));
+if (Number.isInteger(lapsParam) && lapsParam >= 1) RACE.laps = lapsParam;
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));

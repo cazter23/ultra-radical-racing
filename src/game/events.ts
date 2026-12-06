@@ -1,4 +1,5 @@
 // Typed event bus. Node-safe: no DOM, no Three.js.
+import type { RaceResult } from './systems/race';
 import type { CarEntity } from './world';
 
 export interface GameEvents {
@@ -14,6 +15,16 @@ export interface GameEvents {
   carHit: { a: CarEntity; b: CarEntity; impulse: number };
   /** The cosmetic gearbox changed gear. `gear` is the new gear (1-based). */
   gearShift: { car: CarEntity; gear: number; up: boolean };
+  /** Start countdown tick, once per whole second. */
+  countdown: { secondsLeft: number };
+  /** Countdown hit zero; cars are released and the race clock starts. */
+  raceStart: void;
+  /** A car completed a lap (`lap` is 1-based; `lapTime` in seconds). */
+  lapComplete: { car: CarEntity; lap: number; lapTime: number };
+  /** A car completed all laps (`position` is 1-based; `time` in race seconds). */
+  carFinished: { car: CarEntity; position: number; time: number };
+  /** The race is over (player finished and all cars finished or grace elapsed). */
+  raceFinish: { results: RaceResult[] };
 }
 
 type Listener<T> = (payload: T) => void;
@@ -29,9 +40,9 @@ export class EventBus<E extends object> {
     return () => void set.delete(fn as Listener<never>);
   }
 
-  emit<K extends keyof E>(type: K, payload: E[K]): void {
+  emit<K extends keyof E>(type: K, ...args: E[K] extends void ? [payload?: void] : [payload: E[K]]): void {
     const set = this.subs.get(type);
-    if (set) for (const fn of [...set]) (fn as Listener<E[K]>)(payload);
+    if (set) for (const fn of [...set]) (fn as Listener<E[K]>)(args[0] as E[K]);
   }
 }
 
