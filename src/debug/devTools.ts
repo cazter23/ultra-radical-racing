@@ -1,0 +1,83 @@
+import GUI from 'lil-gui';
+import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import * as THREE from 'three';
+import { AI, CAMERA, CAR, NITRO, RENDER } from '../config';
+import type { Car } from '../car/Car';
+import type { Keyboard } from '../input/Keyboard';
+
+export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scene: THREE.Scene, bloom: UnrealBloomPass) {
+  const hud = document.getElementById('hud')!;
+  hud.innerHTML = `<div id="hud-text"></div><div class="bar"><div class="fill" id="hud-fill"></div></div>`;
+  const text = document.getElementById('hud-text')!;
+  const fill = document.getElementById('hud-fill')!;
+  let hudOn = true;
+  kb.onPress('KeyH', () => {
+    hudOn = !hudOn;
+    hud.style.display = hudOn ? '' : 'none';
+  });
+
+  const gui = new GUI({ title: 'Tuning (` to hide)' });
+  const car = gui.addFolder('Car');
+  car.add(CAR, 'maxSpeed', 30, 120);
+  car.add(CAR, 'accel', 10, 80);
+  car.add(CAR, 'brake', 20, 120);
+  car.add(CAR, 'steerRateLow', 0.5, 4);
+  car.add(CAR, 'steerRateHigh', 0.3, 3);
+  car.add(CAR, 'steerResponse', 1, 30);
+  car.add(CAR, 'grip', 1, 20);
+  car.add(CAR, 'autoDriftGrip', 0.5, 10);
+  car.add(CAR, 'handbrakeGrip', 0.2, 5);
+  car.add(CAR, 'driftSteerBoost', 1, 2.5);
+  car.add(CAR, 'driftDrag', 0, 0.5);
+  car.add(CAR, 'maxSlip', 0.2, 1.2);
+  car.add(CAR, 'slideScrub', 0, 1);
+  car.add(CAR, 'wallScrub', 0, 1);
+  const nitro = gui.addFolder('Nitro');
+  nitro.add(NITRO, 'drainRate', 0.05, 1);
+  nitro.add(NITRO, 'driftFill', 0, 1);
+  nitro.add(NITRO, 'wallNearMissFill', 0, 1);
+  nitro.add(NITRO, 'carNearMissFill', 0, 1.5);
+  nitro.add(NITRO, 'speedMult', 1, 2);
+  nitro.add(NITRO, 'extraAccel', 0, 60);
+  const ai = gui.addFolder('AI');
+  ai.add(AI, 'lateralGrip', 15, 80);
+  ai.add(AI, 'steerGain', 0.5, 6);
+  const cam = gui.addFolder('Camera');
+  cam.add(CAMERA, 'distance', 3, 15);
+  cam.add(CAMERA, 'height', 1, 8);
+  cam.add(CAMERA, 'baseFov', 45, 100);
+  cam.add(CAMERA, 'speedFov', 0, 30);
+  cam.add(CAMERA, 'nitroFov', 0, 30);
+  cam.add(CAMERA, 'velocityBlend', 0, 1);
+  const fx = gui.addFolder('Render');
+  fx.add(RENDER, 'bloomStrength', 0, 3).onChange((v: number) => (bloom.strength = v));
+  fx.add(RENDER, 'bloomRadius', 0, 1.5).onChange((v: number) => (bloom.radius = v));
+  fx.add(RENDER, 'bloomThreshold', 0, 1).onChange((v: number) => (bloom.threshold = v));
+  fx.add(RENDER, 'bloomNitroAdd', 0, 1.5);
+  fx.add(RENDER, 'exposure', 0.3, 2).onChange((v: number) => (renderer.toneMappingExposure = v));
+  fx.add(RENDER, 'fogDensity', 0, 0.01).onChange((v: number) => ((scene.fog as THREE.FogExp2).density = v));
+  gui.folders.forEach((f) => f.close());
+  gui.hide();
+  let guiOn = false;
+  kb.onPress('Backquote', () => gui.show((guiOn = !guiOn)));
+
+  let fps = 60;
+  let acc = 0;
+  return {
+    update(player: Car, dt: number, autopilot: boolean) {
+      fps += (1 / Math.max(dt, 1e-4) - fps) * 0.05;
+      fill.style.width = `${(player.phys.nitro * 100).toFixed(1)}%`;
+      acc += dt;
+      if (acc < 0.1) return;
+      acc = 0;
+      const p = player.phys;
+      const tags = [
+        p.boosting ? '<b style="color:#f6f">NITRO</b>' : '',
+        p.drifting ? '<b style="color:#ff0">DRIFT</b>' : '',
+        p.nearMissWall || p.nearMissCar ? '<b style="color:#0f0">NEAR MISS</b>' : '',
+        autopilot ? '<b style="color:#fa0">AUTOPILOT</b>' : '',
+      ].join(' ');
+      text.innerHTML = `${Math.round(p.speed * 3.6)} km/h · ${fps.toFixed(0)} fps<br>${tags || '&nbsp;'}`;
+    },
+  };
+}

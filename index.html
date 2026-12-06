@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ultra Radical Racing</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #05020c; overflow: hidden; }
+      canvas { display: block; }
+      #hud {
+        position: fixed; left: 16px; bottom: 16px; font: 600 13px/1.4 ui-monospace, Consolas, monospace;
+        color: #9ff; text-shadow: 0 0 6px #0ff; pointer-events: none; user-select: none;
+      }
+      #hud .bar { width: 180px; height: 8px; border: 1px solid #0ff6; margin-top: 4px; }
+      #hud .fill { height: 100%; width: 0; background: linear-gradient(90deg, #0ff, #f0f); box-shadow: 0 0 8px #f0f; }
+      #hint {
+        position: fixed; right: 16px; bottom: 16px; font: 12px/1.5 ui-monospace, Consolas, monospace;
+        color: #a8a3c9aa; text-align: right; pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="hud"></div>
+    <div id="hint">WASD / arrows drive · Shift drift · Space nitro<br />H toggle readout · ` tuning panel · R reset car</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
