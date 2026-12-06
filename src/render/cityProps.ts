@@ -137,29 +137,28 @@ function gantrySignAtlasTexture() {
 // ---- 2. Reference-1 Translucent Holographic Street Signage (2×2 atlas, 1024×1024) ---------------
 
 function paintHoloTile(g: CanvasRenderingContext2D, ox: number, oy: number, s: number, variant: number, rnd: () => number) {
-  // Translucent dark cyber-tinted glass backing (alpha ~0.58) so the sunlit facade shows subtly behind it
-  g.fillStyle = 'rgba(18, 36, 56, 0.58)';
+  // Translucent dark cyber-tinted glass backing so sunlit architecture shows subtly behind the hologram
+  g.fillStyle = 'rgba(14, 28, 46, 0.62)';
   g.fillRect(ox, oy, s, s);
 
-  // Subtle horizontal scanlines inside the hologram
-  g.fillStyle = 'rgba(255, 255, 255, 0.06)';
-  for (let y = 18; y < s - 18; y += 14) {
-    g.fillRect(ox + 16, oy + y, s - 32, 3);
+  // Fine holographic scanlines + subtle vertical technical grid
+  g.fillStyle = 'rgba(255, 255, 255, 0.055)';
+  for (let y = 16; y < s - 16; y += 12) {
+    g.fillRect(ox + 16, oy + y, s - 32, 2.5);
   }
 
-  // Luminous crisp outer border frame (white in atlas → tinted per instance by neon vColor)
-  g.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+  // Crisp glowing outer vector border + inner telemetry hairline
+  g.strokeStyle = 'rgba(255, 255, 255, 0.98)';
   g.lineWidth = 14;
   g.strokeRect(ox + 16, oy + 16, s - 32, s - 32);
 
-  // Thin inner accent frame
-  g.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+  g.strokeStyle = 'rgba(255, 255, 255, 0.42)';
   g.lineWidth = 4;
   g.strokeRect(ox + 34, oy + 34, s - 68, s - 68);
 
-  // Bold corner brackets
+  // Heavy structural corner lock brackets
   g.fillStyle = '#ffffff';
-  const bk = 44;
+  const bk = 46;
   for (const [cx, cy, dx, dy] of [
     [ox + 10, oy + 10, 1, 1],
     [ox + s - 10, oy + 10, -1, 1],
@@ -170,63 +169,104 @@ function paintHoloTile(g: CanvasRenderingContext2D, ox: number, oy: number, s: n
     g.fillRect(cx, cy, dx * 10, dy * bk);
   }
 
-  // Variant-specific stylized futuristic graphic emblem (no copyrighted copy; pure clean shapes)
-  g.fillStyle = 'rgba(255, 255, 255, 0.94)';
-  g.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+  g.fillStyle = 'rgba(255, 255, 255, 0.95)';
+  g.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+  g.lineCap = 'square';
+  g.lineJoin = 'miter';
+
   if (variant === 0) {
-    // Triple futuristic speed chevrons + clean header bar (Reference 1 street-edge vibe)
-    g.fillRect(ox + 64, oy + 72, s - 128, 22);
+    // Landscape / pylon: triple layered speed chevrons + micro-tick header/footer
+    g.fillRect(ox + 60, oy + 66, s - 120, 18);
     for (let k = 0; k < 3; k++) {
-      const cx = ox + 130 + k * 96;
-      const cy = oy + s * 0.56;
+      const cx = ox + 132 + k * 96;
+      const cy = oy + s * 0.54;
       g.lineWidth = 22;
       g.beginPath();
-      g.moveTo(cx - 34, cy - 82);
-      g.lineTo(cx + 34, cy);
-      g.lineTo(cx - 34, cy + 82);
+      g.moveTo(cx - 34, cy - 86);
+      g.lineTo(cx + 36, cy);
+      g.lineTo(cx - 34, cy + 86);
       g.stroke();
     }
-    g.fillRect(ox + 64, oy + s - 94, (s - 128) * 0.65, 16);
+    for (let k = 0; k < 7; k++) {
+      g.fillRect(ox + 64 + k * 54, oy + s - 92, 36, 16);
+    }
   } else if (variant === 1) {
-    // Stylized holographic car-silhouette & telemetry bars (echoes Reference 1's glowing car billboard)
+    // Landscape: sharp futuristic wedge-car wireframe + segmented telemetry bars
     g.lineWidth = 14;
     g.beginPath();
-    g.moveTo(ox + 84, oy + s * 0.58);
+    g.moveTo(ox + 76, oy + s * 0.58);
     g.lineTo(ox + 136, oy + s * 0.42);
-    g.lineTo(ox + 210, oy + s * 0.34);
-    g.lineTo(ox + 336, oy + s * 0.34);
-    g.lineTo(ox + 404, oy + s * 0.46);
-    g.lineTo(ox + 432, oy + s * 0.58);
+    g.lineTo(ox + 206, oy + s * 0.33);
+    g.lineTo(ox + 342, oy + s * 0.33);
+    g.lineTo(ox + 412, oy + s * 0.45);
+    g.lineTo(ox + 436, oy + s * 0.58);
     g.closePath();
     g.stroke();
-    // Wheels
     g.beginPath();
-    g.arc(ox + 158, oy + s * 0.6, 30, 0, Math.PI * 2);
-    g.arc(ox + 356, oy + s * 0.6, 30, 0, Math.PI * 2);
+    g.arc(ox + 156, oy + s * 0.6, 30, 0, Math.PI * 2);
+    g.arc(ox + 358, oy + s * 0.6, 30, 0, Math.PI * 2);
     g.stroke();
-    // Glowing telemetry bars below
-    for (let k = 0; k < 5; k++) {
-      g.fillRect(ox + 78 + k * 74, oy + s - 122, 54, 18 + Math.floor(rnd() * 16));
+    // Speed lines & segmented telemetry bars
+    g.fillRect(ox + 68, oy + 76, 140, 12);
+    g.fillRect(ox + 224, oy + 76, 86, 12);
+    for (let k = 0; k < 6; k++) {
+      g.fillRect(ox + 74 + k * 62, oy + s - 122, 44, 18 + Math.floor(rnd() * 18));
     }
   } else if (variant === 2) {
-    // Vertical stacked cyber-glyph blocks (reads great on tall narrow blade signs)
-    for (let r = 0; r < 4; r++) {
-      const y = oy + 76 + r * 92;
-      g.fillRect(ox + 86, y, s - 172, 18);
-      g.fillRect(ox + 86, y + 30, (s - 172) * (0.45 + ((r * 37) % 50) / 100), 28);
-      g.fillRect(ox + s - 146, y + 30, 60, 28);
+    // Tall Neo-Tokyo vertical blade: stacked bold upward chevrons + side tick rails
+    const cx = ox + s * 0.5;
+    for (let k = 0; k < 4; k++) {
+      const cy = oy + 128 + k * 78;
+      g.lineWidth = 22;
+      g.beginPath();
+      g.moveTo(cx - 124, cy + 36);
+      g.lineTo(cx, cy - 32);
+      g.lineTo(cx + 124, cy + 36);
+      g.stroke();
+    }
+    // Crisp technical telemetry bars top & bottom
+    g.fillRect(ox + 74, oy + 58, s - 148, 16);
+    for (let k = 0; k < 4; k++) {
+      g.fillRect(ox + 74 + k * 92, oy + s - 96, 68, 22);
+    }
+    for (let y = 84; y < s - 110; y += 26) {
+      g.fillRect(ox + 48, oy + y, 16, 8);
+      g.fillRect(ox + s - 64, oy + y, 16, 8);
     }
   } else {
-    // Circular target emblem + bold diagonal stripes
-    g.lineWidth = 16;
+    // Tall Neo-Tokyo vertical blade: isometric wireframe hexagon/cube emblem + stacked cyber-glyph bars
+    const cx = ox + s * 0.5;
+    const cy = oy + s * 0.5;
+    const R = 98;
+    // Outer hexagon + internal isometric cube edges
+    g.lineWidth = 14;
     g.beginPath();
-    g.arc(ox + s * 0.5, oy + s * 0.44, 102, 0, Math.PI * 2);
+    for (let k = 0; k < 6; k++) {
+      const a = -Math.PI / 2 + (k * Math.PI) / 3;
+      const px = cx + Math.cos(a) * R;
+      const py = cy + Math.sin(a) * R;
+      if (k === 0) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    g.closePath();
     g.stroke();
-    g.beginPath();
-    g.arc(ox + s * 0.5, oy + s * 0.44, 48, 0, Math.PI * 2);
-    g.fill();
-    for (let k = 0; k < 4; k++) {
-      g.fillRect(ox + 76 + k * 92, oy + s - 128, 66, 34);
+    g.lineWidth = 10;
+    for (const k of [0, 2, 4]) {
+      const a = -Math.PI / 2 + (k * Math.PI) / 3;
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+      g.stroke();
+    }
+    // Stacked geometric equalizer bars above & below emblem (clean abstract Neo-Tokyo signage)
+    for (let r = 0; r < 3; r++) {
+      const yt = oy + 62 + r * 30;
+      const yb = oy + s - 144 + r * 30;
+      const wt = (s - 156) * (0.45 + ((r * 31 + 20) % 55) / 100);
+      const wb = (s - 156) * (0.55 + ((r * 43 + 15) % 45) / 100);
+      g.fillRect(ox + 78, yt, wt, 16);
+      g.fillRect(ox + s - 78 - 54, yt, 54, 16);
+      g.fillRect(ox + 78, yb, wb, 16);
     }
   }
 }

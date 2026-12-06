@@ -1,9 +1,10 @@
-// Neon city dressing around a route: street-front buildings, a taller back row, a distant skyline,
-// street lamps, sign gantries over straights and pavement beyond the walls. Visual only: no
-// colliders, nothing the fixed step reads. Browser-only (canvas textures, Three.js scene).
+// Daytime Neo-Tokyo city dressing around a route: street-front megablocks, a taller back row,
+// distant skyline, street lamps, highway sign gantries, elevated transit skytubes and pavement.
+// Visual only: no colliders, nothing the fixed step reads. Browser-only (Three.js scene).
 //
-// Placement is seeded from RENDER.citySeed (never Math.random), so every load looks the same.
-// Everything shares a handful of materials and draws as six instanced/merged meshes.
+// Building materials, sculpted geometries, prefabs and signage live in dedicated track-agnostic
+// modules (buildingMaterials.ts, buildingGeometry.ts, buildingPrefabs.ts, cityProps.ts) so the
+// future 3D elevated city circuits can reuse the exact same architecture kit.
 import * as THREE from 'three';
 import { RENDER } from './renderConfig';
 import { TRACK } from '../track/trackConfig';
@@ -16,8 +17,21 @@ import {
   seeded,
   updateBuildingMaterials,
   type BuildingMaterials,
-  type BuildingStyle,
 } from './buildingMaterials';
+import {
+  createChamferedBuildingGeometry,
+  createFinCrownGeometry,
+  createTrussBayGeometry,
+} from './buildingGeometry';
+import {
+  emitNeoTokyoBuilding,
+  emitTransitSkytube,
+  NEON_PALETTE,
+  type BoxInstance,
+  type BuildingBoxInstance,
+  type CityBatches,
+  type VariantBoxInstance,
+} from './buildingPrefabs';
 import {
   createCityPropMaterials,
   createVariantBoxGeometry,
@@ -28,7 +42,6 @@ import {
 
 export { seeded };
 
-const NEON = [0x00e8ff, 0xff36c6, 0x76ff4a, 0xff9a28, 0x38b8ff];
 const LAMP_WARM = 0xe8eff8;
 const LAMP_COOL = 0xd2e4f8;
 
@@ -72,7 +85,6 @@ class Occupancy {
 function rectPoints(cx: number, cz: number, ax: number, az: number, hw: number, hd: number, fn: (x: number, z: number) => boolean | void) {
   const nu = Math.max(1, Math.ceil((2 * hw) / STEP));
   const nv = Math.max(1, Math.ceil((2 * hd) / STEP));
-  // across axis b = (-az, ax)
   for (let iu = 0; iu <= nu; iu++) {
     const u = -hw + (2 * hw * iu) / nu;
     for (let iv = 0; iv <= nv; iv++) {
@@ -85,11 +97,7 @@ function rectPoints(cx: number, cz: number, ax: number, az: number, hw: number, 
 
 // ---- instance buffers ---------------------------------------------------------------------------
 
-interface Box { x: number; y: number; z: number; yaw: number; sx: number; sy: number; sz: number; color?: THREE.Color }
-interface BuildingBox extends Box { style: BuildingStyle }
-interface VariantBox extends Box { variant: PropVariant }
-
-function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, boxes: Box[]) {
+function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, boxes: BoxInstance[]) {
   const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, boxes.length));
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -106,17 +114,15 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, boxes: Box[])
   return mesh;
 }
 
-// ---- shared materials (built once, kept across rebuilds; see buildingMaterials.ts & cityProps.ts)
+// ---- shared materials (built once, kept across rebuilds) ----------------------------------------
 
 let materials: BuildingMaterials | null = null;
 let propMaterials: CityPropMaterials | null = null;
 
 // ---- route helpers ------------------------------------------------------------------------------
 
-/** Distance along the route of sample i. */
 const sampleS = (track: Track, i: number) => (track.sampleS ? track.sampleS[i] : i * track.ds);
 
-/** Nearest sample at or after distance s. */
 function indexAtS(track: Track, s: number) {
   const w = track.wrapS(s);
   if (!track.sampleS) return Math.round(w / track.ds) % track.n;
@@ -152,48 +158,25 @@ function roadClearance(track: Track, x: number, z: number) {
 const setbackAt = (p: BarrierRun['points'][number]) =>
   RENDER.citySetback + RENDER.citySetbackPerWidth * Math.max(0, Math.abs(p.offset) - 0.4 - 7);
 
-// ---- the build ------------------------------------------------------------------------------------
+// ---- the build ----------------------------------------------------------------------------------
 
-interface Ctx {
+interface Ctx extends CityBatches {
   track: Track;
   rnd: () => number;
   grid: Occupancy;
-  buildings: BuildingBox[];
-  dark: Box[];
-  glow: Box[];
-  pools: Box[];
-  gantrySigns: VariantBox[];
-  signs: VariantBox[];
+  buildings: BuildingBoxInstance[];
+  chamfered: BuildingBoxInstance[];
+  dark: BoxInstance[];
+  trusses: BoxInstance[];
+  fins: BoxInstance[];
+  glow: BoxInstance[];
+  pools: BoxInstance[];
+  gantrySigns: VariantBoxInstance[];
+  signs: VariantBoxInstance[];
 }
 
-/** Deterministic spatial hash in [0, 1) — adds visual variety without shifting seeded occupancy placement. */
-function hash01(x: number, z: number, salt: number) {
-  const s = Math.sin(x * 12.9898 + z * 78.233 + salt * 37.719) * 43758.5453;
-  return s - Math.floor(s);
-}
-
-/** Deterministic spatial hash → architectural archetype biased by row and tower height (preserves seeded placement). */
-function pickBuildingStyle(cx: number, cz: number, h: number, row: number): BuildingStyle {
-  const u = hash01(cx, cz, row);
-  if (row === 2 || h > 44) {
-    if (u < 0.46) return 0; // glass curtain-wall skyscraper
-    if (u < 0.76) return 3; // dark-framed neo-metro tower
-    return 1;               // concrete ribbon office
-  }
-  if (row === 1) {
-    if (u < 0.35) return 0;
-    if (u < 0.65) return 1;
-    if (u < 0.85) return 3;
-    return 2;               // warm limestone
-  }
-  // Street front: rich alternating mix so adjacent buildings read distinct
-  if (u < 0.28) return 1;
-  if (u < 0.56) return 2;
-  if (u < 0.78) return 0;
-  return 3;
-}
-
-const neon = (rnd: () => number, k = 1) => glow(NEON[Math.floor(rnd() * NEON.length)], RENDER.neonBrightness * k * (0.85 + rnd() * 0.3));
+const neon = (rnd: () => number, k = 1) =>
+  glow(NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)], RENDER.neonBrightness * k * (0.85 + rnd() * 0.3));
 
 function rasterRoad(ctx: Ctx, clear: number) {
   const { track, grid } = ctx;
@@ -222,155 +205,41 @@ function rasterRoad(ctx: Ctx, clear: number) {
 }
 
 /** Places one building if its footprint is clear; returns false otherwise. `nx, nz` points away from the road. */
-function tryBuilding(ctx: Ctx, fx: number, fz: number, tx: number, tz: number, nx: number, nz: number, w: number, d: number, h: number, row: number) {
+function tryBuilding(
+  ctx: Ctx,
+  fx: number,
+  fz: number,
+  tx: number,
+  tz: number,
+  nx: number,
+  nz: number,
+  w: number,
+  d: number,
+  h: number,
+  row: 0 | 1 | 2,
+) {
   const { grid } = ctx;
   const cx = fx + nx * (d / 2);
   const cz = fz + nz * (d / 2);
-  // along-axis is the tangent; rectPoints' across axis (-tz, tx) is ±n, which is all a box needs.
   const free = rectPoints(cx, cz, tx, tz, w / 2, d / 2, (x, z) => !grid.has(x, z, ROAD | CLEAR | TAKEN));
   if (!free) return false;
   rectPoints(cx, cz, tx, tz, w / 2, d / 2, (x, z) => grid.mark(x, z, TAKEN, true));
-  addBuilding(ctx, cx, cz, Math.atan2(tx, tz), tx, tz, nx, nz, w, d, h, row);
+  emitNeoTokyoBuilding(ctx, {
+    cx,
+    y0: 0,
+    cz,
+    yaw: Math.atan2(tx, tz),
+    tx,
+    tz,
+    nx,
+    nz,
+    w,
+    d,
+    h,
+    row,
+    rnd: ctx.rnd,
+  });
   return true;
-}
-
-function addBuilding(ctx: Ctx, cx: number, cz: number, yaw: number, tx: number, tz: number, nx: number, nz: number, w: number, d: number, h: number, row: number) {
-  const { rnd } = ctx;
-  const tints = [
-    new THREE.Color(0xf6f9fd),
-    new THREE.Color(0xe6eff8),
-    new THREE.Color(0xf4efe7),
-    new THREE.Color(0xdce8f5),
-  ];
-  const tint = tints[Math.floor(rnd() * tints.length)];
-  const style = pickBuildingStyle(cx, cz, h, row);
-  const detail = RENDER.buildingDetail >= 1;
-  const hA = hash01(cx, cz, 11);
-  const hB = hash01(cx, cz, 29);
-
-  // Track topmost roof footprint for parapets, mechanical penthouses & spires.
-  let topX = cx;
-  let topZ = cz;
-  let topW = w;
-  let topD = d;
-  let topY = h;
-  let hasRoofGlowCap = false;
-
-  // Street-front podium + setback upper tower on wider, taller blocks.
-  if (detail && row === 0 && w > 14 && h > 18 && hA < 0.58) {
-    const ph = 6.6 + hB * 2.4;
-    const wUp = w * 0.86;
-    const dUp = d * 0.82;
-    const hUp = h - ph;
-    const backShift = (d - dUp) * 0.42;
-    ctx.buildings.push({ x: cx, y: ph / 2, z: cz, yaw, sx: d, sy: ph, sz: w, color: tint, style });
-    ctx.dark.push({ x: cx, y: ph + 0.16, z: cz, yaw, sx: d + 0.24, sy: 0.34, sz: w + 0.24 });
-    topX = cx + nx * backShift;
-    topZ = cz + nz * backShift;
-    topW = wUp;
-    topD = dUp;
-    ctx.buildings.push({ x: topX, y: ph + hUp / 2, z: topZ, yaw, sx: dUp, sy: hUp, sz: wUp, color: tint, style });
-  } else {
-    ctx.buildings.push({ x: cx, y: h / 2, z: cz, yaw, sx: d, sy: h, sz: w, color: tint, style });
-  }
-
-  // Stepped top on some of the taller blocks, pushed away from the street.
-  if (h > 18 && rnd() < 0.35) {
-    const w2 = topW * (0.45 + rnd() * 0.35);
-    const d2 = topD * (0.45 + rnd() * 0.35);
-    const h2 = h * (0.15 + rnd() * 0.35);
-    const back = ((topD - d2) / 2) * rnd();
-    const x2 = topX + nx * back;
-    const z2 = topZ + nz * back;
-    ctx.buildings.push({ x: x2, y: h + h2 / 2, z: z2, yaw, sx: d2, sy: h2, sz: w2, color: tint, style });
-    if (detail) {
-      ctx.dark.push({ x: topX, y: h + 0.18, z: topZ, yaw, sx: topD * 1.015, sy: 0.36, sz: topW * 1.015 });
-    }
-    topX = x2;
-    topZ = z2;
-    topW = w2;
-    topD = d2;
-    topY = h + h2;
-  } else if (rnd() < (row === 2 ? 0.25 : 0.3)) {
-    // Neon strip along the roof's street edge (the whole cap on skyline towers).
-    if (row === 2) {
-      ctx.glow.push({ x: topX, y: topY + 0.4, z: topZ, yaw, sx: topD * 1.02, sy: 0.8, sz: topW * 1.02, color: neon(rnd) });
-      hasRoofGlowCap = true;
-    } else {
-      ctx.glow.push({ x: topX - nx * (topD / 2 - 0.2), y: topY + 0.2, z: topZ - nz * (topD / 2 - 0.2), yaw, sx: 0.35, sy: 0.35, sz: topW, color: neon(rnd) });
-    }
-  }
-
-  // Rooftop architectural details: parapet coping cap, mechanical penthouses, and slender skyline spires.
-  if (detail) {
-    if (!hasRoofGlowCap) {
-      ctx.dark.push({ x: topX, y: topY + 0.2, z: topZ, yaw, sx: topD * 1.02, sy: 0.42, sz: topW * 1.02 });
-    }
-    if (topY > 24 && hA > 0.42 && topW > 6 && topD > 6) {
-      const mw = Math.min(topW * 0.36, 6.5);
-      const md = Math.min(topD * 0.36, 6.5);
-      const mh = 2.4 + hB * 2.2;
-      const ox = (hA - 0.7) * (topD - md) * 0.5;
-      const oz = (hB - 0.5) * (topW - mw) * 0.5;
-      ctx.dark.push({
-        x: topX + nx * ox + tx * oz,
-        y: topY + 0.4 + mh / 2,
-        z: topZ + nz * ox + tz * oz,
-        yaw,
-        sx: md,
-        sy: mh,
-        sz: mw,
-      });
-    }
-    if ((row >= 1 || topY > 36) && topY > 34 && hB > 0.56) {
-      const spireH = 7 + hA * 11;
-      ctx.dark.push({ x: topX, y: topY + spireH / 2, z: topZ, yaw, sx: 0.34, sy: spireH, sz: 0.34 });
-      if (row === 2 && hA > 0.65) {
-        const accentHex = hB > 0.78 ? NEON[1] : NEON[0];
-        ctx.glow.push({
-          x: topX,
-          y: topY + spireH * 0.82,
-          z: topZ,
-          yaw,
-          sx: 0.6,
-          sy: 0.55,
-          sz: 0.6,
-          color: glow(accentHex, RENDER.neonBrightness * 1.05),
-        });
-      }
-    }
-  }
-  if (row !== 0) return;
-
-  // Street-front dressing: shop windows, sidewalk canopy, and Reference-1 translucent holographic signage.
-  const fx = cx - nx * (d / 2);
-  const fz = cz - nz * (d / 2);
-  if (rnd() < 0.55) {
-    const warm = rnd() < 0.6;
-    if (!warm) rnd(); // preserve seeded PRNG call count of the original neon(rnd) branch
-    const c = warm ? new THREE.Color(0x527a9c).multiplyScalar(0.62 + rnd() * 0.16) : new THREE.Color(0x3a648a).multiplyScalar(0.58 + rnd() * 0.16);
-    ctx.glow.push({ x: fx - nx * 0.06, y: 1.5, z: fz - nz * 0.06, yaw, sx: 0.1, sy: 2.4, sz: w * 0.85, color: c });
-    if (detail) {
-      // Sleek cantilevered sidewalk canopy kept strictly clear of barrier walls
-      const proj = Math.min(0.85, Math.max(0.25, RENDER.citySetback * 0.38));
-      ctx.dark.push({ x: fx - nx * (proj / 2), y: 3.12, z: fz - nz * (proj / 2), yaw, sx: proj, sy: 0.22, sz: w * 0.88 });
-    }
-  }
-  if (rnd() < 0.45) {
-    const sw = w * (0.55 + rnd() * 0.3);
-    const hex = NEON[Math.floor(rnd() * NEON.length)];
-    rnd(); // preserve seeded PRNG draw count from neon(rnd)
-    const variant: PropVariant = hA < 0.5 ? 0 : 1; // landscape speed chevrons / holographic car telemetry
-    ctx.signs.push({ x: fx - nx * 0.16, y: 4.15, z: fz - nz * 0.16, yaw, sx: 0.16, sy: 1.15, sz: sw, color: new THREE.Color(hex), variant });
-  }
-  if (h > 10 && rnd() < 0.32) {
-    const a = (rnd() - 0.5) * Math.max(0, w - 3);
-    const bh = Math.min(4 + rnd() * 5, h - 5);
-    const hex = NEON[Math.floor(rnd() * NEON.length)];
-    rnd(); // preserve seeded PRNG draw count from neon(rnd)
-    const variant: PropVariant = hB < 0.55 ? 2 : 3; // vertical cyber-glyphs / emblem blade
-    ctx.signs.push({ x: fx - nx * 0.82 + tx * a, y: 4.8 + bh / 2, z: fz - nz * 0.82 + tz * a, yaw, sx: 1.45, sy: bh, sz: 0.22, color: new THREE.Color(hex), variant });
-  }
 }
 
 /** One row of buildings along a wall's outer face. Row 0 is the street front; row 1 sits behind it. */
@@ -424,7 +293,6 @@ function streetRow(ctx: Ctx, run: BarrierRun, row: 0 | 1) {
   }
 }
 
-/** Arch positions from trackMesh, so lamps and gantries keep away from them. */
 function archS(track: Track) {
   const count = Math.floor(track.length / TRACK.archSpacing);
   return Array.from({ length: count }, (_, a) => track.wrapS(track.startS + (a * track.length) / count));
@@ -454,7 +322,7 @@ function gantries(ctx: Ctx, arches: number[]) {
     const z = track.pz[i];
     const tx = track.tx[i];
     const tz = track.tz[i];
-    const rx = -tz; // right-hand normal
+    const rx = -tz;
     const rz = tx;
     const L = outerOf(left[i]) + 0.9;
     const R = outerOf(right[i]) + 0.9;
@@ -491,6 +359,47 @@ function gantries(ctx: Ctx, arches: number[]) {
   return placed;
 }
 
+/** Places elevated enclosed Neo-Tokyo transit skytubes high above straightaways (zero RNG side-effects). */
+function skytubes(ctx: Ctx, avoid: number[]) {
+  if (!RENDER.skytubes || RENDER.buildingDetail < 1) return;
+  const { track } = ctx;
+  const placed: number[] = [];
+  const left = runOf(track, -1).points;
+  const right = runOf(track, 1).points;
+  const spacing = 420;
+  for (let s = track.startS + 140; s < track.startS + track.length - 80; s += 15) {
+    if (nearAny(track, s, placed, spacing) || nearAny(track, s, avoid, 55)) continue;
+    let straight = true;
+    for (let ds = -24; ds <= 24 && straight; ds += 6) {
+      if (Math.abs(track.curvature[indexAtS(track, s + ds)]) > 1 / 220) straight = false;
+    }
+    if (!straight) continue;
+    const i = indexAtS(track, s);
+    const x = track.px[i];
+    const z = track.pz[i];
+    const tx = track.tx[i];
+    const tz = track.tz[i];
+    const rx = -tz;
+    const rz = tx;
+    const L = outerOf(left[i]) + 2.75;
+    const R = outerOf(right[i]) + 2.75;
+    if (roadClearance(track, x - rx * L, z - rz * L) < 1.5 || roadClearance(track, x + rx * R, z + rz * R) < 1.5) continue;
+    emitTransitSkytube(ctx, {
+      x,
+      y0: 0,
+      z,
+      yaw: Math.atan2(tx, tz),
+      rx,
+      rz,
+      leftPier: L,
+      rightPier: R,
+      clearanceY: 15.2 + (placed.length % 2) * 2.2,
+      accentHex: placed.length % 2 === 0 ? NEON_PALETTE[0] : NEON_PALETTE[1],
+    });
+    placed.push(track.wrapS(s));
+  }
+}
+
 function lamps(ctx: Ctx, avoid: number[]) {
   const { track, grid } = ctx;
   for (const side of [-1, 1] as const) {
@@ -507,7 +416,7 @@ function lamps(ctx: Ctx, avoid: number[]) {
       grid.mark(bx, bz, TAKEN, true);
       const yaw = Math.atan2(track.tx[i], track.tz[i]);
       const H = 8.5;
-      const arm = reach + 1.1; // the head hangs 0.8 m out over the road edge
+      const arm = reach + 1.1;
       ctx.dark.push({ x: bx, y: H / 2, z: bz, yaw, sx: 0.22, sy: H, sz: 0.22 });
       ctx.dark.push({ x: bx - p.nx * (arm / 2), y: H - 0.1, z: bz - p.nz * (arm / 2), yaw, sx: arm, sy: 0.15, sz: 0.15 });
       const hx = bx - p.nx * (arm - 0.5);
@@ -536,8 +445,21 @@ function skyline(ctx: Ctx, minX: number, minZ: number, maxX: number, maxZ: numbe
     if (roadClearance(track, x, z) < 45 + Math.max(w, d) / 2) continue;
     if (!rectPoints(x, z, ax, az, w / 2, d / 2, (px, pz) => !grid.has(px, pz, ROAD | CLEAR | TAKEN))) continue;
     rectPoints(x, z, ax, az, w / 2, d / 2, (px, pz) => grid.mark(px, pz, TAKEN, true));
-    // across axis for addBuilding's "away from road" offsets: any perpendicular will do here
-    addBuilding(ctx, x, z, yaw, ax, az, -az, ax, w, d, h, 2);
+    emitNeoTokyoBuilding(ctx, {
+      cx: x,
+      y0: 0,
+      cz: z,
+      yaw,
+      tx: ax,
+      tz: az,
+      nx: -az,
+      nz: ax,
+      w,
+      d,
+      h,
+      row: 2,
+      rnd,
+    });
     placed++;
   }
 }
@@ -558,7 +480,6 @@ function pavement(track: Track) {
     }
     for (let i = 0; i < track.n; i++) {
       const a = base + i * 2;
-      // winding so the face points up on either side
       if (run.side === 1) idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
       else idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
     }
@@ -570,11 +491,14 @@ function pavement(track: Track) {
   return g;
 }
 
-// ---- public API -----------------------------------------------------------------------------------
+// ---- public API ---------------------------------------------------------------------------------
 
 let current: { scene: THREE.Scene; track: Track; group: THREE.Group } | null = null;
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
 const poolGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const trussGeo = createTrussBayGeometry();
+const finGeo = createFinCrownGeometry();
+const sharedGeos = new Set<THREE.BufferGeometry>([boxGeo, poolGeo, trussGeo, finGeo]);
 
 /** Builds the city around `track` and adds it to `scene`. Replaces a previous build. */
 export function buildCity(scene: THREE.Scene, track: Track) {
@@ -584,9 +508,9 @@ export function buildCity(scene: THREE.Scene, track: Track) {
     current.scene.remove(current.group);
     current.group.traverse(o => {
       if (o instanceof THREE.InstancedMesh) {
-        if (o.geometry !== boxGeo && o.geometry !== poolGeo) o.geometry.dispose();
+        if (!sharedGeos.has(o.geometry)) o.geometry.dispose();
         o.dispose();
-      } else if (o instanceof THREE.Mesh && o.geometry !== boxGeo && o.geometry !== poolGeo) {
+      } else if (o instanceof THREE.Mesh && !sharedGeos.has(o.geometry)) {
         o.geometry.dispose();
       }
     });
@@ -608,7 +532,10 @@ export function buildCity(scene: THREE.Scene, track: Track) {
     rnd: seeded(RENDER.citySeed),
     grid: new Occupancy(minX - margin, minZ - margin, maxX + margin, maxZ + margin),
     buildings: [],
+    chamfered: [],
     dark: [],
+    trusses: [],
+    fins: [],
     glow: [],
     pools: [],
     gantrySigns: [],
@@ -622,6 +549,7 @@ export function buildCity(scene: THREE.Scene, track: Track) {
   for (const run of track.barriers) streetRow(ctx, run, 0);
   if (layers >= 2) for (const run of track.barriers) streetRow(ctx, run, 1);
   if (layers >= 3) skyline(ctx, minX - 450, minZ - 450, maxX + 450, maxZ + 450);
+  skytubes(ctx, [...arches, ...overhead]);
 
   const group = new THREE.Group();
   group.name = 'city';
@@ -630,8 +558,14 @@ export function buildCity(scene: THREE.Scene, track: Track) {
     const buildingGeo = createBuildingBoxGeometry(ctx.buildings.map(b => b.style));
     group.add(instanced(buildingGeo, materials.facade, ctx.buildings));
   }
+  if (ctx.chamfered.length) {
+    const chamferGeo = createChamferedBuildingGeometry(ctx.chamfered.map(b => b.style));
+    group.add(instanced(chamferGeo, materials.facade, ctx.chamfered));
+  }
   for (const [boxes, geo, mat] of [
     [ctx.dark, boxGeo, materials.dark],
+    [ctx.trusses, trussGeo, materials.dark],
+    [ctx.fins, finGeo, materials.dark],
     [ctx.glow, boxGeo, materials.glow],
     [ctx.pools, poolGeo, materials.pool],
   ] as const) {
@@ -649,7 +583,10 @@ export function buildCity(scene: THREE.Scene, track: Track) {
   }
   group.userData.counts = {
     buildings: ctx.buildings.length,
+    chamfered: ctx.chamfered.length,
     dark: ctx.dark.length,
+    trusses: ctx.trusses.length,
+    fins: ctx.fins.length,
     glow: ctx.glow.length,
     lamps: ctx.pools.length,
     gantries: overhead.length,
@@ -666,7 +603,7 @@ export function rebuildCity() {
   if (current) buildCity(current.scene, current.track);
 }
 
-/** Pushes live material values (glass, facade sun/shade, lamp pools, holographic & gantry signs) without a rebuild. */
+/** Pushes live material values (glass, interior parallax, relief, specular, signs) without a rebuild. */
 export function refreshCityMaterials() {
   if (materials) updateBuildingMaterials(materials);
   if (propMaterials) updateCityPropMaterials(propMaterials);

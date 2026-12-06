@@ -43,11 +43,15 @@ export const RENDER = {
   cityHeightMin: 9, // m, street-front buildings (back row and skyline scale up from these)
   cityHeightMax: 55,
   windowBrightness: 0.92, // reflective sky-glass brightness on building facades
-  facadeBrightness: 0.84, // overall sunlit cladding lightness
-  facadeShade: 0.44, // shaded-face brightness fraction (controls sun-vs-shade speed contrast)
-  buildingDetail: 1, // 0 = simple boxes, 1 = full silhouettes (podiums, parapets, spires, canopies)
-  neonBrightness: 1.48, // HDR multiplier for daylight rooftop neon accents
-  signBrightness: 1.62, // HDR brightness for translucent Reference-1 holographic street signage
+  facadeBrightness: 0.86, // overall sunlit cladding lightness
+  facadeShade: 0.42, // shaded-face brightness fraction (controls sun-vs-shade speed contrast)
+  interiorDepth: 0.85, // 0 = flat glass, 1 = full 3D parallax interior rooms behind windows
+  facadeRelief: 0.92, // normal-map relief strength on panel seams, mullions & brise-soleil louvres
+  facadeSpecular: 0.88, // Fresnel sky reflection & directional sun specular on glass and brushed metal
+  buildingDetail: 1, // 0 = simple boxes, 1 = full Neo-Tokyo sculpted kit (cantilevers, trusses, fins)
+  skytubes: true, // elevated enclosed transit skytubes spanning straightaways
+  neonBrightness: 1.48, // HDR multiplier for daylight rooftop & facade neon accents
+  signBrightness: 1.82, // HDR brightness for translucent Neo-Tokyo holographic street & blade signage
   gantrySignBrightness: 0.96, // green highway gantry sign brightness (sub-bloom so white text stays crisp)
   lampSpacing: 34, // m between street lamps along each side (staggered)
   lampBrightness: 0.68, // daytime lamp lens brightness (below bloom threshold)
