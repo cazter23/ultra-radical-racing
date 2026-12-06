@@ -56,7 +56,7 @@ docs/                  vision, roadmap, architecture, tuning targets, decision r
   - Car meshes face +Z and `rotation.y = heading`.
   - A sign slip here mirrors the steering. Test it.
 - **Fixed timestep.**
-  - Physics steps at 120 Hz in `main.ts`, and rendering interpolates using `prevX/prevZ/prevHeading`.
+  - Physics steps at 120 Hz in `Game.ts` (the fixed-step systems), and rendering interpolates using `prevX/prevZ/prevHeading`.
   - Physics must never use frame `dt` or wall-clock time.
 - **Systems and events.**
   - New behaviour (audio, particles, traffic, race logic) is a **system** added to `Game`'s ordered lists, not an edit to the loop. See "How to add a system" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
