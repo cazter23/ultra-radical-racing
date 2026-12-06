@@ -22,6 +22,7 @@ import { audioSystem } from './systems/audio';
 import { bloomKickSystem } from './systems/bloomKick';
 import { cameraSystem } from './systems/camera';
 import { hudSystem } from './systems/hud';
+import { raceHudSystem } from './systems/raceHud';
 import { renderSystem } from './systems/render';
 import { speedLinesSystem } from './systems/speedLines';
 import { visualsSystem } from './systems/visuals';
@@ -32,9 +33,9 @@ const STEP = 1 / 120;
 export class Game {
   readonly world: World<Car>;
   readonly bus = new EventBus<GameEvents>();
-  /** Run at 120 Hz, in this order: drive → physics (Rapier) → nitro + near-miss → detect events → gears. */
+  /** Run at 120 Hz, in this order: drive → physics (Rapier) → nitro + near-miss → detect events → gears → race. */
   readonly stepSystems: System[];
-  /** Run once per rendered frame, in this order: visuals → camera → speed lines → bloom kick → audio → HUD → render. */
+  /** Run once per rendered frame, in this order: visuals → camera → speed lines → bloom kick → audio → HUD → race HUD → render. */
   readonly frameSystems: System[];
 
   private acc = 0;
@@ -80,6 +81,7 @@ export class Game {
       bloomKickSystem(world, fx.bloom),
       audioSystem(world, this.bus, kb),
       hudSystem(world, dev, autopilot),
+      raceHudSystem(world, this.bus),
       renderSystem(fx),
     ];
 

@@ -40,7 +40,8 @@ A system is `{ step?(dt), frame?(dt, alpha, time) }` ([`game/system.ts`](../src/
 | 4 | `bloomKick` | Bloom strength += nitro kick |
 | 5 | `audio` | Web Audio for the player car. The engine voice is a synthesised electric motor by default ([decision 0008](decisions/0008-electric-motor-voice.md)); E cycles it to recorded petrol loops ([decision 0007](decisions/0007-engine-samples.md)) and a synth placeholder. Everything else is synthesised ([decision 0006](decisions/0006-procedural-audio.md)). Creates the `AudioContext` on the first key press or click. Subscribes to `gearShift`, `driftStart/End`, `nitroStart/End`, `nearMiss`, `wallHit`, `carHit`. |
 | 6 | `hud` | `devTools.update` (HUD readout, including FX ON/OFF) |
-| 7 | `render` | `composer.render()`: RenderPass → UnrealBloomPass → OutputPass |
+| 7 | `raceHud` | Neon race HUD DOM overlay (`game/systems/raceHud.ts`): centred countdown (`3, 2, 1, GO`), live position, lap, current/best lap timers, `LAP N` / `FINAL LAP` flash, player finish banner and post-race results table. Subscribes to `countdown`, `raceStart`, `lapComplete`, `carFinished`, `raceFinish` and reads `world.race` (read-only). |
+| 8 | `render` | `composer.render()`: RenderPass → UnrealBloomPass → OutputPass |
 
 Order matters: visuals before camera (the camera follows the interpolated transform), speed lines after the camera (they face it and recycle once behind it), render last.
 

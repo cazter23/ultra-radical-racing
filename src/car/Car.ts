@@ -21,7 +21,7 @@ export class Car implements CarEntity {
   private roll = 0;
   private pitch = 0;
   private wheelSpin = 0;
-  private hex: number;
+  readonly hex: number;
 
   constructor(
     track: Track,
