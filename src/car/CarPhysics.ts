@@ -168,12 +168,13 @@ export class CarPhysics {
    * After the Rapier step: read the position back, add the car-contact velocity change `dvx, dvz`
    * (unit mass, so impulse = Δv), project onto the track, then the wall response if a wall is touched.
    */
-  afterStep(dvx: number, dvz: number) {
+  afterStep(dvx: number, dvz: number, dvy = 0) {
     const p = this.body.translation();
     this.x = p.x;
     this.y = p.y;
     this.z = p.z;
     this.vx += dvx;
+    if (!this.grounded) this.vy += dvy;
     this.vz += dvz;
     this.probeGround();
     this.track.project(this.x, this.z, this.proj.index, this.proj);
@@ -246,6 +247,7 @@ export function stepCars(physics: PhysicsWorld, cars: CarPhysics[], dt: number):
     c.touching.clear();
   });
   const dvx = new Array<number>(cars.length).fill(0);
+  const dvy = new Array<number>(cars.length).fill(0);
   const dvz = new Array<number>(cars.length).fill(0);
   const contacts: CarContact[] = [];
   const js: number[] = [];
@@ -263,8 +265,10 @@ export function stepCars(physics: PhysicsWorld, cars: CarPhysics[], dt: number):
       if (hit.impulse > 0) {
         contacts.push({ a, b, impulse: hit.impulse });
         dvx[i] -= hit.nx * hit.impulse;
+        dvy[i] -= hit.ny * hit.impulse;
         dvz[i] -= hit.nz * hit.impulse;
         dvx[j] += hit.nx * hit.impulse;
+        dvy[j] += hit.ny * hit.impulse;
         dvz[j] += hit.nz * hit.impulse;
       }
       if (hit.impulse > 0 || physics.touching(a.collider, b.collider)) {
@@ -273,7 +277,7 @@ export function stepCars(physics: PhysicsWorld, cars: CarPhysics[], dt: number):
       }
     }
   }
-  cars.forEach((c, i) => c.afterStep(dvx[i], dvz[i]));
+  cars.forEach((c, i) => c.afterStep(dvx[i], dvz[i], dvy[i]));
   return contacts;
 }
 

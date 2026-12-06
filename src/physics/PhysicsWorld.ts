@@ -22,10 +22,11 @@ export interface WallContact {
   distance: number;
 }
 
-/** What one contact pair exchanged in the last step. The normal (unit, XZ) points from the first collider to the second. */
+/** What one contact pair exchanged in the last step. The unit normal points from the first collider to the second. */
 export interface PairImpulse {
   impulse: number;
   nx: number;
+  ny: number;
   nz: number;
 }
 
@@ -107,7 +108,7 @@ export class PhysicsWorld {
     let best: WallContact | null = null;
     for (const wall of this.walls) {
       const c = collider.contactCollider(wall, TOUCH_DIST);
-      if (!c || c.distance > TOUCH_DIST || (best && c.distance >= best.distance)) continue;
+      if (!c || Math.abs(c.normal1.y) > 0.5 || c.distance > TOUCH_DIST || (best && c.distance >= best.distance)) continue;
       const l = Math.hypot(c.normal1.x, c.normal1.z) || 1;
       best = { nx: c.normal1.x / l, nz: c.normal1.z / l, distance: c.distance };
     }
@@ -121,7 +122,7 @@ export class PhysicsWorld {
 
   /** The total normal impulse the solver applied between `a` and `b` in the last step (0 if none). */
   impulseBetween(a: RAPIER.Collider, b: RAPIER.Collider): PairImpulse {
-    const out: PairImpulse = { impulse: 0, nx: 0, nz: 0 };
+    const out: PairImpulse = { impulse: 0, nx: 0, ny: 0, nz: 0 };
     this.world.contactPair(a, b, (m, flipped) => {
       let imp = 0;
       for (let k = 0; k < m.numContacts(); k++) imp += m.contactImpulse(k);
@@ -130,11 +131,13 @@ export class PhysicsWorld {
       const s = flipped ? -1 : 1;
       out.impulse += imp;
       out.nx += n.x * s * imp;
+      out.ny += n.y * s * imp;
       out.nz += n.z * s * imp;
     });
-    const l = Math.hypot(out.nx, out.nz);
+    const l = out.ny === 0 ? Math.hypot(out.nx, out.nz) : Math.hypot(out.nx, out.ny, out.nz);
     if (l > 0) {
       out.nx /= l;
+      out.ny /= l;
       out.nz /= l;
     }
     return out;

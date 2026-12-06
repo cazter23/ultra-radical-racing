@@ -1,4 +1,4 @@
-# E3 checkpoint 1 — fallback verified
+# E3 checkpoint 2 — blocked on flat contact parity
 
 Worktree branch `phase3/e3-lift-y` starts at `6a908c1`. The comparison used the main checkout at `C:\Users\User\Projects\ultra-radical-racing`, at `78a176b` with S1. The harness passes the route start to S1's grid function. The checkpoint branch's two-argument function ignores that extra argument.
 
@@ -21,4 +21,14 @@ Before edits, `node scripts/ground-cost.mjs` measured the following times in mic
 
 ## Resume
 
-Fallback authorized and verified. The body locks Y only while grounded at the exact height of a level support. The flat golden suite passed (25/25); parity against main: IDENTICAL: 24 scenarios, both routes, including both 90 s AI races. Next: checkpoint 2, 3D contacts. No open checkpoint 1 issues.
+Fallback authorized and verified. The body locks Y only while grounded at the exact height of a level support. The flat golden suite passed (25/25); parity against main: IDENTICAL: 24 scenarios, both routes, including both 90 s AI races. Checkpoint 1 is complete in cbd4c3b.
+
+## Checkpoint 2
+
+Implemented the wall-top normal filter, 3D pair impulse normalization for nonzero ny, and airborne-only vertical bump response. The parity gate matched all 22 fixed inputs and the legacy 90 s AI race. The last scenario failed:
+
+    test/race-90s-seed-1234: first difference at step 1470 (1-based), cars[3].vz: base=7.345234962909282, branch=7.345234962909283
+
+Cars 3 and 5 exchanged impulse 0.18436433374881744. Rapier reported contact normal (0.976844310760498, -8.940696716308594e-8, 0.21395209431648254) for the flat pair. Its nonzero Y selects 3D normalization even with Y locked. This changes the horizontal velocity by one ULP. Both flat elevation and all preceding steps passed.
+
+Stop here under the exact-parity rule. The next decision is whether a pair of cars both locked to the same level plane should use the legacy 2D impulse calculation regardless of the raw manifold ny. That would use the actual constraint state rather than a numerical tolerance and retain 3D impulses for free bodies. If authorized, rerun checkpoint 2 parity before checkpoint 3. Checkpoints 3 and 4, full build, suite, post-change cost and muted browser checks remain pending.
