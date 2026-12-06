@@ -33,7 +33,7 @@ function ribbon(
     const lat = typeof offset === 'number' ? offset : offset(k);
     // normal n = (-tz, tx)
     pos.push(track.px[k] - track.tz[k] * lat, y, track.pz[k] + track.tx[k] * lat);
-    uv.push(u, (i * track.ds) / vScale);
+    uv.push(u, (track.sampleS ? (i < n ? track.sampleS[i] : track.length) : i * track.ds) / vScale);
     return pos.length / 3 - 1;
   };
   for (let i = 0; i < n; i++) {
@@ -115,10 +115,33 @@ export function buildTrackMesh(track: Track): THREE.Group {
   group.add(new THREE.Mesh(ribbon(track, i => -left(i) + 0.3, i => -left(i) + 0.7, 0.02, 0.02), lineMat(CYAN, 1.5)));
   group.add(new THREE.Mesh(ribbon(track, i => right(i) - 0.7, i => right(i) - 0.3, 0.02, 0.02), lineMat(MAGENTA, 1.5)));
   const dashEvery = Math.round(9 / track.ds);
-  const dash = (i: number) => Math.floor(i / dashEvery) % 2 === 0;
+  const dash = (i: number) => track.sampleS
+    ? Math.floor(track.sampleS[i] / 9) % 2 === 0
+    : Math.floor(i / dashEvery) % 2 === 0;
   const laneMat = lineMat(0xb8a8ff, 0.9);
-  for (const lane of [(i: number) => -left(i) / 3, (i: number) => right(i) / 3]) {
-    group.add(new THREE.Mesh(ribbon(track, i => lane(i) - 0.15, i => lane(i) + 0.15, 0.02, 0.02, 1, dash), laneMat));
+  if (!track.sampleS) {
+    // Preserve the legacy painted thirds and its exact dash phase.
+    for (const lane of [(i: number) => -left(i) / 3, (i: number) => right(i) / 3]) {
+      group.add(new THREE.Mesh(ribbon(track, i => lane(i) - 0.15, i => lane(i) + 0.15, 0.02, 0.02, 1, dash), laneMat));
+    }
+  } else {
+    // A separator exists only between adjacent physical lane IDs on this section.
+    const pairs = new Map<string, readonly [string, string]>();
+    for (let i = 0; i < track.n; i++) {
+      const lanes = track.sectionAt(i, section).lanes;
+      for (let k = 1; k < lanes.length; k++) {
+        pairs.set(`${lanes[k - 1].id}/${lanes[k].id}`, [lanes[k - 1].id, lanes[k].id]);
+      }
+    }
+    for (const [a, b] of pairs.values()) {
+      const centre = (i: number): number | undefined => {
+        const lanes = track.sectionAt(i, section).lanes;
+        const k = lanes.findIndex(l => l.id === a);
+        return k >= 0 && lanes[k + 1]?.id === b ? (lanes[k].centre + lanes[k + 1].centre) / 2 : undefined;
+      };
+      const keep = (i: number) => dash(i) && centre(i) !== undefined && centre((i + 1) % track.n) !== undefined;
+      group.add(new THREE.Mesh(ribbon(track, i => centre(i)! - 0.15, i => centre(i)! + 0.15, 0.02, 0.02, 1, keep), laneMat));
+    }
   }
 
   // Walls (dark, double-sided) with a low glow strip

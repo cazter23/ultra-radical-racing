@@ -5,6 +5,7 @@ import type { FlatSample, Hint, Projection, RaceRoute, Section } from './route';
 export interface Track extends RaceRoute {
   readonly n: number;
   readonly ds: number;
+  readonly sampleS?: Float64Array; // explicit boundary distances on authored routes
   readonly halfWidth: number;
   readonly px: Float32Array;
   readonly pz: Float32Array;

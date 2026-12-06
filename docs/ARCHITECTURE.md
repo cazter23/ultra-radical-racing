@@ -2,7 +2,7 @@
 
 ## Frame loop (`src/game/Game.ts`)
 
-`main.ts` creates the renderer and scene, awaits `initPhysics()` (Rapier's WASM, see "Physics world"), then `new Game(renderer, scene, autopilot).start()`. `Game` builds the world (track, physics world, cars), owns the event bus and two ordered system lists, and runs the loop.
+`main.ts` creates the renderer and scene, awaits `initPhysics()` (Rapier's WASM, see "Physics world"), then `new Game(renderer, scene, autopilot).start()`. `main.ts` also parses `?track=test` and passes the selection to `Game` (the original loop is the default). `Game` builds the world (track, physics world, cars), owns the event bus and two ordered system lists, and runs the loop.
 
 ```
 requestAnimationFrame
@@ -94,6 +94,8 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `track/Track.ts` | Structural route interface with legacy sampler access, and the `LegacyLoop` constructor export. Node-safe. | LegacyLoop, route |
 | `track/route.ts` | Road edge/profile, section, lane, barrier run, hint and race-route contracts; reusable section/projection output factories. Node-safe. | none |
 | `track/LegacyLoop.ts` | One periodic edge and forward traversal of `TRACK_POINTS`; original Float32 sampler and 2D projection, local profiles and shared side-barrier lines. Node-safe. | three (curve maths only), track config, route |
+| `track/FlatRoute.ts` | Compiles a flat periodic cubic edge and metre-based profile keys into sections, sampled barriers and route queries. Retains explicit boundary distances in `sampleS`. Node-safe. | three (curve maths), route, track config |
+| `track/testTrackDef.ts` | Named cubic spans, profiles, lane IDs and width/lane overrides for the optional test fixture. Node-safe. | route types |
 | `track/trackMesh.ts` | Road, lane lines, walls, neon tubes, posts, arches (DOM canvas textures) | Track |
 | `car/CarPhysics.ts` | Owns the car state, its Rapier body and the public surface (`drive`, `placeAt`, `speed`, `s`, `CarContact`), plus `stepCars` and `senseCars`, which run the physics and sensing halves of the step for all cars (see "Car physics modules") | the car modules, PhysicsWorld, Track |
 | `car/handling.ts` | Steering ramp and yaw, the grip model ([decision 0002](decisions/0002-arcade-grip-model.md)), longitudinal accel/brake/drag, drift detection. Produces the new velocity; takes `boosting` and `vmax` from nitro. Node-safe. | car and nitro config |
@@ -203,6 +205,18 @@ Width-dependent readers use the local section: AI bounds consider both the curre
 
 B2 parity was checked against `main` and B1 on the same runtime: exact Float32 samples, seam/hinted/off-road query outputs, collider buffers and every step's full numeric car state, flags, contacts, nitro and events. Runs include 120/200/250 km/h hold-and-release/tap handling, Shift drift, a 90-second six-car AI race and a seeded 40-second six-car stress run with wall impacts and car bumps. The muted autopilot screenshots at four simulated seconds are byte-identical. Existing test expectations and thresholds are unchanged.
 
+## Variable-width flat fixture (B3)
+
+`?track=test` selects `new FlatRoute(TEST_TRACK)` through the small `main.ts` parameter and `Game` constructor argument. Omitted or unknown selections construct the unchanged `LegacyLoop`. There are no new systems or dependencies, and both routes keep the same grid, car physics and driver tuning.
+
+`testTrackDef.ts` authors the fixture in the 0010 format: one named periodic physical edge, explicit XYZ cubic controls with matched entry/exit tangents, named `RoadProfile`s, overrides keyed by edge metres (`u`), and one forward route traversal. It has a wide starting straight, a 7 m left/right-width narrow section, a 40 m hairpin, a chicane, a wide 16 m sweeper and a taper from 10/10 m to 10/17 m with a fourth forward lane appearing at u = 1040. Lane IDs remain stable through profile changes. The chicane was given a smaller westward offset and a longer transition after an extra seed exposed wall contacts. AI and handling values are unchanged.
+
+`FlatRoute` validates closure and tangent continuity, zero height/bank and ordered profile keys. It compiles positions/tangents/curvature and interpolates widths, persistent lane centres and barriers between profile keys; lane count/direction changes happen at the key itself. Span and profile boundaries are inserted into the shared samples, including the lane-count boundary. Its `sampleS` array records the actual distances; `ds` is only the average spacing. Queries and road UVs use `sampleS`, so inserting a boundary does not shift progress or texture distance. Legacy sampling, wrap arithmetic, painted thirds and dash phase remain unchanged. Authored lane separators follow adjacent lane IDs and local lane centres.
+
+The compiler currently accepts one forward flat edge with continuous barriers on both sides. It produces the same `BarrierRun` data consumed by the existing collider, wall mesh, tube and post builders. Local-width AI bounds, capsule clearance, speed-line placement and tower placement use the B2 section interface. Multi-edge joins, reverse traversal, gaps, junctions, bank and elevation remain future work under 0010/0011.
+
+`test/testTrack.test.ts` verifies the 1.505 km fixture, authored/interpolated widths and lane boundaries, two-wide grid clearance, closed manifold barrier bands with no width steps or folded inner edges, exact visible road/wall alignment with collider vertices, real Rapier ray hits and signed projection round trips on both sides of the asymmetric taper. Three 90 s six-car races (seeds 1234, 42, 991122) finish 3.21-3.29 laps per car with zero wall-contact steps, impacts or stuck resets. The test limit remains at most five contact steps across the whole pack; a continuous scrape counts every touching step. Existing default-route tests and thresholds are untouched.
+
 ## Key data shapes
 
 - **`DriveInput`** `{throttle, brake, steer, nitro, handbrake}`: the one interface between drivers (keyboard, AI, future replay or network) and physics.
@@ -220,7 +234,8 @@ B2 parity was checked against `main` and B1 on the same runtime: exact Float32 s
 - `test/handling.test.ts` guards the feel targets in [TUNING.md](TUNING.md).
 - `test/ai.test.ts` runs a 90 s, 6-car race with seeded randomness, in one physics world, in the game's step order.
 - `test/physics.test.ts` guards the Rapier seam: free driving moves the body by exactly velocity × dt (to f32), the wall bounce is applied once, no tunnelling at nitro top speed at 15°, 45° and 90°, and bit-identical results from the same inputs.
-- `test/track.test.ts` checks geometry and projection.
+- `test/track.test.ts` checks legacy geometry and projection.
+- `test/testTrack.test.ts` checks the authored variable-width route, rendering/collider alignment and three seeded AI races (see B3 above).
 - `test/events.test.ts` checks events fire once per transition, and that unsubscribing works.
 - `test/game.test.ts` checks the wiring: `?autopilot`, nitro under autopilot, the camera shake subscriber.
 - `test/drivetrain.test.ts` checks the gearbox: gears 1 to 6 in order, one `gearShift` per shift, rpm range, downshifts when braking, no hunting, no effect on physics.
@@ -235,7 +250,7 @@ B2 parity was checked against `main` and B1 on the same runtime: exact Float32 s
 ## Extension points (planned)
 
 - **City tracks (phase 3).**
-  - B2 supplies the flat one-edge route adapter and shared barrier data (see above). B3 exercises varying widths on a second flat route.
+  - B2 supplies the legacy adapter and shared barrier data. B3 now exercises varying widths on the selectable flat test route (see above).
   - AI keeps using `sampleAt`, `curvatureAt` and `project` on its current route.
   - Elevation requires decision 0011 before lifting the cars' Y lock. Network joins and city junctions follow the staged migration in decision 0010.
 - **Traffic (phase 4).**

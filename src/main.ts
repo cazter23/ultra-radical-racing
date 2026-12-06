@@ -6,6 +6,7 @@ import { RENDER } from './render/renderConfig';
 
 const params = new URLSearchParams(location.search);
 const autopilot = params.has('autopilot');
+const track = params.get('track') === 'test' ? 'test' : 'legacy';
 if (params.has('mute')) AUDIO.muted = true; // start silent (agents test with this); M still toggles
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -16,4 +17,4 @@ renderer.toneMappingExposure = RENDER.exposure;
 document.body.appendChild(renderer.domElement);
 
 await initPhysics(); // Rapier WASM: compile before the Game builds its physics world
-new Game(renderer, new THREE.Scene(), autopilot).start();
+new Game(renderer, new THREE.Scene(), autopilot, track).start();

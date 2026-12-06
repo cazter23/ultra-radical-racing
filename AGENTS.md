@@ -13,6 +13,7 @@ npm run build      # tsc type-check + production build
 npm test           # headless handling / AI / track tests (Vitest, <1 s)
 ```
 
+- **`?track=test`** selects the flat 1.505 km variable-width fixture; omit it for the original loop.
 - **`?autopilot`** in the URL hands the player car to the AI, for hands-off checks.
 - **`?mute`** starts the game with all audio muted (M still toggles).
 - **Agents always run the game muted:** open it with `?mute` (e.g. `?autopilot&mute`). Any key or pointer event, even a synthetic one, starts the audio, and the user hears it.
@@ -50,6 +51,8 @@ src/
   track/Track.ts       compatibility entry point for the legacy route         [Node-safe]
   track/route.ts       edge/profile/route types and reusable query outputs     [Node-safe]
   track/LegacyLoop.ts  one-edge route: sampled sections + shared barrier runs  [Node-safe]
+  track/FlatRoute.ts   compiles a flat periodic edge with keyed road profiles  [Node-safe]
+  track/testTrackDef.ts  authored variable-width fixture for ?track=test       [Node-safe]
   track/trackDef.ts    track control points
   track/trackMesh.ts   road, walls, neon tubes, arches
   camera/ChaseCamera.ts

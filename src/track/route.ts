@@ -11,6 +11,16 @@ export interface RoadProfile {
   leftBarrier: Barrier | null;
   rightBarrier: Barrier | null;
 }
+export type XYZ = readonly [number, number, number];
+export interface FlatSpan { name: string; controlsXYZ: readonly [XYZ, XYZ, XYZ, XYZ] }
+export interface ProfileKey { u: number; profile: string }
+/** One periodic physical edge, with explicit tangent-controlled spans and metre-based overrides. */
+export interface FlatRouteDefinition {
+  edge: { id: string; spans: readonly FlatSpan[]; profile: string; profileKeys: readonly ProfileKey[] };
+  profiles: Readonly<Record<string, RoadProfile>>;
+  route: readonly RouteTraversal[];
+}
+
 export interface RoadEdge {
   id: string;
   closed: boolean;

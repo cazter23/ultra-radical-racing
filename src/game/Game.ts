@@ -12,6 +12,8 @@ import { buildEnvironment } from '../render/environment';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { createPostFx } from '../render/postfx';
 import { Track } from '../track/Track';
+import { FlatRoute } from '../track/FlatRoute';
+import { TEST_TRACK } from '../track/testTrackDef';
 import { buildTrackMesh } from '../track/trackMesh';
 import { EventBus, type GameEvents } from './events';
 import { FX } from './fx';
@@ -40,10 +42,10 @@ export class Game {
   private acc = 0;
   private last = 0;
 
-  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, autopilot: boolean) {
+  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, autopilot: boolean, trackName: 'legacy' | 'test' = 'legacy') {
     const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 7000);
 
-    const track = new Track();
+    const track: Track = trackName === 'test' ? new FlatRoute(TEST_TRACK) : new Track();
     scene.add(buildTrackMesh(track));
     buildEnvironment(scene, track);
     const fx = createPostFx(renderer, scene, camera);
