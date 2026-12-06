@@ -67,7 +67,7 @@ export function runScenario(scenario: Scenario, visit: (snapshot: TraceValue, ca
     const total = scenario.kind === 'race' ? 6 : 1;
     for (let k = 0; k < total; k++) {
       const phys = new CarPhysics(track, physics);
-      const slot = gridSlot(k, total);
+      const slot = gridSlot(k, total, track.startS);
       const driver = scenario.kind === 'race' ? new AIDriver(track, slot.aiLane, slot.skill) : null;
       cars.push({ phys, role: scenario.kind === 'race' ? (slot.isPlayer ? 'player' : 'rival') : 'player', driver });
       if (scenario.kind === 'race') {

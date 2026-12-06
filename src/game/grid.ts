@@ -1,5 +1,4 @@
 import { AI } from '../ai/aiConfig';
-import { LEGACY_START_S } from '../track/LegacyLoop';
 
 export interface GridSlot {
   s: number; // track distance (unwrapped; wrap with Track.wrapS)
@@ -10,8 +9,8 @@ export interface GridSlot {
 }
 
 /** 2-wide staggered grid behind the start line; the player starts at the back. */
-// Default preserves the frozen flatScenarios harness; runtime callers always pass their route start.
-export function gridSlot(k: number, total = AI.count + 1, startS = LEGACY_START_S): GridSlot {
+/** `startS` is the route's start line (`track.startS`); required so no route silently gets another's. */
+export function gridSlot(k: number, total: number, startS: number): GridSlot {
   const row = Math.floor(k / 2);
   const col = k % 2;
   const lane = col ? 4.5 : -4.5;

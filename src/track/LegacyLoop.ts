@@ -4,7 +4,7 @@ import { TRACK_POINTS } from './trackDef';
 import { createSection, type BarrierRun, type RoadEdge, type RouteTraversal, type Section } from './route';
 import { SampledRoute, type RouteSamples, type SampleLocation } from './SampledRoute';
 
-/** Original front-straight start; also retained for the unchanged parity harness grid API. */
+/** The legacy loop's start line, on its front straight. */
 export const LEGACY_START_S = 130;
 
 /** Catmull-Rom centreline of `TRACK_POINTS`, resampled at uniform arc length. */

@@ -8,15 +8,6 @@ export async function withHarness(checkout, use) {
   const source = resolve(checkout, 'src').replaceAll('\\', '/');
   const server = await createServer({
     root: branch, configFile: false, logLevel: 'error',
-    // Keep the E2-owned scenario source untouched while racing from each checkout's authored start.
-    // Main's two-argument gridSlot ignores the extra argument; fixed-input placements are unchanged.
-    plugins: [{
-      name: 'route-start-grid', enforce: 'pre',
-      transform(code, id) {
-        if (!id.replaceAll('\\', '/').endsWith('/test/flatScenarios.ts')) return;
-        return code.replace('gridSlot(k, total)', 'gridSlot(k, total, track.startS)');
-      },
-    }],
     server: { middlewareMode: true, watch: null },
     resolve: { alias: [{ find: /^\.\.\/src\//, replacement: `${source}/` }] },
   });
