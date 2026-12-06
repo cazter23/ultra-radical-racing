@@ -27,16 +27,20 @@ export class AIDriver {
   /** Resets dynamic driving state back to a fresh start (keeps `phase` for deterministic restarts). */
   reset() {
     this.out = emptyInput();
-    this.pt = { x: 0, z: 0, tx: 0, tz: 1 };
+    this.pt = createSection();
+    this.section = createSection();
     this.lane = this.baseLane;
     this.avoid = 0;
     this.stuckT = 0;
   }
 
-  /** Snaps the target lane to the car's current lateral position (smooth takeover on post-finish cool-down). */
-  snapLane(lateral: number) {
-    const hw = this.track.halfWidth - 3;
-    this.lane = Math.max(-hw, Math.min(hw, lateral));
+  /**
+   * Snaps the target lane to the car's current lateral position (smooth takeover on post-finish
+   * cool-down), kept inside the local road widths at route distance `s`.
+   */
+  snapLane(lateral: number, s: number) {
+    const p = this.track.sampleAt(s, this.section);
+    this.lane = Math.max(-(p.leftWidth - 3), Math.min(p.rightWidth - 3, lateral));
   }
 
   drive(car: CarPhysics, others: CarPhysics[], time: number, dt: number, speedMul = 1): DriveInput {
