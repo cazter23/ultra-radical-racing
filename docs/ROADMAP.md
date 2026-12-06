@@ -56,9 +56,9 @@ These three changes go in before phase 1, which is the first phase to need them.
 - Handling tests are unchanged.
 - Audio starts only after user input (browser autoplay rules).
 
-## 🟨 Phase 2: Rapier port
+## ✅ Phase 2: Rapier port
 
-**Status:** built, **waiting on a play-through.** The user judges whether the feel is the same. All tests pass with only their setup changed. The measured before/after (handling identical, free paths within 0.7 mm, wall and bump results within a few per cent, a clean AI race) is in [decision 0009](decisions/0009-rapier-car-bodies.md).
+**Status:** done. In the play-through it felt the same as before the port. All tests pass with only their setup changed. The measured before/after (handling identical, free paths within 0.7 mm, wall and bump results within a few per cent, a clean AI race) is in [decision 0009](decisions/0009-rapier-car-bodies.md).
 
 **Scope**
 - ✅ **First, as a refactor before any Rapier code:** split `CarPhysics` into
@@ -74,7 +74,7 @@ These three changes go in before phase 1, which is the first phase to need them.
 
 **Done when**
 - ✅ `test/handling.test.ts` and `test/ai.test.ts` pass, with the harness adapted to Rapier and no loosened thresholds.
-- ⬜ The game feels the same (play-through).
+- ✅ The game feels the same (confirmed in a play-through).
 - See [decision 0003](decisions/0003-rapier-for-crashes.md).
 
 ## ⬜ Phase 3: City track
