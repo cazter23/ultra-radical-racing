@@ -1,6 +1,6 @@
 # 0011: Elevation and ground contact
 
-- **Status:** accepted, with five amendments (two from review, one from E2, one from E4a and one from E3) (marked **Amended** below)
+- **Status:** accepted, with six amendments (two from review, one from E2, one from E4a, one from E3 and one from E4b) (marked **Amended** below)
 - **Date:** 2026-12-06
 - **Builds on:** [0002](0002-arcade-grip-model.md) (grip, unchanged), [0003](0003-rapier-for-crashes.md) (Rapier), [0009](0009-rapier-car-bodies.md) (cars as Rapier bodies, kept whole), and [0010](0010-city-track-format.md) (city track format). 0010 says elevation needs its own decision before any code lifts the Y lock (its migration step 4). This is that decision.
 - **Refines:** the last paragraph of 0010's "Physics owns the surface". That paragraph turns on Rapier's world gravity and lets the car rest on a solid road. This note uses the car's own gravity and a road the car body never collides with. If this note is accepted, it supersedes that paragraph on those two points. The rest of 0010 stands.
@@ -143,6 +143,8 @@ On a crest of constant radius R, this launches when
 $$\frac{v^2}{R} > a_L = g + \text{stick} + \frac{2\,\varepsilon}{\tau^2}$$
 
 With the proposed defaults (g = 16, stick = 4, ε = 5 mm, τ = 0.05 s), that gives a_L = 24 m/s². Looking ahead over τ spans several triangles of the mesh, so the facets of a sampled curve don't set off false launches.
+
+- **Amended (E4b):** that held only once vertical curves were sampled finely enough. With E4a's 1 m spacing, the facet slope on the R = 500 m ramp crest differs from the true tangent by up to 0.001, which over the ~4.7 m nitro-speed look-ahead eats most of the launch margin, and E4b's nitro-speed test saw false launches. Vertical curves now sample at most every 0.25 m (`MAX_VERTICAL_SAMPLE_SPACING` in `NetworkRoute.ts`), on top of the 0.5 mm chord tolerance. Test 6 passes from three start points. Future city authoring inherits this spacing; revisit it only if ground-index cost on large maps says so.
 
 ### Airborne
 
