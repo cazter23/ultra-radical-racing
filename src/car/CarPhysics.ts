@@ -64,21 +64,30 @@ export class CarPhysics {
     this.nearMissWall = false;
 
     // --- Steering / yaw --------------------------------------------------
-    this.steer += (inp.steer - this.steer) * Math.min(1, CAR.steerResponse * dt);
+    // Ramp toward the key quickly; return to centre even faster so the car settles.
+    const returning = Math.abs(inp.steer) < Math.abs(this.steer) || inp.steer * this.steer < 0;
+    const steerK = returning ? CAR.steerReturn : CAR.steerResponse;
+    this.steer += (inp.steer - this.steer) * Math.min(1, steerK * dt);
     const fwd0 = this.vx * Math.sin(this.heading) + this.vz * Math.cos(this.heading);
     const speedRatio = Math.min(1, Math.abs(fwd0) / CAR.maxSpeed);
 
+    // Sliding only starts from the handbrake; normal turns stay planted (their
+    // slip stays under driftSlipAngle). Once a drift is going, grip eases back
+    // in as the slip shrinks, so releasing Shift doesn't snap the car straight.
     this.handbraking = inp.handbrake && fwd0 > 10;
-    const hardSteer = Math.max(0, (Math.abs(this.steer) - 0.85) / 0.15) * Math.max(0, (speedRatio - 0.7) / 0.3);
-    let grip = CAR.grip + (CAR.autoDriftGrip - CAR.grip) * Math.min(1, hardSteer);
-    if (this.handbraking) grip = CAR.handbrakeGrip;
+    const holdK = Math.min(1, Math.max(0, (this.slip - CAR.driftSlipAngle) / 0.15));
+    const grip = this.handbraking ? CAR.handbrakeGrip : CAR.grip + (CAR.driftHoldGrip - CAR.grip) * holdK;
 
-    const driftAmt = this.handbraking ? 1 : Math.min(1, this.slip / 0.35);
+    // Extra yaw only in a real drift (beyond the drift threshold), so normal
+    // cornering doesn't feed back into itself.
+    const driftAmt = this.handbraking
+      ? 1
+      : Math.min(1, Math.max(0, (this.slip - CAR.driftSlipAngle) / 0.2));
     let rate = CAR.steerRateLow + (CAR.steerRateHigh - CAR.steerRateLow) * speedRatio;
     rate *= Math.min(1, Math.abs(fwd0) / 8); // no spinning on the spot
     rate *= 1 + (CAR.driftSteerBoost - 1) * driftAmt;
     const targetYaw = -this.steer * rate * Math.sign(fwd0 || 1);
-    this.yawRate += (targetYaw - this.yawRate) * Math.min(1, 12 * dt);
+    this.yawRate += (targetYaw - this.yawRate) * Math.min(1, CAR.yawResponse * dt);
     this.heading += this.yawRate * dt;
 
     // --- Grip ---------------------------------------------------------------

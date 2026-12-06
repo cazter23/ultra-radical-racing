@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CAR } from '../config';
 import type { DriveInput } from '../input/Keyboard';
 import { Track } from '../track/Track';
 import { buildCarMesh, type CarVisual } from './carMesh';
@@ -32,8 +33,8 @@ export class Car {
     root.position.set(p.prevX + (p.x - p.prevX) * alpha, 0, p.prevZ + (p.z - p.prevZ) * alpha);
     root.rotation.y = lerpAngle(p.prevHeading, p.heading, alpha);
 
-    const k = 1 - Math.exp(-8 * dt);
-    const targetRoll = THREE.MathUtils.clamp(p.yawRate * p.fwdSpeed * 0.0035, -0.09, 0.09);
+    const k = 1 - Math.exp(-14 * dt);
+    const targetRoll = THREE.MathUtils.clamp(p.yawRate * p.fwdSpeed * CAR.bodyRoll, -CAR.bodyRollMax, CAR.bodyRollMax);
     const targetPitch = THREE.MathUtils.clamp(-p.longAccel * 0.0018, -0.05, 0.05);
     this.roll += (targetRoll - this.roll) * k;
     this.pitch += (targetPitch - this.pitch) * k;

@@ -18,10 +18,12 @@ export const CAR = {
   drag: 0.12, // fraction of speed lost per second when coasting
   steerRateLow: 2.4, // rad/s yaw at low speed
   steerRateHigh: 1.15, // rad/s yaw at max speed (keeps turns wide)
-  steerResponse: 9, // how quickly steering input ramps (1/s)
-  grip: 9, // lateral velocity decay (1/s) — high = planted
-  autoDriftGrip: 3.2, // grip when steering hard at speed (soft slide)
+  steerResponse: 18, // how quickly steering input ramps in (1/s)
+  steerReturn: 30, // how quickly steering recentres on release (1/s)
+  yawResponse: 30, // how quickly the car's rotation follows the steering (1/s)
+  grip: 22, // how fast travel direction snaps to the nose (1/s) — high = planted
   handbrakeGrip: 1.1, // grip while Shift held (big drift)
+  driftHoldGrip: 4, // grip while still sliding after Shift is released
   driftSteerBoost: 1.3, // extra yaw authority while drifting
   driftDrag: 0.05, // extra speed loss per second while sliding
   maxSlip: 0.6, // rad (~35°) — drift angle cap, prevents spin-outs
@@ -30,6 +32,8 @@ export const CAR = {
   driftSlipAngle: 0.16, // rad of slip before it counts as a drift
   wallBounce: 0.25,
   wallScrub: 0.25, // tangential speed lost on a head-on hit (scaled by impact angle)
+  bodyRoll: 0.0012, // visual lean per (yaw rate × speed)
+  bodyRollMax: 0.045, // rad (~2.6°)
 };
 
 export const NITRO = {
@@ -57,12 +61,12 @@ export const CAMERA = {
   distanceSpeedAdd: 1.6,
   height: 2.9,
   lookAhead: 7,
-  posSharpness: 7,
-  lookSharpness: 12,
+  posSharpness: 12, // how fast the camera swings round behind the car (1/s)
+  lookSharpness: 20,
   baseFov: 68,
   speedFov: 14,
   nitroFov: 10,
-  velocityBlend: 0.35, // how much drift angle shows in the camera direction
+  velocityBlend: 0.15, // how much drift angle shows in the camera direction
 };
 
 export const RENDER = {
