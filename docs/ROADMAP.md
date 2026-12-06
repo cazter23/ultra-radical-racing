@@ -11,10 +11,27 @@ Each phase should end with something you can drive and judge. Status values are 
 - Handling retune for snappy turn-in ([decision 0002](decisions/0002-arcade-grip-model.md))
 - Headless test suite and agent docs
 
-## ⬜ Prep: parallel-work readiness
+## ⬜ Prep: architecture for parallel work
 
-- **Split `src/config.ts` into one config per area** (car, nitro, AI, camera, render, track). Every task touches it today, so parallel agents would conflict.
-- **Done when:** each area's tunables live in its own module, the lil-gui panel still works, and the tests pass.
+These three changes go in before phase 1, which is the first phase to need them. They should be **pure refactors**: the game plays exactly the same.
+
+1. **`Game` with systems.**
+   - Move setup, car spawning and the frame loop out of `main.ts` into a `Game` that owns a world (cars, track) and an ordered list of systems, each with an `update`/`step` (AI, physics, collisions, camera, visuals, post-fx, debug).
+   - `main.ts` only creates and starts the `Game`.
+   - New features (audio, particles, traffic, race logic) should add a system rather than editing the loop.
+2. **Event bus.**
+   - A small typed emitter. Physics and gameplay announce events instead of only setting polled flags: `wallHit {car, impact}`, `nearMiss {car, kind: wall|car}`, `driftStart/driftEnd {car}`, `nitroStart/nitroEnd {car}`, `carHit {a, b, impulse}`.
+   - Camera shake moves to a subscriber as the first consumer.
+   - Events are emitted from the fixed physics step, so they stay deterministic and testable.
+   - The existing flags (`wallImpact`, `nearMissWall`, …) can stay for the HUD and tests, or be replaced. Note which in the architecture doc.
+3. **Split `src/config.ts`** into one config per area (car, nitro, AI, camera, render, track), next to the code it tunes. Every task touches the single file today, so parallel agents would conflict.
+
+**Done when:**
+- The build and `npm test` pass, with tests added for the event bus (e.g. a wall hit in a headless sim emits `wallHit` once).
+- The game plays identically: the grid, handling and AI results match docs/TUNING.md.
+- The lil-gui panel still works.
+- [ARCHITECTURE.md](ARCHITECTURE.md) is updated: frame loop, systems list, event catalogue.
+- AGENTS.md is updated, so its layout and "tuning lives in config.ts" convention point at the new config files.
 
 ## ⬜ Phase 1: Speed-feel quick wins
 
@@ -38,6 +55,12 @@ Each phase should end with something you can drive and judge. Status values are 
 ## ⬜ Phase 2: Rapier port
 
 **Scope**
+- **First, as a refactor before any Rapier code:** split `CarPhysics` into
+  - **handling:** steering, grip and drift ([decision 0002](decisions/0002-arcade-grip-model.md))
+  - **collision:** walls and car-vs-car
+  - **nitro and scoring:** the meter, plus fills driven by drift and near-miss *events*
+
+  The tests must pass unchanged after the split. Then only the collision part gets replaced by Rapier.
 - Move car physics onto Rapier rigid bodies, keeping the current arcade feel: custom handling forces on top, not a sim vehicle.
 - Static colliders for track walls.
 - Car-to-car contact through Rapier.
@@ -50,6 +73,13 @@ Each phase should end with something you can drive and judge. Status values are 
 ## ⬜ Phase 3: City track
 
 **Scope**
+- **First, generalise the `Track` interface** with a decision note. Today it assumes one closed loop with a fixed `halfWidth`, and walls live in the physics maths. The new interface needs:
+  - a road network, or a race route through one
+  - per-sample width and lane count
+  - elevation
+  - walls and barriers as collider data, not assumptions
+
+  AI keeps working against the same route queries (`sampleAt`, `curvatureAt`, `project`).
 - New track system:
   - narrower 3–4 lane streets
   - real turns
