@@ -5,5 +5,4 @@ export const TRACK = {
   wallHeight: 1.2,
   samples: 1600,
   minRadiusWarn: 80, // dev warning if any curve is tighter than this
-  archSpacing: 160,
 };

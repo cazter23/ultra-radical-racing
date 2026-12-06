@@ -61,24 +61,28 @@ export const RENDER = {
   // Road & car daytime material look (track/trackMesh.ts, car/carMesh.ts)
   roadBrightness: 0.96, // sunlit slate-asphalt lightness multiplier
   roadRoughness: 0.46, // satin asphalt sheen (lower = slicker reflection, higher = drier matte)
-  wallNeonGlow: 1.32, // HDR intensity for thin wall & arch neon accents in daylight
+  markingBrightness: 0.94, // painted street lines & checker strip (stay below 1.12 bloom threshold)
+  barrierBrightness: 0.96, // sunlit precast concrete Jersey barrier & kerb lightness
+  wallNeonGlow: 1.18, // HDR intensity for thin barrier & start-gantry accent lines (0 hides)
+  reflectorBrightness: 1.05, // brightness of 10 m barrier reflector delineators
   carPaintBoost: 0.88, // glossy car paint albedo multiplier
   carShadowOpacity: 0.88, // soft contact blob shadow darkness directly beneath each car
 };
 
-// Speed lines: faint wind streaks in the world around the car at high speed (phase 1). Each is a
-// still point of air drawn as a motion-blur trail along the car's velocity. Switched off by F.
+// Speed lines: subtle wind streaks around the car at top speed and on nitro in daylight.
+// Buildings, lamps, kerbs and 10 m barrier delineators carry normal-speed cues; streaks stay
+// a crisp high-speed / boost extra layer. Switched off completely by F.
 export const SPEED_LINES = {
-  startKmh: 150, // no streaks below this
-  fullKmh: 280, // full count by here
-  density: 1, // overall multiplier on how many streaks are alive
-  sideMin: 2.2, // m either side of the car's path that stays clear
+  startKmh: 195, // quiet through city corners; begins near 200 km/h, clear at top speed (~250 km/h)
+  fullKmh: 295, // full strength into nitro (~300+ km/h)
+  density: 0.72, // readable daylight extra layer (~86 streaks max out of 120)
+  sideMin: 2.3, // m either side of the car's path that stays clear
   sideMax: 11, // m out to the side at most (also kept inside the walls)
   heightMin: 0.15, // m above the road
-  heightMax: 3.5, // m; biased low, never up in the sky
+  heightMax: 2.8, // m; stay low against sunlit asphalt and barriers where white streaks read best
   aheadMax: 90, // m ahead where streaks appear (fading in)
-  trailTime: 0.12, // s of motion blur: streak length = speed × this
-  width: 0.035, // m half-width
-  brightness: 0.45, // linear colour; keep under the bloom threshold so they don't glow
-  nitroBoost: 0.6, // extra length and strength while boosting
+  trailTime: 0.13, // s of motion blur: streak length = speed × this
+  width: 0.042, // m half-width (readable in bright daylight without feeling chunky)
+  brightness: 0.52, // linear colour; readable over sunlit asphalt while strictly under 0.55 / bloom threshold
+  nitroBoost: 1.05, // strong boost kick in length and strength while on nitro
 };

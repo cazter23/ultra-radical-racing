@@ -247,7 +247,10 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   cityF.add(RENDER, 'skytubes').onChange(rebuildCity);
   cityF.add(RENDER, 'neonBrightness', 0, 3).onFinishChange(rebuildCity);
   cityF.add(RENDER, 'signBrightness', 0, 2.5).onChange(refreshCityMaterials);
-  cityF.add(RENDER, 'gantrySignBrightness', 0, 2).onChange(refreshCityMaterials);
+  cityF.add(RENDER, 'gantrySignBrightness', 0, 2).onChange(() => {
+    refreshCityMaterials();
+    refreshTrackMaterials();
+  });
   cityF.add(RENDER, 'lampBrightness', 0, 3).onFinishChange(rebuildCity);
   cityF.add(RENDER, 'lampPoolStrength', 0, 0.5).onFinishChange(() => {
     rebuildCity();
@@ -262,7 +265,10 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   const roadCarF = gui.addFolder('Road & cars (look only)');
   roadCarF.add(RENDER, 'roadBrightness', 0.4, 1.8).onChange(refreshTrackMaterials);
   roadCarF.add(RENDER, 'roadRoughness', 0.15, 0.95).onChange(refreshTrackMaterials);
-  roadCarF.add(RENDER, 'wallNeonGlow', 0, 2.5).onChange(refreshTrackMaterials);
+  roadCarF.add(RENDER, 'markingBrightness', 0.2, 1.2, 0.02).onChange(refreshTrackMaterials);
+  roadCarF.add(RENDER, 'barrierBrightness', 0.4, 1.6, 0.02).onChange(refreshTrackMaterials);
+  roadCarF.add(RENDER, 'wallNeonGlow', 0, 2.5, 0.05).onChange(refreshTrackMaterials);
+  roadCarF.add(RENDER, 'reflectorBrightness', 0, 2.5, 0.05).onChange(refreshTrackMaterials);
   roadCarF.add(RENDER, 'carPaintBoost', 0.4, 1.6).onChange(refreshCarMaterials);
   roadCarF.add(RENDER, 'carShadowOpacity', 0, 1).onChange(refreshCarMaterials);
   gui.folders.forEach((f) => f.close());

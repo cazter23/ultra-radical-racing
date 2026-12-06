@@ -7,7 +7,6 @@
 // future 3D elevated city circuits can reuse the exact same architecture kit.
 import * as THREE from 'three';
 import { RENDER } from './renderConfig';
-import { TRACK } from '../track/trackConfig';
 import { glow } from '../track/trackMesh';
 import type { Track } from '../track/Track';
 import type { BarrierRun } from '../track/route';
@@ -293,9 +292,9 @@ function streetRow(ctx: Ctx, run: BarrierRun, row: 0 | 1) {
   }
 }
 
+/** Start/finish gantry position from trackMesh, so lamps, sign gantries and skytubes keep clear of it. */
 function archS(track: Track) {
-  const count = Math.floor(track.length / TRACK.archSpacing);
-  return Array.from({ length: count }, (_, a) => track.wrapS(track.startS + (a * track.length) / count));
+  return [track.wrapS(track.startS)];
 }
 
 function nearAny(track: Track, s: number, list: number[], gap: number) {
