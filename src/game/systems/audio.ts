@@ -1,0 +1,106 @@
+import { AUDIO } from '../../audio/audioConfig';
+import { carCrunchStrength, downshiftBlip, shiftDip, wallCrunchStrength, whooshStrength } from '../../audio/audioCurves';
+import { AudioEngine, createAudioFrame } from '../../audio/AudioEngine';
+import type { Car } from '../../car/Car';
+import type { Keyboard } from '../../input/Keyboard';
+import { FX } from '../fx';
+import type { GameBus } from '../events';
+import type { System } from '../system';
+import type { World } from '../world';
+
+/**
+ * Per-frame system: procedural audio for the player's car. Browser-only.
+ *
+ * The AudioContext is only created on the first key press or click (browser autoplay rules), and
+ * nothing is shown meanwhile. One-shots come from bus events; the engine, wind, screech and nitro
+ * roar layers are nudged every frame from the player's state. M mutes; F (effects off) silences it.
+ */
+export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard): System {
+  let engine: AudioEngine | null = null;
+  const frame = createAudioFrame();
+
+  // Frame-to-frame state.
+  let rpm = 0;
+  let throttle = 0;
+  let drifting = false;
+  let boosting = false;
+  let sinceShift = Infinity;
+  let lastShiftUp = true;
+
+  const start = () => {
+    if (!engine) {
+      try {
+        engine = new AudioEngine();
+      } catch {
+        return; // no Web Audio: stay silent
+      }
+    }
+    engine.resume();
+  };
+  // Any key or click is a user gesture. Stay subscribed until the context is really running.
+  const gesture = () => {
+    start();
+    if (engine && engine.ctx.state === 'running') {
+      window.removeEventListener('keydown', gesture);
+      window.removeEventListener('pointerdown', gesture);
+    }
+  };
+  window.addEventListener('keydown', gesture);
+  window.addEventListener('pointerdown', gesture);
+
+  kb.onPress('KeyM', () => {
+    AUDIO.muted = !AUDIO.muted;
+  });
+
+  const live = () => engine !== null && FX.enabled && !AUDIO.muted && engine.ctx.state === 'running';
+
+  bus.on('gearShift', ({ car, up }) => {
+    if (car !== world.player) return;
+    sinceShift = 0;
+    lastShiftUp = up;
+  });
+  bus.on('driftStart', ({ car }) => void (car === world.player && (drifting = true)));
+  bus.on('driftEnd', ({ car }) => void (car === world.player && (drifting = false)));
+  bus.on('nitroStart', ({ car }) => {
+    if (car !== world.player) return;
+    boosting = true;
+    if (live()) engine!.nitroBurst();
+  });
+  bus.on('nitroEnd', ({ car }) => void (car === world.player && (boosting = false)));
+  bus.on('nearMiss', ({ car, kind }) => {
+    if (car === world.player && live()) engine!.whoosh(whooshStrength(kind));
+  });
+  bus.on('wallHit', ({ car, impact }) => {
+    if (car === world.player && live()) engine!.crunch(wallCrunchStrength(impact));
+  });
+  bus.on('carHit', ({ a, b, impulse }) => {
+    if ((a === world.player || b === world.player) && live()) engine!.crunch(carCrunchStrength(impulse));
+  });
+
+  return {
+    frame(dt) {
+      if (!engine) return;
+      const p = world.player.phys;
+      const dt1 = Math.min(dt, 0.1);
+      sinceShift += dt1;
+
+      const dr = world.drivetrains.get(world.player);
+      const targetThrottle = world.inputs.get(world.player)?.throttle ?? 0;
+      throttle += (targetThrottle - throttle) * (1 - Math.exp(-14 * dt1));
+      // Audible rpm glides toward the model's rpm (so an upshift drop is a quick sweep, not a
+      // jump), with a rev blip on downshifts.
+      const target = (dr?.rpm ?? 0) + (lastShiftUp ? 0 : downshiftBlip(sinceShift));
+      rpm += (target - rpm) * (1 - Math.exp(-AUDIO.rpmResponse * dt1));
+
+      frame.rpm = rpm;
+      frame.throttle = throttle;
+      frame.speed = p.speed;
+      frame.slip = p.slip;
+      frame.drifting = drifting;
+      frame.boosting = boosting;
+      frame.engineDip = shiftDip(sinceShift);
+      frame.audible = FX.enabled;
+      engine.update(frame);
+    },
+  };
+}

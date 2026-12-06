@@ -7,6 +7,10 @@ import type { System } from '../system';
  * (Seconds of sim time; sim detail, not a feel knob.)
  */
 const WALL_HIT_GAP = 0.25;
+/** During a scrape, a hit still emits if it is harder than this (m/s)... */
+const ESCALATION_MIN_IMPACT = 6;
+/** ...and at least this many times the hardest impact since the scrape began. */
+const ESCALATION_RATIO = 1.5;
 
 interface Prev {
   drifting: boolean;
@@ -14,6 +18,8 @@ interface Prev {
   nearWall: boolean;
   nearCar: boolean;
   lastWallImpactT: number;
+  /** Hardest impact since the current scrape began. */
+  scrapeMax: number;
 }
 
 /**
@@ -26,7 +32,7 @@ export function eventDetectionSystem(world: World, bus: GameBus): System {
   const stateOf = (car: CarEntity) => {
     let s = prev.get(car);
     if (!s) {
-      s = { drifting: false, boosting: false, nearWall: false, nearCar: false, lastWallImpactT: -Infinity };
+      s = { drifting: false, boosting: false, nearWall: false, nearCar: false, lastWallImpactT: -Infinity, scrapeMax: 0 };
       prev.set(car, s);
     }
     return s;
@@ -39,7 +45,13 @@ export function eventDetectionSystem(world: World, bus: GameBus): System {
         const s = stateOf(car);
 
         if (p.wallImpact > 0) {
-          if (world.time - s.lastWallImpactT > WALL_HIT_GAP) bus.emit('wallHit', { car, impact: p.wallImpact });
+          const impact = p.wallImpact;
+          const newScrape = world.time - s.lastWallImpactT > WALL_HIT_GAP;
+          if (newScrape) s.scrapeMax = 0;
+          // A scrape is one event, but a much harder hit in the middle of it is a new impact.
+          const escalated = !newScrape && impact > ESCALATION_MIN_IMPACT && impact >= ESCALATION_RATIO * s.scrapeMax;
+          if (newScrape || escalated) bus.emit('wallHit', { car, impact });
+          if (impact > s.scrapeMax) s.scrapeMax = impact;
           s.lastWallImpactT = world.time;
         }
         if (p.nearMissWall && !s.nearWall) bus.emit('nearMiss', { car, kind: 'wall' });

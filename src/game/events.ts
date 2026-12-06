@@ -2,7 +2,7 @@
 import type { CarEntity } from './world';
 
 export interface GameEvents {
-  /** Car hit a wall. Once per impact; a continuous scrape counts as one. */
+  /** Car hit a wall. Once per impact; a continuous scrape counts as one, unless a much harder hit lands mid-scrape. */
   wallHit: { car: CarEntity; impact: number };
   /** Car entered a near-miss with a wall or another car. */
   nearMiss: { car: CarEntity; kind: 'wall' | 'car' };
@@ -12,6 +12,8 @@ export interface GameEvents {
   nitroEnd: { car: CarEntity };
   /** Two cars bumped. `impulse` is the velocity change (m/s) each car received. */
   carHit: { a: CarEntity; b: CarEntity; impulse: number };
+  /** The cosmetic gearbox changed gear. `gear` is the new gear (1-based). */
+  gearShift: { car: CarEntity; gear: number; up: boolean };
 }
 
 type Listener<T> = (payload: T) => void;

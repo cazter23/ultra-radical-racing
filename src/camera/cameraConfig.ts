@@ -11,4 +11,25 @@ export const CAMERA = {
   speedFov: 14,
   nitroFov: 10,
   velocityBlend: 0.15, // how much drift angle shows in the camera direction
+
+  // --- Speed-feel effects (phase 1). All switched off together by the F key. -------------
+  // High-speed shake: smooth noise, starts at shakeStartKmh and reaches full at shakeFullKmh.
+  shakeStartKmh: 150,
+  shakeFullKmh: 300,
+  shakeAmount: 0.05, // camera offset in m at full speed
+  shakeBoost: 0.04, // extra offset in m while boosting
+  shakeFreq: 14, // noise rate (Hz)
+  shakeRoll: 0.04, // rad of camera roll per metre of shake
+  // Acceleration lag: pulls back when accelerating hard, pushes in when braking.
+  lagDistance: 0.9, // m at lagRefAccel
+  lagRefAccel: 30, // m/s² that counts as "hard"
+  lagSharpness: 3.5, // how quickly the lag follows longAccel (1/s)
+  // Kicks on events; each decays at kickDecay.
+  gearKickFov: 1.5, // deg, on an upshift
+  gearKickShake: 0.035, // m
+  gearKickBack: 0.2, // m the camera jolts backward
+  nitroKickFov: 7, // deg, on nitroStart
+  nitroKickShake: 0.13, // m
+  nitroKickBack: 0.9, // m
+  kickDecay: 6, // 1/s
 };

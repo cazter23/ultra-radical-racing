@@ -26,18 +26,23 @@ A system is `{ step?(dt), frame?(dt, alpha, time) }` ([`game/system.ts`](../src/
 | 1 | `driving` | Each car: `AIDriver.drive` or player input → `CarPhysics.step`. The player keeps nitro control under `?autopilot`. |
 | 2 | `collisions` | `collideCars`, plus the car near-miss nitro fill. Leaves the bumps in `world.contacts`. |
 | 3 | `eventDetection` | Compares each car's physics state with the previous step and emits events. |
+| 4 | `gears` | Cosmetic gearbox per car from speed and the step's throttle (`car/drivetrain.ts`). Emits `gearShift`. Never feeds physics. |
 
 **Per-frame systems** (`Game.ts`, `game/systems/`), in order. Browser-only:
 
 | # | System | Does |
 |---|---|---|
 | 1 | `visuals` | `Car.syncVisual(alpha, dt, time)`: interpolate prev→current, roll/pitch, wheels, nitro glow |
-| 2 | `camera` | `ChaseCamera.update`: car-relative smoothing, FOV with speed and nitro. Subscribes to `wallHit` for shake. |
-| 3 | `bloomKick` | Bloom strength += nitro kick |
-| 4 | `hud` | `devTools.update` (HUD readout) |
-| 5 | `render` | `composer.render()`: RenderPass → UnrealBloomPass → OutputPass |
+| 2 | `camera` | `ChaseCamera.update`: car-relative smoothing, FOV with speed and nitro, plus the phase 1 speed shake and acceleration lag. Subscribes to `wallHit` (shake), `gearShift` (upshifts) and `nitroStart` (kicks). |
+| 3 | `speedLines` | Streaks rushing past the camera from ~180 km/h. One dynamic mesh that is a child of the camera. |
+| 4 | `bloomKick` | Bloom strength += nitro kick |
+| 5 | `audio` | Procedural Web Audio for the player car ([decision 0006](decisions/0006-procedural-audio.md)). Creates the `AudioContext` on the first key press or click. Subscribes to `gearShift`, `driftStart/End`, `nitroStart/End`, `nearMiss`, `wallHit`, `carHit`. |
+| 6 | `hud` | `devTools.update` (HUD readout, including FX ON/OFF) |
+| 7 | `render` | `composer.render()`: RenderPass → UnrealBloomPass → OutputPass |
 
-Order matters: visuals before camera (the camera follows the interpolated transform), render last.
+Order matters: visuals before camera (the camera follows the interpolated transform), speed lines after the camera (they read its FOV), render last.
+
+**The FX switch.** `game/fx.ts` exports `FX.enabled`; F toggles it. With it off, the speed shake, acceleration lag, kicks, speed lines and audio add exactly nothing (the camera takes the same path as before phase 1, the lines mesh is hidden, audio fades to silence). The wall-hit shake is not an FX effect and stays. New speed-feel effects must honour `FX.enabled`.
 
 ### How to add a system
 
@@ -51,11 +56,11 @@ Order matters: visuals before camera (the camera follows the interpolated transf
 `game/world.ts` (Node-safe):
 
 ```ts
-World  { track, cars, physList, player, time, contacts }
+World  { track, cars, physList, player, time, contacts, inputs, drivetrains }
 CarEntity { phys: CarPhysics, role: 'player' | 'rival', driver: AIDriver | null }
 ```
 
-The browser `Car` (`car/Car.ts`) is a `CarEntity` plus visuals (`vis`). `driver` is null when the keyboard drives the car. `role` is where traffic joins later. `world.time` is sim seconds, advanced once per fixed step.
+The browser `Car` (`car/Car.ts`) is a `CarEntity` plus visuals (`vis`). `driver` is null when the keyboard drives the car. `role` is where traffic joins later. `world.time` is sim seconds, advanced once per fixed step. `world.inputs` holds the `DriveInput` each car used this step (set by `driving`), and `world.drivetrains` the cosmetic gear and rpm per car (owned by `gears`); audio reads both.
 
 ## Events
 
@@ -63,11 +68,12 @@ The browser `Car` (`car/Car.ts`) is a `CarEntity` plus visuals (`vis`). `driver`
 
 | Event | Payload | Emitted when |
 |---|---|---|
-| `wallHit` | `{ car, impact }` | The car hits a wall. `impact` is the speed into the wall (m/s). Hits less than 0.25 s apart count as one, so a scrape is one event. |
+| `wallHit` | `{ car, impact }` | The car hits a wall. `impact` is the speed into the wall (m/s). Hits less than 0.25 s apart count as one, so a scrape is one event, **except** that during a scrape a hit also emits when it is above 6 m/s and at least 1.5× the largest impact since the scrape began. |
 | `nearMiss` | `{ car, kind: 'wall' \| 'car' }` | The car *enters* a near-miss with a wall or another car |
 | `driftStart` / `driftEnd` | `{ car }` | `drifting` turns on or off |
 | `nitroStart` / `nitroEnd` | `{ car }` | `boosting` turns on or off. Also fires when the tank runs dry. |
 | `carHit` | `{ a, b, impulse }` | Two cars bump. `impulse` is the velocity change each car received (m/s). |
+| `gearShift` | `{ car, gear, up }` | The cosmetic gearbox changed gear. `gear` is the new gear (1 to 6). Emitted for every car; players and rivals both get downshifts when slowing. |
 
 Each is emitted once per transition, never every step. `car` is the `CarEntity`; compare with `world.player` for player-only effects.
 
@@ -88,6 +94,10 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `ai/AIDriver.ts` | Pure-pursuit lane following, curvature-based target speed, traffic avoidance, stuck reset | Track, CarPhysics (read) |
 | `camera/ChaseCamera.ts` | Follows the car's interpolated transform | Car |
 | `render/` | Sky, floor, towers, lights; post-fx composer | Track (for placement) |
+| `car/drivetrain.ts` | Cosmetic gear and rpm from speed and throttle. Node-safe. | drivetrainConfig |
+| `audio/audioCurves.ts` | Pure pitch, gain and filter curves. Node-safe. | audioConfig, drivetrainConfig |
+| `audio/AudioEngine.ts` | The Web Audio graph and one-shots. Browser-only. | audioCurves |
+| `camera/cameraFx.ts`, `render/speedLineCurves.ts` | Pure shake, lag and speed-line maths. Node-safe. | configs |
 | `debug/devTools.ts` | HUD, lil-gui (edits config live), key toggles | the configs |
 
 ### Config files
@@ -102,6 +112,10 @@ One per area; the lil-gui panel edits them live, so read values at the point of 
 | `camera/cameraConfig.ts` | `CAMERA` |
 | `render/renderConfig.ts` | `RENDER` |
 | `track/trackConfig.ts` | `TRACK` |
+| `car/drivetrainConfig.ts` | `DRIVETRAIN` (gear ratios, shift points; cosmetic) |
+| `audio/audioConfig.ts` | `AUDIO` (volumes, mute, sound-design curve parameters) |
+
+The camera effects live in `CAMERA` and the speed lines in `SPEED_LINES` (in `render/renderConfig.ts`).
 
 ## Key data shapes
 
@@ -111,7 +125,7 @@ One per area; the lil-gui panel edits them live, so read values at the point of 
 
 ## Testing
 
-`test/` runs headless in Node through Vitest. Tests import only the Node-safe modules: `Track`, `CarPhysics`, `AIDriver`, the configs, `game/world`, `game/events`, `game/stepSystems` and `game/systems/{driving,collisions,eventDetection,camera}`. Not `Game.ts`, which needs a renderer.
+`test/` runs headless in Node through Vitest. Tests import only the Node-safe modules: `Track`, `CarPhysics`, `AIDriver`, the configs, `game/world`, `game/events`, `game/stepSystems`, `game/fx`, `car/drivetrain`, `audio/audioCurves`, `camera/cameraFx`, `render/speedLineCurves` and `game/systems/{driving,collisions,eventDetection,gears,camera}`. Not `Game.ts`, which needs a renderer.
 
 - `test/harness.ts` simulates a car at a held speed and measures turn response. `eventRig` runs one car through the real fixed-step systems and logs events.
 - `test/handling.test.ts` guards the feel targets in [TUNING.md](TUNING.md).
@@ -119,6 +133,10 @@ One per area; the lil-gui panel edits them live, so read values at the point of 
 - `test/track.test.ts` checks geometry and projection.
 - `test/events.test.ts` checks events fire once per transition, and that unsubscribing works.
 - `test/game.test.ts` checks the wiring: `?autopilot`, nitro under autopilot, the camera shake subscriber.
+- `test/drivetrain.test.ts` checks the gearbox: gears 1 to 6 in order, one `gearShift` per shift, rpm range, downshifts when braking, no hunting, no effect on physics.
+- `test/wallHitEscalation.test.ts` checks the scrape-plus-hard-hit rule with scripted impacts.
+- `test/audioCurves.test.ts` pins the sound curves (pitch with rpm, wind roughly speed², screech silent unless drifting).
+- `test/camera.test.ts` checks that with FX off the shake, lag and kicks add exactly nothing.
 
 ## Extension points (planned)
 
@@ -132,4 +150,4 @@ One per area; the lil-gui panel edits them live, so read values at the point of 
   - Elevation adds `py` to samples.
 - **Traffic (phase 4).**
   - Traffic cars are lighter-weight drivers: a lane follower producing `DriveInput`, or kinematic until they're hit. They join the world with a new `role`.
-- **Audio, particles, race logic (phases 1 and 5).** New systems that subscribe to events.
+- **Particles, rival engine audio, race logic (phases 1 and 5).** New systems that subscribe to events. Audio so far is the player car only.

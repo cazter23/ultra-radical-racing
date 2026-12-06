@@ -13,6 +13,7 @@ export function drivingSystem(world: World, readPlayerInput: () => DriveInput): 
         if (d && car === world.player) {
           input.nitro = playerInput.nitro; // autopilot still lets you test nitro
         }
+        world.inputs.set(car, input);
         car.phys.step(input, dt);
       }
     },

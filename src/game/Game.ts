@@ -13,13 +13,16 @@ import { createPostFx } from '../render/postfx';
 import { Track } from '../track/Track';
 import { buildTrackMesh } from '../track/trackMesh';
 import { EventBus, type GameEvents } from './events';
+import { FX } from './fx';
 import { gridSlot } from './grid';
 import { createStepSystems, stepWorld } from './stepSystems';
 import type { System } from './system';
+import { audioSystem } from './systems/audio';
 import { bloomKickSystem } from './systems/bloomKick';
 import { cameraSystem } from './systems/camera';
 import { hudSystem } from './systems/hud';
 import { renderSystem } from './systems/render';
+import { speedLinesSystem } from './systems/speedLines';
 import { visualsSystem } from './systems/visuals';
 import { createWorld, type World } from './world';
 
@@ -28,9 +31,9 @@ const STEP = 1 / 120;
 export class Game {
   readonly world: World<Car>;
   readonly bus = new EventBus<GameEvents>();
-  /** Run at 120 Hz, in this order: drive → collide → detect events. */
+  /** Run at 120 Hz, in this order: drive → collide → detect events → gears. */
   readonly stepSystems: System[];
-  /** Run once per rendered frame, in this order: visuals → camera → bloom kick → HUD → render. */
+  /** Run once per rendered frame, in this order: visuals → camera → speed lines → bloom kick → audio → HUD → render. */
   readonly frameSystems: System[];
 
   private acc = 0;
@@ -38,6 +41,7 @@ export class Game {
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, autopilot: boolean) {
     const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 7000);
+    scene.add(camera); // speed lines are children of the camera
 
     const track = new Track();
     scene.add(buildTrackMesh(track));
@@ -70,11 +74,16 @@ export class Game {
     this.frameSystems = [
       visualsSystem(world),
       cam.system,
+      speedLinesSystem(world, camera),
       bloomKickSystem(world, fx.bloom),
+      audioSystem(world, this.bus, kb),
       hudSystem(world, dev, autopilot),
       renderSystem(fx),
     ];
 
+    kb.onPress('KeyF', () => {
+      FX.enabled = !FX.enabled; // A/B every phase 1 effect
+    });
     kb.onPress('KeyR', () => {
       world.player.phys.placeAt(world.player.phys.s, 0);
       cam.chase.snap(world.player);
@@ -92,7 +101,7 @@ export class Game {
     });
 
     // Expose a handle for debugging in the console.
-    (window as unknown as { urr: unknown }).urr = { cars, track, player: world.player, scene };
+    (window as unknown as { urr: unknown }).urr = { cars, track, player: world.player, scene, game: this };
   }
 
   start() {

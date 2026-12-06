@@ -2,6 +2,8 @@
 // tests can build a World from bare physics cars.
 import type { AIDriver } from '../ai/AIDriver';
 import type { CarContact, CarPhysics } from '../car/CarPhysics';
+import type { DrivetrainState } from '../car/drivetrain';
+import type { DriveInput } from '../input/Keyboard';
 import type { Track } from '../track/Track';
 
 /** What a car is for. Traffic joins this union in phase 4. */
@@ -25,10 +27,14 @@ export interface World<C extends CarEntity = CarEntity> {
   time: number;
   /** Car-vs-car bumps from this step's collision system; read by event detection. */
   contacts: CarContact[];
+  /** The input each car used this step, set by the driving system. Read by the gear system. */
+  inputs: Map<CarEntity, DriveInput>;
+  /** Cosmetic gear and rpm per car, owned by the gear system. Read by audio. */
+  drivetrains: Map<CarEntity, DrivetrainState>;
 }
 
 export function createWorld<C extends CarEntity>(track: Track, cars: C[]): World<C> {
   const player = cars.find((c) => c.role === 'player');
   if (!player) throw new Error('World needs a player car');
-  return { track, cars, physList: cars.map((c) => c.phys), player, time: 0, contacts: [] };
+  return { track, cars, physList: cars.map((c) => c.phys), player, time: 0, contacts: [], inputs: new Map(), drivetrains: new Map() };
 }

@@ -2,10 +2,13 @@ import GUI from 'lil-gui';
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import * as THREE from 'three';
 import { AI } from '../ai/aiConfig';
+import { AUDIO } from '../audio/audioConfig';
 import { CAMERA } from '../camera/cameraConfig';
 import { CAR } from '../car/carConfig';
+import { DRIVETRAIN } from '../car/drivetrainConfig';
 import { NITRO } from '../car/nitroConfig';
-import { RENDER } from '../render/renderConfig';
+import { FX } from '../game/fx';
+import { RENDER, SPEED_LINES } from '../render/renderConfig';
 import type { Car } from '../car/Car';
 import type { Keyboard } from '../input/Keyboard';
 
@@ -59,6 +62,59 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   cam.add(CAMERA, 'velocityBlend', 0, 1);
   cam.add(CAMERA, 'posSharpness', 1, 30);
   cam.add(CAMERA, 'lookSharpness', 1, 40);
+  const sf = gui.addFolder('Speed feel: camera');
+  sf.add(CAMERA, 'shakeStartKmh', 50, 300);
+  sf.add(CAMERA, 'shakeFullKmh', 100, 400);
+  sf.add(CAMERA, 'shakeAmount', 0, 0.2);
+  sf.add(CAMERA, 'shakeBoost', 0, 0.2);
+  sf.add(CAMERA, 'shakeFreq', 2, 40);
+  sf.add(CAMERA, 'shakeRoll', 0, 0.2);
+  sf.add(CAMERA, 'lagDistance', 0, 3);
+  sf.add(CAMERA, 'lagRefAccel', 5, 60);
+  sf.add(CAMERA, 'lagSharpness', 0.5, 15);
+  sf.add(CAMERA, 'gearKickFov', 0, 6);
+  sf.add(CAMERA, 'gearKickShake', 0, 0.2);
+  sf.add(CAMERA, 'gearKickBack', 0, 1.5);
+  sf.add(CAMERA, 'nitroKickFov', 0, 20);
+  sf.add(CAMERA, 'nitroKickShake', 0, 0.5);
+  sf.add(CAMERA, 'nitroKickBack', 0, 3);
+  sf.add(CAMERA, 'kickDecay', 1, 20);
+  const sl = gui.addFolder('Speed feel: speed lines');
+  sl.add(SPEED_LINES, 'startKmh', 80, 300);
+  sl.add(SPEED_LINES, 'fullKmh', 150, 400);
+  sl.add(SPEED_LINES, 'density', 0, 1);
+  sl.add(SPEED_LINES, 'innerRadius', 0.1, 0.9);
+  sl.add(SPEED_LINES, 'lengthMin', 1, 30);
+  sl.add(SPEED_LINES, 'lengthMax', 5, 60);
+  sl.add(SPEED_LINES, 'closing', 0.5, 4);
+  sl.add(SPEED_LINES, 'width', 0.0005, 0.01);
+  sl.add(SPEED_LINES, 'brightness', 0.5, 6);
+  sl.add(SPEED_LINES, 'nitroBoost', 0, 1.5);
+  const au = gui.addFolder('Audio');
+  au.add(AUDIO, 'master', 0, 1.5);
+  au.add(AUDIO, 'engine', 0, 1.5);
+  au.add(AUDIO, 'wind', 0, 1.5);
+  au.add(AUDIO, 'screech', 0, 1.5);
+  au.add(AUDIO, 'whoosh', 0, 1.5);
+  au.add(AUDIO, 'crunch', 0, 1.5);
+  au.add(AUDIO, 'nitro', 0, 1.5);
+  au.add(AUDIO, 'engineCylinders', 2, 12, 1);
+  au.add(AUDIO, 'engineFilterBase', 100, 1500);
+  au.add(AUDIO, 'engineFilterThrottle', 0, 6000);
+  au.add(AUDIO, 'engineDrive', 0.5, 8);
+  au.add(AUDIO, 'rpmResponse', 4, 60);
+  au.add(AUDIO, 'shiftDipDepth', 0, 1);
+  au.add(AUDIO, 'shiftDipTime', 0.02, 0.5);
+  au.add(AUDIO, 'downshiftBlipRpm', 0, 2500);
+  au.add(AUDIO, 'windGain', 0, 1.5);
+  au.add(AUDIO, 'screechGain', 0, 1.5);
+  const gearsF = gui.addFolder('Gears (sound and camera only)');
+  gearsF.add(DRIVETRAIN, 'shiftUpRpm', 4000, 8000);
+  gearsF.add(DRIVETRAIN, 'shiftUpLiftRpm', 2500, 7000);
+  gearsF.add(DRIVETRAIN, 'shiftDownRpm', 1500, 5500);
+  gearsF.add(DRIVETRAIN, 'shiftDownLiftRpm', 1200, 4500);
+  gearsF.add(DRIVETRAIN, 'minShiftTime', 0.05, 0.8);
+  gearsF.add(DRIVETRAIN, 'launchRpm', 1500, 8000);
   const fx = gui.addFolder('Render');
   fx.add(RENDER, 'bloomStrength', 0, 3).onChange((v: number) => (bloom.strength = v));
   fx.add(RENDER, 'bloomRadius', 0, 1.5).onChange((v: number) => (bloom.radius = v));
@@ -86,8 +142,9 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
         p.drifting ? '<b style="color:#ff0">DRIFT</b>' : '',
         p.nearMissWall || p.nearMissCar ? '<b style="color:#0f0">NEAR MISS</b>' : '',
         autopilot ? '<b style="color:#fa0">AUTOPILOT</b>' : '',
+        AUDIO.muted ? '<b style="color:#f66">MUTED</b>' : '',
       ].join(' ');
-      text.innerHTML = `${Math.round(p.speed * 3.6)} km/h · ${fps.toFixed(0)} fps<br>${tags || '&nbsp;'}`;
+      text.innerHTML = `${Math.round(p.speed * 3.6)} km/h · ${fps.toFixed(0)} fps · FX ${FX.enabled ? 'ON' : 'OFF'}<br>${tags || '&nbsp;'}`;
     },
   };
 }

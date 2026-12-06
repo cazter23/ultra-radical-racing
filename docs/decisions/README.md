@@ -33,3 +33,4 @@ What gets easier, what gets harder, what to watch for.
 - [0003: Rapier for crash physics](0003-rapier-for-crashes.md) (accepted, not implemented)
 - [0004: AGENTS.md as the single agent guide](0004-agents-md.md) (accepted)
 - [0005: Systems plus an event bus; physics stays bus-unaware](0005-systems-and-events.md) (accepted)
+- [0006: Procedural Web Audio instead of samples](0006-procedural-audio.md) (accepted)

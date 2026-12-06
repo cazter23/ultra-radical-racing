@@ -33,7 +33,9 @@ These three changes go in before phase 1, which is the first phase to need them.
 - [ARCHITECTURE.md](ARCHITECTURE.md) is updated: frame loop, systems list, event catalogue.
 - AGENTS.md is updated, so its layout and "tuning lives in config.ts" convention point at the new config files.
 
-## ⬜ Phase 1: Speed-feel quick wins
+## 🟨 Phase 1: Speed-feel quick wins
+
+**Status:** implemented on `phase1/speed-feel`, waiting on a play-through. F toggles every effect for the side-by-side check; mark ✅ once it feels right. Sound is procedural ([decision 0006](decisions/0006-procedural-audio.md)) and covers the player car only.
 
 **Scope**
 - Procedural Web Audio sound:

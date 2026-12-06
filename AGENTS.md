@@ -14,7 +14,7 @@ npm test           # headless handling / AI / track tests (Vitest, <1 s)
 ```
 
 - **`?autopilot`** in the URL hands the player car to the AI, for hands-off checks.
-- **In-game keys:** WASD/arrows drive, Shift drift, Space nitro, R reset car, H readout, `` ` `` tuning panel.
+- **In-game keys:** WASD/arrows drive, Shift drift, Space nitro, R reset car, H readout, `` ` `` tuning panel, M mute, F phase 1 effects on/off (HUD shows FX ON/OFF).
 
 ## Layout
 
@@ -26,13 +26,16 @@ src/
   game/events.ts       typed event bus + the event catalogue                 [Node-safe]
   game/system.ts       System { step?, frame? }                              [Node-safe]
   game/stepSystems.ts  the fixed-step list: drive → collide → detect events [Node-safe]
-  game/systems/        one file per system (driving, collisions, eventDetection are Node-safe;
-                       visuals, camera, bloomKick, hud, render are per-frame, browser-only)
+  game/systems/        one file per system (driving, collisions, eventDetection, gears are Node-safe;
+                       visuals, camera, speedLines, bloomKick, audio, hud, render are per-frame, browser-only)
   game/grid.ts         starting grid slots (shared by game and tests)       [Node-safe]
+  game/fx.ts           FX.enabled, the F-key A/B switch for phase 1 effects   [Node-safe]
   input/Keyboard.ts    DriveInput: the one input shape for player and AI
   car/CarPhysics.ts    arcade car model, wall + car collisions, nitro fill   [Node-safe]
   car/Car.ts           physics + visuals glue, interpolation, nitro visuals
   car/carMesh.ts       procedural car model
+  car/drivetrain.ts    cosmetic gear + rpm from speed and throttle           [Node-safe]
+  audio/               procedural Web Audio: audioCurves.ts (pure, Node-safe), AudioEngine.ts (browser-only)
   ai/AIDriver.ts       pure-pursuit driver → DriveInput                      [Node-safe]
   track/Track.ts       sampled centreline, projection queries                [Node-safe]
   track/trackDef.ts    track control points
@@ -42,7 +45,8 @@ src/
   debug/devTools.ts    HUD + lil-gui tuning panel
   Tuning, one file per area next to the code it tunes:
     car/carConfig.ts (CAR, CAR_COLORS)   car/nitroConfig.ts (NITRO)   ai/aiConfig.ts (AI)
-    camera/cameraConfig.ts (CAMERA)   render/renderConfig.ts (RENDER)   track/trackConfig.ts (TRACK)
+    camera/cameraConfig.ts (CAMERA)   render/renderConfig.ts (RENDER, SPEED_LINES)   track/trackConfig.ts (TRACK)
+    car/drivetrainConfig.ts (DRIVETRAIN)   audio/audioConfig.ts (AUDIO)
 test/                  Vitest: handling feel, AI race, track geometry, events, game wiring
 docs/                  vision, roadmap, architecture, tuning targets, decision records
 ```
@@ -60,7 +64,7 @@ docs/                  vision, roadmap, architecture, tuning targets, decision r
   - Physics must never use frame `dt` or wall-clock time.
 - **Systems and events.**
   - New behaviour (audio, particles, traffic, race logic) is a **system** added to `Game`'s ordered lists, not an edit to the loop. See "How to add a system" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-  - Gameplay moments (`wallHit`, `nearMiss`, `driftStart/End`, `nitroStart/End`, `carHit`) are **events** on the bus. React with `bus.on`; don't poll `CarPhysics` flags from new code.
+  - Gameplay moments (`wallHit`, `nearMiss`, `driftStart/End`, `nitroStart/End`, `carHit`, `gearShift`) are **events** on the bus. React with `bus.on`; don't poll `CarPhysics` flags from new code.
   - `CarPhysics` stays unaware of the bus; the `eventDetection` system emits from the fixed step. Fixed-step systems use only the `dt` they're given, never frame time.
 - **Tuning lives in the per-area config files** (`carConfig.ts`, `nitroConfig.ts`, `aiConfig.ts`, `cameraConfig.ts`, `renderConfig.ts`, `trackConfig.ts`; paths in Layout above).
   - The config objects are mutable because the lil-gui panel edits them live.
@@ -70,6 +74,7 @@ docs/                  vision, roadmap, architecture, tuning targets, decision r
 - **Node-safe modules** (`Track`, `CarPhysics`, `AIDriver`, the config files, and the files marked in Layout under `game/`) are imported by tests.
   - They must not touch `window`/`document`/WebGL at import time.
   - Keep DOM and Three.js scene code in the mesh, render, camera and debug modules, and in `Game.ts` and the per-frame systems.
+- **Speed-feel effects honour `FX.enabled`.** Any new camera, screen or audio effect that is part of the speed feel must do exactly nothing when it is false, so F gives a true A/B.
 - **Glow.**
   - Bloom threshold is ~0.55, so things glow by using HDR colours: `glow(hex, k)` with `k > 1` on `MeshBasicMaterial`.
   - Always render through the post-fx composer (HalfFloat target), not `renderer.render`.

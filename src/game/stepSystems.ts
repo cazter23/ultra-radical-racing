@@ -4,12 +4,18 @@ import type { GameBus } from './events';
 import { collisionSystem } from './systems/collisions';
 import { drivingSystem } from './systems/driving';
 import { eventDetectionSystem } from './systems/eventDetection';
+import { gearSystem } from './systems/gears';
 import type { System } from './system';
 import type { World } from './world';
 
-/** Order matters: drive → collide → detect events. */
+/** Order matters: drive → collide → detect events → gears. */
 export function createStepSystems(world: World, bus: GameBus, readPlayerInput: () => DriveInput): System[] {
-  return [drivingSystem(world, readPlayerInput), collisionSystem(world), eventDetectionSystem(world, bus)];
+  return [
+    drivingSystem(world, readPlayerInput),
+    collisionSystem(world),
+    eventDetectionSystem(world, bus),
+    gearSystem(world, bus),
+  ];
 }
 
 /** Advance the sim by one fixed step. */
