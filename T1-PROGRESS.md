@@ -75,7 +75,7 @@ In `restartRace(world, { reroll })` (`src/game/restart.ts`):
 - [x] Design plan written in `T1-PROGRESS.md`
 - [x] Core extensions (`carBody`, `handling`, `CarPhysics`, `PhysicsWorld`, `trafficConfig`, `spawn`, `vehicleLookup`, `TrafficRuntime`)
 - [x] Game wiring (`world`, `stepSystems`, `systems/traffic`, `driving`, `physics`, `restart`, `trafficVisuals`, `Game`, `main`, `devTools`)
-- [ ] T1 headless tests + zero-alloc check + build + 24/24 parity
+- [x] T1 headless tests + zero-alloc check + build + 24/24 parity
 - [ ] Performance & density benchmarks
 - [ ] Muted browser verification + screenshots in `docs/screens/traffic-t1/`
 - [ ] Docs update (`ROADMAP`, `ARCHITECTURE`, `AGENTS`, `0012`) & cleanup
