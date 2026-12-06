@@ -51,6 +51,7 @@ src/
   ai/AIDriver.ts       pure-pursuit driver → DriveInput                      [Node-safe]
   track/Track.ts       compatibility entry point for the legacy route         [Node-safe]
   track/route.ts       edge/profile/route types and reusable query outputs     [Node-safe]
+  track/SampledRoute.ts  shared base of the flat routes: sampling, projection, frames, barriers  [Node-safe]
   track/LegacyLoop.ts  one-edge route: sampled sections + shared barrier runs  [Node-safe]
   track/FlatRoute.ts   compiles a flat periodic edge with keyed road profiles  [Node-safe]
   track/testTrackDef.ts  authored variable-width fixture for ?track=test       [Node-safe]
