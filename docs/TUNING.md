@@ -2,6 +2,16 @@
 
 The feel targets are what `test/handling.test.ts` enforces. Each **test limit** has headroom over the **measured** value. If you change the feel on purpose, update the measurements here, adjust the test limits, and say so.
 
+## Ground controller
+
+| CAR setting | Default | Effect |
+| --- | ---: | --- |
+| `gravity` | 16 m/s² | Downward acceleration during flight. Also enters the ballistic look-ahead. |
+| `crestStick` | 4 m/s² | Additional downward acceleration in the launch prediction. Higher values keep cars on tighter crests. |
+| `coyoteTime` | 0.05 s | Six consecutive unsupported steps at 120 Hz before `airborne` is set. Touchdown clears it immediately. |
+
+All three are inert for driving on the two flat routes. The Car tuning folder exposes gravity and crest stick. With these defaults the radius-20 m crest in decision 0011 stays grounded at 15 m/s and launches for 111 unsupported steps at 40 m/s. An abrupt two-plane join has a different threshold. Its 15 m/s look-ahead spans 0.75 m, where the two tangents can separate by 0.15 m against a 0.03 m launch allowance. The measured 15 and 40 m/s flights on that join last 40 and 114 steps.
+
 ## How it's measured
 
 `test/harness.ts` puts a `CarPhysics` in its own Rapier world on an open copy of the track (walls pushed away, no wall colliders) at a held speed, then applies keyboard-style full right lock.

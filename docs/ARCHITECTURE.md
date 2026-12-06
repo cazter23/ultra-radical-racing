@@ -124,6 +124,7 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `track/routeGround.ts` | Track-side `buildRouteGroundMesh(route)` producing shared-vertex `{ vertices, indices }` road-surface triangles in `GroundIndex` format. Node-safe. | NetworkRoute |
 | `track/trackMesh.ts` | Sunlit slate asphalt, yellow/white lane markings, concrete barrier walls, steel guardrails, thin neon accents, delineator posts and steel arches (DOM canvas textures, live `refreshTrackMaterials()`) | Track, RENDER |
 | `car/CarPhysics.ts` | Owns the car state, its Rapier body and the public surface (`drive`, `placeAt`, `speed`, `s`, `CarContact`), plus `stepCars` and `senseCars`, which run the physics and sensing halves of the step for all cars (see "Car physics modules") | the car modules, PhysicsWorld, Track |
+| `car/ground.ts` | Grounded vertical velocity, takeoff prediction, airborne gravity, landing clamp and coyote timer. Node-safe. | car config, carBody, PhysicsWorld |
 | `car/handling.ts` | Steering ramp and yaw, the grip model ([decision 0002](decisions/0002-arcade-grip-model.md)), longitudinal accel/brake/drag, drift detection. Produces the new velocity; takes `boosting` and `vmax` from nitro. Node-safe. | car and nitro config |
 | `car/collision.ts` | The wall response, given Rapier's contact normal: bounce, scrub, nose nudge along the wall, `wallImpact`. Car-vs-car bumps are Rapier's. No nitro or near-miss logic. Node-safe. | car config |
 | `car/proximity.ts` | Near-miss sensing: wall gap, car-in-range, relative speed. Node-safe. | carBody, Track |
@@ -178,11 +179,11 @@ Cars are Rapier rigid bodies with our arcade handling on top ([decision 0009](de
 - **Init.** Rapier is `@dimforge/rapier3d-compat` (WASM inlined as base64). `initPhysics()` compiles it once and is async. `main.ts` awaits it before `new Game(...)`, and the tests await it in `test/setup.ts` (Vitest `setupFiles`). Nothing may create a `PhysicsWorld` before that.
 - **One world.** `Game` creates one `PhysicsWorld(track)`: zero gravity, the fixed timestep, the two walls, and an independent f64 ground index. Every `CarPhysics` gets it in its constructor and adds a body to it. `world.physics` is that world.
 - **Walls.** Each wall is one static, closed triangle-mesh band built by `physics/trackWalls.ts` from the route's shared barrier run. The legacy inner faces remain at ±13.4 m, with 3 m outward thickness and collider bounds Y = ±2 m (independent of the 1.2 m visible wall). It has no friction and no restitution in Rapier: Rapier only stops the car, and the wall feel is ours.
-- **Car body.** A dynamic body with Y translation locked (flat track) and every rotation locked: heading belongs to handling. The collider is a capsule 2.2 m wide and 3 m long, with unit mass, no friction, restitution 0.3, and 1 m of soft CCD so fast contacts are caught the step they happen.
-- **Ground (E2, observe only).** `PhysicsWorld.addGround(vertices, indices)` snapshots f32 mesh arrays and indexes them in the Node-safe `physics/groundIndex.ts`. `physics/trackGround.ts` builds the invisible road ribbon directly from the same sampled barrier runs used by the walls, from left face to right face, including a shared-vertex periodic seam. A widened `openTrack()` is captured at world construction too. A second mesh is a y = 0 world floor spanning XZ = +/-20 km, added after the road. `reset()` rebuilds the index from these saved road/floor/custom mesh snapshots, rather than resampling potentially changed track settings. Visible meshes are untouched.
+- **Car body.** A dynamic body has free translation on slopes and in flight. Y locks while grounded exactly at the height of a level support. The actual lock changes only on transitions. All rotations stay locked and handling owns heading. The collider is a capsule 2.2 m wide and 3 m long, with unit mass, no friction, restitution 0.3, and 1 m of soft CCD so fast contacts are caught the step they happen.
+- **Ground geometry.** `PhysicsWorld.addGround(vertices, indices)` snapshots f32 mesh arrays and indexes them in the Node-safe `physics/groundIndex.ts`. `physics/trackGround.ts` builds the invisible road ribbon directly from the same sampled barrier runs used by the walls, from left face to right face, including a shared-vertex periodic seam. A widened `openTrack()` is captured at world construction too. A second mesh is a y = 0 world floor spanning XZ = +/-20 km, added after the road. `reset()` rebuilds the index from these saved road/floor/custom mesh snapshots, rather than resampling potentially changed track settings. Visible meshes are untouched.
 - **Ground query.** `groundBelow(x, yTop, z, maxDrop, out)` returns a boolean and writes `{ y, nx, ny, nz }` into caller-owned `out` only on a hit. An 8 m uniform XZ grid holds triangle candidates; triangles spanning more than 16 cells use an always-check list. Setup copies vertex values and precomputes plane normals in f64 by cross product, normalization and an upward flip. Queries use f64 barycentric containment (inclusive edges with dimensionless epsilon 1e-10), solve the plane height, and select the highest surface in the exact closed interval `[yTop - maxDrop, yTop]`. Equal computed heights choose the lowest global triangle index. No height/normal tolerance or snapping is used: all-y=0 triangles return exactly `{ y: 0, nx: 0, ny: 1, nz: 0 }`, including the 20 km floor. Candidates are merged in index order without a temporary array; reaching the mesh's conservative height ceiling or `yTop` permits an exact early exit. Queries allocate nothing in our code and call no Rapier API, so there are no Rapier ray-result allocations either.
 - **Collision groups.** Cars remain membership CAR/filter CAR|WALL; walls remain membership WALL/filter CAR. GROUND=4 and PROBE=8 stay reserved. Ground is entirely outside Rapier: it adds no collider, contact pair, impulse or `touching` entry, and changes no collider insertion order. Rays beside walls or through cars see only our ground mesh data.
-- **Why our own ground query.** Rapier 0.21.0 ray hits on flat f32 trimeshes produced heights +/-1.1920928955078125e-7 and normal y = 0.9999999403953552. The attempted f64 reconstruction also lacked a usable triangle index: four disjoint triangles at heights 0, 1, 2 and 3, queried down from y = 5, returned distances 5, 4, 3 and 2 but **all returned featureId = 0, featureType = Face**, for both world and collider `castRayAndGetNormal`. Therefore E2 uses its own f64 mesh query rather than a Rapier ground collider/query. Decision 0011 is left unchanged for its merge amendment.
+- **Why our own ground query.** Rapier 0.21.0 ray hits on flat f32 trimeshes produced heights +/-1.1920928955078125e-7 and normal y = 0.9999999403953552. The attempted f64 reconstruction also lacked a usable triangle index: four disjoint triangles at heights 0, 1, 2 and 3, queried down from y = 5, returned distances 5, 4, 3 and 2 but **all returned featureId = 0, featureType = Face**, for both world and collider `castRayAndGetNormal`. Therefore E2 uses its own f64 mesh query rather than a Rapier ground collider/query. Decision 0011 records the E2 measurement and E3 contact amendments.
 - **Probe cost.** `node scripts/ground-cost.mjs` times only `stepCars` + `senseCars` with `performance.now()` for six seeded AI cars on each route; AI/drive input work is outside the timer. Four fresh rigs run off/on/on/off, each with 2,000 warm-up steps then 10,000 measured steps (20,000 samples per mode/route). The benchmark disables the probe helper only on its own instances; production has no switch, and the baseline retains the helper's no-op call overhead. Final driving state is checked identical and enabled probes must have zero misses. Windows 10.0.26300, Intel Core i7-12700 (20 logical CPUs), 15.72 GiB RAM, Node v24.19.0:
 
   | Route | Off p50 / p95 (us) | On p50 / p95 (us) | p50 / p95 change |
@@ -191,9 +192,19 @@ Cars are Rapier rigid bodies with our arcade handling on top ([decision 0009](de
   | Test | 44.2 / 63.0 | 55.5 / 86.1 | +25.6% / +36.7% |
 
   Both percentiles stay within the +50% budget. Timing tails vary with scheduling/JIT/GC; the negative legacy p95 is measurement variation, not a claimed speed-up. The initial full-scan version was reported before optimization: test p50 45.2 to 63.8 us (+41.2%), p95 91.1 to 146.4 us (+60.7%). Profiling found 3,202 always-check triangles on the widened handling track (legacy 2, test 18); the ordered, height-ceiling early exit removed unnecessary flat scans. Raw timing JSON is saved under `node_modules/.cache/e2-ground-cost.json`.
+  E3 reran the same six-car benchmark. When every mesh vertex is at y = 0, the permanent floor guarantees the exact result within its XZ bounds. A query there checks the vertical interval directly. Adding any elevated vertex disables that path and all queries use the triangle index. Before this change the test-route p50/p95 overhead was +110.8%/+65.4%.
+
+  | Route | Pre-E3 probes on, p50 / p95 (us) | E3 off, p50 / p95 (us) | E3 on, p50 / p95 (us) | E3 overhead, p50 / p95 |
+  |---|---:|---:|---:|---:|
+  | Legacy | 24.4 / 38.9 | 21.9 / 33.1 | 21.9 / 26.8 | 0.0% / -19.0% |
+  | Test | 59.1 / 130.1 | 47.1 / 85.1 | 53.3 / 118.4 | +13.2% / +39.1% |
+
+  Both percentiles on both routes meet the +50% budget. Negative deltas include timing variation.
 - **Floats.** Rapier positions are f32, so `x, z` carry f32 rounding (61 µm at this track's ±650 m). Heading and velocity stay f64 in `CarPhysics`.
 
 E2 verification: `npm run build` passes; `npm test` passes 206 tests in 23 files in 9.09 s (the unchanged current-main snapshot takes 9.24 s on this machine, so the older ~5 s timing is not reproduced). The full parity gate against main `4225b406` reports all 24 scenarios IDENTICAL, including both 90 s AI races, with exact support and zero probe misses every step. Goldens and existing thresholds are unchanged. Seeded 16 s Chrome captures at `?autopilot&mute` and `?autopilot&mute&track=test` are byte-identical to main on both routes; the road, cars, chase view, bloom and HUD look unchanged.
+
+E3 verification used the requested main snapshot `06dfe50`. All 24 traces matched, including both 90 s AI races, and both routes kept positive zero for Y and vertical velocity. The full suite passed 235 tests in 12.34 s. Seeded Chrome captures after eight simulated seconds of muted autopilot matched the pre-E3 build (`6a908c1`) byte for byte on both routes.
 
 ## Car physics modules
 
@@ -205,20 +216,19 @@ E2 verification: `npm run build` passes; `npm test` passes 206 tests in 23 files
 2. **grip** (`handling.applyGrip`), returns the body frame and forward/lateral speed
 3. **nitro drain** (`nitro.drainNitro`), sets `boosting`, returns `vmax`
 4. **longitudinal** (`handling.longitudinal`), sets `slip`, `drifting`, `fwdSpeed`, the new velocity
-5. **write the body**: rotation = heading, linear velocity = (vx, vz)
+5. **vertical motion** (`ground.driveGround`) follows the support tangent plus the one-step ride-height correction while grounded. In flight it applies `CAR.gravity` and tests for crossing the surface under the car. A crossing clamps the step to the road height at its destination and records the unclamped closing speed along the normal. The f64 velocity remains authoritative. If rounding the command through Rapier's f32 substeps would undershoot touchdown, the body receives a conservatively rounded command.
+6. **write the body** with heading and all three velocity components
 
 **`stepCars(physics, cars, dt)`** (physics system, all cars):
 
 1. **Rapier step**: `world.step()` moves every body and resolves walls and car contacts
 2. **car contacts**: per live pair (in car order), the solver's normal impulse; above 0 it is a `CarContact`, and the pair is marked as touching (`touching` also catches resting contact within 5 mm)
 3. per car, **`afterStep`**:
-   - read `x, z` back from the body
-   - add the car-contact Δv (unit mass, so impulse = Δv)
-   - run the observe-only support probe at `(x, y + 1.5, z)`, drop 1.75 m, into persistent `support`
-   - run the observe-only look-ahead probe at `(x + vx*0.05, y + 1.5, z + vz*0.05)`, drop 2 m, into a separate persistent scratch result
-   - `Track.project` into `proj`
-   - if Rapier reports a wall touching the car, `collision.wallResponse` from the contact normal, and the touch stamps the last-wall time
-   - write the velocity and heading back to the body
+   - read all three position components from the body
+   - apply the pair impulse. `PhysicsWorld.impulseBetween` returns the summed impulse and raw impulse-weighted normal. `stepCars` uses the original XZ normalization for two Y-locked cars and the full XYZ normal whenever either is free. Only an unsupported car adds the vertical impulse
+   - project onto the track and apply wall response for side contacts. A wall normal with `|ny| > 0.5` identifies a top or underside. Rapier stops vertical movement there, and the filter suppresses the wall hit, impact and last-wall timestamp
+   - query support from 1.5 m above the body and query 0.05 s ahead on a ballistic trajectory using gravity plus crest stick. Missing support or a prediction more than 5 mm above the road releases the car. Touchdown within 5 mm ends flight and preserves horizontal velocity
+   - update raw `grounded` and `airTime`. Six unsupported steps at 120 Hz set `airborne` with the default coyote time. Then synchronize the body lock, heading and velocity
 
 **`senseCars(cars, dt)`** (nitro system, all cars):
 
@@ -228,7 +238,7 @@ E2 verification: `npm run build` passes; `npm test` passes 206 tests in 23 files
 Nitro fills stay per-step and continuous, read from the state. They are not driven by bus events: events are edges, so the fill amounts would change.
 
 **Who owns what.**
-- Handling owns `heading`, `yawRate` and the velocity (f64) and writes them to the body.
+- Handling owns `heading`, `yawRate` and XZ velocity in f64. The ground controller owns `vy` and the support state.
 - Rapier owns the position and the contact geometry.
 - The wall's glance-off (bounce, scrub, nose nudge) is ours: it is applied once, to the velocity the car hit with, after Rapier has stopped the car at the wall.
 - Car-vs-car bounce is Rapier's restitution.
@@ -302,7 +312,7 @@ Pure, Node-safe Phase 4 building blocks under `src/traffic/` (decision 0012, T0)
 - `test/handling.test.ts` guards the feel targets in [TUNING.md](TUNING.md).
 - `test/ai.test.ts` runs a 90 s, 6-car race with seeded randomness, in one physics world, in the game's step order.
 - `test/groundIndex.test.ts` checks exact flat results in both windings, sloped planes, stacked decks and probe range, insertion-order ties across the grid/large-triangle lists, shared edges/vertices, grid boundaries, copied source data and the 20 km floor.
-- `test/ground.test.ts` checks road-only coverage every 0.5 m on both routes (lanes, both wall limits and actual f32 barrier edges/seam), probes through cars and next to walls, no Rapier ground contacts/touching, restart coverage, captured widened/custom meshes, persistent per-car outputs and diagnostic-only misses. Fixed-input goldens and the full parity script also require exact flat support and zero support/look-ahead misses at every step.
+- `test/ground.test.ts` checks road-only coverage every 0.5 m on both routes (lanes, both wall limits and actual f32 barrier edges/seam), probes through cars and next to walls, no Rapier ground contacts/touching, restart coverage, captured widened/custom meshes, persistent per-car outputs, support loss and coplanar-floor query invalidation. `test/groundController.test.ts` covers slopes, crest geometry, open lips, drops, coyote time, barrier tops and mixed car contacts. Fixed-input goldens and the full parity script also require exact flat support and zero support/look-ahead misses at every step.
 - `test/physics.test.ts` guards the Rapier seam: free driving moves the body by exactly velocity × dt (to f32), the wall bounce is applied once, no tunnelling at nitro top speed at 15°, 45° and 90°, and bit-identical results from the same inputs.
 - `test/track.test.ts` checks legacy geometry and projection.
 - `test/testTrack.test.ts` checks the authored variable-width route, rendering/collider alignment and three seeded AI races (see B3 above).
@@ -350,9 +360,9 @@ node scripts/parity.mjs --base C:/path/to/parity-main
 
 The script loads this branch's harness through Vite, redirecting its source imports to each checkout's own `src/`. It writes full per-step JSONL dumps under `node_modules/.cache/e1-parity/{base,branch}` and compares them exactly, reporting the first differing scenario, step (1-based), car index and field. Signed zeros compare equal, and NaNs compare equal (non-finite numbers have lossless tagged JSON representations). It also runs a seeded six-car 90 s AI race on each route, with real race systems and events; **only this gate compares AI races**. A fresh local clone of main is equivalent to a detached worktree when work must stay inside one checkout.
 
-## Elevation plumbing (E1)
+## Elevation state (E1 to E3)
 
-`CarPhysics` now owns `y, vy, prevY` (all 0), `grounded` (true), `airborne` (false), `airTime, landImpact` (0), and `support = { y: 0, nx: 0, ny: 1, nz: 0 }`, exactly as decision 0011 specifies. `reset()` and `placeAt()` restore these defaults; `drive()` copies `prevY` alongside `prevX`. The flat controller does not use elevation for motion: Y translation remains locked, world gravity remains zero, and body translations/velocities still write literal y = 0. E2 now refreshes support with the independent ground query described above; gravity and the ground controller still wait for E3. Neither probe result feeds handling, y, vy or grounded. Misses preserve the last hit and increment per-car `supportMisses` / `lookAheadMisses`; reset and placement clear these counters and mutate support in place.
+`CarPhysics` now owns `y, vy, prevY` (all 0), `grounded` (true), `airborne` (false), `airTime, landImpact` (0), and `support = { y: 0, nx: 0, ny: 1, nz: 0 }`, exactly as decision 0011 specifies. `reset()` and `placeAt()` restore these defaults; `drive()` copies `prevY` alongside `prevX`. E3 feeds the f64 probes into vertical motion. Rapier world gravity and body gravity scale stay zero. The two real routes keep exact positive zero for Y and vertical velocity. Misses preserve the last hit and increment per-car `supportMisses` / `lookAheadMisses`; reset and placement clear these counters and mutate support in place.
 
 `Car.syncVisual()` interpolates root Y from `prevY` to `y`. `ChaseCamera` adds that already-interpolated root Y to its camera and look heights. Both remain exactly at their previous flat heights; height smoothing, slopes and clearance probes wait for E6.
 

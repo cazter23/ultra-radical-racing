@@ -100,6 +100,25 @@ for (const [name, makeTrack] of [['legacy', () => new Track()], ['test', () => n
   });
 }
 
+it('uses exact floor coverage and range, and immediately resolves newly added decks', () => {
+  const physics = new PhysicsWorld(null);
+  try {
+    const hit = { ...flat, y: 99 };
+    expect(physics.groundBelow(20001, 1, 0, 1, hit)).toBe(false);
+    expect(physics.groundBelow(20000, 1, 0, 0.99, hit)).toBe(false);
+    expect(physics.groundBelow(0, -0.01, 0, 1, hit)).toBe(false);
+    expect(hit.y).toBe(99);
+    expect(physics.groundBelow(20000, 1, 0, 1, hit)).toBe(true);
+    expect(hit).toEqual(flat);
+    physics.addGround(new Float32Array([-1,4,-1, 1,4,-1, 0,4,1]), new Uint32Array([0,1,2]));
+    for (let i = 0; i < 2; i++) {
+      expect(physics.groundBelow(0, 5, 0, 5, hit)).toBe(true);
+      expect(hit.y).toBe(4);
+      physics.reset();
+    }
+  } finally { physics.free(); }
+});
+
 it('meshes the widened harness track from the same barrier data and snapshots it for reset', () => {
   const track = openTrack(); const mesh = groundMesh(track);
   const right = track.barriers.find(run => run.side === 1)!;

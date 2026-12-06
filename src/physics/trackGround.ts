@@ -20,9 +20,11 @@ export function groundMesh(track: Track): { vertices: Float32Array; indices: Uin
   return { vertices, indices };
 }
 
+export const WORLD_FLOOR_EXTENT = 20_000;
+
 /** Flat query fallback beyond the road, including wall-less handling and probes past barriers. */
 export function worldFloor(): { vertices: Float32Array; indices: Uint32Array } {
-  const extent = 20_000;
+  const extent = WORLD_FLOOR_EXTENT;
   return {
     vertices: new Float32Array([-extent, 0, -extent, -extent, 0, extent,
       extent, 0, extent, extent, 0, -extent]),

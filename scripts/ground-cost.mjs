@@ -35,7 +35,7 @@ try {
       try {
         const cars = [], drivers = [];
         for (let k = 0; k < 6; k++) {
-          const slot = gridSlot(k, 6);
+          const slot = gridSlot(k, 6, track.startS);
           const car = new CarPhysics(track, physics);
           car.placeAt(track.wrapS(slot.s), slot.lane);
           if (!enabled) car.probeGround = () => {}; // benchmark-only instance override of TS-private helper

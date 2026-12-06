@@ -89,7 +89,7 @@ function crest(speed: number, rounded: boolean) {
   strip(physics, end, 10, end + 90, 1);
   const car = spawn(physics, -10, 9);
   const flights: { launch: number; steps: number; landing?: number; impact?: number }[] = [];
-  while (car.z < 60) {
+  for (let step = 0; car.z < 60 && step < 1000; step++) {
     drive(car, speed);
     const wasGrounded = car.grounded;
     stepCars(physics, [car], DT);
@@ -101,6 +101,7 @@ function crest(speed: number, rounded: boolean) {
       flight.impact = car.landImpact;
     }
   }
+  expect(car.z).toBeGreaterThanOrEqual(60);
   return flights;
 }
 

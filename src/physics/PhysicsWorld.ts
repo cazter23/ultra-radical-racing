@@ -3,7 +3,7 @@
 import { WALL_GROUPS } from './collisionGroups';
 import { RAPIER } from './rapier';
 import { wallMesh } from './trackWalls';
-import { groundMesh, worldFloor } from './trackGround';
+import { groundMesh, worldFloor, WORLD_FLOOR_EXTENT } from './trackGround';
 import { GroundIndex, type GroundHit } from './groundIndex';
 import type { Track } from '../track/Track';
 
@@ -37,6 +37,7 @@ export class PhysicsWorld {
 
   private readonly groundMeshes: { vertices: Float32Array; indices: Uint32Array }[] = [];
   private ground = new GroundIndex();
+  private allGroundAtFloor = true;
 
   /**
    * `walls: false` leaves the track's walls out (open-ground handling tests). Otherwise each wall is
@@ -77,12 +78,22 @@ export class PhysicsWorld {
   /** Own a mesh snapshot for queries and reset; ground never enters Rapier. */
   addGround(vertices: Float32Array, indices: Uint32Array): void {
     const mesh = { vertices: vertices.slice(), indices: indices.slice() };
+    for (let i = 1; this.allGroundAtFloor && i < mesh.vertices.length; i += 3) {
+      this.allGroundAtFloor = mesh.vertices[i] === 0;
+    }
     this.groundMeshes.push(mesh);
     this.ground.addGround(mesh.vertices, mesh.indices);
   }
 
   /** Highest ground straight down. Caller owns out; no allocation or Rapier queries. */
   groundBelow(x: number, yTop: number, z: number, maxDrop: number, out: GroundHit): boolean {
+    // Inside the permanent floor, every candidate has the same height and normal when
+    // all mesh vertices are at zero. Elevated geometry immediately invalidates this shortcut.
+    if (this.allGroundAtFloor && Math.abs(x) <= WORLD_FLOOR_EXTENT && Math.abs(z) <= WORLD_FLOOR_EXTENT) {
+      if (yTop < 0 || yTop - maxDrop > 0) return false;
+      out.y = 0; out.nx = 0; out.ny = 1; out.nz = 0;
+      return true;
+    }
     return this.ground.groundBelow(x, yTop, z, maxDrop, out);
   }
 
