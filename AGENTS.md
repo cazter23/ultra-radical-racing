@@ -16,7 +16,7 @@ npm test           # headless handling / AI / track tests (Vitest, <1 s)
 - **`?autopilot`** in the URL hands the player car to the AI, for hands-off checks.
 - **`?mute`** starts the game with all audio muted (M still toggles).
 - **Agents always run the game muted:** open it with `?mute` (e.g. `?autopilot&mute`). Any key or pointer event, even a synthetic one, starts the audio, and the user hears it.
-- **In-game keys:** WASD/arrows drive, Shift drift, Space nitro, R reset car, H readout, `` ` `` tuning panel, M mute, F phase 1 effects on/off (HUD shows FX ON/OFF).
+- **In-game keys:** WASD/arrows drive, Shift drift, Space nitro, R reset car, H readout, `` ` `` tuning panel, M mute, F phase 1 effects on/off (HUD shows FX ON/OFF), E engine sound: recorded loops or synth placeholder (HUD shows ENG).
 
 ## Layout
 
@@ -37,7 +37,8 @@ src/
   car/Car.ts           physics + visuals glue, interpolation, nitro visuals
   car/carMesh.ts       procedural car model
   car/drivetrain.ts    cosmetic gear + rpm from speed and throttle           [Node-safe]
-  audio/               procedural Web Audio: audioCurves.ts (pure, Node-safe), AudioEngine.ts (browser-only)
+  audio/               Web Audio: audioCurves.ts + engineMix.ts (pure maths), engineSamples.ts (loop manifest)
+                       [all Node-safe]; AudioEngine.ts (browser-only graph)
   ai/AIDriver.ts       pure-pursuit driver → DriveInput                      [Node-safe]
   track/Track.ts       sampled centreline, projection queries                [Node-safe]
   track/trackDef.ts    track control points
@@ -49,6 +50,8 @@ src/
     car/carConfig.ts (CAR, CAR_COLORS)   car/nitroConfig.ts (NITRO)   ai/aiConfig.ts (AI)
     camera/cameraConfig.ts (CAMERA)   render/renderConfig.ts (RENDER, SPEED_LINES)   track/trackConfig.ts (TRACK)
     car/drivetrainConfig.ts (DRIVETRAIN)   audio/audioConfig.ts (AUDIO)
+public/audio/          static audio assets, served as-is: engine/ holds the engine loops + CREDITS.md (CC0 only)
+scripts/               one-off asset tools (prepare-engine-loops.mjs builds the engine loops)
 test/                  Vitest: handling feel, AI race, track geometry, events, game wiring
 docs/                  vision, roadmap, architecture, tuning targets, decision records
 ```

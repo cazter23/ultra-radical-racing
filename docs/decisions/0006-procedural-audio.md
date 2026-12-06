@@ -1,6 +1,6 @@
 # 0006: Procedural Web Audio instead of samples
 
-- **Status:** accepted
+- **Status:** accepted; partly superseded by [0007](0007-engine-samples.md) for the engine layer only (wind, screech, whoosh, crunch and nitro stay procedural)
 - **Date:** 2026-12-05
 
 ## Context

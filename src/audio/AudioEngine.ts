@@ -1,19 +1,36 @@
-// The Web Audio graph: every sound is synthesised, no audio files. Browser-only. The numbers that
-// shape the sound (pitch, gain and filter curves) live in audioCurves.ts so tests can pin them.
+// The Web Audio graph. Browser-only. The numbers that shape the sound (pitch, gain, filter and
+// crossfade curves) live in audioCurves.ts and engineMix.ts so tests can pin them.
 //
-// Persistent layers (engine, wind, screech, nitro roar) are built once and only have their params
-// nudged each frame. One-shots (whoosh, crunch, nitro burst) make short-lived nodes per event.
+// The engine is recorded loops (decision 0007): one looping AudioBufferSourceNode per loop, all
+// running, crossfaded and pitched by rpm. Until they are decoded, or if loading fails, a plain synth
+// placeholder plays instead. Everything else is synthesised (decision 0006). Persistent layers are
+// built once and only have their params nudged each frame. One-shots (whoosh, crunch, nitro burst)
+// make short-lived nodes per event.
 import { AUDIO } from './audioConfig';
 import {
-  engineFilterHz,
   engineGain,
   enginePitchHz,
-  rpmNorm,
   screechFilterHz,
   screechGain,
   windFilterHz,
   windGain,
 } from './audioCurves';
+import { crossfadeWeights, loadWeights, playbackRate, type RateResult } from './engineMix';
+import {
+  ENGINE_SAMPLE_DIR,
+  ENGINE_SAMPLE_STATE,
+  ENGINE_SAMPLES_OFF,
+  ENGINE_SAMPLES_ON,
+  type EngineSample,
+} from './engineSamples';
+
+/** One set of loops (on-load or off-load): a running source and a gain per loop. */
+interface SampleSet {
+  rpms: number[];
+  srcs: AudioBufferSourceNode[];
+  gains: GainNode[];
+  weights: number[];
+}
 
 /** What the engine needs each frame. The caller reuses one object, so nothing allocates. */
 export interface AudioFrame {
@@ -39,15 +56,19 @@ export class AudioEngine {
   private white: AudioBuffer;
   private brown: AudioBuffer;
 
-  // Engine: two detuned saws + a triangle sub -> drive -> resonant lowpass, plus a hiss of rasp.
-  private saw1: OscillatorNode;
-  private saw2: OscillatorNode;
+  // Synth placeholder engine: a saw + a triangle sub -> drive -> fixed lowpass.
+  private saw: OscillatorNode;
   private sub: OscillatorNode;
   private preDrive: GainNode;
-  private engineFilter: BiquadFilterNode;
-  private engineOut: GainNode;
-  private raspFilter: BiquadFilterNode;
-  private raspGain: GainNode;
+  private synthFilter: BiquadFilterNode;
+  private synthOut: GainNode;
+
+  // Sampled engine: built once the loops are decoded.
+  private sampleOut: GainNode;
+  private onSet: SampleSet | null = null;
+  private offSet: SampleSet | null = null;
+  private readonly rateTmp: RateResult = { rate: 1, clamped: false };
+  private readonly loadTmp = { on: 1, off: 0 };
 
   private windFilter: BiquadFilterNode;
   private windOut: GainNode;
@@ -88,20 +109,15 @@ export class AudioEngine {
       b[i] = last * 3.5;
     }
 
-    // --- Engine ----------------------------------------------------------
-    this.saw1 = ctx.createOscillator();
-    this.saw1.type = 'sawtooth';
-    this.saw2 = ctx.createOscillator();
-    this.saw2.type = 'sawtooth';
-    this.saw2.detune.value = 14;
+    // --- Engine: synth placeholder ------------------------------------------
+    this.saw = ctx.createOscillator();
+    this.saw.type = 'sawtooth';
     this.sub = ctx.createOscillator();
     this.sub.type = 'triangle';
-    const g1 = ctx.createGain();
-    g1.gain.value = 0.5;
-    const g2 = ctx.createGain();
-    g2.gain.value = 0.4;
-    const gs = ctx.createGain();
-    gs.gain.value = 0.55;
+    const gSaw = ctx.createGain();
+    gSaw.gain.value = 0.6;
+    const gSub = ctx.createGain();
+    gSub.gain.value = 0.55;
     this.preDrive = ctx.createGain();
     const shaper = ctx.createWaveShaper();
     const curve = new Float32Array(1024);
@@ -111,26 +127,22 @@ export class AudioEngine {
     }
     shaper.curve = curve;
     shaper.oversample = '2x';
-    this.engineFilter = ctx.createBiquadFilter();
-    this.engineFilter.type = 'lowpass';
-    this.engineFilter.Q.value = 2.5;
-    this.engineOut = ctx.createGain();
-    this.engineOut.gain.value = 0;
-    this.saw1.connect(g1).connect(this.preDrive);
-    this.saw2.connect(g2).connect(this.preDrive);
-    this.sub.connect(gs).connect(this.preDrive);
-    this.preDrive.connect(shaper).connect(this.engineFilter).connect(this.engineOut).connect(this.master);
-    this.saw1.start();
-    this.saw2.start();
+    this.synthFilter = ctx.createBiquadFilter();
+    this.synthFilter.type = 'lowpass';
+    this.synthFilter.Q.value = 0.7;
+    this.synthOut = ctx.createGain();
+    this.synthOut.gain.value = 0;
+    this.saw.connect(gSaw).connect(this.preDrive);
+    this.sub.connect(gSub).connect(this.preDrive);
+    this.preDrive.connect(shaper).connect(this.synthFilter).connect(this.synthOut).connect(this.master);
+    this.saw.start();
     this.sub.start();
 
-    // Mechanical rasp: bandpassed noise riding on the throttle.
-    this.raspFilter = ctx.createBiquadFilter();
-    this.raspFilter.type = 'bandpass';
-    this.raspFilter.Q.value = 1.2;
-    this.raspGain = ctx.createGain();
-    this.raspGain.gain.value = 0;
-    this.loopNoise(this.white).connect(this.raspFilter).connect(this.raspGain).connect(this.master);
+    // --- Engine: recorded loops (wired up once decoded) ------------------------
+    this.sampleOut = ctx.createGain();
+    this.sampleOut.gain.value = 0;
+    this.sampleOut.connect(this.master);
+    void this.loadSamples();
 
     // --- Wind ------------------------------------------------------------
     this.windFilter = ctx.createBiquadFilter();
@@ -179,6 +191,55 @@ export class AudioEngine {
     if (this.ctx.state !== 'running') void this.ctx.resume();
   }
 
+  /** Fetch and decode every loop, then start them all. On any failure, stay on the synth. */
+  private async loadSamples() {
+    ENGINE_SAMPLE_STATE.status = 'loading';
+    const decode = async (s: EngineSample) => {
+      const url = new URL(ENGINE_SAMPLE_DIR + s.file, document.baseURI);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`${url.pathname}: HTTP ${res.status}`);
+      return this.ctx.decodeAudioData(await res.arrayBuffer());
+    };
+    try {
+      const [on, off] = await Promise.all([
+        Promise.all(ENGINE_SAMPLES_ON.map(decode)),
+        Promise.all(ENGINE_SAMPLES_OFF.map(decode)),
+      ]);
+      this.onSet = this.buildSet(ENGINE_SAMPLES_ON, on);
+      this.offSet = this.buildSet(ENGINE_SAMPLES_OFF, off);
+      ENGINE_SAMPLE_STATE.status = 'ready';
+    } catch (err) {
+      ENGINE_SAMPLE_STATE.status = 'failed';
+      console.warn('Engine samples failed to load; using the synth engine instead.', err);
+    }
+  }
+
+  private buildSet(samples: readonly EngineSample[], buffers: AudioBuffer[]): SampleSet {
+    const set: SampleSet = { rpms: samples.map((s) => s.rpm), srcs: [], gains: [], weights: samples.map(() => 0) };
+    buffers.forEach((buffer) => {
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      const g = this.ctx.createGain();
+      g.gain.value = 0;
+      src.connect(g).connect(this.sampleOut);
+      src.start(0, Math.random() * buffer.duration); // random phase, so the loops don't line up
+      set.srcs.push(src);
+      set.gains.push(g);
+    });
+    return set;
+  }
+
+  /** Crossfade one set by rpm and pitch each loop to it; `level` scales the whole set. */
+  private updateSet(set: SampleSet, rpm: number, level: number) {
+    crossfadeWeights(rpm, set.rpms, AUDIO.sampleCrossfade, set.weights);
+    for (let i = 0; i < set.srcs.length; i++) {
+      playbackRate(rpm, set.rpms[i], AUDIO.sampleMaxPitchUp, AUDIO.sampleMaxPitchDown, this.rateTmp);
+      this.set(set.srcs[i].playbackRate, this.rateTmp.rate, 0.015);
+      this.set(set.gains[i].gain, set.weights[i] * level, 0.02);
+    }
+  }
+
   private loopNoise(buffer: AudioBuffer): AudioBufferSourceNode {
     const src = this.ctx.createBufferSource();
     src.buffer = buffer;
@@ -198,16 +259,22 @@ export class AudioEngine {
     if (!audible && !this.wasAudible) return; // already silent: nothing else to do
     this.wasAudible = audible;
 
-    // Engine
+    // Engine: the recorded loops when loaded and selected (E), else the synth placeholder.
+    const useSamples = AUDIO.engineSamples && this.onSet !== null && this.offSet !== null;
+    const engineLevel = f.engineDip * AUDIO.engine;
+    if (useSamples) {
+      const load = loadWeights(f.throttle, this.loadTmp);
+      this.updateSet(this.onSet!, f.rpm, load.on);
+      this.updateSet(this.offSet!, f.rpm, load.off * AUDIO.sampleOffLoadGain);
+    }
+    this.set(this.sampleOut.gain, useSamples ? engineLevel * AUDIO.sampleLevel : 0, 0.02);
+
     const hz = enginePitchHz(f.rpm);
-    this.set(this.saw1.frequency, hz, 0.02);
-    this.set(this.saw2.frequency, hz, 0.02);
+    this.set(this.saw.frequency, hz, 0.02);
     this.set(this.sub.frequency, hz * 0.5, 0.02);
     this.set(this.preDrive.gain, AUDIO.engineDrive, 0.1);
-    this.set(this.engineFilter.frequency, engineFilterHz(f.rpm, f.throttle), 0.03);
-    this.set(this.engineOut.gain, engineGain(f.rpm, f.throttle) * f.engineDip * AUDIO.engine * 0.4, 0.02);
-    this.set(this.raspFilter.frequency, Math.min(4200, Math.max(700, hz * 3)), 0.05);
-    this.set(this.raspGain.gain, f.throttle * rpmNorm(f.rpm) * f.engineDip * AUDIO.engine * 0.12, 0.05);
+    this.set(this.synthFilter.frequency, AUDIO.synthFilterHz, 0.1);
+    this.set(this.synthOut.gain, useSamples ? 0 : engineGain(f.rpm, f.throttle) * engineLevel * 0.4, 0.02);
 
     // Wind and screech
     this.set(this.windFilter.frequency, windFilterHz(f.speed), 0.08);

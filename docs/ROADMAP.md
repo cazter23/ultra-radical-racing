@@ -35,11 +35,11 @@ These three changes go in before phase 1, which is the first phase to need them.
 
 ## 🟨 Phase 1: Speed-feel quick wins
 
-**Status:** implemented on `phase1/speed-feel`, waiting on a play-through. F toggles every effect for the side-by-side check; mark ✅ once it feels right. Sound is procedural ([decision 0006](decisions/0006-procedural-audio.md)) and covers the player car only.
+**Status:** implemented on `phase1/speed-feel`, waiting on a play-through. F toggles every effect for the side-by-side check; mark ✅ once it feels right. Sound covers the player car only. The engine is recorded CC0 loops crossfaded by rpm ([decision 0007](decisions/0007-engine-samples.md), on `audio/engine-samples`, waiting on a listen; E switches to the synth placeholder for A/B). Wind, screech, whooshes, crunches and nitro are procedural ([decision 0006](decisions/0006-procedural-audio.md)).
 
 **Scope**
-- Procedural Web Audio sound:
-  - engine pitch tracking speed, with simulated gear shifts
+- Web Audio sound:
+  - engine pitch tracking speed, with simulated gear shifts (recorded loops since 0007)
   - wind roar that grows with speed
   - tyre screech while drifting
   - whoosh when passing close to walls or cars

@@ -9,11 +9,12 @@ import type { System } from '../system';
 import type { World } from '../world';
 
 /**
- * Per-frame system: procedural audio for the player's car. Browser-only.
+ * Per-frame system: audio for the player's car. Browser-only.
  *
  * The AudioContext is only created on the first key press or click (browser autoplay rules), and
  * nothing is shown meanwhile. One-shots come from bus events; the engine, wind, screech and nitro
- * roar layers are nudged every frame from the player's state. M mutes; F (effects off) silences it.
+ * roar layers are nudged every frame from the player's state. M mutes; F (effects off) silences it;
+ * E switches the engine between the recorded loops and the synth placeholder.
  */
 export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard): System {
   let engine: AudioEngine | null = null;
@@ -50,6 +51,10 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard): Syst
 
   kb.onPress('KeyM', () => {
     AUDIO.muted = !AUDIO.muted;
+  });
+  // Dev A/B: recorded engine loops vs the synth placeholder.
+  kb.onPress('KeyE', () => {
+    AUDIO.engineSamples = !AUDIO.engineSamples;
   });
 
   const live = () => engine !== null && FX.enabled && !AUDIO.muted && engine.ctx.state === 'running';

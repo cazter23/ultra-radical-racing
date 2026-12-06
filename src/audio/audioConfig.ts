@@ -13,14 +13,24 @@ export const AUDIO = {
   crunch: 0.9,
   nitro: 0.8,
 
-  // Engine pitch: firing frequency of an N-cylinder four-stroke is rpm/60 * N/2.
+  // Engine: recorded loops (decision 0007), with the synth as a placeholder while they load.
+  engineSamples: true, // E toggles: recorded loops (true) or the synth placeholder (false)
+  sampleLevel: 0.9, // loudness of the recorded loops relative to the engine layer volume
+  sampleCrossfade: 0.35, // share of the gap between two loops' rpms spent crossfading (0 = hard switch, 1 = whole gap)
+  sampleMaxPitchUp: 0.8, // a loop may play at most this much faster than recorded (0.8 = +80%)
+  sampleMaxPitchDown: 0.45, // ...or this much slower (0.45 = -45%)
+  sampleOffLoadGain: 0.75, // volume of the off-load (throttle lifted) loops
+
+  // Synth placeholder: firing frequency of an N-cylinder four-stroke is rpm/60 * N/2.
   engineCylinders: 6,
-  engineFilterBase: 450, // lowpass cutoff (Hz) at idle, off the throttle
-  engineFilterThrottle: 2600, // + Hz at full throttle
-  engineFilterRpm: 0.25, // + Hz per rpm
-  engineIdleGain: 0.3, // gain off the throttle
-  engineDrive: 3, // waveshaper drive: more = more growl
-  rpmResponse: 28, // how fast the audible pitch follows rpm (1/s)
+  synthFilterHz: 1600, // fixed lowpass cutoff
+  // engineFilter*: the old throttle-swept cutoff. Unused since 0007, kept because audioCurves tests pin it.
+  engineFilterBase: 450,
+  engineFilterThrottle: 2600,
+  engineFilterRpm: 0.25,
+  engineIdleGain: 0.3, // synth gain off the throttle
+  engineDrive: 3, // synth waveshaper drive: more = more growl
+  rpmResponse: 28, // how fast the audible rpm follows the drivetrain rpm (1/s); both engines
 
   // Gear shifts.
   shiftDipDepth: 0.65, // engine volume dip on a shift (0..1)

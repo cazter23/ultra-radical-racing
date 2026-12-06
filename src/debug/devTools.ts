@@ -3,6 +3,7 @@ import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBl
 import * as THREE from 'three';
 import { AI } from '../ai/aiConfig';
 import { AUDIO } from '../audio/audioConfig';
+import { ENGINE_SAMPLE_STATE } from '../audio/engineSamples';
 import { CAMERA } from '../camera/cameraConfig';
 import { CAR } from '../car/carConfig';
 import { DRIVETRAIN } from '../car/drivetrainConfig';
@@ -100,10 +101,15 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   au.add(AUDIO, 'whoosh', 0, 1.5);
   au.add(AUDIO, 'crunch', 0, 1.5);
   au.add(AUDIO, 'nitro', 0, 1.5);
-  au.add(AUDIO, 'engineCylinders', 2, 12, 1);
-  au.add(AUDIO, 'engineFilterBase', 100, 1500);
-  au.add(AUDIO, 'engineFilterThrottle', 0, 6000);
-  au.add(AUDIO, 'engineDrive', 0.5, 8);
+  au.add(AUDIO, 'engineSamples').name('engine samples (E)').listen();
+  au.add(AUDIO, 'sampleLevel', 0, 2);
+  au.add(AUDIO, 'sampleCrossfade', 0, 1);
+  au.add(AUDIO, 'sampleMaxPitchUp', 0, 1.5);
+  au.add(AUDIO, 'sampleMaxPitchDown', 0, 0.8);
+  au.add(AUDIO, 'sampleOffLoadGain', 0, 1.5);
+  au.add(AUDIO, 'engineCylinders', 2, 12, 1).name('synth cylinders');
+  au.add(AUDIO, 'synthFilterHz', 300, 6000).name('synth filter Hz');
+  au.add(AUDIO, 'engineDrive', 0.5, 8).name('synth drive');
   au.add(AUDIO, 'rpmResponse', 4, 60);
   au.add(AUDIO, 'shiftDipDepth', 0, 1);
   au.add(AUDIO, 'shiftDipTime', 0.02, 0.5);
@@ -146,7 +152,9 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
         autopilot ? '<b style="color:#fa0">AUTOPILOT</b>' : '',
         AUDIO.muted ? '<b style="color:#f66">MUTED</b>' : '',
       ].join(' ');
-      text.innerHTML = `${Math.round(p.speed * 3.6)} km/h · ${fps.toFixed(0)} fps · FX ${FX.enabled ? 'ON' : 'OFF'}<br>${tags || '&nbsp;'}`;
+      const st = ENGINE_SAMPLE_STATE.status;
+      const eng = AUDIO.engineSamples && st === 'ready' ? 'SAMPLES' : AUDIO.engineSamples && st !== 'idle' ? `SYNTH (${st})` : 'SYNTH';
+      text.innerHTML = `${Math.round(p.speed * 3.6)} km/h · ${fps.toFixed(0)} fps · FX ${FX.enabled ? 'ON' : 'OFF'} · ENG ${eng}<br>${tags || '&nbsp;'}`;
     },
   };
 }
