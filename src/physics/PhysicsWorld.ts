@@ -1,5 +1,6 @@
 // The Rapier world: static track walls plus whatever bodies the game adds (cars for now).
 // Node-safe once `initPhysics()` has resolved. See docs/decisions/0009-rapier-car-bodies.md.
+import { WALL_GROUPS } from './collisionGroups';
 import { RAPIER } from './rapier';
 import { wallMesh } from './trackWalls';
 import type { Track } from '../track/Track';
@@ -48,6 +49,7 @@ export class PhysicsWorld {
     this.walls.length = 0;
     for (const { vertices, indices } of this.wallMeshes) {
       const desc = RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
+        .setCollisionGroups(WALL_GROUPS)
         .setFriction(0)
         .setRestitution(0)
         // Min beats the cars' Average rule, so a car-wall contact never bounces inside Rapier.

@@ -27,6 +27,8 @@ export const STARTING_NITRO = 0.35;
 export class CarPhysics {
   x = 0;
   z = 0;
+  y = 0;
+  vy = 0;
   heading = 0;
   vx = 0;
   vz = 0;
@@ -35,6 +37,7 @@ export class CarPhysics {
 
   prevX = 0;
   prevZ = 0;
+  prevY = 0;
   prevHeading = 0;
 
   fwdSpeed = 0;
@@ -48,6 +51,13 @@ export class CarPhysics {
   boosting = false;
   nearMissWall = false;
   nearMissCar = false;
+
+  // Elevation plumbing only (decision 0011, E1): the Y lock and flat handling stay unchanged.
+  grounded = true;
+  airborne = false;
+  airTime = 0;
+  landImpact = 0;
+  support = { y: 0, nx: 0, ny: 1, nz: 0 };
 
   wallImpact = 0; // impact speed this step (for camera shake)
   /** Cars this one touched in the last step (read by near-miss sensing, which skips them). */
@@ -80,6 +90,11 @@ export class CarPhysics {
    */
   reset() {
     this.x = this.z = this.heading = 0;
+    this.y = this.vy = this.prevY = 0;
+    this.grounded = true;
+    this.airborne = false;
+    this.airTime = this.landImpact = 0;
+    this.support = { y: 0, nx: 0, ny: 1, nz: 0 };
     this.vx = this.vz = this.yawRate = this.steer = 0;
     this.prevX = this.prevZ = this.prevHeading = 0;
     this.fwdSpeed = this.latSpeed = this.slip = this.longAccel = 0;
@@ -99,6 +114,11 @@ export class CarPhysics {
   /** Teleports the car onto the track, at rest. Also the AI's stuck reset. */
   placeAt(s: number, lateral: number) {
     const p = this.track.sampleAt(s, { x: 0, z: 0, tx: 0, tz: 1 });
+    this.y = this.vy = this.prevY = 0;
+    this.grounded = true;
+    this.airborne = false;
+    this.airTime = this.landImpact = 0;
+    this.support = { y: 0, nx: 0, ny: 1, nz: 0 };
     this.x = this.prevX = p.x - p.tz * lateral;
     this.z = this.prevZ = p.z + p.tx * lateral;
     this.heading = this.prevHeading = Math.atan2(p.tx, p.tz);
@@ -117,6 +137,7 @@ export class CarPhysics {
   drive(inp: DriveInput, dt: number) {
     this.t += dt;
     this.prevX = this.x;
+    this.prevY = this.y;
     this.prevZ = this.z;
     this.prevHeading = this.heading;
     this.wallImpact = 0;

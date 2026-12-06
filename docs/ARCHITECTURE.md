@@ -302,3 +302,13 @@ node scripts/parity.mjs --base C:/path/to/parity-main
 ```
 
 The script loads this branch's harness through Vite, redirecting its source imports to each checkout's own `src/`. It writes full per-step JSONL dumps under `node_modules/.cache/e1-parity/{base,branch}` and compares them exactly, reporting the first differing scenario, step (1-based), car index and field. Signed zeros compare equal, and NaNs compare equal (non-finite numbers have lossless tagged JSON representations). It also runs a seeded six-car 90 s AI race on each route, with real race systems and events; **only this gate compares AI races**. A fresh local clone of main is equivalent to a detached worktree when work must stay inside one checkout.
+
+## Elevation plumbing (E1)
+
+`CarPhysics` now owns `y, vy, prevY` (all 0), `grounded` (true), `airborne` (false), `airTime, landImpact` (0), and `support = { y: 0, nx: 0, ny: 1, nz: 0 }`, exactly as decision 0011 specifies. `reset()` and `placeAt()` restore these defaults; `drive()` copies `prevY` alongside `prevX`. No physics or handling reads them yet: Y translation remains locked, world gravity remains zero, and body translations/velocities still write literal y = 0. Ground colliders, probes, gravity and tunables wait for E2/E3.
+
+`Car.syncVisual()` interpolates root Y from `prevY` to `y`. `ChaseCamera` adds that already-interpolated root Y to its camera and look heights. Both remain exactly at their previous flat heights; height smoothing, slopes and clearance probes wait for E6.
+
+`physics/collisionGroups.ts` reserves membership bits `CAR=1`, `WALL=2`, `GROUND=4`, `PROBE=8`. Rapier masks pack membership in the upper 16 bits and filters in the lower 16: cars use membership CAR/filter CAR|WALL; walls use membership WALL/filter CAR. GROUND and PROBE are unused in E1. These masks are set in the shared car and wall collider factories, so the same masks are reapplied when `restartRace` rebuilds the world and cars. Collider insertion order and all other solver settings are unchanged.
+
+Every fixed-input golden step also asserts y = vy = 0, grounded = true and airborne = false. Plumbing tests cover fresh/placed/reset state, copying prevY, masks before and after restart, and car/camera Y interpolation. The full parity gate proves that the new masks preserve all car contacts, impulses, touching sets, events and race state on both flat routes.

@@ -1,3 +1,4 @@
+import { CAR_GROUPS } from '../physics/collisionGroups';
 import { RAPIER } from '../physics/rapier';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import { wallLine } from '../physics/trackWalls';
@@ -51,6 +52,7 @@ export function createCarBody(physics: PhysicsWorld) {
   const collider = physics.world.createCollider(
     RAPIER.ColliderDesc.capsule(CAR_HALF_LENGTH - CAR_HALF_WIDTH, CAR_HALF_WIDTH)
       .setRotation({ x: q, y: 0, z: 0, w: q })
+      .setCollisionGroups(CAR_GROUPS)
       .setMass(1)
       .setFriction(0)
       .setRestitution(CAR_RESTITUTION),

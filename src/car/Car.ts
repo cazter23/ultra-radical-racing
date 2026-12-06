@@ -47,7 +47,11 @@ export class Car implements CarEntity {
   syncVisual(alpha: number, dt: number, time: number) {
     const p = this.phys;
     const { root, body } = this.vis;
-    root.position.set(p.prevX + (p.x - p.prevX) * alpha, 0, p.prevZ + (p.z - p.prevZ) * alpha);
+    root.position.set(
+      p.prevX + (p.x - p.prevX) * alpha,
+      p.prevY + (p.y - p.prevY) * alpha,
+      p.prevZ + (p.z - p.prevZ) * alpha,
+    );
     root.rotation.y = lerpAngle(p.prevHeading, p.heading, alpha);
 
     const k = 1 - Math.exp(-14 * dt);

@@ -90,7 +90,7 @@ export class ChaseCamera {
     const dist = fxOn ? this.dist + lagOffset(this.lagAccel) + this.kickBack : this.dist;
     cam.position.set(
       pos.x - this.dir.x * dist,
-      CAMERA.height - speedRatio * 0.3,
+      pos.y + CAMERA.height - speedRatio * 0.3,
       pos.z - this.dir.z * dist,
     );
 
@@ -104,7 +104,7 @@ export class ChaseCamera {
 
     cam.lookAt(
       pos.x + this.lookDir.x * CAMERA.lookAhead,
-      1.1,
+      pos.y + 1.1,
       pos.z + this.lookDir.z * CAMERA.lookAhead,
     );
 

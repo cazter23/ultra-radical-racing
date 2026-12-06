@@ -15,8 +15,18 @@ if (args.includes('--dump')) {
     for (const scenario of SCENARIOS) {
       const fd = openSync(join(folder, scenario.name.replaceAll('/', '-') + '.jsonl'), 'w');
       try {
-        runScenario(scenario, (snapshot) => writeSync(fd, JSON.stringify(snapshot, (_k, v) =>
-          typeof v === 'number' && !Number.isFinite(v) ? { $number: String(v) } : v) + '\n'));
+        runScenario(scenario, (snapshot, cars, step) => {
+          // Check elevation on the branch without adding fields absent from main to the dumps.
+          if (resolve(option('--dump')) === resolve(branch)) {
+            cars.forEach((car, index) => {
+              if (car.y !== 0 || car.vy !== 0 || car.grounded !== true || car.airborne !== false) {
+                throw new Error(`${scenario.name}: step ${step + 1}, car ${index}: flat elevation state changed`);
+              }
+            });
+          }
+          writeSync(fd, JSON.stringify(snapshot, (_k, v) =>
+            typeof v === 'number' && !Number.isFinite(v) ? { $number: String(v) } : v) + '\n');
+        });
       } finally { closeSync(fd); }
     }
   });
@@ -62,6 +72,7 @@ function difference(a, b, field = '') {
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') {
     return `${field}: base=${JSON.stringify(a)}, branch=${JSON.stringify(b)}`;
   }
+  if (Array.isArray(a) !== Array.isArray(b)) return `${field}: array/object type`;
   const ak = Object.keys(a), bk = Object.keys(b);
   if (ak.length !== bk.length || ak.some((key) => !Object.hasOwn(b, key))) return `${field}: keys/length`;
   for (const key of ak) {

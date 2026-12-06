@@ -10,7 +10,14 @@ describe('flat driving golden traces (fixed inputs only)', () => {
   for (const scenario of FIXED_SCENARIOS) {
     it(scenario.name, () => {
       const hash = traceHash();
-      runScenario(scenario, (snapshot) => hash.add(snapshot));
+      runScenario(scenario, (snapshot, cars, step) => {
+        for (const [index, car] of cars.entries()) {
+          if (car.y !== 0 || car.vy !== 0 || car.grounded !== true || car.airborne !== false) {
+            throw new Error(`${scenario.name}, step ${step + 1}, car ${index}: flat elevation state changed`);
+          }
+        }
+        hash.add(snapshot);
+      });
       expect(hash.hex()).toBe(golden.scenarios[scenario.name as keyof typeof golden.scenarios]);
     });
   }
