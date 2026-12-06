@@ -6,5 +6,4 @@ export const TRACK = {
   samples: 1600,
   minRadiusWarn: 80, // dev warning if any curve is tighter than this
   archSpacing: 160,
-  startS: 130, // start line sits on the front straight; grid lines up behind it
 };

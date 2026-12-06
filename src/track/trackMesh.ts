@@ -206,12 +206,12 @@ export function buildTrackMesh(track: Track): THREE.Group {
   // Arches across the track
   const archCount = Math.floor(track.length / TRACK.archSpacing);
   for (let a = 0; a < archCount; a++) {
-    const s = TRACK.startS + (a * track.length) / archCount;
+    const s = track.startS + (a * track.length) / archCount;
     group.add(buildArch(track, s, a === 0 ? 0xffffff : a % 2 ? MAGENTA : CYAN, a === 0));
   }
 
   // Start/finish checker strip
-  const sp = track.sampleAt(TRACK.startS, createSection());
+  const sp = track.sampleAt(track.startS, createSection());
   const startStrip = new THREE.Mesh(
     new THREE.PlaneGeometry(sp.leftWidth + sp.rightWidth, 3),
     new THREE.MeshBasicMaterial({ map: checkerTexture(), color: glow(0xffffff, 0.8) }),

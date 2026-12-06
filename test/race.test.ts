@@ -13,7 +13,6 @@ import { createStepSystems, stepWorld } from '../src/game/stepSystems';
 import type { RaceOptions } from '../src/game/systems/race';
 import { createWorld, type CarEntity, type World } from '../src/game/world';
 import { emptyInput, type DriveInput } from '../src/input/Keyboard';
-import { TRACK } from '../src/track/trackConfig';
 import { DT, getTrack, newPhysics, seededRandom } from './harness';
 
 const DEFAULT_RACE = { ...RACE };
@@ -32,7 +31,7 @@ function makeGrid(allAI: boolean, raceOpts?: RaceOptions) {
   const physics = newPhysics(track);
   const cars: CarEntity[] = [];
   for (let k = 0; k < total; k++) {
-    const slot = gridSlot(k, total);
+    const slot = gridSlot(k, total, track.startS);
     const phys = new CarPhysics(track, physics);
     phys.placeAt(track.wrapS(slot.s), slot.lane);
     const aiDriven = !slot.isPlayer || allAI;
@@ -101,7 +100,7 @@ describe('countdown hold and release', () => {
     const track = getTrack();
     const physics = newPhysics(track);
     const phys = new CarPhysics(track, physics);
-    phys.placeAt(TRACK.startS - 30, 0);
+    phys.placeAt(track.startS - 30, 0);
     phys.vx = Math.sin(phys.heading) * 20;
     phys.vz = Math.cos(phys.heading) * 20;
     const car: CarEntity = { phys, role: 'player', driver: null };
@@ -125,7 +124,7 @@ describe('progress, laps, reversing and teleports', () => {
     const track = getTrack();
     const physics = newPhysics(track);
     const phys = new CarPhysics(track, physics);
-    phys.placeAt(TRACK.startS - 20, 0);
+    phys.placeAt(track.startS - 20, 0);
     const car: CarEntity = { phys, role: 'player', driver: new AIDriver(track, 0, 1) };
     const world = createWorld(track, [car]);
     const bus = new EventBus<GameEvents>();
@@ -170,7 +169,7 @@ describe('progress, laps, reversing and teleports', () => {
     const track = getTrack();
     const physics = newPhysics(track);
     const phys = new CarPhysics(track, physics);
-    phys.placeAt(TRACK.startS + 6, 0);
+    phys.placeAt(track.startS + 6, 0);
     const car: CarEntity = { phys, role: 'player', driver: null };
     const world = createWorld(track, [car]);
     const bus = new EventBus<GameEvents>();
@@ -204,7 +203,7 @@ describe('progress, laps, reversing and teleports', () => {
     const track = getTrack();
     const physics = newPhysics(track);
     const phys = new CarPhysics(track, physics);
-    phys.placeAt(TRACK.startS - 10, 0);
+    phys.placeAt(track.startS - 10, 0);
     const ai = new AIDriver(track, 0, 1);
     let useAi = true;
     const manualInput: DriveInput = { ...emptyInput() };
@@ -245,7 +244,7 @@ describe('progress, laps, reversing and teleports', () => {
     const track = getTrack();
     const physics = newPhysics(track);
     const phys = new CarPhysics(track, physics);
-    phys.placeAt(TRACK.startS - 50, 0);
+    phys.placeAt(track.startS - 50, 0);
     const car: CarEntity = { phys, role: 'player', driver: null };
     const world = createWorld(track, [car]);
     const bus = new EventBus<GameEvents>();
@@ -337,10 +336,10 @@ describe('positions and finish grace', () => {
     const pPlayer = new CarPhysics(track, physics);
     const pStopped1 = new CarPhysics(track, physics);
     const pStopped2 = new CarPhysics(track, physics);
-    pPlayer.placeAt(TRACK.startS - 10, -4);
+    pPlayer.placeAt(track.startS - 10, -4);
     // Park two rivals on the far right side of the road so the player passes cleanly without bumping them.
-    pStopped1.placeAt(TRACK.startS - 30, 9);
-    pStopped2.placeAt(TRACK.startS - 50, 9);
+    pStopped1.placeAt(track.startS - 30, 9);
+    pStopped2.placeAt(track.startS - 50, 9);
 
     const parkDriver = { drive: () => emptyInput() } as unknown as AIDriver;
     const player: CarEntity = { phys: pPlayer, role: 'player', driver: new AIDriver(track, -4, 1) };
@@ -394,9 +393,9 @@ describe('positions and finish grace', () => {
     const pRival = new CarPhysics(track, physics);
     const pPlayer = new CarPhysics(track, physics);
     const pSlow = new CarPhysics(track, physics);
-    pRival.placeAt(TRACK.startS - 10, -4);
-    pPlayer.placeAt(TRACK.startS - 40, 4);
-    pSlow.placeAt(TRACK.startS - 60, 9);
+    pRival.placeAt(track.startS - 10, -4);
+    pPlayer.placeAt(track.startS - 40, 4);
+    pSlow.placeAt(track.startS - 60, 9);
 
     const parkDriver = { drive: () => emptyInput() } as unknown as AIDriver;
     const rival: CarEntity = { phys: pRival, role: 'rival', driver: new AIDriver(track, -4, 0.98) };
@@ -704,8 +703,8 @@ describe('restartRace and post-finish flow', () => {
     const pPlayer = new CarPhysics(track, physics);
     const pRival = new CarPhysics(track, physics);
     // Start close to the lap-1 finish so the test stays fast, with a rival just ahead.
-    pRival.placeAt(TRACK.startS - 10, -4.5);
-    pPlayer.placeAt(TRACK.startS - 20, 4.5);
+    pRival.placeAt(track.startS - 10, -4.5);
+    pPlayer.placeAt(track.startS - 20, 4.5);
 
     const rival: CarEntity = { phys: pRival, role: 'rival', driver: new AIDriver(track, -4.5, 0.98) };
     const player: CarEntity = { phys: pPlayer, role: 'player', driver: null };

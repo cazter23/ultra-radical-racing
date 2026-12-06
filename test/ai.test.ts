@@ -24,7 +24,7 @@ function race(): Result {
   const drivers: AIDriver[] = [];
   const resets = new Array(total).fill(0);
   for (let k = 0; k < total; k++) {
-    const slot = gridSlot(k, total);
+    const slot = gridSlot(k, total, track.startS);
     const car = new CarPhysics(track, physics);
     car.placeAt(track.wrapS(slot.s), slot.lane);
     // Count AI stuck-recovery teleports (they call placeAt).

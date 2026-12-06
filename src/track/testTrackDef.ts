@@ -14,6 +14,8 @@ const K = 0.5522847498307936; // cubic quarter-circle control distance / radius
 const R = 40;
 
 export const TEST_TRACK: FlatRouteDefinition = {
+  // Preserve the measured race grid: s=86..116 on the 26 m wide straight.
+  startS: 130,
   profiles: {
     start: profile(13, 13, [['left', -26 / 3], ['middle', 0], ['right', 26 / 3]]),
     narrow: profile(7, 7, [['left', -3.5], ['right', 3.5]]),

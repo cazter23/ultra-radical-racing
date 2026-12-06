@@ -38,7 +38,7 @@ export function drivingSystem(world: World, readPlayerInput: () => DriveInput): 
             let driver = car.driver;
             if (!driver && car === world.player) {
               if (!playerCooldownAI) {
-                const slot = gridSlot(k, world.cars.length);
+                const slot = gridSlot(k, world.cars.length, world.track.startS);
                 // Fixed phase avoids consuming Math.random() mid-race on manual takeover.
                 playerCooldownAI = new AIDriver(world.track, slot.aiLane, slot.skill, 0);
                 playerCooldownAI.snapLane(car.phys.proj.lateral, car.phys.s);

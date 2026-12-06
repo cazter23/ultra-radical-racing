@@ -87,7 +87,7 @@ describe('determinism', () => {
     const cars: CarPhysics[] = [];
     const drivers: AIDriver[] = [];
     for (let k = 0; k < total; k++) {
-      const slot = gridSlot(k, total);
+      const slot = gridSlot(k, total, track.startS);
       const car = new CarPhysics(track, physics);
       car.placeAt(track.wrapS(slot.s), slot.lane);
       cars.push(car);

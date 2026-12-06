@@ -1,6 +1,5 @@
 import { CAR } from '../../car/carConfig';
 import { NITRO } from '../../car/nitroConfig';
-import { TRACK } from '../../track/trackConfig';
 import type { GameBus } from '../events';
 import { RACE } from '../raceConfig';
 import type { System } from '../system';
@@ -182,7 +181,7 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
     backwardsFor = forwardsFor = 0;
 
     for (const car of world.cars) {
-      const progress = wrappedDelta(TRACK.startS, car.phys.s, L);
+      const progress = wrappedDelta(world.track.startS, car.phys.s, L);
       const lap = Math.max(1, Math.min(totalLaps0, Math.floor(progress / L) + 1));
       const state: CarRaceState = {
         car,

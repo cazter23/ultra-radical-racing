@@ -21,7 +21,7 @@ function autopilotWorld() {
   const physics = newPhysics(track);
   const cars: CarEntity[] = [];
   for (let k = 0; k < total; k++) {
-    const slot = gridSlot(k, total);
+    const slot = gridSlot(k, total, track.startS);
     const phys = new CarPhysics(track, physics);
     phys.placeAt(track.wrapS(slot.s), slot.lane);
     cars.push({ phys, role: slot.isPlayer ? 'player' : 'rival', driver: new AIDriver(track, slot.aiLane, slot.skill) });

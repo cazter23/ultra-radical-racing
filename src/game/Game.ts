@@ -58,7 +58,7 @@ export class Game {
     const total = AI.count + 1;
     const cars: Car[] = [];
     for (let k = 0; k < total; k++) {
-      const slot = gridSlot(k, total);
+      const slot = gridSlot(k, total, track.startS);
       const color = slot.isPlayer ? CAR_COLORS[0] : CAR_COLORS[(k % (CAR_COLORS.length - 1)) + 1];
       const aiDriven = !slot.isPlayer || autopilot;
       const driver = aiDriven ? new AIDriver(track, slot.aiLane, slot.skill) : null;

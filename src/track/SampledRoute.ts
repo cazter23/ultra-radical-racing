@@ -53,6 +53,7 @@ export abstract class SampledRoute implements RaceRoute {
   readonly curvature: Float32Array;
   /** Read at query time: the legacy sampler bound is writable (`openTrack()`), so never cache it. */
   abstract readonly halfWidth: number;
+  abstract readonly startS: number;
   abstract readonly edges: readonly RoadEdge[];
   abstract readonly traversals: readonly RouteTraversal[];
   abstract readonly barriers: readonly BarrierRun[];

@@ -64,7 +64,7 @@ function runAllAIRace(track: Track, seed: number, laps = 3): RaceMetrics {
     let stuckResets = 0;
 
     for (let k = 0; k < total; k++) {
-      const slot = gridSlot(k, total);
+      const slot = gridSlot(k, total, track.startS);
       const phys = new CarPhysics(track, physics);
       phys.placeAt(track.wrapS(slot.s), slot.lane);
       const origPlace = phys.placeAt.bind(phys);
@@ -350,7 +350,7 @@ describe('AI low-speed passing, RNG & restartRace({ reroll })', () => {
       const total = AI.count + 1;
       const cars: CarEntity[] = [];
       for (let k = 0; k < total; k++) {
-        const slot = gridSlot(k, total);
+        const slot = gridSlot(k, total, track.startS);
         const phys = new CarPhysics(track, physics);
         phys.placeAt(track.wrapS(slot.s), slot.lane);
         cars.push({ phys, role: slot.isPlayer ? 'player' : 'rival', driver: new AIDriver(track, slot.aiLane, slot.skill) });

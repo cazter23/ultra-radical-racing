@@ -16,6 +16,8 @@ export interface FlatSpan { name: string; controlsXYZ: readonly [XYZ, XYZ, XYZ, 
 export interface ProfileKey { u: number; profile: string }
 /** One periodic physical edge, with explicit tangent-controlled spans and metre-based overrides. */
 export interface FlatRouteDefinition {
+  /** Start/finish distance in route metres, in [0, length). */
+  startS: number;
   edge: { id: string; spans: readonly FlatSpan[]; profile: string; profileKeys: readonly ProfileKey[] };
   profiles: Readonly<Record<string, RoadProfile>>;
   route: readonly RouteTraversal[];
@@ -58,6 +60,7 @@ export interface BarrierRun {
   points: readonly BarrierPoint[];
 }
 export interface RaceRoute {
+  readonly startS: number;
   readonly length: number;
   readonly edges: readonly RoadEdge[];
   readonly traversals: readonly RouteTraversal[];

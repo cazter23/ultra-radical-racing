@@ -6,7 +6,7 @@ import { raceSystem } from '../src/game/systems/race';
 import { createWorld, type CarEntity } from '../src/game/world';
 import type { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import type { Track } from '../src/track/Track';
-import { TRACK } from '../src/track/trackConfig';
+const startS = 130; // Keep the prescribed-progress fixture at its original start.
 
 const DT = 1 / 120;
 const DEFAULTS = { ...RACE };
@@ -18,10 +18,10 @@ function rig(progress: number[] = [0], player = 0, countdown = false, length = 2
   const physics = {} as PhysicsWorld;
   const cars: CarEntity[] = progress.map((p, i) => ({
     role: i === player ? 'player' : 'rival', driver: null,
-    phys: { s: wrapS(TRACK.startS + p), physics, vx: 0, vz: 0,
+    phys: { s: wrapS(startS + p), physics, vx: 0, vz: 0,
       heading: 0, proj: { tx: 0, tz: 1 } } as unknown as CarPhysics,
   }));
-  const world = createWorld({ length, wrapS } as Track, cars);
+  const world = createWorld({ length, wrapS, startS } as Track, cars);
   const bus = new EventBus<GameEvents>();
   const changes: GameEvents['wrongWay'][] = [];
   bus.on('wrongWay', e => changes.push(e));
@@ -109,7 +109,7 @@ describe('race marker intervals', () => {
     expect(r.race.gapAhead).toBeCloseTo(1.25, 7); // latest forward marker has not been exceeded
     const solo = rig([-20]);
     const phys = solo.world.player.phys as unknown as { s: number };
-    phys.s = (TRACK.startS + 100) % 200;
+    phys.s = (startS + 100) % 200;
     solo.system.step!(DT);
     expect(solo.race.cars.get(solo.world.player)!.progress).toBeCloseTo(-20, 7);
     expect(solo.race.gapAhead).toBeNull();

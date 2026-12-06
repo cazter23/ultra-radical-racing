@@ -4,6 +4,9 @@ import { TRACK_POINTS } from './trackDef';
 import { createSection, type BarrierRun, type RoadEdge, type RouteTraversal, type Section } from './route';
 import { SampledRoute, type RouteSamples, type SampleLocation } from './SampledRoute';
 
+/** Original front-straight start; also retained for the unchanged parity harness grid API. */
+export const LEGACY_START_S = 130;
+
 /** Catmull-Rom centreline of `TRACK_POINTS`, resampled at uniform arc length. */
 function sampleLegacyLoop(): RouteSamples {
   const curve = new THREE.CatmullRomCurve3(
@@ -65,6 +68,7 @@ function sampleLegacyLoop(): RouteSamples {
  * change. Sampling, projection and section frames live in `SampledRoute`.
  */
 export class LegacyLoop extends SampledRoute {
+  readonly startS = LEGACY_START_S;
   readonly halfWidth = TRACK.halfWidth;
   readonly edges: readonly RoadEdge[];
   readonly traversals: readonly RouteTraversal[] = [{ edgeId: 'legacy-loop', direction: 1 }];

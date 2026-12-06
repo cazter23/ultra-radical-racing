@@ -52,6 +52,9 @@ function compileFlatRoute(definition: FlatRouteDefinition): CompiledFlatRoute {
     u += curve.getLength();
   }
   const length = path.getLength();
+  if (!Number.isFinite(definition.startS) || definition.startS < 0 || definition.startS >= length) {
+    throw new Error('FlatRoute startS must be finite and in [0, length)');
+  }
   const first = path.getPoint(0), last = path.getPoint(1);
   if (first.distanceTo(last) > 1e-6) throw new Error('FlatRoute must close');
   const halfWidth = Math.max(...Object.values(profiles).flatMap(p => [p.leftWidth, p.rightWidth]));
@@ -86,6 +89,7 @@ function compileFlatRoute(definition: FlatRouteDefinition): CompiledFlatRoute {
 
 /** Compiles one flat periodic edge. No junctions, reverse traversals or elevation yet. */
 export class FlatRoute extends SampledRoute implements Track {
+  readonly startS: number;
   readonly halfWidth: number; // legacy sampler bound only; never the local road width
   readonly sampleS: Float64Array;
   readonly edges: readonly RoadEdge[];
@@ -97,6 +101,7 @@ export class FlatRoute extends SampledRoute implements Track {
     const compiled = compileFlatRoute(definition);
     super(compiled.samples);
     const { edge, profiles, route } = definition;
+    this.startS = definition.startS;
     this.sampleS = compiled.sampleS;
     this.halfWidth = compiled.halfWidth;
     this.landmarks = compiled.landmarks;

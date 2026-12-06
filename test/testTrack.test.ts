@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { AI } from '../src/ai/aiConfig';
 import { AIDriver } from '../src/ai/AIDriver';
 import { CarPhysics, senseCars, stepCars } from '../src/car/CarPhysics';
 import { CAR_HALF_WIDTH } from '../src/car/carBody';
@@ -8,6 +9,7 @@ import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { RAPIER } from '../src/physics/rapier';
 import { wallMesh } from '../src/physics/trackWalls';
 import { FlatRoute } from '../src/track/FlatRoute';
+import { Track } from '../src/track/Track';
 import { createSection } from '../src/track/route';
 import { TEST_TRACK } from '../src/track/testTrackDef';
 import { buildTrackMesh } from '../src/track/trackMesh';
@@ -53,14 +55,34 @@ describe('authored flat test route', () => {
     }
   });
 
-  it('fits every starting grid capsule on the wide straight', () => {
+  it.each([new Track(), track])('fits every starting grid capsule behind the route start ($startS m)', (route) => {
     for (let k = 0; k < 6; k++) {
-      const slot = gridSlot(k, 6);
-      const p = track.sampleAt(slot.s, section);
+      const slot = gridSlot(k, 6, route.startS);
+      const p = route.sampleAt(slot.s, section);
+      expect(slot.s).toBeLessThan(route.startS);
       expect(slot.lane - CAR_HALF_WIDTH).toBeGreaterThan(-p.leftWidth);
       expect(slot.lane + CAR_HALF_WIDTH).toBeLessThan(p.rightWidth);
-      expect(Math.abs(track.curvatureAt(slot.s))).toBeLessThan(1e-5);
     }
+  });
+
+  it.each([new Track(), track])('keeps the grid and 50 m after the line below the AI nitro curvature limit ($startS m)', (route) => {
+    const from = gridSlot(5, 6, route.startS).s;
+    const to = route.startS + 50;
+    // curvatureAt is piecewise constant: include every sample interval, plus both endpoints.
+    const distances = [from, to, ...Array.from({ length: route.n }, (_, i) => ('sampleS' in route ? route.sampleS[i] : i * route.ds))
+      .filter(s => s >= from && s <= to)];
+    const maximum = Math.max(...distances.map(s => Math.abs(route.curvatureAt(s))));
+    expect(maximum).toBeLessThan(AI.nitroMaxCurvature);
+  });
+
+  it.each([NaN, Infinity, -Infinity, -1, track.length, track.length + 1])('rejects invalid start distance %s', (startS) => {
+    expect(() => new FlatRoute({ ...TEST_TRACK, startS })).toThrow('startS');
+  });
+
+  it('accepts the seam and keeps the test start well before the hairpin', () => {
+    expect(new FlatRoute({ ...TEST_TRACK, startS: 0 }).startS).toBe(0);
+    expect(track.startS).toBe(TEST_TRACK.startS);
+    expect(track.landmarks['hairpin entry'] - track.startS).toBeGreaterThanOrEqual(300);
   });
 
   it('has continuous side bands with identical collider and visible inner faces', () => {
@@ -160,13 +182,13 @@ function race(seed: number) {
   try {
     const resets = new Array<number>(6).fill(0);
     const cars = Array.from({ length: 6 }, (_, k) => {
-      const slot = gridSlot(k, 6), car = new CarPhysics(track, physics);
+      const slot = gridSlot(k, 6, track.startS), car = new CarPhysics(track, physics);
       car.placeAt(track.wrapS(slot.s), slot.lane);
       const place = car.placeAt.bind(car);
       car.placeAt = (s, lat) => { resets[k]++; place(s, lat); };
       return car;
     });
-    const drivers = cars.map((_, k) => { const slot = gridSlot(k, 6); return new AIDriver(track, slot.aiLane, slot.skill); });
+    const drivers = cars.map((_, k) => { const slot = gridSlot(k, 6, track.startS); return new AIDriver(track, slot.aiLane, slot.skill); });
     const previous = cars.map(c => c.s), distance = cars.map(() => 0);
     const touchSteps = cars.map(() => 0), touchEpisodes = cars.map(() => 0), impactSteps = cars.map(() => 0);
     const touching = cars.map(() => false);
