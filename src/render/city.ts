@@ -445,7 +445,7 @@ function streetRow(ctx: Ctx, run: BarrierRun, row: 0 | 1) {
 /** Arch positions from trackMesh, so lamps and gantries keep away from them. */
 function archS(track: Track) {
   const count = Math.floor(track.length / TRACK.archSpacing);
-  return Array.from({ length: count }, (_, a) => track.wrapS(TRACK.startS + (a * track.length) / count));
+  return Array.from({ length: count }, (_, a) => track.wrapS(track.startS + (a * track.length) / count));
 }
 
 function nearAny(track: Track, s: number, list: number[], gap: number) {
@@ -460,7 +460,7 @@ function gantries(ctx: Ctx, arches: number[]) {
   const placed: number[] = [];
   const left = runOf(track, -1).points;
   const right = runOf(track, 1).points;
-  for (let s = TRACK.startS + 60; s < TRACK.startS + track.length - 60; s += 10) {
+  for (let s = track.startS + 60; s < track.startS + track.length - 60; s += 10) {
     if (nearAny(track, s, placed, RENDER.gantrySpacing) || nearAny(track, s, arches, 45)) continue;
     let straight = true;
     for (let ds = -20; ds <= 20 && straight; ds += 5) {
