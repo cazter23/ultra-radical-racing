@@ -1,8 +1,11 @@
 import * as THREE from 'three';
+import { AUDIO } from './audio/audioConfig';
 import { Game } from './game/Game';
 import { RENDER } from './render/renderConfig';
 
-const autopilot = new URLSearchParams(location.search).has('autopilot');
+const params = new URLSearchParams(location.search);
+const autopilot = params.has('autopilot');
+if (params.has('mute')) AUDIO.muted = true; // start silent (agents test with this); M still toggles
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));

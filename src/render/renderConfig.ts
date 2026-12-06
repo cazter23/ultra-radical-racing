@@ -9,16 +9,19 @@ export const RENDER = {
   fogDensity: 0.0024,
 };
 
-// Speed lines: streaks rushing past the camera at high speed (phase 1). Switched off by the F key.
+// Speed lines: faint wind streaks in the world around the car at high speed (phase 1). Each is a
+// still point of air drawn as a motion-blur trail along the car's velocity. Switched off by F.
 export const SPEED_LINES = {
-  startKmh: 180, // no lines below this
-  fullKmh: 300, // full density and length by here
+  startKmh: 150, // no streaks below this
+  fullKmh: 280, // full count by here
   density: 1, // overall multiplier on how many streaks are alive
-  innerRadius: 0.5, // streaks stay outside this fraction of the screen half-height (0 centre, 1 edge)
-  lengthMin: 6, // m of streak length when they first appear
-  lengthMax: 22, // m at full speed
-  closing: 1.5, // how fast streaks rush past, as a multiple of car speed
-  width: 0.0024, // streak half-width as a fraction of the screen half-height
-  brightness: 2.2, // HDR colour multiplier, so the bloom catches them
-  nitroBoost: 0.5, // extra density and length while boosting
+  sideMin: 2.2, // m either side of the car's path that stays clear
+  sideMax: 11, // m out to the side at most (also kept inside the walls)
+  heightMin: 0.15, // m above the road
+  heightMax: 3.5, // m; biased low, never up in the sky
+  aheadMax: 90, // m ahead where streaks appear (fading in)
+  trailTime: 0.12, // s of motion blur: streak length = speed × this
+  width: 0.035, // m half-width
+  brightness: 0.45, // linear colour; keep under the bloom threshold (0.55) so they don't glow
+  nitroBoost: 0.6, // extra length and strength while boosting
 };

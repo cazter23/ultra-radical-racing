@@ -41,7 +41,6 @@ export class Game {
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, autopilot: boolean) {
     const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 7000);
-    scene.add(camera); // speed lines are children of the camera
 
     const track = new Track();
     scene.add(buildTrackMesh(track));
@@ -74,7 +73,7 @@ export class Game {
     this.frameSystems = [
       visualsSystem(world),
       cam.system,
-      speedLinesSystem(world, camera),
+      speedLinesSystem(world, scene, camera),
       bloomKickSystem(world, fx.bloom),
       audioSystem(world, this.bus, kb),
       hudSystem(world, dev, autopilot),

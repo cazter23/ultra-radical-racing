@@ -1,39 +1,36 @@
 import * as THREE from 'three';
 import type { Car } from '../../car/Car';
 import { SPEED_LINES } from '../../render/renderConfig';
-import { speedLineDensity, speedLineLength, speedLineLevel } from '../../render/speedLineCurves';
+import { speedLineLevel, streakCount, streakFade, streakLength, streakSpawn, type StreakSpot } from '../../render/speedLineCurves';
+import type { TrackProjection } from '../../track/Track';
 import { FX } from '../fx';
 import type { System } from '../system';
 import type { World } from '../world';
 
-const N = 160; // streak pool size
-const FAR_MIN = 40; // spawn depth range (m ahead of the camera)
-const FAR_MAX = 140;
-const EXIT_RADIUS = 1.4; // streaks are recycled once they pass this far out on the screen
-
-// Cyan, magenta and a cool white, matching the neon look.
-const TINTS: readonly (readonly [number, number, number])[] = [
-  [0.25, 1.0, 1.2],
-  [1.2, 0.3, 1.0],
-  [0.9, 0.95, 1.1],
-];
+const N = 120; // streak pool size
+const V = 6; // vertices per streak: rear, middle and front pairs
+const WALL_MARGIN = 0.6; // m inside the wall line that streaks stay within
+const BRIGHT_AT = 0.4; // where along the trail the brightest point sits (0 rear .. 1 front)
 
 /**
- * Per-frame system: streaks rushing past the camera in the outer part of the screen, from about
- * 180 km/h. Browser-only.
+ * Per-frame system: faint wind streaks from about 150 km/h. Browser-only.
  *
- * One mesh of N tapered quads that lives in camera space (a child of the camera). Each streak has
- * a fixed camera-space x/y and approaches the camera, so on screen it flies outward. Positions are
- * rewritten in place every frame; nothing is allocated. With FX off the mesh is hidden and the
- * system does nothing.
+ * Each streak is a still point of air in the world, to the side of and below the car's path. It is
+ * drawn as a motion-blur trail: from the point forward along the car's velocity, `speed × trailTime`
+ * long, fading out at both ends. Because the points are in the world and the trail follows the
+ * velocity, streaks pass in proper perspective, bend with turns and slide sideways in a drift.
+ * They are dim cool white, under the bloom threshold, and the car and walls hide them.
+ *
+ * One mesh of N ribbons, rewritten in place every frame; nothing is allocated. With FX off the
+ * mesh is hidden and the system does nothing.
  */
-export function speedLinesSystem(world: World<Car>, camera: THREE.PerspectiveCamera): System {
-  const positions = new Float32Array(N * 4 * 3);
-  const colors = new Float32Array(N * 4 * 3);
-  const index = new Uint16Array(N * 6);
+export function speedLinesSystem(world: World<Car>, scene: THREE.Scene, camera: THREE.Camera): System {
+  const positions = new Float32Array(N * V * 3);
+  const colors = new Float32Array(N * V * 3);
+  const index = new Uint16Array(N * 12);
   for (let i = 0; i < N; i++) {
-    const v = i * 4;
-    index.set([v, v + 1, v + 2, v + 1, v + 3, v + 2], i * 6);
+    const v = i * V; // 0,1 rear · 2,3 middle · 4,5 front
+    index.set([v, v + 1, v + 2, v + 1, v + 3, v + 2, v + 2, v + 3, v + 4, v + 3, v + 5, v + 4], i * 12);
   }
   const geo = new THREE.BufferGeometry();
   const posAttr = new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage);
@@ -46,52 +43,49 @@ export function speedLinesSystem(world: World<Car>, camera: THREE.PerspectiveCam
     vertexColors: true,
     transparent: true,
     blending: THREE.AdditiveBlending,
-    depthTest: false,
-    depthWrite: false,
+    depthWrite: false, // but depth-tested, so the car and walls hide streaks behind them
     side: THREE.DoubleSide,
-    fog: false,
-    toneMapped: false,
+    fog: false, // fog colour would add light under additive blending; streakFade does the fading
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
-  mesh.renderOrder = 999;
   mesh.visible = false;
-  camera.add(mesh);
+  scene.add(mesh);
 
-  // Per-streak state (camera-space position, current head depth, recycle depth, tint, size).
-  const sx = new Float32Array(N);
-  const sy = new Float32Array(N);
-  const sd = new Float32Array(N);
-  const sMin = new Float32Array(N);
-  const sLen = new Float32Array(N); // length multiplier, so streaks vary
+  // Per-streak state: world position of the air point, brightness variation, alive last frame.
+  const px = new Float32Array(N);
+  const py = new Float32Array(N);
+  const pz = new Float32Array(N);
+  const vary = new Float32Array(N);
+  const active = new Uint8Array(N);
+  const spot: StreakSpot = { ahead: 0, lateral: 0, height: 0 };
+  const proj: TrackProjection = { index: -1, s: 0, lateral: 0, tx: 0, tz: 1 };
   let level = 0;
-  let lastAspect = 0;
-  let lastFov = 0;
 
-  /** Place streak i on the outer part of the screen at a random depth, and colour it. */
-  function respawn(i: number, tanHalf: number, aspect: number, fresh: boolean) {
-    const rho = SPEED_LINES.innerRadius + Math.random() * (0.95 - SPEED_LINES.innerRadius);
-    const theta = Math.random() * Math.PI * 2;
-    const d0 = FAR_MIN + Math.random() * (FAR_MAX - FAR_MIN);
-    sx[i] = Math.cos(theta) * rho * d0 * tanHalf * aspect;
-    sy[i] = Math.sin(theta) * rho * d0 * tanHalf;
-    sMin[i] = Math.max(1, (d0 * rho) / EXIT_RADIUS);
-    // On startup spread them along their path so they don't all arrive together.
-    sd[i] = fresh ? sMin[i] + Math.random() * (d0 - sMin[i]) : d0;
-    sLen[i] = 0.6 + Math.random() * 0.8;
-    const tint = TINTS[(Math.random() * TINTS.length) | 0];
-    const b = SPEED_LINES.brightness * (0.7 + Math.random() * 0.6);
-    const c = i * 12;
-    colors[c] = colors[c + 3] = tint[0] * b; // head vertices bright...
-    colors[c + 1] = colors[c + 4] = tint[1] * b;
-    colors[c + 2] = colors[c + 5] = tint[2] * b;
-    colors[c + 6] = colors[c + 7] = colors[c + 8] = 0; // ...tail vertices black = fades out additively
-    colors[c + 9] = colors[c + 10] = colors[c + 11] = 0;
-    colAttr.needsUpdate = true;
+  /** Put streak i somewhere ahead of the car, to one side, low, and inside the walls. */
+  function respawn(i: number, cx: number, cz: number, dx: number, dz: number, fresh: boolean) {
+    streakSpawn(Math.random(), Math.random(), Math.random(), Math.random(), fresh, spot);
+    // Right of travel direction d is (-dz, dx).
+    let x = cx + dx * spot.ahead - dz * spot.lateral;
+    let z = cz + dz * spot.ahead + dx * spot.lateral;
+    const track = world.track;
+    track.project(x, z, world.player.phys.proj.index, proj);
+    const limit = track.halfWidth - WALL_MARGIN;
+    if (Math.abs(proj.lateral) > limit) {
+      // Pull it back onto the road along the track normal n = (-tz, tx).
+      const over = proj.lateral - Math.sign(proj.lateral) * limit;
+      x -= -proj.tz * over;
+      z -= proj.tx * over;
+    }
+    px[i] = x;
+    py[i] = spot.height;
+    pz[i] = z;
+    vary[i] = 0.6 + Math.random() * 0.8;
   }
 
-  function reseed(tanHalf: number, aspect: number) {
-    for (let i = 0; i < N; i++) respawn(i, tanHalf, aspect, true);
+  function hideStreak(i: number) {
+    positions.fill(0, i * V * 3, (i + 1) * V * 3);
+    active[i] = 0;
   }
 
   return {
@@ -99,64 +93,106 @@ export function speedLinesSystem(world: World<Car>, camera: THREE.PerspectiveCam
       if (!FX.enabled) {
         level = 0; // off means off: hidden at once, no update cost
         mesh.visible = false;
+        active.fill(0);
         return;
       }
-      const p = world.player.phys;
-      const target = speedLineLevel(p.speed * 3.6, world.player.boostVis);
+      const car = world.player;
+      const p = car.phys;
+      const speed = p.speed;
+      const target = speedLineLevel(speed * 3.6, car.boostVis);
       level += (target - level) * (1 - Math.exp(-6 * Math.min(dt, 0.1)));
-      if (level < 0.01) {
+      if (level < 0.01 || speed < 1) {
         mesh.visible = false;
+        active.fill(0);
         return;
       }
       mesh.visible = true;
-      mat.opacity = Math.min(1, level * 1.5);
 
-      const tanHalf = Math.tan((camera.fov * Math.PI) / 360);
-      const aspect = camera.aspect;
-      // Streak positions are in camera space; rebuild them if the lens changed a lot (resize).
-      if (Math.abs(aspect - lastAspect) > 0.01 || Math.abs(camera.fov - lastFov) > 12) {
-        reseed(tanHalf, aspect);
-        lastAspect = aspect;
-        lastFov = camera.fov;
-      }
+      // Travel direction from the velocity (not the nose), so a drift shows as sideways streaks.
+      const dx = p.vx / speed;
+      const dz = p.vz / speed;
+      const root = car.vis.root.position; // interpolated, matches what's on screen
+      const cx = root.x;
+      const cz = root.z;
+      const cam = camera.position;
+      const camAhead = (cam.x - cx) * dx + (cam.z - cz) * dz; // negative: the camera is behind
 
-      const alive = Math.round(N * speedLineDensity(level));
-      const closing = p.speed * SPEED_LINES.closing * Math.min(dt, 0.1);
-      const baseLen = speedLineLength(level);
+      const alive = streakCount(level, N);
+      const len = streakLength(speed, car.boostVis);
+      const strength = SPEED_LINES.brightness * Math.min(1, level);
+      const hw = SPEED_LINES.width;
 
       for (let i = 0; i < N; i++) {
-        const o = i * 12;
         if (i >= alive) {
-          // Collapse unused streaks to a point so they draw nothing.
-          for (let k = 0; k < 12; k++) positions[o + k] = 0;
+          if (active[i]) hideStreak(i);
           continue;
         }
-        sd[i] -= closing;
-        if (sd[i] < sMin[i]) respawn(i, tanHalf, aspect, false);
+        if (!active[i]) {
+          respawn(i, cx, cz, dx, dz, true);
+          active[i] = 1;
+        }
+        const aheadNow = (px[i] - cx) * dx + (pz[i] - cz) * dz;
+        const side = Math.abs((px[i] - cx) * -dz + (pz[i] - cz) * dx);
+        if (aheadNow + len < camAhead - 1) {
+          // Fully behind the camera: recycle far ahead.
+          respawn(i, cx, cz, dx, dz, false);
+        } else if (aheadNow > SPEED_LINES.aheadMax * 1.5 || side > SPEED_LINES.sideMax * 3) {
+          // Lost (a reset teleport or a hairpin): spread out again around the car.
+          respawn(i, cx, cz, dx, dz, true);
+        }
+        const ahead = (px[i] - cx) * dx + (pz[i] - cz) * dz;
 
-        const x = sx[i];
-        const y = sy[i];
-        const dHead = sd[i];
-        const dTail = dHead + baseLen * sLen[i];
-        // Perpendicular to the radial direction, so the streak is a thin ribbon pointing at the centre.
-        const r = Math.hypot(x, y) || 1;
-        const hw = SPEED_LINES.width * dHead * tanHalf;
-        const px = (-y / r) * hw;
-        const py = (x / r) * hw;
-        positions[o] = x + px;
-        positions[o + 1] = y + py;
-        positions[o + 2] = -dHead;
-        positions[o + 3] = x - px;
-        positions[o + 4] = y - py;
-        positions[o + 5] = -dHead;
-        positions[o + 6] = x;
-        positions[o + 7] = y;
-        positions[o + 8] = -dTail;
-        positions[o + 9] = x;
-        positions[o + 10] = y;
-        positions[o + 11] = -dTail;
+        // Trail points: rear (the air point), bright middle, front.
+        const x0 = px[i];
+        const y0 = py[i];
+        const z0 = pz[i];
+        const xm = x0 + dx * len * BRIGHT_AT;
+        const zm = z0 + dz * len * BRIGHT_AT;
+        const x1 = x0 + dx * len;
+        const z1 = z0 + dz * len;
+
+        // Ribbon width across the view: side = normalize(d × (mid − camera)).
+        const vx = xm - cam.x;
+        const vy = y0 - cam.y;
+        const vz = zm - cam.z;
+        let sx = -dz * vy;
+        let sy = dz * vx - dx * vz;
+        let sz = dx * vy;
+        const sl = Math.hypot(sx, sy, sz) || 1;
+        sx = (sx / sl) * hw;
+        sy = (sy / sl) * hw;
+        sz = (sz / sl) * hw;
+
+        const o = i * V * 3;
+        positions[o] = x0 + sx;
+        positions[o + 1] = y0 + sy;
+        positions[o + 2] = z0 + sz;
+        positions[o + 3] = x0 - sx;
+        positions[o + 4] = y0 - sy;
+        positions[o + 5] = z0 - sz;
+        positions[o + 6] = xm + sx;
+        positions[o + 7] = y0 + sy;
+        positions[o + 8] = zm + sz;
+        positions[o + 9] = xm - sx;
+        positions[o + 10] = y0 - sy;
+        positions[o + 11] = zm - sz;
+        positions[o + 12] = x1 + sx;
+        positions[o + 13] = y0 + sy;
+        positions[o + 14] = z1 + sz;
+        positions[o + 15] = x1 - sx;
+        positions[o + 16] = y0 - sy;
+        positions[o + 17] = z1 - sz;
+
+        // Ends black (fade out under additive blending), middle a cool white.
+        const b = strength * vary[i] * streakFade(ahead);
+        colors.fill(0, o, o + 6);
+        colors[o + 6] = colors[o + 9] = 0.85 * b;
+        colors[o + 7] = colors[o + 10] = 0.92 * b;
+        colors[o + 8] = colors[o + 11] = 1.0 * b;
+        colors.fill(0, o + 12, o + 18);
       }
       posAttr.needsUpdate = true;
+      colAttr.needsUpdate = true;
     },
   };
 }

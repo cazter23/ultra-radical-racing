@@ -14,6 +14,8 @@ npm test           # headless handling / AI / track tests (Vitest, <1 s)
 ```
 
 - **`?autopilot`** in the URL hands the player car to the AI, for hands-off checks.
+- **`?mute`** starts the game with all audio muted (M still toggles).
+- **Agents always run the game muted:** open it with `?mute` (e.g. `?autopilot&mute`). Any key or pointer event, even a synthetic one, starts the audio, and the user hears it.
 - **In-game keys:** WASD/arrows drive, Shift drift, Space nitro, R reset car, H readout, `` ` `` tuning panel, M mute, F phase 1 effects on/off (HUD shows FX ON/OFF).
 
 ## Layout

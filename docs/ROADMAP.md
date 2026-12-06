@@ -47,7 +47,7 @@ These three changes go in before phase 1, which is the first phase to need them.
   - subtle high-speed shake
   - a little lag on acceleration and braking
   - a kick on gear shifts and nitro
-- Speed lines or streak particles at high speed.
+- Speed lines or streak particles at high speed. First version read as a neon starburst; reworked into faint world-space wind streaks.
 
 **Done when**
 - At 200+ km/h the game feels noticeably faster in a side-by-side comparison.
@@ -89,6 +89,7 @@ These three changes go in before phase 1, which is the first phase to need them.
   - elevation
 - Buildings, lamp posts, barriers and props close to the road.
 - The urban neon look replaces the synthwave void.
+- **Revisit the speed lines** once the props are in. The phase 1 wind streaks stand in for objects passing close to the car. With a real street around the road, turn them down to a light extra layer (very high speed or nitro only) or drop them. Judge it with F.
 
 **Done when**
 - One full city circuit is drivable, and the AI can lap it.

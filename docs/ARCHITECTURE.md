@@ -34,13 +34,13 @@ A system is `{ step?(dt), frame?(dt, alpha, time) }` ([`game/system.ts`](../src/
 |---|---|---|
 | 1 | `visuals` | `Car.syncVisual(alpha, dt, time)`: interpolate prev→current, roll/pitch, wheels, nitro glow |
 | 2 | `camera` | `ChaseCamera.update`: car-relative smoothing, FOV with speed and nitro, plus the phase 1 speed shake and acceleration lag. Subscribes to `wallHit` (shake), `gearShift` (upshifts) and `nitroStart` (kicks). |
-| 3 | `speedLines` | Streaks rushing past the camera from ~180 km/h. One dynamic mesh that is a child of the camera. |
+| 3 | `speedLines` | Faint wind streaks from ~150 km/h. Still points of air in the world, to the sides of the car's path and low, each drawn as a motion-blur trail along the car's velocity, so they follow turns and drifts. One dynamic, depth-tested mesh in the scene, kept under the bloom threshold. |
 | 4 | `bloomKick` | Bloom strength += nitro kick |
 | 5 | `audio` | Procedural Web Audio for the player car ([decision 0006](decisions/0006-procedural-audio.md)). Creates the `AudioContext` on the first key press or click. Subscribes to `gearShift`, `driftStart/End`, `nitroStart/End`, `nearMiss`, `wallHit`, `carHit`. |
 | 6 | `hud` | `devTools.update` (HUD readout, including FX ON/OFF) |
 | 7 | `render` | `composer.render()`: RenderPass → UnrealBloomPass → OutputPass |
 
-Order matters: visuals before camera (the camera follows the interpolated transform), speed lines after the camera (they read its FOV), render last.
+Order matters: visuals before camera (the camera follows the interpolated transform), speed lines after the camera (they face it and recycle once behind it), render last.
 
 **The FX switch.** `game/fx.ts` exports `FX.enabled`; F toggles it. With it off, the speed shake, acceleration lag, kicks, speed lines and audio add exactly nothing (the camera takes the same path as before phase 1, the lines mesh is hidden, audio fades to silence). The wall-hit shake is not an FX effect and stays. New speed-feel effects must honour `FX.enabled`.
 
