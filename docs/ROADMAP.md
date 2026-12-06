@@ -79,7 +79,7 @@ These three changes go in before phase 1, which is the first phase to need them.
 
 ## 🟨 Phase 3: City track
 
-**Status:** format proposed, under review. See [decision 0010](decisions/0010-city-track-format.md).
+**Status:** format accepted ([decision 0010](decisions/0010-city-track-format.md)): a road network with a closed race route. Next is B2, moving today's loop onto the new interface with identical behaviour.
 
 **Scope**
 - **First, generalise the `Track` interface** with a decision note. Today it assumes one closed loop with a fixed `halfWidth`, and walls live in the physics maths. The new interface needs:

@@ -1,9 +1,22 @@
 # 0010: City track format
 
-- **Status:** proposed
+- **Status:** accepted, with four amendments from review (marked **Amended** below)
 - **Date:** 2026-12-06
 
-## Choice for review
+## In short
+
+- The city is a **network of roads**: edges for streets, ramps and highways, joined at junctions. A **race route** is one closed path through it.
+- The race, the AI and the lap logic keep using the same queries as today (`s`, `length`, `sampleAt`, `curvatureAt`, `project`), just answered by the route.
+- Each point on a road knows its height, its left and right width, its lanes and directions, and whether there's a barrier on each side.
+- At overpasses, a car is matched to the road it was on last, and is checked against that road's height. It is never snapped to the deck above or below.
+- Barriers and the road surface are built once, as data, and used for both the visuals and the physics.
+- Traffic (Phase 4) follows lanes along the network and picks a legal turn at each junction.
+- Rollout keeps the game working throughout:
+  - B2: today's loop moves onto the new interface, identical behaviour
+  - B3: a flat test route with varying width
+  - then elevation (with its own decision note), then the city
+
+## The choice
 
 **Author a road graph and select a closed race route through it.** A road edge owns one physical stretch of pavement. A route is an ordered list of oriented edge traversals, including the turns through junctions. A rival can ask “where is my target 25 m ahead?” even when traffic at the same junction can turn onto a different street. A highway crossing a boulevard at another height shares no junction with it. An on-ramp has an explicit connection.
 
@@ -106,12 +119,24 @@ A civilian stores its edge, lane ID, direction and local distance. It samples th
 
 ## Migration and acceptance
 
-1. **B2, after review — flat compatibility.** Add the Node-safe edge/profile/route types, a one-edge adapter for the current definition, and access to sampled sections and continuous side barriers. Expose route queries through the existing `Track` entry points and reusable outputs. Keep the flat 2D projection overload and numeric hint. Supply the new height and profile fields with legacy defaults. Retain the existing Float32 writes, curve sampling, interpolation order, nine-sample curvature smoothing, hint search/tie order and wrap arithmetic. Keep legacy array and scalar accessors for existing callers, including the open-ground harness that overrides `halfWidth`. Derive the legacy section widths from that value. Preserve collider vertex/index buffers and insertion order, grid slots and painted markings. Leave multi-edge joins, variable-width consumer changes, 3D searches, gravity and traffic to the stages below.
+1. **B2, after review — flat compatibility.** Add the Node-safe edge/profile/route types, a one-edge adapter for the current definition, and access to sampled sections and continuous side barriers. Expose route queries through the existing `Track` entry points and reusable outputs. Keep the flat 2D projection overload and numeric hint. Supply the new height and profile fields with legacy defaults. Retain the existing Float32 writes, curve sampling, interpolation order, nine-sample curvature smoothing, hint search/tie order and wrap arithmetic. Keep legacy array and scalar accessors for existing callers, including the open-ground harness that overrides `halfWidth`. Derive the legacy section widths from that value. Preserve collider vertex/index buffers and insertion order, grid slots and painted markings. **Amended:** B2 also moves every width-dependent consumer in the table onto section data: wall lines and colliders, `wallLimit`/`wallGap`, AI lateral bounds, speed-line placement, tower placement and the road mesh. On the legacy loop every section has the same 13 m widths, so the parity check below proves each move exact. B3 has no such check, which is why the moves belong here. Leave multi-edge joins, 3D searches, gravity and traffic to the stages below.
 2. **Prove B2 parity before changing geometry.** Compare against the parent revision on the same runtime and seed. Require exact sample arrays, query outputs (including seams, hints and off-road points), wall buffers and per-step car state, contacts, nitro and events in the seeded six-car run. Keep existing handling and AI thresholds. Run the build and tests and drive the original loop with `?autopilot&mute`.
-3. **B3 — a second, flat test route.** Keep the old loop selectable. Taper one side of a street between three and four lanes. Move the width-dependent consumers in the table to section data, including wall clearance, AI target bounds, grid fit, markings and streak placement. Test both sides of the taper, collider/mesh alignment, signed projection round trips and an AI lap. Flat Y-locked physics still works on both routes.
-4. **Elevation, then the city and junctions.** Prove ground contact, Y unlock, deck selection and ramp transitions on a small stacked-road fixture first. Retest flat handling and high-speed wall contact. Build a drivable city circuit from streets, turns and highway edges. Add the first working fork with an open barrier and lane connectors, then test rival laps through it and civilian turns in both permitted directions as traffic arrives.
+3. **B3 — a second, flat test route.** Keep the old loop selectable. The consumers already read section data after B2, so B3 exercises them with widths that vary: a narrow section, a wide sweeper, a hairpin, a chicane, and one side of a street tapering between three and four lanes. Check grid fit on the start street. Test both sides of the taper, collider/mesh alignment, signed projection round trips and an AI lap. Flat Y-locked physics still works on both routes.
+4. **Elevation, then the city and junctions.** **Amended:** elevation gets its own decision note (0011) before any Y unlock. It should settle:
+   - how the car rests on the road (today's capsule centre would sit 1.1 m above it)
+   - grounded versus airborne handling, crests and landings
+   - keeping ground contacts apart from wall glances and near-miss fills
+   - camera and visual pitch
+   
+   Then prove ground contact, Y unlock, deck selection and ramp transitions on a small stacked-road fixture first. Retest flat handling and high-speed wall contact. **Amended:** the first city step also builds the authoring tools, because hand-writing a city as data is this format's biggest cost risk:
+   - a debug overlay, behind a dev toggle, drawing lanes and their directions, barrier runs and gaps, junction connectors and each car's current hint
+   - a validator, run in the tests, that checks route closure, every connector's lanes and endpoints, barrier continuity and deck clearance
 
-## Questions for review
+   Build a drivable city circuit from streets, turns and highway edges. Add the first working fork with an open barrier and lane connectors, then test rival laps through it and civilian turns in both permitted directions as traffic arrives.
+
+## Questions and answers
+
+Accepted with the recommended answers below.
 
 | Question and risk | Recommended answer |
 |---|---|
@@ -119,4 +144,6 @@ A civilian stores its edge, lane ID, direction and local distance. It samples th
 | How tight can a real turn be? The prototype's 80 m warning and geometry test describe a sweeping loop. | Keep that test on the legacy fixture. Give city corners explicit entry/exit tangents, check that the inside road edge does not fold over, and judge radius by whether rivals brake and complete clean laps. |
 | Should the first elevated highway be banked? Camber affects lane height, capsule support and camera roll at once. | Reserve signed bank in the section and author zero for the first stacked-road test. Try camber only after grades and crests drive well. |
 | How should progress recover after a fall or shortcut? Nearest-XZ recovery could award most of a lap. | Keep the last confirmed route occurrence and reset to it when a supported continuation cannot be established. Validate deck clearance against capsule size and projection tolerance during authoring. |
+| **Amended.** Can a racer gain by cutting through an off-route street? Rejoining the route further ahead would otherwise look like progress. Clamping large one-step jumps (the race logic's teleport rule) doesn't stop a real drive through a side street. | Race logic owns this, with checkpoints at route distances. A lap counts only once every checkpoint has been passed in order, and progress never moves past the next unpassed checkpoint. Off-route driving earns nothing until the car rejoins behind that checkpoint. This is the default until the user decides whether shortcuts are part of the game. |
+| Is hand-authoring a whole city sustainable? | Start hand-authored with the overlay and validator (Migration step 4). Revisit a procedural block-grid helper once the first circuit shows where the effort goes. |
 | Will graph queries fit the fixed step with traffic? A global segment or wall scan per car scales with the whole city. | Compile geometry once, use local hints in normal driving, and index road segments and barrier runs for fallback queries. Measure the first populated junction before choosing a larger traffic budget. |
