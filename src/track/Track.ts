@@ -1,4 +1,5 @@
-import { LegacyLoop, type TrackProjection } from './LegacyLoop';
+import { LegacyLoop } from './LegacyLoop';
+import type { TrackProjection } from './SampledRoute';
 import type { FlatSample, Hint, Projection, RaceRoute, Section } from './route';
 
 /** Route contract plus the legacy sampler view retained during the flat migration. */
@@ -21,5 +22,5 @@ export interface Track extends RaceRoute {
 
 /** Existing construction sites keep today's one-edge implementation. */
 export const Track = LegacyLoop;
-export type { TrackProjection } from './LegacyLoop';
+export type { TrackProjection } from './SampledRoute';
 export type { RaceRoute, Section, Projection, Hint } from './route';
