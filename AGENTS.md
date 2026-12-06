@@ -1,0 +1,91 @@
+# Ultra Radical Racing: agent guide
+
+A 3D browser street racer in **Three.js + Vite + TypeScript**. It's at the prototype stage: a neon loop track, an arcade car with drift and nitro, 5 AI opponents, a chase camera and bloom. Next it heads toward **neon city street racing with traffic** (see [docs/VISION.md](docs/VISION.md) and [docs/ROADMAP.md](docs/ROADMAP.md)).
+
+This file is the source of truth for every coding agent. `CLAUDE.md` imports it.
+
+## Commands
+
+```bash
+npm install
+npm run dev        # Vite dev server (http://localhost:5173)
+npm run build      # tsc type-check + production build
+npm test           # headless handling / AI / track tests (Vitest, <1 s)
+```
+
+- **`?autopilot`** in the URL hands the player car to the AI, for hands-off checks.
+- **In-game keys:** WASD/arrows drive, Shift drift, Space nitro, R reset car, H readout, `` ` `` tuning panel.
+
+## Layout
+
+```
+src/
+  main.ts              bootstrap + fixed-timestep loop (the only place that wires modules together)
+  config.ts            ALL tuning numbers (car, nitro, AI, camera, render)
+  game/grid.ts         starting grid slots (shared by game and tests)
+  input/Keyboard.ts    DriveInput: the one input shape for player and AI
+  car/CarPhysics.ts    arcade car model, wall + car collisions, nitro fill   [Node-safe]
+  car/Car.ts           physics + visuals glue, interpolation, nitro visuals
+  car/carMesh.ts       procedural car model
+  ai/AIDriver.ts       pure-pursuit driver → DriveInput                      [Node-safe]
+  track/Track.ts       sampled centreline, projection queries                [Node-safe]
+  track/trackDef.ts    track control points
+  track/trackMesh.ts   road, walls, neon tubes, arches
+  camera/ChaseCamera.ts
+  render/              environment (sky, floor, towers) and post-processing (bloom)
+  debug/devTools.ts    HUD + lil-gui tuning panel
+test/                  Vitest: handling feel, AI race, track geometry
+docs/                  vision, roadmap, architecture, tuning targets, decision records
+```
+
+## Conventions you must follow
+
+- **Coordinates.** Y is up and the world is the flat XZ plane.
+  - Heading `h` → forward `(sin h, cos h)`, right `(-cos h, sin h)`.
+  - **Positive steer = right = heading decreases.**
+  - Track tangent `t = (tx, tz)`, right-hand normal `n = (-tz, tx)`. Positive `lateral` means right of the travel direction.
+  - Car meshes face +Z and `rotation.y = heading`.
+  - A sign slip here mirrors the steering. Test it.
+- **Fixed timestep.**
+  - Physics steps at 120 Hz in `main.ts`, and rendering interpolates using `prevX/prevZ/prevHeading`.
+  - Physics must never use frame `dt` or wall-clock time.
+- **Tuning lives in `config.ts`.**
+  - The config objects are mutable because the lil-gui panel edits them live.
+  - Read `CAR.x` at the point of use. Never copy values into module-level constants.
+  - New tunables go in `config.ts`, plus a slider in `devTools.ts` if they affect feel.
+- **One input shape.** Player and AI both produce a `DriveInput` and share `CarPhysics`. Don't fork physics per driver.
+- **Node-safe modules** (`Track`, `CarPhysics`, `AIDriver`, `config`, `game/`) are imported by tests.
+  - They must not touch `window`/`document`/WebGL at import time.
+  - Keep DOM and Three.js scene code in the mesh, render, camera and debug modules.
+- **Glow.**
+  - Bloom threshold is ~0.55, so things glow by using HDR colours: `glow(hex, k)` with `k > 1` on `MeshBasicMaterial`.
+  - Always render through the post-fx composer (HalfFloat target), not `renderer.render`.
+- **Handling feel is protected.** `test/handling.test.ts` guards it, with targets in [docs/TUNING.md](docs/TUNING.md).
+  - Don't change steering, grip or drift values unless the task asks.
+  - If you change them on purpose, update the test thresholds and TUNING.md together, and call it out.
+
+## Definition of done
+
+1. `npm run build` passes (no type errors).
+2. `npm test` passes. Don't loosen a threshold just to make it pass; explain any intentional change.
+3. Visual changes are checked in the running game (screenshot or a description of what you saw). If you couldn't check, say so.
+4. Docs are updated:
+   - Roadmap status in [docs/ROADMAP.md](docs/ROADMAP.md).
+   - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) if module structure or data flow changed.
+   - A new note in [docs/decisions/](docs/decisions/) for any significant or hard-to-reverse choice (new dependency, physics model, track format).
+
+## Working rules
+
+- **Stay in scope.** Touch only the files your task needs. If you must change a shared file (`config.ts`, `main.ts`), keep the edit small and list it in your summary.
+- **One branch per task.** Commit or push only when the user asks.
+- **New dependencies** need a one-line reason in your summary (and a decision note if they're structural, like Rapier).
+- **Don't reopen settled decisions** in [docs/decisions/](docs/decisions/) without new evidence. Propose a superseding note instead.
+- **Report honestly:** what you verified, what you couldn't, and any test output if something fails.
+
+## Docs index
+
+- [docs/VISION.md](docs/VISION.md): what the game is going for
+- [docs/ROADMAP.md](docs/ROADMAP.md): phases, scope, status
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): frame loop, modules, extension points
+- [docs/TUNING.md](docs/TUNING.md): handling targets and how they're measured
+- [docs/decisions/](docs/decisions/): why things are the way they are

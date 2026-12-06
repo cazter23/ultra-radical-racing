@@ -3,8 +3,9 @@ import { AIDriver } from './ai/AIDriver';
 import { ChaseCamera } from './camera/ChaseCamera';
 import { Car } from './car/Car';
 import { collideCars } from './car/CarPhysics';
-import { AI, CAR_COLORS, RENDER, TRACK } from './config';
+import { AI, CAR_COLORS, RENDER } from './config';
 import { createDevTools } from './debug/devTools';
+import { gridSlot } from './game/grid';
 import { Keyboard } from './input/Keyboard';
 import { buildEnvironment } from './render/environment';
 import { createPostFx } from './render/postfx';
@@ -32,27 +33,18 @@ buildEnvironment(scene, track);
 const fx = createPostFx(renderer, scene, camera);
 
 // --- Cars ------------------------------------------------------------------
-// 2-wide staggered grid behind the start line; the player starts at the back.
 const total = AI.count + 1;
 const cars: Car[] = [];
 const drivers: (AIDriver | null)[] = [];
 for (let k = 0; k < total; k++) {
-  const isPlayer = k === total - 1;
-  const row = Math.floor(k / 2);
-  const col = k % 2;
-  const s = TRACK.startS - 14 - row * 12 - col * 6;
-  const lane = col ? 4.5 : -4.5;
-  const car = new Car(track, isPlayer ? CAR_COLORS[0] : CAR_COLORS[(k % (CAR_COLORS.length - 1)) + 1], isPlayer);
-  car.phys.placeAt(track.wrapS(s), lane);
+  const slot = gridSlot(k, total);
+  const color = slot.isPlayer ? CAR_COLORS[0] : CAR_COLORS[(k % (CAR_COLORS.length - 1)) + 1];
+  const car = new Car(track, color, slot.isPlayer);
+  car.phys.placeAt(track.wrapS(slot.s), slot.lane);
   scene.add(car.vis.root);
   cars.push(car);
-  if (isPlayer) {
-    drivers.push(autopilot ? new AIDriver(track, lane, 1) : null);
-  } else {
-    const skill = 0.88 + (k / AI.count) * 0.1;
-    car.phys.maxSpeedMul = 1;
-    drivers.push(new AIDriver(track, lane * 0.8, skill));
-  }
+  const aiDriven = !slot.isPlayer || autopilot;
+  drivers.push(aiDriven ? new AIDriver(track, slot.aiLane, slot.skill) : null);
 }
 const player = cars[cars.length - 1];
 const physList = cars.map((c) => c.phys);
