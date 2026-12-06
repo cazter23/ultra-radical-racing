@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CarPhysics, stepCars } from '../src/car/CarPhysics';
+import { CAR as HANDLING } from '../src/car/carConfig';
 import { wallLimit, PROBE_LIFT, LAUNCH_LOOKAHEAD } from '../src/car/carBody';
 import { restartRace } from '../src/game/restart';
 import { createWorld } from '../src/game/world';
@@ -122,7 +123,7 @@ it('meshes the widened harness track from the same barrier data and snapshots it
   } finally { physics.free(); }
 });
 
-it('runs two probes with persistent outputs, and misses only increment diagnostics without feedback', () => {
+it('runs two probes with persistent outputs, and releases support on a miss', () => {
   const track = new Track(); const physics = new PhysicsWorld(track);
   try {
     const car = new CarPhysics(track, physics); car.placeAt(60, 0);
@@ -133,7 +134,8 @@ it('runs two probes with persistent outputs, and misses only increment diagnosti
     expect(query).toHaveBeenCalledTimes(2);
     const [supportCall, aheadCall] = query.mock.calls;
     expect(supportCall.slice(0, 4)).toEqual([car.x, PROBE_LIFT, car.z, PROBE_LIFT + 0.25]);
-    expect(aheadCall.slice(0, 4)).toEqual([car.x + car.vx * LAUNCH_LOOKAHEAD, PROBE_LIFT,
+    const predictionDrop = 0.5 * (HANDLING.gravity + HANDLING.crestStick) * LAUNCH_LOOKAHEAD ** 2;
+    expect(aheadCall.slice(0, 4)).toEqual([car.x + car.vx * LAUNCH_LOOKAHEAD, PROBE_LIFT - predictionDrop,
       car.z + car.vz * LAUNCH_LOOKAHEAD, PROBE_LIFT + 0.5]);
     expect(supportCall[4]).toBe(support);
     expect(aheadCall[4]).not.toBe(support);
@@ -146,10 +148,10 @@ it('runs two probes with persistent outputs, and misses only increment diagnosti
     expect(query.mock.calls[3][4]).toBe(ahead);
     query.mockReturnValue(false);
     Object.assign(support, { y: 8, nx: 0.6, ny: 0.8, nz: 0 });
-    car.afterStep(0, 0);
+    car.afterStep(0, 0, 0, DT);
     expect(support).toEqual({ y: 8, nx: 0.6, ny: 0.8, nz: 0 });
     expect(car.supportMisses).toBe(1); expect(car.lookAheadMisses).toBe(1);
-    expect([car.y, car.vy, car.grounded, car.airborne]).toEqual([0, 0, true, false]);
+    expect([car.y, car.vy, car.grounded, car.airborne]).toEqual([0, 0, false, false]);
     car.placeAt(60, 0);
     expect([car.supportMisses, car.lookAheadMisses]).toEqual([0, 0]);
     query.mockRestore();

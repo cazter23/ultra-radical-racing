@@ -35,6 +35,8 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   car.add(CAR, 'maxSpeed', 30, 120);
   car.add(CAR, 'accel', 10, 80);
   car.add(CAR, 'brake', 20, 120);
+  car.add(CAR, 'gravity', 1, 40);
+  car.add(CAR, 'crestStick', 0, 30);
   car.add(CAR, 'steerRateLow', 0.5, 4);
   car.add(CAR, 'steerRateHigh', 0.3, 3);
   car.add(CAR, 'steerResponse', 1, 40);

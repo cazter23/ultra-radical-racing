@@ -104,11 +104,16 @@ export class PhysicsWorld {
   }
 
   /** The nearest wall `collider` touches after the last step, or null. Uses the current poses, not last step's manifolds. */
-  wallContact(collider: RAPIER.Collider): WallContact | null {
+  wallContact(collider: RAPIER.Collider, onVerticalContact?: () => void): WallContact | null {
     let best: WallContact | null = null;
     for (const wall of this.walls) {
       const c = collider.contactCollider(wall, TOUCH_DIST);
-      if (!c || Math.abs(c.normal1.y) > 0.5 || c.distance > TOUCH_DIST || (best && c.distance >= best.distance)) continue;
+      if (!c || c.distance > TOUCH_DIST) continue;
+      if (Math.abs(c.normal1.y) > 0.5) {
+        onVerticalContact?.();
+        continue;
+      }
+      if (best && c.distance >= best.distance) continue;
       const l = Math.hypot(c.normal1.x, c.normal1.z) || 1;
       best = { nx: c.normal1.x / l, nz: c.normal1.z / l, distance: c.distance };
     }

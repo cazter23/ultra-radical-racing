@@ -1,4 +1,4 @@
-# E3 checkpoint 2 complete
+# E3 checkpoint 3 complete
 
 Worktree branch `phase3/e3-lift-y` starts at `6a908c1`. The comparison used the main checkout at `C:\Users\User\Projects\ultra-radical-racing`, at `78a176b` with S1. The harness passes the route start to S1's grid function. The checkpoint branch's two-argument function ignores that extra argument.
 
@@ -31,4 +31,8 @@ Implemented the wall-top normal filter, 3D pair impulse normalization for nonzer
 
 Cars 3 and 5 exchanged impulse 0.18436433374881744. Rapier reported contact normal (0.976844310760498, -8.940696716308594e-8, 0.21395209431648254) for the flat pair. Its nonzero Y selects 3D normalization even with Y locked. This changes the horizontal velocity by one ULP. Both flat elevation and all preceding steps passed.
 
-Approved fallback applied. PhysicsWorld returns raw weighted sums. stepCars selects 2D only for two Y-locked cars. Both regression cases pass. Against 06dfe50: IDENTICAL: 24 scenarios, both routes, including both 90 s AI races. Both deviations are in 0011. Next: checkpoint 3 ground controller and ramp tests. No open checkpoint 2 problems.
+Approved fallback applied. PhysicsWorld returns raw weighted sums. stepCars selects 2D only for two Y-locked cars. Both regression cases pass. Against 06dfe50: IDENTICAL: 24 scenarios, both routes, including both 90 s AI races. Both deviations are in 0011. Checkpoint 3 implements the controller, configuration, sliders and open-ground fixtures. E1/E2 tests for the old inert Y and observe-only probe behavior now assert the live behavior.
+
+At held 40 m/s, the sharp two-plane join launches 1.67 m before the peak for 114 steps. At 15 m/s it launches 0.50 m before the peak for 40 steps. The abrupt join exceeds the specified ballistic launch threshold even at the lower speed. On the radius-20 m crest from 0011, 15 m/s stays grounded and 40 m/s launches 0.67 m before the arc for 111 steps. The 20 m drop checks positive-side touchdown, preserving the exact f64 impact before the clamp.
+
+Latest valid parity: IDENTICAL: 24 scenarios, both routes, including both 90 s AI races, against the director-specified main 06dfe50. The adjacent checkout is now render/day-look at 308249b, which includes A10 AI and is no longer this task's reference. Comparing that checkout first differs on legacy/race-90s-seed-1234 at step 3500, cars[2].heading, 3.9697791283912696 versus 3.969779111103956. Reproduce the correct baseline inside this checkout with git archive of 06dfe50 src extracted under node_modules/.cache/e3-main-06dfe50, then node scripts/parity.mjs --base node_modules/.cache/e3-main-06dfe50. Next: checkpoint 4, complete cost measurement, muted visual checks, docs and final validation.

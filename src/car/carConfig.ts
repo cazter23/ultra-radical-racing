@@ -2,6 +2,9 @@
 // them live; read values at the point of use, never copy them into module-level constants.
 
 export const CAR = {
+  gravity: 16, // m/s² in free flight
+  crestStick: 4, // extra m/s² in the launch prediction
+  coyoteTime: 0.05, // seconds without support before airborne turns on
   radius: 1.5, // collision circle
   maxSpeed: 70, // m/s (~250 km/h)
   accel: 34, // m/s² from standstill

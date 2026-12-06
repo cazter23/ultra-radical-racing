@@ -40,7 +40,7 @@ describe('E1 elevation plumbing', () => {
     } finally { physics.free(); }
   });
 
-  it('copies prevY without using height or vertical velocity in the flat controller', () => {
+  it('copies prevY and writes the grounded ride-height correction to the free Y axis', () => {
     const physics = new PhysicsWorld(null);
     try {
       const phys = new CarPhysics(getTrack(), physics);
@@ -49,9 +49,9 @@ describe('E1 elevation plumbing', () => {
       phys.drive(emptyInput(), DT);
       expect(phys.prevY).toBe(7);
       expect(phys.y).toBe(7);
-      expect(phys.vy).toBe(3);
-      expect(phys.body.linvel().y).toBe(0);
-      expect(phys.body.effectiveInvMass().y).toBe(0);
+      expect(phys.vy).toBe(-7 / DT);
+      expect(phys.body.linvel().y).toBeCloseTo(phys.vy, 2);
+      expect(phys.isYLocked).toBe(false);
     } finally { physics.free(); }
   });
 

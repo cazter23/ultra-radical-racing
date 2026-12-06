@@ -1,8 +1,8 @@
 import { NITRO } from './nitroConfig';
 import { applyGrip, longitudinal, steerAndYaw } from './handling';
-import { groundedVy } from './ground';
+import { driveGround, updateSupport } from './ground';
 import { wallResponse } from './collision';
-import { createCarBody, yawRotation, PROBE_LIFT, LAUNCH_LOOKAHEAD } from './carBody';
+import { createCarBody, yawRotation } from './carBody';
 import { carsWithin, relativeSpeed, wallGap } from './proximity';
 import { drainNitro, fillCarNearMiss, fillNitro } from './nitro';
 import type { DriveInput } from '../input/Keyboard';
@@ -164,15 +164,15 @@ export class CarPhysics {
     const frame = applyGrip(this, grip, dt);
     const vmax = drainNitro(this, inp, dt);
     longitudinal(this, frame, inp, this.boosting, vmax, dt);
-    this.vy = groundedVy(this.support, this.y, this.vx, this.vz, dt);
-    this.syncBody();
+    const bodyVy = driveGround(this, this.physics, this.aheadSupport, dt);
+    this.syncBody(bodyVy);
   }
 
   /**
    * After the Rapier step: read the position back, add the car-contact velocity change `dvx, dvz`
    * (unit mass, so impulse = Δv), project onto the track, then the wall response if a wall is touched.
    */
-  afterStep(dvx: number, dvz: number, dvy = 0) {
+  afterStep(dvx: number, dvz: number, dvy: number, dt: number) {
     const p = this.body.translation();
     this.x = p.x;
     this.y = p.y;
@@ -180,25 +180,21 @@ export class CarPhysics {
     this.vx += dvx;
     if (!this.grounded) this.vy += dvy;
     this.vz += dvz;
-    this.probeGround();
     this.track.project(this.x, this.z, this.proj.index, this.proj);
-    const wall = this.physics.wallContact(this.collider);
+    const wall = this.physics.wallContact(this.collider, this.grounded ? undefined : this.readVerticalWallVelocity);
     if (wall) {
       this.lastWallT = this.t;
       wallResponse(this, wall.nx, wall.nz);
     }
+    this.probeGround(dt);
     this.syncBody();
   }
 
-  private probeGround() {
-    // Refresh the plane for the next drive.
-    if (!this.physics.groundBelow(this.x, this.y + PROBE_LIFT, this.z, PROBE_LIFT + 0.25, this.support)) {
-      this.supportMisses++;
-    }
-    if (!this.physics.groundBelow(
-      this.x + this.vx * LAUNCH_LOOKAHEAD, this.y + PROBE_LIFT,
-      this.z + this.vz * LAUNCH_LOOKAHEAD, PROBE_LIFT + 0.5, this.aheadSupport,
-    )) this.lookAheadMisses++;
+  // Keep the solver's vertical stop on a barrier top or underside, including simultaneous bumps.
+  private readonly readVerticalWallVelocity = () => { this.vy = this.body.linvel().y; };
+
+  private probeGround(dt: number) {
+    updateSupport(this, this.physics, this.aheadSupport, dt);
   }
 
   /** Drift and wall near-miss nitro fills, from this step's state. */
@@ -222,10 +218,10 @@ export class CarPhysics {
   }
 
   /** Body ← handling: heading (rotation is locked, so Rapier never turns it) and velocity. */
-  private syncBody() {
+  private syncBody(bodyVy = this.vy) {
     this.syncYLock();
     this.body.setRotation(yawRotation(this.heading), true);
-    this.body.setLinvel({ x: this.vx, y: this.vy, z: this.vz }, true);
+    this.body.setLinvel({ x: this.vx, y: bodyVy, z: this.vz }, true);
   }
 }
 
@@ -288,7 +284,7 @@ export function stepCars(physics: PhysicsWorld, cars: CarPhysics[], dt: number):
       }
     }
   }
-  cars.forEach((c, i) => c.afterStep(dvx[i], dvz[i], dvy[i]));
+  cars.forEach((c, i) => c.afterStep(dvx[i], dvz[i], dvy[i], dt));
   return contacts;
 }
 
