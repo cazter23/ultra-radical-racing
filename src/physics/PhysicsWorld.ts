@@ -1,9 +1,13 @@
-// The Rapier world: static track walls plus whatever bodies the game adds (cars for now).
+// Rapier walls/bodies plus an independent f64 ground index; ground never enters the solver.
 // Node-safe once `initPhysics()` has resolved. See docs/decisions/0009-rapier-car-bodies.md.
 import { WALL_GROUPS } from './collisionGroups';
 import { RAPIER } from './rapier';
 import { wallMesh } from './trackWalls';
+import { groundMesh, worldFloor } from './trackGround';
+import { GroundIndex, type GroundHit } from './groundIndex';
 import type { Track } from '../track/Track';
+
+export type { GroundHit } from './groundIndex';
 
 /**
  * Two colliders closer than this count as touching (m). Rapier leaves resting contacts within about
@@ -30,6 +34,9 @@ export class PhysicsWorld {
   private readonly walls: RAPIER.Collider[] = [];
   private readonly wallMeshes: { vertices: Float32Array; indices: Uint32Array }[] = [];
 
+  private readonly groundMeshes: { vertices: Float32Array; indices: Uint32Array }[] = [];
+  private ground = new GroundIndex();
+
   /**
    * `walls: false` leaves the track's walls out (open-ground handling tests). Otherwise each wall is
    * one static triangle-mesh collider with no friction and no restitution: Rapier only stops the
@@ -42,6 +49,12 @@ export class PhysicsWorld {
       }
     }
     this.world = this.buildWorld();
+    if (track) {
+      const { vertices, indices } = groundMesh(track);
+      this.addGround(vertices, indices);
+    }
+    const floor = worldFloor();
+    this.addGround(floor.vertices, floor.indices);
   }
 
   private buildWorld(): RAPIER.World {
@@ -60,6 +73,18 @@ export class PhysicsWorld {
     return world;
   }
 
+  /** Own a mesh snapshot for queries and reset; ground never enters Rapier. */
+  addGround(vertices: Float32Array, indices: Uint32Array): void {
+    const mesh = { vertices: vertices.slice(), indices: indices.slice() };
+    this.groundMeshes.push(mesh);
+    this.ground.addGround(mesh.vertices, mesh.indices);
+  }
+
+  /** Highest ground straight down. Caller owns out; no allocation or Rapier queries. */
+  groundBelow(x: number, yTop: number, z: number, maxDrop: number, out: GroundHit): boolean {
+    return this.ground.groundBelow(x, yTop, z, maxDrop, out);
+  }
+
   /**
    * Rebuilds the underlying Rapier world cleanly (same static walls, fresh broad-phase/solver state),
    * freeing the old WASM world. Every car body must be recreated afterwards via `CarPhysics.reset()`.
@@ -67,6 +92,8 @@ export class PhysicsWorld {
   reset() {
     this.world.free();
     this.world = this.buildWorld();
+    this.ground = new GroundIndex();
+    for (const mesh of this.groundMeshes) this.ground.addGround(mesh.vertices, mesh.indices);
   }
 
   /** One Rapier step of `dt` seconds (the game's fixed step). */

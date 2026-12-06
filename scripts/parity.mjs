@@ -22,6 +22,10 @@ if (args.includes('--dump')) {
               if (car.y !== 0 || car.vy !== 0 || car.grounded !== true || car.airborne !== false) {
                 throw new Error(`${scenario.name}: step ${step + 1}, car ${index}: flat elevation state changed`);
               }
+              const h = car.support;
+              if (h.y !== 0 || h.nx !== 0 || h.ny !== 1 || h.nz !== 0 || car.supportMisses !== 0 || car.lookAheadMisses !== 0) {
+                throw new Error(`${scenario.name}: step ${step + 1}, car ${index}: non-exact ground or probe miss: ${JSON.stringify(h)}, ${car.supportMisses}/${car.lookAheadMisses}`);
+              }
             });
           }
           writeSync(fd, JSON.stringify(snapshot, (_k, v) =>

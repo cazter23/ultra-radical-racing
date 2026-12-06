@@ -1,7 +1,7 @@
 import { NITRO } from './nitroConfig';
 import { applyGrip, longitudinal, steerAndYaw } from './handling';
 import { wallResponse } from './collision';
-import { createCarBody, yawRotation } from './carBody';
+import { createCarBody, yawRotation, PROBE_LIFT, LAUNCH_LOOKAHEAD } from './carBody';
 import { carsWithin, relativeSpeed, wallGap } from './proximity';
 import { drainNitro, fillCarNearMiss, fillNitro } from './nitro';
 import type { DriveInput } from '../input/Keyboard';
@@ -57,7 +57,11 @@ export class CarPhysics {
   airborne = false;
   airTime = 0;
   landImpact = 0;
-  support = { y: 0, nx: 0, ny: 1, nz: 0 };
+  readonly support = { y: 0, nx: 0, ny: 1, nz: 0 };
+  private readonly aheadSupport = { y: 0, nx: 0, ny: 1, nz: 0 };
+  // Diagnostics only: no gameplay reads either probe result or these counters in E2.
+  supportMisses = 0;
+  lookAheadMisses = 0;
 
   wallImpact = 0; // impact speed this step (for camera shake)
   /** Cars this one touched in the last step (read by near-miss sensing, which skips them). */
@@ -94,7 +98,9 @@ export class CarPhysics {
     this.grounded = true;
     this.airborne = false;
     this.airTime = this.landImpact = 0;
-    this.support = { y: 0, nx: 0, ny: 1, nz: 0 };
+    this.support.y = this.support.nx = this.support.nz = 0;
+    this.support.ny = 1;
+    this.supportMisses = this.lookAheadMisses = 0;
     this.vx = this.vz = this.yawRate = this.steer = 0;
     this.prevX = this.prevZ = this.prevHeading = 0;
     this.fwdSpeed = this.latSpeed = this.slip = this.longAccel = 0;
@@ -118,7 +124,9 @@ export class CarPhysics {
     this.grounded = true;
     this.airborne = false;
     this.airTime = this.landImpact = 0;
-    this.support = { y: 0, nx: 0, ny: 1, nz: 0 };
+    this.support.y = this.support.nx = this.support.nz = 0;
+    this.support.ny = 1;
+    this.supportMisses = this.lookAheadMisses = 0;
     this.x = this.prevX = p.x - p.tz * lateral;
     this.z = this.prevZ = p.z + p.tx * lateral;
     this.heading = this.prevHeading = Math.atan2(p.tx, p.tz);
@@ -160,6 +168,7 @@ export class CarPhysics {
     this.z = p.z;
     this.vx += dvx;
     this.vz += dvz;
+    this.probeGround();
     this.track.project(this.x, this.z, this.proj.index, this.proj);
     const wall = this.physics.wallContact(this.collider);
     if (wall) {
@@ -167,6 +176,17 @@ export class CarPhysics {
       wallResponse(this, wall.nx, wall.nz);
     }
     this.syncBody();
+  }
+
+  private probeGround() {
+    // Observe only. E3 will use the surfaces; Y, grounded and all handling remain untouched here.
+    if (!this.physics.groundBelow(this.x, this.y + PROBE_LIFT, this.z, PROBE_LIFT + 0.25, this.support)) {
+      this.supportMisses++;
+    }
+    if (!this.physics.groundBelow(
+      this.x + this.vx * LAUNCH_LOOKAHEAD, this.y + PROBE_LIFT,
+      this.z + this.vz * LAUNCH_LOOKAHEAD, PROBE_LIFT + 0.5, this.aheadSupport,
+    )) this.lookAheadMisses++;
   }
 
   /** Drift and wall near-miss nitro fills, from this step's state. */

@@ -11,6 +11,11 @@ import type { Track } from '../track/Track';
  * bump at 3 m between centres.
  */
 
+/** Height above the support point where ground rays start (m). */
+export const PROBE_LIFT = 1.5;
+/** Time horizon of the observe-only launch probe (s). */
+export const LAUNCH_LOOKAHEAD = 0.05;
+
 /** Capsule radius = half the car's width (m). */
 export const CAR_HALF_WIDTH = 1.1;
 /** Half the capsule's length, tip to tip (m). */

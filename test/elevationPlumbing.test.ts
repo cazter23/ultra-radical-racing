@@ -18,7 +18,7 @@ const FLAT = { y: 0, vy: 0, prevY: 0, grounded: true, airborne: false, airTime: 
   support: { y: 0, nx: 0, ny: 1, nz: 0 } };
 function dirty(car: CarPhysics) {
   car.y = 9; car.vy = -4; car.prevY = 8; car.grounded = false; car.airborne = true;
-  car.airTime = 2; car.landImpact = 7; car.support = { y: 8, nx: 0.6, ny: 0.8, nz: 0 };
+  car.airTime = 2; car.landImpact = 7; Object.assign(car.support, { y: 8, nx: 0.6, ny: 0.8, nz: 0 });
 }
 
 describe('E1 elevation plumbing', () => {

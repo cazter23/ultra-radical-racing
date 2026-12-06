@@ -16,6 +16,12 @@ describe('flat driving golden traces (fixed inputs only)', () => {
             throw new Error(`${scenario.name}, step ${step + 1}, car ${index}: flat elevation state changed`);
           }
         }
+        for (const car of cars) {
+          const h = car.support;
+          if (h.y !== 0 || h.nx !== 0 || h.ny !== 1 || h.nz !== 0 || car.supportMisses !== 0 || car.lookAheadMisses !== 0) {
+            throw new Error(`${scenario.name}, step ${step + 1}: ground=${JSON.stringify(h)}, misses=${car.supportMisses}/${car.lookAheadMisses}`);
+          }
+        }
         hash.add(snapshot);
       });
       expect(hash.hex()).toBe(golden.scenarios[scenario.name as keyof typeof golden.scenarios]);

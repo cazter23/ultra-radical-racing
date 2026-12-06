@@ -6,7 +6,13 @@ import { CAR } from '../src/car/carConfig';
 import { NITRO } from '../src/car/nitroConfig';
 import { EventBus, type GameEvents } from '../src/game/events';
 import { gridSlot } from '../src/game/grid';
-import { createStepSystems, stepWorld } from '../src/game/stepSystems';
+import { stepWorld } from '../src/game/stepSystems';
+import { drivingSystem } from '../src/game/systems/driving';
+import { physicsSystem } from '../src/game/systems/physics';
+import { nitroSystem } from '../src/game/systems/nitro';
+import { eventDetectionSystem } from '../src/game/systems/eventDetection';
+import { gearSystem } from '../src/game/systems/gears';
+import { raceSystem } from '../src/game/systems/race';
 import { createWorld, type CarEntity } from '../src/game/world';
 import { emptyInput } from '../src/input/Keyboard';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
@@ -99,12 +105,19 @@ export function runScenario(scenario: Scenario, visit: (snapshot: TraceValue, ca
       }
     }
     let input = emptyInput();
-    const systems = createStepSystems(world, new TraceBus(), () => input, { countdown: scenario.kind === 'race' });
-    if (scenario.kind !== 'race') {
-      // Fixed-input goldens exclude race rules and post-finish AI. Preserve all other system order.
-      systems.pop();
-      world.race = null;
-    }
+    const bus = new TraceBus();
+    // The same factories and order as createStepSystems. Identity also works against E1 main,
+    // where system descriptors have no names. Fixed-input runs omit only race/post-finish AI.
+    const factories = [
+      { factory: drivingSystem, create: () => drivingSystem(world, () => input) },
+      { factory: physicsSystem, create: () => physicsSystem(world) },
+      { factory: nitroSystem, create: () => nitroSystem(world) },
+      { factory: eventDetectionSystem, create: () => eventDetectionSystem(world, bus) },
+      { factory: gearSystem, create: () => gearSystem(world, bus) },
+      { factory: raceSystem, create: () => raceSystem(world, bus, { countdown: true }) },
+    ];
+    const systems = factories.filter(({ factory }) => scenario.kind === 'race' || factory !== raceSystem)
+      .map(({ create }) => create());
     for (let i = 0; i < Math.round(scenario.seconds / DT); i++) {
       const t = i * DT;
       events = [];
