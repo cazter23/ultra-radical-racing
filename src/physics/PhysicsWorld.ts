@@ -5,7 +5,10 @@ import { RAPIER } from './rapier';
 import { wallMesh } from './trackWalls';
 import { groundMesh, worldFloor, WORLD_FLOOR_EXTENT } from './trackGround';
 import { GroundIndex, type GroundHit } from './groundIndex';
-import type { Track } from '../track/Track';
+import type { DrivingRoute } from '../track/DrivingRoute';
+import { NetworkRoute } from '../track/NetworkRoute';
+import { buildRouteGroundMesh } from '../track/routeGround';
+import { buildNetworkWalls, buildNetworkStructureColliders, type NetworkMeshData } from '../track/networkGeometry';
 
 export type { GroundHit } from './groundIndex';
 
@@ -33,7 +36,10 @@ export interface PairImpulse {
 export class PhysicsWorld {
   world: RAPIER.World;
   private readonly walls: RAPIER.Collider[] = [];
-  private readonly wallMeshes: { vertices: Float32Array; indices: Uint32Array }[] = [];
+  private readonly wallMeshes: NetworkMeshData[] = [];
+  private readonly undersideLevels = new Map<number, number>();
+  private hookEvents: RAPIER.EventQueue | null = null;
+  private readonly colliderY = new Map<number, number>();
 
   private readonly groundMeshes: { vertices: Float32Array; indices: Uint32Array }[] = [];
   private ground = new GroundIndex();
@@ -44,15 +50,19 @@ export class PhysicsWorld {
    * one static triangle-mesh collider with no friction and no restitution: Rapier only stops the
    * car at the wall, and the car's own wall response (`car/collision.ts`) sets how it leaves.
    */
-  constructor(track: Track | null, opts: { walls?: boolean } = {}) {
+  constructor(track: DrivingRoute | null, opts: { walls?: boolean } = {}) {
     if (track && opts.walls !== false) {
-      for (const side of [1, -1] as const) {
-        this.wallMeshes.push(wallMesh(track, side));
+      if (track instanceof NetworkRoute) {
+        this.wallMeshes.push(...buildNetworkWalls(track), ...buildNetworkStructureColliders(track));
+      } else {
+        for (const side of [1, -1] as const) {
+          this.wallMeshes.push(wallMesh(track, side));
+        }
       }
     }
     this.world = this.buildWorld();
     if (track) {
-      const { vertices, indices } = groundMesh(track);
+      const { vertices, indices } = track instanceof NetworkRoute ? buildRouteGroundMesh(track) : groundMesh(track);
       this.addGround(vertices, indices);
     }
     const floor = worldFloor();
@@ -62,7 +72,8 @@ export class PhysicsWorld {
   private buildWorld(): RAPIER.World {
     const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
     this.walls.length = 0;
-    for (const { vertices, indices } of this.wallMeshes) {
+    this.undersideLevels.clear();
+    for (const { vertices, indices, undersideY } of this.wallMeshes) {
       const desc = RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
         .setCollisionGroups(WALL_GROUPS)
         .setFriction(0)
@@ -70,8 +81,13 @@ export class PhysicsWorld {
         // Min beats the cars' Average rule, so a car-wall contact never bounces inside Rapier.
         .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
         .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min);
-      this.walls.push(world.createCollider(desc));
+      if (undersideY !== undefined) desc.setActiveHooks(RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS);
+      const collider = world.createCollider(desc);
+      this.walls.push(collider);
+      if (undersideY !== undefined) this.undersideLevels.set(collider.handle, undersideY);
     }
+    // Rapier 0.21 dispatches JS hooks only through stepWithEvents, even without active events.
+    if (this.undersideLevels.size && !this.hookEvents) this.hookEvents = new RAPIER.EventQueue(true);
     return world;
   }
 
@@ -108,16 +124,38 @@ export class PhysicsWorld {
     for (const mesh of this.groundMeshes) this.ground.addGround(mesh.vertices, mesh.indices);
   }
 
+  // The capsule deliberately extends into the road. An underside stops cars approaching
+  // from below, while a car whose support point is above it belongs to the deck ground.
+  private readonly undersideHooks: RAPIER.PhysicsHooks = {
+    filterContactPair: (a, b) => {
+      const levelA = this.undersideLevels.get(a), levelB = this.undersideLevels.get(b);
+      if (levelA !== undefined && (this.colliderY.get(b) ?? -Infinity) > levelA) return null;
+      if (levelB !== undefined && (this.colliderY.get(a) ?? -Infinity) > levelB) return null;
+      return RAPIER.SolverFlags.COMPUTE_IMPULSE;
+    },
+    filterIntersectionPair: () => true,
+  };
+
   /** One Rapier step of `dt` seconds (the game's fixed step). */
   step(dt: number) {
     if (this.world.timestep !== dt) this.world.timestep = dt;
-    this.world.step();
+    if (this.undersideLevels.size) {
+      // WASM collider/body sets are borrowed during hooks; cache support-point heights first.
+      this.colliderY.clear();
+      this.world.bodies.forEach(body => {
+        const y = body.translation().y;
+        for (let i = 0; i < body.numColliders(); i++) this.colliderY.set(body.collider(i).handle, y);
+      });
+      this.world.step(this.hookEvents!, this.undersideHooks);
+    } else this.world.step();
   }
 
   /** The nearest wall `collider` touches after the last step, or null. Uses the current poses, not last step's manifolds. */
   wallContact(collider: RAPIER.Collider, onVerticalContact?: () => void): WallContact | null {
     let best: WallContact | null = null;
     for (const wall of this.walls) {
+      const underside = this.undersideLevels.get(wall.handle);
+      if (underside !== undefined && collider.translation().y > underside) continue;
       const c = collider.contactCollider(wall, TOUCH_DIST);
       if (!c || c.distance > TOUCH_DIST) continue;
       if (Math.abs(c.normal1.y) > 0.5) {
@@ -161,6 +199,8 @@ export class PhysicsWorld {
 
   /** Releases the WASM memory. The world is unusable afterwards. */
   free() {
+    this.hookEvents?.free();
+    this.hookEvents = null;
     this.world.free();
   }
 }

@@ -12,6 +12,9 @@ import {
 } from './routeValidator';
 
 const BASE_SAMPLE_SPACING = 1.0; // m on straight/flat segments
+// Bound support-normal quantization too: 1 m crest facets can falsely launch the
+// E3 look-ahead at nitro speed even when their positional chord error is <0.5 mm.
+const MAX_VERTICAL_SAMPLE_SPACING = 0.25;
 const MAX_VERTICAL_SAGITTA = 0.0005; // 0.5 mm chord tolerance on vertical curves
 const PLAN_INTERNAL_TOL = 0.001; // 1 mm between consecutive plan segments in an edge
 const CUBIC_LUT_STEPS = 256;
@@ -327,7 +330,7 @@ function compileEdge(edge: NetworkEdgeDefinition, profiles: Readonly<Record<stri
     dList.push(vp.d0, vp.d1);
     if (Number.isFinite(vp.radius)) {
       const segLen = vp.d1 - vp.d0;
-      const maxStep = Math.min(BASE_SAMPLE_SPACING, Math.sqrt(8 * MAX_VERTICAL_SAGITTA * vp.radius));
+      const maxStep = Math.min(MAX_VERTICAL_SAMPLE_SPACING, Math.sqrt(8 * MAX_VERTICAL_SAGITTA * vp.radius));
       const steps = Math.max(2, Math.ceil(segLen / maxStep));
       for (let k = 1; k < steps; k++) dList.push(vp.d0 + (segLen * k) / steps);
       // Insert exact vertical apex (where grade crosses 0) if it falls inside this curve.

@@ -3,7 +3,8 @@ import type { Car } from '../../car/Car';
 import { SPEED_LINES } from '../../render/renderConfig';
 import { speedLineLevel, streakCount, streakFade, streakLength, streakSpawn, type StreakSpot } from '../../render/speedLineCurves';
 import type { TrackProjection } from '../../track/Track';
-import { createSection } from '../../track/route';
+import { createProjection, createSection } from '../../track/route';
+import { NetworkRoute } from '../../track/NetworkRoute';
 import { FX } from '../fx';
 import type { System } from '../system';
 import type { World } from '../world';
@@ -62,6 +63,7 @@ export function speedLinesSystem(world: World<Car>, scene: THREE.Scene, camera: 
   const spot: StreakSpot = { ahead: 0, lateral: 0, height: 0 };
   const proj: TrackProjection = { index: -1, s: 0, lateral: 0, tx: 0, tz: 1 };
   const section = createSection();
+  const networkProjection = createProjection();
   let level = 0;
 
   world.resetHooks.push(() => {
@@ -77,7 +79,21 @@ export function speedLinesSystem(world: World<Car>, scene: THREE.Scene, camera: 
     let x = cx + dx * spot.ahead - dz * spot.lateral;
     let z = cz + dz * spot.ahead + dx * spot.lateral;
     const track = world.track;
-    track.project(x, z, world.player.phys.proj.index, proj);
+    let surfaceY = 0;
+    if (track instanceof NetworkRoute) {
+      const car = world.player.phys;
+      const projected = track.project(x, car.y, z, car.routeProjection.hint, networkProjection);
+      if (projected) {
+        proj.s = projected.s;
+        proj.lateral = projected.lateral;
+        surfaceY = projected.surfaceY;
+        const frame = track.sampleAt(projected.s, section);
+        proj.tx = frame.tx; proj.tz = frame.tz;
+      } else {
+        Object.assign(proj, car.proj);
+        surfaceY = car.routeProjection.surfaceY;
+      }
+    } else track.project(x, z, world.player.phys.proj.index, proj);
     const p = track.sampleAt(proj.s, section);
     const limit = (proj.lateral < 0 ? p.leftWidth : p.rightWidth) - WALL_MARGIN;
     if (Math.abs(proj.lateral) > limit) {
@@ -87,7 +103,7 @@ export function speedLinesSystem(world: World<Car>, scene: THREE.Scene, camera: 
       z -= proj.tx * over;
     }
     px[i] = x;
-    py[i] = spot.height;
+    py[i] = surfaceY + spot.height;
     pz[i] = z;
     vary[i] = 0.6 + Math.random() * 0.8;
   }

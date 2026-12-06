@@ -17,6 +17,8 @@ try {
   const { Track } = await server.ssrLoadModule('/src/track/Track.ts');
   const { FlatRoute } = await server.ssrLoadModule('/src/track/FlatRoute.ts');
   const { TEST_TRACK } = await server.ssrLoadModule('/src/track/testTrackDef.ts');
+  const { NetworkRoute } = await server.ssrLoadModule('/src/track/NetworkRoute.ts');
+  const { ELEVATION_TRACK } = await server.ssrLoadModule('/src/track/elevationTrackDef.ts');
   const { AIDriver } = await server.ssrLoadModule('/src/ai/AIDriver.ts');
   const { gridSlot } = await server.ssrLoadModule('/src/game/grid.ts');
   await initPhysics();
@@ -24,6 +26,46 @@ try {
   const machine = { cpu: cpus()[0].model, logicalCpus: cpus().length, ramGiB: totalmem() / 2 ** 30,
     os: `${platform()} ${release()}`, node: process.version };
   console.log(JSON.stringify(machine));
+  if (process.argv.includes('--elevation')) {
+    // Same timed region as E2 (stepCars + senseCars), with the real ground controller on both routes.
+    const samples = { legacy: [], elevation: [] };
+    const finalStates = {};
+    for (const name of ['legacy', 'elevation', 'elevation', 'legacy']) {
+      const track = name === 'legacy' ? new Track() : new NetworkRoute(ELEVATION_TRACK);
+      const physics = new PhysicsWorld(track);
+      try {
+        const drivers = [];
+        const cars = Array.from({ length: 6 }, (_, k) => {
+          const slot = gridSlot(k, 6, track.startS);
+          const car = new CarPhysics(track, physics);
+          car.placeAt(track.wrapS(slot.s), slot.lane);
+          drivers.push(new AIDriver(track, slot.aiLane, slot.skill, k * 0.7, 1234 + k));
+          return car;
+        });
+        for (let i = 0; i < WARMUP + STEPS; i++) {
+          cars.forEach((car, k) => car.drive(drivers[k].drive(car, cars, i * dt, dt), dt));
+          const start = performance.now();
+          stepCars(physics, cars, dt);
+          senseCars(cars, dt);
+          if (i >= WARMUP) samples[name].push((performance.now() - start) * 1000);
+        }
+        finalStates[name] = cars.map(car => ({ s: car.s, y: car.y, grounded: car.grounded }));
+      } finally { physics.free(); }
+    }
+    const stats = values => {
+      values.sort((a, b) => a - b);
+      return { samples: values.length, p50us: values[Math.floor(values.length * 0.5)],
+        p95us: values[Math.floor(values.length * 0.95)] };
+    };
+    const legacy = stats(samples.legacy), elevation = stats(samples.elevation);
+    const report = { machine, warmupStepsPerRun: WARMUP, measuredStepsPerRun: STEPS,
+      order: 'legacy/elevation/elevation/legacy', timedRegion: 'stepCars + senseCars',
+      legacy, elevation, p50Ratio: elevation.p50us / legacy.p50us,
+      p95Ratio: elevation.p95us / legacy.p95us, finalStates };
+    console.log(JSON.stringify(report));
+    mkdirSync(new URL('../node_modules/.cache/', import.meta.url), { recursive: true });
+    writeFileSync(new URL('../node_modules/.cache/e4b-ground-cost.json', import.meta.url), JSON.stringify(report, null, 2));
+  } else {
   const routes = [];
   for (const route of ['legacy', 'test']) {
     const samples = { off: [], on: [] };
@@ -76,4 +118,5 @@ try {
   const report = { machine, warmupStepsPerRun: WARMUP, measuredStepsPerRun: STEPS, order: 'off/on/on/off', routes };
   mkdirSync(new URL('../node_modules/.cache/', import.meta.url), { recursive: true });
   writeFileSync(new URL('../node_modules/.cache/e2-ground-cost.json', import.meta.url), JSON.stringify(report, null, 2));
+  }
 } finally { await server.close(); }

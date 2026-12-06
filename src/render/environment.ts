@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RENDER } from './renderConfig';
-import { Track } from '../track/Track';
+import type { DrivingRoute } from '../track/DrivingRoute';
+import { NetworkRoute } from '../track/NetworkRoute';
 import { buildCity, refreshCityMaterials, seeded } from './city';
 
 const DEG = Math.PI / 180;
@@ -107,7 +108,7 @@ interface EnvState {
 
 let env: EnvState | null = null;
 
-export function buildEnvironment(scene: THREE.Scene, track: Track) {
+export function buildEnvironment(scene: THREE.Scene, track: DrivingRoute) {
   const fogColor = new THREE.Color(RENDER.fogColor);
   scene.background = fogColor.clone();
   scene.fog = new THREE.FogExp2(fogColor, RENDER.fogDensity);
@@ -253,7 +254,7 @@ export function buildEnvironment(scene: THREE.Scene, track: Track) {
   scene.add(floor);
 
   env = { scene, cx, cz, hemi, sun, skyUniforms, envTex };
-  buildCity(scene, track);
+  if (!(track instanceof NetworkRoute)) buildCity(scene, track);
 }
 
 /** Pushes live sky, sun, fog, light and reflection edits from RENDER without rebuilding geometry. */

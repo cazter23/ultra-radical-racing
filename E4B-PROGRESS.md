@@ -20,3 +20,16 @@ No handling values, golden hashes, dependencies or decision 0011 changes planned
 
 Checkpoint 1 validation: 24/24 IDENTICAL, including both 90 s AI races. No source changes.
 
+
+## Checkpoint 2: implementation and headless acceptance
+
+Implemented the planned union/query split. AI and race algorithms needed no edits. The new networkGeometry.ts shares barrier/slab/pier geometry with the functional networkMesh.ts. PhysicsWorld snapshots retain elevation ground, walls, underside and piers through reset.
+
+Two implementation findings:
+- E4a's 1 m vertical-curve facets caused false takeoff on the R=500 crest at nitro speed. Capping only vertical-curve sample spacing at 0.25 m fixes test 6 with no ground-controller or handling change; positional tolerance remains at most 0.5 mm. Flat sampling is untouched.
+- The support-point capsule extends 1.1 m below a deck whose slab is 1 m thick. Undersides and pier tops therefore accept bodies only from below their underside plane. A contact-pair hook and matching wallContact filter preserve road support and real underside/pier collisions. Rapier 0.21 requires an EventQueue to dispatch hooks; body heights are cached before stepping to avoid borrowing WASM inside a hook. This implements underside collision rather than making the paved top a solid ground collider. No decision/model change.
+
+Eight headless acceptance cases pass: PhysicsWorld probe agreement along the whole ribbon; 40 m/s street and bridge traversal; both crossing placements and stale hints; projection miss and falling y=4 with frozen race progress; zero airborne steps at the gentle crest; deck-height walls, piers and underside; 30 s of the actual six-car game systems and restart. Landing projection can resume by the distance traveled in the air; E5 race catch-up is still deferred.
+
+Checkpoint 2 validation: build passes; 284 tests in 28 files pass; 24/24 parity scenarios IDENTICAL. test/flatGolden.json unchanged. Browser and cost measurement: pending.
+

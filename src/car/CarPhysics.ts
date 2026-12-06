@@ -8,7 +8,10 @@ import { drainNitro, fillCarNearMiss, fillNitro } from './nitro';
 import type { DriveInput } from '../input/Keyboard';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { RAPIER } from '../physics/rapier';
-import { Track, type TrackProjection } from '../track/Track';
+import type { TrackProjection } from '../track/Track';
+import type { DrivingRoute } from '../track/DrivingRoute';
+import { NetworkRoute } from '../track/NetworkRoute';
+import { createProjection, createSection } from '../track/route';
 
 /**
  * Arcade car on a Rapier body (decision 0009). Owns the car state; handling, nitro and proximity
@@ -73,12 +76,16 @@ export class CarPhysics {
   maxSpeedMul = 1; // AI skill
   proj: TrackProjection = { index: -1, s: 0, lateral: 0, tx: 0, tz: 1 };
 
+  /** Last confirmed 3D occurrence; reused as the next projection hint on network routes. */
+  readonly routeProjection = createProjection();
+  private readonly routeSection = createSection();
+
   private yLocked = false;
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
 
   constructor(
-    private track: Track,
+    private track: DrivingRoute,
     readonly physics: PhysicsWorld,
   ) {
     const { body, collider } = createCarBody(physics);
@@ -119,6 +126,9 @@ export class CarPhysics {
     this.lastWallT = -10;
     this.t = 0;
     this.proj = { index: -1, s: 0, lateral: 0, tx: 0, tz: 1 };
+    this.routeProjection.hint.occurrence = -1;
+    this.routeProjection.hint.edgeId = '';
+    this.routeProjection.hint.segment = -1;
     const { body, collider } = createCarBody(this.physics);
     this.body = body;
     this.collider = collider;
@@ -129,7 +139,8 @@ export class CarPhysics {
   /** Teleports the car onto the track, at rest. Also the AI's stuck reset. */
   placeAt(s: number, lateral: number) {
     const p = this.track.sampleAt(s, { x: 0, z: 0, tx: 0, tz: 1 });
-    this.y = this.vy = this.prevY = 0;
+    this.y = this.prevY = this.track instanceof NetworkRoute ? p.position.y : 0;
+    this.vy = 0;
     this.grounded = true;
     this.airborne = false;
     this.airTime = this.landImpact = 0;
@@ -140,11 +151,15 @@ export class CarPhysics {
     this.z = this.prevZ = p.z + p.tx * lateral;
     this.heading = this.prevHeading = Math.atan2(p.tx, p.tz);
     this.vx = this.vz = this.yawRate = this.steer = 0;
-    this.body.setTranslation({ x: this.x, y: 0, z: this.z }, true);
+    this.body.setTranslation({ x: this.x, y: this.y, z: this.z }, true);
+    if (this.track instanceof NetworkRoute) {
+      this.physics.groundBelow(this.x, this.y + 0.1, this.z, 0.2, this.support);
+    }
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.syncBody();
     this.proj.index = -1;
-    this.track.project(this.x, this.z, -1, this.proj);
+    if (this.track instanceof NetworkRoute) this.projectNetwork(false);
+    else this.track.project(this.x, this.z, -1, this.proj);
   }
 
   /**
@@ -180,14 +195,31 @@ export class CarPhysics {
     this.vx += dvx;
     if (!this.grounded) this.vy += dvy;
     this.vz += dvz;
-    this.track.project(this.x, this.z, this.proj.index, this.proj);
+    if (!(this.track instanceof NetworkRoute)) {
+      this.track.project(this.x, this.z, this.proj.index, this.proj);
+    }
     const wall = this.physics.wallContact(this.collider, this.grounded ? undefined : this.readVerticalWallVelocity);
     if (wall) {
       this.lastWallT = this.t;
       wallResponse(this, wall.nx, wall.nz);
     }
     this.probeGround(dt);
+    if (this.track instanceof NetworkRoute && this.grounded) this.projectNetwork(true);
     this.syncBody();
+  }
+
+  private projectNetwork(useHint: boolean) {
+    if (!(this.track instanceof NetworkRoute)) return;
+    const projected = this.track.project(this.x, this.y, this.z,
+      useHint ? this.routeProjection.hint : undefined, this.routeProjection);
+    if (!projected) return; // Preserve the last confirmed projection on a miss.
+    const section = this.track.sampleAt(projected.s, this.routeSection);
+    this.proj.s = projected.s;
+    this.proj.lateral = projected.lateral;
+    this.proj.tx = section.tx;
+    this.proj.tz = section.tz;
+    const occurrence = this.track.occurrences[projected.hint.occurrence];
+    this.proj.index = occurrence.firstSegment + projected.hint.segment;
   }
 
   // Keep the solver's vertical stop on a barrier top or underside, including simultaneous bumps.

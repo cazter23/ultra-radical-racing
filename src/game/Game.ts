@@ -15,6 +15,10 @@ import { createPostFx } from '../render/postfx';
 import { Track } from '../track/Track';
 import { FlatRoute } from '../track/FlatRoute';
 import { TEST_TRACK } from '../track/testTrackDef';
+import type { DrivingRoute } from '../track/DrivingRoute';
+import { NetworkRoute } from '../track/NetworkRoute';
+import { ELEVATION_TRACK } from '../track/elevationTrackDef';
+import { buildNetworkMesh } from '../track/networkMesh';
 import { buildTrackMesh } from '../track/trackMesh';
 import { EventBus, type GameEvents } from './events';
 import { FX } from './fx';
@@ -47,11 +51,12 @@ export class Game {
   private readonly input: PlayerInput;
   private last = 0;
 
-  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, autopilot: boolean, trackName: 'legacy' | 'test' = 'legacy') {
+  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, autopilot: boolean, trackName: 'legacy' | 'test' | 'elevation' = 'legacy') {
     const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 7000);
 
-    const track: Track = trackName === 'test' ? new FlatRoute(TEST_TRACK) : new Track();
-    scene.add(buildTrackMesh(track));
+    const track: DrivingRoute = trackName === 'elevation' ? new NetworkRoute(ELEVATION_TRACK)
+      : trackName === 'test' ? new FlatRoute(TEST_TRACK) : new Track();
+    scene.add(track instanceof NetworkRoute ? buildNetworkMesh(track) : buildTrackMesh(track));
     buildEnvironment(scene, track);
     const fx = createPostFx(renderer, scene, camera);
 

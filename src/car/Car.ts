@@ -4,7 +4,7 @@ import type { CarEntity, CarRole } from '../game/world';
 import { CAR } from './carConfig';
 import type { DriveInput } from '../input/Keyboard';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
-import { Track } from '../track/Track';
+import type { DrivingRoute } from '../track/DrivingRoute';
 import { buildCarMesh, type CarVisual } from './carMesh';
 import { CarPhysics } from './CarPhysics';
 
@@ -24,7 +24,7 @@ export class Car implements CarEntity {
   readonly hex: number;
 
   constructor(
-    track: Track,
+    track: DrivingRoute,
     physics: PhysicsWorld,
     hex: number,
     readonly role: CarRole = 'rival',

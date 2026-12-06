@@ -5,7 +5,7 @@ import type { CarContact, CarPhysics } from '../car/CarPhysics';
 import type { DrivetrainState } from '../car/drivetrain';
 import type { DriveInput } from '../input/Keyboard';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
-import type { Track } from '../track/Track';
+import type { DrivingRoute } from '../track/DrivingRoute';
 import type { RaceState } from './systems/race';
 
 /** What a car is for. Traffic joins this union in phase 4. */
@@ -20,7 +20,7 @@ export interface CarEntity {
 }
 
 export interface World<C extends CarEntity = CarEntity> {
-  track: Track;
+  track: DrivingRoute;
   cars: C[];
   /** `cars[i].phys`, kept in step with `cars`, for the AI and the physics step. */
   physList: CarPhysics[];
@@ -41,7 +41,7 @@ export interface World<C extends CarEntity = CarEntity> {
   resetHooks: (() => void)[];
 }
 
-export function createWorld<C extends CarEntity>(track: Track, cars: C[]): World<C> {
+export function createWorld<C extends CarEntity>(track: DrivingRoute, cars: C[]): World<C> {
   const player = cars.find((c) => c.role === 'player');
   if (!player) throw new Error('World needs a player car');
   const physics = player.phys.physics;

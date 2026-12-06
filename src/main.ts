@@ -7,7 +7,8 @@ import { RENDER } from './render/renderConfig';
 
 const params = new URLSearchParams(location.search);
 const autopilot = params.has('autopilot');
-const track = params.get('track') === 'test' ? 'test' : 'legacy';
+const trackParam = params.get('track');
+const track = trackParam === 'elevation' ? 'elevation' : trackParam === 'test' ? 'test' : 'legacy';
 if (params.has('mute')) AUDIO.muted = true; // start silent (agents test with this); M still toggles
 const lapsParam = Number(params.get('laps'));
 if (Number.isInteger(lapsParam) && lapsParam >= 1) RACE.laps = lapsParam;

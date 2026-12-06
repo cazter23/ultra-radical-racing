@@ -1,11 +1,12 @@
 // Track walls as collider geometry. Node-safe (plain arrays, no Rapier calls).
 import type { Track } from '../track/Track';
+import type { RaceRoute } from '../track/route';
 import { createSection } from '../track/route';
 
 const section = createSection();
 
 /** Distance to a local barrier's inner face; absent barriers have infinite clearance. */
-export function wallLine(track: Track, s = 0, side: 1 | -1 = 1) {
+export function wallLine(track: RaceRoute, s = 0, side: 1 | -1 = 1) {
   const p = track.sampleAt(s, section);
   const barrier = side === 1 ? p.rightBarrier : p.leftBarrier;
   return barrier ? Math.abs(barrier.offset) : Infinity;

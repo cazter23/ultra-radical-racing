@@ -2,7 +2,7 @@ import { CAR_GROUPS } from '../physics/collisionGroups';
 import { RAPIER } from '../physics/rapier';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import { wallLine } from '../physics/trackWalls';
-import type { Track } from '../track/Track';
+import type { RaceRoute } from '../track/route';
 
 /**
  * The car's footprint and its Rapier body, shared by the physics step and near-miss sensing.
@@ -32,7 +32,7 @@ export const CAR_RESTITUTION = 0.3;
 export const CAR_CCD_PREDICTION = 1;
 
 /** Furthest the car's centre may sit from the centreline before its side touches a wall (m). */
-export function wallLimit(track: Track, s = 0, side: 1 | -1 = 1) {
+export function wallLimit(track: RaceRoute, s = 0, side: 1 | -1 = 1) {
   return wallLine(track, s, side) - CAR_HALF_WIDTH;
 }
 

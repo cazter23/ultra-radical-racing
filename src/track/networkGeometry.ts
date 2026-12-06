@@ -1,0 +1,120 @@
+// Shared elevation fixture geometry. Node-safe; ground remains outside Rapier.
+import type { NetworkRoute } from './NetworkRoute';
+import type { BarrierRun, Vec3 } from './route';
+
+export interface NetworkMeshData {
+  vertices: Float32Array;
+  indices: Uint32Array;
+  /** Underside-only collision: cars supported on top must not meet their own slab. */
+  undersideY?: number;
+}
+
+/** Closed rectangular loft, with consistent outward winding and optional end caps. */
+function loft(rows: Vec3[][], closed: boolean): NetworkMeshData {
+  const vertices = new Float32Array(rows.flatMap(row => row.flatMap(p => [p.x, p.y, p.z])));
+  const indices: number[] = [];
+  const center = (row: Vec3[]) => ({
+    x: row.reduce((n, p) => n + p.x, 0) / 4,
+    y: row.reduce((n, p) => n + p.y, 0) / 4,
+    z: row.reduce((n, p) => n + p.z, 0) / 4,
+  });
+  function face(a: number, b: number, c: number, d: number, inside: Vec3) {
+    const point = (i: number) => ({ x: vertices[3*i], y: vertices[3*i+1], z: vertices[3*i+2] });
+    const pa = point(a), pb = point(b), pc = point(c), pd = point(d);
+    const u = { x: pb.x-pa.x, y: pb.y-pa.y, z: pb.z-pa.z };
+    const v = { x: pc.x-pa.x, y: pc.y-pa.y, z: pc.z-pa.z };
+    const ex = (pa.x+pb.x+pc.x+pd.x)/4 - inside.x;
+    const ey = (pa.y+pb.y+pc.y+pd.y)/4 - inside.y;
+    const ez = (pa.z+pb.z+pc.z+pd.z)/4 - inside.z;
+    const dot = (u.y*v.z-u.z*v.y)*ex + (u.z*v.x-u.x*v.z)*ey + (u.x*v.y-u.y*v.x)*ez;
+    if (dot >= 0) indices.push(a,b,c,a,c,d);
+    else indices.push(a,c,b,a,d,c);
+  }
+  const count = closed ? rows.length : rows.length-1;
+  for (let i=0; i<count; i++) {
+    const j=(i+1)%rows.length, ci=center(rows[i]), cj=center(rows[j]);
+    const inside={ x:(ci.x+cj.x)/2, y:(ci.y+cj.y)/2, z:(ci.z+cj.z)/2 };
+    for (let k=0; k<4; k++) face(i*4+k, i*4+(k+1)%4, j*4+(k+1)%4, j*4+k, inside);
+  }
+  if (!closed) {
+    face(0,1,2,3,center(rows[1]));
+    const last=(rows.length-1)*4;
+    face(last,last+1,last+2,last+3,center(rows[rows.length-2]));
+  }
+  return { vertices, indices: new Uint32Array(indices) };
+}
+
+function barrierMesh(run: BarrierRun): NetworkMeshData {
+  return loft(run.points.map(p => {
+    const ox=p.x+p.nx*p.thickness, oz=p.z+p.nz*p.thickness;
+    return [
+      {x:p.x,y:p.y-2,z:p.z}, {x:p.x,y:p.y+p.height,z:p.z},
+      {x:ox,y:p.y+p.height,z:oz}, {x:ox,y:p.y-2,z:oz},
+    ];
+  }), run.closed);
+}
+
+export function buildNetworkWalls(route: NetworkRoute): NetworkMeshData[] {
+  return route.barriers.map(barrierMesh);
+}
+
+/** Visible slabs and solid piers. The road surface itself is never a wall collider. */
+export function buildNetworkStructures(route: NetworkRoute): NetworkMeshData[] {
+  const result: NetworkMeshData[]=[];
+  const emitted=new Set<string>();
+  for (const occurrence of route.occurrences) {
+    if (emitted.has(occurrence.edgeId)) continue;
+    emitted.add(occurrence.edgeId);
+    const edge=route.definition.edges.find(e => e.id===occurrence.edgeId)!;
+    const thickness=edge.slabThickness ?? 0;
+    if (thickness<=0) continue;
+    const rows: Vec3[][]=[];
+    for (let k=0; k<=occurrence.segmentCount; k++) {
+      const i=(occurrence.firstSegment+k)%route.n;
+      const rx=-route.planTz[i], rz=route.planTx[i];
+      const l=route.leftBarrierOffsets[i], r=route.rightBarrierOffsets[i];
+      const x=route.px[i], y=route.py[i], z=route.pz[i];
+      rows.push([
+        {x:x+rx*l,y,z:z+rz*l}, {x:x+rx*r,y,z:z+rz*r},
+        {x:x+rx*r,y:y-thickness,z:z+rz*r}, {x:x+rx*l,y:y-thickness,z:z+rz*l},
+      ]);
+    }
+    result.push(loft(rows,false));
+    for (const pier of edge.piers ?? []) {
+      const radius=pier.radius ?? 1;
+      const y=rows[0][0].y-thickness;
+      const corners=[[-radius,-radius],[radius,-radius],[radius,radius],[-radius,radius]];
+      result.push(loft([0,y].map(height => corners.map(([dx,dz]) =>
+        ({x:pier.x+dx,y:height,z:pier.z+dz}))),false));
+    }
+  }
+  return result;
+}
+
+/** Slabs expose only their underside to bodies; the paved top belongs to the ground controller. */
+export function buildNetworkStructureColliders(route: NetworkRoute): NetworkMeshData[] {
+  const visible=buildNetworkStructures(route);
+  const result: NetworkMeshData[]=[];
+  let cursor=0;
+  const emitted=new Set<string>();
+  for (const occurrence of route.occurrences) {
+    if (emitted.has(occurrence.edgeId)) continue;
+    emitted.add(occurrence.edgeId);
+    const edge=route.definition.edges.find(e => e.id===occurrence.edgeId)!;
+    if (!(edge.slabThickness && edge.slabThickness>0)) continue;
+    const slab=visible[cursor++];
+    const indices: number[]=[];
+    // Loft corner 2..3 is the downward-facing bottom of each slab row.
+    for (let k=0;k<occurrence.segmentCount;k++) {
+      const a=k*4+2,b=k*4+3,c=(k+1)*4+3,d=(k+1)*4+2;
+      indices.push(a,b,c,a,c,d);
+    }
+    result.push({vertices:slab.vertices,indices:new Uint32Array(indices),
+      undersideY: Math.min(...Array.from(slab.vertices).filter((_,i)=>i%12===7))});
+    for (const _pier of edge.piers ?? []) {
+      const pier = visible[cursor++];
+      result.push({ ...pier, undersideY: result[result.length - 1].undersideY });
+    }
+  }
+  return result;
+}
