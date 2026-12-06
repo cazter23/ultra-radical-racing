@@ -124,6 +124,7 @@ These three changes go in before phase 1, which is the first phase to need them.
 - ✅ Laps, positions, start countdown, finish, results (headless fixed-step system).
 - ✅ Basic HUD (speed, nitro, position, lap, countdown, results).
 - ✅ Restart (Enter / `restartRace`) and post-finish cool-down drive.
+- ✅ A5: marker-based intervals ahead/behind and final finish gap; debounced velocity-based wrong-way warning, transition event and HUD. Covered in `test/raceGaps.test.ts`.
 
 **Done when**
 - ✅ A full race can be started, run, finished and restarted cleanly.

@@ -15,6 +15,8 @@ export interface GameEvents {
   carHit: { a: CarEntity; b: CarEntity; impulse: number };
   /** The cosmetic gearbox changed gear. `gear` is the new gear (1-based). */
   gearShift: { car: CarEntity; gear: number; up: boolean };
+  /** Player has sustained reverse travel along the route, or recovered. Once per transition. */
+  wrongWay: { car: CarEntity; on: boolean };
   /** Start countdown tick, once per whole second. */
   countdown: { secondsLeft: number };
   /** Countdown hit zero; cars are released and the race clock starts. */

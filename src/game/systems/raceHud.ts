@@ -118,6 +118,40 @@ const CSS = `
   text-shadow: 0 1px 4px rgba(5, 2, 12, 0.95), 0 0 6px rgba(0, 255, 255, 0.5);
 }
 
+#${ROOT_ID} .rh-gap {
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #9ff;
+  text-shadow: 0 0 8px rgba(0, 255, 255, 0.7);
+}
+
+#${ROOT_ID} .rh-gap-behind { color: #f9f; }
+#${ROOT_ID} [hidden] { display: none; }
+
+#${ROOT_ID} .rh-wrong-way {
+  position: fixed;
+  top: 22%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-size: clamp(28px, 5vw, 58px);
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #ffe8fc;
+  text-shadow: 0 3px 12px #05020c, 0 0 14px #ff2bd6, 0 0 32px #ff2bd6;
+  animation: rh-wrong-flash 1s ease-in-out infinite;
+}
+
+@keyframes rh-wrong-flash {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #${ROOT_ID} .rh-wrong-way { animation: none; }
+}
+
 #${ROOT_ID} .rh-lap-block {
   display: flex;
   flex-direction: column;
@@ -394,6 +428,8 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
           <span class="rh-pos-num" id="rh-pos-num">1</span>
           <span class="rh-pos-total" id="rh-pos-total">/ ${world.cars.length}</span>
         </div>
+        <div class="rh-gap" id="rh-gap-ahead" aria-label="Gap to car ahead" hidden></div>
+        <div class="rh-gap rh-gap-behind" id="rh-gap-behind" aria-label="Gap to car behind" hidden></div>
       </div>
       <div class="rh-lap-block">
         <div class="rh-label">LAP</div>
@@ -410,6 +446,7 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
         <span class="rh-time-val rh-time-best" id="rh-best-time">--:--.--</span>
       </div>
     </div>
+    <div class="rh-wrong-way" id="rh-wrong-way" role="status" hidden>WRONG WAY</div>
     <div class="rh-center" id="rh-center">
       <div class="rh-center-main" id="rh-center-main"></div>
       <div class="rh-center-sub" id="rh-center-sub"></div>
@@ -435,6 +472,9 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
   `;
   document.body.appendChild(root);
 
+  const gapAheadEl = root.querySelector<HTMLElement>('#rh-gap-ahead')!;
+  const gapBehindEl = root.querySelector<HTMLElement>('#rh-gap-behind')!;
+  const wrongWayEl = root.querySelector<HTMLElement>('#rh-wrong-way')!;
   const posNumEl = root.querySelector<HTMLElement>('#rh-pos-num')!;
   const posTotalEl = root.querySelector<HTMLElement>('#rh-pos-total')!;
   const lapEl = root.querySelector<HTMLElement>('#rh-lap')!;
@@ -550,6 +590,10 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
     resultsEl.classList.add('rh-open');
   }
 
+  bus.on('wrongWay', ({ car, on }) => {
+    if (car === world.player) wrongWayEl.hidden = !on;
+  });
+
   bus.on('countdown', ({ secondsLeft }) => {
     showBanner('countdown', String(secondsLeft), '', Infinity, 0);
   });
@@ -592,6 +636,7 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
     resultsEl.classList.remove('rh-open');
     resBodyEl.textContent = '';
     playerFinishPos = null;
+    gapAheadEl.hidden = gapBehindEl.hidden = wrongWayEl.hidden = true;
     lastPos = lastTotal = lastLap = lastLapTime = lastBest = '';
   });
 
@@ -601,6 +646,11 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
       if (race) {
         const st = race.cars.get(world.player);
         if (st) {
+          gapAheadEl.hidden = race.phase === 'countdown' || race.gapAhead === null;
+          gapBehindEl.hidden = race.phase !== 'racing' || st.finishTime !== null || race.gapBehind === null;
+          if (!gapAheadEl.hidden) gapAheadEl.textContent = `▲ +${race.gapAhead!.toFixed(2)}`;
+          if (!gapBehindEl.hidden) gapBehindEl.textContent = `▼ −${race.gapBehind!.toFixed(2)}`;
+          wrongWayEl.hidden = !race.wrongWay || race.phase !== 'racing' || st.finishTime !== null;
           const totalLaps = Math.max(1, Math.round(RACE.laps));
           const posStr = String(st.position);
           const totalStr = `/ ${world.cars.length}`;

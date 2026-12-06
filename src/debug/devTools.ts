@@ -140,6 +140,10 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   gearsF.add(DRIVETRAIN, 'launchRpm', 1500, 8000);
   const raceF = gui.addFolder('Race');
   raceF.add(RACE, 'laps', 1, 10, 1);
+  raceF.add(RACE, 'gapMarkerSpacing', 1, 100, 1);
+  raceF.add(RACE, 'wrongWaySeconds', 0.1, 5, 0.1);
+  raceF.add(RACE, 'wrongWayMinSpeed', 1, 20, 0.5);
+  raceF.add(RACE, 'wrongWayClearSeconds', 0.1, 2, 0.1);
   raceF.add(RACE, 'countdownSeconds', 0, 10, 1);
   raceF.add(RACE, 'finishGraceSeconds', 0, 30, 1);
   raceF.add(RACE, 'cooldownSpeedMul', 0.2, 1, 0.05);

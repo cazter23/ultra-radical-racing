@@ -28,7 +28,7 @@ A system is `{ step?(dt), frame?(dt, alpha, time) }` ([`game/system.ts`](../src/
 | 3 | `nitro` | `senseCars`: drift and wall near-miss fills per car, then car near-miss sensing and fill. |
 | 4 | `eventDetection` | Compares each car's physics state with the previous step and emits events. |
 | 5 | `gears` | Cosmetic gearbox per car from speed and the step's throttle (`car/drivetrain.ts`). Emits `gearShift`. Never feeds physics. |
-| 6 | `race` | Race rules (`game/systems/race.ts`): countdown, unwrapped progress from `TRACK.startS` (teleport-clamped), laps and lap times, stable standings, finish and grace period. Runs after `physics` because it needs this step's projected `phys.s`; when countdown hits zero, `driving` releases all cars on the next step. Owns `world.race` and emits the race events. |
+| 6 | `race` | Race rules (`game/systems/race.ts`): countdown, unwrapped progress from `TRACK.startS` (teleport-clamped), laps and lap times, stable standings, finish and grace period, marker-based intervals and velocity-based wrong-way detection. Runs after `physics` because it needs this step's projected `phys.s`; when countdown hits zero, `driving` releases all cars on the next step. Owns `world.race` and emits the race events. |
 
 **Per-frame systems** (`Game.ts`, `game/systems/`), in order. Browser-only:
 
@@ -40,7 +40,7 @@ A system is `{ step?(dt), frame?(dt, alpha, time) }` ([`game/system.ts`](../src/
 | 4 | `bloomKick` | Bloom strength += nitro kick |
 | 5 | `audio` | Web Audio for the player car. The engine voice is a synthesised electric motor by default ([decision 0008](decisions/0008-electric-motor-voice.md)); E cycles it to recorded petrol loops ([decision 0007](decisions/0007-engine-samples.md)) and a synth placeholder. Everything else is synthesised ([decision 0006](decisions/0006-procedural-audio.md)). Creates the `AudioContext` on the first key press or click. Subscribes to `gearShift`, `driftStart/End`, `nitroStart/End`, `nearMiss`, `wallHit`, `carHit`. |
 | 6 | `hud` | `devTools.update` (HUD readout, including FX ON/OFF) |
-| 7 | `raceHud` | Neon race HUD DOM overlay (`game/systems/raceHud.ts`): centred countdown (`3, 2, 1, GO`), live position, lap, current/best lap timers, `LAP N` / `FINAL LAP` flash, player finish banner and post-race results table. Subscribes to `countdown`, `raceStart`, `lapComplete`, `carFinished`, `raceFinish` and reads `world.race` (read-only). |
+| 7 | `raceHud` | Neon race HUD DOM overlay (`game/systems/raceHud.ts`): centred countdown (`3, 2, 1, GO`), live position and adjacent-car intervals, flashing wrong-way warning, lap, current/best lap timers, `LAP N` / `FINAL LAP` flash, player finish banner and post-race results table. Subscribes to `countdown`, `raceStart`, `lapComplete`, `carFinished`, `raceFinish`, `wrongWay` and reads `world.race` (read-only). |
 | 8 | `render` | `composer.render()`: RenderPass → UnrealBloomPass → OutputPass |
 
 Order matters: visuals before camera (the camera follows the interpolated transform), speed lines after the camera (they face it and recycle once behind it), render last.
@@ -63,9 +63,19 @@ World  { track, cars, physList, physics, player, time, contacts, inputs, drivetr
 CarEntity { phys: CarPhysics, role: 'player' | 'rival', driver: AIDriver | null }
 ```
 
-The browser `Car` (`car/Car.ts`) is a `CarEntity` plus visuals (`vis`). `driver` is null when the keyboard drives the car. `role` is where traffic joins later. `world.physics` is the `PhysicsWorld` every car's body lives in; `createWorld` takes it from the cars and checks they share it. `world.time` is sim seconds, advanced once per fixed step. `world.inputs` holds the `DriveInput` each car used this step (set by `driving`), and `world.drivetrains` the cosmetic gear and rpm per car (owned by `gears`); audio reads both. `world.race` (`RaceState | null`, owned by `race`) holds `phase` (`'countdown' | 'racing' | 'finished'`), `countdownLeft`, `elapsed`, per-car `cars` map (`progress`, `lap`, `lapTimes`, `finishTime`, `position`), live `standings`, and final `results` once finished.
+The browser `Car` (`car/Car.ts`) is a `CarEntity` plus visuals (`vis`). `driver` is null when the keyboard drives the car. `role` is where traffic joins later. `world.physics` is the `PhysicsWorld` every car's body lives in; `createWorld` takes it from the cars and checks they share it. `world.time` is sim seconds, advanced once per fixed step. `world.inputs` holds the `DriveInput` each car used this step (set by `driving`), and `world.drivetrains` the cosmetic gear and rpm per car (owned by `gears`); audio reads both. `world.race` (`RaceState | null`, owned by `race`) holds `phase` (`'countdown' | 'racing' | 'finished'`), `countdownLeft`, `elapsed`, `gapAhead`/`gapBehind` (seconds or null), `wrongWay`, per-car `cars` map (`progress`, `lap`, `lapTimes`, `finishTime`, `position`), live `standings`, and final `results` once finished.
 
 **Restarting a race (`game/restart.ts`).** `restartRace(world)` (Node-safe) restores the world bit-identically to a fresh start: zeroes `world.time`, clears `contacts`/`inputs`/`drivetrains`, rebuilds the Rapier `PhysicsWorld` (freeing the old WASM world and recreating the static wall colliders), resets every `CarPhysics` (starting nitro, flags, timers, new Rapier body) and places each car on its `gridSlot`, resets every `AIDriver`, and invokes `world.resetHooks` so stateful systems (`eventDetection`, `race`, `driving`, and browser-side `raceHud`, `audio`, `speedLines`) clear their closure state without emitting stray events. In the browser, Enter calls `restartRace(world)`, zeroes the loop accumulator, resets car visuals and snaps `ChaseCamera` directly behind the player.
+
+## Race intervals and wrong-way warning (A5)
+
+The Node-safe race system owns both additions; the HUD only displays race state. Each car has a preallocated `Float64Array` of pass times for progress markers every `RACE.gapMarkerSpacing` metres (25 by default). Marker IDs use unwrapped race progress from the start line, including grid markers and all laps, so a start-line wrap or lapped car cannot reuse another lap's timestamp. Crossings are interpolated within the accepted fixed-step progress delta. Teleports do not record crossings, and reversing/re-crossing never replaces an original forward pass.
+
+At a trailing car's marker crossing, the interval is its crossing time (now) minus the leading car's recorded time at that same marker. The displayed measurement is held until another marker is passed, keeping matched-speed intervals stable rather than making them sawtooth between markers. The player's `gapAhead` uses its own latest marker and the car ahead in the standings; `gapBehind` uses the trailing neighbour's latest marker and the player's time there. Values are null without a neighbour or shared recorded history. A finished player's final ahead interval is the difference between the two interpolated finish times; it stays fixed during cool-down, and the behind readout is hidden. No distance/speed estimate is used. Normal gap updates allocate no per-step history objects or arrays; spacing/lap-count tuning edits rebuild history once. Restart clears the history and readouts.
+
+Wrong-way detection uses `vx * proj.tx + vz * proj.tz`, independently of car heading. Continuous negative travel while faster than `RACE.wrongWayMinSpeed` (5 m/s) sets `wrongWay` after `RACE.wrongWaySeconds` (1.5 s). A brief slide, sideways motion or slow reverse resets the pending timer. Positive route travel for `RACE.wrongWayClearSeconds` (0.5 s) clears the warning; stopping does not count as recovery. The flag and timers are cleared during countdown and when the player finishes, including the finish grace period. `wrongWay {car, on}` emits once per actual transition. Restart resets quietly, like the existing race events.
+
+The race HUD shows cyan `▲ +0.84` and magenta `▼ −1.20` intervals beneath position, hiding unavailable values. A separate magenta WRONG WAY banner pulses while active and racing, with reduced-motion support. The four tunables have Race-folder sliders in `devTools.ts`.
 
 ## Events
 
@@ -83,6 +93,7 @@ The browser `Car` (`car/Car.ts`) is a `CarEntity` plus visuals (`vis`). `driver`
 | `raceStart` | *(none)* | Countdown reached zero; cars are released and the race clock starts. |
 | `lapComplete` | `{ car, lap, lapTime }` | A car completed `lap` (1-based, up to `RACE.laps`). `lapTime` is seconds for that lap. Reversing and re-crossing does not re-emit. |
 | `carFinished` | `{ car, position, time }` | A car reached `RACE.laps × track.length`. `position` is 1-based; `time` is race seconds since `raceStart`. |
+| `wrongWay` | `{ car, on }` | Player has travelled against the projection tangent above the minimum speed for the configured delay, or recovered for the clear delay. One event per on/off transition; suppressed during countdown and after player finish. |
 | `raceFinish` | `{ results }` | The player has finished and either every car has finished or `RACE.finishGraceSeconds` has passed. `results` ranks finished cars by finish time, then unfinished cars by progress. |
 
 Each is emitted once per transition, never every step. `car` is the `CarEntity`; compare with `world.player` for player-only effects.
@@ -139,7 +150,7 @@ One per area; the lil-gui panel edits them live, so read values at the point of 
 | `track/trackConfig.ts` | `TRACK` |
 | `car/drivetrainConfig.ts` | `DRIVETRAIN` (gear ratios, shift points; cosmetic) |
 | `audio/audioConfig.ts` | `AUDIO` (volumes, mute, sound-design curve parameters) |
-| `game/raceConfig.ts` | `RACE` (`laps`, `countdownSeconds`, `finishGraceSeconds`, `cooldownSpeedMul`; `?laps=N` overrides `laps`) |
+| `game/raceConfig.ts` | `RACE` (`laps`, `countdownSeconds`, `finishGraceSeconds`, `cooldownSpeedMul`, `gapMarkerSpacing`, `wrongWaySeconds`, `wrongWayMinSpeed`, `wrongWayClearSeconds`; `?laps=N` overrides `laps`) |
 
 The camera effects live in `CAMERA` and the speed lines in `SPEED_LINES` (in `render/renderConfig.ts`).
 
@@ -257,6 +268,7 @@ The compiler currently accepts one forward flat edge with continuous barriers on
 - `test/engineSamples.test.ts` checks the loop manifest: sorted by rpm, every file exists under `public/` and is a WAV, the set is under 1.5 MB, every file has a CC0 entry in `CREDITS.md`.
 - `test/camera.test.ts` checks that with FX off the shake, lag and kicks add exactly nothing.
 - `test/race.test.ts` checks the race rules and restart flow: countdown hold and release, unwrapped progress and lap counting, reversing over the line, `placeAt` teleport clamping, stable positions for level cars, finish-grace finalisation, a full 2-lap all-AI race, bit-identical 30 s restart vs fresh world, zero stray events on mid-countdown/mid-race/post-finish restarts, and post-finish cool-down AI.
+- `test/raceGaps.test.ts` checks prescribed-speed intervals, stable matching speeds, recorded history with a stopped leader, non-divisible lap lengths/lapping, missing history, teleports/reversing, final gaps, tuning/restart resets, curved-tangent wrong-way delay/clear behavior, spin/slow/countdown exclusions and exactly-once events.
 
 ## Extension points (planned)
 

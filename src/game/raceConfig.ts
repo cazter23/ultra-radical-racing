@@ -3,6 +3,11 @@
 
 export const RACE = {
   laps: 3,
+  /** Progress interval for pass-time measurements (m), measured from the start line across all laps. */
+  gapMarkerSpacing: 25,
+  wrongWaySeconds: 1.5,
+  wrongWayMinSpeed: 5,
+  wrongWayClearSeconds: 0.5,
   countdownSeconds: 3,
   /** Seconds after the player finishes before results are finalised (unfinished cars ranked by distance). */
   finishGraceSeconds: 15,

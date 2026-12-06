@@ -36,6 +36,10 @@ export interface RaceState {
   countdownLeft: number;
   /** Race clock in seconds since `raceStart` (0 during countdown). */
   elapsed: number;
+  /** Last measured interval to the adjacent cars in the standings (s), or null without a shared marker. */
+  gapAhead: number | null;
+  gapBehind: number | null;
+  wrongWay: boolean;
   /** Per-car race state, keyed by CarEntity. */
   cars: Map<CarEntity, CarRaceState>;
   /** Cars ordered by current standing (index 0 = 1st). */
@@ -63,6 +67,9 @@ interface CarTracker {
   prevS: number;
   completedLaps: number;
   lapStartTime: number;
+  markerTimes: Float64Array;
+  /** Furthest forward marker reached; reversing/re-crossing never overwrites a pass time. */
+  latestMarker: number;
 }
 
 /** Signed shortest wrapped delta from `fromS` to `toS` on a closed loop of length `length`. */
@@ -75,7 +82,7 @@ function wrappedDelta(fromS: number, toS: number, length: number): number {
 
 /**
  * Fixed step 6: race rules (countdown, unwrapped progress, laps, positions, finish). Owns
- * `world.race` and emits `countdown`, `raceStart`, `lapComplete`, `carFinished` and `raceFinish`.
+ * `world.race`, marker intervals and wrong-way detection. Emits countdown, lap, finish and wrongWay events.
  * Node-safe and deterministic.
  */
 export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): System {
@@ -87,11 +94,92 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
   let race!: RaceState;
   let lastAnnounced = Infinity;
   let raceStartTime = 0;
+  let markerSpacing = 0;
+  let markerFinish = 0;
+  let firstMarker = 0;
+  let backwardsFor = 0;
+  let forwardsFor = 0;
+  const trackerByCar = new Map<CarEntity, CarTracker>();
+
+  function resetMarkers(spacing: number, finish: number, time: number) {
+    markerSpacing = spacing;
+    markerFinish = finish;
+    firstMarker = 0;
+    for (const t of trackers) firstMarker = Math.min(firstMarker, Math.floor(t.state.progress / spacing));
+    const count = Math.ceil(finish / spacing) - firstMarker + 1;
+    for (const t of trackers) {
+      t.markerTimes = new Float64Array(count).fill(NaN);
+      t.latestMarker = Math.floor(t.state.progress / spacing);
+      // Only an exact initial marker has a known time; never invent history ahead of the grid.
+      if (Math.abs(t.state.progress - t.latestMarker * spacing) < EPS) {
+        t.markerTimes[t.latestMarker - firstMarker] = time;
+      }
+    }
+    race.gapAhead = race.gapBehind = null;
+  }
+
+  function recordMarkers(t: CarTracker, previous: number, ds: number, elapsed: number, dt: number) {
+    if (ds <= 0) return;
+    const last = Math.floor(Math.min(t.state.progress, markerFinish) / markerSpacing);
+    for (let marker = Math.max(t.latestMarker + 1, Math.floor(previous / markerSpacing) + 1); marker <= last; marker++) {
+      const fraction = Math.min(1, Math.max(0, (marker * markerSpacing - previous) / ds));
+      t.markerTimes[marker - firstMarker] = elapsed - dt + dt * fraction;
+      t.latestMarker = marker;
+    }
+  }
+
+  /** Time at the trailing car's latest marker minus the leading car's time at that same marker. */
+  function interval(trailing: CarTracker, leading: CarTracker): number | null {
+    const i = trailing.latestMarker - firstMarker;
+    const difference = trailing.markerTimes[i] - leading.markerTimes[i];
+    return Number.isFinite(difference) && difference >= -EPS ? Math.max(0, difference) : null;
+  }
+
+  function updateGaps() {
+    const player = trackerByCar.get(world.player)!;
+    const position = player.state.position - 1;
+    const ahead = race.standings[position - 1];
+    const behind = race.standings[position + 1];
+    if (player.state.finishTime !== null) {
+      race.gapAhead = ahead?.finishTime != null ? Math.max(0, player.state.finishTime - ahead.finishTime) : null;
+      race.gapBehind = null;
+    } else {
+      race.gapAhead = ahead ? interval(player, trackerByCar.get(ahead.car)!) : null;
+      race.gapBehind = behind ? interval(trackerByCar.get(behind.car)!, player) : null;
+    }
+  }
+
+  function setWrongWay(on: boolean) {
+    if (race.wrongWay === on) return;
+    race.wrongWay = on;
+    bus.emit('wrongWay', { car: world.player, on });
+  }
+
+  function updateWrongWay(dt: number) {
+    if (race.phase !== 'racing' || carsMap.get(world.player)!.finishTime !== null) {
+      backwardsFor = forwardsFor = 0;
+      setWrongWay(false);
+      return;
+    }
+    const p = world.player.phys;
+    const along = p.vx * p.proj.tx + p.vz * p.proj.tz;
+    if (along < 0 && Math.hypot(p.vx, p.vz) > RACE.wrongWayMinSpeed) {
+      backwardsFor += dt;
+      forwardsFor = 0;
+      if (backwardsFor + EPS >= RACE.wrongWaySeconds) setWrongWay(true);
+    } else {
+      backwardsFor = 0;
+      forwardsFor = along > 0 ? forwardsFor + dt : 0;
+      if (forwardsFor + EPS >= RACE.wrongWayClearSeconds) setWrongWay(false);
+    }
+  }
 
   function initRace() {
     const totalLaps0 = Math.max(1, Math.round(RACE.laps));
     carsMap = new Map<CarEntity, CarRaceState>();
     trackers = [];
+    trackerByCar.clear();
+    backwardsFor = forwardsFor = 0;
 
     for (const car of world.cars) {
       const progress = wrappedDelta(TRACK.startS, car.phys.s, L);
@@ -105,7 +193,10 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
         position: 1,
       };
       carsMap.set(car, state);
-      trackers.push({ state, prevS: car.phys.s, completedLaps: 0, lapStartTime: 0 });
+      const tracker: CarTracker = { state, prevS: car.phys.s, completedLaps: 0, lapStartTime: 0,
+        markerTimes: new Float64Array(0), latestMarker: -1 };
+      trackers.push(tracker);
+      trackerByCar.set(car, tracker);
     }
 
     // Initial standings: strictly by progress descending, preserving car order on ties.
@@ -117,6 +208,9 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
       phase: runCountdown ? 'countdown' : 'racing',
       countdownLeft: runCountdown ? Math.max(0, RACE.countdownSeconds) : 0,
       elapsed: 0,
+      gapAhead: null,
+      gapBehind: null,
+      wrongWay: false,
       cars: carsMap,
       standings,
       results: null,
@@ -124,6 +218,7 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
     world.race = race;
     lastAnnounced = Infinity;
     raceStartTime = world.time;
+    resetMarkers(Math.max(1, RACE.gapMarkerSpacing), totalLaps0 * L, 0);
   }
 
   initRace();
@@ -157,10 +252,11 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
 
   return {
     step(dt) {
-      if (race.phase === 'finished') return;
+      if (race.phase === 'finished') { updateWrongWay(0); return; }
 
       // --- Countdown ---------------------------------------------------------
       if (race.phase === 'countdown') {
+        updateWrongWay(0);
         for (const t of trackers) t.prevS = t.state.car.phys.s;
 
         if (race.countdownLeft <= EPS) {
@@ -195,6 +291,11 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
       const totalLaps = Math.max(1, Math.round(RACE.laps));
       const maxStepDist = Math.max(CAR.maxSpeed * NITRO.speedMult * TELEPORT_SPEED_MULT, 1) * dt;
       const justFinished: CarRaceState[] = [];
+      const spacing = Math.max(1, RACE.gapMarkerSpacing);
+      if (spacing !== markerSpacing || totalLaps * L !== markerFinish) {
+        // A live tuning edit starts a fresh measurement history; normal fixed steps allocate nothing for gaps.
+        resetMarkers(spacing, totalLaps * L, elapsed - dt);
+      }
 
       for (const t of trackers) {
         const st = t.state;
@@ -209,6 +310,7 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
         st.progress += ds;
 
         if (st.finishTime === null) {
+          recordMarkers(t, prevProgress, ds, elapsed, dt);
           while (t.completedLaps < totalLaps && st.progress >= (t.completedLaps + 1) * L) {
             t.completedLaps++;
             const target = t.completedLaps * L;
@@ -232,6 +334,8 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
       }
 
       updateStandings(false);
+      updateGaps();
+      updateWrongWay(dt);
 
       if (justFinished.length > 0) {
         justFinished.sort((a, b) => a.position - b.position);
@@ -246,6 +350,7 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
         const graceElapsed = elapsed - playerState.finishTime >= RACE.finishGraceSeconds - EPS;
         if (allFinished || graceElapsed) {
           updateStandings(true);
+          updateGaps();
           race.phase = 'finished';
           const results: RaceResult[] = race.standings.map((st) => ({
             car: st.car,
