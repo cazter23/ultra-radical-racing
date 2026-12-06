@@ -59,12 +59,13 @@ These three changes go in before phase 1, which is the first phase to need them.
 ## ⬜ Phase 2: Rapier port
 
 **Scope**
-- **First, as a refactor before any Rapier code:** split `CarPhysics` into
+- ✅ **First, as a refactor before any Rapier code:** split `CarPhysics` into
   - **handling:** steering, grip and drift ([decision 0002](decisions/0002-arcade-grip-model.md))
-  - **collision:** walls and car-vs-car
-  - **nitro and scoring:** the meter, plus fills driven by drift and near-miss *events*
+  - **integrate:** position from velocity
+  - **collision:** walls and car-vs-car response only
+  - **nitro:** the meter, plus fills that stay per-step and continuous (not driven by events). Near-miss sensing (`proximity.ts`) is kept outside collision, because Rapier gives contacts, not near-misses.
 
-  The tests must pass unchanged after the split. Then only the collision part gets replaced by Rapier.
+  Done: a pure refactor, with every test unchanged and a step-by-step state dump identical to before. Next, integrate and collision get replaced by Rapier.
 - Move car physics onto Rapier rigid bodies, keeping the current arcade feel: custom handling forces on top, not a sim vehicle.
 - Static colliders for track walls.
 - Car-to-car contact through Rapier.

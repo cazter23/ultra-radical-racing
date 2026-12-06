@@ -33,7 +33,10 @@ src/
   game/grid.ts         starting grid slots (shared by game and tests)       [Node-safe]
   game/fx.ts           FX.enabled, the F-key A/B switch for phase 1 effects   [Node-safe]
   input/Keyboard.ts    DriveInput: the one input shape for player and AI
-  car/CarPhysics.ts    arcade car model, wall + car collisions, nitro fill   [Node-safe]
+  car/CarPhysics.ts    owns car state; step() calls the modules below      [Node-safe]
+  car/handling.ts, integrate.ts, collision.ts, proximity.ts, nitro.ts, carBody.ts
+                       steer/grip/drift, move, wall + car response, near-miss sensing, nitro meter
+                       (Rapier replaces integrate + collision)              [all Node-safe]
   car/Car.ts           physics + visuals glue, interpolation, nitro visuals
   car/carMesh.ts       procedural car model
   car/drivetrain.ts    cosmetic gear + rpm from speed and throttle           [Node-safe]

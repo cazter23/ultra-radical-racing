@@ -89,7 +89,13 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `game/grid.ts` | Starting grid slots | AI and track config |
 | `track/Track.ts` | Centreline sampled at uniform arc length (`px, pz, tx, tz, curvature`); `sampleAt(s)`, `nearestIndex`, `project(x,z)` → `{s, lateral, tangent}` | three (curve maths only) |
 | `track/trackMesh.ts` | Road, lane lines, walls, neon tubes, posts, arches (DOM canvas textures) | Track |
-| `car/CarPhysics.ts` | Arcade model (see [decision 0002](decisions/0002-arcade-grip-model.md)); walls via `Track.project`; nitro meter; `collideCars` | Track, car and nitro config |
+| `car/CarPhysics.ts` | Owns the car state and public surface (`step`, `placeAt`, `speed`, `s`, `collideCars`, `CarContact`). `step()` calls the modules below in a fixed order (see "Car physics modules") | the car modules, Track |
+| `car/handling.ts` | Steering ramp and yaw, the grip model ([decision 0002](decisions/0002-arcade-grip-model.md)), longitudinal accel/brake/drag, drift detection. Produces the new velocity; takes `boosting` and `vmax` from nitro. Node-safe. | car and nitro config |
+| `car/integrate.ts` | `x += vx·dt`, `z += vz·dt`. Node-safe. | none |
+| `car/collision.ts` | Wall response (push-out, bounce, scrub, nose nudge, `wallImpact`, touched-this-step) and the car-vs-car circle bump. No nitro or near-miss logic. Node-safe. | carBody, car config, Track |
+| `car/proximity.ts` | Near-miss sensing: wall gap, car-in-range, relative speed. Node-safe. | carBody, Track |
+| `car/nitro.ts` | Meter, drain, `boosting`/`vmax`, drift + wall near-miss fill, car near-miss fill. Node-safe. | car and nitro config |
+| `car/carBody.ts` | The car footprint shared by collision and sensing: `CAR_RADIUS`, `wallLimit(track)`. Node-safe. | Track |
 | `car/Car.ts`, `carMesh.ts` | Visuals and interpolation; no physics | CarPhysics |
 | `ai/AIDriver.ts` | Pure-pursuit lane following, curvature-based target speed, traffic avoidance, stuck reset | Track, CarPhysics (read) |
 | `camera/ChaseCamera.ts` | Follows the car's interpolated transform | Car |
@@ -130,6 +136,24 @@ The default electric voice is pure synthesis and needs no assets. The rest of th
 - **Loading.** `AudioEngine`'s constructor (the first key press or click) fetches and decodes every loop with `decodeAudioData`, then starts one looping `AudioBufferSourceNode` per loop, each with its own gain; they run for the whole session. Until decoding finishes, or if any file fails, the synth placeholder plays and one `console.warn` is logged. `ENGINE_SAMPLE_STATE.status` (`idle`, `loading`, `ready`, `failed`) feeds the HUD's ENG tag.
 - **Per frame.** Each set (on, off) is crossfaded by rpm with equal-power weights over the two nearest loops, every loop's `playbackRate` is `rpm / loopRpm` (clamped by `sampleMaxPitchUp/Down`), and the two sets are blended by smoothed throttle. Only `AudioParam`s are nudged; no nodes are created per frame.
 
+## Car physics modules
+
+`CarPhysics` owns the state; each part is plain functions over it, typed with a narrow interface (or `Pick<>`) that shows what it reads and writes. `CarPhysics.step()` runs:
+
+1. **steer/yaw** (`handling.steerAndYaw`), returns the step's grip
+2. **grip** (`handling.applyGrip`), returns the body frame and forward/lateral speed
+3. **nitro drain** (`nitro.drainNitro`), sets `boosting`, returns `vmax`
+4. **longitudinal** (`handling.longitudinal`), sets `slip`, `drifting`, `fwdSpeed`, the new velocity
+5. **integrate** (`integrate`)
+6. **walls**: `Track.project` into `proj`, then `collision.collideWalls`; a touch stamps the last-wall time
+7. **nitro fill** (`nitro.fillNitro`) from `proximity.wallGap` and the time since the last wall touch
+
+`collideCars` keeps one pair loop. Per pair: range check (the near-miss radius, as before), then `collision.bumpCars`, then, if they didn't touch, `proximity.relativeSpeed` + `nitro.fillCarNearMiss`. Two passes would change results when 3+ cars bunch up.
+
+Nitro fills stay per-step and continuous, read from the state. They are not driven by bus events: events are edges, so the fill amounts would change.
+
+**The Rapier seam.** Rapier replaces **integrate**, **`collideWalls`** and **`bumpCars`** (the body moves itself, walls become static colliders, cars collide through contacts). **Handling** and **nitro** stay as they are and keep setting the velocity and the meter. **Proximity** stays too, because Rapier reports contacts, not near-misses. The touched-a-wall result and `wallImpact` would then come from Rapier contact events.
+
 ## Key data shapes
 
 - **`DriveInput`** `{throttle, brake, steer, nitro, handbrake}`: the one interface between drivers (keyboard, AI, future replay or network) and physics.
@@ -138,7 +162,7 @@ The default electric voice is pure synthesis and needs no assets. The rest of th
 
 ## Testing
 
-`test/` runs headless in Node through Vitest. Tests import only the Node-safe modules: `Track`, `CarPhysics`, `AIDriver`, the configs, `game/world`, `game/events`, `game/stepSystems`, `game/fx`, `car/drivetrain`, `audio/audioCurves`, `audio/evCurves`, `audio/engineMix`, `audio/engineSamples`, `camera/cameraFx`, `render/speedLineCurves` and `game/systems/{driving,collisions,eventDetection,gears,camera}`. Not `Game.ts`, which needs a renderer.
+`test/` runs headless in Node through Vitest. Tests import only the Node-safe modules: `Track`, `CarPhysics` (and the car modules it calls), `AIDriver`, the configs, `game/world`, `game/events`, `game/stepSystems`, `game/fx`, `car/drivetrain`, `audio/audioCurves`, `audio/evCurves`, `audio/engineMix`, `audio/engineSamples`, `camera/cameraFx`, `render/speedLineCurves` and `game/systems/{driving,collisions,eventDetection,gears,camera}`. Not `Game.ts`, which needs a renderer.
 
 - `test/harness.ts` simulates a car at a held speed and measures turn response. `eventRig` runs one car through the real fixed-step systems and logs events.
 - `test/handling.test.ts` guards the feel targets in [TUNING.md](TUNING.md).
@@ -160,7 +184,8 @@ The default electric voice is pure synthesis and needs no assets. The rest of th
 - **Rapier (phase 2).**
   - `CarPhysics` becomes a controller that applies arcade forces to a Rapier body.
   - `step(input, dt)`, `placeAt`, `proj`, `speed` and `fwdSpeed` keep their meaning, so AI, camera, visuals and tests don't change.
-  - Walls become static colliders. `collideCars` goes away in favour of Rapier contacts, plus a near-miss query. Contacts still land in `world.contacts`, so `eventDetection` and its events don't change.
+  - Rapier replaces `integrate`, `collideWalls` and `bumpCars` (see "Car physics modules"); handling, nitro and proximity stay.
+  - Walls become static colliders. `collideCars` goes away in favour of Rapier contacts, plus the existing near-miss sensing in `proximity.ts`. Contacts still land in `world.contacts`, so `eventDetection` and its events don't change.
 - **City tracks (phase 3).**
   - `Track` generalises from one closed centreline to a road network or a closed route through it.
   - AI keeps using `sampleAt`, `curvatureAt` and `project` on its current route.

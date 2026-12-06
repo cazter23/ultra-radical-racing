@@ -1,0 +1,59 @@
+import { CAR } from './carConfig';
+import { NITRO } from './nitroConfig';
+import type { DriveInput } from '../input/Keyboard';
+
+/**
+ * Nitro: the meter, drain and `boosting`, plus the three fills (drift, wall
+ * near-miss, car near-miss). Fills are per-step and continuous, read from the car
+ * state and `proximity` sensing, not driven by bus events (events are edges, so
+ * the fill amounts would change).
+ */
+
+/** What the drain reads and writes. */
+export interface NitroDrainState {
+  nitro: number;
+  boosting: boolean;
+  maxSpeedMul: number;
+}
+
+/** Decides `boosting`, drains the meter, and returns this step's top speed for handling. */
+export function drainNitro(c: NitroDrainState, inp: DriveInput, dt: number): number {
+  c.boosting = inp.nitro && c.nitro > 0;
+  if (c.boosting) c.nitro = Math.max(0, c.nitro - NITRO.drainRate * dt);
+  return CAR.maxSpeed * c.maxSpeedMul * (c.boosting ? NITRO.speedMult : 1);
+}
+
+/** What the per-car fills read and write. */
+export interface NitroFillState {
+  nitro: number;
+  fwdSpeed: number;
+  drifting: boolean;
+  slip: number;
+  nearMissWall: boolean;
+}
+
+/**
+ * Drift fill and wall near-miss fill, then the cap at a full tank.
+ * `wallGap` comes from `proximity.wallGap`; `sinceWallTouch` is seconds since the
+ * car last touched a wall (0 if it touched this step).
+ */
+export function fillNitro(c: NitroFillState, wallGap: number, sinceWallTouch: number, dt: number) {
+  const fwd = c.fwdSpeed;
+  if (fwd > NITRO.minSpeedForFill) {
+    const speedK = Math.min(1, fwd / CAR.maxSpeed);
+    if (c.drifting) c.nitro += NITRO.driftFill * Math.min(1, c.slip / 0.5) * speedK * dt;
+    if (wallGap < NITRO.wallNearMissDist && sinceWallTouch > 0.4) {
+      c.nitro += NITRO.wallNearMissFill * (1 - wallGap / NITRO.wallNearMissDist) * dt;
+      c.nearMissWall = true;
+    }
+  }
+  c.nitro = Math.min(1, c.nitro);
+}
+
+/** Car near-miss fill for one car passing another at `relSpeed` (from `proximity.relativeSpeed`). */
+export function fillCarNearMiss(c: Pick<NitroFillState, 'nitro' | 'fwdSpeed'> & { nearMissCar: boolean }, relSpeed: number, dt: number) {
+  if (c.fwdSpeed > NITRO.minSpeedForFill && relSpeed > 4) {
+    c.nitro = Math.min(1, c.nitro + NITRO.carNearMissFill * dt);
+    c.nearMissCar = true;
+  }
+}
