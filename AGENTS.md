@@ -10,7 +10,7 @@ This file is the source of truth for every coding agent. `CLAUDE.md` imports it.
 npm install
 npm run dev        # Vite dev server (http://localhost:5173)
 npm run build      # tsc type-check + production build
-npm test           # headless handling / AI / track tests (Vitest, <1 s)
+npm test           # headless handling / AI / track tests (Vitest, about 4 s)
 ```
 
 - **`?track=test`** selects the flat 1.505 km variable-width fixture; omit it for the original loop.
