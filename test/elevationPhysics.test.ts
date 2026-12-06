@@ -30,7 +30,10 @@ function edgeS(id: string, distance = 0) {
   return route.occurrences.find(o => o.edgeId === id)!.startS + distance;
 }
 function coastAt(car: CarPhysics, speed: number) {
-  const beforeDrag = speed / (1 - (CAR.drag + 0.15) * DT);
+  const n = car.support;
+  const slope = -(n.nx * Math.sin(car.heading) + n.nz * Math.cos(car.heading)) / n.ny;
+  const grade = car.grounded ? -CAR.gravity * CAR.gradeFactor * slope / Math.sqrt(1 + slope * slope) : 0;
+  const beforeDrag = (speed - grade * DT) / (1 - (CAR.drag + 0.15) * DT);
   const entrySpeed = speed > CAR.maxSpeed
     ? (beforeDrag - CAR.maxSpeed * 1.2 * DT) / (1 - 1.2 * DT) : beforeDrag;
   car.vx = Math.sin(car.heading) * entrySpeed;

@@ -7,6 +7,10 @@ export interface GameEvents {
   wallHit: { car: CarEntity; impact: number };
   /** Car entered a near-miss with a wall or another car. */
   nearMiss: { car: CarEntity; kind: 'wall' | 'car' };
+  /** Handling entered flight after coyote time. */
+  takeoff: { car: CarEntity };
+  /** Touchdown after a meaningful flight or a hard impact; emitted once. */
+  landing: { car: CarEntity; impact: number; airTime: number };
   driftStart: { car: CarEntity };
   driftEnd: { car: CarEntity };
   nitroStart: { car: CarEntity };

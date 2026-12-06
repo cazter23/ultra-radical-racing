@@ -117,6 +117,7 @@ export function longitudinal(
   boosting: boolean,
   vmax: number,
   dt: number,
+  gradeAccel = 0,
 ) {
   const { fx, fz, rx, rz, lat } = frame;
   let fwd = frame.fwd;
@@ -135,6 +136,8 @@ export function longitudinal(
   fwd -= fwd * (CAR.drag + (inp.throttle > 0 ? 0 : 0.15)) * dt;
   if (c.handbraking) fwd -= fwd * CAR.handbrakeDrag * dt;
 
+  if (gradeAccel !== 0) fwd += gradeAccel * dt;
+
   c.slip = Math.atan2(Math.abs(lat), Math.max(Math.abs(fwd), 1));
   c.drifting = c.slip > CAR.driftSlipAngle && fwd > 15;
   if (c.drifting) fwd -= fwd * CAR.driftDrag * dt;
@@ -144,4 +147,23 @@ export function longitudinal(
   c.latSpeed = lat;
   c.vx = fx * fwd + rx * lat;
   c.vz = fz * fwd + rz * lat;
+}
+
+/** Air control turns only the nose; no grip, brake, throttle, drag or drift detection. */
+export function steerInAir(c: SteerState & LongitudinalState, inp: DriveInput, boosting: boolean, dt: number) {
+  const before = c.heading;
+  const direction = Math.atan2(c.vx, c.vz);
+  c.steer = Math.max(-1, Math.min(1, inp.steer));
+  const wanted = c.heading - c.steer * CAR.airYawRate * dt;
+  const slip = Math.atan2(Math.sin(wanted - direction), Math.cos(wanted - direction));
+  c.heading = wanted + Math.max(-CAR.maxSlip, Math.min(CAR.maxSlip, slip)) - slip;
+  c.yawRate = Math.atan2(Math.sin(c.heading - before), Math.cos(c.heading - before)) / dt;
+  const fx = Math.sin(c.heading), fz = Math.cos(c.heading);
+  if (boosting) {
+    c.vx += fx * NITRO.extraAccel * dt;
+    c.vz += fz * NITRO.extraAccel * dt;
+  }
+  c.longAccel = boosting ? NITRO.extraAccel : 0;
+  c.fwdSpeed = c.vx * fx + c.vz * fz;
+  c.latSpeed = c.vx * -fz + c.vz * fx;
 }

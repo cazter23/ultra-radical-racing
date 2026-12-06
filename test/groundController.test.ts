@@ -59,7 +59,9 @@ function spawn(physics: PhysicsWorld, z: number, y: number, grounded = true) {
 
 // Set entry speed so the real coasting handling produces exactly the nominated test speed.
 function drive(car: CarPhysics, speed = 0) {
-  car.vz = speed / (1 - (CAR.drag + 0.15) * DT);
+  const slope = -car.support.nz / car.support.ny;
+  const grade = car.grounded && speed >= 0.5 ? -CAR.gravity * CAR.gradeFactor * slope / Math.sqrt(1 + slope * slope) : 0;
+  car.vz = car.airborne ? speed : (speed - grade * DT) / (1 - (CAR.drag + 0.15) * DT);
   car.drive(emptyInput(), DT);
 }
 

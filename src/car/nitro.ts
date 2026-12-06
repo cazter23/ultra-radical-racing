@@ -30,6 +30,7 @@ export interface NitroFillState {
   drifting: boolean;
   slip: number;
   nearMissWall: boolean;
+  airborne?: boolean;
 }
 
 /**
@@ -41,7 +42,7 @@ export function fillNitro(c: NitroFillState, wallGap: number, sinceWallTouch: nu
   const fwd = c.fwdSpeed;
   if (fwd > NITRO.minSpeedForFill) {
     const speedK = Math.min(1, fwd / CAR.maxSpeed);
-    if (c.drifting) c.nitro += NITRO.driftFill * Math.min(1, c.slip / 0.5) * speedK * dt;
+    if (c.drifting && !c.airborne) c.nitro += NITRO.driftFill * Math.min(1, c.slip / 0.5) * speedK * dt;
     if (wallGap < NITRO.wallNearMissDist && sinceWallTouch > 0.4) {
       c.nitro += NITRO.wallNearMissFill * (1 - wallGap / NITRO.wallNearMissDist) * dt;
       c.nearMissWall = true;

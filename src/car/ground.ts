@@ -5,7 +5,7 @@ import { CAR } from './carConfig';
 interface GroundState {
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
-  grounded: boolean; airborne: boolean; airTime: number; landImpact: number;
+  grounded: boolean; airborne: boolean; airTime: number; landImpact: number; landedAirTime: number;
   support: GroundHit; supportMisses: number; lookAheadMisses: number;
 }
 
@@ -35,6 +35,7 @@ function touchdownBodyVy(y: number, surface: number, vy: number, dt: number, phy
 /** Set the f64 controller velocity and return the vertical command for the Rapier step. */
 export function driveGround(c: GroundState, physics: PhysicsWorld, hit: GroundHit, dt: number) {
   c.landImpact = 0;
+  c.landedAirTime = 0;
   if (c.grounded) {
     c.vy = groundedVy(c.support, c.y, c.vx, c.vz, dt);
     if (c.vy < 0 && c.support.nx === 0 && c.support.nz === 0) {
@@ -66,7 +67,10 @@ export function updateSupport(c: GroundState, physics: PhysicsWorld, ahead: Grou
   const atSurface = supported && Math.abs(c.y - c.support.y) <= LAND_EPS;
   // A landing clamp can correct upward after a missed seam. That one-step correction
   // is consumed at touchdown; the outgoing road tangent determines the look-ahead.
-  const probeVy = !c.grounded && atSurface && c.landImpact > 0 ? planeVy(c.support, c.vx, c.vz) : c.vy;
+  // A grounded command describes the preceding step's plane. At a sharp crest it
+  // overstates the outgoing tangent by ~kappa*v^2*dt/2 and can defeat the AI margin.
+  // Predict from the refreshed support tangent, but retain the actual vy at takeoff.
+  const probeVy = atSurface && (c.grounded || c.landImpact > 0) ? planeVy(c.support, c.vx, c.vz) : c.vy;
   const predictedY = c.y + probeVy * t - 0.5 * (CAR.gravity + CAR.crestStick) * t * t;
   const aheadHit = physics.groundBelow(c.x + c.vx * t, predictedY + PROBE_LIFT,
     c.z + c.vz * t, PROBE_LIFT + 0.5, ahead);
@@ -77,6 +81,7 @@ export function updateSupport(c: GroundState, physics: PhysicsWorld, ahead: Grou
     c.landImpact = Math.max(0, -(c.vx * c.support.nx + c.vy * c.support.ny + c.vz * c.support.nz));
   }
   if (c.grounded) {
+    c.landedAirTime = c.airTime;
     c.airTime = 0;
     c.airborne = false;
   } else {

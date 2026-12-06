@@ -1,9 +1,9 @@
 import { AI } from './aiConfig';
-import { CAR_HALF_WIDTH } from '../car/carBody';
+import { CAR_HALF_WIDTH, LAND_EPS, LAUNCH_LOOKAHEAD } from '../car/carBody';
 import { CAR } from '../car/carConfig';
 import type { CarPhysics } from '../car/CarPhysics';
 import { emptyInput, type DriveInput } from '../input/Keyboard';
-import { createSection, type RaceRoute } from '../track/route';
+import { createProjection, createSection, type RaceRoute } from '../track/route';
 
 type MistakeKind = 'none' | 'earlyBrake' | 'lift' | 'wideLine';
 
@@ -25,6 +25,7 @@ export class AIDriver {
   private pt = createSection();
   private section = createSection();
   private aheadSection = createSection();
+  private airProjection = createProjection();
 
   private lane: number;
   private avoid = 0; // used by the reference autopilot path
@@ -136,6 +137,7 @@ export class AIDriver {
     this.pt = createSection();
     this.section = createSection();
     this.aheadSection = createSection();
+    this.airProjection = createProjection();
     this.lane = this.baseLane;
     this.avoid = 0;
     this.stuckT = 0;
@@ -179,17 +181,50 @@ export class AIDriver {
     return this.driveRival(car, others, time, dt, speedMul);
   }
 
-  /** Reference autopilot path (unchanged from baseline so `?autopilot` tests stay comparable). */
+  /** Pursuit follows the road below a flight without confirming race progress in the air. */
+  private guidanceS(car: CarPhysics): number {
+    if (!this.track.verticalCurvatureAt || car.grounded) return car.s;
+    const road = this.track.sampleAt(car.s + car.airTime * car.speed, this.section);
+    return this.track.project(car.x, road.position.y, car.z, car.routeProjection.hint, this.airProjection)?.s ?? car.s;
+  }
+
+  /** Sample densely enough to catch the fixture's 4 m crest inside the braking horizon. */
+  private crestSpeed(s: number, horizon: number): number {
+    const t = this.track;
+    if (t.isJumpAt?.(s)) return Infinity;
+    const launchAccel = CAR.gravity + CAR.crestStick + 2 * LAND_EPS / (LAUNCH_LOOKAHEAD * LAUNCH_LOOKAHEAD);
+    let cap = Infinity;
+    for (let k = 0; k <= horizon; k += 1) {
+      const at = s + k;
+      const curvature = t.verticalCurvatureAt!(at);
+      if (curvature > 0 && !t.isJumpAt?.(at)) cap = Math.min(cap, Math.sqrt(0.9 * launchAccel / curvature));
+    }
+    return cap;
+  }
+
+  /** Reference autopilot path; flat routes retain the baseline behavior. */
   private driveAutopilot(car: CarPhysics, others: CarPhysics[], time: number, dt: number, speedMul: number): DriveInput {
     const t = this.track;
     const o = this.out;
     const v = Math.max(0, car.fwdSpeed);
-    const s = car.s;
+    const s = this.guidanceS(car);
     const L = AI.lookAheadBase + v * AI.lookAheadPerSpeed;
     const section = t.sampleAt(s, this.section);
     const p = t.sampleAt(s + L, this.pt);
-    const left = Math.min(section.leftWidth, p.leftWidth) - 3;
-    const right = Math.min(section.rightWidth, p.rightWidth) - 3;
+    let left = Math.min(section.leftWidth, p.leftWidth) - 3;
+    let right = Math.min(section.rightWidth, p.rightWidth) - 3;
+    if (t.verticalCurvatureAt) {
+      // The network fixture has R=50 corners. Give reference autopilots the same
+      // inside-wall chord allowance rivals already use, preserving flat routes.
+      let nearC = 0;
+      for (let k = 0; k <= L + 24; k += 6) {
+        const c = t.curvatureAt(s + k);
+        if (Math.abs(c) > Math.abs(nearC)) nearC = c;
+      }
+      const extra = Math.min(AI.tightCornerMarginMax, Math.max(0, Math.abs(nearC) - AI.tightCornerCurv) * AI.tightCornerGain);
+      if (nearC < 0) left = Math.max(0, left - extra);
+      if (nearC > 0) right = Math.max(0, right - extra);
+    }
 
     let lane = this.baseLane + Math.sin(time * 0.11 + this.phase) * 4;
 
@@ -228,7 +263,9 @@ export class AIDriver {
     let maxC = 0;
     const horizon = 30 + v * 1.1;
     for (let k = 0; k <= horizon; k += 6) maxC = Math.max(maxC, Math.abs(t.curvatureAt(s + k)));
-    const cornerTarget = Math.sqrt(AI.lateralGrip / Math.max(maxC, 1e-4));
+    let cornerTarget = Math.sqrt(AI.lateralGrip / Math.max(maxC, 1e-4));
+    const crestCap = t.verticalCurvatureAt ? this.crestSpeed(s, horizon) : Infinity;
+    if (t.verticalCurvatureAt) cornerTarget = Math.min(cornerTarget, crestCap);
     let target = Math.min(CAR.maxSpeed * this.skill * speedMul, cornerTarget);
     if (blocker && blockGap < 12) target = Math.min(target, blocker.fwdSpeed + 2);
 
@@ -236,6 +273,7 @@ export class AIDriver {
     const brakeRef =
       speedMul < 1 ? Math.min(cornerTarget, blocker && blockGap < 12 ? blocker.fwdSpeed + 2 : Infinity) : target;
     o.brake = v > brakeRef + 4 ? Math.min(1, (v - brakeRef) / 10) : 0;
+    if (v > crestCap) o.brake = Math.max(o.brake, Math.min(1, (v - crestCap) / AI.brakeRamp));
     o.nitro = false;
     o.handbrake = false;
 
@@ -275,7 +313,7 @@ export class AIDriver {
     const t = this.track;
     const o = this.out;
     const v = Math.max(0, car.fwdSpeed);
-    const s = car.s;
+    const s = this.guidanceS(car);
     const myLat = car.proj.lateral;
     const coolingDown = speedMul < 1;
     this.lastSwitchClosed = false;
@@ -360,6 +398,8 @@ export class AIDriver {
       }
     }
 
+    const crestCap = t.verticalCurvatureAt ? this.crestSpeed(s, effectiveHorizon) : Infinity;
+    if (t.verticalCurvatureAt) cornerTarget = Math.min(cornerTarget, crestCap);
     const baseTarget = Math.min(straightCap, cornerTarget);
 
     // --- 3. Overtaking & side-by-side lane selection -------------------------
@@ -652,7 +692,8 @@ export class AIDriver {
       yieldCap < Infinity && v > yieldCap + AI.yieldBrakeMargin
         ? Math.min(1, (v - yieldCap) / AI.brakeRamp)
         : 0;
-    const brake = Math.max(cornerBrake, yieldBrake);
+    const crestBrake = v > crestCap ? Math.min(1, (v - crestCap) / AI.brakeRamp) : 0;
+    const brake = Math.max(cornerBrake, yieldBrake, crestBrake);
 
     // --- 7. AI nitro (rivals only, on clear straights, never overrides braking) ---
     const useNitro =

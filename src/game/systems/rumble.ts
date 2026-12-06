@@ -1,6 +1,5 @@
 // Per-frame gamepad vibration system for the player car. Node-safe (no DOM/navigator at import
 // time); takes a `getActuator` provider so tests can pass a fake actuator.
-// Note: takeoff and landing rumble events arrive with elevation step E5.
 import { INPUT } from '../../input/inputConfig';
 import type { RumbleActuator } from '../../input/PlayerInput';
 import type { GameBus } from '../events';
@@ -18,7 +17,7 @@ const CONTINUOUS_DURATION_MS = 75;
  * Per-frame system: drives `vibrationActuator.playEffect('dual-rumble', ...)` for the player car
  * from bus events and continuous boost/drift state.
  *
- * Crash rumble (`wallHit`, `carHit`) stays active when `FX.enabled` is false; speed-feel rumble
+ * Crash rumble (`wallHit`, `carHit`, `landing`) stays active when `FX.enabled` is false; speed-feel rumble
  * (`nearMiss`, `nitroStart`, boost, drift, `gearShift`) honours `FX.enabled`.
  * Fails silently when no actuator is present or `playEffect` is unsupported.
  */
@@ -69,6 +68,13 @@ export function rumbleSystem(world: World, bus: GameBus, getActuator: () => Rumb
     if (impact < INPUT.rumbleWallMinImpact) return;
     const t = clamp01(impact / Math.max(INPUT.rumbleWallFullImpact, 1e-3));
     const peak = INPUT.rumbleWallHit * t;
+    play(Math.round(90 + 130 * t), peak, peak * 0.6, true);
+  });
+
+  bus.on('landing', ({ car, impact }) => {
+    if (car !== world.player) return;
+    const t = clamp01(impact / 18);
+    const peak = INPUT.rumbleLanding * t;
     play(Math.round(90 + 130 * t), peak, peak * 0.6, true);
   });
 

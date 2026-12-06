@@ -1,8 +1,9 @@
 import { NITRO } from './nitroConfig';
-import { applyGrip, longitudinal, steerAndYaw } from './handling';
+import { CAR } from './carConfig';
+import { applyGrip, longitudinal, steerAndYaw, steerInAir } from './handling';
 import { driveGround, updateSupport } from './ground';
 import { wallResponse } from './collision';
-import { createCarBody, yawRotation } from './carBody';
+import { CAR_HALF_WIDTH, createCarBody, yawRotation } from './carBody';
 import { carsWithin, relativeSpeed, wallGap } from './proximity';
 import { drainNitro, fillCarNearMiss, fillNitro } from './nitro';
 import type { DriveInput } from '../input/Keyboard';
@@ -61,6 +62,9 @@ export class CarPhysics {
   airborne = false;
   airTime = 0;
   landImpact = 0;
+  /** Duration retained for the touchdown step, before airTime resets to zero. */
+  landedAirTime = 0;
+  private projectionValid = false;
   readonly support = { y: 0, nx: 0, ny: 1, nz: 0 };
   private readonly aheadSupport = { y: 0, nx: 0, ny: 1, nz: 0 };
   // Probe miss counters for the flat parity gate.
@@ -111,7 +115,8 @@ export class CarPhysics {
     this.y = this.vy = this.prevY = 0;
     this.grounded = true;
     this.airborne = false;
-    this.airTime = this.landImpact = 0;
+    this.airTime = this.landImpact = this.landedAirTime = 0;
+    this.projectionValid = false;
     this.support.y = this.support.nx = this.support.nz = 0;
     this.support.ny = 1;
     this.supportMisses = this.lookAheadMisses = 0;
@@ -144,7 +149,8 @@ export class CarPhysics {
     this.vy = 0;
     this.grounded = true;
     this.airborne = false;
-    this.airTime = this.landImpact = 0;
+    this.airTime = this.landImpact = this.landedAirTime = 0;
+    this.projectionValid = false;
     this.support.y = this.support.nx = this.support.nz = 0;
     this.support.ny = 1;
     this.supportMisses = this.lookAheadMisses = 0;
@@ -176,10 +182,22 @@ export class CarPhysics {
     this.wallImpact = 0;
     this.nearMissWall = false;
 
-    const grip = steerAndYaw(this, inp, dt);
-    const frame = applyGrip(this, grip, dt);
-    const vmax = drainNitro(this, inp, dt);
-    longitudinal(this, frame, inp, this.boosting, vmax, dt);
+    if (this.airborne) {
+      drainNitro(this, inp, dt);
+      steerInAir(this, inp, this.boosting, dt);
+    } else {
+      const grip = steerAndYaw(this, inp, dt);
+      const frame = applyGrip(this, grip, dt);
+      const vmax = drainNitro(this, inp, dt);
+      let gradeAccel = 0;
+      if (this.grounded) {
+        const n = this.support;
+        const slopeFwd = -(n.nx * frame.fx + n.nz * frame.fz) / n.ny;
+        const noCreep = Math.abs(frame.fwd) < 0.5 && inp.throttle === 0 && Math.abs(slopeFwd) < 0.15;
+        if (!noCreep) gradeAccel = -CAR.gravity * CAR.gradeFactor * slopeFwd / Math.sqrt(1 + slopeFwd * slopeFwd);
+      }
+      longitudinal(this, frame, inp, this.boosting, vmax, dt, gradeAccel);
+    }
     const bodyVy = driveGround(this, this.physics, this.aheadSupport, dt);
     this.syncBody(bodyVy);
   }
@@ -205,6 +223,9 @@ export class CarPhysics {
       wallResponse(this, wall.nx, wall.nz);
     }
     this.probeGround(dt);
+    if (!this.grounded && (this.airTime > 3 || this.y < this.physics.lowestGroundY - 20)) {
+      this.placeAt(this.proj.s, this.proj.lateral);
+    }
     if (this.track instanceof NetworkRoute && this.grounded) this.projectNetwork(true);
     this.syncBody();
   }
@@ -213,6 +234,7 @@ export class CarPhysics {
     if (!(this.track instanceof NetworkRoute)) return;
     const projected = this.track.project(this.x, this.y, this.z,
       useHint ? this.routeProjection.hint : undefined, this.routeProjection);
+    this.projectionValid = projected !== undefined;
     if (!projected) return; // Preserve the last confirmed projection on a miss.
     const section = this.track.sampleAt(projected.s, this.routeSection);
     this.proj.s = projected.s;
@@ -232,7 +254,20 @@ export class CarPhysics {
 
   /** Drift and wall near-miss nitro fills, from this step's state. */
   fillNitro(dt: number) {
-    fillNitro(this, wallGap(this.track, this.proj.lateral, this.proj.s), this.t - this.lastWallT, dt);
+    let gap = Infinity;
+    if (this.track instanceof NetworkRoute) {
+      if (!this.airborne && this.projectionValid) {
+        const p = this.track.sampleAt(this.proj.s, this.routeSection);
+        // Current road only; the support point must be below the barrier top (decision 0011, section 5).
+        if (p.leftBarrier && this.y >= p.position.y - 2 - CAR_HALF_WIDTH && this.y <= p.position.y + p.leftBarrier.height) {
+          gap = Math.min(gap, -p.leftBarrier.offset - CAR_HALF_WIDTH + this.proj.lateral);
+        }
+        if (p.rightBarrier && this.y >= p.position.y - 2 - CAR_HALF_WIDTH && this.y <= p.position.y + p.rightBarrier.height) {
+          gap = Math.min(gap, p.rightBarrier.offset - CAR_HALF_WIDTH - this.proj.lateral);
+        }
+      }
+    } else if (!this.airborne) gap = wallGap(this.track, this.proj.lateral, this.proj.s);
+    fillNitro(this, gap, this.t - this.lastWallT, dt);
   }
 
   /** Track progress in metres, continuous across laps. */

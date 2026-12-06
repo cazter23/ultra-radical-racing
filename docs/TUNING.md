@@ -86,6 +86,23 @@ All three are inert for driving on the two flat routes. The Car tuning folder ex
 | `mistakeRate`, `mistakeStrength`, `wideLineMaxCurv`, `wideLineWallBuffer`, `wideLineOffset` | Frequency, magnitude and wall-safety clamps for small rival mistakes (`0` disables). |
 | `nitroMinTank`, `nitroMinSpeed`, `nitroStraightAhead`, `nitroMaxCurvature`, `nitroClearAhead`, `nitroBurstMax`, `nitroCooldown` | Straight-line nitro conditions, burst cap and cooldown so rivals spread boosts across laps without overriding traffic/corner braking. |
 
+## Elevation handling (E5)
+
+All flat steering, grip, drift, acceleration and drag values remain unchanged. These mutable knobs have sliders in the existing Car, Nitro and Input / Gamepad folders:
+
+| Knob | Default | Effect |
+|---|---|---|
+| `CAR.gradeFactor` | 1 | Gravity along the nose on a slope; 0 disables grade exactly. No creep below 0.5 m/s, without throttle, on grades below 15%. |
+| `CAR.airYawRate` | 1.2 rad/s | Full-steer nose rotation in flight, clamped to +/-`CAR.maxSlip` about horizontal velocity. No grip, throttle, braking or drag. |
+| `CAR.coyoteTime` | 0.05 s | Six unsupported steps before air handling and takeoff event. Gravity starts immediately. |
+| `CAR.landingMinAir` | 0.15 s | Minimum completed flight for landing feedback; impacts >= 3 m/s also qualify. |
+| `NITRO.carNearMissMaxDy` | 2.5 m | Maximum vertical centre separation for a car near-miss. |
+| `INPUT.rumbleLanding` | 0.9 | Landing rumble peak; scales linearly with normal impact up to 18 m/s. Works with FX off. |
+
+Measured at 120 Hz on the elevation fixture: the 40 m/s crest launches at x=89.320 m, stays unsupported for **111 steps (0.925 s)**, and touches down at x=126.321 m with **6.766 m/s** normal impact (targets 111 +/-3, x=122-130 m, 6.7 +/-0.5 m/s). At 15 m/s it never leaves the ground. A 20 m drop gives **25.333 m/s** impact versus analytic 25.298 m/s (within one gravity step, 0.133 m/s). Coasting up 7% at 30 m/s adds **1.1173 m/s^2** deceleration versus flat (target 1.12 +/-0.06); `gradeFactor=0` is exact. An unflagged R=20 crest stays grounded under the specified AI cap with both reference and rival drivers.
+
+Six seeded cars complete two laps in 92.15 s, each jumping twice, with zero wall impacts, resets or launches outside the jump range. The muted Chrome game check also completes two laps for all six cars, with 12 takeoffs and 12 landings, all in the designed jump, no wall hits or resets. E6 owns slope pitch/roll, camera changes and speed-line height.
+
 ## History
 
 - **Prototype → c7dbaf5:** turning felt GTA 4-heavy. Path response went from 0.63–0.86 s to 0.23–0.28 s, normal-turn slide from 11–15° to 3–4°, and settle from 0.52 s to 0.18 s. See [decision 0002](decisions/0002-arcade-grip-model.md).

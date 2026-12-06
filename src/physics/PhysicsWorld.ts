@@ -44,6 +44,7 @@ export class PhysicsWorld {
   private readonly groundMeshes: { vertices: Float32Array; indices: Uint32Array }[] = [];
   private ground = new GroundIndex();
   private allGroundAtFloor = true;
+  lowestGroundY = Infinity;
 
   /**
    * `walls: false` leaves the track's walls out (open-ground handling tests). Otherwise each wall is
@@ -97,6 +98,7 @@ export class PhysicsWorld {
     for (let i = 1; this.allGroundAtFloor && i < mesh.vertices.length; i += 3) {
       this.allGroundAtFloor = mesh.vertices[i] === 0;
     }
+    for (let i = 1; i < mesh.vertices.length; i += 3) this.lowestGroundY = Math.min(this.lowestGroundY, mesh.vertices[i]);
     this.groundMeshes.push(mesh);
     this.ground.addGround(mesh.vertices, mesh.indices);
   }

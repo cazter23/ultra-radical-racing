@@ -2,6 +2,9 @@
 // them live; read values at the point of use, never copy them into module-level constants.
 
 export const CAR = {
+  gradeFactor: 1, // arcade gravity along the nose on slopes
+  airYawRate: 1.2, // rad/s at full steer; velocity direction stays fixed
+  landingMinAir: 0.15, // seconds: shorter hops need impact >= 3 m/s to emit landing
   gravity: 16, // m/s² in free flight
   crestStick: 4, // extra m/s² in the launch prediction
   coyoteTime: 0.05, // seconds without support before airborne turns on

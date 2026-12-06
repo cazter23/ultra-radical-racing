@@ -1,3 +1,4 @@
+import { NetworkRoute } from '../../track/NetworkRoute';
 import { CAR } from '../../car/carConfig';
 import { NITRO } from '../../car/nitroConfig';
 import type { GameBus } from '../events';
@@ -64,6 +65,7 @@ const TELEPORT_SPEED_MULT = 1.8;
 interface CarTracker {
   state: CarRaceState;
   prevS: number;
+  nextCheckpoint: number;
   completedLaps: number;
   lapStartTime: number;
   markerTimes: Float64Array;
@@ -87,6 +89,15 @@ function wrappedDelta(fromS: number, toS: number, length: number): number {
 export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): System {
   const L = world.track.length;
   const runCountdown = opts.countdown ?? true;
+  // Flat races keep their original path. Networks confirm joins in traversal order.
+  const checkpoints = world.track instanceof NetworkRoute
+    ? [...new Set([0, ...world.track.occurrences.map(o => world.track.wrapS(o.startS - world.track.startS))])].sort((a, b) => a - b)
+    : [];
+  function checkpointAfter(progress: number): number {
+    const lap = Math.floor(progress / L);
+    const local = progress - lap * L;
+    return lap * L + (checkpoints.find(s => s > local + EPS) ?? L);
+  }
 
   let carsMap!: Map<CarEntity, CarRaceState>;
   let trackers!: CarTracker[];
@@ -192,7 +203,7 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
         position: 1,
       };
       carsMap.set(car, state);
-      const tracker: CarTracker = { state, prevS: car.phys.s, completedLaps: 0, lapStartTime: 0,
+      const tracker: CarTracker = { state, prevS: car.phys.s, nextCheckpoint: checkpointAfter(progress), completedLaps: 0, lapStartTime: 0,
         markerTimes: new Float64Array(0), latestMarker: -1 };
       trackers.push(tracker);
       trackerByCar.set(car, tracker);
@@ -298,12 +309,29 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
 
       for (const t of trackers) {
         const st = t.state;
-        const s = st.car.phys.s;
+        const p = st.car.phys;
+        const s = p.s;
         let ds = wrappedDelta(t.prevS, s, L);
         t.prevS = s;
 
+        if (checkpoints.length && !p.grounded) ds = 0;
+        const landing = checkpoints.length > 0 && p.landedAirTime > 0;
+        const allowed = landing ? p.landedAirTime * p.speed * 1.2 + 5 : maxStepDist;
         // A teleport (R reset, AI stuck reset, or placeAt) must never gain distance.
-        if (Math.abs(ds) > maxStepDist) ds = 0;
+        if (Math.abs(ds) > allowed) ds = 0;
+        if (checkpoints.length && ds > 0) {
+          if (landing) {
+            // Flight cannot pass a checkpoint. Rejoin behind it to confirm the crossing.
+            ds = Math.min(ds, Math.max(0, t.nextCheckpoint - st.progress));
+          } else if (st.progress + ds >= t.nextCheckpoint - EPS) {
+            const checkpointS = world.track.wrapS(world.track.startS + t.nextCheckpoint);
+            const distanceAfter = wrappedDelta(checkpointS, s, L);
+            if (distanceAfter >= -EPS && distanceAfter <= maxStepDist) {
+              t.nextCheckpoint = checkpointAfter(t.nextCheckpoint);
+            } else ds = Math.max(0, t.nextCheckpoint - st.progress);
+          }
+          ds = Math.min(ds, Math.max(0, t.nextCheckpoint - st.progress));
+        }
 
         const prevProgress = st.progress;
         st.progress += ds;

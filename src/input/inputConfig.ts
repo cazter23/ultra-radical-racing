@@ -22,6 +22,8 @@ export const INPUT = {
 
   /** Car-bump peak rumble strength (scaled by impulse up to rumbleCarFullImpulse m/s). */
   rumbleCarHit: 0.85,
+  /** Landing peak strength; impact reaches full strength at 18 m/s, independent of FX. */
+  rumbleLanding: 0.9,
   /** Car-contact impulse (m/s) that produces full car-hit rumble. */
   rumbleCarFullImpulse: 12,
   /** Car-contact impulse below this (m/s) produces no rumble. */

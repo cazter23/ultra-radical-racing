@@ -38,6 +38,10 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   car.add(CAR, 'brake', 20, 120);
   car.add(CAR, 'gravity', 1, 40);
   car.add(CAR, 'crestStick', 0, 30);
+  car.add(CAR, 'gradeFactor', 0, 2);
+  car.add(CAR, 'airYawRate', 0, 3);
+  car.add(CAR, 'coyoteTime', 0, 0.15);
+  car.add(CAR, 'landingMinAir', 0, 0.5);
   car.add(CAR, 'steerRateLow', 0.5, 4);
   car.add(CAR, 'steerRateHigh', 0.3, 3);
   car.add(CAR, 'steerResponse', 1, 40);
@@ -58,6 +62,7 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   nitro.add(NITRO, 'driftFill', 0, 1);
   nitro.add(NITRO, 'wallNearMissFill', 0, 1);
   nitro.add(NITRO, 'carNearMissFill', 0, 1.5);
+  nitro.add(NITRO, 'carNearMissMaxDy', 0, 5);
   nitro.add(NITRO, 'speedMult', 1, 2);
   nitro.add(NITRO, 'extraAccel', 0, 60);
   const ai = gui.addFolder('AI');
@@ -193,6 +198,7 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   inputF.add(INPUT, 'rumbleStrength', 0, 1.5, 0.05);
   inputF.add(INPUT, 'rumbleWallHit', 0, 1, 0.05);
   inputF.add(INPUT, 'rumbleCarHit', 0, 1, 0.05);
+  inputF.add(INPUT, 'rumbleLanding', 0, 1, 0.05);
   inputF.add(INPUT, 'rumbleNearMiss', 0, 1, 0.05);
   inputF.add(INPUT, 'rumbleNitroStart', 0, 1, 0.05);
   inputF.add(INPUT, 'rumbleNitroBoost', 0, 1, 0.05);

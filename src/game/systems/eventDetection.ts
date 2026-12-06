@@ -1,3 +1,4 @@
+import { CAR } from '../../car/carConfig';
 import type { CarEntity, World } from '../world';
 import type { GameBus } from '../events';
 import type { System } from '../system';
@@ -13,6 +14,8 @@ const ESCALATION_MIN_IMPACT = 6;
 const ESCALATION_RATIO = 1.5;
 
 interface Prev {
+  airborne: boolean;
+  grounded: boolean;
   drifting: boolean;
   boosting: boolean;
   nearWall: boolean;
@@ -33,7 +36,7 @@ export function eventDetectionSystem(world: World, bus: GameBus): System {
   const stateOf = (car: CarEntity) => {
     let s = prev.get(car);
     if (!s) {
-      s = { drifting: false, boosting: false, nearWall: false, nearCar: false, lastWallImpactT: -Infinity, scrapeMax: 0 };
+      s = { airborne: false, grounded: true, drifting: false, boosting: false, nearWall: false, nearCar: false, lastWallImpactT: -Infinity, scrapeMax: 0 };
       prev.set(car, s);
     }
     return s;
@@ -44,6 +47,14 @@ export function eventDetectionSystem(world: World, bus: GameBus): System {
       for (const car of world.cars) {
         const p = car.phys;
         const s = stateOf(car);
+
+        if (p.airborne && !s.airborne) bus.emit('takeoff', { car });
+        if (p.grounded && !s.grounded && p.landedAirTime > 0
+          && (p.landedAirTime >= CAR.landingMinAir || p.landImpact >= 3)) {
+          bus.emit('landing', { car, impact: p.landImpact, airTime: p.landedAirTime });
+        }
+        s.airborne = p.airborne;
+        s.grounded = p.grounded;
 
         if (p.wallImpact > 0) {
           const impact = p.wallImpact;

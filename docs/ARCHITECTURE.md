@@ -86,6 +86,8 @@ The race HUD shows cyan `▲ +0.84` and magenta `▼ −1.20` intervals beneath 
 |---|---|---|
 | `wallHit` | `{ car, impact }` | The car hits a wall. `impact` is the speed into the wall (m/s). Hits less than 0.25 s apart count as one, so a scrape is one event, **except** that during a scrape a hit also emits when it is above 6 m/s and at least 1.5× the largest impact since the scrape began. |
 | `nearMiss` | `{ car, kind: 'wall' \| 'car' }` | The car *enters* a near-miss with a wall or another car |
+| `takeoff` | `{ car }` | `airborne` turns on after `CAR.coyoteTime` without support, once per transition. |
+| `landing` | `{ car, impact, airTime }` | Touchdown after at least `CAR.landingMinAir` seconds, or normal impact >= 3 m/s. `airTime` is the completed flight duration; tiny seam hops and resets emit nothing. |
 | `driftStart` / `driftEnd` | `{ car }` | `drifting` turns on or off |
 | `nitroStart` / `nitroEnd` | `{ car }` | `boosting` turns on or off. Also fires when the tank runs dry. |
 | `carHit` | `{ a, b, impulse }` | Two cars bump. `impulse` is the velocity change each car received (m/s). |
@@ -385,3 +387,17 @@ The script loads this branch's harness through Vite, redirecting its source impo
 `physics/collisionGroups.ts` reserves membership bits `CAR=1`, `WALL=2`, `GROUND=4`, `PROBE=8`. Rapier masks pack membership in the upper 16 bits and filters in the lower 16: cars use membership CAR/filter CAR|WALL; walls use membership WALL/filter CAR. GROUND and PROBE remain reserved in E2 too, because ground is not a Rapier collider. These masks are set in the shared car and wall collider factories, so the same masks are reapplied when `restartRace` rebuilds the world and cars. Collider insertion order and all other solver settings are unchanged.
 
 Every fixed-input golden step also asserts y = vy = 0, grounded = true and airborne = false. Plumbing tests cover fresh/placed/reset state, copying prevY, masks before and after restart, and car/camera Y interpolation. The full parity gate proves that the new masks preserve all car contacts, impulses, touching sets, events and race state on both flat routes.
+
+## Slopes and flight rules (E5)
+
+The ground-handling path supplies `longitudinal` with gravity along the nose, skipping grades below 15% when stopped without throttle. `gradeAccel !== 0` guards the addition, preserving the flat instructions and values. After coyote time, `steerInAir` only turns the nose within `CAR.maxSlip` of velocity; grip, throttle, brakes, drag and drift detection stop. Nitro drains normally and adds horizontal thrust without a speed cap; drift fill stops. Touchdown preserves horizontal velocity. `landedAirTime` retains the just-completed duration for exactly the landing step, since `airTime` immediately returns to zero. Reset and placement clear it.
+
+`eventDetection` compares support/airborne transitions and emits the events above. `rumble` subscribes to `landing` for the player: peak `INPUT.rumbleLanding * clamp(impact / 18, 0, 1)`, duration 90-220 ms, strong/weak motors 1/0.6. Like crash rumble, it ignores `FX.enabled` but respects the input vibration switch and global strength. Takeoff itself has no vibration.
+
+Network near-misses require a valid projection on the current road and a barrier overlapping vertically; a barrier top below the support point is excluded. Airborne wall and drift fills stop. Car proximity also requires vertical separation <= `NITRO.carNearMissMaxDy` (2.5 m). Ground never enters contact/event detection. `PhysicsWorld.lowestGroundY` is computed from owned ground meshes; more than 3 s unsupported or 20 m below that bound invokes `placeAt` at the last confirmed route position, without a landing event.
+
+On networks, confirmed projection and race progress freeze whenever support is absent, including coyote time. The landing-step distance allowance is `landedAirTime * speed * 1.2 + 5`. Ordered checkpoints at edge joins plus start/finish cap that catch-up; crossing a checkpoint in the air does not confirm it, and the car must rejoin behind it. Ordinary grounded crossings within the normal teleport bound confirm checkpoints. Flat races use the original teleport and progress path.
+
+AI pursuit uses a separate road-level projection during flight; it never changes the car's confirmed route hint or progress. The braking horizon samples vertical curvature every metre, excluding authored jump ranges, with cap `sqrt(0.9 * (gravity + crestStick + 2*LAND_EPS/LAUNCH_LOOKAHEAD^2) / curvature)`. Crest braking has no corner overspeed margin. Network reference autopilots also use the existing rival inside-wall chord allowance on the fixture's R=50 corners. Grounded launch prediction uses the refreshed support tangent, while takeoff retains actual vertical velocity. Sharp vertical curves additionally bound the grade change per facet to 0.0025 (5 cm spacing at R=20); decision 0011 records the measured reasons.
+
+`test/elevation.test.ts` covers acceptance tests 4, 5 and 7-11, events, fake-actuator rumble, boundary conditions, an unflagged sharp crest, checkpoint rejection, two independent 60 s seeded runs, and restart against a fresh world. `test/elevationPhysics.test.ts` and `groundController.test.ts` compensate grade in their fixed-speed inputs, keeping their original speed/airtime targets. No flat golden was regenerated.
