@@ -53,6 +53,7 @@ src/
   audio/               Web Audio: audioCurves.ts, evCurves.ts, engineMix.ts (pure maths), engineSamples.ts (loop manifest)
                        [all Node-safe]; AudioEngine.ts (browser-only graph)
   ai/AIDriver.ts       pure-pursuit driver → DriveInput                      [Node-safe]
+  traffic/             unwired Phase 4 traffic core: laneFollow, idm, pool, spawn, trafficConfig [all Node-safe]
   track/Track.ts       compatibility entry point for the legacy route         [Node-safe]
   track/route.ts       edge/profile/route types and reusable query outputs     [Node-safe]
   track/SampledRoute.ts  shared base of the flat routes: sampling, projection, frames, barriers  [Node-safe]
@@ -68,6 +69,7 @@ src/
     car/carConfig.ts (CAR, CAR_COLORS)   car/nitroConfig.ts (NITRO)   ai/aiConfig.ts (AI)
     camera/cameraConfig.ts (CAMERA)   render/renderConfig.ts (RENDER, SPEED_LINES)   track/trackConfig.ts (TRACK)
     car/drivetrainConfig.ts (DRIVETRAIN)   audio/audioConfig.ts (AUDIO)   game/raceConfig.ts (RACE)
+    traffic/trafficConfig.ts (TRAFFIC)
 public/audio/          static audio assets, served as-is: engine/ holds the engine loops + CREDITS.md (CC0 only)
 scripts/               one-off asset tools (prepare-engine-loops.mjs builds the engine loops)
 test/                  Vitest: handling feel, AI race, track geometry, events, game wiring

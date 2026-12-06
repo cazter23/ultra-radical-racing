@@ -152,6 +152,7 @@ One per area; the lil-gui panel edits them live, so read values at the point of 
 | `car/drivetrainConfig.ts` | `DRIVETRAIN` (gear ratios, shift points; cosmetic) |
 | `audio/audioConfig.ts` | `AUDIO` (volumes, mute, sound-design curve parameters) |
 | `game/raceConfig.ts` | `RACE` (`laps`, `countdownSeconds`, `finishGraceSeconds`, `cooldownSpeedMul`, `gapMarkerSpacing`, `wrongWaySeconds`, `wrongWayMinSpeed`, `wrongWayClearSeconds`; `?laps=N` overrides `laps`) |
+| `traffic/trafficConfig.ts` | `TRAFFIC` (cruise speeds, IDM parameters, pool/window/density caps, fixed simulation-side visibility bounds; unwired until T1) |
 
 The camera effects live in `CAMERA` and the speed lines in `SPEED_LINES` (in `render/renderConfig.ts`).
 
@@ -241,6 +242,16 @@ The compiler currently accepts one forward flat edge with continuous barriers on
 
 `test/testTrack.test.ts` verifies the 1.505 km fixture, authored/interpolated widths and lane boundaries, two-wide grid clearance, closed manifold barrier bands with no width steps or folded inner edges, exact visible road/wall alignment with collider vertices, real Rapier ray hits and signed projection round trips on both sides of the asymmetric taper. Three 90 s six-car races (seeds 1234, 42, 991122) finish 3.21-3.29 laps per car with zero wall-contact steps, impacts or stuck resets. The test limit remains at most five contact steps across the whole pack; a continuous scrape counts every touching step. Existing default-route tests and thresholds are untouched.
 
+## Traffic core (not wired yet)
+
+Pure, Node-safe Phase 4 building blocks under `src/traffic/` (decision 0012, T0). Nothing outside `test/traffic.test.ts` imports them yet; wiring into `car/`, `physics/`, `game/world.ts` and `game/stepSystems.ts` waits until elevation E3 merges.
+
+- `traffic/trafficConfig.ts`: mutable `TRAFFIC` tuning object (cruise speeds, IDM parameters, density/window/cap, and fixed simulation-side visibility bounds; never reads `CAMERA`).
+- `traffic/laneFollow.ts`: allocation-free lane-centre pursuit targeting, seam wrapping, bend speed limits and persistent forward-lane discovery through `RaceRoute`/`Section` queries only.
+- `traffic/idm.ts`: IDM desired gap and clamped acceleration, plus a separate longitudinal pedal inversion against `CAR`/`NITRO` with drag compensation and reverse-safe stopped hold.
+- `traffic/pool.ts`: fixed-capacity `TrafficPool` with lowest-free slot activation, monotonic generation counters, explicit retirement, stable slot-order iteration and reusable typed-array lane-occupancy buffers with seam-aware nearest-leader queries.
+- `traffic/spawn.ts`: deterministic `TrafficSpawner` with its own Mulberry32 streams (traffic seed + per-slot streams, zero `Math.random()`), fixed-order candidate offsets, overlap/braking-gap/roadblock/visibility guards, rounded-down density target and A7-style `reset({ reroll })`.
+
 ## Key data shapes
 
 - **`DriveInput`** `{throttle, brake, steer, nitro, handbrake}`: the one interface between drivers (keyboard, AI, future replay or network) and physics.
@@ -273,6 +284,7 @@ The compiler currently accepts one forward flat edge with continuous barriers on
 - `test/race.test.ts` checks the race rules and restart flow: countdown hold and release, unwrapped progress and lap counting, reversing over the line, `placeAt` teleport clamping, stable positions for level cars, finish-grace finalisation, a full 2-lap all-AI race, bit-identical 30 s restart vs fresh world, zero stray events on mid-countdown/mid-race/post-finish restarts, and post-finish cool-down AI.
 - `test/raceGaps.test.ts` checks prescribed-speed intervals, stable matching speeds, recorded history with a stopped leader, non-divisible lap lengths/lapping, missing history, teleports/reversing, final gaps, tuning/restart resets, curved-tangent wrong-way delay/clear behavior, spin/slow/countdown exclusions and exactly-once events.
 - `test/aiRacing.test.ts` runs 2-lap all-AI races over 3 canonical seeds on both the default loop and flat test route (checking finish spread, rival-only overtakes after lap 1, rival-only contact steps, zero unforced early side switches, zero post-boost straight-line braking, AI nitro usage, zero stuck resets, and route wall limits), plus low-speed obstacle passing, `restartRace({ reroll })` and zero `Math.random()` calls while driving.
+- `test/traffic.test.ts` exercises the unwired `src/traffic/` core headlessly: lane following and persistent-lane selection on both routes, 120 Hz 1D IDM following/stopping/resuming/brake clamping, pool reuse/generations/seam leader lookups/zero-allocation stress loop, and seeded/rerolled spawning with overlap, braking-gap, roadblock, density, cap and hairpin visibility checks.
 
 ## Extension points (planned)
 

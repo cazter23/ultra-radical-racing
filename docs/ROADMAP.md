@@ -104,9 +104,9 @@ These three changes go in before phase 1, which is the first phase to need them.
 - One full city circuit is drivable, and the AI can lap it.
 - The track format is documented in a decision note.
 
-## ⬜ Phase 4: Traffic and crashes
+## 🟨 Phase 4: Traffic and crashes
 
-**Status:** design accepted ([decision 0012](decisions/0012-traffic-and-crashes.md)): a pooled, player-centred population of dynamic civilian capsules with simple lane following, wrecks that stay on the road, and an impulse-based crash for racers that keeps handling in control. Migration runs T1 to T6. Steps that touch car, physics or step code wait until elevation E3 has merged; T1 to T4 run on today's flat routes.
+**Status:** design accepted ([decision 0012](decisions/0012-traffic-and-crashes.md)): a pooled, player-centred population of dynamic civilian capsules with simple lane following, wrecks that stay on the road, and an impulse-based crash for racers that keeps handling in control. ✅ T0: traffic core in new files, unwired (`src/traffic/` + `test/traffic.test.ts`). Migration runs T1 to T6. Steps that touch car, physics or step code wait until elevation E3 has merged; T1 to T4 run on today's flat routes.
 
 **Scope**
 - Civilian cars that follow lanes and react to traffic ahead: one-way first, then oncoming lanes.
