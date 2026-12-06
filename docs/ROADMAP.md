@@ -33,9 +33,11 @@ These three changes go in before phase 1, which is the first phase to need them.
 - [ARCHITECTURE.md](ARCHITECTURE.md) is updated: frame loop, systems list, event catalogue.
 - AGENTS.md is updated, so its layout and "tuning lives in config.ts" convention point at the new config files.
 
-## 🟨 Phase 1: Speed-feel quick wins
+## ✅ Phase 1: Speed-feel quick wins
 
-**Status:** implemented on `phase1/speed-feel`, waiting on a play-through. F toggles every effect for the side-by-side check; mark ✅ once it feels right. Sound covers the player car only. The engine voice is a synthesised electric motor that follows road speed ([decision 0008](decisions/0008-electric-motor-voice.md)). E cycles to recorded CC0 petrol loops crossfaded by rpm ([decision 0007](decisions/0007-engine-samples.md)) and a synth placeholder. All on `audio/engine-samples`, waiting on a listen. Wind, screech, whooshes, crunches and nitro are procedural ([decision 0006](decisions/0006-procedural-audio.md)).
+**Status:** done. In the play-through it felt faster with F on than off. The effects are first versions to refine later (the speed lines in phase 3, see there).
+
+**Audio is a placeholder.** It works, but it's not the sound the game should end up with, and it's parked until the sound pass under Later. Sound covers the player car only. The engine voice is a synthesised electric motor that follows road speed ([decision 0008](decisions/0008-electric-motor-voice.md)). E cycles to recorded CC0 petrol loops crossfaded by rpm ([decision 0007](decisions/0007-engine-samples.md)) and a synth placeholder. Wind, screech, whooshes, crunches and nitro are procedural ([decision 0006](decisions/0006-procedural-audio.md)).
 
 **Scope**
 - Web Audio sound:
@@ -115,3 +117,7 @@ These three changes go in before phase 1, which is the first phase to need them.
 
 **Done when**
 - A full race can be started, run and finished.
+
+## Later
+
+- **Sound pass.** The phase 1 audio is a placeholder. Don't spend time on it until this pass. Then rethink the engine voice, wind and effects together, ideally once traffic and the city exist, so the mix can be judged in context. Start from decisions 0006–0008.
