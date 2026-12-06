@@ -39,4 +39,4 @@ What gets easier, what gets harder, what to watch for.
 - [0009: Cars as Rapier bodies, handling on top](0009-rapier-car-bodies.md) (accepted, implemented)
 - [0010: City track format](0010-city-track-format.md) (accepted)
 - [0011: Elevation and ground contact](0011-elevation-and-ground-contact.md) (accepted)
-- [0012: Traffic and crashes](0012-traffic-and-crashes.md) (proposed)
+- [0012: Traffic and crashes](0012-traffic-and-crashes.md) (accepted)

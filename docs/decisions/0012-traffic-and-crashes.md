@@ -1,6 +1,6 @@
 # 0012: Traffic and crashes
 
-- **Status:** proposed
+- **Status:** accepted, with three review amendments (marked **Amended** below)
 - **Date:** 2026-12-06
 
 ## In short
@@ -33,6 +33,7 @@ A positive vehicle contact impulse of at least 2 m/s (unit mass), or a barrier h
 
 - Begin with a window 350 m ahead and 150 m behind along reachable roads. Aim for one civilian per 65 m of eligible lane, rounded down, capped at 20 active slots including wrecks. Preserve the grid and a clear first braking horizon. Reject spawns overlapping any vehicle, entering anyone's required following/braking gap, or completing a side-by-side roadblock across every usable forward lane. An empty slot is preferable when no candidate fits.
 - Seed the initial population before the first frame. During play, try a bounded number of candidates (four every 12 ticks) in stable lane order with seeded offsets. Only activate or recycle a car where it cannot pop into view. Use a conservative fixed-step visibility test against the chase camera's possible positions, FOV and local road occluders. A simpler flat-route fallback is a fixed traffic draw distance with a fade completed by 250 m and a margin for camera offset, lag and one tick of motion. Use **both** physical distance and the route window on hairpins. A car behind and outside the rear window can be recycled when hidden and clear of all racers and contact pairs. Apply the same rule to a branch left behind. Defer if unsure. Camera shake, render frames and GPU occlusion results never decide simulation state.
+- **Amended:** the visibility test reads only fixed simulation-side values in a new Node-safe `TRAFFIC` config (view half-angle, eye offset behind and above the player, draw distance), never `CAMERA` or anything else the browser or the tuning panel owns. Editing the camera live must not change a race, and headless tests must reproduce it. Choose those values to cover the chase camera's widest default framing with a margin. If the camera config later moves past them, update `TRAFFIC` deliberately, as a gameplay change.
 - Allocate slots, disabled bodies, colliders, mesh instances and contact storage at setup. Activate the lowest free slot, with a new generation for each reuse. Reset pose **and** previous pose, velocities, locks, sleep, controller, lane, support and pair history together. Build lane occupancy and nearby pair lists in reusable numeric buffers. Size unordered pair storage for the cap including racers. Move the existing per-tick maps, temporary contact arrays and vectors on the traffic path to reusable storage, including event dispatch scratch where needed. Iteration and tie breaks use logical IDs, independent of Rapier callback order. No game-side per-step allocation for traffic, including spawn/despawn ticks.
 - A7 keeps an initial unsigned 32-bit seed and a Mulberry32 state per AI driver. Its default reset rewinds the stream, while an explicit reroll selects new seeds. Use the same contract with a separate stored traffic seed and stable per-slot streams for spawn traits and turns. Never draw from a rival or presentation stream. Pass the reroll choice into traffic reset. After `PhysicsWorld.reset()`, rebuild the six grid bodies first, then the disabled pool in slot order as on fresh construction. Rewind tick, RNGs, generations, occupancy, pending turns, wreck timers and contact/event memory. Same build, machine, initial seeds and inputs must give the same race after any non-reroll restart. The A9 base predates A7's reset option. [Current restart order](../../src/game/restart.ts)
 
@@ -42,7 +43,9 @@ A positive vehicle contact impulse of at least 2 m/s (unit mass), or a barrier h
 
 1. Before driving, update the spawn window and lane occupancy. Feed nearby racers, civilians and wrecks through the rival's existing blocker, pass-side and braking decisions. Express each candidate's longitudinal gap and lateral footprint on the shared physical path. Include overlaps on connectors and reserve enough sight distance for closing speed. Brake if neither side is clear. A rival racing above a queue on another deck sees no blocker.
 2. After driving, the physics system steps Rapier **once**. Collect contacts in stable pair order. Preserve 0009's positive normal impulse and 5 mm touching test. Reuse `carHit {a, b, impulse}` with a role on **each** participant (including `traffic`). Keep the existing racer payload usable by subscribers. Extend the endpoint type for a civilian and narrow by role wherever racer-only data is needed. Emit from `eventDetection` for positive impulses as today. A crash response starts once per touching episode even if several ticks emit impulses. Effects subscribe to the bus. [Systems and events](0005-systems-and-events.md)
-3. In the nitro step, run the existing distance and relative-speed checks on nearby pairs. For a racer passing traffic, apply `fillCarNearMiss` to the racer each qualifying tick. Skip a touching pair, even with zero impulse. The same `nearMiss(kind='car')` transition serves the whoosh. Civilians have no reward meter. Preserve pairwise contributions and the tank cap. Keep gears, checkpoints, lap events, gaps, finish grace and results on entrants only. [Proximity](../../src/car/proximity.ts) · [Nitro](../../src/car/nitro.ts)
+3. In the nitro step, run the existing distance and relative-speed checks on nearby pairs. For a racer passing traffic, apply `fillCarNearMiss` to the racer each qualifying tick. Skip a touching pair, even with zero impulse. The same `nearMiss(kind='car')` transition serves the whoosh. Civilians have no reward meter. Preserve pairwise contributions and the tank cap. Keep gears, checkpoints, lap events, gaps, finish grace and results on entrants only.
+
+**Amended: traffic is player-centred, on purpose.** The window in §3 follows the player only, so a rival far ahead or behind drives empty road while the player and nearby rivals thread traffic. Traffic exists for the player's experience, and populating a window around every entrant would multiply the pool. Accept the asymmetry for the first pass, but T3 must measure it: on the same seeds, compare finish spread and the player-to-leader gap with traffic on and off, with the autopilot driving the player. If leaders routinely escape, propose a fix as a new note (for example a thin population around each rival). This is not a licence for rubber-banding. [Proximity](../../src/car/proximity.ts) · [Nitro](../../src/car/nitro.ts)
 
 ## 5. The player's crash
 
@@ -77,6 +80,8 @@ Seed spawns with the intended edge, height and occurrence. Use the last valid hi
 
 ## 8. Migration and acceptance
 
+**Amended: order relative to elevation.** T1 and T2 change the car, contact, world and step code that E1 to E3 ([0011](0011-elevation-and-ground-contact.md)) rewrite. No T-step that edits `car/`, `physics/`, `game/world.ts` or `game/stepSystems.ts` starts before E3 has merged. Before then, only traffic work in new files (lane follower maths, pool bookkeeping, spawn rules, with their own tests) may proceed, and it must not be wired into the step until E3 is in. Phase 3's order in the roadmap stands: the city comes before full Phase 4.
+
 **Gate each stage with a headless fixture and keep the flat routes playable.** A single city play-through cannot distinguish a deck-selection error from an avoidance error. The numerical gates below are proposed acceptance criteria for implementation.
 
 | Step and dependency | What it proves | How to verify |
@@ -89,6 +94,14 @@ Seed spawns with the intended edge, height and occurrence. Use the last valid hi
 | T6 · City graph, authored connectors and validator | Traffic can leave the circuit legally, yield and rejoin while rivals finish it. | Exercise both legal exits of the first fork, queue beyond a join and simultaneous conflicting arrivals. Test a non-connected crossing, blocked exit and despawn on an off-route branch. Repeat the seeded lap and cost gates at the populated junction. Check visibility, crashes, recovery and the rendering budget in a muted city run. |
 
 ## Questions for review
+
+Answered at acceptance:
+- **Speed loss and yaw kick:** keep the proposed values as starting points: impulse-based loss with no extra penalty, and the clamped yaw kick. Both go in the `TRAFFIC` config with sliders, and are judged in play at T2. The ±2 rad/s kick fades in about 0.1 s, so it may barely show. If it doesn't read from the chase camera, raise the clamp or the effective inertia there, keeping countersteer on the next tick.
+- **Density:** start at one civilian per 65 lane-metres, capped at 20, as tunables. T1/T3 report how often all usable forward lanes in front of a racer are blocked, and how many near-misses each lap produces, on both flat routes. Tune from those numbers.
+- **Rendering gate:** the reference is the Claude desktop app's built-in browser (Chromium) running on the **integrated GPU** of the project owner's laptop, not the discrete RTX 3060, because optimising for the weaker GPU covers the stronger one. Record the renderer string (`WEBGL_debug_renderer_info`) with every result, since hybrid laptops can silently pick the discrete GPU. If they do, force the integrated one in Windows graphics settings for the run. The 3060 is a secondary check only.
+
+The original questions:
+
 
 - Is the 50 → 30.5 m/s rear-end loss a good price for missing a gap? In particular, does the proposed short yaw kick read clearly from the chase camera while the civilian spins?
 - Does one car per 65 lane-metres with a 20-car cap give enough near-miss opportunities on B3's narrow street without regularly boxing in all six racers?
