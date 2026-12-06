@@ -4,7 +4,7 @@ import { CAR_HALF_WIDTH } from '../src/car/carBody';
 import { gridSlot } from '../src/game/grid';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { ELEVATION_START_S, ELEVATION_TRACK } from '../src/track/elevationTrackDef';
-import { createSection, type NetworkRouteDefinition, type RoadProfile } from '../src/track/route';
+import { createProjection, createSection, type Hint, type NetworkRouteDefinition, type RoadProfile } from '../src/track/route';
 
 const streetProfile = (halfWidth = 6): RoadProfile => ({
   leftWidth: halfWidth,
@@ -358,5 +358,134 @@ describe('0011 §8 elevation acceptance fixture', () => {
     const distances = [from, to, ...Array.from(route.sampleS).filter(s => s >= from && s <= to)];
     const maximum = Math.max(...distances.map(s => Math.abs(route.curvatureAt(s))));
     expect(maximum).toBeLessThan(AI.nitroMaxCurvature);
+  });
+});
+
+describe('0011 test 3 (projection): 3D deck selection, hints and stale-hint recovery', () => {
+  const route = new NetworkRoute(ELEVATION_TRACK);
+  const out = createProjection();
+  const sec = createSection();
+
+  it('resolves points on the street under the bridge to street with surfaceY = 0', () => {
+    // Sweep z = -60 .. +60 across the overpass crossing at lateral -5, 0, +5 (including x = ±5 right on bridge centreline).
+    for (const lateral of [-5, 0, 5]) {
+      let currentHint: Hint | undefined;
+      for (let z = -60; z <= 60; z += 2) {
+        const x = -lateral; // street heads +Z, so right = (-1, 0, 0) => x = -lateral
+        const unhinted = route.project(x, 0, z);
+        expect(unhinted).toBeDefined();
+        expect(unhinted!.hint.edgeId).toBe('street');
+        expect(unhinted!.hint.occurrence).toBe(0);
+        expect(unhinted!.surfaceY).toBe(0);
+        expect(unhinted!.lateral).toBeCloseTo(lateral, 4);
+
+        const hinted = route.project(x, 0, z, currentHint, out);
+        expect(hinted).toBe(out);
+        expect(hinted!.hint.edgeId).toBe('street');
+        expect(hinted!.surfaceY).toBe(0);
+        currentHint = { ...hinted!.hint };
+      }
+    }
+  });
+
+  it('resolves points on the bridge over the street to bridge with surfaceY = 8', () => {
+    // Sweep x = -90 .. +50 across the overpass at lateral -4.5, 0, +4.5 (including z = ±4.5 right on street centreline).
+    for (const lateral of [-4.5, 0, 4.5]) {
+      let currentHint: Hint | undefined;
+      for (let x = -90; x <= 50; x += 2) {
+        const z = lateral; // bridge heads +X, so right = (0, 0, +1) => z = +lateral
+        const unhinted = route.project(x, 8, z);
+        expect(unhinted).toBeDefined();
+        expect(unhinted!.hint.edgeId).toBe('bridge');
+        expect(unhinted!.hint.occurrence).toBe(3);
+        expect(unhinted!.surfaceY).toBeCloseTo(8, 6);
+        expect(unhinted!.lateral).toBeCloseTo(lateral, 4);
+
+        const hinted = route.project(x, 8, z, currentHint, out);
+        expect(hinted).toBe(out);
+        expect(hinted!.hint.edgeId).toBe('bridge');
+        expect(hinted!.surfaceY).toBeCloseTo(8, 6);
+        currentHint = { ...hinted!.hint };
+      }
+    }
+  });
+
+  it('recovers from stale hints in both directions within a single call', () => {
+    const streetAtCross = route.project(0, 0, 0)!;
+    const bridgeAtCross = route.project(0, 8, 0)!;
+    expect(streetAtCross.hint.edgeId).toBe('street');
+    expect(bridgeAtCross.hint.edgeId).toBe('bridge');
+
+    // Street points handed the bridge hint -> recover to street in ONE call.
+    for (const [x, z] of [[0, 0], [5, 0], [-5, 0], [0, 4], [4, -4]] as const) {
+      const recovered = route.project(x, 0, z, bridgeAtCross.hint, out);
+      expect(recovered).toBeDefined();
+      expect(recovered!.hint.edgeId).toBe('street');
+      expect(recovered!.hint.occurrence).toBe(0);
+      expect(recovered!.surfaceY).toBe(0);
+    }
+
+    // Bridge points handed the street hint -> recover to bridge in ONE call.
+    for (const [x, z] of [[0, 0], [0, 4.5], [0, -4.5], [4, 0], [-4, 3]] as const) {
+      const recovered = route.project(x, 8, z, streetAtCross.hint, out);
+      expect(recovered).toBeDefined();
+      expect(recovered!.hint.edgeId).toBe('bridge');
+      expect(recovered!.hint.occurrence).toBe(3);
+      expect(recovered!.surfaceY).toBeCloseTo(8, 6);
+    }
+
+    // Teleported along the same straight past the local window -> recovers in ONE call.
+    const farHint = route.project(0, 0, -240)!.hint;
+    const teleported = route.project(0, 0, 120, farHint, out);
+    expect(teleported).toBeDefined();
+    expect(teleported!.hint.edgeId).toBe('street');
+    expect(teleported!.s).toBeCloseTo(370, 2);
+  });
+
+  it('resolves a point at y = 4 under the bridge to the street, airborne above bridge to bridge, and underground to undefined', () => {
+    const streetHint = route.project(0, 0, 0)!.hint;
+    const bridgeHint = route.project(0, 8, 0)!.hint;
+
+    for (const hint of [undefined, streetHint, bridgeHint]) {
+      for (const [x, z] of [[0, 0], [4, 0], [-4, 2]] as const) {
+        const p = route.project(x, 4, z, hint);
+        expect(p).toBeDefined();
+        expect(p!.hint.edgeId).toBe('street');
+        expect(p!.hint.occurrence).toBe(0);
+        expect(p!.surfaceY).toBe(0);
+      }
+    }
+
+    // Airborne 4 m above the bridge resolves to bridge (y = 8), not street (y = 0).
+    const aboveBridge = route.project(0, 12, 0);
+    expect(aboveBridge).toBeDefined();
+    expect(aboveBridge!.hint.edgeId).toBe('bridge');
+    expect(aboveBridge!.surfaceY).toBeCloseTo(8, 6);
+
+    // Deep underground returns undefined.
+    expect(route.project(0, -5, 0)).toBeUndefined();
+  });
+
+  it('round-trips hinted projections continuously across every edge, seam, and the route wrap', () => {
+    let hint: Hint | undefined;
+    const seenEdges = new Set<string>();
+    for (let s = 0; s < route.length + 5; s += 1.0) {
+      const p = route.sampleAt(s, sec);
+      const lat = 3.0;
+      const x = p.position.x + p.right.x * lat;
+      const y = p.position.y;
+      const z = p.position.z + p.right.z * lat;
+      const q = route.project(x, y, z, hint, out);
+      expect(q).toBeDefined();
+      seenEdges.add(q!.hint.edgeId);
+      let ds = q!.s - route.wrapS(s);
+      if (ds > route.length / 2) ds -= route.length;
+      if (ds < -route.length / 2) ds += route.length;
+      expect(Math.abs(ds)).toBeLessThan(0.1);
+      expect(Math.abs(q!.lateral - lat)).toBeLessThan(0.05);
+      expect(Math.abs(q!.surfaceY - y)).toBeLessThan(0.002);
+      hint = { ...q!.hint };
+    }
+    expect([...seenEdges]).toEqual(['street', 'northLoop', 'ramp', 'bridge', 'jump', 'southLoop']);
   });
 });

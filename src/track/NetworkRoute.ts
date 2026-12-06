@@ -1009,8 +1009,9 @@ export class NetworkRoute implements RaceRoute {
       const rightBound = this.rightBarrierOffsets[seg] + (this.rightBarrierOffsets[b] - this.rightBarrierOffsets[seg]) * f;
       const maxSpan = Math.max(-leftBound, rightBound);
       const latExcess = lateral < leftBound ? leftBound - lateral : lateral > rightBound ? lateral - rightBound : 0;
-      // If way off-road laterally (e.g. teleported elsewhere), let global search handle it.
-      if (latExcess > maxSpan * 2) continue;
+      const alongExcessSq = Math.max(0, planD2 - lateral * lateral);
+      // If way off-road laterally or longitudinally past the local window (stale/teleported hint), fall back to global.
+      if (latExcess > maxSpan * 2 || alongExcessSq > 25) continue;
 
       const stepDist = Math.abs(k);
       const better = bestSeg < 0
@@ -1088,16 +1089,18 @@ export class NetworkRoute implements RaceRoute {
       const leftBound = this.leftBarrierOffsets[seg] + (this.leftBarrierOffsets[b] - this.leftBarrierOffsets[seg]) * f;
       const rightBound = this.rightBarrierOffsets[seg] + (this.rightBarrierOffsets[b] - this.rightBarrierOffsets[seg]) * f;
       const latExcess = lateral < leftBound ? leftBound - lateral : lateral > rightBound ? lateral - rightBound : 0;
+      const alongExcessSq = Math.max(0, planD2 - lateral * lateral);
+      const onRibbon = latExcess === 0 && alongExcessSq <= 0.25;
 
       let tier: number;
       let primary: number;
       let secondary: number;
-      if (latExcess === 0 && dy <= HINT_ABOVE_TOL) {
+      if (onRibbon && dy <= HINT_ABOVE_TOL) {
         tier = 0;
         // On a valid route at most one deck lies within [-1, +2] m vertically; pick closest segment on it.
         primary = planD2;
         secondary = dy * dy;
-      } else if (latExcess === 0) {
+      } else if (onRibbon) {
         tier = 1;
         // Airborne above road(s): prefer the highest surface underneath (decks are >= 5 m apart).
         primary = planD2;
@@ -1105,7 +1108,6 @@ export class NetworkRoute implements RaceRoute {
       } else {
         tier = 2;
         // Off-ribbon: 3D distance to ribbon edge (horizontal excess + longitudinal overshoot + vertical).
-        const alongExcessSq = Math.max(0, planD2 - lateral * lateral);
         primary = latExcess * latExcess + alongExcessSq + dy * dy;
         secondary = planD2;
       }
