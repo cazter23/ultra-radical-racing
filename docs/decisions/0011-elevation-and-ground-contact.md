@@ -1,8 +1,8 @@
 # 0011: Elevation and ground contact
 
-- **Status:** proposed
+- **Status:** accepted, with two review amendments (marked **Amended** below)
 - **Date:** 2026-12-06
-- **Builds on:** [0002](0002-arcade-grip-model.md) (grip, unchanged), [0003](0003-rapier-for-crashes.md) (Rapier), [0009](0009-rapier-car-bodies.md) (cars as Rapier bodies, kept whole), and 0010 (city track format, on `phase3/track-groundwork`). 0010 says elevation needs its own decision before any code lifts the Y lock (its migration step 4). This is that decision.
+- **Builds on:** [0002](0002-arcade-grip-model.md) (grip, unchanged), [0003](0003-rapier-for-crashes.md) (Rapier), [0009](0009-rapier-car-bodies.md) (cars as Rapier bodies, kept whole), and [0010](0010-city-track-format.md) (city track format). 0010 says elevation needs its own decision before any code lifts the Y lock (its migration step 4). This is that decision.
 - **Refines:** the last paragraph of 0010's "Physics owns the surface". That paragraph turns on Rapier's world gravity and lets the car rest on a solid road. This note uses the car's own gravity and a road the car body never collides with. If this note is accepted, it supersedes that paragraph on those two points. The rest of 0010 stands.
 
 ## In short
@@ -20,7 +20,7 @@ Today every car is a dynamic Rapier body with Y translation and all rotations lo
 
 Every step today writes `y: 0`: `placeAt` sets the translation to y = 0, and `syncBody` sets the linear velocity's y to 0. The walls are 3 m thick trimesh bands from y = −2 to +2 (4 m tall), and Rapier treats them as frictionless and restitution-free. `wallContact` finds a touching wall and keeps only the XZ part of the contact normal. `impulseBetween` sums the solver's impulses for each car pair and normalises the XZ part of the normal. `carsWithin` measures centre distance in XZ only.
 
-B2 and B3 (on `phase3/track-groundwork`) moved every width-dependent consumer onto route sections. Projections already carry `surfaceY` (always 0), and `?track=test` selects a flat route with varying width. Elevation must now add height without touching the handling targets in [TUNING.md](../TUNING.md).
+B2 and B3 (now on main) moved every width-dependent consumer onto route sections. Projections already carry `surfaceY` (always 0), and `?track=test` selects a flat route with varying width. Elevation must now add height without touching the handling targets in [TUNING.md](../TUNING.md).
 
 ## 1. The ground contact model
 
@@ -330,9 +330,10 @@ The 131 m straight after the drop is long enough that even a nitro-speed jump (l
 
 All steps start from B3, with `?track=test` and the legacy loop both flat. Each step keeps the game playable.
 
-**Exact per-step comparison against main.** Before E1, record **golden traces** on main: every field in test 1, every step, for the legacy-loop scenarios. B2 had to match main exactly (0010 step 2), so main's and B3's legacy traces should be the same. Confirm that once, when recording. Record B3's test-route trace too. Two checks use them:
-- A dev script (`scripts/parity.mjs`) runs the scenarios on a `main` worktree and on the branch and diffs full dumps. That is the review gate at every step.
-- A committed per-step hash file (FNV-1a over the normalised Float64 bits, about 190 kB) keeps the guarantee in `npm test` afterwards.
+**Exact per-step comparison against main.** At the start of E1, record **golden traces** on the main of that moment: every field in test 1, every step, on the legacy loop and B3's test route. Two checks use them:
+- A dev script (`scripts/parity.mjs`) runs the scenarios on a `main` worktree and on the branch and diffs full dumps. That is the review gate at every step, and the only place **AI races** are compared.
+- **Amended:** a committed per-step hash file (FNV-1a over the normalised Float64 bits) keeps the guarantee in `npm test` afterwards, but **only for fixed-input scenarios**: the TUNING.md handling runs, the free run, the sweeper scrape and the set-angle wall hits. AI races stay out of it, so that intentional AI changes don't break the build. Regenerating the file goes through its own script (`npm run golden:update`). Any change that regenerates it must say so, and why, in its summary, because it means flat driving changed.
+- **Amended:** record the goldens only once the AI and race work in flight when this note was accepted (A5 race gaps, A7 AI racing) has merged, so the baseline is the main that E1 actually starts from.
 
 | Step | What changes | Y lock | What proves flat is unchanged |
 |---|---|---|---|
