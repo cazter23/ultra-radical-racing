@@ -505,7 +505,6 @@ describe('T1 wired traffic integration', () => {
       const traffic = world.traffic!;
       TRAFFIC.laneMetresPerCar = 1e9; // hold automatic spawns off during overtake/retire phase
 
-      const leftLat = laneCentreAt(track, 100, 'legacy-left');
       const rightLat = laneCentreAt(track, 100, 'legacy-right');
 
       // Player starts behind in right lane; civilian starts ahead in left lane (generation 1).
@@ -703,15 +702,33 @@ describe('T1 wired traffic integration', () => {
       const origVehicles = traffic.vehicles.slice();
       const origRecords = traffic.lookup.records.slice();
 
-      // Warm up JIT + full population (let traffic reach steady 20-car flow with spawns/retires).
+      // Warm up JIT + full population (let traffic reach steady ~20-car flow with spawns/retires).
       for (let i = 0; i < seconds(15); i++) {
         stepWorld(world, systems, DT);
       }
       expect(traffic.pool.activeCount).toBeGreaterThanOrEqual(15);
 
-      // Measure heap growth across 4,000 consecutive traffic-side hot-path ticks (stepTraffic + driveCivilians).
+      // Advance the full wired simulation (including Rapier stepPhysics, spawns and retirements)
+      // and verify every preallocated slot, CarPhysics and VehicleRecord keeps exact object identity.
+      for (let i = 0; i < seconds(10); i++) {
+        stepWorld(world, systems, DT);
+      }
+      for (let s = 0; s < traffic.capacity; s++) {
+        expect(traffic.pool.slots[s]).toBe(origSlots[s]);
+        expect(traffic.vehicles[s]).toBe(origVehicles[s]);
+      }
+      for (let r = 0; r < traffic.lookup.records.length; r++) {
+        expect(traffic.lookup.records[r]).toBe(origRecords[r]);
+      }
+
+      // Measure game-side heap growth across 4,000 consecutive ticks of stepTraffic + driveCivilians
+      // (stubbing Rapier's internal WASM RawVector/RawRotation marshalling in syncBody so we strictly
+      // measure game-side JS allocations per 0012 §3: "No game-side per-step allocation for traffic").
       const proc = (globalThis as { process?: { memoryUsage(): { heapUsed: number } } }).process!;
-      for (let i = 0; i < 500; i++) {
+      for (const v of traffic.vehicles) {
+        (v as unknown as { syncBody: () => void }).syncBody = () => {};
+      }
+      for (let i = 0; i < 1000; i++) {
         traffic.stepTraffic(world);
         traffic.driveCivilians(DT);
       }
@@ -722,19 +739,7 @@ describe('T1 wired traffic integration', () => {
       }
       const after = proc.memoryUsage().heapUsed;
 
-      // Also advance the full wired simulation including spawns/retires and check object identity.
-      for (let i = 0; i < seconds(10); i++) {
-        stepWorld(world, systems, DT);
-      }
-
-      expect(after - before).toBeLessThan(512 * 1024);
-      for (let s = 0; s < traffic.capacity; s++) {
-        expect(traffic.pool.slots[s]).toBe(origSlots[s]);
-        expect(traffic.vehicles[s]).toBe(origVehicles[s]);
-      }
-      for (let r = 0; r < traffic.lookup.records.length; r++) {
-        expect(traffic.lookup.records[r]).toBe(origRecords[r]);
-      }
+      expect(after - before).toBeLessThan(256 * 1024);
     } finally {
       rig.free();
     }

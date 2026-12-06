@@ -19,6 +19,7 @@ node scripts/parity.mjs --base <main-checkout> # full exact review gate, includi
 
 - **`?track=elevation`** selects the 2.252 km figure-eight with a ramp, y = 8 bridge over the street, and jump (e.g. `?track=elevation&autopilot&mute`).
 - **`?track=test`** selects the flat 1.505 km variable-width fixture; omit it for the original loop.
+- **`?traffic`** enables Phase 4 civilian traffic on both flat routes (`TRAFFIC.enabled`, OFF by default; ignored on `?track=elevation` until T5).
 - **`?autopilot`** in the URL hands the player car to the AI, for hands-off checks.
 - **`?mute`** starts the game with all audio muted (M still toggles).
 - **Agents always run the game muted:** open it with `?mute` (e.g. `?autopilot&mute`). Any key or pointer event, even a synthetic one, starts the audio, and the user hears it.
@@ -34,9 +35,9 @@ src/
   game/world.ts        World + CarEntity {phys, role, driver}                [Node-safe]
   game/events.ts       typed event bus + the event catalogue                 [Node-safe]
   game/system.ts       System { step?, frame? }                              [Node-safe]
-  game/stepSystems.ts  the fixed-step list: drive → physics → nitro → detect events → gears → race [Node-safe]
-  game/systems/        one file per system (driving, physics, nitro, eventDetection, gears, race, rumble are Node-safe;
-                       visuals, camera, speedLines, bloomKick, audio, hud, raceHud, render are per-frame, browser-only)
+  game/stepSystems.ts  the fixed-step list: traffic → drive → physics → nitro → detect events → gears → race [Node-safe]
+  game/systems/        one file per system (traffic, driving, physics, nitro, eventDetection, gears, race, rumble are Node-safe;
+                       visuals, trafficVisuals, camera, speedLines, bloomKick, audio, hud, raceHud, render are per-frame, browser-only)
   game/restart.ts      restartRace(world): resets world, Rapier physics, cars, AI and system hooks [Node-safe]
   game/grid.ts         starting grid slots (shared by game and tests)       [Node-safe]
   game/fx.ts           FX.enabled, the F-key A/B switch for phase 1 effects   [Node-safe]
@@ -56,7 +57,8 @@ src/
   audio/               Web Audio: audioCurves.ts, evCurves.ts, engineMix.ts (pure maths), engineSamples.ts (loop manifest)
                        [all Node-safe]; AudioEngine.ts (browser-only graph)
   ai/AIDriver.ts       pure-pursuit driver → DriveInput                      [Node-safe]
-  traffic/             unwired Phase 4 traffic core: laneFollow, idm, pool, spawn, trafficConfig [all Node-safe]
+  traffic/             Phase 4 traffic: laneFollow, idm, pool, spawn, vehicleLookup, TrafficRuntime, trafficConfig [all Node-safe];
+                       trafficVisuals.ts (browser-only instanced low-poly hull + emissive lights)
   track/Track.ts       compatibility entry point for the legacy route         [Node-safe]
   track/route.ts       edge/profile/route types and reusable query outputs     [Node-safe]
   track/SampledRoute.ts  shared base of the flat routes: sampling, projection, frames, barriers  [Node-safe]
