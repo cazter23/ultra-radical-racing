@@ -17,7 +17,7 @@ const PLAN_INTERNAL_TOL = 0.001; // 1 mm between consecutive plan segments in an
 const CUBIC_LUT_STEPS = 256;
 
 // Projection tolerances (decisions 0010 & 0011 §2: min deck separation is 5 m, slab is 1 m).
-const HINT_LOCAL_WINDOW = 40; // segments each side along the route
+const HINT_LOCAL_WINDOW = 20; // segments each side along the route (~20 m on straights, ~5 m on 0.25 m crests)
 const HINT_BELOW_TOL = 1.0; // m below road surface before rejecting a deck
 const HINT_ABOVE_TOL = 2.0; // m above road surface (strictly < 5 m / 2)
 const GLOBAL_BELOW_TOL = 1.0; // m below road surface

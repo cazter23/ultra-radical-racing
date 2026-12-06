@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { AI } from '../src/ai/aiConfig';
 import { CAR_HALF_WIDTH } from '../src/car/carBody';
 import { gridSlot } from '../src/game/grid';
+import { GroundIndex, type GroundHit } from '../src/physics/groundIndex';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { ELEVATION_START_S, ELEVATION_TRACK } from '../src/track/elevationTrackDef';
+import { buildRouteGroundMesh } from '../src/track/routeGround';
 import { createProjection, createSection, type Hint, type NetworkRouteDefinition, type RoadProfile } from '../src/track/route';
 
 const streetProfile = (halfWidth = 6): RoadProfile => ({
@@ -487,5 +489,77 @@ describe('0011 test 3 (projection): 3D deck selection, hints and stale-hint reco
       hint = { ...q!.hint };
     }
     expect([...seenEdges]).toEqual(['street', 'northLoop', 'ramp', 'bridge', 'jump', 'southLoop']);
+  });
+});
+
+describe('0011 test 2: GroundIndex triangles match projection surfaceY (< 5 mm)', () => {
+  const route = new NetworkRoute(ELEVATION_TRACK);
+  const mesh = buildRouteGroundMesh(route);
+  const index = new GroundIndex();
+  index.addGround(mesh.vertices, mesh.indices);
+
+  it('shares seam vertices across every edge join and closes cleanly with upward normals', () => {
+    expect(mesh.vertices.length).toBe(route.n * 6);
+    expect(mesh.indices.length).toBe(route.n * 6);
+    // Every consecutive segment (including the closing wrap) shares its two seam vertex indices.
+    for (let i = 0; i < route.n; i++) {
+      const next = (i + 1) % route.n;
+      const segEndLeft = mesh.indices[i * 6 + 2];
+      const segEndRight = mesh.indices[i * 6 + 4];
+      const nextStartLeft = mesh.indices[next * 6];
+      const nextStartRight = mesh.indices[next * 6 + 1];
+      expect(segEndLeft).toBe(nextStartLeft);
+      expect(segEndRight).toBe(nextStartRight);
+    }
+  });
+
+  it('matches GroundIndex height against proj.surfaceY within 5 mm every 0.5 m at lateral 0 and ±(width - 1.2)', () => {
+    const sec = createSection();
+    const proj = createProjection();
+    const hit: GroundHit = { y: 0, nx: 0, ny: 1, nz: 0 };
+    const PROBE_LIFT = 1.5;
+    const MAX_DROP = PROBE_LIFT + 0.25;
+
+    let maxErr = 0;
+    let maxErrS = 0;
+    let samples = 0;
+    let hint: Hint | undefined;
+
+    for (let s = 0; s < route.length; s += 0.5) {
+      const p = route.sampleAt(s, sec);
+      const laterals = [0, -(p.leftWidth - 1.2), p.rightWidth - 1.2];
+      for (const lat of laterals) {
+        const x = p.position.x + p.right.x * lat;
+        const y = p.position.y;
+        const z = p.position.z + p.right.z * lat;
+
+        const q = route.project(x, y, z, hint, proj);
+        expect(q).toBeDefined();
+        if (lat === 0) hint = { ...q!.hint };
+
+        const ok = index.groundBelow(x, y + PROBE_LIFT, z, MAX_DROP, hit);
+        expect(ok).toBe(true);
+        const err = Math.abs(hit.y - q!.surfaceY);
+        if (err > maxErr) {
+          maxErr = err;
+          maxErrS = s;
+        }
+        expect(err).toBeLessThan(0.005); // < 5 mm (0011 test 2)
+        expect(hit.ny).toBeGreaterThan(0.99);
+        samples++;
+      }
+    }
+
+    // Flat sections return exact height and exact upward normal (0, 1, 0).
+    expect(index.groundBelow(0, 1.5, 0, 1.75, hit)).toBe(true);
+    expect(hit.y).toBe(0);
+    expect(hit.ny).toBe(1);
+    expect(index.groundBelow(0, 9.5, 0, 1.75, hit)).toBe(true);
+    expect(hit.y).toBe(8);
+    expect(hit.ny).toBe(1);
+
+    expect(samples).toBeGreaterThan(13_000);
+    expect(maxErr).toBeLessThan(0.005);
+    void maxErrS;
   });
 });

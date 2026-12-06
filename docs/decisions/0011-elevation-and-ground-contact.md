@@ -1,6 +1,6 @@
 # 0011: Elevation and ground contact
 
-- **Status:** accepted, with two review amendments and one from E2 (marked **Amended** below)
+- **Status:** accepted, with two review amendments, one from E2, and one from E4a (marked **Amended** below)
 - **Date:** 2026-12-06
 - **Builds on:** [0002](0002-arcade-grip-model.md) (grip, unchanged), [0003](0003-rapier-for-crashes.md) (Rapier), [0009](0009-rapier-car-bodies.md) (cars as Rapier bodies, kept whole), and [0010](0010-city-track-format.md) (city track format). 0010 says elevation needs its own decision before any code lifts the Y lock (its migration step 4). This is that decision.
 - **Refines:** the last paragraph of 0010's "Physics owns the surface". That paragraph turns on Rapier's world gravity and lets the car rest on a solid road. This note uses the car's own gravity and a road the car body never collides with. If this note is accepted, it supersedes that paragraph on those two points. The rest of 0010 stands.
@@ -297,6 +297,11 @@ The 131 m straight after the drop is long enough that even a nitro-speed jump (l
 - **At 40 m/s flat speed:** the launch test fires about 0.9 m before the crest arc, on the +10 % slope, with vy = 4 m/s. The ballistic path `y = 0.1x − 0.005x²` meets the −10 % slope about 36.9 m later, at x ≈ 126: **airborne ≈ 0.92 s (111 steps)**, with a landing closing speed of **≈ 6.7 m/s**.
 - **Ramp crest** (R = 500 m): launch speed 110 m/s, so it never launches.
 - **Decks:** 8 m surface to surface, 7 m headroom.
+
+- **Amended (E4a):** three authoring clarifications applied when compiling §8 into `src/track/elevationTrackDef.ts`:
+  1. `edges.ramp` uses exact unrounded horizontal lengths `54/7 ≈ 7.714 m` (level) and `604/7 ≈ 86.286 m` (+7 %) — which round to the listed `7.7 m` and `86.3 m` — so the ramp ends at exact `y = 8.000 m` (0 mm seam step instead of +1.0 mm against `bridge`).
+  2. `edges.jump` flags `u ∈ [10, 40]` in edge-local metres (corresponding to `x ∈ [70, 100]` since the edge starts at `x = 60`), covering the approach and the entire `R = 20` crest at `u ≈ [30.08, 34.09]`; the draft's `u ∈ [70, 100]` used `x`-coordinates alongside the `by x` profile.
+  3. `northLoop` (final 40 m) and `southLoop` (first 40 m) use keyed `street` (7 m) ↔ `deck` (6 m) width tapers so every edge join shares exact left/right ribbon vertices and continuous barriers without a 1 m step. Start line is `startS = 130 m` on `street` (grid `86..116 m`, bridge at `250 m`).
 
 ### Headless tests
 
