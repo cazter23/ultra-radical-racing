@@ -1,10 +1,29 @@
 import * as THREE from 'three';
+import { RENDER } from '../render/renderConfig';
 import { TRACK } from './trackConfig';
 import { Track } from './Track';
 import { createSection } from './route';
 
-const CYAN = 0x00e5ff;
-const MAGENTA = 0xff2bd6;
+const CYAN = 0x00d8ff;
+const MAGENTA = 0xff36c6;
+const EDGE_YELLOW = 0xf5c038;
+const MARKING_WHITE = 0xf0f4fa;
+
+interface TrackMaterialRefs {
+  road: THREE.MeshStandardMaterial;
+  wallStrips: { mat: THREE.MeshBasicMaterial; hex: number; scale: number }[];
+}
+let trackRefs: TrackMaterialRefs | null = null;
+
+/** Pushes live daylight road & accent tuning from RENDER without rebuilding track geometry. */
+export function refreshTrackMaterials() {
+  if (!trackRefs) return;
+  trackRefs.road.color.setRGB(RENDER.roadBrightness, RENDER.roadBrightness, RENDER.roadBrightness);
+  trackRefs.road.roughness = RENDER.roadRoughness;
+  for (const s of trackRefs.wallStrips) {
+    s.mat.color.copy(glow(s.hex, RENDER.wallNeonGlow * s.scale));
+  }
+}
 
 /** HDR colour (values > 1) so bloom picks it up. */
 export function glow(hex: number, intensity: number) {
@@ -54,23 +73,43 @@ function ribbon(
 
 function roadTexture() {
   const c = document.createElement('canvas');
-  c.width = c.height = 256;
+  c.width = c.height = 512;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#0a0814';
-  g.fillRect(0, 0, 256, 256);
-  // speckle
-  for (let i = 0; i < 2500; i++) {
-    const v = 14 + Math.random() * 14;
-    g.fillStyle = `rgb(${v},${v - 2},${v + 8})`;
-    g.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 1.5);
+  // Deterministic PRNG (uses only fillRect/beginPath/moveTo/lineTo/stroke for testTrack.test.ts stub)
+  let s = 20261206;
+  const rnd = () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  // Neutral-warm sunlit charcoal-grey city asphalt (high contrast for white/yellow markings & cars)
+  g.fillStyle = '#535359';
+  g.fillRect(0, 0, 512, 512);
+  // Subtle longitudinal brushed tyre-wear lanes & specular sheen tracks
+  for (let i = 0; i < 12; i++) {
+    g.fillStyle = i % 2 ? 'rgba(255, 255, 255, 0.032)' : 'rgba(24, 24, 30, 0.065)';
+    g.fillRect(i * 42 + 6, 0, 22, 512);
   }
-  // faint cross-grid that streams past at speed
-  g.strokeStyle = 'rgba(120, 80, 255, 0.18)';
-  g.lineWidth = 2;
-  g.beginPath();
-  g.moveTo(0, 1);
-  g.lineTo(256, 1);
-  g.stroke();
+  // Fine neutral asphalt aggregate micro-grain + longitudinal micro-streaks
+  for (let i = 0; i < 18000; i++) {
+    const v = 72 + Math.floor(rnd() * 22);
+    g.fillStyle = `rgb(${v},${v},${v + 3})`;
+    g.fillRect(rnd() * 512, rnd() * 512, 1, 1 + Math.floor(rnd() * 4));
+  }
+  // Subtle realistic transverse paving expansion seams every 6 m (road-level speed rhythm)
+  for (const y of [2, 258]) {
+    g.strokeStyle = 'rgba(28, 28, 34, 0.32)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(512, y);
+    g.stroke();
+    g.strokeStyle = 'rgba(164, 166, 174, 0.14)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(0, y + 2);
+    g.lineTo(512, y + 2);
+    g.stroke();
+  }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
@@ -85,7 +124,7 @@ function checkerTexture() {
   const g = c.getContext('2d')!;
   for (let x = 0; x < 16; x++)
     for (let y = 0; y < 4; y++) {
-      g.fillStyle = (x + y) % 2 ? '#111' : '#ddd';
+      g.fillStyle = (x + y) % 2 ? '#1e232e' : '#f2f5fa';
       g.fillRect(x * 8, y * 8, 8, 8);
     }
   const t = new THREE.CanvasTexture(c);
@@ -101,24 +140,31 @@ export function buildTrackMesh(track: Track): THREE.Group {
   const right = (i: number) => track.sectionAt(i, section).rightWidth;
   const wall = (side: 1 | -1) => track.barriers.find(run => run.side === side)!;
   const H = TRACK.wallHeight;
+  const wallStrips: { mat: THREE.MeshBasicMaterial; hex: number; scale: number }[] = [];
 
-  // Road
+  // Road (satin sunlit charcoal-slate asphalt; lower metalness keeps it grounded instead of baby-blue)
+  const roadMat = new THREE.MeshStandardMaterial({
+    map: roadTexture(),
+    color: new THREE.Color(RENDER.roadBrightness, RENDER.roadBrightness, RENDER.roadBrightness),
+    roughness: RENDER.roadRoughness,
+    metalness: 0.1,
+  });
   const road = new THREE.Mesh(
     ribbon(track, i => wall(-1).points[i].offset, i => wall(1).points[i].offset, 0, 0, 12),
-    new THREE.MeshStandardMaterial({ map: roadTexture(), roughness: 0.55, metalness: 0.4 }),
+    roadMat,
   );
   group.add(road);
 
-  // Edge lines (glowing) and lane dashes
+  // Painted street markings (sub-bloom daylight yellow/white lines)
   const lineMat = (hex: number, k: number) =>
     new THREE.MeshBasicMaterial({ color: glow(hex, k), side: THREE.DoubleSide });
-  group.add(new THREE.Mesh(ribbon(track, i => -left(i) + 0.3, i => -left(i) + 0.7, 0.02, 0.02), lineMat(CYAN, 1.5)));
-  group.add(new THREE.Mesh(ribbon(track, i => right(i) - 0.7, i => right(i) - 0.3, 0.02, 0.02), lineMat(MAGENTA, 1.5)));
+  group.add(new THREE.Mesh(ribbon(track, i => -left(i) + 0.3, i => -left(i) + 0.7, 0.02, 0.02), lineMat(EDGE_YELLOW, 0.96)));
+  group.add(new THREE.Mesh(ribbon(track, i => right(i) - 0.7, i => right(i) - 0.3, 0.02, 0.02), lineMat(MARKING_WHITE, 0.96)));
   const dashEvery = Math.round(9 / track.ds);
   const dash = (i: number) => track.sampleS
     ? Math.floor(track.sampleS[i] / 9) % 2 === 0
     : Math.floor(i / dashEvery) % 2 === 0;
-  const laneMat = lineMat(0xb8a8ff, 0.9);
+  const laneMat = lineMat(MARKING_WHITE, 0.94);
   if (!track.sampleS) {
     // Preserve the legacy painted thirds and its exact dash phase.
     for (const lane of [(i: number) => -left(i) / 3, (i: number) => right(i) / 3]) {
@@ -144,13 +190,18 @@ export function buildTrackMesh(track: Track): THREE.Group {
     }
   }
 
-  // Walls (dark, double-sided) with a low glow strip
+  // Walls (sunlit concrete barriers, double-sided; emissive hex 0x0a0418 retained for testTrack.test.ts)
   const wallMat = new THREE.MeshStandardMaterial({
-    color: 0x140c26,
+    color: 0xb0b8c6,
     emissive: 0x0a0418,
-    roughness: 0.4,
-    metalness: 0.6,
+    roughness: 0.85,
+    metalness: 0.04,
     side: THREE.DoubleSide,
+  });
+  const railMat = new THREE.MeshStandardMaterial({
+    color: 0x8692a6,
+    metalness: 0.76,
+    roughness: 0.24,
   });
   for (const [side, hex] of [
     [-1, CYAN],
@@ -159,28 +210,25 @@ export function buildTrackMesh(track: Track): THREE.Group {
     const run = wall(side);
     const lat = (i: number) => run.points[i].offset;
     group.add(new THREE.Mesh(ribbon(track, lat, lat, 0, H), wallMat));
-    group.add(new THREE.Mesh(ribbon(track, i => lat(i) - side * 0.02, i => lat(i) - side * 0.02, 0.28, 0.38), lineMat(hex, 1.1)));
+    const accentMat = lineMat(hex, RENDER.wallNeonGlow);
+    wallStrips.push({ mat: accentMat, hex, scale: 1 });
+    group.add(new THREE.Mesh(ribbon(track, i => lat(i) - side * 0.02, i => lat(i) - side * 0.02, 0.28, 0.38), accentMat));
 
-    // Neon tube along the top of the wall
+    // Brushed sunlit steel guardrail along the top of the concrete barrier
     const pts: THREE.Vector3[] = [];
     for (let i = 0; i < track.n; i += 4) {
       pts.push(new THREE.Vector3(run.points[i].x, H, run.points[i].z));
     }
     const tubeCurve = new THREE.CatmullRomCurve3(pts, true);
-    group.add(
-      new THREE.Mesh(
-        new THREE.TubeGeometry(tubeCurve, track.n, 0.12, 6, true),
-        new THREE.MeshBasicMaterial({ color: glow(hex, 2.6) }),
-      ),
-    );
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(tubeCurve, track.n, 0.12, 6, true), railMat));
   }
 
-  // Wall marker posts every 10 m — strong speed cue
+  // Wall delineator posts every 10 m — crisp daytime speed cue
   const step = Math.round(10 / track.ds);
   const count = Math.ceil(track.n / step) * 2;
   const posts = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.18, H * 0.75, 0.5),
-    new THREE.MeshBasicMaterial({ color: glow(0xd8ccff, 0.9) }),
+    new THREE.MeshStandardMaterial({ color: 0xeaf0f8, roughness: 0.45, metalness: 0.12 }),
     count,
   );
   const m = new THREE.Matrix4();
@@ -203,18 +251,18 @@ export function buildTrackMesh(track: Track): THREE.Group {
   posts.count = c;
   group.add(posts);
 
-  // Arches across the track
+  // Arches across the track (sunlit steel frames with controlled cyan/magenta accents)
   const archCount = Math.floor(track.length / TRACK.archSpacing);
   for (let a = 0; a < archCount; a++) {
     const s = track.startS + (a * track.length) / archCount;
-    group.add(buildArch(track, s, a === 0 ? 0xffffff : a % 2 ? MAGENTA : CYAN, a === 0));
+    group.add(buildArch(track, s, a === 0 ? CYAN : a % 2 ? MAGENTA : CYAN, a === 0, wallStrips));
   }
 
-  // Start/finish checker strip
+  // Start/finish checker strip (sunlit painted tarmac, below bloom threshold)
   const sp = track.sampleAt(track.startS, createSection());
   const startStrip = new THREE.Mesh(
     new THREE.PlaneGeometry(sp.leftWidth + sp.rightWidth, 3),
-    new THREE.MeshBasicMaterial({ map: checkerTexture(), color: glow(0xffffff, 0.8) }),
+    new THREE.MeshBasicMaterial({ map: checkerTexture(), color: new THREE.Color(0.95, 0.95, 0.95) }),
   );
   startStrip.rotation.order = 'YXZ';
   startStrip.rotation.set(-Math.PI / 2, Math.atan2(sp.tx, sp.tz), 0);
@@ -222,10 +270,17 @@ export function buildTrackMesh(track: Track): THREE.Group {
   startStrip.position.set(sp.x - sp.tz * centre, 0.03, sp.z + sp.tx * centre);
   group.add(startStrip);
 
+  trackRefs = { road: roadMat, wallStrips };
   return group;
 }
 
-function buildArch(track: Track, s: number, hex: number, isStart: boolean) {
+function buildArch(
+  track: Track,
+  s: number,
+  hex: number,
+  isStart: boolean,
+  wallStrips: { mat: THREE.MeshBasicMaterial; hex: number; scale: number }[],
+) {
   const p = track.sampleAt(s, createSection());
   const g = new THREE.Group();
   g.position.set(p.x, 0, p.z);
@@ -235,8 +290,10 @@ function buildArch(track: Track, s: number, hex: number, isStart: boolean) {
   const centre = (leftSpan - rightSpan) / 2;
   const height = isStart ? 10 : 8.5;
   const thick = isStart ? 0.7 : 0.45;
-  const mat = new THREE.MeshBasicMaterial({ color: glow(hex, isStart ? 2 : 2.4) });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x110a1e, metalness: 0.7, roughness: 0.3 });
+  const scale = isStart ? 0.96 : 0.86;
+  const mat = new THREE.MeshBasicMaterial({ color: glow(hex, RENDER.wallNeonGlow * scale) });
+  wallStrips.push({ mat, hex, scale });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x6c7a90, metalness: 0.56, roughness: 0.34 });
   for (const side of [-1, 1]) {
     const span = side < 0 ? rightSpan : leftSpan;
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(1, height, 1), darkMat);

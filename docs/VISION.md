@@ -1,6 +1,6 @@
 # Vision
 
-**Ultra Radical Racing** (working title) is a neon-soaked **street racer** in the browser. You race rivals at night through a city, weaving through civilian traffic, drifting and chaining near-misses to charge nitro.
+**Ultra Radical Racing** (working title) is a bright, neon-accented **street racer** in the browser. You race rivals in daylight through a sunlit glass-and-concrete city, weaving through civilian traffic, drifting and chaining near-misses to charge nitro.
 
 ## Pillars
 
@@ -8,7 +8,7 @@
 2. **Friction, meaning things in the way.** The road should be busy: traffic, barriers, parked cars, street furniture. An empty track feels slow and boring. (When the project owner says "friction", this is what they mean, not tyre grip.)
 3. **Arcade handling.** Fast, forgiving and readable. Turn-in is snappy, normal cornering is planted, and drifts come from the handbrake and can be held and recovered easily. It is never sim-like or heavy ("not GTA 4").
 4. **Risk feeds reward.** Drifts and near-misses (walls, rivals, traffic) fill nitro. Crashing into traffic should be dramatic but not end your run.
-5. **Neon city at night.** Dark streets, emissive cars, glowing signage and bloom. The current synthwave void is a placeholder; the long-term look is urban.
+5. **Sunlit neon city.** Crisp mid-afternoon daylight under a vivid azure sky and luminous horizon haze: high-key concrete and reflective sky-blue glass towers, strong warm-sun versus cool-shade contrast across the street canyon, grounded mid-grey asphalt with sharp white and yellow markings, glossy high-saturation cars, and electric cyan/magenta neon accents kept tight with subtle high-threshold bloom.
 
 ## Tracks
 

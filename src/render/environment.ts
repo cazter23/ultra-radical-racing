@@ -1,31 +1,44 @@
 import * as THREE from 'three';
 import { RENDER } from './renderConfig';
 import { Track } from '../track/Track';
-import { buildCity, seeded } from './city';
+import { buildCity, refreshCityMaterials, seeded } from './city';
 
-// Night-city sky: near-black overhead, a light-polluted haze at the horizon. The fog colour is the
-// horizon colour, so distant buildings dissolve into the glow instead of into a hard edge.
-const SKY_TOP = new THREE.Color(0x030208);
-const FOG = 0x130a1e;
-const CITY_GLOW = new THREE.Color(0.11, 0.035, 0.05); // warm sodium/magenta band just above the horizon
+const DEG = Math.PI / 180;
 
-function asphaltTexture() {
+/** Unit vector pointing toward the sun from RENDER.sunAzimuth / RENDER.sunElevation. */
+export function sunDirection(out = new THREE.Vector3()) {
+  const az = RENDER.sunAzimuth * DEG;
+  const el = RENDER.sunElevation * DEG;
+  const ce = Math.cos(el);
+  return out.set(Math.sin(az) * ce, Math.sin(el), Math.cos(az) * ce).normalize();
+}
+
+/** Sunlit urban concrete/paved ground texture beyond the road and pavements. */
+function groundTexture() {
   const c = document.createElement('canvas');
-  c.width = c.height = 256; // 16 m
+  c.width = c.height = 256; // 24 m
   const g = c.getContext('2d')!;
   const rnd = seeded(5);
-  g.fillStyle = '#0a0910';
+  g.fillStyle = '#7e8798';
   g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 3000; i++) {
-    const v = 10 + rnd() * 12;
-    g.fillStyle = `rgb(${v},${v - 2},${v + 5})`;
+  for (let i = 0; i < 2800; i++) {
+    const v = 110 + Math.floor(rnd() * 32);
+    g.fillStyle = `rgb(${v - 3},${v},${v + 8})`;
     g.fillRect(rnd() * 256, rnd() * 256, 1.5, 1.5);
   }
-  // a few darker patches and seams, like old resurfacing
-  for (let i = 0; i < 5; i++) {
-    g.fillStyle = 'rgba(0,0,0,0.25)';
-    g.fillRect(rnd() * 256, rnd() * 256, 30 + rnd() * 80, 20 + rnd() * 60);
+  // Subtle paving block variations & expansion joints
+  for (let i = 0; i < 6; i++) {
+    g.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(55,65,85,0.1)';
+    g.fillRect(rnd() * 256, rnd() * 256, 36 + rnd() * 76, 24 + rnd() * 58);
   }
+  g.strokeStyle = 'rgba(72,82,102,0.22)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(0, 128);
+  g.lineTo(256, 128);
+  g.moveTo(128, 0);
+  g.lineTo(128, 256);
+  g.stroke();
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
@@ -33,17 +46,73 @@ function asphaltTexture() {
   return t;
 }
 
+/**
+ * Tiny procedural equirectangular reflection map (sky zenith → horizon → sunlit urban ground + sun glint).
+ * Gives glossy cars, dark windscreens, brushed steel and satin asphalt crisp daytime sky reflections
+ * with zero extra draw calls and zero shadow-map overhead.
+ */
+function buildSkyEnvTexture() {
+  const w = 256;
+  const h = 128;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d')!;
+
+  const grad = g.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0.0, RENDER.skyTop);
+  grad.addColorStop(0.32, RENDER.skyMid);
+  grad.addColorStop(0.49, RENDER.skyHorizon);
+  grad.addColorStop(0.51, '#98a6bc');
+  grad.addColorStop(0.68, '#667186');
+  grad.addColorStop(1.0, '#495266');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, w, h);
+
+  // Soft sunlit cloud band + warm sun reflection spot
+  const sunU = (((RENDER.sunAzimuth % 360) + 360) % 360) / 360;
+  const sunV = (90 - RENDER.sunElevation) / 180;
+  const sx = sunU * w;
+  const sy = sunV * h;
+  const sunGrad = g.createRadialGradient(sx, sy, 2, sx, sy, 34);
+  sunGrad.addColorStop(0, 'rgba(255,252,240,0.95)');
+  sunGrad.addColorStop(0.3, 'rgba(255,244,218,0.45)');
+  sunGrad.addColorStop(1, 'rgba(255,244,218,0)');
+  g.fillStyle = sunGrad;
+  g.fillRect(0, 0, w, h);
+
+  const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+interface EnvState {
+  scene: THREE.Scene;
+  cx: number;
+  cz: number;
+  hemi: THREE.HemisphereLight;
+  sun: THREE.DirectionalLight;
+  skyUniforms: {
+    uTop: { value: THREE.Color };
+    uMid: { value: THREE.Color };
+    uHorizon: { value: THREE.Color };
+    uSunDir: { value: THREE.Vector3 };
+    uSunColor: { value: THREE.Color };
+    uSunGlow: { value: number };
+    uCloudAmount: { value: number };
+  };
+  envTex: THREE.CanvasTexture;
+}
+
+let env: EnvState | null = null;
+
 export function buildEnvironment(scene: THREE.Scene, track: Track) {
-  const fog = new THREE.Color(FOG);
-  scene.background = fog.clone();
-  scene.fog = new THREE.FogExp2(FOG, RENDER.fogDensity);
+  const fogColor = new THREE.Color(RENDER.fogColor);
+  scene.background = fogColor.clone();
+  scene.fog = new THREE.FogExp2(fogColor, RENDER.fogDensity);
 
-  scene.add(new THREE.HemisphereLight(0x6a4cff, 0x12051f, 0.6));
-  const moon = new THREE.DirectionalLight(0xa0c8ff, 0.8);
-  moon.position.set(-200, 300, -100);
-  scene.add(moon);
-
-  // Centre of the track, so the sky and ground are positioned around it.
+  // Centre of the track, so the sky, sun target and ground sit around it.
   let cx = 0;
   let cz = 0;
   for (let i = 0; i < track.n; i++) {
@@ -53,51 +122,167 @@ export function buildEnvironment(scene: THREE.Scene, track: Track) {
   cx /= track.n;
   cz /= track.n;
 
-  // Sky dome (ignores fog; its horizon is the fog colour)
+  const hemi = new THREE.HemisphereLight(RENDER.hemiSkyColor, RENDER.hemiGroundColor, RENDER.hemiIntensity);
+  scene.add(hemi);
+
+  const sunDir = sunDirection();
+  const sun = new THREE.DirectionalLight(RENDER.sunColor, RENDER.sunIntensity);
+  sun.position.set(cx + sunDir.x * 400, sunDir.y * 400, cz + sunDir.z * 400);
+  sun.target.position.set(cx, 0, cz);
+  scene.add(sun);
+  scene.add(sun.target);
+
+  const envTex = buildSkyEnvTexture();
+  scene.environment = envTex;
+  scene.environmentIntensity = RENDER.envIntensity;
+
+  // Daytime sky dome: 3-stop azure gradient, warm sun halo, and soft procedural sunlit cumulus clouds.
+  const skyUniforms = {
+    uTop: { value: new THREE.Color(RENDER.skyTop) },
+    uMid: { value: new THREE.Color(RENDER.skyMid) },
+    uHorizon: { value: new THREE.Color(RENDER.skyHorizon) },
+    uSunDir: { value: sunDir.clone() },
+    uSunColor: { value: new THREE.Color(RENDER.sunColor) },
+    uSunGlow: { value: RENDER.sunGlow },
+    uCloudAmount: { value: RENDER.cloudAmount },
+  };
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(3000, 32, 16),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { top: { value: SKY_TOP }, horizon: { value: fog }, cityGlow: { value: CITY_GLOW } },
-      vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 cityGlow; varying vec3 vP;
-        void main(){
-          float h = clamp(vP.y, 0.0, 1.0);
-          vec3 c = mix(horizon, top, pow(h, 0.4));
-          c += cityGlow * exp(-h * 12.0) * step(0.0, vP.y);
+      uniforms: skyUniforms,
+      vertexShader: `
+        varying vec3 vP;
+        void main() {
+          vP = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTop;
+        uniform vec3 uMid;
+        uniform vec3 uHorizon;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform float uSunGlow;
+        uniform float uCloudAmount;
+        varying vec3 vP;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+        float fbm(vec2 p) {
+          float s = 0.0;
+          float a = 0.5;
+          mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
+          for (int i = 0; i < 4; i++) {
+            s += a * noise(p);
+            p = m * p * 2.05 + vec2(17.1, 31.7);
+            a *= 0.5;
+          }
+          return s;
+        }
+
+        void main() {
+          vec3 dir = normalize(vP);
+          float h = clamp(dir.y, 0.0, 1.0);
+          vec3 lower = mix(uHorizon, uMid, smoothstep(0.0, 0.28, h));
+          vec3 c = mix(lower, uTop, pow(smoothstep(0.12, 0.92, h), 0.85));
+          // Below horizon softly matches fog/haze
+          c = mix(uHorizon * 0.92, c, smoothstep(-0.08, 0.02, dir.y));
+
+          // Sun disc + atmospheric Mie glow
+          float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+          float halo = pow(sunDot, 5.0) * 0.16 + pow(sunDot, 48.0) * 0.42;
+          float disc = smoothstep(0.9982, 0.9995, sunDot) * 1.1;
+          c += uSunColor * (halo + disc) * uSunGlow * smoothstep(-0.02, 0.08, dir.y);
+
+          // Procedural sunlit cumulus cloud banks visible across mid-sky above the skyline
+          if (uCloudAmount > 0.001 && dir.y > 0.02) {
+            vec2 uv = dir.xz / (dir.y + 0.16) * 0.72 + vec2(2.4, -1.1);
+            float n = fbm(uv) * 0.72 + fbm(uv * 2.15 + vec2(4.2, -2.8)) * 0.28;
+            float nSun = fbm(uv + normalize(uSunDir).xz * 0.12);
+            float threshold = mix(0.68, 0.34, clamp(uCloudAmount, 0.0, 1.0));
+            float cov = smoothstep(threshold, threshold + 0.18, n);
+            cov *= smoothstep(0.025, 0.12, dir.y) * smoothstep(0.92, 0.32, dir.y);
+            float lit = clamp(0.45 + (n - nSun) * 3.2 + pow(sunDot, 5.0) * 0.4, 0.0, 1.0);
+            vec3 cloudShade = mix(uMid, vec3(0.70, 0.84, 0.98), 0.58);
+            vec3 cloudLit = mix(vec3(0.98, 0.99, 1.0), uSunColor, 0.2);
+            c = mix(c, mix(cloudShade, cloudLit, lit), cov * 0.92);
+          }
+
           gl_FragColor = vec4(c, 1.0);
-        }`,
+        }
+      `,
     }),
   );
   sky.position.set(cx, 0, cz);
   sky.renderOrder = -10;
   scene.add(sky);
 
-  // A few faint stars: the city washes most of them out.
-  const rnd = seeded(3);
-  const starPos: number[] = [];
-  for (let i = 0; i < 350; i++) {
-    const th = rnd() * Math.PI * 2;
-    const ph = rnd() * Math.PI * 0.32;
-    const r = 2800;
-    starPos.push(cx + r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), cz + r * Math.sin(ph) * Math.sin(th));
-  }
-  const starGeo = new THREE.BufferGeometry();
-  starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
-  scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0x6e6a8c, size: 1.5, fog: false, sizeAttenuation: false })));
-
-  // Dark asphalt ground everywhere beyond the road and pavements.
-  const ground = asphaltTexture();
-  ground.repeat.set(6000 / 16, 6000 / 16);
+  // Daytime paved urban ground beyond the road and pavements.
+  const ground = groundTexture();
+  ground.repeat.set(6000 / 24, 6000 / 24);
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(6000, 6000),
-    new THREE.MeshBasicMaterial({ map: ground, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+    new THREE.MeshStandardMaterial({
+      map: ground,
+      roughness: 0.92,
+      metalness: 0.02,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    }),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(cx, -0.15, cz);
   scene.add(floor);
 
+  env = { scene, cx, cz, hemi, sun, skyUniforms, envTex };
   buildCity(scene, track);
+}
+
+/** Pushes live sky, sun, fog, light and reflection edits from RENDER without rebuilding geometry. */
+export function refreshEnvironment() {
+  if (!env) return;
+  const { scene, cx, cz, hemi, sun, skyUniforms } = env;
+  const fogColor = new THREE.Color(RENDER.fogColor);
+  scene.background = fogColor;
+  if (scene.fog instanceof THREE.FogExp2) {
+    scene.fog.color.copy(fogColor);
+    scene.fog.density = RENDER.fogDensity;
+  }
+  const dir = sunDirection();
+  sun.position.set(cx + dir.x * 400, dir.y * 400, cz + dir.z * 400);
+  sun.color.set(RENDER.sunColor);
+  sun.intensity = RENDER.sunIntensity;
+
+  hemi.color.set(RENDER.hemiSkyColor);
+  hemi.groundColor.set(RENDER.hemiGroundColor);
+  hemi.intensity = RENDER.hemiIntensity;
+
+  skyUniforms.uTop.value.set(RENDER.skyTop);
+  skyUniforms.uMid.value.set(RENDER.skyMid);
+  skyUniforms.uHorizon.value.set(RENDER.skyHorizon);
+  skyUniforms.uSunDir.value.copy(dir);
+  skyUniforms.uSunColor.value.set(RENDER.sunColor);
+  skyUniforms.uSunGlow.value = RENDER.sunGlow;
+  skyUniforms.uCloudAmount.value = RENDER.cloudAmount;
+
+  scene.environmentIntensity = RENDER.envIntensity;
+  refreshCityMaterials();
 }

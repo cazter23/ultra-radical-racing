@@ -10,24 +10,27 @@ import { TRACK } from '../track/trackConfig';
 import { glow } from '../track/trackMesh';
 import type { Track } from '../track/Track';
 import type { BarrierRun } from '../track/route';
+import {
+  createBuildingBoxGeometry,
+  createBuildingMaterials,
+  seeded,
+  updateBuildingMaterials,
+  type BuildingMaterials,
+  type BuildingStyle,
+} from './buildingMaterials';
+import {
+  createCityPropMaterials,
+  createVariantBoxGeometry,
+  updateCityPropMaterials,
+  type CityPropMaterials,
+  type PropVariant,
+} from './cityProps';
 
-const NEON = [0x00e5ff, 0xff2bd6, 0x8a5cff, 0xffd400, 0xff4f7a];
-const LAMP_WARM = 0xffd6a0;
-const LAMP_COOL = 0xbfe4ff;
-const WIN_CELLS = 16; // window texture is WIN_CELLS × WIN_CELLS windows
-const WIN_CELL_M = [2.4, 3.3] as const; // metres per window cell (width, floor height)
+export { seeded };
 
-/** Small seeded PRNG (mulberry32): same seed, same city. */
-export function seeded(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+const NEON = [0x00e8ff, 0xff36c6, 0x76ff4a, 0xff9a28, 0x38b8ff];
+const LAMP_WARM = 0xe8eff8;
+const LAMP_COOL = 0xd2e4f8;
 
 // ---- occupancy grid: what's road, what's a building ------------------------------------------
 
@@ -83,6 +86,8 @@ function rectPoints(cx: number, cz: number, ax: number, az: number, hw: number, 
 // ---- instance buffers ---------------------------------------------------------------------------
 
 interface Box { x: number; y: number; z: number; yaw: number; sx: number; sy: number; sz: number; color?: THREE.Color }
+interface BuildingBox extends Box { style: BuildingStyle }
+interface VariantBox extends Box { variant: PropVariant }
 
 function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, boxes: Box[]) {
   const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, boxes.length));
@@ -101,163 +106,10 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, boxes: Box[])
   return mesh;
 }
 
-// ---- shared materials (built once, kept across rebuilds) ---------------------------------------
+// ---- shared materials (built once, kept across rebuilds; see buildingMaterials.ts & cityProps.ts)
 
-let materials: ReturnType<typeof createMaterials> | null = null;
-
-function windowTexture() {
-  const px = 32;
-  const c = document.createElement('canvas');
-  c.width = c.height = WIN_CELLS * px;
-  const g = c.getContext('2d')!;
-  const rnd = seeded(7);
-  g.fillStyle = '#000';
-  g.fillRect(0, 0, c.width, c.height);
-  const lit = ['#ffcf8a', '#ffcf8a', '#ffe2b8', '#e6eeff', '#8fd8ff', '#ff9ad8'];
-  for (let row = 0; row < WIN_CELLS; row++) {
-    const occupancy = 0.06 + rnd() * rnd() * 0.6; // some floors busy, most quiet
-    for (let col = 0; col < WIN_CELLS; col++) {
-      const x = col * px;
-      const y = row * px;
-      if (rnd() < occupancy) {
-        const k = 0.45 + rnd() * 0.55;
-        const base = new THREE.Color(lit[Math.floor(rnd() * lit.length)]).multiplyScalar(k);
-        g.fillStyle = `#${base.getHexString()}`;
-      } else {
-        const v = 16 + Math.floor(rnd() * 14); // dark glass, a touch lighter than the wall
-        g.fillStyle = `rgb(${v},${v + 4},${v + 22})`;
-      }
-      g.fillRect(x + 6, y + 6, px - 12, px - 11);
-      if (rnd() < 0.25) {
-        // half-drawn blind
-        g.fillStyle = 'rgba(0,0,0,0.75)';
-        g.fillRect(x + 6, y + 6, px - 12, (px - 11) * (0.3 + rnd() * 0.4));
-      }
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
-function radialTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.45, 'rgba(255,255,255,0.45)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
-}
-
-function pavementTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128; // 4 m
-  const g = c.getContext('2d')!;
-  const rnd = seeded(11);
-  g.fillStyle = '#15121d';
-  g.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 900; i++) {
-    const v = 16 + rnd() * 14;
-    g.fillStyle = `rgb(${v},${v - 3},${v + 6})`;
-    g.fillRect(rnd() * 128, rnd() * 128, 1.5, 1.5);
-  }
-  g.strokeStyle = '#08070c';
-  g.lineWidth = 2;
-  g.strokeRect(1, 1, 126, 126);
-  g.beginPath();
-  g.moveTo(64, 0);
-  g.lineTo(64, 128);
-  g.moveTo(0, 64);
-  g.lineTo(128, 64);
-  g.stroke();
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
-function createMaterials() {
-  const facadeUniforms = {
-    uWindow: { value: RENDER.windowBrightness },
-    uFacade: { value: new THREE.Color(0x1c1828) },
-    uStreet: { value: new THREE.Color(0x3a1838) },
-    uCell: { value: new THREE.Vector2(WIN_CELL_M[0], WIN_CELL_M[1]) },
-  };
-  // Facades: dark base, emissive window grid scaled per face to the instance's size (so every
-  // building gets same-sized windows), a per-instance offset into the window texture, and a
-  // faint glow at street level that fades with height.
-  const facade = new THREE.MeshBasicMaterial({ map: windowTexture() });
-  facade.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, facadeUniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform vec2 uCell;\nvarying float vCityY;')
-      .replace(
-        '#include <uv_vertex>',
-        `#include <uv_vertex>
-        #ifdef USE_INSTANCING
-        {
-          vec3 cs = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-          float sideFace = step(0.5, abs(normal.x));
-          float endFace = step(0.5, abs(normal.z));
-          vec2 face = sideFace * cs.zy + endFace * cs.xy;
-          float h1 = fract(sin(float(gl_InstanceID) * 12.9898 + 78.233) * 43758.5453);
-          float h2 = fract(h1 * 57.31 + 0.37);
-          vec2 offs = floor(vec2(h1, h2) * ${WIN_CELLS}.0) / ${WIN_CELLS}.0;
-          vMapUv = (sideFace + endFace) > 0.5 ? uv * face / (uCell * ${WIN_CELLS}.0) + offs : vec2(0.5 / 512.0);
-          vCityY = (modelMatrix * instanceMatrix * vec4(position, 1.0)).y;
-        }
-        #endif`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uWindow;\nuniform vec3 uFacade;\nuniform vec3 uStreet;\nvarying float vCityY;')
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        vec3 cityTint = vec3(1.0);
-        #ifdef USE_COLOR
-          cityTint = vColor.rgb;
-        #endif
-        diffuseColor.rgb = uFacade * cityTint + diffuseColor.rgb * uWindow + uStreet * exp(-max(vCityY, 0.0) / 5.0);`,
-      );
-  };
-
-  // Light pools: additive, so fog has to darken them rather than blend them towards the fog colour.
-  const pool = new THREE.MeshBasicMaterial({
-    map: radialTexture(),
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  pool.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <fog_fragment>',
-      `#ifdef USE_FOG
-        #ifdef FOG_EXP2
-          float fogFactor = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
-        #else
-          float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
-        #endif
-        gl_FragColor.rgb *= 1.0 - fogFactor;
-      #endif`,
-    );
-  };
-
-  return {
-    facadeUniforms,
-    facade,
-    dark: new THREE.MeshStandardMaterial({ color: 0x1b1726, metalness: 0.6, roughness: 0.45 }),
-    glow: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-    pool,
-    pavement: new THREE.MeshBasicMaterial({ map: pavementTexture(), color: new THREE.Color(1.15, 1.15, 1.15) }),
-  };
-}
+let materials: BuildingMaterials | null = null;
+let propMaterials: CityPropMaterials | null = null;
 
 // ---- route helpers ------------------------------------------------------------------------------
 
@@ -306,10 +158,39 @@ interface Ctx {
   track: Track;
   rnd: () => number;
   grid: Occupancy;
-  buildings: Box[];
+  buildings: BuildingBox[];
   dark: Box[];
   glow: Box[];
   pools: Box[];
+  gantrySigns: VariantBox[];
+  signs: VariantBox[];
+}
+
+/** Deterministic spatial hash in [0, 1) — adds visual variety without shifting seeded occupancy placement. */
+function hash01(x: number, z: number, salt: number) {
+  const s = Math.sin(x * 12.9898 + z * 78.233 + salt * 37.719) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/** Deterministic spatial hash → architectural archetype biased by row and tower height (preserves seeded placement). */
+function pickBuildingStyle(cx: number, cz: number, h: number, row: number): BuildingStyle {
+  const u = hash01(cx, cz, row);
+  if (row === 2 || h > 44) {
+    if (u < 0.46) return 0; // glass curtain-wall skyscraper
+    if (u < 0.76) return 3; // dark-framed neo-metro tower
+    return 1;               // concrete ribbon office
+  }
+  if (row === 1) {
+    if (u < 0.35) return 0;
+    if (u < 0.65) return 1;
+    if (u < 0.85) return 3;
+    return 2;               // warm limestone
+  }
+  // Street front: rich alternating mix so adjacent buildings read distinct
+  if (u < 0.28) return 1;
+  if (u < 0.56) return 2;
+  if (u < 0.78) return 0;
+  return 3;
 }
 
 const neon = (rnd: () => number, k = 1) => glow(NEON[Math.floor(rnd() * NEON.length)], RENDER.neonBrightness * k * (0.85 + rnd() * 0.3));
@@ -355,39 +236,140 @@ function tryBuilding(ctx: Ctx, fx: number, fz: number, tx: number, tz: number, n
 
 function addBuilding(ctx: Ctx, cx: number, cz: number, yaw: number, tx: number, tz: number, nx: number, nz: number, w: number, d: number, h: number, row: number) {
   const { rnd } = ctx;
-  const tints = [new THREE.Color(1, 0.9, 0.78), new THREE.Color(0.85, 0.95, 1.1), new THREE.Color(1, 1, 1), new THREE.Color(1.05, 0.85, 1.05)];
+  const tints = [
+    new THREE.Color(0xf6f9fd),
+    new THREE.Color(0xe6eff8),
+    new THREE.Color(0xf4efe7),
+    new THREE.Color(0xdce8f5),
+  ];
   const tint = tints[Math.floor(rnd() * tints.length)];
-  ctx.buildings.push({ x: cx, y: h / 2, z: cz, yaw, sx: d, sy: h, sz: w, color: tint });
+  const style = pickBuildingStyle(cx, cz, h, row);
+  const detail = RENDER.buildingDetail >= 1;
+  const hA = hash01(cx, cz, 11);
+  const hB = hash01(cx, cz, 29);
+
+  // Track topmost roof footprint for parapets, mechanical penthouses & spires.
+  let topX = cx;
+  let topZ = cz;
+  let topW = w;
+  let topD = d;
+  let topY = h;
+  let hasRoofGlowCap = false;
+
+  // Street-front podium + setback upper tower on wider, taller blocks.
+  if (detail && row === 0 && w > 14 && h > 18 && hA < 0.58) {
+    const ph = 6.6 + hB * 2.4;
+    const wUp = w * 0.86;
+    const dUp = d * 0.82;
+    const hUp = h - ph;
+    const backShift = (d - dUp) * 0.42;
+    ctx.buildings.push({ x: cx, y: ph / 2, z: cz, yaw, sx: d, sy: ph, sz: w, color: tint, style });
+    ctx.dark.push({ x: cx, y: ph + 0.16, z: cz, yaw, sx: d + 0.24, sy: 0.34, sz: w + 0.24 });
+    topX = cx + nx * backShift;
+    topZ = cz + nz * backShift;
+    topW = wUp;
+    topD = dUp;
+    ctx.buildings.push({ x: topX, y: ph + hUp / 2, z: topZ, yaw, sx: dUp, sy: hUp, sz: wUp, color: tint, style });
+  } else {
+    ctx.buildings.push({ x: cx, y: h / 2, z: cz, yaw, sx: d, sy: h, sz: w, color: tint, style });
+  }
 
   // Stepped top on some of the taller blocks, pushed away from the street.
   if (h > 18 && rnd() < 0.35) {
-    const w2 = w * (0.45 + rnd() * 0.35);
-    const d2 = d * (0.45 + rnd() * 0.35);
+    const w2 = topW * (0.45 + rnd() * 0.35);
+    const d2 = topD * (0.45 + rnd() * 0.35);
     const h2 = h * (0.15 + rnd() * 0.35);
-    const back = ((d - d2) / 2) * rnd();
-    ctx.buildings.push({ x: cx + nx * back, y: h + h2 / 2, z: cz + nz * back, yaw, sx: d2, sy: h2, sz: w2, color: tint });
+    const back = ((topD - d2) / 2) * rnd();
+    const x2 = topX + nx * back;
+    const z2 = topZ + nz * back;
+    ctx.buildings.push({ x: x2, y: h + h2 / 2, z: z2, yaw, sx: d2, sy: h2, sz: w2, color: tint, style });
+    if (detail) {
+      ctx.dark.push({ x: topX, y: h + 0.18, z: topZ, yaw, sx: topD * 1.015, sy: 0.36, sz: topW * 1.015 });
+    }
+    topX = x2;
+    topZ = z2;
+    topW = w2;
+    topD = d2;
+    topY = h + h2;
   } else if (rnd() < (row === 2 ? 0.25 : 0.3)) {
     // Neon strip along the roof's street edge (the whole cap on skyline towers).
-    if (row === 2) ctx.glow.push({ x: cx, y: h + 0.4, z: cz, yaw, sx: d * 1.02, sy: 0.8, sz: w * 1.02, color: neon(rnd) });
-    else ctx.glow.push({ x: cx - nx * (d / 2 - 0.2), y: h + 0.2, z: cz - nz * (d / 2 - 0.2), yaw, sx: 0.35, sy: 0.35, sz: w, color: neon(rnd) });
+    if (row === 2) {
+      ctx.glow.push({ x: topX, y: topY + 0.4, z: topZ, yaw, sx: topD * 1.02, sy: 0.8, sz: topW * 1.02, color: neon(rnd) });
+      hasRoofGlowCap = true;
+    } else {
+      ctx.glow.push({ x: topX - nx * (topD / 2 - 0.2), y: topY + 0.2, z: topZ - nz * (topD / 2 - 0.2), yaw, sx: 0.35, sy: 0.35, sz: topW, color: neon(rnd) });
+    }
+  }
+
+  // Rooftop architectural details: parapet coping cap, mechanical penthouses, and slender skyline spires.
+  if (detail) {
+    if (!hasRoofGlowCap) {
+      ctx.dark.push({ x: topX, y: topY + 0.2, z: topZ, yaw, sx: topD * 1.02, sy: 0.42, sz: topW * 1.02 });
+    }
+    if (topY > 24 && hA > 0.42 && topW > 6 && topD > 6) {
+      const mw = Math.min(topW * 0.36, 6.5);
+      const md = Math.min(topD * 0.36, 6.5);
+      const mh = 2.4 + hB * 2.2;
+      const ox = (hA - 0.7) * (topD - md) * 0.5;
+      const oz = (hB - 0.5) * (topW - mw) * 0.5;
+      ctx.dark.push({
+        x: topX + nx * ox + tx * oz,
+        y: topY + 0.4 + mh / 2,
+        z: topZ + nz * ox + tz * oz,
+        yaw,
+        sx: md,
+        sy: mh,
+        sz: mw,
+      });
+    }
+    if ((row >= 1 || topY > 36) && topY > 34 && hB > 0.56) {
+      const spireH = 7 + hA * 11;
+      ctx.dark.push({ x: topX, y: topY + spireH / 2, z: topZ, yaw, sx: 0.34, sy: spireH, sz: 0.34 });
+      if (row === 2 && hA > 0.65) {
+        const accentHex = hB > 0.78 ? NEON[1] : NEON[0];
+        ctx.glow.push({
+          x: topX,
+          y: topY + spireH * 0.82,
+          z: topZ,
+          yaw,
+          sx: 0.6,
+          sy: 0.55,
+          sz: 0.6,
+          color: glow(accentHex, RENDER.neonBrightness * 1.05),
+        });
+      }
+    }
   }
   if (row !== 0) return;
 
-  // Street-front dressing: shop windows, a fascia sign, a blade sign sticking out over the pavement.
+  // Street-front dressing: shop windows, sidewalk canopy, and Reference-1 translucent holographic signage.
   const fx = cx - nx * (d / 2);
   const fz = cz - nz * (d / 2);
   if (rnd() < 0.55) {
     const warm = rnd() < 0.6;
-    const c = warm ? new THREE.Color(0xffa060).multiplyScalar(0.12 + rnd() * 0.16) : neon(rnd, 0.08);
+    if (!warm) rnd(); // preserve seeded PRNG call count of the original neon(rnd) branch
+    const c = warm ? new THREE.Color(0x527a9c).multiplyScalar(0.62 + rnd() * 0.16) : new THREE.Color(0x3a648a).multiplyScalar(0.58 + rnd() * 0.16);
     ctx.glow.push({ x: fx - nx * 0.06, y: 1.5, z: fz - nz * 0.06, yaw, sx: 0.1, sy: 2.4, sz: w * 0.85, color: c });
+    if (detail) {
+      // Sleek cantilevered sidewalk canopy kept strictly clear of barrier walls
+      const proj = Math.min(0.85, Math.max(0.25, RENDER.citySetback * 0.38));
+      ctx.dark.push({ x: fx - nx * (proj / 2), y: 3.12, z: fz - nz * (proj / 2), yaw, sx: proj, sy: 0.22, sz: w * 0.88 });
+    }
   }
   if (rnd() < 0.45) {
-    ctx.glow.push({ x: fx - nx * 0.12, y: 3.9, z: fz - nz * 0.12, yaw, sx: 0.2, sy: 0.8, sz: w * (0.55 + rnd() * 0.3), color: neon(rnd) });
+    const sw = w * (0.55 + rnd() * 0.3);
+    const hex = NEON[Math.floor(rnd() * NEON.length)];
+    rnd(); // preserve seeded PRNG draw count from neon(rnd)
+    const variant: PropVariant = hA < 0.5 ? 0 : 1; // landscape speed chevrons / holographic car telemetry
+    ctx.signs.push({ x: fx - nx * 0.16, y: 4.15, z: fz - nz * 0.16, yaw, sx: 0.16, sy: 1.15, sz: sw, color: new THREE.Color(hex), variant });
   }
   if (h > 10 && rnd() < 0.32) {
     const a = (rnd() - 0.5) * Math.max(0, w - 3);
     const bh = Math.min(4 + rnd() * 5, h - 5);
-    ctx.glow.push({ x: fx - nx * 0.8 + tx * a, y: 4.6 + bh / 2, z: fz - nz * 0.8 + tz * a, yaw, sx: 1.4, sy: bh, sz: 0.25, color: neon(rnd) });
+    const hex = NEON[Math.floor(rnd() * NEON.length)];
+    rnd(); // preserve seeded PRNG draw count from neon(rnd)
+    const variant: PropVariant = hB < 0.55 ? 2 : 3; // vertical cyber-glyphs / emblem blade
+    ctx.signs.push({ x: fx - nx * 0.82 + tx * a, y: 4.8 + bh / 2, z: fz - nz * 0.82 + tz * a, yaw, sx: 1.45, sy: bh, sz: 0.22, color: new THREE.Color(hex), variant });
   }
 }
 
@@ -491,7 +473,18 @@ function gantries(ctx: Ctx, arches: number[]) {
     const panels = span > 32 ? 3 : 2;
     for (let k = 0; k < panels; k++) {
       const lat = -L + 2.5 + ((span - 5) * (k + 0.5)) / panels;
-      ctx.glow.push({ x: x + rx * lat, y: H - 1.5, z: z + rz * lat, yaw, sx: Math.min(5, span / panels - 1.5), sy: 1.5, sz: 0.16, color: neon(rnd) });
+      neon(rnd); // preserve seeded PRNG sequence while styling highway signs green
+      const variant = ((placed.length * 2 + k) % 4) as PropVariant;
+      ctx.gantrySigns.push({
+        x: x + rx * lat,
+        y: H - 1.65,
+        z: z + rz * lat,
+        yaw,
+        sx: Math.min(5.6, span / panels - 1.1),
+        sy: 1.95,
+        sz: 0.18,
+        variant,
+      });
     }
     placed.push(track.wrapS(s));
   }
@@ -585,12 +578,17 @@ const poolGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
 /** Builds the city around `track` and adds it to `scene`. Replaces a previous build. */
 export function buildCity(scene: THREE.Scene, track: Track) {
-  materials ??= createMaterials();
+  materials ??= createBuildingMaterials();
+  propMaterials ??= createCityPropMaterials();
   if (current) {
     current.scene.remove(current.group);
     current.group.traverse(o => {
-      if (o instanceof THREE.InstancedMesh) o.dispose();
-      if (o instanceof THREE.Mesh && o.geometry !== boxGeo && o.geometry !== poolGeo) o.geometry.dispose();
+      if (o instanceof THREE.InstancedMesh) {
+        if (o.geometry !== boxGeo && o.geometry !== poolGeo) o.geometry.dispose();
+        o.dispose();
+      } else if (o instanceof THREE.Mesh && o.geometry !== boxGeo && o.geometry !== poolGeo) {
+        o.geometry.dispose();
+      }
     });
   }
 
@@ -613,6 +611,8 @@ export function buildCity(scene: THREE.Scene, track: Track) {
     dark: [],
     glow: [],
     pools: [],
+    gantrySigns: [],
+    signs: [],
   };
   rasterRoad(ctx, 1.2);
   const arches = archS(track);
@@ -626,15 +626,36 @@ export function buildCity(scene: THREE.Scene, track: Track) {
   const group = new THREE.Group();
   group.name = 'city';
   group.add(new THREE.Mesh(pavement(track), materials.pavement));
+  if (ctx.buildings.length) {
+    const buildingGeo = createBuildingBoxGeometry(ctx.buildings.map(b => b.style));
+    group.add(instanced(buildingGeo, materials.facade, ctx.buildings));
+  }
   for (const [boxes, geo, mat] of [
-    [ctx.buildings, boxGeo, materials.facade],
     [ctx.dark, boxGeo, materials.dark],
     [ctx.glow, boxGeo, materials.glow],
     [ctx.pools, poolGeo, materials.pool],
   ] as const) {
     if (boxes.length) group.add(instanced(geo, mat, boxes));
   }
-  group.userData.counts = { buildings: ctx.buildings.length, dark: ctx.dark.length, glow: ctx.glow.length, lamps: ctx.pools.length, gantries: overhead.length };
+  if (ctx.gantrySigns.length) {
+    const gGeo = createVariantBoxGeometry(ctx.gantrySigns.map(b => b.variant));
+    group.add(instanced(gGeo, propMaterials.gantrySign, ctx.gantrySigns));
+  }
+  if (ctx.signs.length) {
+    const sGeo = createVariantBoxGeometry(ctx.signs.map(b => b.variant));
+    const sMesh = instanced(sGeo, propMaterials.streetSign, ctx.signs);
+    sMesh.renderOrder = 3;
+    group.add(sMesh);
+  }
+  group.userData.counts = {
+    buildings: ctx.buildings.length,
+    dark: ctx.dark.length,
+    glow: ctx.glow.length,
+    lamps: ctx.pools.length,
+    gantries: overhead.length,
+    gantrySigns: ctx.gantrySigns.length,
+    signs: ctx.signs.length,
+  };
   scene.add(group);
   current = { scene, track, group };
   return group;
@@ -645,7 +666,8 @@ export function rebuildCity() {
   if (current) buildCity(current.scene, current.track);
 }
 
-/** Pushes live material values (window brightness) without a rebuild. */
+/** Pushes live material values (glass, facade sun/shade, lamp pools, holographic & gantry signs) without a rebuild. */
 export function refreshCityMaterials() {
-  if (materials) materials.facadeUniforms.uWindow.value = RENDER.windowBrightness;
+  if (materials) updateBuildingMaterials(materials);
+  if (propMaterials) updateCityPropMaterials(propMaterials);
 }

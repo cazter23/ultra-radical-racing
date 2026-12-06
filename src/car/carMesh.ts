@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RENDER } from '../render/renderConfig';
 import { glow } from '../track/trackMesh';
 
 export interface CarVisual {
@@ -14,19 +15,51 @@ export interface CarVisual {
 }
 
 let glowTex: THREE.Texture | null = null;
+let shadowTex: THREE.Texture | null = null;
+const carMaterials: { paint: THREE.MeshStandardMaterial; base: THREE.Color; shadow: THREE.MeshBasicMaterial }[] = [];
+
+/** Pushes live daylight car paint & contact-shadow tuning from RENDER. */
+export function refreshCarMaterials() {
+  for (const m of carMaterials) {
+    m.paint.color.copy(m.base).multiplyScalar(0.72 * RENDER.carPaintBoost);
+    m.shadow.opacity = RENDER.carShadowOpacity;
+  }
+}
+
+/** Ring-edge underglow texture: hollow dark center preserves the contact shadow directly under the car. */
 function radialTexture() {
   if (glowTex) return glowTex;
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.4, 'rgba(255,255,255,0.45)');
+  const grad = g.createRadialGradient(64, 64, 18, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,0)');
+  grad.addColorStop(0.42, 'rgba(255,255,255,0.22)');
+  grad.addColorStop(0.68, 'rgba(255,255,255,0.85)');
+  grad.addColorStop(0.84, 'rgba(255,255,255,0.32)');
   grad.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
   glowTex = new THREE.CanvasTexture(c);
   return glowTex;
+}
+
+/** Crisp dark-cool contact blob shadow hugging tyres & rear bumper (0 shadow maps). */
+function shadowTexture() {
+  if (shadowTex) return shadowTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(64, 64, 24, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(8, 12, 24, 1)');
+  grad.addColorStop(0.62, 'rgba(12, 18, 34, 0.94)');
+  grad.addColorStop(0.84, 'rgba(16, 24, 44, 0.52)');
+  grad.addColorStop(1, 'rgba(16, 24, 44, 0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  shadowTex = new THREE.CanvasTexture(c);
+  shadowTex.colorSpace = THREE.SRGBColorSpace;
+  return shadowTex;
 }
 
 /** Side profile (z forward, y up) extruded across the car's width. */
@@ -51,13 +84,14 @@ export function buildCarMesh(hex: number): CarVisual {
   root.add(body);
 
   const paint = new THREE.MeshStandardMaterial({
-    color: color.clone().multiplyScalar(0.22),
-    metalness: 0.85,
-    roughness: 0.28,
-    emissive: color.clone().multiplyScalar(0.05),
+    color: color.clone().multiplyScalar(0.72 * RENDER.carPaintBoost),
+    metalness: 0.72,
+    roughness: 0.16,
+    emissive: color.clone().multiplyScalar(0.025),
   });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x07070f, metalness: 1, roughness: 0.08 });
-  const stripMat = new THREE.MeshBasicMaterial({ color: glow(hex, 3) });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x101c30, metalness: 0.94, roughness: 0.06 });
+  const stripMat = new THREE.MeshBasicMaterial({ color: glow(hex, 2.2) });
+  const tailMat = new THREE.MeshBasicMaterial({ color: glow(0xff1a3e, 1.95) });
 
   const hullGeo = profileGeometry(
     [
@@ -93,16 +127,17 @@ export function buildCarMesh(hex: number): CarVisual {
   };
   strip(0.05, 0.07, 4.1, 1.0, 0.36, 0);
   strip(0.05, 0.07, 4.1, -1.0, 0.36, 0);
-  strip(1.8, 0.09, 0.05, 0, 0.66, -2.27); // tail bar
-  const head = new THREE.MeshBasicMaterial({ color: glow(0xffffff, 3) });
+  strip(1.8, 0.09, 0.05, 0, 0.66, -2.27, tailMat); // crisp red LED tail bar
+  const head = new THREE.MeshBasicMaterial({ color: glow(0xfff8ea, 1.5) });
   strip(0.45, 0.06, 0.05, 0.6, 0.4, 2.32, head);
   strip(0.45, 0.06, 0.05, -0.6, 0.4, 2.32, head);
 
-  // Spoiler
-  strip(0.08, 0.3, 0.08, 0.7, 0.95, -1.95, paint);
-  strip(0.08, 0.3, 0.08, -0.7, 0.95, -1.95, paint);
+  // Spoiler (dark carbon trailing edge keeps rear silhouette sharp in daylight)
+  const carbonMat = new THREE.MeshStandardMaterial({ color: 0x222938, metalness: 0.45, roughness: 0.35 });
+  strip(0.08, 0.3, 0.08, 0.7, 0.95, -1.95, carbonMat);
+  strip(0.08, 0.3, 0.08, -0.7, 0.95, -1.95, carbonMat);
   strip(2.0, 0.06, 0.45, 0, 1.12, -2.0, paint);
-  strip(2.0, 0.04, 0.04, 0, 1.12, -2.23);
+  strip(2.0, 0.04, 0.04, 0, 1.12, -2.23, carbonMat);
 
   // Nitro halo shell (back faces, additive) — faint idle, bright while boosting
   const shellMat = new THREE.MeshBasicMaterial({
@@ -120,7 +155,7 @@ export function buildCarMesh(hex: number): CarVisual {
 
   // Wheels: pivot (steer) → spinner (roll) → tyre + glowing rim
   const tyreGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.32, 18).rotateZ(Math.PI / 2);
-  const tyreMat = new THREE.MeshStandardMaterial({ color: 0x050508, roughness: 0.9 });
+  const tyreMat = new THREE.MeshStandardMaterial({ color: 0x1e222a, roughness: 0.85, metalness: 0.05 });
   const rimGeo = new THREE.TorusGeometry(0.26, 0.035, 6, 20).rotateY(Math.PI / 2);
   const frontPivots: THREE.Object3D[] = [];
   const spinners: THREE.Object3D[] = [];
@@ -143,25 +178,41 @@ export function buildCarMesh(hex: number): CarVisual {
     if (z > 0) frontPivots.push(pivot);
   }
 
-  // Underglow pool on the road
+  // Soft contact blob shadow directly beneath the chassis (grounds cars in bright daylight)
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: shadowTexture(),
+    transparent: true,
+    opacity: RENDER.carShadowOpacity,
+    depthWrite: false,
+  });
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.15, 5.75), shadowMat);
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.036;
+  shadow.renderOrder = 1;
+  root.add(shadow);
+  carMaterials.push({ paint, base: color.clone(), shadow: shadowMat });
+
+  // Underglow rim pool on the road (subtle in normal cruising so contact shadow stays crisp; flares on nitro)
   const underglowMat = new THREE.MeshBasicMaterial({
     map: radialTexture(),
-    color: glow(hex, 1.2),
+    color: glow(hex, 0.85),
     transparent: true,
+    opacity: 0.16,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const under = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 6.2), underglowMat);
+  const under = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 6.2), underglowMat);
   under.rotation.x = -Math.PI / 2;
-  under.position.y = 0.05;
+  under.position.y = 0.045;
+  under.renderOrder = 2;
   root.add(under);
 
-  // Exhaust flames (nitro)
+  // Exhaust flames (nitro — vivid cyan-core / hot-magenta daylight plumes)
   const flameGeo = new THREE.ConeGeometry(0.2, 1.6, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.8);
   const flameMat = new THREE.MeshBasicMaterial({
-    color: glow(hex, 1.6).lerp(glow(0xffffff, 1.6), 0.35),
+    color: glow(0xff2ec8, 1.85).lerp(glow(0x40f4ff, 1.85), 0.36),
     transparent: true,
-    opacity: 0.75,
+    opacity: 0.88,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
