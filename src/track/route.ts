@@ -11,9 +11,49 @@ export interface RoadProfile {
   leftBarrier: Barrier | null;
   rightBarrier: Barrier | null;
 }
+export type XZ = readonly [number, number];
 export type XYZ = readonly [number, number, number];
 export interface FlatSpan { name: string; controlsXYZ: readonly [XYZ, XYZ, XYZ, XYZ] }
 export interface ProfileKey { u: number; profile: string }
+/** Plan-view geometry segment for a 3D road edge (XZ plane, Y up). */
+export type PlanSegment =
+  | { kind: 'line'; from: XZ; to: XZ }
+  | { kind: 'arc'; center: XZ; radius: number; startAngle: number; sweep: number }
+  | { kind: 'cubic'; controls: readonly [XZ, XZ, XZ, XZ] };
+/** Vertical profile segment over plan distance: constant grade or parabolic vertical curve (y'' = ±1/radius). */
+export type VerticalSegment =
+  | { kind: 'grade'; length: number; grade: number }
+  | { kind: 'curve'; radius: number; fromGrade: number; toGrade: number };
+export interface VerticalProfile {
+  /** Surface elevation y (m) at the start of the edge. */
+  startY: number;
+  /** Ordered grade/curve segments covering the edge's plan length. Empty means level at startY. */
+  segments: readonly VerticalSegment[];
+}
+/** Distance interval along an edge (in edge metres u) flagged as a deliberate jump. */
+export interface JumpRange { startU: number; endU: number }
+/** Optional support pier metadata for elevated decks. */
+export interface BridgePier { x: number; z: number; radius?: number }
+/** One physical road edge in a multi-edge 3D road network. */
+export interface NetworkEdgeDefinition {
+  id: string;
+  plan: readonly PlanSegment[];
+  profile: string;
+  profileKeys?: readonly ProfileKey[];
+  vertical?: VerticalProfile;
+  /** Structural slab thickness below the road surface (m) used for headroom validation. Defaults to 0. */
+  slabThickness?: number;
+  jumps?: readonly JumpRange[];
+  piers?: readonly BridgePier[];
+}
+/** Multi-edge 3D road network with one closed race route traversal list. */
+export interface NetworkRouteDefinition {
+  /** Start/finish distance in route metres, in [0, length). */
+  startS: number;
+  profiles: Readonly<Record<string, RoadProfile>>;
+  edges: readonly NetworkEdgeDefinition[];
+  route: readonly RouteTraversal[];
+}
 /** One periodic physical edge, with explicit tangent-controlled spans and metre-based overrides. */
 export interface FlatRouteDefinition {
   /** Start/finish distance in route metres, in [0, length). */
@@ -38,6 +78,8 @@ export interface Section extends FlatSample, RoadProfile {
   tangent: Vec3;
   right: Vec3;
   up: Vec3;
+  /** True when the section lies inside an authored jump range (0011 §3/§7). */
+  jump?: boolean;
 }
 export interface Projection {
   hint: Hint;
@@ -68,6 +110,8 @@ export interface RaceRoute {
   wrapS(s: number): number;
   sampleAt<T extends FlatSample>(s: number, out: T): T & Section;
   curvatureAt(s: number): number;
+  verticalCurvatureAt?(s: number): number;
+  isJumpAt?(s: number): boolean;
   project(x: number, y: number, z: number, hint?: Hint, out?: Projection): Projection | undefined;
 }
 /** Reusable output for route sampling (no per-query vectors or lane arrays). */
