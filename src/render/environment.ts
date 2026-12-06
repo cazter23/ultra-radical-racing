@@ -1,15 +1,41 @@
 import * as THREE from 'three';
 import { RENDER } from './renderConfig';
 import { Track } from '../track/Track';
-import { createSection } from '../track/route';
-import { glow } from '../track/trackMesh';
+import { buildCity, seeded } from './city';
 
-const SKY_TOP = new THREE.Color(0x020108);
-const SKY_HORIZON = new THREE.Color(0x2a0a4a);
-const FOG = 0x0c0420;
+// Night-city sky: near-black overhead, a light-polluted haze at the horizon. The fog colour is the
+// horizon colour, so distant buildings dissolve into the glow instead of into a hard edge.
+const SKY_TOP = new THREE.Color(0x030208);
+const FOG = 0x130a1e;
+const CITY_GLOW = new THREE.Color(0.11, 0.035, 0.05); // warm sodium/magenta band just above the horizon
+
+function asphaltTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256; // 16 m
+  const g = c.getContext('2d')!;
+  const rnd = seeded(5);
+  g.fillStyle = '#0a0910';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 3000; i++) {
+    const v = 10 + rnd() * 12;
+    g.fillStyle = `rgb(${v},${v - 2},${v + 5})`;
+    g.fillRect(rnd() * 256, rnd() * 256, 1.5, 1.5);
+  }
+  // a few darker patches and seams, like old resurfacing
+  for (let i = 0; i < 5; i++) {
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    g.fillRect(rnd() * 256, rnd() * 256, 30 + rnd() * 80, 20 + rnd() * 60);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
 
 export function buildEnvironment(scene: THREE.Scene, track: Track) {
-  scene.background = new THREE.Color(FOG);
+  const fog = new THREE.Color(FOG);
+  scene.background = fog.clone();
   scene.fog = new THREE.FogExp2(FOG, RENDER.fogDensity);
 
   scene.add(new THREE.HemisphereLight(0x6a4cff, 0x12051f, 0.6));
@@ -17,7 +43,7 @@ export function buildEnvironment(scene: THREE.Scene, track: Track) {
   moon.position.set(-200, 300, -100);
   scene.add(moon);
 
-  // Centre of the track, so the sky and floor are positioned around it.
+  // Centre of the track, so the sky and ground are positioned around it.
   let cx = 0;
   let cz = 0;
   for (let i = 0; i < track.n; i++) {
@@ -27,111 +53,51 @@ export function buildEnvironment(scene: THREE.Scene, track: Track) {
   cx /= track.n;
   cz /= track.n;
 
-  // Gradient sky dome (ignores fog so the horizon glows)
+  // Sky dome (ignores fog; its horizon is the fog colour)
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(3000, 32, 16),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { top: { value: SKY_TOP }, horizon: { value: SKY_HORIZON } },
+      uniforms: { top: { value: SKY_TOP }, horizon: { value: fog }, cityGlow: { value: CITY_GLOW } },
       vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      fragmentShader: `uniform vec3 top; uniform vec3 horizon; varying vec3 vP;
-        void main(){ float h = clamp(vP.y, 0.0, 1.0); gl_FragColor = vec4(mix(horizon, top, pow(h, 0.45)), 1.0); }`,
+      fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 cityGlow; varying vec3 vP;
+        void main(){
+          float h = clamp(vP.y, 0.0, 1.0);
+          vec3 c = mix(horizon, top, pow(h, 0.4));
+          c += cityGlow * exp(-h * 12.0) * step(0.0, vP.y);
+          gl_FragColor = vec4(c, 1.0);
+        }`,
     }),
   );
   sky.position.set(cx, 0, cz);
   sky.renderOrder = -10;
   scene.add(sky);
 
-  // Synth sun on the horizon (sits behind the front straight's direction)
-  const sun = new THREE.Mesh(
-    new THREE.CircleGeometry(260, 64),
-    new THREE.ShaderMaterial({
-      fog: false,
-      transparent: true,
-      depthWrite: false,
-      uniforms: {},
-      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      fragmentShader: `varying vec2 vUv;
-        void main(){
-          float y = vUv.y;
-          vec3 c = mix(vec3(0.9,0.05,0.4), vec3(1.0,0.55,0.08), y);
-          float bands = step(0.5, fract(y * 14.0 + 0.2)) + step(0.55, y);
-          if (bands < 0.5 && y < 0.55) discard;
-          gl_FragColor = vec4(c, 1.0);
-        }`,
-    }),
-  );
-  sun.position.set(cx + 200, 140, cz + 2400);
-  sun.lookAt(cx, 140, cz);
-  scene.add(sun);
-
-  // Stars
-  const starGeo = new THREE.BufferGeometry();
+  // A few faint stars: the city washes most of them out.
+  const rnd = seeded(3);
   const starPos: number[] = [];
-  for (let i = 0; i < 1500; i++) {
-    const th = Math.random() * Math.PI * 2;
-    const ph = Math.random() * Math.PI * 0.45;
+  for (let i = 0; i < 350; i++) {
+    const th = rnd() * Math.PI * 2;
+    const ph = rnd() * Math.PI * 0.32;
     const r = 2800;
     starPos.push(cx + r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), cz + r * Math.sin(ph) * Math.sin(th));
   }
+  const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
-  scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 2, fog: false, sizeAttenuation: false })));
+  scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0x6e6a8c, size: 1.5, fog: false, sizeAttenuation: false })));
 
-  // Neon grid floor
-  const grid = document.createElement('canvas');
-  grid.width = grid.height = 128;
-  const g = grid.getContext('2d')!;
-  g.fillStyle = '#06020e';
-  g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = '#5a1fb0';
-  g.lineWidth = 3;
-  g.strokeRect(0, 0, 128, 128);
-  const gridTex = new THREE.CanvasTexture(grid);
-  gridTex.wrapS = gridTex.wrapT = THREE.RepeatWrapping;
-  gridTex.repeat.set(300, 300);
-  gridTex.anisotropy = 8;
-  gridTex.colorSpace = THREE.SRGBColorSpace;
+  // Dark asphalt ground everywhere beyond the road and pavements.
+  const ground = asphaltTexture();
+  ground.repeat.set(6000 / 16, 6000 / 16);
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(6000, 6000),
-    new THREE.MeshBasicMaterial({ map: gridTex, color: new THREE.Color(1.3, 1.3, 1.3) }),
+    new THREE.MeshBasicMaterial({ map: ground, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
   );
   floor.rotation.x = -Math.PI / 2;
-  floor.position.set(cx, -0.05, cz);
+  floor.position.set(cx, -0.15, cz);
   scene.add(floor);
 
-  // Glowing towers scattered off-track
-  const towerCount = 160;
-  const towers = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({ color: 0x0d0718, metalness: 0.8, roughness: 0.35 }),
-    towerCount,
-  );
-  const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), towerCount);
-  const capColors = [0x00e5ff, 0xff2bd6, 0x8a5cff, 0xffd400];
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const section = createSection();
-  let placed = 0;
-  let tries = 0;
-  while (placed < towerCount && tries++ < 5000) {
-    const x = cx + (Math.random() - 0.5) * 2600;
-    const z = cz + (Math.random() - 0.5) * 2600;
-    const i = track.nearestIndex(x, z);
-    const p = track.sectionAt(i, section);
-    const lateral = (x - p.x) * -p.tz + (z - p.z) * p.tx;
-    const width = lateral < 0 ? p.leftWidth : p.rightWidth;
-    if (Math.hypot(track.px[i] - x, track.pz[i] - z) < width + 45) continue;
-    const w = 8 + Math.random() * 22;
-    const h = 20 + Math.random() * 140;
-    m.compose(new THREE.Vector3(x, h / 2, z), q, new THREE.Vector3(w, h, w));
-    towers.setMatrixAt(placed, m);
-    m.compose(new THREE.Vector3(x, h + 0.6, z), q, new THREE.Vector3(w * 1.02, 1.2, w * 1.02));
-    caps.setMatrixAt(placed, m);
-    caps.setColorAt(placed, glow(capColors[placed % capColors.length], 2.5));
-    placed++;
-  }
-  towers.count = caps.count = placed;
-  scene.add(towers, caps);
+  buildCity(scene, track);
 }

@@ -7,6 +7,22 @@ export const RENDER = {
   bloomNitroAdd: 0.2,
   exposure: 1.0,
   fogDensity: 0.0024,
+
+  // Neon city around the route (render/city.ts). Placement is seeded, so every load looks the same.
+  // Layout values take effect on a rebuild (the tuning panel rebuilds on release).
+  citySeed: 20261206,
+  cityDensity: 0.85, // share of street-front plots that get a building; the rest are gaps
+  cityLayers: 3, // 1 = street front only, 2 = + a taller back row, 3 = + distant skyline
+  citySetback: 2, // m from a wall's outer face to the building fronts on a 7 m half-width street
+  citySetbackPerWidth: 0.6, // extra setback per metre of half-width above 7 m: wide roads feel more open
+  cityHeightMin: 9, // m, street-front buildings (back row and skyline scale up from these)
+  cityHeightMax: 55,
+  windowBrightness: 0.9, // linear multiplier on lit windows; around 1 sits at the bloom threshold
+  neonBrightness: 2.4, // HDR multiplier for signs, roof strips and gantry panels
+  lampSpacing: 34, // m between street lamps along each side (staggered)
+  lampBrightness: 3, // HDR multiplier for lamp heads
+  lampPoolStrength: 0.16, // additive light pool on the road under each lamp
+  gantrySpacing: 480, // m, minimum between sign gantries over straights and gentle bends
 };
 
 // Speed lines: faint wind streaks in the world around the car at high speed (phase 1). Each is a

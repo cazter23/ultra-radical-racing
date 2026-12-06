@@ -63,7 +63,8 @@ src/
   track/trackDef.ts    track control points
   track/trackMesh.ts   road, walls, neon tubes, arches
   camera/ChaseCamera.ts
-  render/              environment (sky, floor, towers) and post-processing (bloom)
+  render/              environment (night sky, ground), city.ts (seeded buildings, lamps, gantries; visual only)
+                       and post-processing (bloom)
   debug/devTools.ts    HUD + lil-gui tuning panel
   Tuning, one file per area next to the code it tunes:
     car/carConfig.ts (CAR, CAR_COLORS)   car/nitroConfig.ts (NITRO)   ai/aiConfig.ts (AI)

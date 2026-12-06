@@ -11,6 +11,7 @@ import { NITRO } from '../car/nitroConfig';
 import { FX } from '../game/fx';
 import { RACE } from '../game/raceConfig';
 import { RENDER, SPEED_LINES } from '../render/renderConfig';
+import { rebuildCity, refreshCityMaterials } from '../render/city';
 import type { Car } from '../car/Car';
 import type { Keyboard } from '../input/Keyboard';
 
@@ -181,6 +182,13 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   fx.add(RENDER, 'bloomNitroAdd', 0, 1.5);
   fx.add(RENDER, 'exposure', 0.3, 2).onChange((v: number) => (renderer.toneMappingExposure = v));
   fx.add(RENDER, 'fogDensity', 0, 0.01).onChange((v: number) => ((scene.fog as THREE.FogExp2).density = v));
+  const cityF = gui.addFolder('City (look only, rebuilds on release)');
+  cityF.add(RENDER, 'cityDensity', 0, 1, 0.05).onFinishChange(rebuildCity);
+  cityF.add(RENDER, 'cityLayers', 1, 3, 1).onFinishChange(rebuildCity);
+  cityF.add(RENDER, 'citySetback', 0.5, 12, 0.5).onFinishChange(rebuildCity);
+  cityF.add(RENDER, 'cityHeightMax', 15, 120, 1).onFinishChange(rebuildCity);
+  cityF.add(RENDER, 'lampSpacing', 15, 80, 1).onFinishChange(rebuildCity);
+  cityF.add(RENDER, 'windowBrightness', 0, 3).onChange(refreshCityMaterials);
   gui.folders.forEach((f) => f.close());
   gui.hide();
   let guiOn = false;
