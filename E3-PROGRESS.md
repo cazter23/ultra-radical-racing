@@ -1,4 +1,4 @@
-# E3 checkpoint 2 — blocked on flat contact parity
+# E3 checkpoint 2 complete
 
 Worktree branch `phase3/e3-lift-y` starts at `6a908c1`. The comparison used the main checkout at `C:\Users\User\Projects\ultra-radical-racing`, at `78a176b` with S1. The harness passes the route start to S1's grid function. The checkpoint branch's two-argument function ignores that extra argument.
 
@@ -12,12 +12,12 @@ Run `npm exec -- vitest run test/flatParity.test.ts` for the fixed inputs. 20 pa
 
 ## Ground-cost baseline
 
-Before edits, `node scripts/ground-cost.mjs` measured the following times in microseconds for six cars (probes off ? on).
+Before edits, `node scripts/ground-cost.mjs` measured the following times in microseconds for six cars (probes off to on).
 
 | Route | p50 | p95 |
 | --- | --- | --- |
-| Legacy | 23.4 ? 24.4 | 40.2 ? 38.9 |
-| Test | 55.5 ? 59.1 | 108.1 ? 130.1 |
+| Legacy | 23.4 to 24.4 | 40.2 to 38.9 |
+| Test | 55.5 to 59.1 | 108.1 to 130.1 |
 
 ## Resume
 
@@ -31,4 +31,4 @@ Implemented the wall-top normal filter, 3D pair impulse normalization for nonzer
 
 Cars 3 and 5 exchanged impulse 0.18436433374881744. Rapier reported contact normal (0.976844310760498, -8.940696716308594e-8, 0.21395209431648254) for the flat pair. Its nonzero Y selects 3D normalization even with Y locked. This changes the horizontal velocity by one ULP. Both flat elevation and all preceding steps passed.
 
-Stop here under the exact-parity rule. The next decision is whether a pair of cars both locked to the same level plane should use the legacy 2D impulse calculation regardless of the raw manifold ny. That would use the actual constraint state rather than a numerical tolerance and retain 3D impulses for free bodies. If authorized, rerun checkpoint 2 parity before checkpoint 3. Checkpoints 3 and 4, full build, suite, post-change cost and muted browser checks remain pending.
+Approved fallback applied. PhysicsWorld returns raw weighted sums. stepCars selects 2D only for two Y-locked cars. Both regression cases pass. Against 06dfe50: IDENTICAL: 24 scenarios, both routes, including both 90 s AI races. Both deviations are in 0011. Next: checkpoint 3 ground controller and ramp tests. No open checkpoint 2 problems.

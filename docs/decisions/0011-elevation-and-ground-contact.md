@@ -1,6 +1,6 @@
 # 0011: Elevation and ground contact
 
-- **Status:** accepted, with two review amendments, one from E2, and one from E4a (marked **Amended** below)
+- **Status:** accepted, with five amendments (two from review, one from E2, one from E4a and one from E3) (marked **Amended** below)
 - **Date:** 2026-12-06
 - **Builds on:** [0002](0002-arcade-grip-model.md) (grip, unchanged), [0003](0003-rapier-for-crashes.md) (Rapier), [0009](0009-rapier-car-bodies.md) (cars as Rapier bodies, kept whole), and [0010](0010-city-track-format.md) (city track format). 0010 says elevation needs its own decision before any code lifts the Y lock (its migration step 4). This is that decision.
 - **Refines:** the last paragraph of 0010's "Physics owns the surface". That paragraph turns on Rapier's world gravity and lets the car rest on a solid road. This note uses the car's own gravity and a road the car body never collides with. If this note is accepted, it supersedes that paragraph on those two points. The rest of 0010 stands.
@@ -72,6 +72,8 @@ Collision groups:
 Probes query with membership `PROBE` and filter `GROUND`. Ground colliders are added after the walls, so the existing colliders keep their insertion order.
 
 - **Amended (E2):** the ground is **not a Rapier collider**. E2 found that Rapier 0.21.0 ray hits on a flat f32 trimesh return heights of ±1.19e-7 and a normal y of 0.99999994, and that `castRayAndGetNormal` reports no usable triangle index (`featureId` was 0 for every triangle). Either would break the exact flat parity this note depends on from E3. So `addGround` stores our own triangles in a Node-safe XZ grid (`physics/groundIndex.ts`), and `groundBelow` finds the highest containing triangle in f64, writing into a caller-owned result: a flat triangle gives exactly y = 0 and normal (0, 1, 0). A y = 0 world floor sits under everything. The API, the probes, ride height, the launch rule and "the ground is never a wall" are unchanged, and the ground can't touch the solver at all. `GROUND` and `PROBE` stay reserved but unused. See ARCHITECTURE.md for the evidence and cost.
+
+- **Amended (E3):** Lock body Y translation while grounded exactly on a level support and unlock it otherwise. With free Y, the solver displaced a flat wall-scraping car by -1.49e-9 m in its first step. For a pair of Y-locked cars, `stepCars` uses the original two-component normalization of the summed impulse normal. With either car free it uses all three components. A flat AI bump produced a manifold ny of -8.94e-8, enough for 3D normalization to change horizontal velocity by one ULP.
 
 ## 2. Ride height and the capsule
 

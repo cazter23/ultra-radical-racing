@@ -87,6 +87,10 @@ export class CarPhysics {
     this.syncYLock();
   }
 
+  get isYLocked() {
+    return this.yLocked;
+  }
+
   get speed() {
     return Math.hypot(this.vx, this.vz);
   }
@@ -264,12 +268,19 @@ export function stepCars(physics: PhysicsWorld, cars: CarPhysics[], dt: number):
       const hit = physics.impulseBetween(a.collider, b.collider);
       if (hit.impulse > 0) {
         contacts.push({ a, b, impulse: hit.impulse });
-        dvx[i] -= hit.nx * hit.impulse;
-        dvy[i] -= hit.ny * hit.impulse;
-        dvz[i] -= hit.nz * hit.impulse;
-        dvx[j] += hit.nx * hit.impulse;
-        dvy[j] += hit.ny * hit.impulse;
-        dvz[j] += hit.nz * hit.impulse;
+        const flatPair = a.isYLocked && b.isYLocked;
+        const length = flatPair ? Math.hypot(hit.nx, hit.nz) : Math.hypot(hit.nx, hit.ny, hit.nz);
+        if (length > 0) {
+          const ix = (hit.nx / length) * hit.impulse;
+          const iy = flatPair ? 0 : (hit.ny / length) * hit.impulse;
+          const iz = (hit.nz / length) * hit.impulse;
+          dvx[i] -= ix;
+          dvy[i] -= iy;
+          dvz[i] -= iz;
+          dvx[j] += ix;
+          dvy[j] += iy;
+          dvz[j] += iz;
+        }
       }
       if (hit.impulse > 0 || physics.touching(a.collider, b.collider)) {
         a.touching.add(b);

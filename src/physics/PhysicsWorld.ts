@@ -22,7 +22,7 @@ export interface WallContact {
   distance: number;
 }
 
-/** What one contact pair exchanged in the last step. The unit normal points from the first collider to the second. */
+/** What one contact pair exchanged in the last step. The components sum the impulse-weighted normals from the first collider to the second. */
 export interface PairImpulse {
   impulse: number;
   nx: number;
@@ -134,12 +134,6 @@ export class PhysicsWorld {
       out.ny += n.y * s * imp;
       out.nz += n.z * s * imp;
     });
-    const l = out.ny === 0 ? Math.hypot(out.nx, out.nz) : Math.hypot(out.nx, out.ny, out.nz);
-    if (l > 0) {
-      out.nx /= l;
-      out.ny /= l;
-      out.nz /= l;
-    }
     return out;
   }
 
