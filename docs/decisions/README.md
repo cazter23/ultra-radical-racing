@@ -37,3 +37,4 @@ What gets easier, what gets harder, what to watch for.
 - [0007: Recorded engine loops, crossfaded by rpm](0007-engine-samples.md) (accepted; no longer the default voice, see 0008)
 - [0008: Synthesised electric motor as the default engine voice](0008-electric-motor-voice.md) (accepted)
 - [0009: Cars as Rapier bodies, handling on top](0009-rapier-car-bodies.md) (accepted, implemented)
+- [0010: City track format](0010-city-track-format.md) (proposed)

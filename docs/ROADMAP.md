@@ -77,7 +77,9 @@ These three changes go in before phase 1, which is the first phase to need them.
 - ✅ The game feels the same (confirmed in a play-through).
 - See [decision 0003](decisions/0003-rapier-for-crashes.md).
 
-## ⬜ Phase 3: City track
+## 🟨 Phase 3: City track
+
+**Status:** format proposed, under review. See [decision 0010](decisions/0010-city-track-format.md).
 
 **Scope**
 - **First, generalise the `Track` interface** with a decision note. Today it assumes one closed loop with a fixed `halfWidth`, and walls live in the physics maths. The new interface needs:
