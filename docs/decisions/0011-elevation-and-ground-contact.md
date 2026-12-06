@@ -1,6 +1,6 @@
 # 0011: Elevation and ground contact
 
-- **Status:** accepted, with two review amendments (marked **Amended** below)
+- **Status:** accepted, with two review amendments and one from E2 (marked **Amended** below)
 - **Date:** 2026-12-06
 - **Builds on:** [0002](0002-arcade-grip-model.md) (grip, unchanged), [0003](0003-rapier-for-crashes.md) (Rapier), [0009](0009-rapier-car-bodies.md) (cars as Rapier bodies, kept whole), and [0010](0010-city-track-format.md) (city track format). 0010 says elevation needs its own decision before any code lifts the Y lock (its migration step 4). This is that decision.
 - **Refines:** the last paragraph of 0010's "Physics owns the surface". That paragraph turns on Rapier's world gravity and lets the car rest on a solid road. This note uses the car's own gravity and a road the car body never collides with. If this note is accepted, it supersedes that paragraph on those two points. The rest of 0010 stands.
@@ -70,6 +70,8 @@ Collision groups:
 | Ground | `GROUND` | `PROBE` only |
 
 Probes query with membership `PROBE` and filter `GROUND`. Ground colliders are added after the walls, so the existing colliders keep their insertion order.
+
+- **Amended (E2):** the ground is **not a Rapier collider**. E2 found that Rapier 0.21.0 ray hits on a flat f32 trimesh return heights of ±1.19e-7 and a normal y of 0.99999994, and that `castRayAndGetNormal` reports no usable triangle index (`featureId` was 0 for every triangle). Either would break the exact flat parity this note depends on from E3. So `addGround` stores our own triangles in a Node-safe XZ grid (`physics/groundIndex.ts`), and `groundBelow` finds the highest containing triangle in f64, writing into a caller-owned result: a flat triangle gives exactly y = 0 and normal (0, 1, 0). A y = 0 world floor sits under everything. The API, the probes, ride height, the launch rule and "the ground is never a wall" are unchanged, and the ground can't touch the solver at all. `GROUND` and `PROBE` stay reserved but unused. See ARCHITECTURE.md for the evidence and cost.
 
 ## 2. Ride height and the capsule
 
