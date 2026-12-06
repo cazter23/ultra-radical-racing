@@ -1011,7 +1011,7 @@ export class NetworkRoute implements RaceRoute {
       const latExcess = lateral < leftBound ? leftBound - lateral : lateral > rightBound ? lateral - rightBound : 0;
       const alongExcessSq = Math.max(0, planD2 - lateral * lateral);
       // If way off-road laterally or longitudinally past the local window (stale/teleported hint), fall back to global.
-      if (latExcess > maxSpan * 2 || alongExcessSq > 25) continue;
+      if (latExcess > maxSpan * 2 || alongExcessSq > 0.25) continue;
 
       const stepDist = Math.abs(k);
       const better = bestSeg < 0

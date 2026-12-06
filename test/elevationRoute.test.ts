@@ -368,6 +368,39 @@ describe('0011 test 3 (projection): 3D deck selection, hints and stale-hint reco
   const out = createProjection();
   const sec = createSection();
 
+  it('keeps hinted progress monotonic for a car flying high over the jump drop', () => {
+    // Nitro-speed ballistic path (g = 16) launched level from the top of the R = 20 crest, along z = 0.
+    // Over the -10 % drop the car rises more than HINT_ABOVE_TOL above the road; a hinted search must
+    // not snap it to a road point behind it on the slope (that sent s back ~1 m with a wrong surfaceY).
+    const p = createProjection();
+    let x = 92;
+    let y = route.project(x, 10.1, 0)!.surfaceY + 0.001;
+    const start = route.project(x, y, 0)!;
+    let hint: Hint = { ...start.hint };
+    let lastS = start.s;
+    let lastU = start.u;
+    let vy = 0;
+    let maxAbove = 0;
+    for (let step = 0; step < 600; step++) {
+      x += 94.5 / 120;
+      vy -= 16 / 120;
+      y += vy / 120;
+      const q = route.project(x, y, 0, hint, p)!;
+      expect(q).toBeDefined();
+      if (q.hint.edgeId !== 'jump') break;
+      expect(q.s).toBeGreaterThan(lastS);
+      // Each step moves 0.79 m in plan; the projected point must keep pace, not lag behind on the slope.
+      expect(q.u - lastU).toBeGreaterThan(0.7);
+      maxAbove = Math.max(maxAbove, y - q.surfaceY);
+      if (y < q.surfaceY) break;
+      lastS = q.s;
+      lastU = q.u;
+      hint = { ...q.hint };
+    }
+    // The path must actually exceed the 2 m hint window over the jump edge, or the test proves nothing.
+    expect(maxAbove).toBeGreaterThan(2.5);
+  });
+
   it('resolves points on the street under the bridge to street with surfaceY = 0', () => {
     // Sweep z = -60 .. +60 across the overpass crossing at lateral -5, 0, +5 (including x = ±5 right on bridge centreline).
     for (const lateral of [-5, 0, 5]) {
