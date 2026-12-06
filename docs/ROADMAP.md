@@ -79,7 +79,7 @@ These three changes go in before phase 1, which is the first phase to need them.
 
 ## 🟨 Phase 3: City track
 
-**Status:** format accepted ([decision 0010](decisions/0010-city-track-format.md)): a road network with a closed race route. Next is B2, moving today's loop onto the new interface with identical behaviour.
+**Status:** format accepted ([decision 0010](decisions/0010-city-track-format.md)): a road network with a closed race route. ✅ B2 is done: today's flat loop implements the route/profile interface, all width-dependent consumers read local sections, and physics and visuals share barrier lines. Sample/query/collider and per-step state/contact/event hashes match `main` and B1 exactly; the seeded four-second `?autopilot&mute` screenshots are byte-identical. Next is B3, a second flat route with varying width.
 
 **Scope**
 - **First, generalise the `Track` interface** with a decision note. Today it assumes one closed loop with a fixed `halfWidth`, and walls live in the physics maths. The new interface needs:

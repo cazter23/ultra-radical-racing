@@ -1,160 +1,24 @@
-import * as THREE from 'three';
-import { TRACK } from './trackConfig';
-import { TRACK_POINTS } from './trackDef';
+import { LegacyLoop, type TrackProjection } from './LegacyLoop';
+import type { FlatSample, Hint, Projection, RaceRoute, Section } from './route';
 
-export interface TrackProjection {
-  index: number; // nearest sample index
-  s: number; // distance along the track (0..length)
-  lateral: number; // signed offset from the centreline, + = right of travel direction
-  tx: number; // tangent at projection
-  tz: number;
-}
-
-/**
- * Centreline sampled at uniform arc length. Directions live in the XZ plane:
- * tangent t = (tx, tz), right-hand normal n = (-tz, tx).
- */
-export class Track {
+/** Route contract plus the legacy sampler view retained during the flat migration. */
+export interface Track extends RaceRoute {
   readonly n: number;
-  readonly length: number;
-  readonly halfWidth = TRACK.halfWidth;
+  readonly ds: number;
+  readonly halfWidth: number;
   readonly px: Float32Array;
   readonly pz: Float32Array;
   readonly tx: Float32Array;
   readonly tz: Float32Array;
-  readonly curvature: Float32Array; // signed 1/radius, + = turning right
-  readonly ds: number;
-
-  constructor() {
-    const curve = new THREE.CatmullRomCurve3(
-      TRACK_POINTS.map(([x, z]) => new THREE.Vector3(x, 0, z)),
-      true,
-      'centripetal',
-    );
-    const n = TRACK.samples;
-    this.n = n;
-    this.length = curve.getLength();
-    this.ds = this.length / n;
-    const pts = curve.getSpacedPoints(n); // n+1 points, last == first
-    this.px = new Float32Array(n);
-    this.pz = new Float32Array(n);
-    this.tx = new Float32Array(n);
-    this.tz = new Float32Array(n);
-    this.curvature = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      this.px[i] = pts[i].x;
-      this.pz[i] = pts[i].z;
-    }
-    for (let i = 0; i < n; i++) {
-      const a = (i - 1 + n) % n;
-      const b = (i + 1) % n;
-      const dx = this.px[b] - this.px[a];
-      const dz = this.pz[b] - this.pz[a];
-      const l = Math.hypot(dx, dz) || 1;
-      this.tx[i] = dx / l;
-      this.tz[i] = dz / l;
-    }
-    let minR = Infinity;
-    for (let i = 0; i < n; i++) {
-      const b = (i + 1) % n;
-      const a0 = Math.atan2(this.tx[i], this.tz[i]);
-      const a1 = Math.atan2(this.tx[b], this.tz[b]);
-      let d = a1 - a0;
-      if (d > Math.PI) d -= Math.PI * 2;
-      if (d < -Math.PI) d += Math.PI * 2;
-      // heading angle decreasing == turning right (see CarPhysics conventions)
-      this.curvature[i] = -d / this.ds;
-    }
-    // light smoothing of curvature so AI speed targets aren't noisy
-    const c = Float32Array.from(this.curvature);
-    for (let i = 0; i < n; i++) {
-      let sum = 0;
-      for (let k = -4; k <= 4; k++) sum += c[(i + k + n) % n];
-      this.curvature[i] = sum / 9;
-      minR = Math.min(minR, 1 / Math.max(Math.abs(this.curvature[i]), 1e-6));
-    }
-    if (minR < TRACK.minRadiusWarn) {
-      console.warn(`[track] tightest radius ${minR.toFixed(1)} m < ${TRACK.minRadiusWarn} m`);
-    }
-    console.info(`[track] length ${this.length.toFixed(0)} m, min radius ${minR.toFixed(1)} m`);
-  }
-
-  wrapIndex(i: number) {
-    return ((i % this.n) + this.n) % this.n;
-  }
-
-  wrapS(s: number) {
-    return ((s % this.length) + this.length) % this.length;
-  }
-
-  /** Point + tangent at arc length s (linear interpolation between samples). */
-  sampleAt(s: number, out: { x: number; z: number; tx: number; tz: number }) {
-    const f = this.wrapS(s) / this.ds;
-    const i = Math.floor(f) % this.n;
-    const j = (i + 1) % this.n;
-    const u = f - Math.floor(f);
-    out.x = this.px[i] + (this.px[j] - this.px[i]) * u;
-    out.z = this.pz[i] + (this.pz[j] - this.pz[i]) * u;
-    const tx = this.tx[i] + (this.tx[j] - this.tx[i]) * u;
-    const tz = this.tz[i] + (this.tz[j] - this.tz[i]) * u;
-    const l = Math.hypot(tx, tz) || 1;
-    out.tx = tx / l;
-    out.tz = tz / l;
-    return out;
-  }
-
-  curvatureAt(s: number) {
-    return this.curvature[Math.floor(this.wrapS(s) / this.ds) % this.n];
-  }
-
-  /** Nearest-sample search; local around `hint` when given, global otherwise. */
-  nearestIndex(x: number, z: number, hint = -1): number {
-    let best = -1;
-    let bestD = Infinity;
-    if (hint >= 0) {
-      for (let k = -40; k <= 40; k++) {
-        const i = this.wrapIndex(hint + k);
-        const d = (this.px[i] - x) ** 2 + (this.pz[i] - z) ** 2;
-        if (d < bestD) {
-          bestD = d;
-          best = i;
-        }
-      }
-      // Way off the local window (teleport/reset) → fall back to global search.
-      if (bestD < (this.halfWidth * 3) ** 2) return best;
-    }
-    for (let i = 0; i < this.n; i++) {
-      const d = (this.px[i] - x) ** 2 + (this.pz[i] - z) ** 2;
-      if (d < bestD) {
-        bestD = d;
-        best = i;
-      }
-    }
-    return best;
-  }
-
-  project(x: number, z: number, hint: number, out: TrackProjection): TrackProjection {
-    const i = this.nearestIndex(x, z, hint);
-    // Pick the segment (i-1,i) or (i,i+1) the point actually lies over.
-    const along = (x - this.px[i]) * this.tx[i] + (z - this.pz[i]) * this.tz[i];
-    const a = along >= 0 ? i : this.wrapIndex(i - 1);
-    const b = this.wrapIndex(a + 1);
-    const sx = this.px[b] - this.px[a];
-    const sz = this.pz[b] - this.pz[a];
-    const segL2 = sx * sx + sz * sz || 1;
-    const u = Math.min(1, Math.max(0, ((x - this.px[a]) * sx + (z - this.pz[a]) * sz) / segL2));
-    const cx = this.px[a] + sx * u;
-    const cz = this.pz[a] + sz * u;
-    let tx = this.tx[a] + (this.tx[b] - this.tx[a]) * u;
-    let tz = this.tz[a] + (this.tz[b] - this.tz[a]) * u;
-    const l = Math.hypot(tx, tz) || 1;
-    tx /= l;
-    tz /= l;
-    out.index = i;
-    out.s = (a + u) * this.ds;
-    out.lateral = (x - cx) * -tz + (z - cz) * tx;
-    out.tx = tx;
-    out.tz = tz;
-    return out;
-  }
+  readonly curvature: Float32Array;
+  wrapIndex(i: number): number;
+  sectionAt<T extends FlatSample>(index: number, out: T): T & Section;
+  nearestIndex(x: number, z: number, hint?: number): number;
+  project(x: number, z: number, hint: number, out: TrackProjection): TrackProjection;
+  project(x: number, y: number, z: number, hint?: Hint, out?: Projection): Projection | undefined;
 }
+
+/** Existing construction sites keep today's one-edge implementation. */
+export const Track = LegacyLoop;
+export type { TrackProjection } from './LegacyLoop';
+export type { RaceRoute, Section, Projection, Hint } from './route';

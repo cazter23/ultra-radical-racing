@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TRACK } from './trackConfig';
 import { Track } from './Track';
+import { createSection } from './route';
 
 const CYAN = 0x00e5ff;
 const MAGENTA = 0xff2bd6;
@@ -16,8 +17,8 @@ export function glow(hex: number, intensity: number) {
  */
 function ribbon(
   track: Track,
-  latA: number,
-  latB: number,
+  latA: number | ((i: number) => number),
+  latB: number | ((i: number) => number),
   yA: number,
   yB: number,
   vScale = 1,
@@ -27,8 +28,9 @@ function ribbon(
   const pos: number[] = [];
   const uv: number[] = [];
   const idx: number[] = [];
-  const vert = (i: number, lat: number, y: number, u: number) => {
+  const vert = (i: number, offset: number | ((i: number) => number), y: number, u: number) => {
     const k = i % n;
+    const lat = typeof offset === 'number' ? offset : offset(k);
     // normal n = (-tz, tx)
     pos.push(track.px[k] - track.tz[k] * lat, y, track.pz[k] + track.tx[k] * lat);
     uv.push(u, (i * track.ds) / vScale);
@@ -94,13 +96,15 @@ function checkerTexture() {
 
 export function buildTrackMesh(track: Track): THREE.Group {
   const group = new THREE.Group();
-  const hw = track.halfWidth;
-  const wallLat = hw + 0.4;
+  const section = createSection();
+  const left = (i: number) => track.sectionAt(i, section).leftWidth;
+  const right = (i: number) => track.sectionAt(i, section).rightWidth;
+  const wall = (side: 1 | -1) => track.barriers.find(run => run.side === side)!;
   const H = TRACK.wallHeight;
 
   // Road
   const road = new THREE.Mesh(
-    ribbon(track, -hw - 0.4, hw + 0.4, 0, 0, 12),
+    ribbon(track, i => wall(-1).points[i].offset, i => wall(1).points[i].offset, 0, 0, 12),
     new THREE.MeshStandardMaterial({ map: roadTexture(), roughness: 0.55, metalness: 0.4 }),
   );
   group.add(road);
@@ -108,13 +112,13 @@ export function buildTrackMesh(track: Track): THREE.Group {
   // Edge lines (glowing) and lane dashes
   const lineMat = (hex: number, k: number) =>
     new THREE.MeshBasicMaterial({ color: glow(hex, k), side: THREE.DoubleSide });
-  group.add(new THREE.Mesh(ribbon(track, -hw + 0.3, -hw + 0.7, 0.02, 0.02), lineMat(CYAN, 1.5)));
-  group.add(new THREE.Mesh(ribbon(track, hw - 0.7, hw - 0.3, 0.02, 0.02), lineMat(MAGENTA, 1.5)));
+  group.add(new THREE.Mesh(ribbon(track, i => -left(i) + 0.3, i => -left(i) + 0.7, 0.02, 0.02), lineMat(CYAN, 1.5)));
+  group.add(new THREE.Mesh(ribbon(track, i => right(i) - 0.7, i => right(i) - 0.3, 0.02, 0.02), lineMat(MAGENTA, 1.5)));
   const dashEvery = Math.round(9 / track.ds);
   const dash = (i: number) => Math.floor(i / dashEvery) % 2 === 0;
   const laneMat = lineMat(0xb8a8ff, 0.9);
-  for (const lat of [-hw / 3, hw / 3]) {
-    group.add(new THREE.Mesh(ribbon(track, lat - 0.15, lat + 0.15, 0.02, 0.02, 1, dash), laneMat));
+  for (const lane of [(i: number) => -left(i) / 3, (i: number) => right(i) / 3]) {
+    group.add(new THREE.Mesh(ribbon(track, i => lane(i) - 0.15, i => lane(i) + 0.15, 0.02, 0.02, 1, dash), laneMat));
   }
 
   // Walls (dark, double-sided) with a low glow strip
@@ -129,14 +133,15 @@ export function buildTrackMesh(track: Track): THREE.Group {
     [-1, CYAN],
     [1, MAGENTA],
   ] as const) {
-    const lat = side * wallLat;
+    const run = wall(side);
+    const lat = (i: number) => run.points[i].offset;
     group.add(new THREE.Mesh(ribbon(track, lat, lat, 0, H), wallMat));
-    group.add(new THREE.Mesh(ribbon(track, lat - side * 0.02, lat - side * 0.02, 0.28, 0.38), lineMat(hex, 1.1)));
+    group.add(new THREE.Mesh(ribbon(track, i => lat(i) - side * 0.02, i => lat(i) - side * 0.02, 0.28, 0.38), lineMat(hex, 1.1)));
 
     // Neon tube along the top of the wall
     const pts: THREE.Vector3[] = [];
     for (let i = 0; i < track.n; i += 4) {
-      pts.push(new THREE.Vector3(track.px[i] - track.tz[i] * lat, H, track.pz[i] + track.tx[i] * lat));
+      pts.push(new THREE.Vector3(run.points[i].x, H, run.points[i].z));
     }
     const tubeCurve = new THREE.CatmullRomCurve3(pts, true);
     group.add(
@@ -162,8 +167,8 @@ export function buildTrackMesh(track: Track): THREE.Group {
   for (let i = 0; i < track.n; i += step) {
     const yaw = Math.atan2(track.tx[i], track.tz[i]);
     q.setFromAxisAngle(up, yaw);
-    for (const side of [-1, 1]) {
-      const lat = side * (wallLat - 0.1);
+    for (const side of [-1, 1] as const) {
+      const lat = side * (Math.abs(wall(side).points[i].offset) - 0.1);
       m.compose(
         new THREE.Vector3(track.px[i] - track.tz[i] * lat, H * 0.55, track.pz[i] + track.tx[i] * lat),
         q,
@@ -183,30 +188,34 @@ export function buildTrackMesh(track: Track): THREE.Group {
   }
 
   // Start/finish checker strip
+  const sp = track.sampleAt(TRACK.startS, createSection());
   const startStrip = new THREE.Mesh(
-    new THREE.PlaneGeometry(hw * 2, 3),
+    new THREE.PlaneGeometry(sp.leftWidth + sp.rightWidth, 3),
     new THREE.MeshBasicMaterial({ map: checkerTexture(), color: glow(0xffffff, 0.8) }),
   );
-  const sp = track.sampleAt(TRACK.startS, { x: 0, z: 0, tx: 0, tz: 1 });
   startStrip.rotation.order = 'YXZ';
   startStrip.rotation.set(-Math.PI / 2, Math.atan2(sp.tx, sp.tz), 0);
-  startStrip.position.set(sp.x, 0.03, sp.z);
+  const centre = (sp.rightWidth - sp.leftWidth) / 2;
+  startStrip.position.set(sp.x - sp.tz * centre, 0.03, sp.z + sp.tx * centre);
   group.add(startStrip);
 
   return group;
 }
 
 function buildArch(track: Track, s: number, hex: number, isStart: boolean) {
-  const p = track.sampleAt(s, { x: 0, z: 0, tx: 0, tz: 1 });
+  const p = track.sampleAt(s, createSection());
   const g = new THREE.Group();
   g.position.set(p.x, 0, p.z);
   g.rotation.y = Math.atan2(p.tx, p.tz);
-  const span = track.halfWidth + 1.2;
+  const leftSpan = p.leftWidth + 1.2;
+  const rightSpan = p.rightWidth + 1.2;
+  const centre = (leftSpan - rightSpan) / 2;
   const height = isStart ? 10 : 8.5;
   const thick = isStart ? 0.7 : 0.45;
   const mat = new THREE.MeshBasicMaterial({ color: glow(hex, isStart ? 2 : 2.4) });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x110a1e, metalness: 0.7, roughness: 0.3 });
   for (const side of [-1, 1]) {
+    const span = side < 0 ? rightSpan : leftSpan;
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(1, height, 1), darkMat);
     pillar.position.set(side * span, height / 2, 0);
     g.add(pillar);
@@ -214,11 +223,11 @@ function buildArch(track: Track, s: number, hex: number, isStart: boolean) {
     stripe.position.set(side * (span - 0.55), height / 2, 0);
     g.add(stripe);
   }
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(span * 2 + 1, 1, 1), darkMat);
-  beam.position.y = height;
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(leftSpan + rightSpan + 1, 1, 1), darkMat);
+  beam.position.set(centre, height, 0);
   g.add(beam);
-  const beamGlow = new THREE.Mesh(new THREE.BoxGeometry(span * 2, thick, thick), mat);
-  beamGlow.position.set(0, height - 0.6, 0);
+  const beamGlow = new THREE.Mesh(new THREE.BoxGeometry(leftSpan + rightSpan, thick, thick), mat);
+  beamGlow.position.set(centre, height - 0.6, 0);
   g.add(beamGlow);
   return g;
 }

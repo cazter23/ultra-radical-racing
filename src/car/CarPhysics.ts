@@ -126,7 +126,7 @@ export class CarPhysics {
 
   /** Drift and wall near-miss nitro fills, from this step's state. */
   fillNitro(dt: number) {
-    fillNitro(this, wallGap(this.track, this.proj.lateral), this.t - this.lastWallT, dt);
+    fillNitro(this, wallGap(this.track, this.proj.lateral, this.proj.s), this.t - this.lastWallT, dt);
   }
 
   /** Track progress in metres, continuous across laps. */

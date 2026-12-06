@@ -7,8 +7,8 @@ import type { Track } from '../track/Track';
  */
 
 /** Space left between the car's side and the nearer wall (m), along the track normal. About 0 while touching. */
-export function wallGap(track: Track, lateral: number) {
-  return wallLimit(track) - Math.abs(lateral);
+export function wallGap(track: Track, lateral: number, s = 0) {
+  return Math.min(wallLimit(track, s, -1) + lateral, wallLimit(track, s, 1) - lateral);
 }
 
 type Body = { x: number; z: number; vx: number; vz: number };

@@ -35,7 +35,7 @@ src/
   input/Keyboard.ts    DriveInput: the one input shape for player and AI
   physics/rapier.ts    Rapier import + initPhysics() (async WASM init)    [Node-safe]
   physics/PhysicsWorld.ts  the Rapier world: wall colliders, step, contact queries  [Node-safe]
-  physics/trackWalls.ts    wall line + wall trimesh built from the Track    [Node-safe]
+  physics/trackWalls.ts    collider bands from shared route barrier runs   [Node-safe]
   car/CarPhysics.ts    owns car state + its Rapier body; drive() = handling, stepCars() = Rapier
                        step + walls + contacts, senseCars() = nitro + near-miss  [Node-safe]
   car/handling.ts, collision.ts, proximity.ts, nitro.ts, carBody.ts
@@ -47,7 +47,9 @@ src/
   audio/               Web Audio: audioCurves.ts, evCurves.ts, engineMix.ts (pure maths), engineSamples.ts (loop manifest)
                        [all Node-safe]; AudioEngine.ts (browser-only graph)
   ai/AIDriver.ts       pure-pursuit driver → DriveInput                      [Node-safe]
-  track/Track.ts       sampled centreline, projection queries                [Node-safe]
+  track/Track.ts       compatibility entry point for the legacy route         [Node-safe]
+  track/route.ts       edge/profile/route types and reusable query outputs     [Node-safe]
+  track/LegacyLoop.ts  one-edge route: sampled sections + shared barrier runs  [Node-safe]
   track/trackDef.ts    track control points
   track/trackMesh.ts   road, walls, neon tubes, arches
   camera/ChaseCamera.ts

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RENDER } from './renderConfig';
 import { Track } from '../track/Track';
+import { createSection } from '../track/route';
 import { glow } from '../track/trackMesh';
 
 const SKY_TOP = new THREE.Color(0x020108);
@@ -111,13 +112,17 @@ export function buildEnvironment(scene: THREE.Scene, track: Track) {
   const capColors = [0x00e5ff, 0xff2bd6, 0x8a5cff, 0xffd400];
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
+  const section = createSection();
   let placed = 0;
   let tries = 0;
   while (placed < towerCount && tries++ < 5000) {
     const x = cx + (Math.random() - 0.5) * 2600;
     const z = cz + (Math.random() - 0.5) * 2600;
     const i = track.nearestIndex(x, z);
-    if (Math.hypot(track.px[i] - x, track.pz[i] - z) < track.halfWidth + 45) continue;
+    const p = track.sectionAt(i, section);
+    const lateral = (x - p.x) * -p.tz + (z - p.z) * p.tx;
+    const width = lateral < 0 ? p.leftWidth : p.rightWidth;
+    if (Math.hypot(track.px[i] - x, track.pz[i] - z) < width + 45) continue;
     const w = 8 + Math.random() * 22;
     const h = 20 + Math.random() * 140;
     m.compose(new THREE.Vector3(x, h / 2, z), q, new THREE.Vector3(w, h, w));

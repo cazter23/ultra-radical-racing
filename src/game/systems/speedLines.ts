@@ -3,6 +3,7 @@ import type { Car } from '../../car/Car';
 import { SPEED_LINES } from '../../render/renderConfig';
 import { speedLineLevel, streakCount, streakFade, streakLength, streakSpawn, type StreakSpot } from '../../render/speedLineCurves';
 import type { TrackProjection } from '../../track/Track';
+import { createSection } from '../../track/route';
 import { FX } from '../fx';
 import type { System } from '../system';
 import type { World } from '../world';
@@ -60,6 +61,7 @@ export function speedLinesSystem(world: World<Car>, scene: THREE.Scene, camera: 
   const active = new Uint8Array(N);
   const spot: StreakSpot = { ahead: 0, lateral: 0, height: 0 };
   const proj: TrackProjection = { index: -1, s: 0, lateral: 0, tx: 0, tz: 1 };
+  const section = createSection();
   let level = 0;
 
   /** Put streak i somewhere ahead of the car, to one side, low, and inside the walls. */
@@ -70,7 +72,8 @@ export function speedLinesSystem(world: World<Car>, scene: THREE.Scene, camera: 
     let z = cz + dz * spot.ahead + dx * spot.lateral;
     const track = world.track;
     track.project(x, z, world.player.phys.proj.index, proj);
-    const limit = track.halfWidth - WALL_MARGIN;
+    const p = track.sampleAt(proj.s, section);
+    const limit = (proj.lateral < 0 ? p.leftWidth : p.rightWidth) - WALL_MARGIN;
     if (Math.abs(proj.lateral) > limit) {
       // Pull it back onto the road along the track normal n = (-tz, tx).
       const over = proj.lateral - Math.sign(proj.lateral) * limit;

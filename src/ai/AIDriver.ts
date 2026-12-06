@@ -2,19 +2,20 @@ import { AI } from './aiConfig';
 import { CAR } from '../car/carConfig';
 import type { CarPhysics } from '../car/CarPhysics';
 import { emptyInput, type DriveInput } from '../input/Keyboard';
-import { Track } from '../track/Track';
+import { createSection, type RaceRoute } from '../track/route';
 
 /** Pure-pursuit line follower with curvature-based speed control and simple traffic avoidance. */
 export class AIDriver {
   private out = emptyInput();
-  private pt = { x: 0, z: 0, tx: 0, tz: 1 };
+  private pt = createSection();
+  private section = createSection();
   private lane: number;
   private avoid = 0;
   private stuckT = 0;
   private phase = Math.random() * Math.PI * 2;
 
   constructor(
-    private track: Track,
+    private track: RaceRoute,
     private baseLane: number,
     readonly skill: number,
   ) {
@@ -26,7 +27,11 @@ export class AIDriver {
     const o = this.out;
     const v = Math.max(0, car.fwdSpeed);
     const s = car.s;
-    const hw = t.halfWidth - 3;
+    const L = AI.lookAheadBase + v * AI.lookAheadPerSpeed;
+    const section = t.sampleAt(s, this.section);
+    const p = t.sampleAt(s + L, this.pt);
+    const left = Math.min(section.leftWidth, p.leftWidth) - 3;
+    const right = Math.min(section.rightWidth, p.rightWidth) - 3;
 
     // Lane wanders slowly so the pack spreads out and looks alive.
     let lane = this.baseLane + Math.sin(time * 0.11 + this.phase) * 4;
@@ -47,16 +52,14 @@ export class AIDriver {
     let avoidTarget = 0;
     if (blocker) {
       const bl = blocker.proj.lateral;
-      const goLeft = bl > 0 ? bl - 5.5 > -hw : !(bl + 5.5 < hw);
+      const goLeft = bl > 0 ? bl - 5.5 > -left : !(bl + 5.5 < right);
       avoidTarget = (goLeft ? bl - 5.5 : bl + 5.5) - lane;
     }
     this.avoid += (avoidTarget - this.avoid) * Math.min(1, 1.8 * dt);
-    lane = Math.max(-hw, Math.min(hw, lane + this.avoid));
+    lane = Math.max(-left, Math.min(right, lane + this.avoid));
     this.lane += (lane - this.lane) * Math.min(1, 2 * dt);
 
     // Steering: aim at a look-ahead point on our lane.
-    const L = AI.lookAheadBase + v * AI.lookAheadPerSpeed;
-    const p = t.sampleAt(s + L, this.pt);
     const tx = p.x - p.tz * this.lane;
     const tz = p.z + p.tx * this.lane;
     const dx = tx - car.x;

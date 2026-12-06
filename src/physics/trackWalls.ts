@@ -1,9 +1,14 @@
 // Track walls as collider geometry. Node-safe (plain arrays, no Rapier calls).
 import type { Track } from '../track/Track';
+import { createSection } from '../track/route';
 
-/** Distance from the centreline to each wall's inner face (m). Matches the wall mesh in `trackMesh.ts`. */
-export function wallLine(track: Track) {
-  return track.halfWidth + 0.4;
+const section = createSection();
+
+/** Distance to a local barrier's inner face; absent barriers have infinite clearance. */
+export function wallLine(track: Track, s = 0, side: 1 | -1 = 1) {
+  const p = track.sampleAt(s, section);
+  const barrier = side === 1 ? p.rightBarrier : p.leftBarrier;
+  return barrier ? Math.abs(barrier.offset) : Infinity;
 }
 
 /**
@@ -23,17 +28,16 @@ export const WALL_HALF_HEIGHT = 2;
  */
 export function wallMesh(track: Track, side: 1 | -1): { vertices: Float32Array; indices: Uint32Array } {
   const n = track.n;
-  const W = wallLine(track);
+  const run = track.barriers.find(run => run.side === side)!;
   const H = WALL_HALF_HEIGHT;
   // Per sample, 4 vertices: inner bottom, inner top, outer top, outer bottom.
   const v = new Float32Array(n * 12);
   for (let i = 0; i < n; i++) {
-    const nx = -track.tz[i] * side; // outward (from the road into the wall)
-    const nz = track.tx[i] * side;
-    const ix = track.px[i] + nx * W;
-    const iz = track.pz[i] + nz * W;
-    const ox = ix + nx * WALL_THICKNESS;
-    const oz = iz + nz * WALL_THICKNESS;
+    const p = run.points[i];
+    const ix = p.x;
+    const iz = p.z;
+    const ox = ix + p.nx * p.thickness;
+    const oz = iz + p.nz * p.thickness;
     v.set([ix, -H, iz, ix, H, iz, ox, H, oz, ox, -H, oz], i * 12);
   }
 
@@ -52,8 +56,8 @@ export function wallMesh(track: Track, side: 1 | -1): { vertices: Float32Array; 
   };
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    const nx = -track.tz[i] * side;
-    const nz = track.tx[i] * side;
+    const nx = run.points[i].nx;
+    const nz = run.points[i].nz;
     // [first corner, second corner, outward direction of the face between them]
     const faces: [number, number, number, number, number][] = [
       [0, 1, -nx, 0, -nz], // inner face, toward the road

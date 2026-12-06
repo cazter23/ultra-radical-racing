@@ -89,9 +89,11 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `game/world.ts`, `events.ts`, `system.ts`, `stepSystems.ts`, `systems/` | World, bus, system interface, fixed-step systems and the per-frame ones | CarPhysics, PhysicsWorld, AIDriver, Track |
 | `physics/rapier.ts` | Imports Rapier; `initPhysics()` compiles its WASM once (awaited by `main.ts` and `test/setup.ts`). Node-safe. | Rapier |
 | `physics/PhysicsWorld.ts` | The Rapier world: zero gravity, the fixed timestep, the static wall colliders. `step(dt)`, `wallContact` (touching wall + normal at the current pose), `impulseBetween` and `touching` for a collider pair. Node-safe after init. | rapier, trackWalls, Track |
-| `physics/trackWalls.ts` | Wall geometry from the `Track` samples: `wallLine` (`halfWidth + 0.4`) and one closed, 3 m thick triangle-mesh band per wall. Node-safe. | Track |
+| `physics/trackWalls.ts` | Local barrier clearance (`wallLine`) and collider bands from shared route barrier runs, retaining legacy vertex/index order. Node-safe. | Track, route |
 | `game/grid.ts` | Starting grid slots | AI and track config |
-| `track/Track.ts` | Centreline sampled at uniform arc length (`px, pz, tx, tz, curvature`); `sampleAt(s)`, `nearestIndex`, `project(x,z)` → `{s, lateral, tangent}` | three (curve maths only) |
+| `track/Track.ts` | Structural route interface with legacy sampler access, and the `LegacyLoop` constructor export. Node-safe. | LegacyLoop, route |
+| `track/route.ts` | Road edge/profile, section, lane, barrier run, hint and race-route contracts; reusable section/projection output factories. Node-safe. | none |
+| `track/LegacyLoop.ts` | One periodic edge and forward traversal of `TRACK_POINTS`; original Float32 sampler and 2D projection, local profiles and shared side-barrier lines. Node-safe. | three (curve maths only), track config, route |
 | `track/trackMesh.ts` | Road, lane lines, walls, neon tubes, posts, arches (DOM canvas textures) | Track |
 | `car/CarPhysics.ts` | Owns the car state, its Rapier body and the public surface (`drive`, `placeAt`, `speed`, `s`, `CarContact`), plus `stepCars` and `senseCars`, which run the physics and sensing halves of the step for all cars (see "Car physics modules") | the car modules, PhysicsWorld, Track |
 | `car/handling.ts` | Steering ramp and yaw, the grip model ([decision 0002](decisions/0002-arcade-grip-model.md)), longitudinal accel/brake/drag, drift detection. Produces the new velocity; takes `boosting` and `vmax` from nitro. Node-safe. | car and nitro config |
@@ -145,7 +147,7 @@ Cars are Rapier rigid bodies with our arcade handling on top ([decision 0009](de
 
 - **Init.** Rapier is `@dimforge/rapier3d-compat` (WASM inlined as base64). `initPhysics()` compiles it once and is async. `main.ts` awaits it before `new Game(...)`, and the tests await it in `test/setup.ts` (Vitest `setupFiles`). Nothing may create a `PhysicsWorld` before that.
 - **One world.** `Game` creates one `PhysicsWorld(track)`: zero gravity, the fixed timestep, and the two walls. Every `CarPhysics` gets it in its constructor and adds a body to it. `world.physics` is that world.
-- **Walls.** Each wall is one static, closed triangle-mesh band built from the `Track` samples (`physics/trackWalls.ts`): its inner face is on the wall line `halfWidth + 0.4`, and it is 3 m thick. It has no friction and no restitution in Rapier: Rapier only stops the car, and the wall feel is ours.
+- **Walls.** Each wall is one static, closed triangle-mesh band built by `physics/trackWalls.ts` from the route's shared barrier run. The legacy inner faces remain at ±13.4 m, with 3 m outward thickness and collider bounds Y = ±2 m (independent of the 1.2 m visible wall). It has no friction and no restitution in Rapier: Rapier only stops the car, and the wall feel is ours.
 - **Car body.** A dynamic body with Y translation locked (flat track) and every rotation locked: heading belongs to handling. The collider is a capsule 2.2 m wide and 3 m long, with unit mass, no friction, restitution 0.3, and 1 m of soft CCD so fast contacts are caught the step they happen.
 - **Floats.** Rapier positions are f32, so `x, z` carry f32 rounding (61 µm at this track's ±650 m). Heading and velocity stay f64 in `CarPhysics`.
 
@@ -187,6 +189,20 @@ Nitro fills stay per-step and continuous, read from the state. They are not driv
 - **Proximity** stays ours, because Rapier reports contacts, not near-misses.
 - Move a car only with `placeAt`. It sets the body's pose, zeroes its velocity and wakes it, and sets `prev*` so interpolation doesn't smear.
 
+## Flat route compatibility (decision 0010, B2)
+
+`Track` remains the constructor and legacy API entry point. Its structural interface extends `RaceRoute` with the legacy sampler view, so another flat route can satisfy it without inheriting the adapter; AI depends directly on `RaceRoute`. Its implementation is now `LegacyLoop`, a `RaceRoute` with one periodic `RoadEdge`, one forward traversal and the unchanged control points from `trackDef.ts`. `route.ts` defines the Node-safe contracts. Multi-edge joins, junctions, height-aware searches and Y physics are deferred; height fields currently describe Y = 0 and bank = 0.
+
+`sampleAt(s, out)` fills a reusable `Section`: `position`, `tangent`, `right`, `up`, positive `leftWidth`/`rightWidth`, bank, directed lanes and nullable left/right barrier profiles. It also retains `x/z/tx/tz` for flat callers. `createSection()` initializes the nested output objects; later queries reuse them. `sectionAt(index, out)` exposes raw sampled sections without renormalizing their Float32 tangents, so mesh coordinates keep their original rounding. Legacy widths derive from `halfWidth` on every query, including the open-ground harness's override. Three forward lane centres describe the painted thirds; the existing ±width/3 dashed markings and free AI offsets stay unchanged.
+
+`length`, `wrapS`, `curvatureAt` and the original `project(x,z,numericHint,out)` remain available. The route overload `project(x,y,z,hint?,out?)` returns `{hint: {occurrence, edgeId, segment}, s, u, lateral, surfaceY}`; `createProjection()` supplies a reusable output. This adapter has one occurrence, `u = s` and `surfaceY = 0`. Y is reserved, not a deck-selection test. The original arrays, sample count, `ds`, index wrapping, projection search/tie order and arithmetic remain intact.
+
+`barriers` exposes two continuous, closed side runs, in the original collider insertion order (right, then left). Their sampled inner faces stay f64 until mesh upload and carry signed offsets, outward normals, visible height and outward thickness. Collider construction uses these points with the original f32 writes and winding. The wall ribbons, tubes and marker posts use the same run data. The legacy cache refreshes when the width override or visible wall height changes.
+
+Width-dependent readers use the local section: AI bounds consider both the current and pursuit sections; capsule/wall clearance samples both barriers at the car's projected distance (a missing barrier has infinite clearance); streaks use their projected section; towers use the nearest sampled section and its side; road markings, checker and arches use local left/right widths. The physics model, tuning, game loop, race and HUD code are unchanged.
+
+B2 parity was checked against `main` and B1 on the same runtime: exact Float32 samples, seam/hinted/off-road query outputs, collider buffers and every step's full numeric car state, flags, contacts, nitro and events. Runs include 120/200/250 km/h hold-and-release/tap handling, Shift drift, a 90-second six-car AI race and a seeded 40-second six-car stress run with wall impacts and car bumps. The muted autopilot screenshots at four simulated seconds are byte-identical. Existing test expectations and thresholds are unchanged.
+
 ## Key data shapes
 
 - **`DriveInput`** `{throttle, brake, steer, nitro, handbrake}`: the one interface between drivers (keyboard, AI, future replay or network) and physics.
@@ -219,9 +235,9 @@ Nitro fills stay per-step and continuous, read from the state. They are not driv
 ## Extension points (planned)
 
 - **City tracks (phase 3).**
-  - `Track` generalises from one closed centreline to a road network or a closed route through it.
+  - B2 supplies the flat one-edge route adapter and shared barrier data (see above). B3 exercises varying widths on a second flat route.
   - AI keeps using `sampleAt`, `curvatureAt` and `project` on its current route.
-  - Elevation adds `py` to samples. The physics world lifts the cars' Y lock, and walls come from the new track format instead of `physics/trackWalls.ts`.
+  - Elevation requires decision 0011 before lifting the cars' Y lock. Network joins and city junctions follow the staged migration in decision 0010.
 - **Traffic (phase 4).**
   - Traffic cars are lighter-weight drivers: a lane follower producing `DriveInput`, or kinematic until they're hit. They join the world with a new `role`.
   - Crashes free the cars' yaw lock (the contact's spin feeds `yawRate`) and raise the CCD prediction for oncoming traffic (decision 0009).

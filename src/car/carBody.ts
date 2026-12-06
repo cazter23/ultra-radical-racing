@@ -24,8 +24,8 @@ export const CAR_RESTITUTION = 0.3;
 export const CAR_CCD_PREDICTION = 1;
 
 /** Furthest the car's centre may sit from the centreline before its side touches a wall (m). */
-export function wallLimit(track: Track) {
-  return wallLine(track) - CAR_HALF_WIDTH;
+export function wallLimit(track: Track, s = 0, side: 1 | -1 = 1) {
+  return wallLine(track, s, side) - CAR_HALF_WIDTH;
 }
 
 /** Quaternion for a yaw of `heading` about +Y (car meshes face +Z with rotation.y = heading). */
