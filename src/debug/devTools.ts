@@ -200,6 +200,7 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   raceF.add(RACE, 'finishGraceSeconds', 0, 30, 1);
   raceF.add(RACE, 'cooldownSpeedMul', 0.2, 1, 0.05);
   const trafficF = gui.addFolder('Traffic');
+  trafficF.add(AI, 'oncomingReturnTime', 0.8, 3, 0.1).name('AI oncoming return s');
   trafficF.add(TRAFFIC, 'laneMetresPerCar', 20, 200, 1).name('m per car (density)');
   trafficF.add(TRAFFIC, 'maxActive', 0, 40, 1).name('cap (on restart)');
   trafficF.add(TRAFFIC, 'cruiseSpeedMin', 5, 35, 0.5).name('cruise min m/s');

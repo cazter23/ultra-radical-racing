@@ -10,14 +10,14 @@ This file is the source of truth for every coding agent. `CLAUDE.md` imports it.
 npm install
 npm run dev        # Vite dev server (http://localhost:5173)
 npm run build      # tsc type-check + production build
-npm test           # headless handling / AI / track / flat golden tests (Vitest, about 5 s)
+npm test           # headless handling / AI / track / flat golden tests (Vitest, two workers; about 1 min on the reference PC)
 npm run golden:update # explicitly regenerate fixed-input flat hashes; never run by tests
 node scripts/parity.mjs --base <main-checkout> # full exact review gate, including AI races
 ```
 
 - **Golden traces:** any change that regenerates `test/flatGolden.json` must call it out and explain why in its summary. See the golden/parity workflow in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-- **`?track=<id>`** selects a registered route from `src/tracks/registry.ts`: `'legacy'` (default loop), `'test'` (flat 1.505 km variable-width fixture), or `'elevation'` (2.252 km figure-eight with ramp, y = 8 bridge and jump, e.g. `?track=elevation&autopilot&mute`).
+- **`?track=<id>`** selects a registered route from `src/tracks/registry.ts`: `'legacy'` (default loop), `'test'` (flat 1.505 km variable-width fixture), `'two-way'` (1.903 km flat oncoming-traffic fixture, e.g. `?track=two-way&traffic&autopilot&mute`), or `'elevation'` (2.252 km figure-eight with ramp, y = 8 bridge and jump, e.g. `?track=elevation&autopilot&mute`).
 - **`?traffic`** enables Phase 4 civilian traffic on routes with `traffic.allowed` (ignored on `'elevation'` until T5).
 - **`?laps=N`** sets the race lap count in `RaceSetup`.
 - **`?seed=N`** sets a deterministic u32 master seed in `RaceSetup` (derives AI driver seeds/phases and traffic seed).
@@ -66,13 +66,14 @@ src/
   ai/AIDriver.ts       pure-pursuit driver → DriveInput                      [Node-safe]
   traffic/             Phase 4 traffic: laneFollow, idm, pool, spawn, vehicleLookup, TrafficRuntime, trafficConfig [all Node-safe];
                        trafficVisuals.ts (browser-only instanced low-poly hull + emissive lights)
-  tracks/registry.ts   track registry (TrackDef lookup for legacy, test, elevation) [Node-safe]
+  tracks/registry.ts   track registry (TrackDef lookup for legacy, test, two-way, elevation) [Node-safe]
   track/Track.ts       compatibility entry point for the legacy route         [Node-safe]
   track/route.ts       edge/profile/route types and reusable query outputs     [Node-safe]
   track/SampledRoute.ts  shared base of the flat routes: sampling, projection, frames, barriers  [Node-safe]
   track/LegacyLoop.ts  one-edge route: sampled sections + shared barrier runs  [Node-safe]
   track/FlatRoute.ts   compiles a flat periodic edge with keyed road profiles  [Node-safe]
   track/testTrackDef.ts  authored variable-width fixture for ?track=test       [Node-safe]
+  track/twoWayTrackDef.ts  flat four/two-lane oncoming fixture for ?track=two-way [Node-safe]
   track/trackDef.ts    track control points
   track/trackMesh.ts   road, walls, neon tubes, arches
   camera/ChaseCamera.ts

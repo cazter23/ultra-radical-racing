@@ -7,6 +7,7 @@ import { JUNCTION_TRACK } from '../track/junctionTrackDef';
 import { NetworkRoute } from '../track/NetworkRoute';
 import { TEST_TRACK } from '../track/testTrackDef';
 import { Track } from '../track/Track';
+import { TWO_WAY_TRACK } from '../track/twoWayTrackDef';
 
 export interface TrackDef {
   readonly id: string;
@@ -54,6 +55,14 @@ export const TRACKS: readonly TrackDef[] = [
     defaultLaps: 3,
     traffic: { allowed: false },
     tags: ['fixture'],
+  },
+  {
+    id: 'two-way',
+    name: 'Two-way Street',
+    build: () => new FlatRoute(TWO_WAY_TRACK),
+    defaultLaps: 2,
+    traffic: { allowed: true },
+    tags: ['test-fixture'],
   },
 ];
 

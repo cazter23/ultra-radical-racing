@@ -92,6 +92,7 @@ export class AIDriver {
 
   /** Player autopilot (skill >= 1) keeps today's reference behaviour so `?autopilot` tests stay comparable. */
   private readonly isAutopilot: boolean;
+  private readonly hasOncoming: boolean;
 
   constructor(
     private track: RaceRoute,
@@ -101,6 +102,8 @@ export class AIDriver {
     seed?: number,
   ) {
     this.isAutopilot = skill >= 1;
+    this.hasOncoming = track.edges.some(e => e.profile.lanes.some(l => l.direction === -1));
+    if (this.hasOncoming) this.prepareRouteOutputs();
     this.lane = baseLane;
     this.phase = phase ?? Math.random() * Math.PI * 2;
     // Derive the per-driver RNG seed from `phase` unless explicitly supplied, consuming the same
@@ -163,6 +166,7 @@ export class AIDriver {
     this.section = createSection();
     this.aheadSection = createSection();
     this.airProjection = createProjection();
+    if (this.hasOncoming) this.prepareRouteOutputs();
     this.lane = this.baseLane;
     this.avoid = 0;
     this.stuckT = 0;
@@ -328,6 +332,44 @@ export class AIDriver {
     return o;
   }
 
+  /** Prime reusable flat-profile outputs at setup/reset rather than on the first driving tick. */
+  private prepareRouteOutputs(): void {
+    this.track.sampleAt(0, this.section);
+    this.track.sampleAt(0, this.pt);
+    this.track.sampleAt(0, this.aheadSection);
+  }
+
+  private forwardPreference(section: ReturnType<typeof createSection>, desired: number, min: number, max: number): number {
+    let reverse = false;
+    let best = desired;
+    let distance = Infinity;
+    for (let i = 0; i < section.lanes.length; i++) {
+      const lane = section.lanes[i];
+      if (lane.direction === -1) { reverse = true; continue; }
+      const d = Math.abs(lane.centre - desired);
+      if (d < distance) { distance = d; best = lane.centre; }
+    }
+    return reverse ? Math.max(min, Math.min(max, best)) : desired;
+  }
+
+  private oncomingReturn(
+    car: CarPhysics, traffic: readonly TrafficObstacle[], s: number, v: number,
+    myLat: number, desired: number, section: ReturnType<typeof createSection>, min: number, max: number,
+  ): number {
+    if (!this.hasOncoming) return NaN;
+    for (let i = 0; i < traffic.length; i++) {
+      const obs = traffic[i];
+      if (obs.speedAlong >= 0 || Math.abs(obs.y - car.y) > 2.5) continue;
+      const ds = wrapDelta(s, obs.s, this.track.length);
+      if (ds <= 0 || ds > (v - obs.speedAlong) * AI.oncomingReturnTime + AI.followGap) continue;
+      const clearance = CAR_HALF_WIDTH + obs.halfWidth + 0.8;
+      if (Math.abs(obs.lateral - myLat) >= clearance && Math.abs(obs.lateral - desired) >= clearance) continue;
+      const home = this.forwardPreference(section, desired, min, max);
+      if (Math.abs(home - obs.lateral) >= clearance) return home;
+    }
+    return NaN;
+  }
+
   /**
    * Required forward sight distance (m) for a traffic obstacle given our speed `v` and its
    * route-tangent speed `obsSpeed`, reserving braking distance + lane-change lead margin.
@@ -339,7 +381,8 @@ export class AIDriver {
     const lead = dv * AI.trafficSightTime;
     const extra = wrecked ? 14 : 10;
     const needed = stopDist + lead + AI.followGap + extra;
-    const maxSight = AI.trafficMaxLookAhead;
+    // Opposing travel must cover the full closing-speed braking horizon, not T3's 145 m cap.
+    const maxSight = this.hasOncoming && obsSpeed < 0 ? Math.max(AI.trafficMaxLookAhead, needed) : AI.trafficMaxLookAhead;
     return needed <= AI.passLookAhead ? AI.passLookAhead : needed > maxSight ? maxSight : needed;
   }
 
@@ -357,11 +400,11 @@ export class AIDriver {
     const safeBumperGap = (AI.followGap - CAR_HALF_LENGTH * 2) + (wrecked ? 2.5 : 1.2);
     const bumperGap = ds - CAR_HALF_LENGTH - obsHalfLen;
     const avail = bumperGap - safeBumperGap;
-    const vObs = obsSpeed > 0 ? obsSpeed : 0;
+    const vObs = this.hasOncoming ? obsSpeed : Math.max(0, obsSpeed);
     if (avail <= 0) {
       return Math.max(0, vObs - Math.min(2.5, -avail * 0.6));
     }
-    return vObs + Math.sqrt(2 * Math.max(10, decel) * avail);
+    return Math.max(0, vObs + Math.sqrt(2 * Math.max(10, decel) * avail));
   }
 
   /**
@@ -403,7 +446,9 @@ export class AIDriver {
       if (obs.phys === blocker) continue;
       if (Math.abs(obs.y - myY) > 2.5) continue;
 
-      const effClear = clearance + (obs.halfWidth - CAR_HALF_WIDTH) + (obs.wrecked ? 0.25 : 0);
+      // Never use the narrow squeeze margin to slip between a leader and an oncoming car.
+      const effClear = (this.hasOncoming && obs.speedAlong < 0 ? Math.max(clearance, AI.passClearance + 0.8) : clearance)
+        + (obs.halfWidth - CAR_HALF_WIDTH) + (obs.wrecked ? 0.25 : 0);
       const lat0 = obs.lateral;
       const lat1 = lat0 + obs.latVel * tLat;
       const latMin = lat0 < lat1 ? lat0 : lat1;
@@ -411,6 +456,12 @@ export class AIDriver {
       if (candLane < latMin - effClear || candLane > latMax + effClear) continue;
 
       const ds = wrapDelta(s, obs.s, len);
+      if (this.hasOncoming && obs.speedAlong < 0 && ds > behind) {
+        // Reserve the complete pass AND return, including both footprints. A slow follower
+        // may accelerate, but cannot assume that the oncoming car will stop for the pass.
+        const passTime = Math.max(0.8, (blockGap + CAR_HALF_LENGTH * 2 + AI.followGap) / dvBlock) + AI.oncomingReturnTime;
+        if (ds < (v - obs.speedAlong) * passTime + AI.followGap) return false;
+      }
       const dvObs = v > obs.speedAlong ? v - obs.speedAlong : 0;
       const extraAhead = dvObs * 0.35 + (obs.wrecked ? 4 : 0);
       if (ds > behind && ds < baseAhead + extraAhead) return false;
@@ -528,6 +579,7 @@ export class AIDriver {
     if (this.reopenT > 0) this.reopenT = Math.max(0, this.reopenT - dt);
 
     let desiredLane = Math.max(-left, Math.min(right, this.baseLane + Math.sin(time * 0.11 + this.phase) * 4));
+    desiredLane = this.forwardPreference(section, desiredLane, -left, right);
     const minBodyGap = CAR_HALF_WIDTH * 2;
     const passClear = Math.max(minBodyGap + 0.8, AI.passClearance);
     const sideClear = Math.max(minBodyGap + 0.6, AI.sideClearance);
@@ -576,7 +628,8 @@ export class AIDriver {
         Math.abs(obs.lateral - desiredLane) < blockW ||
         Math.abs(predLat - myLat) < blockW;
       if (!blocks) continue;
-      const closing = v > obs.speedAlong + 0.5 || obs.wrecked || (v > 2 && obs.speedAlong < 5);
+      const closing = v > obs.speedAlong + 0.5 || obs.wrecked || (v > 2 && obs.speedAlong < 5)
+        || (this.hasOncoming && baseTarget > obs.speedAlong + 1.5);
       if (closing && ds < blockGap) {
         blocker = obs.phys;
         blockerObs = obs;
@@ -733,6 +786,13 @@ export class AIDriver {
       yieldCap = Math.min(yieldCap, Math.max(blockerSpeed + 14, 30));
     }
 
+    const returnLane = this.oncomingReturn(car, traffic, s, v, myLat, desiredLane, section, -boundLeft, boundRight);
+    if (Number.isFinite(returnLane)) {
+      desiredLane = returnLane;
+      activelyAvoiding = true;
+      this.passSide = 0;
+      passingCleanly = true;
+    }
     const outsideCorridor = minAllowed <= maxAllowed && (this.lane < minAllowed || this.lane > maxAllowed);
     const trackRate = outsideCorridor ? AI.laneChangeRate * 2.4 : activelyAvoiding ? AI.laneChangeRate * 1.15 : 2.0;
     this.lane += (desiredLane - this.lane) * Math.min(1, trackRate * dt);
@@ -740,7 +800,9 @@ export class AIDriver {
 
     // Steering (shorten look-ahead when actively evading a close traffic blocker so the car turns crisply around it)
     const steerP =
-      blockerObs && passingCleanly && blockGap < L
+      Number.isFinite(returnLane)
+        ? t.sampleAt(s + Math.min(L, 12), this.aheadSection)
+        : blockerObs && passingCleanly && blockGap < L
         ? t.sampleAt(s + Math.max(7, Math.min(L, blockGap + 2)), this.aheadSection)
         : p;
     const tx = steerP.x - steerP.tz * this.lane;
@@ -842,7 +904,7 @@ export class AIDriver {
         const tClear = needLat / 6.0;
         if (bumperGap < dv * (tClear + 0.16) + 3.0) {
           let vSafe = this.trafficSafeApproachSpeed(ds, obs.halfLength, obs.speedAlong, obs.wrecked, baseDecel * 1.25);
-          if (passingCleanly && vSafe < 8) {
+          if ((passingCleanly || (this.hasOncoming && obs.speedAlong < 0 && obs.speedAlong > -4 && !inTargetPath)) && vSafe < 8) {
             vSafe = bumperGap > 1.2 ? 9 : 6.5;
           }
           if (vSafe < cap) cap = vSafe;
@@ -997,6 +1059,7 @@ export class AIDriver {
       );
     }
     desiredLane = Math.max(-left, Math.min(right, desiredLane));
+    if (hasTraffic) desiredLane = this.forwardPreference(section, desiredLane, -left, right);
 
     const minBodyGap = CAR_HALF_WIDTH * 2;
     const passClear = Math.max(minBodyGap + 0.8, AI.passClearance);
@@ -1049,7 +1112,7 @@ export class AIDriver {
         const closing = v > obs.speedAlong + 0.5;
         const slowObstacle = obs.wrecked || (v > 2 && obs.speedAlong < 5);
         const fasterPace = v > baseTarget - 4 && baseTarget > obs.speedAlong + 1.5 && ds < sight * 0.85;
-        if (closing || slowObstacle || fasterPace) {
+        if (closing || slowObstacle || fasterPace || (this.hasOncoming && baseTarget > obs.speedAlong + 1.5)) {
           if (ds < blockGap) {
             blocker = obs.phys;
             blockerObs = obs;
@@ -1374,6 +1437,15 @@ export class AIDriver {
       if (this.lane < minAllowed && myLat > this.lane) this.lane = Math.min(minAllowed, myLat);
       if (this.lane > maxAllowed && myLat < this.lane) this.lane = Math.max(maxAllowed, myLat);
     }
+    const returnLane = hasTraffic
+      ? this.oncomingReturn(car, traffic, s, v, myLat, desiredLane, section, -boundLeft, boundRight)
+      : NaN;
+    if (Number.isFinite(returnLane)) {
+      desiredLane = returnLane;
+      activelyAvoiding = true;
+      this.passSide = 0;
+      passingCleanly = true;
+    }
     const outsideCorridor = minAllowed <= maxAllowed && (this.lane < minAllowed || this.lane > maxAllowed);
     const trackRate = outsideCorridor ? AI.laneChangeRate * 2.4 : activelyAvoiding ? AI.laneChangeRate : 2.0;
     this.lane += (desiredLane - this.lane) * Math.min(1, trackRate * dt);
@@ -1381,7 +1453,9 @@ export class AIDriver {
 
     // --- 5. Pure-pursuit steering --------------------------------------------
     const steerP =
-      hasTraffic && blockerObs && passingCleanly && blockGap < L
+      Number.isFinite(returnLane)
+        ? t.sampleAt(s + Math.min(L, 12), this.aheadSection)
+        : hasTraffic && blockerObs && passingCleanly && blockGap < L
         ? t.sampleAt(s + Math.max(7, Math.min(L, blockGap + 2)), this.aheadSection)
         : p;
     const tx = steerP.x - steerP.tz * this.lane;
@@ -1562,7 +1636,8 @@ export class AIDriver {
         const obs = traffic[i];
         if (Math.abs(obs.y - myY) > 2.5) continue;
         const ds = wrapDelta(s, obs.s, t.length);
-        const clearDist = obs.wrecked ? trafficClearBase + 25 : trafficClearBase;
+        const clearDist = this.hasOncoming && obs.speedAlong < 0 ? Math.max(trafficClearBase, (v - obs.speedAlong) * AI.oncomingReturnTime)
+          : obs.wrecked ? trafficClearBase + 25 : trafficClearBase;
         if (ds > 0 && ds < clearDist) {
           const obsLatCheck = CAR_HALF_WIDTH + obs.halfWidth + 1.2;
           if (Math.abs(obs.lateral - myLat) < obsLatCheck || Math.abs(obs.lateral - this.lane) < obsLatCheck) {

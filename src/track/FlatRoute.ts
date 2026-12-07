@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { TRACK } from './trackConfig';
 import type { Track } from './Track';
 import type {
-  BarrierRun, FlatRouteDefinition, RoadEdge, RouteTraversal, Section,
+  BarrierRun, FlatRouteDefinition, Lane, RoadEdge, RouteTraversal, Section,
 } from './route';
 import { SampledRoute, type RouteSamples, type SampleLocation } from './SampledRoute';
 
@@ -89,6 +89,9 @@ function compileFlatRoute(definition: FlatRouteDefinition): CompiledFlatRoute {
 
 /** Compiles one flat periodic edge. No junctions, reverse traversals or elevation yet. */
 export class FlatRoute extends SampledRoute implements Track {
+  // Each caller output owns reusable lane records for every authored layout. Tapers must not
+  // allocate new arrays/objects every time traffic or AI samples across a profile boundary.
+  private readonly laneOutputs = new WeakMap<Section, { active: Lane[]; records: Map<string, Lane>; layout: RoadEdge['profile'] | null }>();
   readonly startS: number;
   readonly halfWidth: number; // legacy sampler bound only; never the local road width
   readonly sampleS: Float64Array;
@@ -152,26 +155,46 @@ export class FlatRoute extends SampledRoute implements Track {
     const b = next ? profiles[next.profile] : profiles[edge.profile];
     const end = next?.u ?? this.length;
     const f = (s - keys[k].u) / (end - keys[k].u);
-    const lerp = (x: number, y: number) => x + (y - x) * f;
-    p.leftWidth = lerp(a.leftWidth, b.leftWidth);
-    p.rightWidth = lerp(a.rightWidth, b.rightWidth);
+    p.leftWidth = a.leftWidth + (b.leftWidth - a.leftWidth) * f;
+    p.rightWidth = a.rightWidth + (b.rightWidth - a.rightWidth) * f;
     p.bank = 0;
-    if (p.lanes?.length !== a.lanes.length || p.lanes.some((l, i) => l.id !== a.lanes[i].id)) {
-      p.lanes = a.lanes.map(l => ({ ...l }));
+    let output = this.laneOutputs.get(p);
+    if (!output) {
+      const records = new Map<string, Lane>();
+      for (const profile of Object.values(profiles)) {
+        for (const lane of profile.lanes) if (!records.has(lane.id)) records.set(lane.id, { ...lane });
+      }
+      output = { active: [], records, layout: null };
+      this.laneOutputs.set(p, output);
     }
-    a.lanes.forEach((lane, i) => {
-      const target = b.lanes.find(l => l.id === lane.id) ?? lane;
-      p.lanes[i].centre = lerp(lane.centre, target.centre);
-      p.lanes[i].direction = lane.direction;
-    });
-    for (const name of ['leftBarrier', 'rightBarrier'] as const) {
-      const barrier = a[name];
-      if (!barrier) { p[name] = null; continue; }
-      p[name] ??= { ...barrier };
-      const target = b[name] ?? barrier;
-      p[name]!.offset = lerp(barrier.offset, target.offset);
-      p[name]!.height = lerp(barrier.height, target.height);
-      p[name]!.thickness = lerp(barrier.thickness, target.thickness);
+    const lanes = output.active;
+    if (output.layout !== a) {
+      lanes.length = a.lanes.length;
+      for (let i = 0; i < a.lanes.length; i++) lanes[i] = output.records.get(a.lanes[i].id)!;
+      output.layout = a;
     }
+    for (let i = 0; i < a.lanes.length; i++) {
+      const lane = a.lanes[i];
+      let target = lane;
+      for (let j = 0; j < b.lanes.length; j++) {
+        if (b.lanes[j].id === lane.id) { target = b.lanes[j]; break; }
+      }
+      const out = lanes[i];
+      out.centre = lane.centre + (target.centre - lane.centre) * f;
+      out.direction = lane.direction;
+    }
+    p.lanes = lanes;
+    this.writeBarrier(p, 'leftBarrier', a, b, f);
+    this.writeBarrier(p, 'rightBarrier', a, b, f);
+  }
+
+  private writeBarrier(p: Section, name: 'leftBarrier' | 'rightBarrier', a: RoadEdge['profile'], b: RoadEdge['profile'], f: number) {
+    const barrier = a[name];
+    if (!barrier) { p[name] = null; return; }
+    p[name] ??= { ...barrier };
+    const target = b[name] ?? barrier;
+    p[name]!.offset = barrier.offset + (target.offset - barrier.offset) * f;
+    p[name]!.height = barrier.height + (target.height - barrier.height) * f;
+    p[name]!.thickness = barrier.thickness + (target.thickness - barrier.thickness) * f;
   }
 }

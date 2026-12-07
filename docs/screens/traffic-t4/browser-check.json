@@ -1,0 +1,42 @@
+{
+  "setup": {
+    "url": "http://localhost:5174/?track=two-way&traffic&autopilot&mute&seed=1234",
+    "muted": true,
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  "wide": [
+    {
+      "lane": "reverse",
+      "direction": -1,
+      "u": 373.00047764363086,
+      "heading": -3.141592653589793
+    },
+    {
+      "lane": "reverse",
+      "direction": -1,
+      "u": 403.2048317428765,
+      "heading": -3.141592653589793
+    },
+    {
+      "lane": "forward",
+      "direction": 1,
+      "u": 391.59960150024807,
+      "heading": 0
+    }
+  ],
+  "pass": {
+    "found": true,
+    "ticks": 175,
+    "rivalS": 1217.852309906249,
+    "rivalLateral": -0.20892333984375,
+    "civilianS": 1219.673803896214
+  },
+  "wreck": {
+    "wrecked": true,
+    "racerSpeed": 11.5,
+    "racerY": 0,
+    "civilianY": 0,
+    "contacts": 1
+  },
+  "errors": []
+}

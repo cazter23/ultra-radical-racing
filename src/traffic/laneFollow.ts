@@ -98,6 +98,7 @@ export function findPersistentForwardLanes(
   route: RaceRoute,
   edgeId?: string,
   sampleStep = 1,
+  direction: 1 | -1 | 0 = 1,
 ): string[] {
   const targetEdge = edgeId ?? route.edges[0]?.id;
   if (!targetEdge || !findEdge(route, targetEdge) || route.length <= 0) return [];
@@ -108,7 +109,7 @@ export function findPersistentForwardLanes(
   const persistent: string[] = [];
   for (let i = 0; i < section.lanes.length; i++) {
     const lane = section.lanes[i];
-    if (lane.direction === 1) persistent.push(lane.id);
+    if (direction === 0 || lane.direction === direction) persistent.push(lane.id);
   }
   if (persistent.length === 0) return persistent;
 
@@ -116,13 +117,18 @@ export function findPersistentForwardLanes(
   for (let s = step; s < route.length; s += step) {
     route.sampleAt(s, section);
     for (let i = persistent.length - 1; i >= 0; i--) {
-      if (!findLaneInSection(section, persistent[i], 1)) {
+      if (!findLaneInSection(section, persistent[i], direction || undefined)) {
         persistent.splice(i, 1);
       }
     }
     if (persistent.length === 0) break;
   }
   return persistent;
+}
+
+/** Both authored directions, retaining the original stable lane order on one-way routes. */
+export function findPersistentLanes(route: RaceRoute, edgeId?: string): string[] {
+  return findPersistentForwardLanes(route, edgeId, 1, 0);
 }
 
 /** Speed-scaled pure-pursuit look-ahead distance for a civilian (reads `TRAFFIC` at point of use). */
@@ -221,8 +227,12 @@ export function computeBendSpeedLimit(
   const horizon = TRAFFIC.curvatureHorizonBase + Math.max(0, speed) * TRAFFIC.curvatureHorizonPerSpeed;
   const step = Math.max(0.5, TRAFFIC.curvatureSampleStep);
   let maxC = 0;
+  const edge = findEdge(route, edgeId);
+  const traversal = traversalDirection(route, edgeId);
   for (let k = 0; k <= horizon; k += step) {
-    const s = edgeUToRouteS(route, edgeId, u + direction * k);
+    const query = u + direction * k;
+    const wrapped = !edge || edge.closed ? route.wrapS(query) : Math.max(0, Math.min(route.length, query));
+    const s = traversal === -1 ? route.wrapS(route.length - wrapped) : wrapped;
     const c = Math.abs(route.curvatureAt(s));
     if (c > maxC) maxC = c;
   }

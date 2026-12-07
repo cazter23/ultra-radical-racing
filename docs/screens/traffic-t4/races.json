@@ -1,0 +1,141 @@
+{
+  "machine": {
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700",
+    "os": "win32 10.0.26300",
+    "node": "v24.19.0"
+  },
+  "races": [
+    {
+      "seed": 1234,
+      "trackId": "two-way",
+      "seconds": 129.05,
+      "resets": 0,
+      "crashes": 45,
+      "crashEpisodes": 20,
+      "wrecks": 20,
+      "nearMissesPerLap": 14,
+      "trafficFillPerLap": 0.7999999999999978,
+      "oncomingFillPerLap": 0.08333333333333338,
+      "resetDetails": [],
+      "averageActive": 14.72355676094537,
+      "finishTimes": [
+        126.04776840606262,
+        124.25039510808728,
+        120.96317694451139,
+        119.20861800248483,
+        124.25563328925593,
+        123.08118177686731
+      ]
+    },
+    {
+      "seed": 42,
+      "trackId": "two-way",
+      "seconds": 132.86666666666667,
+      "resets": 0,
+      "crashes": 175,
+      "crashEpisodes": 27,
+      "wrecks": 21,
+      "nearMissesPerLap": 15,
+      "trafficFillPerLap": 0.7916666666666645,
+      "oncomingFillPerLap": 0.024999999999999998,
+      "resetDetails": [],
+      "averageActive": 14.73331660812845,
+      "finishTimes": [
+        126.65071361043496,
+        66.76105253042076,
+        127.84864312203615,
+        66.26418446977945,
+        128.42887711796112,
+        129.86111266396694
+      ]
+    },
+    {
+      "seed": 991122,
+      "trackId": "two-way",
+      "seconds": 115.41666666666667,
+      "resets": 0,
+      "crashes": 31,
+      "crashEpisodes": 17,
+      "wrecks": 17,
+      "nearMissesPerLap": 16.5,
+      "trafficFillPerLap": 1.1104166666666693,
+      "oncomingFillPerLap": 0.13125000000000014,
+      "resetDetails": [],
+      "averageActive": 14.61884476534296,
+      "finishTimes": [
+        112.13198492597344,
+        106.25693379074629,
+        107.9606382126088,
+        112.41383645384964,
+        111.05450902059856,
+        109.17329580783726
+      ]
+    },
+    {
+      "seed": 1234,
+      "trackId": "legacy",
+      "seconds": 113.25833333333333,
+      "resets": 0,
+      "crashes": 39,
+      "crashEpisodes": 6,
+      "wrecks": 5,
+      "nearMissesPerLap": 29,
+      "trafficFillPerLap": 1.6166666666666945,
+      "oncomingFillPerLap": 0,
+      "resetDetails": [],
+      "averageActive": 19.71598852181591,
+      "finishTimes": [
+        101.88698942105735,
+        102.20678645928093,
+        105.72400407609219,
+        104.1287995154797,
+        103.81848222906872,
+        110.25819021690808
+      ]
+    },
+    {
+      "seed": 42,
+      "trackId": "legacy",
+      "seconds": 113.36666666666666,
+      "resets": 0,
+      "crashes": 11,
+      "crashEpisodes": 9,
+      "wrecks": 9,
+      "nearMissesPerLap": 36.5,
+      "trafficFillPerLap": 2.1145833333333734,
+      "oncomingFillPerLap": 0,
+      "resetDetails": [],
+      "averageActive": 19.872978535724787,
+      "finishTimes": [
+        101.0691621888599,
+        105.93434866506274,
+        110.36497916627164,
+        107.60396182672065,
+        109.22417851739985,
+        106.86961607488614
+      ]
+    },
+    {
+      "seed": 991122,
+      "trackId": "legacy",
+      "seconds": 113.175,
+      "resets": 0,
+      "crashes": 10,
+      "crashEpisodes": 5,
+      "wrecks": 5,
+      "nearMissesPerLap": 26.5,
+      "trafficFillPerLap": 1.8125000000000375,
+      "oncomingFillPerLap": 0,
+      "resetDetails": [],
+      "averageActive": 19.728149620793754,
+      "finishTimes": [
+        103.07727943018011,
+        103.33898288572236,
+        103.5826131591512,
+        103.68660322544997,
+        103.97124519415229,
+        110.1701547023196
+      ]
+    }
+  ]
+}

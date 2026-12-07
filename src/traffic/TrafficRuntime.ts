@@ -19,7 +19,7 @@ import {
   computePursuitTarget,
   createPursuitTarget,
   findLaneInSection,
-  findPersistentForwardLanes,
+  findPersistentLanes,
   sampleLanePoint,
   type LaneCursor,
   type PursuitTarget,
@@ -53,6 +53,7 @@ export class TrafficRuntime {
   readonly route: RaceRoute;
   readonly edgeId: string;
   readonly laneIds: readonly string[];
+  readonly hasOncoming: boolean;
 
   pool!: TrafficPool;
   spawner!: TrafficSpawner;
@@ -111,7 +112,9 @@ export class TrafficRuntime {
     }
     this.route = world.track;
     this.edgeId = this.route.edges[0]?.id ?? '';
-    this.laneIds = findPersistentForwardLanes(this.route, this.edgeId);
+    this.laneIds = findPersistentLanes(this.route, this.edgeId);
+    this.route.sampleAt(0, this.sectionScratch);
+    this.hasOncoming = this.sectionScratch.lanes.some(l => l.direction === -1);
     this.explicitCapacity = opts.capacity;
     this.seedOnStart = opts.seedInitial ?? true;
 
@@ -198,6 +201,7 @@ export class TrafficRuntime {
     for (let s = 0; s < capacity; s++) {
       this.vehicles[s] = new CarPhysics(world.track, world.physics, CIVILIAN_CAR.stats, { enabled: false, lockYaw: false });
     }
+    this.configureCcd(world);
     this.lookup = new VehicleLookup(world.cars, this.vehicles);
 
     const total = world.cars.length + capacity;
@@ -240,6 +244,18 @@ export class TrafficRuntime {
       this.contactPool[k] = { a: fallbackPhys, b: fallbackPhys, impulse: 0 };
     }
     this.pairIndices = new Int32Array(Math.max(1, total));
+  }
+
+  private configureCcd(world: World): void {
+    if (!this.hasOncoming) return;
+    // Cover two fastest supported participants, using their own copied stats (G2).
+    // Default: 2 × 94.5 / 120 + 0.4 = 1.975 m, rounded up to the T4 2 m floor.
+    let speed = 0;
+    for (const car of world.cars) speed = Math.max(speed, car.phys.stats.maxSpeed * car.phys.stats.speedMult);
+    for (const phys of this.vehicles) speed = Math.max(speed, phys.stats.maxSpeed * phys.stats.speedMult);
+    const prediction = Math.max(2, 2 * speed / 120 + 0.4);
+    for (const car of world.cars) car.phys.body.setSoftCcdPrediction(prediction);
+    for (const phys of this.vehicles) phys.body.setSoftCcdPrediction(prediction);
   }
 
   /** Clears all episode-triggered pair flags involving logical participant `idx`. */
@@ -321,7 +337,7 @@ export class TrafficRuntime {
 
   /**
    * Rebuilds and sorts start-of-step lane occupancy for all active civilians and every racer whose
-   * lateral footprint overlaps a persistent forward lane. Zero allocations.
+   * lateral footprint overlaps a persistent directed lane. Zero allocations.
    */
   rebuildOccupancy(world: World): void {
     const pool = this.pool;
@@ -439,11 +455,15 @@ export class TrafficRuntime {
   activateAtLane(laneId: string, u: number, speed: number, cruiseSpeed = speed): number {
     const laneIdx = this.pool.laneIndexOf(laneId);
     if (laneIdx < 0) return -1;
+    this.route.sampleAt(u, this.sectionScratch);
+    const lane = findLaneInSection(this.sectionScratch, laneId);
+    if (!lane) return -1;
+    const direction = lane.direction;
     const target = sampleLanePoint(
       this.route,
       this.edgeId,
       laneId,
-      1,
+      direction,
       u,
       this.pursuitTarget,
       this.sectionScratch,
@@ -453,7 +473,7 @@ export class TrafficRuntime {
     const slot = this.pool.activate(
       this.edgeId,
       laneId,
-      1,
+      direction,
       target.u,
       target.x,
       target.y,
@@ -850,6 +870,7 @@ export class TrafficRuntime {
       this.triggeredCount = 0;
     }
 
+    this.configureCcd(world);
     if (this.seedOnStart) {
       this.seedInitial(world);
     } else {

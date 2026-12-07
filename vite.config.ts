@@ -12,7 +12,7 @@ export default defineConfig({
       output: { codeSplitting: { groups: [{ name: 'rapier', test: /rapier3d-compat/ }] } },
     },
   },
-  // setup awaits Rapier's WASM init. Long seeded race simulations take 1-3 s alone but can pass 5 s
-  // when every core runs one at once; the timeout is a hang guard, not a behaviour limit.
-  test: { setupFiles: ['test/setup.ts'], testTimeout: 30_000, hookTimeout: 30_000 },
+  // Keep simultaneous WASM worlds bounded: unconstrained workers can time out the long
+  // seeded race hooks on the reference PC. Behavioural thresholds/timeouts stay unchanged.
+  test: { maxWorkers: 2, setupFiles: ['test/setup.ts'], testTimeout: 30_000, hookTimeout: 30_000 },
 });

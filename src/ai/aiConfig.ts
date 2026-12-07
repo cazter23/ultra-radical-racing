@@ -59,6 +59,7 @@ export const AI = {
   nitroCooldown: 3.5, // s minimum gap between rival nitro bursts
 
   // Traffic & wreck avoidance (read only when world.traffic is active; traffic-off path untouched)
+  oncomingReturnTime: 1.6, // s reserved to clear an opposing lane before a meeting
   trafficBrakeDecel: 34, // m/s² conservative decel used for closing-speed sight distance & braking
   trafficSightTime: 0.75, // s lead time × closing speed for early lane changes around traffic/wrecks
   trafficMaxLookAhead: 145, // m max forward sight distance for stopped wrecks at top/nitro speed

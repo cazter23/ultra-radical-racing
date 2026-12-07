@@ -1,0 +1,327 @@
+{
+  "machine": {
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700",
+    "os": "win32 10.0.26300",
+    "node": "v24.19.0"
+  },
+  "cost": [
+    {
+      "mode": "steady",
+      "track": "legacy",
+      "count": 20,
+      "off": {
+        "p50ms": 0.08100000000013097,
+        "p95ms": 0.140400000000227
+      },
+      "on": {
+        "p50ms": 0.1431999999999789,
+        "p95ms": 0.4214999999999236
+      },
+      "addedP95ms": 0.2810999999996966,
+      "averageActive": [
+        20,
+        20
+      ],
+      "averageAwake": [
+        18.3978,
+        18.3978
+      ]
+    },
+    {
+      "mode": "steady",
+      "track": "legacy",
+      "count": 40,
+      "off": {
+        "p50ms": 0.08020000000033178,
+        "p95ms": 0.13960000000042783
+      },
+      "on": {
+        "p50ms": 0.5310000000008586,
+        "p95ms": 1.1040999999986525
+      },
+      "addedP95ms": 0.9644999999982247,
+      "averageActive": [
+        40,
+        40
+      ],
+      "averageAwake": [
+        39.1574,
+        39.1574
+      ]
+    },
+    {
+      "mode": "steady",
+      "track": "legacy",
+      "count": 80,
+      "off": {
+        "p50ms": 0.08659999999872525,
+        "p95ms": 0.1492999999973108
+      },
+      "on": {
+        "p50ms": 1.0889999999999418,
+        "p95ms": 3.4898999999995794
+      },
+      "addedP95ms": 3.3406000000022686,
+      "averageActive": [
+        80,
+        80
+      ],
+      "averageAwake": [
+        77.9124,
+        77.9124
+      ]
+    },
+    {
+      "mode": "steady",
+      "track": "two-way",
+      "count": 20,
+      "off": {
+        "p50ms": 0.09069999999974243,
+        "p95ms": 0.1553000000000111
+      },
+      "on": {
+        "p50ms": 0.17799999999988358,
+        "p95ms": 0.5781999999999243
+      },
+      "addedP95ms": 0.42289999999991323,
+      "averageActive": [
+        20,
+        20
+      ],
+      "averageAwake": [
+        16.365,
+        16.365
+      ]
+    },
+    {
+      "mode": "steady",
+      "track": "two-way",
+      "count": 40,
+      "off": {
+        "p50ms": 0.09140000000115833,
+        "p95ms": 0.16160000000127184
+      },
+      "on": {
+        "p50ms": 0.5625,
+        "p95ms": 1.2013999999999214
+      },
+      "addedP95ms": 1.0397999999986496,
+      "averageActive": [
+        40,
+        40
+      ],
+      "averageAwake": [
+        34.353,
+        34.353
+      ]
+    },
+    {
+      "mode": "steady",
+      "track": "two-way",
+      "count": 80,
+      "off": {
+        "p50ms": 0.09289999999964493,
+        "p95ms": 0.16340000000127475
+      },
+      "on": {
+        "p50ms": 1.146600000000035,
+        "p95ms": 3.792199999999866
+      },
+      "addedP95ms": 3.6287999999985914,
+      "averageActive": [
+        80,
+        80
+      ],
+      "averageAwake": [
+        72.4886,
+        72.4886
+      ]
+    },
+    {
+      "mode": "pileup",
+      "track": "legacy",
+      "count": 20,
+      "off": {
+        "p50ms": 0.07769999999982247,
+        "p95ms": 0.13580000000001746
+      },
+      "on": {
+        "p50ms": 0.13249999999970896,
+        "p95ms": 0.33750000000009095
+      },
+      "addedP95ms": 0.2017000000000735,
+      "averageActive": [
+        20,
+        20
+      ],
+      "averageAwake": [
+        20,
+        20
+      ]
+    },
+    {
+      "mode": "pileup",
+      "track": "legacy",
+      "count": 40,
+      "off": {
+        "p50ms": 0.07579999999870779,
+        "p95ms": 0.13080000000081782
+      },
+      "on": {
+        "p50ms": 0.5360000000000582,
+        "p95ms": 1.0545000000001892
+      },
+      "addedP95ms": 0.9236999999993714,
+      "averageActive": [
+        40,
+        40
+      ],
+      "averageAwake": [
+        40,
+        40
+      ]
+    },
+    {
+      "mode": "pileup",
+      "track": "legacy",
+      "count": 80,
+      "off": {
+        "p50ms": 0.07690000000002328,
+        "p95ms": 0.13000000000101863
+      },
+      "on": {
+        "p50ms": 1.2039999999997235,
+        "p95ms": 3.480899999999565
+      },
+      "addedP95ms": 3.3508999999985463,
+      "averageActive": [
+        80,
+        80
+      ],
+      "averageAwake": [
+        80,
+        80
+      ]
+    },
+    {
+      "mode": "pileup",
+      "track": "two-way",
+      "count": 20,
+      "off": {
+        "p50ms": 0.08500000000003638,
+        "p95ms": 0.15160000000014406
+      },
+      "on": {
+        "p50ms": 0.16889999999966676,
+        "p95ms": 0.5551000000000386
+      },
+      "addedP95ms": 0.4034999999998945,
+      "averageActive": [
+        20,
+        20
+      ],
+      "averageAwake": [
+        20,
+        20
+      ]
+    },
+    {
+      "mode": "pileup",
+      "track": "two-way",
+      "count": 40,
+      "off": {
+        "p50ms": 0.08489999999983411,
+        "p95ms": 0.15669999999954598
+      },
+      "on": {
+        "p50ms": 0.6246999999993932,
+        "p95ms": 1.3819000000003143
+      },
+      "addedP95ms": 1.2252000000007683,
+      "averageActive": [
+        40,
+        40
+      ],
+      "averageAwake": [
+        40,
+        40
+      ]
+    },
+    {
+      "mode": "pileup",
+      "track": "two-way",
+      "count": 80,
+      "off": {
+        "p50ms": 0.0849000000016531,
+        "p95ms": 0.15359999999782303
+      },
+      "on": {
+        "p50ms": 1.3063999999994849,
+        "p95ms": 7.9060000000026776
+      },
+      "addedP95ms": 7.7524000000048545,
+      "averageActive": [
+        80,
+        80
+      ],
+      "averageAwake": [
+        80,
+        80
+      ]
+    },
+    {
+      "mode": "stream",
+      "track": "legacy",
+      "count": 20,
+      "off": {
+        "p50ms": 0.08119999999962602,
+        "p95ms": 0.1356999999998152
+      },
+      "on": {
+        "p50ms": 0.15010000000006585,
+        "p95ms": 0.4141999999997097
+      },
+      "addedP95ms": 0.2784999999998945,
+      "averageActive": [
+        19.8842,
+        19.8842
+      ],
+      "averageAwake": [
+        19.8594,
+        19.8594
+      ]
+    },
+    {
+      "mode": "stream",
+      "track": "two-way",
+      "count": 20,
+      "off": {
+        "p50ms": 0.09140000000024884,
+        "p95ms": 0.14030000000002474
+      },
+      "on": {
+        "p50ms": 0.1351999999999407,
+        "p95ms": 0.36779999999998836
+      },
+      "addedP95ms": 0.22749999999996362,
+      "averageActive": [
+        14.6384,
+        14.6384
+      ],
+      "averageAwake": [
+        14.6384,
+        14.6384
+      ]
+    }
+  ],
+  "costMethod": {
+    "warmup": 2400,
+    "steps": 5000,
+    "order": "off/on/on/off",
+    "systems": 7,
+    "description": "Full-loop population retained to measure exact body counts. Pileup restaged every 240 ticks outside timed region; all seven systems timed including contacts, events, braking and respawn checks.",
+    "freshProcessPerCell": true,
+    "normalStreaming": "Stream rows keep the production 350/150 m windows, 65 m per car, cap 20; observed population is recorded."
+  },
+  "passed": true
+}

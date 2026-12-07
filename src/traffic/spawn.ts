@@ -4,7 +4,7 @@ import { idmDesiredGap } from './idm';
 import {
   createPursuitTarget,
   findLaneInSection,
-  findPersistentForwardLanes,
+  findPersistentLanes,
   sampleLanePoint,
   type PursuitTarget,
 } from './laneFollow';
@@ -87,7 +87,7 @@ export interface SpawnerOptions {
   seed?: number;
   /** Canonical edge ID to populate (defaults to `route.edges[0].id`). */
   edgeId?: string;
-  /** Explicit eligible lane IDs (defaults to persistent forward lanes of `route`). */
+  /** Explicit eligible lane IDs (defaults to persistent directed lanes of `route`). */
   eligibleLanes?: readonly string[];
 }
 
@@ -186,6 +186,8 @@ export class TrafficSpawner {
 
   private readonly eligibleLaneIndices: Int32Array;
   private readonly laneBlocked: Uint8Array;
+  private readonly laneDirections: Int8Array;
+  private readonly hasOncoming: boolean;
   private readonly spawnRng: RngStream;
   private readonly rerollRng: RngStream;
   private readonly slotRngs: readonly RngStream[];
@@ -205,12 +207,16 @@ export class TrafficSpawner {
     this.edgeId = options.edgeId ?? route.edges[0]?.id ?? '';
     const lanes = options.eligibleLanes
       ? options.eligibleLanes.slice()
-      : findPersistentForwardLanes(route, this.edgeId);
+      : findPersistentLanes(route, this.edgeId);
     this.eligibleLaneIds = lanes;
     this.eligibleLaneIndices = new Int32Array(lanes.length);
+    this.laneDirections = new Int8Array(lanes.length);
+    route.sampleAt(0, this.candSection);
     for (let i = 0; i < lanes.length; i++) {
       this.eligibleLaneIndices[i] = pool.laneIndexOf(lanes[i]);
+      this.laneDirections[i] = findLaneInSection(this.candSection, lanes[i])?.direction ?? 1;
     }
+    this.hasOncoming = this.laneDirections.includes(-1);
     this.laneBlocked = new Uint8Array(Math.max(1, lanes.length));
 
     this.initialSeed = (options.seed ?? TRAFFIC.defaultSeed) >>> 0;
@@ -401,7 +407,7 @@ export class TrafficSpawner {
       this.route,
       this.edgeId,
       laneId,
-      1,
+      this.laneDirections[eligibleIdx] as 1 | -1,
       candU,
       this.candTarget,
       this.candSection,
@@ -458,7 +464,7 @@ export class TrafficSpawner {
       this.route,
       this.edgeId,
       laneId,
-      1,
+      this.laneDirections[eligibleIdx] as 1 | -1,
       candU,
       this.candTarget,
       this.candSection,
@@ -491,7 +497,7 @@ export class TrafficSpawner {
     const slot = this.pool.activate(
       this.edgeId,
       laneId,
-      1,
+      this.laneDirections[eligibleIdx] as 1 | -1,
       target.u,
       target.x,
       target.y,
@@ -519,6 +525,7 @@ export class TrafficSpawner {
   ): boolean {
     const length = this.route.length;
     const candU = target.u;
+    const direction = this.laneDirections[eligibleIdx];
 
     // 1. Route window check (must stay within [-windowBehind, +windowAhead]).
     const playerDs = wrapDelta(player.u, candU, length);
@@ -554,7 +561,7 @@ export class TrafficSpawner {
       const dz = target.z - slot.z;
       if (dx * dx + dz * dz < physMinDistSq) return false;
 
-      const ds = wrapDelta(candU, slot.u, length);
+      const ds = wrapDelta(candU, slot.u, length) * direction;
       const absDs = Math.abs(ds);
 
       // A wreck may have slid out of its lane: judge it by where it actually is, with its widest
@@ -576,12 +583,12 @@ export class TrafficSpawner {
         const bumperGap = absDs - TRAFFIC.vehicleLength;
         if (ds >= 0) {
           // Existing slot is ahead of candidate -> candidate must have its IDM gap.
-          const leaderSpeed = slot.direction === 1 ? slot.speed : -slot.speed;
+          const leaderSpeed = slot.direction === direction ? slot.speed : -slot.speed;
           if (bumperGap < requiredBrakingGap(candSpeed, leaderSpeed, true)) return false;
         } else {
           // Existing slot is behind candidate -> existing slot must have its IDM gap.
-          const followerSpeed = slot.direction === 1 ? slot.speed : -slot.speed;
-          if (bumperGap < requiredBrakingGap(followerSpeed, candSpeed, true)) return false;
+          const followerSpeed = slot.direction === direction ? slot.speed : -slot.speed;
+          if (slot.direction === direction && bumperGap < requiredBrakingGap(followerSpeed, candSpeed, true)) return false;
         }
       }
 
@@ -609,7 +616,7 @@ export class TrafficSpawner {
       const dz = target.z - o.z;
       if (dx * dx + dz * dz < minCenter * minCenter) return false;
 
-      const ds = wrapDelta(candU, o.u, length);
+      const ds = wrapDelta(candU, o.u, length) * direction;
       const absDs = Math.abs(ds);
       const latBound = halfWidth + oHalfWidth + laneMargin;
 
@@ -618,10 +625,12 @@ export class TrafficSpawner {
         const bumperGap = absDs - halfLen - oHalfLen;
         if (ds >= 0) {
           // External vehicle is ahead of candidate -> candidate needs civilian IDM gap.
-          if (bumperGap < requiredBrakingGap(candSpeed, o.speed, true)) return false;
+          if (bumperGap < requiredBrakingGap(candSpeed, o.speed * direction, true)) return false;
+          if (this.hasOncoming && o.speed * direction < 0 && bumperGap < requiredBrakingGap(Math.abs(o.speed), -candSpeed, false)) return false;
         } else {
           // External vehicle is behind candidate -> external vehicle needs racer braking gap.
-          if (bumperGap < requiredBrakingGap(o.speed, candSpeed, false)) return false;
+          if (direction === 1 && bumperGap < requiredBrakingGap(o.speed, candSpeed, false)) return false;
+          if (direction === -1 && o.speed < 0 && bumperGap < requiredBrakingGap(-o.speed, candSpeed, false)) return false;
         }
       }
 
@@ -639,8 +648,14 @@ export class TrafficSpawner {
     // 5. Reject if spawning here would block every usable forward lane side by side.
     if (eligibleCount >= 2) {
       let blockedCount = 0;
-      for (let k = 0; k < eligibleCount; k++) blockedCount += this.laneBlocked[k];
-      if (blockedCount >= eligibleCount) return false;
+      let forwardCount = 0;
+      for (let k = 0; k < eligibleCount; k++) {
+        if (this.laneDirections[k] !== 1) continue;
+        forwardCount++;
+        blockedCount += this.laneBlocked[k];
+      }
+      // A single forward lane may contain a car; racers wait for an opposing gap to pass.
+      if (forwardCount >= 2 && blockedCount >= forwardCount) return false;
     }
 
     return true;
