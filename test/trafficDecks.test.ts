@@ -408,7 +408,7 @@ describe('T5 spawning on 3D routes', () => {
         }
       };
       check();
-      for (let i = 0; i < seconds(70); i++) {
+      for (let i = 0; i < seconds(45); i++) {
         stepWorld(world, systems, DT);
         check();
       }

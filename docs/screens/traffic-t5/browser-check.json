@@ -181,182 +181,365 @@
       "trackId": "elevation",
       "traffic": true,
       "active": 8,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 35
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 2,
       "trackId": "legacy",
       "traffic": true,
       "active": 15,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 36
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 3,
       "trackId": "elevation",
       "traffic": true,
       "active": 8,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 35
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 4,
       "trackId": "junction",
       "traffic": true,
       "active": 8,
-      "geometries": 126,
-      "textures": 32,
-      "programs": 35
+      "geometries": 127,
+      "textures": 33,
+      "programs": 36
     },
     {
       "race": 5,
       "trackId": "elevation",
       "traffic": true,
       "active": 8,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 35
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 6,
       "trackId": "two-way",
       "traffic": true,
       "active": 10,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 36
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 7,
       "trackId": "elevation",
       "traffic": true,
       "active": 8,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 35
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 8,
       "trackId": "test",
       "traffic": true,
       "active": 13,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 36
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 9,
       "trackId": "elevation",
       "traffic": true,
       "active": 8,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 35
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 10,
       "trackId": "junction",
       "traffic": true,
       "active": 8,
-      "geometries": 126,
-      "textures": 32,
-      "programs": 35
+      "geometries": 127,
+      "textures": 33,
+      "programs": 36
     },
     {
       "race": 11,
       "trackId": "elevation",
       "traffic": true,
       "active": 8,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 35
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 12,
       "trackId": "legacy",
       "traffic": true,
       "active": 15,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 36
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 13,
       "trackId": "elevation",
       "traffic": true,
       "active": 8,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 35
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 14,
       "trackId": "junction",
       "traffic": true,
       "active": 8,
-      "geometries": 126,
-      "textures": 32,
-      "programs": 35
+      "geometries": 127,
+      "textures": 33,
+      "programs": 36
     },
     {
       "race": 15,
       "trackId": "elevation",
       "traffic": true,
       "active": 8,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 35
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 16,
       "trackId": "two-way",
       "traffic": true,
       "active": 10,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 36
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 17,
       "trackId": "elevation",
       "traffic": true,
       "active": 8,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 35
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 18,
       "trackId": "test",
       "traffic": true,
       "active": 13,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 36
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 19,
       "trackId": "elevation",
       "traffic": true,
       "active": 8,
-      "geometries": 127,
-      "textures": 32,
-      "programs": 35
+      "geometries": 128,
+      "textures": 33,
+      "programs": 37
     },
     {
       "race": 20,
       "trackId": "junction",
       "traffic": true,
       "active": 8,
-      "geometries": 126,
-      "textures": 32,
-      "programs": 35
+      "geometries": 127,
+      "textures": 33,
+      "programs": 36
     }
   ],
   "leakFlat": true,
+  "leakNoTraffic": [
+    {
+      "race": 1,
+      "trackId": "elevation",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 2,
+      "trackId": "legacy",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 3,
+      "trackId": "elevation",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 4,
+      "trackId": "junction",
+      "traffic": false,
+      "active": 0,
+      "geometries": 125,
+      "textures": 33,
+      "programs": 35
+    },
+    {
+      "race": 5,
+      "trackId": "elevation",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 33,
+      "programs": 36
+    },
+    {
+      "race": 6,
+      "trackId": "two-way",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 33,
+      "programs": 36
+    },
+    {
+      "race": 7,
+      "trackId": "elevation",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 33,
+      "programs": 36
+    },
+    {
+      "race": 8,
+      "trackId": "test",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 33,
+      "programs": 36
+    },
+    {
+      "race": 9,
+      "trackId": "elevation",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 33,
+      "programs": 36
+    },
+    {
+      "race": 10,
+      "trackId": "junction",
+      "traffic": false,
+      "active": 0,
+      "geometries": 125,
+      "textures": 33,
+      "programs": 35
+    },
+    {
+      "race": 11,
+      "trackId": "elevation",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 33,
+      "programs": 36
+    },
+    {
+      "race": 12,
+      "trackId": "legacy",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 33,
+      "programs": 36
+    },
+    {
+      "race": 13,
+      "trackId": "elevation",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 33,
+      "programs": 36
+    },
+    {
+      "race": 14,
+      "trackId": "junction",
+      "traffic": false,
+      "active": 0,
+      "geometries": 125,
+      "textures": 33,
+      "programs": 35
+    },
+    {
+      "race": 15,
+      "trackId": "elevation",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 33,
+      "programs": 36
+    },
+    {
+      "race": 16,
+      "trackId": "two-way",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 33,
+      "programs": 36
+    },
+    {
+      "race": 17,
+      "trackId": "elevation",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 33,
+      "programs": 36
+    },
+    {
+      "race": 18,
+      "trackId": "test",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 33,
+      "programs": 36
+    },
+    {
+      "race": 19,
+      "trackId": "elevation",
+      "traffic": false,
+      "active": 0,
+      "geometries": 126,
+      "textures": 33,
+      "programs": 36
+    },
+    {
+      "race": 20,
+      "trackId": "junction",
+      "traffic": false,
+      "active": 0,
+      "geometries": 125,
+      "textures": 33,
+      "programs": 35
+    }
+  ],
+  "leakNoTrafficFlat": true,
   "errors": []
 }

@@ -46,10 +46,15 @@ The elevation pile-up is a real 26-car crash every restage, because the AI canno
 
 Muted (`?mute`, audio flag verified, no key or pointer events), stepped by hand with the step and frame systems.
 
-- `ramp.png`: civilians climbing the 7 % ramp in both lanes.
-- `bridge-crossing.png`, `bridge-crossing-high.png`: street traffic passing under the y = 8 bridge while bridge traffic crosses above; 0 contacts across levels.
-- `jump.png`: civilians over the jump crest; a civilian sent over at 32 m/s flew and all three landed with lateral exactly ±3 m, grounded.
-- Leak check: 20 `window.urr.newRace({ trackId, traffic: { enabled: true } })` races mixing elevation, legacy, junction, two-way and test. Geometries, textures and programs stay flat per track (elevation 127 / 32 / 35 every time).
+- `ramp.png`: player at the foot of the 7 % ramp; four car-sized civilians climb it in both lanes, tail-lights toward the camera, sitting on the road.
+- `bridge-crossing.png`: street-level view north; two street civilians, one per lane, drive under the y = 8 bridge. Bridge traffic is hidden by the parapet from this height. C1a-5's gantry beam crops the top of the frame (city art).
+- `bridge-crossing-high.png`: the same moment from 14 m up: a civilian on the bridge deck above street civilians, partly behind the sign gantry; 0 contacts across levels. A large beige diagonal slab on the right looks like an odd C1a-5 prop placement (not traffic).
+- `jump.png`: civilians going over the jump crest in lane; one sent over at 32 m/s flew, and all three landed with lateral exactly ±3 m, grounded.
+- Leak check (after rebasing onto C1a-5): 20 `window.urr.newRace({ trackId, traffic: { enabled } })` races mixing elevation, legacy, junction, two-way and test, once with traffic off and once on. Each pass is flat: the only change is a one-time +1 texture / +1 program on the first junction load, present with traffic off too (a lazily built city-art cache). Traffic adds a constant +2 geometries / +1 program (its two instanced meshes); elevation reads 128 / 33 / 37 every race with traffic on.
+
+## Test cost
+
+`test/trafficDecks.test.ts` takes 22.0 s on its own on a quiet machine: 15.6 s is the six required seeded two-lap races and 2.0 s the required 30 s restart comparison; the spawn test was trimmed from 70 to 45 simulated seconds. Whole-suite wall time swung 40–78 s run to run on both main and this branch (two workers, shared machine), so a single before/after pair is not meaningful.
 
 ## Not verified
 

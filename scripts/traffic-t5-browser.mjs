@@ -104,12 +104,12 @@ try {
   const landing = await evaluate(`(()=>{const u=urr,t=u.traffic;t5Step(360);return ${snapshot};})()`);
 
   // 4. Leak check: 20 races through window.urr.newRace, elevation with traffic mixed with other tracks.
-  const leak = await evaluate(`(async()=>{
+  const leakRun = (traffic) => evaluate(`(async()=>{
     const seq=['elevation','legacy','elevation','junction','elevation','two-way','elevation','test','elevation','junction'];
     const rows=[];
     for(let i=0;i<20;i++){
       const trackId=seq[i%seq.length];
-      urr.newRace({trackId,traffic:{enabled:true}});
+      urr.newRace({trackId,traffic:{enabled:${traffic}}});
       const g=urr.game;cancelAnimationFrame(g.rafId);
       const {stepWorld}=await import('/src/game/stepSystems.ts');
       for(let k=0;k<240;k++){stepWorld(g.world,g.stepSystems,1/120);if(k%2)for(const s of g.frameSystems)s.frame?.(1/60,1,g.world.time);}
@@ -117,10 +117,23 @@ try {
       rows.push({race:i+1,trackId,traffic:!!urr.traffic,active:urr.traffic?.pool.activeCount??0,geometries:info.memory.geometries,textures:info.memory.textures,programs:info.programs?.length??-1});
     }
     return rows;})()`);
-  const byTrack = {};
-  for (const r of leak) (byTrack[r.trackId] ??= []).push(r);
-  const leakFlat = Object.values(byTrack).every((rows) => rows.every((r) => r.geometries === rows[0].geometries && r.textures === rows[0].textures && r.programs === rows[0].programs));
-  const report = { setup, ramp, crossing, jump, landing, leak, leakFlat, errors };
+  const leakNoTraffic = await leakRun(false);
+  const leak = await leakRun(true);
+  // Flat = every track's counts are identical across the whole second cycle (races 11-20) and equal to
+  // that track's last first-cycle value once each track has loaded at least once (app-lifetime caches
+  // such as the city art build lazily on a track's first load).
+  const flat = (rows) => {
+    const byTrack = {};
+    for (const r of rows) (byTrack[r.trackId] ??= []).push(r);
+    return Object.values(byTrack).every((list) => {
+      const second = list.filter((r) => r.race > 10);
+      const key = (r) => `${r.geometries}/${r.textures}/${r.programs}`;
+      return second.every((r) => key(r) === key(second[0]));
+    }) && Math.max(...rows.filter((r) => r.race > 10).map((r) => r.textures + r.programs + r.geometries))
+      === Math.max(...rows.filter((r) => r.race > 4 && r.race <= 10).map((r) => r.textures + r.programs + r.geometries));
+  };
+  const leakFlat = flat(leak);
+  const report = { setup, ramp, crossing, jump, landing, leak, leakFlat, leakNoTraffic, leakNoTrafficFlat: flat(leakNoTraffic), errors };
   writeFileSync(new URL('browser-check.json', output), JSON.stringify(report, null, 2));
   console.log(JSON.stringify({ setup, crossing: { minPlanDistanceAcrossLevels: crossing.minPlanDistanceAcrossLevels, contacts: crossing.contacts }, flew: jump.flew, landing, leakFlat, leak, errors: errors.length }, null, 1));
   if (!setup.muted || !jump.flew || !leakFlat || errors.length) process.exitCode = 1;
