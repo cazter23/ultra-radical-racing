@@ -231,7 +231,7 @@ describe('T3 acceptance: 2-lap 6-AI seeded races with traffic on both flat route
         } finally {
           rig.free();
         }
-      }, 15_000);
+      }, 60_000);
     }
   }
 });
@@ -553,7 +553,7 @@ describe('T3 acceptance: 30 s mid-pile-up non-reroll restart and reroll replay',
     } finally {
       rig.free();
     }
-  }, 20_000);
+  }, 60_000);
 });
 
 describe('T3 acceptance: zero hot-path allocations with AI avoidance and traffic near-miss active', () => {

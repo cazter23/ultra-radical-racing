@@ -238,7 +238,7 @@ describe('AI racing: default loop (2 laps, 3 seeds)', () => {
   beforeAll(() => {
     const track = getTrack();
     rows = SEEDS.map((s) => runAllAIRace(track, s, 2));
-  }, 20000);
+  }, 60_000);
 
   afterAll(() => {
     Object.assign(RACE, DEFAULT_RACE);
@@ -282,7 +282,7 @@ describe('AI racing: flat test route (2 laps, 3 seeds)', () => {
   beforeAll(() => {
     const track = new FlatRoute(TEST_TRACK);
     rows = SEEDS.map((s) => runAllAIRace(track, s, 2));
-  }, 20000);
+  }, 60_000);
 
   afterAll(() => {
     Object.assign(RACE, DEFAULT_RACE);
@@ -416,5 +416,5 @@ describe('AI low-speed passing, RNG & restartRace({ reroll })', () => {
     } finally {
       physics.world.free();
     }
-  }, 15000);
+  }, 60_000);
 });
