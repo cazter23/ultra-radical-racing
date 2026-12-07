@@ -8,6 +8,7 @@ import { AIDriver } from '../ai/AIDriver';
 import { Car } from '../car/Car';
 import { clearCarMaterials } from '../car/carMesh';
 import { createDevTools } from '../debug/devTools';
+import { routeOverlaySystem } from '../debug/routeOverlay';
 import { Keyboard, type PressSource } from '../input/Keyboard';
 import { PlayerInput } from '../input/PlayerInput';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
@@ -182,7 +183,8 @@ export class Game {
     const input = (this.input = new PlayerInput(kb, (connected) => {
       if (hint) hint.innerHTML = connected ? baseHint + padHint : baseHint;
     }));
-    const dev = (this.dev = createDevTools(kb, renderer, scene, fx.bloom, world.player.phys.stats));
+    const overlay = routeOverlaySystem(world, scene);
+    const dev = (this.dev = createDevTools(kb, renderer, scene, fx.bloom, world.player.phys.stats, overlay));
 
     // --- Systems ------------------------------------------------------------
     this.stepSystems = createStepSystems(world, this.bus, () => input.read());
@@ -197,8 +199,13 @@ export class Game {
       rumbleSystem(world, this.bus, () => input.getActuator()),
       hudSystem(world, dev, autopilot),
       raceHudSystem(world, this.bus),
+      overlay.system,
       renderSystem(fx),
     ];
+
+    kb.onPress('KeyO', () => {
+      overlay.toggle();
+    });
 
     kb.onPress('KeyF', () => {
       FX.enabled = !FX.enabled; // A/B every phase 1 effect

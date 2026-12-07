@@ -23,8 +23,16 @@ import { refreshTrackMaterials } from '../track/trackMesh';
 import { refreshCarMaterials } from '../car/carMesh';
 import type { Car } from '../car/Car';
 import type { Keyboard } from '../input/Keyboard';
+import type { RouteOverlayControl } from './routeOverlay';
 
-export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scene: THREE.Scene, bloom: UnrealBloomPass, stats: CarStats) {
+export function createDevTools(
+  kb: Keyboard,
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  bloom: UnrealBloomPass,
+  stats: CarStats,
+  routeOverlay?: RouteOverlayControl,
+) {
   const hud = document.getElementById('hud')!;
   hud.innerHTML = `<div id="hud-text"></div><div class="bar"><div class="fill" id="hud-fill"></div></div>`;
   const text = document.getElementById('hud-text')!;
@@ -306,6 +314,11 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   roadCarF.add(RENDER, 'reflectorBrightness', 0, 2.5, 0.05).onChange(refreshTrackMaterials);
   roadCarF.add(RENDER, 'carPaintBoost', 0.4, 1.6).onChange(refreshCarMaterials);
   roadCarF.add(RENDER, 'carShadowOpacity', 0, 1).onChange(refreshCarMaterials);
+  if (routeOverlay) {
+    const debugF = gui.addFolder('Debug');
+    const overlayCtrl = debugF.add(routeOverlay, 'enabled').name('Route overlay (O)');
+    routeOverlay.onSync?.(() => overlayCtrl.updateDisplay());
+  }
   gui.folders.forEach((f) => f.close());
   gui.hide();
   let guiOn = false;

@@ -27,7 +27,7 @@ node scripts/parity.mjs --base <main-checkout> # full exact review gate, includi
 - **Dev console hook:** `window.urr.newRace(setupOverrides?)` disposes the current `Game` and starts a new one on the same `WebGLRenderer` (e.g. `window.urr.newRace({ trackId: 'elevation' })`).
 - **Adding a track:** register a new `TrackDef` entry in `src/tracks/registry.ts` (`id`, `name`, `build()`, `defaultLaps`, `traffic: { allowed }`, `tags`). Do not add `?track=` branches in `main.ts` or `Game.ts`; mesh selection stays keyed off the returned route type (`NetworkRoute` vs flat `Track`).
 - **Agents always run the game muted:** open it with `?mute` (e.g. `?autopilot&mute`). Any key or pointer event, even a synthetic one, starts the audio, and the user hears it.
-- **In-game keys:** WASD/arrows drive, Shift drift, Space nitro, R reset car (ignored in the countdown; picks a spot clear of other cars), Enter restart race, H readout, `` ` `` tuning panel, M mute, F phase 1 effects on/off (HUD shows FX ON/OFF), E engine voice: electric (default), recorded petrol loops, synth placeholder (HUD shows ENG).
+- **In-game keys:** WASD/arrows drive, Shift drift, Space nitro, R reset car (ignored in the countdown; picks a spot clear of other cars), Enter restart race, H readout, `` ` `` tuning panel, O route authoring overlay (off by default; synced with Debug → Route overlay), M mute, F phase 1 effects on/off (HUD shows FX ON/OFF), E engine voice: electric (default), recorded petrol loops, synth placeholder (HUD shows ENG).
 - **Gamepad (standard layout, simultaneous with keyboard):** Left stick steer, RT/R2 throttle, LT/L2 brake/reverse, A/Cross nitro, B/Circle or RB/R1 handbrake/drift, View/Select/Share reset car, Start/Options restart race, Y/Triangle FX on/off.
 
 ## Layout
@@ -80,6 +80,7 @@ src/
   render/              environment (night sky, ground), city.ts (seeded buildings, lamps, gantries; visual only)
                        and post-processing (bloom)
   debug/devTools.ts    HUD + lil-gui tuning panel
+  debug/routeOverlay.ts  dev-only route authoring debug overlay (O key + Debug → Route overlay; Node-safe geometry builder)
   Tuning, one file per area next to the code it tunes:
     car/cars.ts (per-car stats templates)   car/carConfig.ts (CAR world/air rules, CAR_COLORS)
     car/nitroConfig.ts (NITRO shared refill rules)   ai/aiConfig.ts (AI)
