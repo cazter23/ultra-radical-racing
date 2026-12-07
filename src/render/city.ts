@@ -795,7 +795,19 @@ export function refreshCityMaterials() {
   if (resources) updateCityKitMaterials(resources);
 }
 
-/** Disposes all GPU resources held by the city kit (for future Game.dispose() / G3 lifecycle). */
+/**
+ * Removes and disposes the current city build (per-race geometry and materials) but keeps the shared
+ * kit resources (atlases, shared geometries) alive for the next race. Called by Game.dispose() (G3).
+ */
+export function disposeCityBuild() {
+  if (current && resources) {
+    current.scene.remove(current.group);
+    disposeCityGroup(current.group, resources);
+  }
+  current = null;
+}
+
+/** Disposes all GPU resources held by the city kit, including the shared kit itself. */
 export function disposeCityResources() {
   if (current && resources) {
     current.scene.remove(current.group);

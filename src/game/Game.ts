@@ -11,6 +11,7 @@ import { createDevTools } from '../debug/devTools';
 import { Keyboard } from '../input/Keyboard';
 import { PlayerInput } from '../input/PlayerInput';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
+import { disposeCityBuild } from '../render/city';
 import { buildEnvironment } from '../render/environment';
 import { createPostFx } from '../render/postfx';
 import { NetworkRoute } from '../track/NetworkRoute';
@@ -48,11 +49,9 @@ import { createWorld, type World } from './world';
 const STEP = 1 / 120;
 
 /**
- * Disposes all race-lifetime GPU resources in `scene` while preserving app-lifetime module caches:
- * - `city.ts` caches `materials` (BuildingMaterials), `propMaterials` (CityPropMaterials) and
- *   `sharedGeos` (`boxGeo`, `poolGeo`, `trussGeo`, `finGeo` — instanced meshes without `aStyle` or
- *   `aVariant` attributes) inside the `'city'` group.
- * - `carMesh.ts` caches `glowTex` and `shadowTex` (tagged `userData.appLifetime = true`).
+ * Disposes all race-lifetime GPU resources left in `scene` after the city has removed itself
+ * (`disposeCityBuild()`). Textures tagged `userData.appLifetime` (e.g. carMesh's glowTex/shadowTex)
+ * are kept.
  */
 function disposeScene(scene: THREE.Scene) {
   const geometries = new Set<THREE.BufferGeometry>();
@@ -60,14 +59,6 @@ function disposeScene(scene: THREE.Scene) {
   const textures = new Set<THREE.Texture>();
   const instancedMeshes: THREE.InstancedMesh[] = [];
 
-  const isInsideCity = (obj: THREE.Object3D): boolean => {
-    let cur: THREE.Object3D | null = obj;
-    while (cur) {
-      if (cur.name === 'city') return true;
-      cur = cur.parent;
-    }
-    return false;
-  };
 
   const collectMaterial = (mat: THREE.Material) => {
     if (materials.has(mat)) return;
@@ -87,23 +78,11 @@ function disposeScene(scene: THREE.Scene) {
   };
 
   scene.traverse((obj) => {
-    const inCity = isInsideCity(obj);
-    if (obj instanceof THREE.InstancedMesh) {
-      instancedMeshes.push(obj);
-      if (inCity) {
-        // Only dispose per-race instanced geometries (building style / prop variant buffers);
-        // keep city.ts's module-level sharedGeos (boxGeo, poolGeo, trussGeo, finGeo) alive.
-        if (obj.geometry.hasAttribute('aStyle') || obj.geometry.hasAttribute('aVariant')) {
-          geometries.add(obj.geometry);
-        }
-      } else {
-        geometries.add(obj.geometry);
-      }
-    } else if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Points) {
+    if (obj instanceof THREE.InstancedMesh) instancedMeshes.push(obj);
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Points) {
       geometries.add(obj.geometry);
     }
-
-    if (!inCity && 'material' in obj) {
+    if ('material' in obj) {
       const m = (obj as THREE.Mesh).material;
       if (Array.isArray(m)) {
         for (const item of m) collectMaterial(item);
@@ -300,6 +279,7 @@ export class Game {
     this.world.physics.free();
 
     this.fx.dispose();
+    disposeCityBuild(); // the city owns its cleanup; its shared kit stays alive for the next race
     disposeScene(this.scene);
     clearCarMaterials();
   }
