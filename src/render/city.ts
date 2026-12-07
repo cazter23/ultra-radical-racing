@@ -1,4 +1,4 @@
-// Daytime Neo-Tokyo flat-route city placer powered by the track-agnostic City Environment Resource Pack.
+// Daytime Neo-Tokyo city placer powered by the track-agnostic City Environment Resource Pack.
 // Visual only: no colliders, nothing the fixed step reads. Browser-only (Three.js scene).
 //
 // All reusable art modules live outside this placer (`buildingMaterials.ts`, `buildingGeometry.ts`,
@@ -44,60 +44,17 @@ import {
   type RouteFrame,
 } from './infrastructure';
 import { BIOME_PALETTES } from './lookPresets';
+import { CLEAR, Occupancy, ROAD, STEP, TAKEN, rectPoints } from './cityGrid';
+import { NetworkRoute } from '../track/NetworkRoute';
+import type { DrivingRoute } from '../track/DrivingRoute';
+import { buildNetworkCityGroup } from './networkCity';
 
 export { seeded };
 
 const LAMP_WARM = 0xe8eff8;
 const LAMP_COOL = 0xd2e4f8;
 
-// ---- occupancy grid: what's road, what's a building ------------------------------------------
-
-const CELL = 1.5; // m
-const STEP = 0.6; // m between test points; under half a cell so no cell is skipped
-const ROAD = 1; // road and wall collider bands, out to the walls' outer faces
-const CLEAR = 2; // a margin beyond the outer faces that buildings keep clear of
-const TAKEN = 4; // a building, pole or pillar (marked one cell wider so neighbours never touch)
-
-class Occupancy {
-  readonly bits: Uint8Array;
-  readonly w: number;
-  readonly h: number;
-  constructor(readonly x0: number, readonly z0: number, x1: number, z1: number) {
-    this.w = Math.ceil((x1 - x0) / CELL);
-    this.h = Math.ceil((z1 - z0) / CELL);
-    this.bits = new Uint8Array(this.w * this.h);
-  }
-  private cell(x: number, z: number) {
-    const i = Math.floor((x - this.x0) / CELL);
-    const j = Math.floor((z - this.z0) / CELL);
-    return i < 0 || j < 0 || i >= this.w || j >= this.h ? -1 : j * this.w + i;
-  }
-  has(x: number, z: number, mask: number) {
-    const c = this.cell(x, z);
-    return c >= 0 && (this.bits[c] & mask) !== 0;
-  }
-  mark(x: number, z: number, bit: number, dilate = false) {
-    if (!dilate) {
-      const c = this.cell(x, z);
-      if (c >= 0) this.bits[c] |= bit;
-      return;
-    }
-    for (let dz = -CELL; dz <= CELL; dz += CELL) for (let dx = -CELL; dx <= CELL; dx += CELL) this.mark(x + dx, z + dz, bit);
-  }
-}
-
-function rectPoints(cx: number, cz: number, ax: number, az: number, hw: number, hd: number, fn: (x: number, z: number) => boolean | void) {
-  const nu = Math.max(1, Math.ceil((2 * hw) / STEP));
-  const nv = Math.max(1, Math.ceil((2 * hd) / STEP));
-  for (let iu = 0; iu <= nu; iu++) {
-    const u = -hw + (2 * hw * iu) / nu;
-    for (let iv = 0; iv <= nv; iv++) {
-      const v = -hd + (2 * hd * iv) / nv;
-      if (fn(cx + ax * u - az * v, cz + az * u + ax * v) === false) return false;
-    }
-  }
-  return true;
-}
+// ---- occupancy grid: what's road, what's a building (shared with the network planner, cityGrid.ts) -----
 
 // ---- shared kit resources (reused across rebuilds; disposable via disposeCityResources) ---------
 
@@ -731,14 +688,25 @@ function pavement(track: Track) {
 
 // ---- public API ---------------------------------------------------------------------------------
 
-let current: { scene: THREE.Scene; track: Track; group: THREE.Group } | null = null;
+let current: { scene: THREE.Scene; track: DrivingRoute; group: THREE.Group } | null = null;
 
-/** Builds the city around `track` and adds it to `scene`. Replaces and disposes any previous build. */
-export function buildCity(scene: THREE.Scene, track: Track) {
+/**
+ * Builds the city around `track` and adds it to `scene`. Replaces and disposes any previous build.
+ * Flat routes run the original flat placer below (unchanged seeded sequence); a NetworkRoute goes
+ * through the Node-safe planner in cityPlan.ts and the emitter in networkCity.ts (C1a-4).
+ */
+export function buildCity(scene: THREE.Scene, track: DrivingRoute) {
   resources ??= createCityKitResources(RENDER.cityBiome);
   if (current) {
     current.scene.remove(current.group);
     disposeCityGroup(current.group, resources);
+  }
+
+  if (track instanceof NetworkRoute) {
+    const netGroup = buildNetworkCityGroup(track, resources);
+    scene.add(netGroup);
+    current = { scene, track, group: netGroup };
+    return netGroup;
   }
 
   let minX = Infinity;

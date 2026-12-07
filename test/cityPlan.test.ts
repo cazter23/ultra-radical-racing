@@ -1,0 +1,428 @@
+// C1a-4: headless checks for the 3D network city planner (src/render/cityPlan.ts).
+// Geometry checks below are independent of the planner's occupancy grid: they re-derive roads,
+// junction patches, blocked stubs and deck shadows straight from the compiled NetworkRoute.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { RENDER } from '../src/render/renderConfig';
+import {
+  CLEAR_DECK,
+  CLEAR_RAMP,
+  GANTRY_HEIGHT,
+  GROUND_MAX_Y,
+  LAMP_HEIGHT,
+  OPEN_END_MARGIN,
+  PROP_HEADROOM,
+  planNetworkCity,
+  propHeight,
+  type Footprint,
+  type NetworkCityPlan,
+} from '../src/render/cityPlan';
+import { ELEVATION_TRACK } from '../src/track/elevationTrackDef';
+import { JUNCTION_TRACK } from '../src/track/junctionTrackDef';
+import { NetworkRoute, type CompiledEdge } from '../src/track/NetworkRoute';
+import type { NetworkRouteDefinition } from '../src/track/route';
+
+const savedRender = { ...RENDER };
+beforeEach(() => {
+  Object.assign(RENDER, savedRender);
+});
+afterEach(() => {
+  Object.assign(RENDER, savedRender);
+});
+
+// ---- independent road geometry -------------------------------------------------------------------------
+
+interface Seg {
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  lo: number;
+  ro: number;
+  y: number;
+  under: number; // deck underside or -Infinity when solid
+  ribL: number;
+  ribR: number;
+}
+
+interface Chunk {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  segs: Seg[];
+}
+
+class RoadGeometry {
+  readonly chunks: Chunk[] = [];
+  readonly polys: { xs: number[]; zs: number[] }[] = [];
+  readonly stubs: { ox: number; oz: number; dx: number; dz: number; hw: number; len: number }[] = [];
+  readonly piers: { x: number; z: number; r: number }[] = [];
+
+  constructor(readonly route: NetworkRoute) {
+    for (const e of route.compiledEdges) this.addEdge(e);
+    for (const j of route.junctions) {
+      this.polys.push({ xs: j.boundary.map(v => v.x), zs: j.boundary.map(v => v.z) });
+      for (const a of j.blockedArms) {
+        const l = Math.hypot(a.dirXZ[0], a.dirXZ[1]);
+        this.stubs.push({ ox: a.origin[0], oz: a.origin[2], dx: a.dirXZ[0] / l, dz: a.dirXZ[1] / l, hw: a.width / 2, len: a.visualLength });
+      }
+    }
+    for (const e of route.compiledEdges) for (const p of e.definition.piers ?? []) this.piers.push({ x: p.x, z: p.z, r: p.radius ?? 1 });
+  }
+
+  private addEdge(e: CompiledEdge) {
+    const thick = 3; // both fixtures author 3 m barrier collider bands
+    let chunk: Chunk | null = null;
+    for (let i = 0; i < e.sampleCount - 1; i++) {
+      if (!chunk || chunk.segs.length >= 16) {
+        chunk = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, segs: [] };
+        this.chunks.push(chunk);
+      }
+      const y = Math.max(e.py[i], e.py[i + 1]);
+      const seg: Seg = {
+        ax: e.px[i],
+        az: e.pz[i],
+        bx: e.px[i + 1],
+        bz: e.pz[i + 1],
+        ribL: Math.abs(e.leftRibbonOffsets[i]),
+        ribR: Math.abs(e.rightRibbonOffsets[i]),
+        lo: Math.abs(e.leftRibbonOffsets[i]) + thick,
+        ro: Math.abs(e.rightRibbonOffsets[i]) + thick,
+        y,
+        under: e.slabThickness > 0 ? Math.min(e.py[i], e.py[i + 1]) - e.slabThickness : -Infinity,
+      };
+      chunk.segs.push(seg);
+      const pad = Math.max(seg.lo, seg.ro) + 6;
+      chunk.minX = Math.min(chunk.minX, seg.ax - pad, seg.bx - pad);
+      chunk.maxX = Math.max(chunk.maxX, seg.ax + pad, seg.bx + pad);
+      chunk.minZ = Math.min(chunk.minZ, seg.az - pad, seg.bz - pad);
+      chunk.maxZ = Math.max(chunk.maxZ, seg.az + pad, seg.bz + pad);
+    }
+  }
+
+  /** Calls fn for every edge segment whose (outer + extra) band contains (x, z). */
+  forSegmentsAt(x: number, z: number, extra: (s: Seg) => number, fn: (s: Seg) => void) {
+    for (const c of this.chunks) {
+      if (x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) continue;
+      for (const s of c.segs) {
+        const dx = s.bx - s.ax;
+        const dz = s.bz - s.az;
+        const len = Math.hypot(dx, dz) || 1;
+        const tx = dx / len;
+        const tz = dz / len;
+        const px = x - s.ax;
+        const pz = z - s.az;
+        const along = px * tx + pz * tz;
+        const lat = -px * tz + pz * tx; // + = right
+        const ex = extra(s);
+        const inBand = lat >= -(s.lo + ex) && lat <= s.ro + ex;
+        if (inBand && along >= -0.05 && along <= len + 0.05) fn(s);
+        else if (Math.hypot(px, pz) <= Math.max(s.lo, s.ro) + ex) fn(s);
+      }
+    }
+  }
+
+  /** What road feature (if any) covers (x, z); elevated segments are dilated by their clearance margin. */
+  hit(x: number, z: number, elevatedTol = 0.75): string | null {
+    let found: string | null = null;
+    this.forSegmentsAt(
+      x,
+      z,
+      s => (s.y > GROUND_MAX_Y ? (s.under > 2.5 ? CLEAR_DECK : CLEAR_RAMP) - elevatedTol : 0),
+      s => {
+        found ??= s.under > 2.5 ? 'deck' : s.y > GROUND_MAX_Y ? 'ramp' : 'road';
+      },
+    );
+    if (found) return found;
+    for (const p of this.polys) if (pointInPolygon(p.xs, p.zs, x, z)) return 'junction';
+    for (const st of this.stubs) {
+      const a = (x - st.ox) * st.dx + (z - st.oz) * st.dz;
+      const l = -(x - st.ox) * st.dz + (z - st.oz) * st.dx;
+      if (a >= 0 && a <= st.len && Math.abs(l) <= st.hw) return 'stub';
+    }
+    for (const p of this.piers) if (Math.hypot(x - p.x, z - p.z) <= p.r) return 'pier';
+    return null;
+  }
+
+  /** Lowest visible deck underside over (x, z) (visual slab = ribbon + 1 m), or Infinity. */
+  deckUnderside(x: number, z: number) {
+    let best = Infinity;
+    for (const c of this.chunks) {
+      if (x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) continue;
+      for (const s of c.segs) {
+        if (!(s.under > -Infinity)) continue;
+        const dx = s.bx - s.ax;
+        const dz = s.bz - s.az;
+        const len = Math.hypot(dx, dz) || 1;
+        const along = ((x - s.ax) * dx + (z - s.az) * dz) / len;
+        const lat = (-(x - s.ax) * dz + (z - s.az) * dx) / len;
+        if (along >= -0.5 && along <= len + 0.5 && lat >= -(s.ribL + 1) && lat <= s.ribR + 1) best = Math.min(best, s.under);
+      }
+    }
+    return best;
+  }
+}
+
+function pointInPolygon(xs: number[], zs: number[], x: number, z: number) {
+  let inside = false;
+  for (let i = 0, j = xs.length - 1; i < xs.length; j = i++) {
+    if (zs[i] > z !== zs[j] > z && x < ((xs[j] - xs[i]) * (z - zs[i])) / (zs[j] - zs[i]) + xs[i]) inside = !inside;
+  }
+  return inside;
+}
+
+function footprintPoints(f: Footprint, step = 1) {
+  const out: [number, number][] = [];
+  const nu = Math.max(1, Math.ceil((2 * f.hu) / step));
+  const nv = Math.max(1, Math.ceil((2 * f.hv) / step));
+  for (let i = 0; i <= nu; i++) {
+    const u = -f.hu + (2 * f.hu * i) / nu;
+    for (let j = 0; j <= nv; j++) {
+      const v = -f.hv + (2 * f.hv * j) / nv;
+      out.push([f.cx + f.ax * u - f.az * v, f.cz + f.az * u + f.ax * v]);
+    }
+  }
+  return out;
+}
+
+/** Every vertical item as (x, z, baseY, height) test points. */
+function verticalItems(plan: NetworkCityPlan) {
+  const items: { what: string; x: number; z: number; y0: number; h: number }[] = [];
+  for (const l of plan.lamps) {
+    const arm = l.reach + 1.1;
+    items.push({ what: 'lamp', x: l.x, z: l.z, y0: l.y0, h: LAMP_HEIGHT });
+    items.push({ what: 'lamp head', x: l.x - l.nx * (arm - 0.5), z: l.z - l.nz * (arm - 0.5), y0: l.y0, h: LAMP_HEIGHT });
+  }
+  for (const p of plan.props) {
+    items.push({ what: p.kind, x: p.x, z: p.z, y0: p.y0, h: propHeight(p) });
+    if (p.kind === 'signal') items.push({ what: 'signal arm', x: p.x + p.inX * p.arm, z: p.z + p.inZ * p.arm, y0: p.y0, h: propHeight(p) });
+  }
+  for (const g of plan.gantries) {
+    for (let l = -g.L; l <= g.R; l += 1) items.push({ what: 'gantry', x: g.x + g.rx * l, z: g.z + g.rz * l, y0: 0, h: GANTRY_HEIGHT });
+  }
+  for (const o of plan.overheads) {
+    for (let l = -o.span.leftPier; l <= o.span.rightPier; l += 1) {
+      items.push({ what: o.kind, x: o.span.x + o.span.rx * l, z: o.span.z + o.span.rz * l, y0: o.span.y0, h: o.span.clearanceY + 3 });
+    }
+  }
+  return items;
+}
+
+const FIXTURES: readonly [string, NetworkRouteDefinition][] = [
+  ['junction', JUNCTION_TRACK],
+  ['elevation', ELEVATION_TRACK],
+];
+
+describe('C1a-4 network city planner', () => {
+  const plans = new Map<string, { route: NetworkRoute; plan: NetworkCityPlan; geo: RoadGeometry }>();
+  const get = (name: string) => {
+    let entry = plans.get(name);
+    if (!entry) {
+      const def = FIXTURES.find(f => f[0] === name)![1];
+      const route = new NetworkRoute(def);
+      entry = { route, plan: planNetworkCity(route), geo: new RoadGeometry(route) };
+      plans.set(name, entry);
+    }
+    return entry;
+  };
+
+  it('elevation and junction both use the city presentation', () => {
+    expect(ELEVATION_TRACK.presentation).toBe('city');
+    expect(JUNCTION_TRACK.presentation).toBe('city');
+  });
+
+  for (const [name] of FIXTURES) {
+    it(`${name}: places a full city (street fronts, back rows, skyline, lamps, trees)`, () => {
+      const { plan } = get(name);
+      const rows = [0, 1, 2].map(r => plan.buildings.filter(b => b.row === r).length);
+      expect(rows[0]).toBeGreaterThan(50);
+      expect(rows[1]).toBeGreaterThan(50);
+      expect(rows[2]).toBeGreaterThan(150);
+      expect(plan.lamps.length).toBeGreaterThan(50);
+      expect(plan.props.filter(p => p.kind === 'palm' || p.kind === 'tree').length).toBeGreaterThan(15);
+      expect(plan.landmarks.length).toBeGreaterThan(0);
+      expect(plan.pavement.length).toBeGreaterThan(0);
+      expect(plan.warnings).toEqual([]);
+    });
+
+    it(`${name}: no building or landmark footprint touches a road, junction, branch, blocked stub, pier or deck shadow`, () => {
+      const { plan, geo } = get(name);
+      const bad: string[] = [];
+      const footprints = [...plan.buildings.map(b => ({ what: `building row ${b.row}`, f: b.footprint, y0: b.y0 })), ...plan.landmarks.map(l => ({ what: l.kind, f: l.footprint, y0: l.y0 }))];
+      for (const { what, f, y0 } of footprints) {
+        expect(y0).toBe(0); // buildings stay on the ground, never at ramp road height
+        for (const [x, z] of footprintPoints(f)) {
+          const h = geo.hit(x, z);
+          if (h) {
+            bad.push(`${what} at (${f.cx.toFixed(1)}, ${f.cz.toFixed(1)}) hits ${h} at (${x.toFixed(1)}, ${z.toFixed(1)})`);
+            break;
+          }
+        }
+      }
+      expect(bad).toEqual([]);
+    });
+
+    it(`${name}: no lamp, tree, signal, gantry or overhead span stands on a road or is taller than the gap under a deck`, () => {
+      const { plan, geo } = get(name);
+      const bad: string[] = [];
+      for (const it of verticalItems(plan)) {
+        const isOverheadSpan = it.what === 'gantry' || it.what === 'monorail' || it.what === 'skybridge' || it.what === 'skytube' || it.what.endsWith('head') || it.what.endsWith('arm');
+        if (!isOverheadSpan) {
+          const h = geo.hit(it.x, it.z, 10);
+          if (h) bad.push(`${it.what} at (${it.x.toFixed(1)}, ${it.z.toFixed(1)}) stands on ${h}`);
+        }
+        const under = geo.deckUnderside(it.x, it.z);
+        if (under < Infinity && under - it.y0 < it.h + PROP_HEADROOM) {
+          bad.push(`${it.what} at (${it.x.toFixed(1)}, ${it.z.toFixed(1)}) is ${it.h.toFixed(1)} m tall under a deck at ${under.toFixed(1)} m`);
+        }
+      }
+      expect(bad).toEqual([]);
+    });
+
+    it(`${name}: lamps on open barrier runs stop at least 2 m before the run ends`, () => {
+      const { plan } = get(name);
+      for (const l of plan.lamps) {
+        const fx = l.x - l.nx * l.reach;
+        const fz = l.z - l.nz * l.reach;
+        let best = { d: Infinity, s: 0, total: 0, closed: true };
+        for (const run of plan.walkRuns) {
+          const cum: number[] = [0];
+          for (let i = 1; i < run.points.length; i++) {
+            cum.push(cum[i - 1] + Math.hypot(run.points[i].x - run.points[i - 1].x, run.points[i].z - run.points[i - 1].z));
+          }
+          const total = cum[cum.length - 1];
+          run.points.forEach((p, i) => {
+            const d = Math.hypot(p.x - fx, p.z - fz);
+            if (d < best.d) best = { d, s: cum[i], total, closed: run.closed };
+          });
+        }
+        expect(best.d).toBeLessThan(1e-6);
+        if (!best.closed) {
+          expect(best.s).toBeGreaterThanOrEqual(2);
+          expect(best.total - best.s).toBeGreaterThanOrEqual(2);
+        }
+      }
+      expect(OPEN_END_MARGIN).toBeGreaterThanOrEqual(2);
+    });
+
+    it(`${name}: pavement only follows ground-level barrier faces`, () => {
+      const { plan } = get(name);
+      const ground = new Set<string>();
+      const all = new Map<string, number>();
+      for (const run of plan.walkRuns) for (const p of run.points) all.set(`${p.x.toFixed(4)},${p.z.toFixed(4)}`, p.y);
+      for (const [k, y] of all) if (y <= GROUND_MAX_Y) ground.add(k);
+      for (const strip of plan.pavement) {
+        for (let i = 0; i < strip.inner.length; i += 2) {
+          expect(ground.has(`${strip.inner[i].toFixed(4)},${strip.inner[i + 1].toFixed(4)}`)).toBe(true);
+        }
+      }
+    });
+
+    it(`${name}: placement is deterministic for a fixed seed and changes with the seed`, () => {
+      const route = get(name).route;
+      const snap = (p: NetworkCityPlan) =>
+        JSON.stringify({ b: p.buildings, l: p.landmarks, lamps: p.lamps, props: p.props, g: p.gantries, o: p.overheads, t: p.tunnels, pv: p.pavement });
+      const a = snap(planNetworkCity(route));
+      const b = snap(planNetworkCity(new NetworkRoute(FIXTURES.find(f => f[0] === name)![1])));
+      expect(b).toBe(a);
+      expect(snap(planNetworkCity(route, { seed: 7 }))).not.toBe(a);
+    });
+  }
+
+  it('junction: buildings frame the fork branch and line the blocked side street without blocking it', () => {
+    const { route, plan } = get('junction');
+    const front = plan.buildings.filter(b => b.row === 0);
+    // shortcutBranch runs along z = 175 from x = -15 to -185.
+    const north = front.filter(b => b.cx < -20 && b.cx > -180 && b.cz > 185 && b.cz < 215);
+    const south = front.filter(b => b.cx < -20 && b.cx > -180 && b.cz < 165 && b.cz > 135);
+    expect(north.length).toBeGreaterThanOrEqual(3);
+    expect(south.length).toBeGreaterThanOrEqual(3);
+
+    const arm = route.junctions.flatMap(j => j.blockedArms)[0];
+    const [dx, dz] = arm.dirXZ;
+    const side = (b: { cx: number; cz: number }) => {
+      const a = (b.cx - arm.origin[0]) * dx + (b.cz - arm.origin[2]) * dz;
+      const l = -(b.cx - arm.origin[0]) * dz + (b.cz - arm.origin[2]) * dx;
+      return { a, l };
+    };
+    const lining = front.map(side).filter(({ a, l }) => a > 0 && a < arm.visualLength && Math.abs(l) > arm.width / 2 && Math.abs(l) < arm.width / 2 + 30);
+    expect(lining.filter(p => p.l > 0).length).toBeGreaterThanOrEqual(2);
+    expect(lining.filter(p => p.l < 0).length).toBeGreaterThanOrEqual(2);
+    // The stub corridor (asphalt + 20 m beyond) stays open: no building centre inside its width.
+    const inside = plan.buildings.map(side).filter(({ a, l }) => a > -5 && a < arm.visualLength + 20 && Math.abs(l) < arm.width / 2);
+    expect(inside).toEqual([]);
+    expect(plan.stubs.map(s => s.armId)).toEqual([arm.id]);
+  });
+
+  it('elevation: the bridge keeps open space underneath and buildings stand on the ground beside the ramps', () => {
+    const { route, plan, geo } = get('elevation');
+    const bridge = route.compiledEdges.find(e => e.id === 'bridge')!;
+    const ramp = route.compiledEdges.find(e => e.id === 'ramp')!;
+    // Nothing built under the bridge deck (x in [-100, 60], |z| < 12): only the street underneath and low props.
+    const under = plan.buildings.filter(b => footprintPoints(b.footprint, 2).some(([x, z]) => x > -100 && x < 60 && Math.abs(z) < 6 + 1));
+    expect(under).toEqual([]);
+    expect(bridge.slabThickness).toBe(1);
+    // Lamps along the street that would hit the 7 m underside were dropped.
+    expect(plan.skippedUnderDeck).toBeGreaterThan(0);
+    for (const l of plan.lamps) expect(geo.deckUnderside(l.x, l.z)).toBe(Infinity);
+    // Buildings line both sides of the climbing ramp at ground level, outside the ramp's clearance.
+    const beside = (sign: 1 | -1) =>
+      plan.buildings.filter(b => b.row === 0 && b.cx > -245 && b.cx < -105 && Math.sign(b.cz) === sign && Math.abs(b.cz) < 45);
+    expect(beside(1).length).toBeGreaterThanOrEqual(2);
+    expect(beside(-1).length).toBeGreaterThanOrEqual(2);
+    for (const b of [...beside(1), ...beside(-1)]) expect(b.y0).toBe(0);
+    expect(ramp.py[ramp.sampleCount - 1]).toBeCloseTo(8, 6);
+  });
+
+  it('authored landmarks and overheads replace the guessed ones; authored tunnels use true 3D frames', () => {
+    const def: NetworkRouteDefinition = {
+      ...JUNCTION_TRACK,
+      landmarks: [{ kind: 'expoDome', x: 160, z: 300, yaw: 0.4 }],
+      overheads: [{ kind: 'skybridge', x: 0, z: 240, yaw: 0, leftPier: 13, rightPier: 13 }],
+    };
+    const plan = planNetworkCity(new NetworkRoute(def));
+    expect(plan.warnings).toEqual([]);
+    expect(plan.landmarks.map(l => [l.kind, l.authored])).toEqual([['expoDome', true]]);
+    expect(plan.overheads.map(o => [o.kind, o.authored])).toEqual([['skybridge', true]]);
+    expect(plan.overheads[0].span.clearanceY).toBeCloseTo(9.8);
+
+    const bad: NetworkRouteDefinition = { ...JUNCTION_TRACK, landmarks: [{ kind: 'helixTower', x: 0, z: 80 }] };
+    const badPlan = planNetworkCity(new NetworkRoute(bad));
+    expect(badPlan.landmarks).toEqual([]);
+    expect(badPlan.warnings.length).toBe(1);
+
+    const tunnelDef: NetworkRouteDefinition = {
+      ...ELEVATION_TRACK,
+      edges: ELEVATION_TRACK.edges.map(e => (e.id === 'bridge' ? { ...e, tunnels: [{ startU: 40, endU: 120 }] } : e)),
+    };
+    const tPlan = planNetworkCity(new NetworkRoute(tunnelDef));
+    expect(tPlan.tunnels.length).toBe(1);
+    expect(tPlan.tunnels[0].authored).toBe(true);
+    expect(tPlan.tunnels[0].frames.length).toBeGreaterThanOrEqual(10);
+    for (const fr of tPlan.tunnels[0].frames) {
+      expect(fr.y).toBeCloseTo(8, 6);
+      expect(fr.x).toBeGreaterThanOrEqual(-60 - 1e-6);
+      expect(fr.x).toBeLessThanOrEqual(20 + 1e-6);
+    }
+  });
+
+  it('overheadDeckAt reports the bridge underside over the street and open sky elsewhere', () => {
+    const { plan } = get('elevation');
+    expect(plan.roads.overheadDeckAt(0, 0, 0)).toBeCloseTo(7, 1);
+    expect(plan.roads.overheadDeckAt(0, 0, 7)).toBe(Infinity);
+    expect(plan.roads.overheadDeckAt(0, -100, 0)).toBe(Infinity);
+    expect(plan.roads.fits(0, 0, 0, GUARDRAIL_SAFE)).toBe(true);
+    expect(plan.roads.fits(0, 0, 0, LAMP_HEIGHT)).toBe(false);
+  });
+
+  it('roadClearance is a grid lookup: a full plan stays fast on every network fixture', () => {
+    for (const [, def] of FIXTURES) {
+      const route = new NetworkRoute(def);
+      const t0 = performance.now();
+      planNetworkCity(route);
+      expect(performance.now() - t0).toBeLessThan(2000);
+    }
+  });
+});
+
+const GUARDRAIL_SAFE = 0.96;

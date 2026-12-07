@@ -1,0 +1,189 @@
+// Browser-side emitter for the 3D network city (C1a-4): turns a Node-safe `NetworkCityPlan`
+// (cityPlan.ts) into city-kit batches and one pavement mesh. Visual only: no colliders, nothing the
+// fixed step reads. Flat routes never come here (city.ts keeps its own flat placer).
+import * as THREE from 'three';
+import { RENDER } from './renderConfig';
+import { glow } from '../track/trackMesh';
+import type { NetworkRoute } from '../track/NetworkRoute';
+import { seeded } from './buildingMaterials';
+import { emitNeoTokyoBuilding, emitTransitSkytube, NEON_PALETTE } from './buildingPrefabs';
+import type { GantryVariant } from './cityProps';
+import { assembleCityGroup, createCityBatches, type CityBatches, type CityKitResources } from './cityKit';
+import { emitLandmark } from './landmarks';
+import {
+  emitCornerChevron,
+  emitPalmTree,
+  emitSidewalkGuardrail,
+  emitStreetTree,
+  emitTrafficSignal,
+  emitTransitShelter,
+} from './streetscape';
+import { emitHarbourIndustrialYard, emitMonorailViaduct, emitNeonTunnel, emitPedestrianSkybridge } from './infrastructure';
+import { planNetworkCity, type NetworkCityPlan, type NetworkCityPlanOptions, type PavementStrip } from './cityPlan';
+
+/** Salt so the emitter's styling stream never aliases the planner's plot stream. */
+const EMIT_SALT = 0x5c17a4;
+
+const neon = (rnd: () => number, k = 1) =>
+  glow(NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)], RENDER.neonBrightness * k * (0.85 + rnd() * 0.3));
+
+export interface NetworkCityOptions extends NetworkCityPlanOptions {
+  /**
+   * C1a-5 hook: called after every planned item is emitted and before the group is assembled, so the
+   * city pack can add junction markings, barricade props, viaduct kit pieces or signage into the same
+   * instanced batches (no extra draw calls), using the plan's stubs, piers and occupancy grid.
+   */
+  decorate?: (batches: CityBatches, plan: NetworkCityPlan, route: NetworkRoute) => void;
+}
+
+function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number) {
+  // Tunnels (authored edge.tunnels with true 3D frames, or a guessed showcase tunnel).
+  for (const t of plan.tunnels) emitNeonTunnel(batches, t.frames, 0x00e8ff, 0xff36c6);
+
+  // Overhead spans.
+  for (const o of plan.overheads) {
+    if (o.kind === 'skytube') emitTransitSkytube(batches, o.span);
+    else if (o.kind === 'monorail') emitMonorailViaduct(batches, o.span);
+    else emitPedestrianSkybridge(batches, o.span);
+  }
+
+  // Sign gantries (same boxes as the flat placer).
+  for (const g of plan.gantries) {
+    const H = g.height;
+    for (const [px, pz] of g.pillars) batches.dark.push({ x: px, y: H / 2, z: pz, yaw: g.yaw, sx: 0.8, sy: H, sz: 0.8 });
+    const mid = (g.R - g.L) / 2;
+    const span = g.L + g.R;
+    batches.dark.push({ x: g.x + g.rx * mid, y: H, z: g.z + g.rz * mid, yaw: g.yaw, sx: span + 0.8, sy: 0.9, sz: 0.9 });
+    batches.glow.push({ x: g.x + g.rx * mid, y: H - 0.5, z: g.z + g.rz * mid, yaw: g.yaw, sx: span, sy: 0.12, sz: 0.14, color: neon(rnd, 0.9) });
+    const panels = span > 32 ? 3 : 2;
+    for (let k = 0; k < panels; k++) {
+      const lat = -g.L + 2.5 + ((span - 5) * (k + 0.5)) / panels;
+      batches.gantrySigns.push({
+        x: g.x + g.rx * lat,
+        y: H - 1.65,
+        z: g.z + g.rz * lat,
+        yaw: g.yaw,
+        sx: Math.min(5.6, span / panels - 1.1),
+        sy: 1.95,
+        sz: 0.18,
+        variant: ((g.index * 2 + k) % 4) as GantryVariant,
+      });
+    }
+  }
+
+  // Street lamps.
+  for (const l of plan.lamps) {
+    const H = 8.5;
+    const arm = l.reach + 1.1;
+    batches.dark.push({ x: l.x, y: l.y0 + H / 2, z: l.z, yaw: l.yaw, sx: 0.22, sy: H, sz: 0.22 });
+    batches.dark.push({ x: l.x - l.nx * (arm / 2), y: l.y0 + H - 0.1, z: l.z - l.nz * (arm / 2), yaw: l.yaw, sx: arm, sy: 0.15, sz: 0.15 });
+    const hx = l.x - l.nx * (arm - 0.5);
+    const hz = l.z - l.nz * (arm - 0.5);
+    batches.glow.push({ x: hx, y: l.y0 + H - 0.28, z: hz, yaw: l.yaw, sx: 1, sy: 0.16, sz: 0.45, color: glow(l.hex, RENDER.lampBrightness) });
+    batches.pools.push({ x: hx, y: l.y0 + 0.05, z: hz, yaw: l.yaw, sx: 16, sy: 1, sz: 16, color: new THREE.Color(l.hex).multiplyScalar(RENDER.lampPoolStrength) });
+  }
+
+  // Buildings: street rows, back rows and skyline, in plan order.
+  for (const b of plan.buildings) {
+    if (b.kind === 'yard') {
+      emitHarbourIndustrialYard(batches, { cx: b.cx, y0: b.y0, cz: b.cz, yaw: b.yaw, tx: b.tx, tz: b.tz, nx: b.nx, nz: b.nz, w: b.w, d: b.d, seed: b.seed });
+      continue;
+    }
+    emitNeoTokyoBuilding(batches, {
+      cx: b.cx,
+      y0: b.y0,
+      cz: b.cz,
+      yaw: b.yaw,
+      tx: b.tx,
+      tz: b.tz,
+      nx: b.nx,
+      nz: b.nz,
+      w: b.w,
+      d: b.d,
+      h: b.h,
+      row: b.row,
+      rnd,
+      district: b.district,
+    });
+  }
+
+  // Hero landmarks.
+  for (const lm of plan.landmarks) emitLandmark(batches, { kind: lm.kind, x: lm.x, y0: lm.y0, z: lm.z, yaw: lm.yaw, scale: lm.scale });
+
+  // Eye-level streetscape.
+  for (const p of plan.props) {
+    switch (p.kind) {
+      case 'palm':
+        emitPalmTree(batches, p.x, p.y0, p.z, p.yaw, p.scale);
+        break;
+      case 'tree':
+        emitStreetTree(batches, p.x, p.y0, p.z, p.yaw, p.scale);
+        break;
+      case 'signal':
+        emitTrafficSignal(batches, p.x, p.y0, p.z, p.yaw, p.inX, p.inZ, p.arm);
+        break;
+      case 'shelter':
+        emitTransitShelter(batches, p.x, p.y0, p.z, p.yaw, p.tx, p.tz);
+        break;
+      case 'guardrail':
+        emitSidewalkGuardrail(batches, p.x, p.y0, p.z, p.yaw, p.tx, p.tz, p.len);
+        break;
+      case 'chevron':
+        emitCornerChevron(batches, p.x, p.y0, p.z, p.yaw, p.turnSign, p.hex);
+        break;
+    }
+  }
+}
+
+/** One merged, upward-facing pavement mesh (y = -0.04, like the flat placer) from the plan's strips. */
+function pavementGeometry(strips: readonly PavementStrip[]) {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  for (const s of strips) {
+    const n = s.v.length;
+    const base = pos.length / 3;
+    for (let i = 0; i < n; i++) {
+      pos.push(s.inner[i * 2], -0.04, s.inner[i * 2 + 1], s.outer[i * 2], -0.04, s.outer[i * 2 + 1]);
+      uv.push(0, s.v[i], s.w[i] / 4, s.v[i]);
+    }
+    for (let i = 0; i < n - 1; i++) {
+      const a = base + i * 2; // inner i
+      const b = a + 1; // outer i
+      const c = a + 2; // inner i+1
+      const d = a + 3; // outer i+1
+      // Face normal (b - a) x (c - a) must point up (+Y) for the front side.
+      const ux = pos[b * 3] - pos[a * 3];
+      const uz = pos[b * 3 + 2] - pos[a * 3 + 2];
+      const vx = pos[c * 3] - pos[a * 3];
+      const vz = pos[c * 3 + 2] - pos[a * 3 + 2];
+      const ny = uz * vx - ux * vz;
+      if (ny >= 0) idx.push(a, b, c, b, d, c);
+      else idx.push(a, c, b, b, c, d);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+}
+
+/** Plans and assembles the full city group for a NetworkRoute with `presentation: 'city'`. */
+export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitResources, options: NetworkCityOptions = {}) {
+  const plan = planNetworkCity(route, options);
+  const batches = createCityBatches();
+  emitPlan(batches, plan, seeded(((options.seed ?? RENDER.citySeed) ^ EMIT_SALT) >>> 0));
+  options.decorate?.(batches, plan, route);
+  const paveMesh = new THREE.Mesh(pavementGeometry(plan.pavement), resources.materials.pavement);
+  const group = assembleCityGroup(batches, resources, [paveMesh], {
+    gantries: plan.gantries.length,
+    landmarks: plan.landmarks.length,
+    tunnelS: plan.tunnels.length ? 0 : -1,
+    overheads: plan.overheads.length,
+    lampsPlanned: plan.lamps.length,
+    skippedUnderDeck: plan.skippedUnderDeck,
+  });
+  group.userData.networkPlan = { stubs: plan.stubs, piers: plan.piers, warnings: plan.warnings };
+  return group;
+}

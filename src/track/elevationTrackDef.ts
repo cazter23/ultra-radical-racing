@@ -41,6 +41,8 @@ export const ELEVATION_START_S = 130;
 export const ELEVATION_TRACK: NetworkRouteDefinition = {
   startS: ELEVATION_START_S,
   profiles: { street, deck },
+  // C1a-4: street look + 3D city (visual only; physics, AI and race read nothing from this flag).
+  presentation: 'city',
   edges: [
     {
       id: 'street',

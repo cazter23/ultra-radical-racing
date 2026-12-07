@@ -119,10 +119,15 @@ describe('C1a-3: buildNetworkCityMesh and presentation dispatch', () => {
     vi.unstubAllGlobals();
   });
 
-  it('dispatches on NetworkRouteDefinition.presentation (elevation stays fixture, junction is city)', () => {
+  it('dispatches on NetworkRouteDefinition.presentation (fixture stays bare; elevation and junction are city)', () => {
+    // C1a-4 moved `elevation` onto the city look; an unflagged copy still gets the bare fixture mesh.
+    const bare = new NetworkRoute({ ...ELEVATION_TRACK, presentation: undefined });
+    expect(bare.definition.presentation).toBeUndefined();
+    expect(buildNetworkMesh(bare).name).toBe('elevation-fixture');
+
     const elev = new NetworkRoute(ELEVATION_TRACK);
-    expect(elev.definition.presentation).toBeUndefined();
-    expect(buildNetworkMesh(elev).name).toBe('elevation-fixture');
+    expect(elev.definition.presentation).toBe('city');
+    expect(buildNetworkMesh(elev).name).toBe('network-city');
 
     const junc = new NetworkRoute(JUNCTION_TRACK);
     expect(junc.definition.presentation).toBe('city');

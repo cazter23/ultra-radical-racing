@@ -125,6 +125,42 @@ export interface NetworkEdgeDefinition {
   /** Optional opt-out from T6 off-route reachability dead-end validation. */
   deadEnd?: boolean;
 }
+/**
+ * Hand-placed hero landmark for the 3D city placer (C1a-4). Visual only.
+ * `kind` matches `LandmarkKind` in src/render/landmarks.ts.
+ */
+export interface AuthoredLandmark {
+  kind: 'broadcastSpire' | 'helixTower' | 'expoDome' | 'megaGate' | 'transitHub';
+  /** World plan position of the landmark centre (m). */
+  x: number;
+  z: number;
+  /** Ground height under the landmark (m). Defaults to 0. */
+  y0?: number;
+  /** Yaw (rad), THREE rotation.y convention (local +Z = (sin yaw, cos yaw)). Defaults to 0. */
+  yaw?: number;
+  /** Uniform scale. Defaults to 1. */
+  scale?: number;
+}
+/**
+ * Hand-placed overhead span crossing a street, for the 3D city placer (C1a-4). Visual only.
+ * The span crosses the street at (x, z): `yaw` is the street's travel direction under it
+ * (tangent (sin yaw, cos yaw)); piers stand `leftPier` / `rightPier` metres left / right of (x, z)
+ * along the street's right vector (-cos yaw, sin yaw).
+ */
+export interface AuthoredOverhead {
+  kind: 'monorail' | 'skybridge' | 'skytube';
+  x: number;
+  z: number;
+  yaw: number;
+  leftPier: number;
+  rightPier: number;
+  /** Pier base height (m). Defaults to 0. */
+  y0?: number;
+  /** Underside clearance above y0 (m). Defaults: monorail 12.2, skybridge 9.8, skytube 15.6. */
+  clearanceY?: number;
+  /** Accent colour (hex). Defaults per kind. */
+  accentHex?: number;
+}
 /** Multi-edge 3D road network with one closed race route traversal list. */
 export interface NetworkRouteDefinition {
   /** Start/finish distance in route metres, in [0, length). */
@@ -138,6 +174,10 @@ export interface NetworkRouteDefinition {
   visualOnlyStructures?: boolean;
   /** Optional visual presentation mode for NetworkRoute meshes. Defaults to 'fixture'. */
   presentation?: 'fixture' | 'city';
+  /** Optional hand-placed hero landmarks for 'city' presentation (placed before any guessed landmark). */
+  landmarks?: readonly AuthoredLandmark[];
+  /** Optional hand-placed monorail / skybridge / skytube spans for 'city' presentation (placed before any guessed span). */
+  overheads?: readonly AuthoredOverhead[];
 }
 /** One periodic physical edge, with explicit tangent-controlled spans and metre-based overrides. */
 export interface FlatRouteDefinition {
