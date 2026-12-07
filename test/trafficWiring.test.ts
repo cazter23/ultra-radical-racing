@@ -724,7 +724,13 @@ describe('T1 wired traffic integration', () => {
       // Measure game-side heap growth across 4,000 consecutive ticks of stepTraffic + driveCivilians
       // (stubbing Rapier's internal WASM RawVector/RawRotation marshalling in syncBody so we strictly
       // measure game-side JS allocations per 0012 §3: "No game-side per-step allocation for traffic").
-      const proc = (globalThis as { process?: { memoryUsage(): { heapUsed: number } } }).process!;
+      // Force a full GC on both sides so this measures retained growth, independent of GC timing.
+      // Unforced heapUsed also counts V8's short-lived HeapNumber boxes from float maths (~3 KB/tick
+      // for 20 civilians, the same shared handling code racers run), which made the reading flaky.
+      type NodeProcess = { memoryUsage(): { heapUsed: number }; getBuiltinModule(id: string): unknown };
+      const proc = (globalThis as { process?: NodeProcess }).process!;
+      (proc.getBuiltinModule('node:v8') as { setFlagsFromString(f: string): void }).setFlagsFromString('--expose-gc');
+      const gc = (proc.getBuiltinModule('node:vm') as { runInNewContext(code: string): unknown }).runInNewContext('gc') as () => void;
       for (const v of traffic.vehicles) {
         (v as unknown as { syncBody: () => void }).syncBody = () => {};
       }
@@ -732,11 +738,13 @@ describe('T1 wired traffic integration', () => {
         traffic.stepTraffic(world);
         traffic.driveCivilians(DT);
       }
+      gc();
       const before = proc.memoryUsage().heapUsed;
       for (let i = 0; i < 4000; i++) {
         traffic.stepTraffic(world);
         traffic.driveCivilians(DT);
       }
+      gc();
       const after = proc.memoryUsage().heapUsed;
 
       expect(after - before).toBeLessThan(256 * 1024);
