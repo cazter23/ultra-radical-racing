@@ -846,3 +846,36 @@ describe('traffic core', () => {
     });
   });
 });
+
+describe('spawning around a displaced wreck', () => {
+  it('judges a wreck by where it slid, not by the lane it spawned in', () => {
+    const route = new FlatRoute(TEST_TRACK);
+    const lanes = findPersistentForwardLanes(route);
+    expect(lanes).toEqual(['left', 'right']);
+    const pool = new TrafficPool(TRAFFIC.maxActive, lanes);
+    const spawner = new TrafficSpawner(route, pool, { seed: 7 });
+    const player = makePlayer(route, 50, 20, 0);
+    const wreckU = 400;
+    const sec = createSection();
+    route.sampleAt(wreckU, sec);
+    const rightCentre = findLaneInSection(sec, 'right', 1)!.centre;
+    // Spawned in 'left', crashed and slid into 'right', stopped.
+    const slot = pool.activate('flat-test', 'left', 1, wreckU,
+      sec.position.x + sec.right.x * rightCentre, 0, sec.position.z + sec.right.z * rightCentre,
+      Math.atan2(sec.tx, sec.tz), 0, 18, 0)!;
+    slot.wrecked = true;
+    slot.lateral = rightCentre;
+
+    const candSpeed = TRAFFIC.cruiseSpeedMax;
+    const needed = TRAFFIC.vehicleLength + requiredBrakingGap(candSpeed, 0, true);
+    // Behind the wreck in the lane it now blocks: needs the full stopping gap (the stale lane check allowed 10.5 m).
+    expect(spawner.canSpawnAt(player, [], 1, wreckU - 30, candSpeed, false)).toBe(false);
+    expect(spawner.canSpawnAt(player, [], 1, wreckU - needed + 1, candSpeed, false)).toBe(false);
+    expect(spawner.canSpawnAt(player, [], 1, wreckU - needed - 1, candSpeed, false)).toBe(true);
+    // The lane it left is free again outside the side-by-side window.
+    expect(spawner.canSpawnAt(player, [], 0, wreckU - 30, candSpeed, false)).toBe(true);
+    // Before its first read-back (lateral NaN) a wreck is still judged by its lane.
+    slot.lateral = NaN;
+    expect(spawner.canSpawnAt(player, [], 0, wreckU - 30, candSpeed, false)).toBe(false);
+  });
+});

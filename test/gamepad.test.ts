@@ -1,5 +1,5 @@
 // Headless tests for gamepad mapping, input merging, action press edges and rumble system.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EventBus, type GameEvents } from '../src/game/events';
 import { FX } from '../src/game/fx';
 import { rumbleSystem } from '../src/game/systems/rumble';
@@ -328,5 +328,28 @@ describe('rumbleSystem', () => {
       },
     };
     expect(() => bus.emit('wallHit', { car: player, impact: 15 })).not.toThrow();
+  });
+});
+
+describe('pad gesture for starting audio', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reports one edge per press of any pad button, and nothing without a pad', async () => {
+    const { PlayerInput } = await import('../src/input/PlayerInput');
+    const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+    const pad = { axes: [0, 0, 0, 0], buttons, connected: true, mapping: 'standard' };
+    let pads: unknown[] = [];
+    vi.stubGlobal('navigator', { getGamepads: () => pads });
+    const input = new PlayerInput({} as never);
+    expect(input.pollPadGesture()).toBe(false);
+    pads = [pad];
+    expect(input.pollPadGesture()).toBe(false); // connected, nothing pressed
+    buttons[GAMEPAD_BUTTON.RT].pressed = true;
+    expect(input.pollPadGesture()).toBe(true);
+    expect(input.pollPadGesture()).toBe(false); // held
+    buttons[GAMEPAD_BUTTON.RT].pressed = false;
+    expect(input.pollPadGesture()).toBe(false);
+    buttons[GAMEPAD_BUTTON.A].pressed = true;
+    expect(input.pollPadGesture()).toBe(true);
   });
 });

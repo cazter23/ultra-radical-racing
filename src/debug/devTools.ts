@@ -4,6 +4,7 @@ import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBl
 import * as THREE from 'three';
 import { AI } from '../ai/aiConfig';
 import { AUDIO, ENGINE_VOICES } from '../audio/audioConfig';
+import { AUDIO_STATUS } from '../audio/audioStatus';
 import { ENGINE_SAMPLE_STATE } from '../audio/engineSamples';
 import { CAMERA } from '../camera/cameraConfig';
 import { CAR } from '../car/carConfig';
@@ -325,6 +326,7 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
         p.nearMissWall || p.nearMissCar ? '<b style="color:#0f0">NEAR MISS</b>' : '',
         autopilot ? '<b style="color:#fa0">AUTOPILOT</b>' : '',
         AUDIO.muted ? '<b style="color:#f66">MUTED</b>' : '',
+        !AUDIO.muted && AUDIO_STATUS.needsGesture ? '<b style="color:#fa0">CLICK OR PRESS A KEY FOR SOUND</b>' : '',
       ].join(' ');
       const st = ENGINE_SAMPLE_STATE.status;
       const v = AUDIO.engineVoice;

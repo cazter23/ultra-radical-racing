@@ -1,3 +1,4 @@
+import { CAR_HALF_LENGTH } from '../car/carBody';
 import { createSection, type RaceRoute, type Section } from '../track/route';
 import { idmDesiredGap } from './idm';
 import {
@@ -542,6 +543,7 @@ export class TrafficSpawner {
     const physMinDist = TRAFFIC.vehicleLength + overlapMargin;
     const physMinDistSq = physMinDist * physMinDist;
     const latOverlapBound = halfWidth * 2 + laneMargin;
+    const wreckLatBound = halfWidth + CAR_HALF_LENGTH + laneMargin;
 
     for (let i = 0; i < this.pool.capacity; i++) {
       const slot = this.pool.slots[i];
@@ -555,11 +557,19 @@ export class TrafficSpawner {
       const ds = wrapDelta(candU, slot.u, length);
       const absDs = Math.abs(ds);
 
-      // Resolve slot's lateral offset at this section without allocating.
-      const slotLane = findLaneInSection(section, slot.laneId);
-      const slotLat = slotLane ? slotLane.centre : NaN;
-      const sameLane = slot.laneId === this.eligibleLaneIds[eligibleIdx];
-      const latOverlaps = sameLane || (Number.isFinite(slotLat) && Math.abs(slotLat - candLat) < latOverlapBound);
+      // A wreck may have slid out of its lane: judge it by where it actually is, with its widest
+      // (fully rotated) footprint. Cruising civilians stay in their lane, resolved at this section.
+      const wreckLat = slot.wrecked && Number.isFinite(slot.lateral) ? slot.lateral : NaN;
+      const wreckPlaced = Number.isFinite(wreckLat);
+      let latOverlaps: boolean;
+      if (wreckPlaced) {
+        latOverlaps = Math.abs(wreckLat - candLat) < wreckLatBound;
+      } else {
+        const slotLane = findLaneInSection(section, slot.laneId);
+        const slotLat = slotLane ? slotLane.centre : NaN;
+        const sameLane = slot.laneId === this.eligibleLaneIds[eligibleIdx];
+        latOverlaps = sameLane || (Number.isFinite(slotLat) && Math.abs(slotLat - candLat) < latOverlapBound);
+      }
 
       if (latOverlaps) {
         if (absDs < TRAFFIC.vehicleLength + overlapMargin) return false;
@@ -577,7 +587,10 @@ export class TrafficSpawner {
 
       if (eligibleCount >= 2 && absDs <= sideWindow) {
         for (let k = 0; k < eligibleCount; k++) {
-          if (this.eligibleLaneIds[k] === slot.laneId) {
+          if (wreckPlaced) {
+            const lane = findLaneInSection(section, this.eligibleLaneIds[k]);
+            if (lane && Math.abs(wreckLat - lane.centre) < wreckLatBound) this.laneBlocked[k] = 1;
+          } else if (this.eligibleLaneIds[k] === slot.laneId) {
             this.laneBlocked[k] = 1;
             break;
           }

@@ -777,6 +777,7 @@ export class TrafficRuntime {
       slot.z = phys.z;
       slot.heading = phys.heading;
       slot.u = route.wrapS(phys.proj.s);
+      slot.lateral = phys.proj.lateral;
       slot.speed = (phys.vx * phys.proj.tx + phys.vz * phys.proj.tz) * slot.direction;
     }
   }

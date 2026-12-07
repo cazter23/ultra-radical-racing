@@ -2,6 +2,7 @@ import { presentationSpeed } from '../../car/drivetrain';
 import { AUDIO, ENGINE_VOICES } from '../../audio/audioConfig';
 import { carCrunchStrength, downshiftBlip, shiftDip, wallCrunchStrength, whooshStrength } from '../../audio/audioCurves';
 import { AudioEngine, createAudioFrame } from '../../audio/AudioEngine';
+import { AUDIO_STATUS } from '../../audio/audioStatus';
 import type { Car } from '../../car/Car';
 import type { Keyboard } from '../../input/Keyboard';
 import { FX } from '../fx';
@@ -12,12 +13,19 @@ import type { World } from '../world';
 /**
  * Per-frame system: audio for the player's car. Browser-only.
  *
- * The AudioContext is only created on the first key press or click (browser autoplay rules), and
- * nothing is shown meanwhile. One-shots come from bus events; the engine, wind, screech and nitro
+ * The AudioContext is only created on the first key press or click (browser autoplay rules). A pad
+ * press also tries to start it, but browsers don't count gamepad input as a user gesture, so while a pad
+ * is connected and sound is off, `AUDIO_STATUS.needsGesture` makes the HUD ask for one click or key. One-shots come from bus events; the engine, wind, screech and nitro
  * roar layers are nudged every frame from the player's state. M mutes; F (effects off) silences it;
  * E cycles the engine voice: electric, recorded petrol loops, synth placeholder.
  */
-export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard): System {
+/** The gamepad side of `PlayerInput` that the audio system needs. */
+export interface PadGestureSource {
+  readonly connected: boolean;
+  pollPadGesture(): boolean;
+}
+
+export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?: PadGestureSource): System {
   let engine: AudioEngine | null = null;
   const frame = createAudioFrame();
 
@@ -94,6 +102,11 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard): Syst
 
   return {
     frame(dt) {
+      if (pad) {
+        const running = () => engine !== null && engine.ctx.state === 'running';
+        if (pad.pollPadGesture() && !running()) start();
+        AUDIO_STATUS.needsGesture = pad.connected && !running();
+      }
       if (!engine) return;
       const p = world.player.phys;
       const dt1 = Math.min(dt, 0.1);
@@ -121,6 +134,7 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard): Syst
     dispose() {
       window.removeEventListener('keydown', gesture);
       window.removeEventListener('pointerdown', gesture);
+      AUDIO_STATUS.needsGesture = false;
       engine?.dispose();
       engine = null;
     },

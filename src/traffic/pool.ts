@@ -22,6 +22,11 @@ export interface TrafficSlot {
   y: number;
   z: number;
   heading: number;
+  /**
+   * Signed lateral offset from the route centreline (m, + = right), read back every fixed step, or NaN
+   * before the first read-back. Spawning uses it for wrecks, which may have slid out of `laneId`.
+   */
+  lateral: number;
   /** Forward speed along travel direction (m/s). */
   speed: number;
   /** Drawn target cruise speed for this spawn (m/s). */
@@ -114,6 +119,7 @@ export class TrafficPool {
         y: 0,
         z: 0,
         heading: 0,
+        lateral: NaN,
         speed: 0,
         cruiseSpeed: 0,
         wrecked: false,
@@ -190,6 +196,7 @@ export class TrafficPool {
     slot.y = y;
     slot.z = z;
     slot.heading = heading;
+    slot.lateral = NaN;
     slot.speed = speed;
     slot.cruiseSpeed = cruiseSpeed;
     slot.wrecked = false;

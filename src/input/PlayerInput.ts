@@ -42,6 +42,7 @@ export class PlayerInput {
   private readonly mergedOut = emptyInput();
   private readonly dispatchPress: (code: string) => void;
   private _connected = false;
+  private padHeld = false;
   private onConnectionChange?: (connected: boolean) => void;
   private readonly onGamepadConnected = () => {
     this.setConnected(findStandardGamepad() !== null);
@@ -90,6 +91,26 @@ export class PlayerInput {
     const pad = findStandardGamepad();
     this.setConnected(pad !== null);
     this.actions.poll(pad, this.dispatchPress);
+  }
+
+  /**
+   * True once per press when any pad button (triggers included) goes from released to pressed. The audio
+   * system uses it to try to start sound for gamepad-only players. Allocation-free.
+   */
+  pollPadGesture(): boolean {
+    const pad = findStandardGamepad();
+    let held = false;
+    if (pad) {
+      for (let i = 0; i < pad.buttons.length; i++) {
+        if (pad.buttons[i]?.pressed) {
+          held = true;
+          break;
+        }
+      }
+    }
+    const edge = held && !this.padHeld;
+    this.padHeld = held;
+    return edge;
   }
 
   /** Reads keyboard and gamepad and merges per axis. Called from the fixed step; never fires actions. */

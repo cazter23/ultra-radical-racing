@@ -101,7 +101,7 @@ The race HUD shows cyan `▲ +0.84` and magenta `▼ −1.20` intervals beneath 
 | `countdown` | `{ secondsLeft }` | Start countdown tick, emitted once per whole second (e.g. `3`, `2`, `1`). |
 | `raceStart` | *(none)* | Countdown reached zero; cars are released and the race clock starts. |
 | `lapComplete` | `{ car, lap, lapTime }` | A car completed `lap` (1-based, up to `RACE.laps`). `lapTime` is seconds for that lap. Reversing and re-crossing does not re-emit. |
-| `carFinished` | `{ car, position, time }` | A car reached `RACE.laps × track.length`. `position` is 1-based; `time` is race seconds since `raceStart`. |
+| `carFinished` | `{ car, position, time }` | A car reached `RACE.laps × track.length`. If `RACE.laps` is lowered mid-race to laps a car has already done, it finishes on the next step with `time` = the sum of its first `RACE.laps` lap times. `position` is 1-based; `time` is race seconds since `raceStart`. |
 | `wrongWay` | `{ car, on }` | Player has travelled against the projection tangent above the minimum speed for the configured delay, or recovered for the clear delay. One event per on/off transition; suppressed during countdown and after player finish. |
 | `raceFinish` | `{ results }` | The player has finished and either every car has finished or `RACE.finishGraceSeconds` has passed. `results` ranks finished cars by finish time, then unfinished cars by progress. |
 
@@ -156,7 +156,7 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `audio/AudioEngine.ts` | The Web Audio graph and one-shots: the three engine voices, loads the engine loops. Browser-only. | audioCurves, evCurves, engineMix, engineSamples |
 | `camera/cameraFx.ts`, `render/speedLineCurves.ts` | Pure shake, lag and speed-line maths. Node-safe. | configs |
 | `debug/devTools.ts` | HUD, lil-gui (edits config live), key toggles | the configs |
-| `input/Keyboard.ts`, `gamepad.ts`, `PlayerInput.ts` | `DriveInput` contract, keyboard listener + shared press-handler map, Node-safe standard-layout gamepad mapping (radial stick deadzone, curve, trigger deadzones, axis merging, press-edge tracker), and browser `PlayerInput` poller combining keyboard + first connected standard gamepad (allocation-free) | `inputConfig` |
+| `input/Keyboard.ts`, `gamepad.ts`, `PlayerInput.ts` | `DriveInput` contract, keyboard listener + shared press-handler map (handlers get a `'key' \| 'pad'` source; key releases are caught in the capture phase because lil-gui stops key events from its controls, presses stay in the bubble phase so typing in a field never drives), Node-safe standard-layout gamepad mapping (radial stick deadzone, curve, trigger deadzones, axis merging, press-edge tracker), and browser `PlayerInput` poller combining keyboard + first connected standard gamepad (allocation-free; `pollPadGesture()` reports button press edges so `audioSystem` can try to start sound, and `audio/audioStatus.ts`'s `needsGesture` makes the HUD ask a pad-only player for one click or key, since browsers don't treat gamepad input as a user gesture) | `inputConfig` |
 
 ### Config files
 
@@ -264,7 +264,8 @@ Nitro fills stay per-step and continuous, read from the state. They are not driv
 - The wall's glance-off (bounce, scrub, nose nudge) is ours: it is applied once, to the velocity the car hit with, after Rapier has stopped the car at the wall.
 - Car-vs-car bounce is Rapier's restitution.
 - **Proximity** stays ours, because Rapier reports contacts, not near-misses.
-- Move a car only with `placeAt`. It sets the body's pose, zeroes its velocity and wakes it, and sets `prev*` so interpolation doesn't smear.
+- Move a car only with `placeAt`. It sets the body's pose, zeroes its velocity and wakes it, and sets `prev*` so interpolation doesn't smear. It also clears the per-step readouts (`fwdSpeed`, `latSpeed`, `slip`, `longAccel`, `drifting`, `handbraking`, `boosting`, near-miss flags, `wallImpact`) so a frame drawn before the next fixed step sees a car at rest; the nitro meter is kept.
+- The R reset (`Game.ts`) does nothing during the countdown. Otherwise it keeps the player's `s` and picks the lateral with `resetLateral` (`game/resetSpot.ts`, Node-safe): the centreline if no entrant, civilian or wreck on the same deck (|dy| <= 2.5 m) is within two car lengths plus 1 m, else the nearest clear spot across the road, else the spot farthest from them. It never changes `s`, so progress and checkpoints are unaffected.
 
 ## Flat route compatibility (decision 0010, B2)
 
@@ -326,7 +327,7 @@ Pure, Node-safe Phase 4 building blocks under `src/traffic/` (decision 0012, T0)
 - `traffic/laneFollow.ts`: allocation-free lane-centre pursuit targeting, seam wrapping, bend speed limits and persistent forward-lane discovery through `RaceRoute`/`Section` queries only.
 - `traffic/idm.ts`: IDM desired gap and clamped acceleration, plus a separate longitudinal pedal inversion against each civilian's live stats with drag compensation and reverse-safe stopped hold.
 - `traffic/pool.ts`: fixed-capacity `TrafficPool` with lowest-free slot activation, monotonic generation counters, explicit retirement, stable slot-order iteration and reusable typed-array lane-occupancy buffers with seam-aware nearest-leader queries.
-- `traffic/spawn.ts`: deterministic `TrafficSpawner` with its own Mulberry32 streams (traffic seed + per-slot streams, zero `Math.random()`), fixed-order candidate offsets, overlap/braking-gap/roadblock/visibility guards, rounded-down density target and A7-style `reset({ reroll })`.
+- `traffic/spawn.ts`: deterministic `TrafficSpawner` with its own Mulberry32 streams (traffic seed + per-slot streams, zero `Math.random()`), fixed-order candidate offsets, overlap/braking-gap/roadblock/visibility guards (a wreck is judged by its read-back `slot.lateral` with its widest rotated footprint, not by the lane it spawned in), rounded-down density target and A7-style `reset({ reroll })`.
 
 ## Key data shapes
 
@@ -405,13 +406,13 @@ Every fixed-input golden step also asserts y = vy = 0, grounded = true and airbo
 
 ## Slopes and flight rules (E5)
 
-The ground-handling path supplies `longitudinal` with gravity along the nose, skipping grades below 15% when stopped without throttle. `gradeAccel !== 0` guards the addition, preserving the flat instructions and values. After coyote time, `steerInAir` only turns the nose within `car.stats.maxSlip` of velocity; grip, throttle, brakes, drag and drift detection stop. Nitro drains normally and adds horizontal thrust without a speed cap; drift fill stops. Touchdown preserves horizontal velocity. `landedAirTime` retains the just-completed duration for exactly the landing step, since `airTime` immediately returns to zero. Reset and placement clear it.
+The ground-handling path supplies `longitudinal` with gravity along the nose, skipping grades below 15% when stopped without throttle. `gradeAccel !== 0` guards the addition, preserving the flat instructions and values. After coyote time, `steerInAir` only turns the nose within `car.stats.maxSlip` of velocity; grip, throttle, brakes, drag and drift detection stop. Nitro drains normally and adds horizontal thrust along the nose up to the boosted top speed `vmax`, as on the ground ([decision 0014](decisions/0014-airborne-checkpoints-and-air-nitro.md)); drift fill stops. Touchdown preserves horizontal velocity. `landedAirTime` retains the just-completed duration for exactly the landing step, since `airTime` immediately returns to zero. Reset and placement clear it.
 
 `eventDetection` compares support/airborne transitions and emits the events above. `rumble` subscribes to `landing` for the player: peak `INPUT.rumbleLanding * clamp(impact / 18, 0, 1)`, duration 90-220 ms, strong/weak motors 1/0.6. Like crash rumble, it ignores `FX.enabled` but respects the input vibration switch and global strength. Takeoff itself has no vibration.
 
 Network near-misses require a valid projection on the current road and a barrier overlapping vertically; a barrier top below the support point is excluded. Airborne wall and drift fills stop. Car proximity also requires vertical separation <= `NITRO.carNearMissMaxDy` (2.5 m). Ground never enters contact/event detection. `PhysicsWorld.lowestGroundY` is computed from owned ground meshes; more than 3 s unsupported or 20 m below that bound invokes `placeAt` at the last confirmed route position, without a landing event.
 
-On networks, confirmed projection and race progress freeze whenever support is absent, including coyote time. The landing-step distance allowance is `landedAirTime * speed * 1.2 + 5`. Ordered checkpoints at edge joins plus start/finish cap that catch-up; crossing a checkpoint in the air does not confirm it, and the car must rejoin behind it. Ordinary grounded crossings within the normal teleport bound confirm checkpoints. Flat races use the original teleport and progress path.
+On networks, confirmed projection and race progress freeze whenever support is absent, including coyote time. The landing-step distance allowance is `landedAirTime * speed * 1.2 + 5`. Ordered checkpoints at edge joins plus start/finish sit along the route. A landing inside that allowance confirms every checkpoint the flight crossed ([decision 0014](decisions/0014-airborne-checkpoints-and-air-nitro.md); 0011 originally made the car rejoin behind it, which soft-locked fast jumps). A landing beyond the allowance earns nothing. Ordinary grounded crossings within the normal teleport bound confirm checkpoints. Flat races use the original teleport and progress path.
 
 AI pursuit uses a separate road-level projection during flight; it never changes the car's confirmed route hint or progress. The braking horizon samples vertical curvature every metre, excluding authored jump ranges, with cap `sqrt(0.9 * (gravity + crestStick + 2*LAND_EPS/LAUNCH_LOOKAHEAD^2) / curvature)`. Crest braking has no corner overspeed margin. Network reference autopilots also use the existing rival inside-wall chord allowance on the fixture's R=50 corners. Grounded launch prediction uses the refreshed support tangent, while takeoff retains actual vertical velocity. Sharp vertical curves additionally bound the grade change per facet to 0.0025 (5 cm spacing at R=20); decision 0011 records the measured reasons.
 

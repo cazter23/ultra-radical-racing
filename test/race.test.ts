@@ -746,3 +746,27 @@ describe('restartRace and post-finish flow', () => {
     expect(pRival.fwdSpeed).toBeLessThan(cruiseCap + 6);
   });
 });
+
+describe('live lap-count edits', () => {
+  it('lowering RACE.laps to laps a car has already done finishes it at that lap', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom());
+    const { world, bus, systems } = makeGrid(true, { countdown: false });
+    const st = world.race!.cars.get(world.player)!;
+    const finished = vi.fn();
+    bus.on('carFinished', finished);
+    for (let i = 0; i < seconds(400) && st.lapTimes.length < 2; i++) stepWorld(world, systems, DT);
+    expect(st.lapTimes.length).toBe(2);
+    expect(st.finishTime).toBeNull();
+
+    RACE.laps = 2; // the tuning-panel slider, mid-race
+    stepWorld(world, systems, DT);
+    expect(st.finishTime).toBe(st.lapTimes[0] + st.lapTimes[1]);
+    expect(st.lap).toBe(2);
+    expect(finished).toHaveBeenCalledWith(expect.objectContaining({ car: world.player, time: st.finishTime }));
+
+    for (let i = 0; i < seconds(RACE.finishGraceSeconds + 1) && world.race!.phase !== 'finished'; i++) {
+      stepWorld(world, systems, DT);
+    }
+    expect(world.race!.phase).toBe('finished');
+  });
+});

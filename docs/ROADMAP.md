@@ -93,6 +93,19 @@ These three changes go in before phase 1, which is the first phase to need them.
 
 **E6 done:** elevation presentation on `?track=elevation` while keeping flat routes unchanged. Cars now align root pitch and roll to the support normal (`'YXZ'` order, `k = 14`, nose-up = negative `rotation.x`), ease airborne pitch toward `−atan2(vy, speed) × CAR.airPitchFollow` (`0.5`, clamped `±0.35 rad`, roll → `0`), and snap back at `k = 20` on landing while keeping cosmetic `body` lean on top. `ChaseCamera` follows smoothed car height (`CAMERA.heightSharpness = 6/s`), adds `lookAhead · grade · CAMERA.slopeLook` (`0.5`) to the look point, enforces `cam.y ≥ ground + CAMERA.groundClearance` (`1.2 m`) via one read-only `groundBelow` probe per frame (starting below upper decks, never firing on flat routes), and keeps the horizon level without copying car pitch/roll. Speed lines project onto the player's deck at `section.position.y + spot.height` and stay at road level while airborne (`F` switch unchanged). Landing camera shake subscribes to E5's `landing` event (impact feedback, scaled by `impact` like `wallHit`, ignores `FX.enabled`). Build, 293 tests (extended `test/camera.test.ts`), and 24/24 parity pass with unchanged goldens; muted before/after legacy loop captures are byte-identical, and muted elevation captures + crest telemetry are in `docs/screens/elevation/`.
 
+**Bug-fix pass (2026-12-06):** fixes from a verified audit.
+- A nitro jump that landed past the elevation fixture's `jump → southLoop` join (x = 209) froze race progress for good. Landings inside the flight bound now confirm the checkpoints they cross ([decision 0014](decisions/0014-airborne-checkpoints-and-air-nitro.md)).
+- Air nitro now stops at the boosted top speed (it used to reach 115-118 m/s against 94.5).
+- R does nothing during the countdown and never lands the car on a rival, civilian or wreck.
+- `placeAt` clears stale drift, boost and motion readouts.
+- The traffic spawner judges a wreck by where it slid. It used to accept a 22 m/s spawn 1 m behind a stopped wreck that had moved lanes.
+- A key released inside a tuning field no longer sticks down.
+- Keyboard Enter on a tuning-panel control no longer also restarts the race.
+- Lowering `RACE.laps` below laps already done finishes those cars instead of running forever.
+- A gamepad press now tries to start sound, and the HUD asks a pad-only player for one click or key.
+
+All 24 parity scenarios are IDENTICAL, and the flat goldens are unchanged.
+
 **C1 concept (design proposal):** first real city circuit ([Shinkai Bay Circuit](tracks/city-circuit-1/CONCEPT.md), [top-down plan](tracks/city-circuit-1/plan.svg)), C1a engine design for junctions, 3D city look & authoring tools ([C1A-DESIGN.md](tracks/city-circuit-1/C1A-DESIGN.md)), and city-pack asset requests ([ASSET-REQUESTS.md](tracks/city-circuit-1/ASSET-REQUESTS.md)).
 
 **B3 validation:** the three seeded 90 s six-car races (1234, 42, 991122) all complete 3.21-3.29 laps per car, with **zero wall-contact steps, zero wall impacts and zero stuck resets**. An early chicane produced 42 contact steps with seed 42; reducing its westward offset and lengthening its tangent transition resolved that without AI/handling tuning or weaker test limits. Geometry tests cover keyed widths, lane boundaries, grid fit, continuous/non-folding wall bands, actual visible-mesh/collider alignment, Rapier ray hits and signed projections on both sides of the taper. Checked in muted autopilot gameplay.

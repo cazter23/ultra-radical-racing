@@ -38,5 +38,6 @@ What gets easier, what gets harder, what to watch for.
 - [0008: Synthesised electric motor as the default engine voice](0008-electric-motor-voice.md) (accepted)
 - [0009: Cars as Rapier bodies, handling on top](0009-rapier-car-bodies.md) (accepted, implemented)
 - [0010: City track format](0010-city-track-format.md) (accepted)
-- [0011: Elevation and ground contact](0011-elevation-and-ground-contact.md) (accepted)
+- [0011: Elevation and ground contact](0011-elevation-and-ground-contact.md) (accepted; airborne-checkpoint and air-nitro rules superseded by 0014)
 - [0012: Traffic and crashes](0012-traffic-and-crashes.md) (accepted)
+- [0014: Flights confirm the checkpoints they cross; air nitro stops at top speed](0014-airborne-checkpoints-and-air-nitro.md) (accepted; supersedes two E5 rules in 0011)

@@ -27,7 +27,7 @@ node scripts/parity.mjs --base <main-checkout> # full exact review gate, includi
 - **Dev console hook:** `window.urr.newRace(setupOverrides?)` disposes the current `Game` and starts a new one on the same `WebGLRenderer` (e.g. `window.urr.newRace({ trackId: 'elevation' })`).
 - **Adding a track:** register a new `TrackDef` entry in `src/tracks/registry.ts` (`id`, `name`, `build()`, `defaultLaps`, `traffic: { allowed }`, `tags`). Do not add `?track=` branches in `main.ts` or `Game.ts`; mesh selection stays keyed off the returned route type (`NetworkRoute` vs flat `Track`).
 - **Agents always run the game muted:** open it with `?mute` (e.g. `?autopilot&mute`). Any key or pointer event, even a synthetic one, starts the audio, and the user hears it.
-- **In-game keys:** WASD/arrows drive, Shift drift, Space nitro, R reset car, Enter restart race, H readout, `` ` `` tuning panel, M mute, F phase 1 effects on/off (HUD shows FX ON/OFF), E engine voice: electric (default), recorded petrol loops, synth placeholder (HUD shows ENG).
+- **In-game keys:** WASD/arrows drive, Shift drift, Space nitro, R reset car (ignored in the countdown; picks a spot clear of other cars), Enter restart race, H readout, `` ` `` tuning panel, M mute, F phase 1 effects on/off (HUD shows FX ON/OFF), E engine voice: electric (default), recorded petrol loops, synth placeholder (HUD shows ENG).
 - **Gamepad (standard layout, simultaneous with keyboard):** Left stick steer, RT/R2 throttle, LT/L2 brake/reverse, A/Cross nitro, B/Circle or RB/R1 handbrake/drift, View/Select/Share reset car, Start/Options restart race, Y/Triangle FX on/off.
 
 ## Layout
@@ -44,6 +44,7 @@ src/
   game/systems/        one file per system (traffic, driving, physics, nitro, eventDetection, gears, race, rumble are Node-safe;
                        visuals, trafficVisuals, camera, speedLines, bloomKick, audio, hud, raceHud, render are per-frame, browser-only)
   game/restart.ts      restartRace(world): resets world, Rapier physics, cars, AI and system hooks [Node-safe]
+  game/resetSpot.ts    resetLateral(): where the R reset puts the player across the road, clear of other vehicles [Node-safe]
   game/grid.ts         starting grid slots (shared by game and tests)       [Node-safe]
   game/fx.ts           FX.enabled, the F-key A/B switch for phase 1 effects   [Node-safe]
   input/               Keyboard.ts (DriveInput + shared press handlers), gamepad.ts (pure mapping, merge, edges [Node-safe]),
@@ -60,8 +61,8 @@ src/
   car/Car.ts           physics + visuals glue, interpolation, nitro visuals
   car/carMesh.ts       procedural car model
   car/drivetrain.ts    cosmetic gear + rpm from speed and throttle           [Node-safe]
-  audio/               Web Audio: audioCurves.ts, evCurves.ts, engineMix.ts (pure maths), engineSamples.ts (loop manifest)
-                       [all Node-safe]; AudioEngine.ts (browser-only graph)
+  audio/               Web Audio: audioCurves.ts, evCurves.ts, engineMix.ts (pure maths), engineSamples.ts (loop manifest),
+                       audioStatus.ts (HUD sound-gesture flag) [all Node-safe]; AudioEngine.ts (browser-only graph)
   ai/AIDriver.ts       pure-pursuit driver → DriveInput                      [Node-safe]
   traffic/             Phase 4 traffic: laneFollow, idm, pool, spawn, vehicleLookup, TrafficRuntime, trafficConfig [all Node-safe];
                        trafficVisuals.ts (browser-only instanced low-poly hull + emissive lights)

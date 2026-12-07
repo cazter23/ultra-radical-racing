@@ -1,6 +1,6 @@
 # 0011: Elevation and ground contact
 
-- **Status:** accepted, with seven amendments (two from review, one from E2, one from E4a, one from E3, one from E4b and one from E5) (marked **Amended** below)
+- **Status:** accepted, with seven amendments (two from review, one from E2, one from E4a, one from E3, one from E4b and one from E5) (marked **Amended** below). Two E5 rules, airborne checkpoints and uncapped air nitro, are superseded by [0014](0014-airborne-checkpoints-and-air-nitro.md).
 - **Date:** 2026-12-06
 - **Builds on:** [0002](0002-arcade-grip-model.md) (grip, unchanged), [0003](0003-rapier-for-crashes.md) (Rapier), [0009](0009-rapier-car-bodies.md) (cars as Rapier bodies, kept whole), and [0010](0010-city-track-format.md) (city track format). 0010 says elevation needs its own decision before any code lifts the Y lock (its migration step 4). This is that decision.
 - **Refines:** the last paragraph of 0010's "Physics owns the surface". That paragraph turns on Rapier's world gravity and lets the car rest on a solid road. This note uses the car's own gravity and a road the car body never collides with. If this note is accepted, it supersedes that paragraph on those two points. The rest of 0010 stands.

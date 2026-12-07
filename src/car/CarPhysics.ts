@@ -365,6 +365,12 @@ export class CarPhysics {
     this.z = this.prevZ = p.z + p.tx * lateral;
     this.heading = this.prevHeading = Math.atan2(p.tx, p.tz);
     this.vx = this.vz = this.yawRate = this.steer = 0;
+    // Clear per-step motion readouts too, so frames between a reset and the next fixed step see a car
+    // at rest (the nitro meter is kept).
+    this.fwdSpeed = this.latSpeed = this.slip = this.longAccel = 0;
+    this.drifting = this.handbraking = this.boosting = false;
+    this.nearMissWall = this.nearMissCar = false;
+    this.wallImpact = 0;
     this.body.setTranslation({ x: this.x, y: this.y, z: this.z }, true);
     if (this.track instanceof NetworkRoute) {
       this.physics.groundBelow(this.x, this.y + 0.1, this.z, 0.2, this.support);
@@ -390,8 +396,8 @@ export class CarPhysics {
     this.nearMissWall = false;
 
     if (this.airborne) {
-      drainNitro(this, inp, dt);
-      steerInAir(this, inp, this.boosting, dt);
+      const vmax = drainNitro(this, inp, dt);
+      steerInAir(this, inp, this.boosting, vmax, dt);
     } else {
       const grip = steerAndYaw(this, inp, dt);
       const frame = applyGrip(this, grip, dt, this.bodyFrame);

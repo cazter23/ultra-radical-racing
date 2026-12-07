@@ -321,8 +321,9 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
         if (Math.abs(ds) > allowed) ds = 0;
         if (checkpoints.length && ds > 0) {
           if (landing) {
-            // Flight cannot pass a checkpoint. Rejoin behind it to confirm the crossing.
-            ds = Math.min(ds, Math.max(0, t.nextCheckpoint - st.progress));
+            // A touchdown inside the flight bound confirms the checkpoints the flight carried the car
+            // over (decision 0014). A rejected landing has already zeroed ds and still earns nothing.
+            while (st.progress + ds >= t.nextCheckpoint - EPS) t.nextCheckpoint = checkpointAfter(t.nextCheckpoint);
           } else if (st.progress + ds >= t.nextCheckpoint - EPS) {
             const checkpointS = world.track.wrapS(world.track.startS + t.nextCheckpoint);
             const distanceAfter = wrappedDelta(checkpointS, s, L);
@@ -336,7 +337,15 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
         const prevProgress = st.progress;
         st.progress += ds;
 
-        if (st.finishTime === null) {
+        if (st.finishTime === null && t.completedLaps >= totalLaps) {
+          // The lap count was lowered mid-race to laps this car has already done: it finished when it
+          // crossed the line for lap `totalLaps` (race-clock time = sum of those lap times).
+          let crossTime = 0;
+          for (let k = 0; k < totalLaps; k++) crossTime += st.lapTimes[k];
+          st.finishTime = crossTime;
+          st.lap = totalLaps;
+          justFinished.push(st);
+        } else if (st.finishTime === null) {
           recordMarkers(t, prevProgress, ds, elapsed, dt);
           while (t.completedLaps < totalLaps && st.progress >= (t.completedLaps + 1) * L) {
             t.completedLaps++;

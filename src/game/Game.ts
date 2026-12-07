@@ -8,7 +8,7 @@ import { AIDriver } from '../ai/AIDriver';
 import { Car } from '../car/Car';
 import { clearCarMaterials } from '../car/carMesh';
 import { createDevTools } from '../debug/devTools';
-import { Keyboard } from '../input/Keyboard';
+import { Keyboard, type PressSource } from '../input/Keyboard';
 import { PlayerInput } from '../input/PlayerInput';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { disposeCityBuild } from '../render/city';
@@ -31,6 +31,7 @@ import {
   trafficOptionsFromSetup,
   type RaceSetup,
 } from './raceSetup';
+import { resetLateral } from './resetSpot';
 import { restartRace } from './restart';
 import { createStepSystems, stepWorld } from './stepSystems';
 import type { System } from './system';
@@ -192,7 +193,7 @@ export class Game {
       cam.system,
       speedLinesSystem(world, scene, camera),
       bloomKickSystem(world, fx.bloom),
-      audioSystem(world, this.bus, kb),
+      audioSystem(world, this.bus, kb, input),
       rumbleSystem(world, this.bus, () => input.getActuator()),
       hudSystem(world, dev, autopilot),
       raceHudSystem(world, this.bus),
@@ -203,12 +204,17 @@ export class Game {
       FX.enabled = !FX.enabled; // A/B every phase 1 effect
     });
     kb.onPress('KeyR', () => {
-      world.player.phys.placeAt(world.player.phys.s, 0);
+      if (world.race?.phase === 'countdown') return; // keep the grid slot until the start
+      const p = world.player.phys;
+      p.placeAt(p.s, resetLateral(world, p, p.s)); // clear of rivals, civilians and wrecks
       world.player.syncVisual(1, 0, 0);
       cam.chase.snap(world.player);
     });
-    const handleRestart = () => {
-      if (document.activeElement?.tagName === 'INPUT') return;
+    const handleRestart = (source: PressSource) => {
+      // A keyboard Enter on a focused form field or tuning-panel control belongs to that control (it
+      // toggles a folder or presses a button). The pad's Start button always restarts.
+      const focused = document.activeElement;
+      if (source === 'key' && focused && (/^(INPUT|SELECT|TEXTAREA)$/.test(focused.tagName) || focused.closest('.lil-gui'))) return;
       restartRace(world, { reroll: true });
       this.acc = 0;
       for (const car of world.cars) {

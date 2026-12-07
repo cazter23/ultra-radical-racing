@@ -162,8 +162,11 @@ export function longitudinal(
   c.vz = fz * fwd + rz * lat;
 }
 
-/** Air control turns only the nose; no grip, brake, throttle, drag or drift detection. */
-export function steerInAir(c: SteerState & LongitudinalState, inp: DriveInput, boosting: boolean, dt: number) {
+/**
+ * Air control turns only the nose; no grip, brake, throttle, drag or drift detection.
+ * Nitro still pushes along the nose, but only up to this step's boosted top speed `vmax`, as on the ground.
+ */
+export function steerInAir(c: SteerState & LongitudinalState, inp: DriveInput, boosting: boolean, vmax: number, dt: number) {
   const before = c.heading;
   const direction = Math.atan2(c.vx, c.vz);
   c.steer = Math.max(-1, Math.min(1, inp.steer));
@@ -172,11 +175,14 @@ export function steerInAir(c: SteerState & LongitudinalState, inp: DriveInput, b
   c.heading = wanted + Math.max(-c.stats.maxSlip, Math.min(c.stats.maxSlip, slip)) - slip;
   c.yawRate = Math.atan2(Math.sin(c.heading - before), Math.cos(c.heading - before)) / dt;
   const fx = Math.sin(c.heading), fz = Math.cos(c.heading);
-  if (boosting) {
-    c.vx += fx * c.stats.extraAccel * dt;
-    c.vz += fz * c.stats.extraAccel * dt;
+  const fwd = c.vx * fx + c.vz * fz;
+  const full = c.stats.extraAccel * dt;
+  const push = boosting && fwd < vmax ? Math.min(full, vmax - fwd) : 0;
+  if (push > 0) {
+    c.vx += fx * push;
+    c.vz += fz * push;
   }
-  c.longAccel = boosting ? c.stats.extraAccel : 0;
+  c.longAccel = push === full ? c.stats.extraAccel : push / dt;
   c.fwdSpeed = c.vx * fx + c.vz * fz;
   c.latSpeed = c.vx * -fz + c.vz * fx;
 }

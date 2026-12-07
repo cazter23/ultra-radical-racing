@@ -317,23 +317,50 @@ it('car near-miss includes exactly 2.5 m vertical separation, and excludes anyth
   }
 });
 
-it('landing catch-up rejects excessive distance and cannot skip the next checkpoint', () => {
+it('landing catch-up confirms checkpoints it flew over (0014) and rejects excessive distance', () => {
   const { car, world, bus } = rig(390);
   const race = raceSystem(world, bus, { countdown: false });
   const state = world.race!.cars.get(world.player)!;
-  const before = state.progress;
+  const before = state.progress, initialS = car.s;
   car.proj.s = 420; car.landedAirTime = 1; car.vz = 40;
-  race.step!(DT);
-  expect(state.progress).toBe(before + 10); // street -> northLoop checkpoint at s=400
+  race.step!(DT); // 30 m <= 1 * 40 * 1.2 + 5: crosses the street -> northLoop checkpoint at s=400 in flight
+  expect(state.progress).toBeCloseTo(before + 420 - initialS, 9);
   car.landedAirTime = 0; car.proj.s += 0.3; race.step!(DT);
-  expect(state.progress).toBe(before + 10); // still ahead of an unpassed checkpoint
-  car.proj.s = 399.8; race.step!(DT); // rejoin behind the checkpoint; teleport earns nothing
-  car.proj.s = 400.1; race.step!(DT);
-  expect(state.progress).toBeGreaterThan(before + 10);
+  expect(state.progress).toBeCloseTo(before + 420.3 - initialS, 9); // keeps counting after touchdown
 
   const second = rig(100), secondRace = raceSystem(second.world, second.bus, { countdown: false });
   const start = second.world.race!.cars.get(second.world.player)!.progress;
   second.car.landedAirTime = 0.5; second.car.vz = 40; second.car.proj.s += 30;
   secondRace.step!(DT); // 30 > 0.5 * 40 * 1.2 + 5
   expect(second.world.race!.cars.get(second.world.player)!.progress).toBe(start);
+});
+
+it('a fast jump that lands past the jump -> southLoop join keeps race progress moving (0014)', () => {
+  const { car, physics, world, bus, events } = rig(edgeS('jump', 2));
+  const race = raceSystem(world, bus, { countdown: false });
+  const state = world.race!.cars.get(world.player)!;
+  const initialS = car.s, initialProgress = state.progress;
+  let touchdownX = NaN;
+  for (let k = 0; k < 1200 && car.x < 330; k++) {
+    const wasGrounded = car.grounded;
+    fixedSpeed(car, 85); // a nitro takeoff; the AI's crest cap would never allow this
+    stepCars(physics, [car], DT); senseCars([car], DT); events.step!(DT); race.step!(DT); world.time += DT;
+    if (car.grounded && !wasGrounded) touchdownX = car.x;
+  }
+  expect(touchdownX).toBeGreaterThan(209 + 2); // beyond the join at x = 209 and the 1.42 m step bound
+  expect(car.s).toBeGreaterThan(edgeS('southLoop') + 100);
+  expect(state.progress).toBeCloseTo(initialProgress + car.s - initialS, 6);
+});
+
+it('air nitro pushes only up to the boosted top speed and still drains', () => {
+  const { car } = rig(100);
+  raise(car, 15); car.airborne = true; car.airTime = 0.1; car.nitro = 1;
+  const vmax = DEFAULT_CAR.stats.maxSpeed * DEFAULT_CAR.stats.speedMult;
+  car.vx = 0; car.vz = vmax - 0.1; // heading 0: nose along +Z
+  car.drive({ ...emptyInput(), nitro: true }, DT);
+  expect(car.vz).toBeCloseTo(vmax, 9); // clamped, not vmax - 0.1 + extraAccel * DT
+  for (let k = 0; k < 120; k++) car.drive({ ...emptyInput(), nitro: true }, DT);
+  expect(car.vz).toBeCloseTo(vmax, 9);
+  expect(car.longAccel).toBe(0);
+  expect(car.nitro).toBeCloseTo(1 - 121 * DEFAULT_CAR.stats.drainRate * DT, 9);
 });
