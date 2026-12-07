@@ -1,29 +1,35 @@
-// Browser-side game: builds the world, owns the event bus and the two ordered system lists, and
-// runs the loop. Not Node-safe (Three.js scene, DOM, requestAnimationFrame); tests use
-// `stepSystems.ts` and `world.ts` instead.
-import { DEFAULT_CAR, type CarDef } from '../car/cars';
+// Browser-side game: builds the world from a RaceSetup, owns the event bus and the two ordered
+// system lists, runs the loop, and cleanly disposes every race-lifetime resource on `dispose()`.
+// Not Node-safe (Three.js scene, DOM, requestAnimationFrame); tests use `stepSystems.ts`,
+// `raceSetup.ts` and `world.ts` instead.
+import { getCar } from '../car/cars';
 import * as THREE from 'three';
 import { AIDriver } from '../ai/AIDriver';
 import { Car } from '../car/Car';
-import { CAR_COLORS } from '../car/carConfig';
-import { AI } from '../ai/aiConfig';
+import { clearCarMaterials } from '../car/carMesh';
 import { createDevTools } from '../debug/devTools';
 import { Keyboard } from '../input/Keyboard';
 import { PlayerInput } from '../input/PlayerInput';
-import { buildEnvironment } from '../render/environment';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
+import { buildEnvironment } from '../render/environment';
 import { createPostFx } from '../render/postfx';
-import { Track } from '../track/Track';
-import { FlatRoute } from '../track/FlatRoute';
-import { TEST_TRACK } from '../track/testTrackDef';
-import type { DrivingRoute } from '../track/DrivingRoute';
 import { NetworkRoute } from '../track/NetworkRoute';
-import { ELEVATION_TRACK } from '../track/elevationTrackDef';
 import { buildNetworkMesh } from '../track/networkMesh';
 import { buildTrackMesh } from '../track/trackMesh';
+import { getTrackDef } from '../tracks/registry';
+import { attachTraffic } from '../traffic/TrafficRuntime';
+import { TrafficVisuals } from '../traffic/trafficVisuals';
 import { EventBus, type GameEvents } from './events';
 import { FX } from './fx';
 import { gridSlot } from './grid';
+import { RACE } from './raceConfig';
+import {
+  defaultEntrantPaint,
+  defaultRaceSetup,
+  deriveDriverSeed,
+  trafficOptionsFromSetup,
+  type RaceSetup,
+} from './raceSetup';
 import { restartRace } from './restart';
 import { createStepSystems, stepWorld } from './stepSystems';
 import type { System } from './system';
@@ -38,62 +44,165 @@ import { speedLinesSystem } from './systems/speedLines';
 import { trafficVisualsSystem } from './systems/trafficVisuals';
 import { visualsSystem } from './systems/visuals';
 import { createWorld, type World } from './world';
-import { TRAFFIC } from '../traffic/trafficConfig';
-import { attachTraffic } from '../traffic/TrafficRuntime';
-import { TrafficVisuals } from '../traffic/trafficVisuals';
 
 const STEP = 1 / 120;
 
+/**
+ * Disposes all race-lifetime GPU resources in `scene` while preserving app-lifetime module caches:
+ * - `city.ts` caches `materials` (BuildingMaterials), `propMaterials` (CityPropMaterials) and
+ *   `sharedGeos` (`boxGeo`, `poolGeo`, `trussGeo`, `finGeo` — instanced meshes without `aStyle` or
+ *   `aVariant` attributes) inside the `'city'` group.
+ * - `carMesh.ts` caches `glowTex` and `shadowTex` (tagged `userData.appLifetime = true`).
+ */
+function disposeScene(scene: THREE.Scene) {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  const instancedMeshes: THREE.InstancedMesh[] = [];
+
+  const isInsideCity = (obj: THREE.Object3D): boolean => {
+    let cur: THREE.Object3D | null = obj;
+    while (cur) {
+      if (cur.name === 'city') return true;
+      cur = cur.parent;
+    }
+    return false;
+  };
+
+  const collectMaterial = (mat: THREE.Material) => {
+    if (materials.has(mat)) return;
+    materials.add(mat);
+    for (const val of Object.values(mat)) {
+      if (val instanceof THREE.Texture && !val.userData?.appLifetime) {
+        textures.add(val);
+      }
+    }
+    if (mat instanceof THREE.ShaderMaterial && mat.uniforms) {
+      for (const u of Object.values(mat.uniforms)) {
+        if (u?.value instanceof THREE.Texture && !u.value.userData?.appLifetime) {
+          textures.add(u.value);
+        }
+      }
+    }
+  };
+
+  scene.traverse((obj) => {
+    const inCity = isInsideCity(obj);
+    if (obj instanceof THREE.InstancedMesh) {
+      instancedMeshes.push(obj);
+      if (inCity) {
+        // Only dispose per-race instanced geometries (building style / prop variant buffers);
+        // keep city.ts's module-level sharedGeos (boxGeo, poolGeo, trussGeo, finGeo) alive.
+        if (obj.geometry.hasAttribute('aStyle') || obj.geometry.hasAttribute('aVariant')) {
+          geometries.add(obj.geometry);
+        }
+      } else {
+        geometries.add(obj.geometry);
+      }
+    } else if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Points) {
+      geometries.add(obj.geometry);
+    }
+
+    if (!inCity && 'material' in obj) {
+      const m = (obj as THREE.Mesh).material;
+      if (Array.isArray(m)) {
+        for (const item of m) collectMaterial(item);
+      } else if (m) {
+        collectMaterial(m);
+      }
+    }
+  });
+
+  if (scene.environment instanceof THREE.Texture && !scene.environment.userData?.appLifetime) {
+    textures.add(scene.environment);
+  }
+  if (scene.background instanceof THREE.Texture && !scene.background.userData?.appLifetime) {
+    textures.add(scene.background);
+  }
+
+  for (const im of instancedMeshes) im.dispose();
+  for (const g of geometries) g.dispose();
+  for (const t of textures) t.dispose();
+  for (const m of materials) m.dispose();
+
+  scene.environment = null;
+  scene.background = null;
+  scene.fog = null;
+  scene.clear();
+}
+
 export class Game {
+  readonly setup: RaceSetup;
   readonly world: World<Car>;
   readonly bus = new EventBus<GameEvents>();
-  /** Run at 120 Hz, in this order: drive → physics (Rapier) → nitro + near-miss → detect events → gears → race. */
+  /** Run at 120 Hz, in this order: traffic → drive → physics (Rapier) → nitro + near-miss → detect events → gears → race. */
   readonly stepSystems: System[];
-  /** Run once per rendered frame, in this order: visuals → camera → speed lines → bloom kick → audio → rumble → HUD → race HUD → render. */
+  /** Run once per rendered frame, in this order: visuals → traffic visuals → camera → speed lines → bloom kick → audio → rumble → HUD → race HUD → render. */
   readonly frameSystems: System[];
 
   private acc = 0;
   private readonly input: PlayerInput;
+  private readonly scene: THREE.Scene;
+  private readonly fx: ReturnType<typeof createPostFx>;
+  private readonly dev: ReturnType<typeof createDevTools>;
+  private readonly onResize: () => void;
+  private readonly hint: HTMLElement | null;
+  private readonly baseHint: string;
   private last = 0;
+  private rafId: number | null = null;
+  private disposed = false;
 
-  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, autopilot: boolean, trackName: 'legacy' | 'test' | 'elevation' = 'legacy', playerCar: CarDef = DEFAULT_CAR) {
+  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setup: RaceSetup = defaultRaceSetup()) {
+    this.setup = setup;
+    this.scene = scene;
+    const autopilot = setup.autopilot ?? false;
+
+    // Sync global RACE.laps with setup.laps so the lil-gui Race -> laps slider reflects the
+    // race setup and live mid-race edits continue to work in raceSystem and raceHudSystem.
+    RACE.laps = setup.laps;
+
     const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 7000);
 
-    const track: DrivingRoute = trackName === 'elevation' ? new NetworkRoute(ELEVATION_TRACK)
-      : trackName === 'test' ? new FlatRoute(TEST_TRACK) : new Track();
+    const trackDef = getTrackDef(setup.trackId);
+    const track = trackDef.build();
     scene.add(track instanceof NetworkRoute ? buildNetworkMesh(track) : buildTrackMesh(track));
     buildEnvironment(scene, track);
-    const fx = createPostFx(renderer, scene, camera);
+    const fx = (this.fx = createPostFx(renderer, scene, camera));
 
     // --- Physics + cars ------------------------------------------------------
     // Rapier's WASM is already compiled: main.ts awaits initPhysics() first.
     const physics = new PhysicsWorld(track);
-    const total = AI.count + 1;
+    const total = setup.entrants.length;
     const cars: Car[] = [];
     for (let k = 0; k < total; k++) {
+      const entrant = setup.entrants[k];
       const slot = gridSlot(k, total, track.startS);
-      const color = slot.isPlayer ? CAR_COLORS[0] : CAR_COLORS[(k % (CAR_COLORS.length - 1)) + 1];
-      const aiDriven = !slot.isPlayer || autopilot;
-      const driver = aiDriven ? new AIDriver(track, slot.aiLane, slot.skill) : null;
-      const car = new Car(track, physics, color, slot.isPlayer ? 'player' : 'rival', driver, slot.isPlayer ? playerCar : DEFAULT_CAR);
+      const isPlayer = entrant.driver === 'player';
+      const color = entrant.paint ?? defaultEntrantPaint(k, isPlayer);
+      const aiDriven = !isPlayer || autopilot;
+      const skill = entrant.driver === 'player' ? 1 : entrant.driver.ai.skill;
+      const derived = aiDriven && setup.seed !== undefined ? deriveDriverSeed(setup.seed, k) : null;
+      const driver = aiDriven ? new AIDriver(track, slot.aiLane, skill, derived?.phase, derived?.seed) : null;
+      const car = new Car(track, physics, color, isPlayer ? 'player' : 'rival', driver, getCar(entrant.carId));
       car.phys.placeAt(track.wrapS(slot.s), slot.lane);
       scene.add(car.vis.root);
       cars.push(car);
     }
     const world = createWorld(track, cars);
     this.world = world;
-    const traffic = TRAFFIC.enabled ? attachTraffic(world) : null;
+    const trafficOpts = trafficOptionsFromSetup(setup, trackDef);
+    const traffic = trafficOpts ? attachTraffic(world, trafficOpts) : null;
     const trafficVis = traffic ? new TrafficVisuals(traffic, scene) : null;
 
     // --- Input / tools ------------------------------------------------------
     const kb = new Keyboard();
-    const hint = document.getElementById('hint');
-    const baseHint = hint?.innerHTML ?? '';
+    const hint = (this.hint = document.getElementById('hint'));
+    const baseHint = (this.baseHint = hint?.innerHTML ?? '');
     const padHint = '<br />Pad: L-stick steer · RT/LT gas/brake · A nitro · B/RB drift · View reset · Start restart · Y FX';
     const input = (this.input = new PlayerInput(kb, (connected) => {
       if (hint) hint.innerHTML = connected ? baseHint + padHint : baseHint;
     }));
-    const dev = createDevTools(kb, renderer, scene, fx.bloom, world.player.phys.stats);
+    const dev = (this.dev = createDevTools(kb, renderer, scene, fx.bloom, world.player.phys.stats));
 
     // --- Systems ------------------------------------------------------------
     this.stepSystems = createStepSystems(world, this.bus, () => input.read());
@@ -136,17 +245,19 @@ export class Game {
     trafficVis?.sync(1);
     cam.chase.snap(world.player);
 
-    window.addEventListener('resize', () => {
+    this.onResize = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
       renderer.setSize(w, h);
       fx.resize(w, h);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-    });
+    };
+    window.addEventListener('resize', this.onResize);
 
     // Expose a handle for debugging in the console.
-    (window as unknown as { urr: unknown }).urr = {
+    (window as unknown as { urr: Record<string, unknown> }).urr = {
+      setup,
       cars,
       track,
       player: world.player,
@@ -160,11 +271,41 @@ export class Game {
   }
 
   start() {
+    if (this.disposed) return;
     this.last = performance.now();
-    requestAnimationFrame(this.frame);
+    this.rafId = requestAnimationFrame(this.frame);
+  }
+
+  /** Tears down the race: stops the loop, removes listeners, destroys UI/audio/physics/GPU resources. */
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+
+    window.removeEventListener('resize', this.onResize);
+    this.input.dispose();
+
+    for (const s of this.frameSystems) s.dispose?.();
+    for (const s of this.stepSystems) s.dispose?.();
+
+    this.dev.dispose();
+    if (this.hint) this.hint.innerHTML = this.baseHint;
+
+    this.world.traffic = null;
+    this.world.resetHooks.length = 0;
+    this.world.physics.free();
+
+    this.fx.dispose();
+    disposeScene(this.scene);
+    clearCarMaterials();
   }
 
   private frame = (now: number) => {
+    if (this.disposed) return;
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.acc += dt;
@@ -177,6 +318,8 @@ export class Game {
 
     const alpha = this.acc / STEP;
     for (const s of this.frameSystems) s.frame?.(dt, alpha, now / 1000);
-    requestAnimationFrame(this.frame);
+    if (!this.disposed) {
+      this.rafId = requestAnimationFrame(this.frame);
+    }
   };
 }

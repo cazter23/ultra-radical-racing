@@ -76,6 +76,13 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
       composer.setSize(w, h);
       bloom.setSize(w / 2, h / 2);
     },
+    dispose() {
+      for (const pass of composer.passes) {
+        (pass as { dispose?: () => void }).dispose?.();
+      }
+      composer.dispose();
+      if (activeGrade === grade) activeGrade = null;
+    },
   };
 }
 

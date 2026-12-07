@@ -332,5 +332,10 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
         v === 'electric' ? 'ELECTRIC' : v === 'synth' ? 'SYNTH' : st === 'ready' ? 'SAMPLES' : `SAMPLES→SYNTH (${st})`;
       text.innerHTML = `${Math.round(p.speed * 3.6)} km/h · ${fps.toFixed(0)} fps · FX ${FX.enabled ? 'ON' : 'OFF'} · ENG ${eng}<br>${tags || '&nbsp;'}`;
     },
+    dispose() {
+      gui.destroy();
+      hud.innerHTML = '';
+      hud.style.display = '';
+    },
   };
 }

@@ -133,6 +133,7 @@ export class AudioEngine {
   private nitroBus: GainNode;
 
   private wasAudible = true;
+  private disposed = false;
 
   constructor() {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -359,7 +360,21 @@ export class AudioEngine {
 
   /** Browsers start the context suspended until a user gesture; call this from one. */
   resume() {
-    if (this.ctx.state !== 'running') void this.ctx.resume();
+    if (!this.disposed && this.ctx.state !== 'running') void this.ctx.resume();
+  }
+
+  /** Closes the AudioContext and stops any pending sample attach. */
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    try {
+      this.master.disconnect();
+    } catch {
+      // ignore already-disconnected nodes
+    }
+    if (this.ctx.state !== 'closed') {
+      void this.ctx.close().catch(() => {});
+    }
   }
 
   /** Fetch and decode every loop, then start them all. On any failure, stay on the synth. */
@@ -376,10 +391,12 @@ export class AudioEngine {
         Promise.all(ENGINE_SAMPLES_ON.map(decode)),
         Promise.all(ENGINE_SAMPLES_OFF.map(decode)),
       ]);
+      if (this.disposed) return;
       this.onSet = this.buildSet(ENGINE_SAMPLES_ON, on);
       this.offSet = this.buildSet(ENGINE_SAMPLES_OFF, off);
       ENGINE_SAMPLE_STATE.status = 'ready';
     } catch (err) {
+      if (this.disposed) return;
       ENGINE_SAMPLE_STATE.status = 'failed';
       console.warn('Engine samples failed to load; using the synth engine instead.', err);
     }

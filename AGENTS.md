@@ -17,12 +17,15 @@ node scripts/parity.mjs --base <main-checkout> # full exact review gate, includi
 
 - **Golden traces:** any change that regenerates `test/flatGolden.json` must call it out and explain why in its summary. See the golden/parity workflow in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-- **`?track=elevation`** selects the 2.252 km figure-eight with a ramp, y = 8 bridge over the street, and jump (e.g. `?track=elevation&autopilot&mute`).
-- **`?track=test`** selects the flat 1.505 km variable-width fixture; omit it for the original loop.
-- **`?traffic`** enables Phase 4 civilian traffic on both flat routes (`TRAFFIC.enabled`, OFF by default; ignored on `?track=elevation` until T5).
+- **`?track=<id>`** selects a registered route from `src/tracks/registry.ts`: `'legacy'` (default loop), `'test'` (flat 1.505 km variable-width fixture), or `'elevation'` (2.252 km figure-eight with ramp, y = 8 bridge and jump, e.g. `?track=elevation&autopilot&mute`).
+- **`?traffic`** enables Phase 4 civilian traffic on routes with `traffic.allowed` (ignored on `'elevation'` until T5).
+- **`?laps=N`** sets the race lap count in `RaceSetup`.
+- **`?seed=N`** sets a deterministic u32 master seed in `RaceSetup` (derives AI driver seeds/phases and traffic seed).
 - **`?car=<id>`** selects the player car from `src/car/cars.ts` (`default`, `test-quick`, `test-fast`; unknown ids use default). Test cars are temporary placeholders.
 - **`?autopilot`** in the URL hands the player car to the AI, for hands-off checks.
 - **`?mute`** starts the game with all audio muted (M still toggles).
+- **Dev console hook:** `window.urr.newRace(setupOverrides?)` disposes the current `Game` and starts a new one on the same `WebGLRenderer` (e.g. `window.urr.newRace({ trackId: 'elevation' })`).
+- **Adding a track:** register a new `TrackDef` entry in `src/tracks/registry.ts` (`id`, `name`, `build()`, `defaultLaps`, `traffic: { allowed }`, `tags`). Do not add `?track=` branches in `main.ts` or `Game.ts`; mesh selection stays keyed off the returned route type (`NetworkRoute` vs flat `Track`).
 - **Agents always run the game muted:** open it with `?mute` (e.g. `?autopilot&mute`). Any key or pointer event, even a synthetic one, starts the audio, and the user hears it.
 - **In-game keys:** WASD/arrows drive, Shift drift, Space nitro, R reset car, Enter restart race, H readout, `` ` `` tuning panel, M mute, F phase 1 effects on/off (HUD shows FX ON/OFF), E engine voice: electric (default), recorded petrol loops, synth placeholder (HUD shows ENG).
 - **Gamepad (standard layout, simultaneous with keyboard):** Left stick steer, RT/R2 throttle, LT/L2 brake/reverse, A/Cross nitro, B/Circle or RB/R1 handbrake/drift, View/Select/Share reset car, Start/Options restart race, Y/Triangle FX on/off.
@@ -31,11 +34,12 @@ node scripts/parity.mjs --base <main-checkout> # full exact review gate, includi
 
 ```
 src/
-  main.ts              creates the renderer + scene, then starts the Game
-  game/Game.ts         world setup, car spawning, event bus, the two system lists, the loop
+  main.ts              creates the app-lifetime renderer, builds RaceSetup from URL flags, runs Game & window.urr.newRace
+  game/Game.ts         builds the world from RaceSetup, owns event bus, system lists, loop and Game.dispose()
+  game/raceSetup.ts    RaceSetup, defaultRaceSetup(), raceSetupFromSearch(), seed derivation, buildRaceWorld() [Node-safe]
   game/world.ts        World + CarEntity {phys, role, driver}                [Node-safe]
   game/events.ts       typed event bus + the event catalogue                 [Node-safe]
-  game/system.ts       System { step?, frame? }                              [Node-safe]
+  game/system.ts       System { step?, frame?, dispose? }                    [Node-safe]
   game/stepSystems.ts  the fixed-step list: traffic → drive → physics → nitro → detect events → gears → race [Node-safe]
   game/systems/        one file per system (traffic, driving, physics, nitro, eventDetection, gears, race, rumble are Node-safe;
                        visuals, trafficVisuals, camera, speedLines, bloomKick, audio, hud, raceHud, render are per-frame, browser-only)
@@ -61,6 +65,7 @@ src/
   ai/AIDriver.ts       pure-pursuit driver → DriveInput                      [Node-safe]
   traffic/             Phase 4 traffic: laneFollow, idm, pool, spawn, vehicleLookup, TrafficRuntime, trafficConfig [all Node-safe];
                        trafficVisuals.ts (browser-only instanced low-poly hull + emissive lights)
+  tracks/registry.ts   track registry (TrackDef lookup for legacy, test, elevation) [Node-safe]
   track/Track.ts       compatibility entry point for the legacy route         [Node-safe]
   track/route.ts       edge/profile/route types and reusable query outputs     [Node-safe]
   track/SampledRoute.ts  shared base of the flat routes: sampling, projection, frames, barriers  [Node-safe]

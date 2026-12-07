@@ -43,6 +43,13 @@ export class PlayerInput {
   private readonly dispatchPress: (code: string) => void;
   private _connected = false;
   private onConnectionChange?: (connected: boolean) => void;
+  private readonly onGamepadConnected = () => {
+    this.setConnected(findStandardGamepad() !== null);
+  };
+  private readonly onGamepadDisconnected = () => {
+    this.actions.reset();
+    this.setConnected(findStandardGamepad() !== null);
+  };
 
   constructor(kb: Keyboard, onConnectionChange?: (connected: boolean) => void) {
     this.kb = kb;
@@ -50,14 +57,20 @@ export class PlayerInput {
     this.dispatchPress = (code: string) => this.kb.triggerPress(code);
 
     if (typeof window !== 'undefined') {
-      const refresh = () => this.setConnected(findStandardGamepad() !== null);
-      window.addEventListener('gamepadconnected', refresh);
-      window.addEventListener('gamepaddisconnected', () => {
-        this.actions.reset();
-        refresh();
-      });
-      refresh();
+      window.addEventListener('gamepadconnected', this.onGamepadConnected);
+      window.addEventListener('gamepaddisconnected', this.onGamepadDisconnected);
+      this.onGamepadConnected();
     }
+  }
+
+  dispose(): void {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('gamepadconnected', this.onGamepadConnected);
+      window.removeEventListener('gamepaddisconnected', this.onGamepadDisconnected);
+    }
+    this.actions.reset();
+    this.onConnectionChange = undefined;
+    this.kb.dispose();
   }
 
   get connected(): boolean {

@@ -49,6 +49,8 @@ export interface RaceState {
 export interface RaceOptions {
   /** Whether to run the start countdown (default true). Headless rigs that spawn mid-drive can pass false. */
   countdown?: boolean;
+  /** Optional explicit lap count; when omitted, reads live `RACE.laps` (used by the tuning panel). */
+  laps?: number;
 }
 
 const EPS = 1e-9;
@@ -183,7 +185,7 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
   }
 
   function initRace() {
-    const totalLaps0 = Math.max(1, Math.round(RACE.laps));
+    const totalLaps0 = Math.max(1, Math.round(opts.laps ?? RACE.laps));
     carsMap = new Map<CarEntity, CarRaceState>();
     trackers = [];
     trackerByCar.clear();
@@ -296,7 +298,7 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
       const elapsed = now - raceStartTime;
       race.elapsed = elapsed;
 
-      const totalLaps = Math.max(1, Math.round(RACE.laps));
+      const totalLaps = Math.max(1, Math.round(opts.laps ?? RACE.laps));
       const justFinished: CarRaceState[] = [];
       const spacing = Math.max(1, RACE.gapMarkerSpacing);
       if (spacing !== markerSpacing || totalLaps * L !== markerFinish) {

@@ -1,20 +1,12 @@
-import { getCar } from './car/cars';
 import * as THREE from 'three';
 import { AUDIO } from './audio/audioConfig';
 import { Game } from './game/Game';
-import { RACE } from './game/raceConfig';
+import { raceSetupFromSearch, type RaceSetup } from './game/raceSetup';
 import { initPhysics } from './physics/rapier';
 import { RENDER } from './render/renderConfig';
-import { TRAFFIC } from './traffic/trafficConfig';
 
 const params = new URLSearchParams(location.search);
-const autopilot = params.has('autopilot');
-const trackParam = params.get('track');
-const track = trackParam === 'elevation' ? 'elevation' : trackParam === 'test' ? 'test' : 'legacy';
 if (params.has('mute')) AUDIO.muted = true; // start silent (agents test with this); M still toggles
-const lapsParam = Number(params.get('laps'));
-if (Number.isInteger(lapsParam) && lapsParam >= 1) RACE.laps = lapsParam;
-if (params.has('traffic')) TRAFFIC.enabled = true; // off by default until T3 rival avoidance ships
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -24,4 +16,38 @@ renderer.toneMappingExposure = RENDER.exposure;
 document.body.appendChild(renderer.domElement);
 
 await initPhysics(); // Rapier WASM: compile before the Game builds its physics world
-new Game(renderer, new THREE.Scene(), autopilot, track, getCar(params.get('car'))).start();
+
+let currentSetup: RaceSetup = raceSetupFromSearch(location.search);
+let currentGame: Game | null = null;
+
+function startRace(setup: RaceSetup): Game {
+  currentGame?.dispose();
+  currentSetup = setup;
+  const game = new Game(renderer, new THREE.Scene(), setup);
+  currentGame = game;
+
+  // Dev hook: dispose the current race and start a new one without reloading the page.
+  const urr = (window as unknown as { urr: Record<string, unknown> }).urr;
+  urr.newRace = (overrides?: Partial<RaceSetup>) => {
+    const next: RaceSetup = overrides
+      ? {
+          ...currentSetup,
+          ...overrides,
+          traffic: overrides.traffic ? { ...currentSetup.traffic, ...overrides.traffic } : { ...currentSetup.traffic },
+          entrants: overrides.entrants
+            ? overrides.entrants.map((e) => ({ ...e }))
+            : currentSetup.entrants.map((e) => ({ ...e })),
+        }
+      : {
+          ...currentSetup,
+          traffic: { ...currentSetup.traffic },
+          entrants: currentSetup.entrants.map((e) => ({ ...e })),
+        };
+    return startRace(next);
+  };
+
+  game.start();
+  return game;
+}
+
+startRace(currentSetup);

@@ -26,6 +26,11 @@ export function refreshCarMaterials() {
   }
 }
 
+/** Releases references to disposed per-race car materials when a race ends. */
+export function clearCarMaterials() {
+  carMaterials.length = 0;
+}
+
 /** Ring-edge underglow texture: hollow dark center preserves the contact shadow directly under the car. */
 function radialTexture() {
   if (glowTex) return glowTex;
@@ -41,6 +46,7 @@ function radialTexture() {
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
   glowTex = new THREE.CanvasTexture(c);
+  glowTex.userData.appLifetime = true;
   return glowTex;
 }
 
@@ -59,6 +65,7 @@ function shadowTexture() {
   g.fillRect(0, 0, 128, 128);
   shadowTex = new THREE.CanvasTexture(c);
   shadowTex.colorSpace = THREE.SRGBColorSpace;
+  shadowTex.userData.appLifetime = true;
   return shadowTex;
 }
 

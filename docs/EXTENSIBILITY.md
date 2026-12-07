@@ -1,6 +1,6 @@
 # Extensibility plan: tracks, cars, modes and progression
 
-**Status:** G2 implemented, 2026-12-06; other steps remain planned in this checkout. Each step that changes a hard-to-reverse format (car stats, save data, ghost data, UI technology) gets its own decision note when it starts.
+**Status:** in progress, 2026-12-06. **G1** (track registry + `RaceSetup`), **G2** (per-car stats, [decision 0013](decisions/0013-per-car-stats.md)) and **G3** (`Game.dispose()` + 20-race leak check) are done. Each step that changes a hard-to-reverse format (car stats, save data, ghost data, UI technology) gets its own decision note when it starts.
 
 The game will grow past one race on one car: more tracks, unlockable cars with their own looks and stats, time trials, challenges, and a menu with saved progress. This plan describes the layer that makes that cheap. It also lists the rules new work should follow now, so the gaps don't widen while the city track and traffic are being built.
 
@@ -120,9 +120,9 @@ Each step keeps the game playable and the gates green: build, tests and parity 2
 
 | Step | What | Depends on | Notes |
 |---|---|---|---|
-| **G1** Track registry + `RaceSetup` | Registry with the three current routes. `main.ts` builds a `RaceSetup` from URL flags, and `Game` takes the setup. Laps, traffic and seed come from the setup. | — | Bit-identical. Small. The first city track (C1b) should land through this. |
-| **G2 done** Per-car stats | `CarStats`, a car registry with one default car, `CarPhysics.stats`, and handling/nitro/ground/AI/traffic reading per-car stats. Then two test cars with different stats, and per-car handling targets. | G1 | Decision note (0013). Default car bit-identical; the test cars are new. |
-| **G3** Game lifecycle | `Game.dispose()` and recreate without reloading the page. A leak test (create and dispose 20 races, memory and draw calls flat). | — | Needed before menus. |
+| **G1** Track registry + `RaceSetup` | ✅ **Done.** `src/tracks/registry.ts` registers `'legacy'`, `'test'` and `'elevation'`. `src/game/raceSetup.ts` defines `RaceSetup`, `defaultRaceSetup()`, `raceSetupFromSearch()`, deterministic seed derivation and `buildRaceWorld()`. `main.ts` builds a `RaceSetup` from URL flags and passes it to `Game`. | — | Bit-identical (24/24 parity, goldens unchanged). `RACE.laps` stays synced in `Game` for the live tuning slider; `TRAFFIC.enabled` is no longer mutated by URL flags. |
+| **G2** Per-car stats | ✅ **Done.** `CarStats`, a car registry with one default car, `CarPhysics.stats`, and handling/nitro/ground/AI/traffic reading per-car stats. Then two test cars with different stats, and per-car handling targets. | G1 | Decision note (0013). Default car bit-identical; the test cars are new. |
+| **G3** Game lifecycle | ✅ **Done.** `Game.dispose()` stops the loop, removes all window listeners, destroys lil-gui/DOM overlays, closes audio, frees Rapier/traffic and disposes post-fx + scene GPU resources; `window.urr.newRace(overrides?)` exercises it without page reload. 20-race browser leak check flat (`122` geometries, `32` textures, `33` programs, `0` listener delta). | — | App-lifetime caches preserved across races: `city.ts` (`materials`, `propMaterials`, `sharedGeos`) and `carMesh.ts` (`glowTex`, `shadowTex`). |
 | **G4** Car models + paint | Model registry, the current model as the first entry, two procedural variants. | G2 | Imported models need their own note. |
 | **G5** Modes + time trial | Mode as system sets. Time trial with display ghost and best laps. Input recording behind a dev flag. | G1, G3 | Ghost format in a decision note. |
 | **G6** Profile + saves + unlocks | Versioned profile, storage adapter, unlock rules, migration tests. | G2, G5 | Decision note for the save format. |

@@ -701,5 +701,8 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
         }
       }
     },
+    dispose() {
+      root.remove();
+    },
   };
 }

@@ -1,8 +1,10 @@
 # Architecture
 
-## Frame loop (`src/game/Game.ts`)
+## Frame loop & lifecycle (`src/game/Game.ts`)
 
-`main.ts` creates the renderer and scene, awaits `initPhysics()` (Rapier's WASM, see "Physics world"), then `new Game(renderer, scene, autopilot).start()`. `main.ts` also parses `?track=test` and passes the selection to `Game` (the original loop is the default). `Game` builds the world (track, physics world, cars), owns the event bus and two ordered system lists, and runs the loop.
+`main.ts` creates one app-lifetime `WebGLRenderer`, awaits `initPhysics()` (Rapier's WASM, see "Physics world"), parses URL flags (`?track`, `?laps`, `?traffic`, `?autopilot`, `?seed`) into a `RaceSetup` via `raceSetupFromSearch(location.search)`, and starts a `Game(renderer, new THREE.Scene(), setup)`. `Game` looks up the track in `src/tracks/registry.ts`, builds the world (track, physics world, entrants, optional traffic), owns the event bus and two ordered system lists, and runs the loop. When `setup.seed` is provided, AI driver seeds/phases and the traffic seed are derived deterministically from it; when omitted, today's default RNG behaviour is preserved. `Game` syncs `RACE.laps = setup.laps` so the live `Race → laps` tuning slider stays connected, while `TRAFFIC.enabled` is no longer mutated by URL flags.
+
+**Race teardown (`Game.dispose()`).** Calling `game.dispose()` cleanly tears down a race without reloading the page: cancels `requestAnimationFrame`, removes all window listeners (`resize`, `Keyboard` `keydown`/`keyup`/`blur`, `PlayerInput` `gamepadconnected`/`gamepaddisconnected`, `audioSystem` gesture listeners), invokes optional `system.dispose()` hooks (`audio`, `raceHud`), destroys lil-gui and resets `#hud`/`#hint`, closes the `AudioContext`, frees `PhysicsWorld` and detaches traffic, disposes all post-fx passes/render targets (`fx.dispose()`), clears `carMesh.ts`'s material list, and traverses the scene to dispose race-lifetime geometries, materials, textures, `InstancedMesh` buffers and `scene.environment`. App-lifetime module caches are preserved across races: `city.ts`'s `materials`, `propMaterials` and `sharedGeos` (`boxGeo`, `poolGeo`, `trussGeo`, `finGeo`), and `carMesh.ts`'s `glowTex` and `shadowTex` (`userData.appLifetime = true`). `main.ts` exposes `window.urr.newRace(setupOverrides?)` to dispose the current `Game` and launch a new one on the same renderer.
 
 ```
 requestAnimationFrame
@@ -17,7 +19,7 @@ Nothing but `Game` calls systems. `Game.ts` is the only place that wires modules
 
 ### Systems
 
-A system is `{ step?(dt), frame?(dt, alpha, time) }` ([`game/system.ts`](../src/game/system.ts)). No framework: a system is a closure over the world and the bus.
+A system is `{ step?(dt), frame?(dt, alpha, time), dispose?() }` ([`game/system.ts`](../src/game/system.ts)). No framework: a system is a closure over the world and the bus.
 
 **Fixed-step systems** (`game/stepSystems.ts`, `game/systems/`), in order. Node-safe, so tests run the same list:
 
@@ -112,7 +114,9 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | Module | Responsibility | Depends on |
 |---|---|---|
 | `*/…Config.ts` | Tunables as mutable objects, one file per area, next to the code they tune (see below) | none |
-| `game/Game.ts` | World setup, car spawning, bus, system lists, the loop. Browser-only. | everything |
+| `game/Game.ts` | Builds the race from `RaceSetup`, owns bus, system lists, loop and `dispose()`. Browser-only. | everything |
+| `game/raceSetup.ts` | `RaceSetup` contract, `defaultRaceSetup()`, `raceSetupFromSearch()`, deterministic seed derivation and Node-safe `buildRaceWorld(setup)`. Node-safe. | tracks/registry, grid, CarPhysics, PhysicsWorld, AIDriver, TrafficRuntime |
+| `tracks/registry.ts` | Single track registry (`TrackDef` for `'legacy'`, `'test'`, `'elevation'`), `getTrackDef()` / `findTrackDef()`. Node-safe. | Track, FlatRoute, NetworkRoute, track defs |
 | `game/world.ts`, `events.ts`, `system.ts`, `stepSystems.ts`, `systems/` | World, bus, system interface, fixed-step systems and the per-frame ones | CarPhysics, PhysicsWorld, AIDriver, Track |
 | `physics/groundIndex.ts`, `trackGround.ts` | Allocation-free f64 ground queries, sampled road ribbon and world floor (Node-safe) | Route barrier runs |
 | `physics/rapier.ts` | Imports Rapier; `initPhysics()` compiles its WASM once (awaited by `main.ts` and `test/setup.ts`). Node-safe. | Rapier |

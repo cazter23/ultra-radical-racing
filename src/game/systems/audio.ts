@@ -118,5 +118,11 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard): Syst
       frame.audible = FX.enabled;
       engine.update(frame);
     },
+    dispose() {
+      window.removeEventListener('keydown', gesture);
+      window.removeEventListener('pointerdown', gesture);
+      engine?.dispose();
+      engine = null;
+    },
   };
 }

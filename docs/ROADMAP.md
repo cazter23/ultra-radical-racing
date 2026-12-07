@@ -145,19 +145,19 @@ These three changes go in before phase 1, which is the first phase to need them.
 **Done when**
 - ✅ A full race can be started, run, finished and restarted cleanly.
 
-## ⬜ Phase 6: Game shell (tracks, cars, modes, progression)
+## 🟨 Phase 6: Game shell (tracks, cars, modes, progression)
 
-**Status:** planned. The full plan is in [EXTENSIBILITY.md](EXTENSIBILITY.md), including rules that apply to work starting now.
+**Status:** in progress. The full plan is in [EXTENSIBILITY.md](EXTENSIBILITY.md), including rules that apply to work starting now. ✅ **G1 done:** Node-safe track registry (`src/tracks/registry.ts`: `'legacy'`, `'test'`, `'elevation'`) and `RaceSetup` (`src/game/raceSetup.ts` with `defaultRaceSetup()`, `raceSetupFromSearch()`, deterministic `seed` derivation and `buildRaceWorld()`); `main.ts` parses URL flags into a `RaceSetup` and `Game` builds everything from it. ✅ **G3 done:** `Game.dispose()` cancels `requestAnimationFrame`, removes all window listeners (`resize`, keyboard, gamepad, audio gesture), destroys lil-gui and DOM overlays, closes Web Audio, frees `PhysicsWorld` and traffic, and disposes post-fx targets and race-lifetime scene GPU resources (preserving app-lifetime caches in `city.ts` and `carMesh.ts`); `window.urr.newRace(setupOverrides?)` switches races without reloading. Verified with build, 348 tests (`test/raceSetup.test.ts`), 24/24 parity (goldens unchanged), and a 20-race browser dispose loop across all three tracks (`geometries: 122 → 122`, `textures: 32 → 32`, `programs: 33 → 33`, `0` net window listeners).
 
 **Scope**
-- G1: track registry and a single `RaceSetup` input to `Game` (URL flags become a dev shortcut).
-- **G2 done:** Node-safe `CarStats` and `car/cars.ts` registry (`default`, `civilian`, temporary `test-quick`/`test-fast`). Each physics instance owns mutable stats; handling, walls, nitro, AI, traffic inversion and race guards read them in place. World/air rules and nitro refill rules remain shared. Car/Nitro tuning edits only the player; `?car=<id>` selects its template. Camera, cosmetic gearboxes and audio use the player speed reference. [Decision 0013](decisions/0013-per-car-stats.md) records the split. Default handling thresholds/values and goldens unchanged; 24/24 parity against the separate base. New per-car handling, live-edit isolation, civilian inversion and seeded mixed-field tests pass; all six mixed entrants finish two laps in 117.3 s with zero stuck resets. Build and 351 tests pass. All three muted dev URLs were rendered and inspected in Chrome with fixed-step advancement under slow software WebGL; player-only slider edits were confirmed.
-- G3: `Game.dispose()`, so races start and end without reloading the page.
-- G4: car model registry and paint.
-- G5: modes as system sets; time trial with a ghost.
-- G6: versioned profile, saves and unlock rules.
-- G7: menus and graphics presets.
-- G8: challenges (event-driven objectives).
+- ✅ G1: track registry and a single `RaceSetup` input to `Game` (URL flags become a dev shortcut).
+- ✅ **G2 done:** Node-safe `CarStats` and `car/cars.ts` registry (`default`, `civilian`, temporary `test-quick`/`test-fast`). Each physics instance owns mutable stats; handling, walls, nitro, AI, traffic inversion and race guards read them in place. World/air rules and nitro refill rules remain shared. Car/Nitro tuning edits only the player; `?car=<id>` selects its template. Camera, cosmetic gearboxes and audio use the player speed reference. [Decision 0013](decisions/0013-per-car-stats.md) records the split. Default handling thresholds/values and goldens unchanged; 24/24 parity against the separate base. New per-car handling, live-edit isolation, civilian inversion and seeded mixed-field tests pass; all six mixed entrants finish two laps in 117.3 s with zero stuck resets. Build and 351 tests pass. All three muted dev URLs were rendered and inspected in Chrome with fixed-step advancement under slow software WebGL; player-only slider edits were confirmed.
+- ✅ G3: `Game.dispose()`, so races start and end without reloading the page.
+- ⬜ G4: car model registry and paint.
+- ⬜ G5: modes as system sets; time trial with a ghost.
+- ⬜ G6: versioned profile, saves and unlock rules.
+- ⬜ G7: menus and graphics presets.
+- ⬜ G8: challenges (event-driven objectives).
 
 **Done when**
 - A player can pick a track, car and mode from a menu, race, and keep unlocks and best times between sessions.

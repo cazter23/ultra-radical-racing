@@ -8,4 +8,5 @@
 export interface System {
   step?(dt: number): void;
   frame?(dt: number, alpha: number, time: number): void;
+  dispose?(): void;
 }

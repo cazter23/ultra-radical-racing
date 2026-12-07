@@ -15,14 +15,32 @@ export class Keyboard {
   private pressHandlers = new Map<string, () => void>();
   private out = emptyInput();
 
+  private readonly onKeyDown = (e: KeyboardEvent) => {
+    if (BLOCK.has(e.code)) e.preventDefault();
+    if (!e.repeat) this.pressHandlers.get(e.code)?.();
+    this.down.add(e.code);
+  };
+
+  private readonly onKeyUp = (e: KeyboardEvent) => {
+    this.down.delete(e.code);
+  };
+
+  private readonly onBlur = () => {
+    this.down.clear();
+  };
+
   constructor() {
-    window.addEventListener('keydown', (e) => {
-      if (BLOCK.has(e.code)) e.preventDefault();
-      if (!e.repeat) this.pressHandlers.get(e.code)?.();
-      this.down.add(e.code);
-    });
-    window.addEventListener('keyup', (e) => this.down.delete(e.code));
-    window.addEventListener('blur', () => this.down.clear());
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onBlur);
+  }
+
+  dispose() {
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onBlur);
+    this.down.clear();
+    this.pressHandlers.clear();
   }
 
   onPress(code: string, fn: () => void) {

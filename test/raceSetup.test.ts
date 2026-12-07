@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+import { AI } from '../src/ai/aiConfig';
+import { CAR_COLORS } from '../src/car/carConfig';
+import { EventBus, type GameEvents } from '../src/game/events';
+import { gridSlot } from '../src/game/grid';
+import { RACE } from '../src/game/raceConfig';
+import {
+  buildRaceWorld,
+  defaultRaceSetup,
+  deriveDriverSeed,
+  deriveTrafficSeed,
+  raceSetupFromSearch,
+} from '../src/game/raceSetup';
+import { restartRace } from '../src/game/restart';
+import { createStepSystems, stepWorld } from '../src/game/stepSystems';
+import { emptyInput } from '../src/input/Keyboard';
+import { FlatRoute } from '../src/track/FlatRoute';
+import { NetworkRoute } from '../src/track/NetworkRoute';
+import { Track } from '../src/track/Track';
+import { DEFAULT_TRACK_ID, findTrackDef, getTrackDef, TRACKS } from '../src/tracks/registry';
+
+describe('G1 track registry', () => {
+  it('registers legacy, test and elevation with expected metadata and route types', () => {
+    expect(TRACKS.map((t) => t.id)).toEqual(['legacy', 'test', 'elevation']);
+    expect(DEFAULT_TRACK_ID).toBe('legacy');
+
+    const legacy = getTrackDef('legacy');
+    expect(legacy.defaultLaps).toBe(3);
+    expect(legacy.traffic.allowed).toBe(true);
+    expect(legacy.tags).not.toContain('test-fixture');
+    expect(legacy.build()).toBeInstanceOf(Track);
+
+    const testTrack = getTrackDef('test');
+    expect(testTrack.traffic.allowed).toBe(true);
+    expect(testTrack.tags).toContain('test-fixture');
+    expect(testTrack.build()).toBeInstanceOf(FlatRoute);
+
+    const elevation = getTrackDef('elevation');
+    expect(elevation.traffic.allowed).toBe(false);
+    expect(elevation.tags).toContain('test-fixture');
+    expect(elevation.build()).toBeInstanceOf(NetworkRoute);
+  });
+
+  it('throws on unknown track id and returns undefined from findTrackDef', () => {
+    expect(findTrackDef('does-not-exist')).toBeUndefined();
+    expect(() => getTrackDef('does-not-exist')).toThrow(/Unknown track id/);
+  });
+});
+
+describe('G1 RaceSetup & URL parsing', () => {
+  it('defaultRaceSetup() reproduces today’s field exactly', () => {
+    const setup = defaultRaceSetup();
+    const total = AI.count + 1;
+    expect(setup.trackId).toBe('legacy');
+    expect(setup.mode).toBe('race');
+    expect(setup.laps).toBe(RACE.laps);
+    expect(setup.traffic).toEqual({ enabled: false, densityMul: 1 });
+    expect(setup.seed).toBeUndefined();
+    expect(setup.entrants).toHaveLength(total);
+
+    for (let k = 0; k < total; k++) {
+      const slot = gridSlot(k, total, 0);
+      const expectedPaint = slot.isPlayer ? CAR_COLORS[0] : CAR_COLORS[(k % (CAR_COLORS.length - 1)) + 1];
+      const e = setup.entrants[k];
+      expect(e.paint).toBe(expectedPaint);
+      if (slot.isPlayer) {
+        expect(e.driver).toBe('player');
+      } else {
+        expect(e.driver).toEqual({ ai: { skill: slot.skill } });
+      }
+    }
+  });
+
+  it('raceSetupFromSearch parses track, laps, traffic, autopilot and seed flags', () => {
+    const parsed = raceSetupFromSearch('?track=test&laps=5&traffic&autopilot&seed=12345');
+    expect(parsed.trackId).toBe('test');
+    expect(parsed.laps).toBe(5);
+    expect(parsed.traffic.enabled).toBe(true);
+    expect(parsed.autopilot).toBe(true);
+    expect(parsed.seed).toBe(12345);
+
+    const fallback = raceSetupFromSearch('?track=unknown&laps=0');
+    expect(fallback.trackId).toBe('legacy');
+    expect(fallback.laps).toBe(RACE.laps);
+    expect(fallback.traffic.enabled).toBe(false);
+    expect(fallback.autopilot).toBe(false);
+    expect(fallback.seed).toBeUndefined();
+  });
+});
+
+describe('G1 setup -> world construction & deterministic seeds', () => {
+  it('builds a World for each registered track and enforces traffic.allowed', () => {
+    for (const def of TRACKS) {
+      const setup = defaultRaceSetup({
+        trackId: def.id,
+        traffic: { enabled: true, densityMul: 1 },
+        seed: 42,
+      });
+      const world = buildRaceWorld(setup);
+      expect(world.cars).toHaveLength(setup.entrants.length);
+      expect(world.player.role).toBe('player');
+      expect(world.player.driver).toBeNull();
+      if (def.traffic.allowed) {
+        expect(world.traffic).not.toBeNull();
+      } else {
+        expect(world.traffic).toBeNull();
+      }
+      world.physics.free();
+    }
+  });
+
+  it('same setup.seed produces bit-identical simulation and restartRace replays it', () => {
+    const setup = defaultRaceSetup({
+      trackId: 'test',
+      traffic: { enabled: true, densityMul: 1 },
+      autopilot: true,
+      seed: 987654,
+    });
+
+    const run = () => {
+      const world = buildRaceWorld(setup);
+      const bus = new EventBus<GameEvents>();
+      const systems = createStepSystems(world, bus, () => emptyInput(), { countdown: false, laps: setup.laps });
+      for (let i = 0; i < 360; i++) stepWorld(world, systems, 1 / 120);
+      const snapA = world.cars.map((c) => [c.phys.x, c.phys.z, c.phys.heading, c.phys.speed]);
+      const trafA = world.traffic!.pool.slots.map((s) => [s.active ? 1 : 0, s.u, s.speed]);
+
+      restartRace(world, { reroll: false });
+      for (let i = 0; i < 360; i++) stepWorld(world, systems, 1 / 120);
+      const snapB = world.cars.map((c) => [c.phys.x, c.phys.z, c.phys.heading, c.phys.speed]);
+      const trafB = world.traffic!.pool.slots.map((s) => [s.active ? 1 : 0, s.u, s.speed]);
+
+      world.physics.free();
+      return { snapA, trafA, snapB, trafB };
+    };
+
+    const r1 = run();
+    const r2 = run();
+    expect(r1.snapA).toEqual(r2.snapA);
+    expect(r1.trafA).toEqual(r2.trafA);
+    expect(r1.snapB).toEqual(r1.snapA);
+    expect(r1.trafB).toEqual(r1.trafA);
+  });
+
+  it('different setup.seed values derive distinct AI and traffic seeds', () => {
+    expect(deriveTrafficSeed(1)).not.toBe(deriveTrafficSeed(2));
+    expect(deriveDriverSeed(1, 0)).not.toEqual(deriveDriverSeed(2, 0));
+    expect(deriveDriverSeed(42, 0)).not.toEqual(deriveDriverSeed(42, 1));
+  });
+});
