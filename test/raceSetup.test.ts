@@ -21,8 +21,8 @@ import { Track } from '../src/track/Track';
 import { DEFAULT_TRACK_ID, findTrackDef, getTrackDef, TRACKS } from '../src/tracks/registry';
 
 describe('G1 track registry', () => {
-  it('registers legacy, test, elevation, junction and two-way with expected metadata and route types', () => {
-    expect(TRACKS.map((t) => t.id)).toEqual(['legacy', 'test', 'elevation', 'junction', 'two-way']);
+  it('registers legacy, test, elevation, junction, two-way and c1-shinkai-bay with expected metadata and route types', () => {
+    expect(TRACKS.map((t) => t.id)).toEqual(['legacy', 'test', 'elevation', 'junction', 'two-way', 'c1-shinkai-bay']);
     expect(DEFAULT_TRACK_ID).toBe('legacy');
 
     const legacy = getTrackDef('legacy');

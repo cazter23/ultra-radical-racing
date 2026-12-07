@@ -157,7 +157,7 @@ describe('C1b: midtownBranch shortcut under the strict default', () => {
     // Branch waypoints: straight on through J2, along the branch, right-turn merge at J4.
     const waypoints: [number, number][] = [[200, -146], [300, -146], [400, -146], [416, -141], [423, -132], [425, -118]];
     let wp = 0;
-    let phase: 'route' | 'branch' | 'rejoined' = 'route';
+    let phase = 'route' as 'route' | 'branch' | 'rejoined';
     const systems = createStepSystems(world, new EventBus(), () => {
       if (phase === 'route' && car.x > 130 && Math.abs(car.z + 146) < 8) phase = 'branch';
       if (phase === 'branch') {

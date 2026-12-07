@@ -49,8 +49,8 @@
 <text x="32" y="1189.0" font-size="9" fill="#64748b" text-anchor="end">500m</text>
 <line x1="38" y1="1306.0" x2="1106" y2="1306.0" stroke="#cbd5e1" stroke-width="0.6" stroke-dasharray="3,4"/>
 <text x="32" y="1309.0" font-size="9" fill="#64748b" text-anchor="end">600m</text></g>
-  <g id="water"><polygon points="262.4,1008.4 270.6,980.6 296.0,970.0 596.0,970.0 596.0,1354.0 -76.0,1354.0 -76.0,1150.0 122.0,1150.0 122.0,1243.6 262.4,1243.6" fill="#38bdf8" fill-opacity="0.25" stroke="none"/>
-       <polyline points="-76.0,1150.0 122.0,1150.0 122.0,1243.6 262.4,1243.6 262.4,1008.4 270.6,980.6 296.0,970.0 596.0,970.0" fill="none" stroke="#0369a1" stroke-width="2.4"/>
+  <g id="water"><polygon points="262.4,1008.4 270.6,980.6 296.0,970.0 3188.0,970.0 3188.0,3346.0 -2332.0,3346.0 -2332.0,1150.0 122.0,1150.0 122.0,1243.6 262.4,1243.6" fill="#38bdf8" fill-opacity="0.25" stroke="none"/>
+       <polyline points="-412.0,1150.0 122.0,1150.0 122.0,1243.6 262.4,1243.6 262.4,1008.4 270.6,980.6 296.0,970.0 1268.0,970.0" fill="none" stroke="#0369a1" stroke-width="2.4"/>
        <text x="380.0" y="1258.0" font-size="10.5" font-weight="700" fill="#0369a1" letter-spacing="1.2">SHINKAI BAY (WATER &amp; SEAWALL)</text></g>
   <g id="districts"><g><polygon points="344.0,388.0 512.0,388.0 512.0,844.0 344.0,844.0" fill="#38bdf8" fill-opacity="0.1" stroke="#0284c7" stroke-width="1.2" stroke-dasharray="7,4" stroke-opacity="0.6"/>
     <text x="447.2" y="806.8" font-size="10.5" font-weight="700" fill="#0284c7">CIVIC PLAZA (DOWNTOWN)</text></g>
