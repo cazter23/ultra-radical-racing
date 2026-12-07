@@ -1,6 +1,9 @@
 import type { TrafficObstacle } from '../ai/AIDriver';
 import { CarPhysics, type CarContact } from '../car/CarPhysics';
 import { CAR_HALF_LENGTH, CAR_HALF_WIDTH } from '../car/carBody';
+import { fillCarNearMiss } from '../car/nitro';
+import { NITRO } from '../car/nitroConfig';
+import { carsWithin, relativeSpeed } from '../car/proximity';
 import type { World } from '../game/world';
 import type { DriveInput } from '../input/Keyboard';
 import type { PairContact } from '../physics/PhysicsWorld';
@@ -152,6 +155,26 @@ export class TrafficRuntime {
   /** True if traffic slot `slotId` had any vehicle or wall contact on the most recent physics step. */
   isSlotInContact(slotId: number): boolean {
     return slotId >= 0 && slotId < this._capacity && this.slotInContact[slotId] !== 0;
+  }
+
+  /**
+   * True if logical participants `idA` and `idB` touched on the most recent physics step
+   * (positive impulse or within `TOUCH_DIST` 5 mm, even with zero impulse).
+   */
+  isPairTouching(idA: number, idB: number): boolean {
+    const total = this.lookup.records.length;
+    if (idA < 0 || idB < 0 || idA >= total || idB >= total || idA === idB) return false;
+    const i = idA < idB ? idA : idB;
+    const j = idA < idB ? idB : idA;
+    return this.pairTouchingNow[i * total + j] !== 0;
+  }
+
+  /** True if entrant `entrantIndex` and traffic slot `slotId` touched on the most recent step. */
+  isRacerTouchingSlot(entrantIndex: number, slotId: number): boolean {
+    if (entrantIndex < 0 || entrantIndex >= this.lookup.entrantCount || slotId < 0 || slotId >= this._capacity) {
+      return false;
+    }
+    return this.pairTouchingNow[entrantIndex * this.lookup.records.length + (this.lookup.entrantCount + slotId)] !== 0;
   }
 
   private resolveCapacity(): number {
@@ -754,6 +777,38 @@ export class TrafficRuntime {
       slot.heading = phys.heading;
       slot.u = route.wrapS(phys.proj.s);
       slot.speed = (phys.vx * phys.proj.tx + phys.vz * phys.proj.tz) * slot.direction;
+    }
+  }
+
+  /**
+   * Fixed step 3b (called from `nitroSystem` after entrant `senseCars`, decision 0012 §4 item 3):
+   * runs the existing distance (`NITRO.carNearMissDist` + 2.5 m `dy`) and relative-speed checks on
+   * racer–civilian pairs, skipping any touching pair (even with zero impulse). Applies
+   * `fillCarNearMiss` to the racer only (civilians have no nitro meter), preserving pairwise
+   * contributions, tank cap at 1, and `nearMissCar` edge transitions for `eventDetection`.
+   * Zero allocations.
+   */
+  senseNearMiss(world: World, dt: number): void {
+    const cars = world.cars;
+    const entrantCount = this.lookup.entrantCount;
+    const total = this.lookup.records.length;
+    const cap = this._capacity;
+    const slots = this.pool.slots;
+    const vehicles = this.vehicles;
+    const pairTouchingNow = this.pairTouchingNow;
+    const dist = NITRO.carNearMissDist;
+
+    for (let i = 0; i < entrantCount; i++) {
+      const racer = cars[i].phys;
+      const rowBase = i * total + entrantCount;
+      for (let s = 0; s < cap; s++) {
+        if (!slots[s].active) continue;
+        if (pairTouchingNow[rowBase + s] !== 0) continue;
+        const civ = vehicles[s];
+        if (!carsWithin(racer, civ, dist)) continue;
+        const rel = relativeSpeed(racer, civ);
+        fillCarNearMiss(racer, rel, dt);
+      }
     }
   }
 

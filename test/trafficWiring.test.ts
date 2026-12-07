@@ -441,7 +441,7 @@ describe('T1 wired traffic integration', () => {
     }
   });
 
-  it('applies real Rapier contact response between racer and civilian, emits traffic carHit, and leaves traffic nearMiss for T3', () => {
+  it('applies real Rapier contact response between racer and civilian, emits traffic carHit, and skips nearMiss while touching', () => {
     const rig = makeTrafficWorld('legacy', {
       entrantCount: 1,
       traffic: { seed: 405, capacity: 2, seedInitial: false },
@@ -465,9 +465,8 @@ describe('T1 wired traffic integration', () => {
       const civPhys = traffic.vehicles[civId];
 
       const carHits: GameEvents['carHit'][] = [];
-      let nearMisses = 0;
+      let nearMissWhileTouching = 0;
       bus.on('carHit', (e) => carHits.push(e));
-      bus.on('nearMiss', () => nearMisses++);
 
       let sawContact = false;
       let playerSpeedBeforeHit = 50;
@@ -477,6 +476,9 @@ describe('T1 wired traffic integration', () => {
       for (let i = 0; i < seconds(1); i++) {
         const preV = world.player.phys.speed;
         stepWorld(world, systems, DT);
+        if (traffic.isRacerTouchingSlot(0, civId) && world.player.phys.nearMissCar) {
+          nearMissWhileTouching++;
+        }
         if (traffic.isSlotInContact(civId) && !sawContact) {
           sawContact = true;
           playerSpeedBeforeHit = preV;
@@ -489,11 +491,11 @@ describe('T1 wired traffic integration', () => {
       // Normal two-sided impulse: racer slows down significantly, civilian gets pushed forward.
       expect(playerSpeedAfterHit).toBeLessThan(playerSpeedBeforeHit - 10);
       expect(civSpeedAfterHit).toBeGreaterThan(25);
-      // T2 emits carHit with roles for traffic contacts; traffic near-miss remains T3.
+      // T2 emits carHit with roles for traffic contacts; T3 skips nearMiss on touching ticks.
       expect(carHits.length).toBeGreaterThanOrEqual(1);
       expect(carHits[0].a).toBe(world.player);
       expect(carHits[0].b.role).toBe('traffic');
-      expect(nearMisses).toBe(0);
+      expect(nearMissWhileTouching).toBe(0);
     } finally {
       rig.free();
     }
