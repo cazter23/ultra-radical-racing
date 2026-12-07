@@ -64,6 +64,16 @@ export const TRAFFIC = {
   visDrawDistance: 270, // m fade distance + margin for camera offset, lag and one tick of motion
   visNearRadius: 20, // m conservative near-player exclusion radius (always treated as visible)
 
+  // --- Crashes & wrecks (0012 §1, §5) --------------------------------------------
+  wreckImpulseThreshold: 2, // m/s (unit mass) vehicle impulse or barrier inward speed to start wreck
+  wreckLinearDrag: 1.5, // 1/s ground drag applied once per fixed step while a wreck is supported
+  wreckAngularDamping: 3.0, // 1/s angular damping applied once per fixed step while supported
+  wreckSleepLinearSpeed: 0.3, // m/s below which the wreck sleep timer accumulates
+  wreckSleepAngularSpeed: 0.15, // rad/s below which the wreck sleep timer accumulates
+  wreckSleepDelay: 0.5, // s below both thresholds before zeroing residual motion and sleeping
+  racerYawInertia: 1.0, // unit-mass·m² effective yaw inertia dividing signed (r × J).y on a racer
+  racerYawKickMax: 2.0, // rad/s clamp on the sum of new traffic yaw kicks per racer per step
+
   // --- Deterministic seeding -----------------------------------------------------
   defaultSeed: 0x54524146, // default u32 traffic seed ('TRAF')
 };

@@ -1,6 +1,6 @@
 // Typed event bus. Node-safe: no DOM, no Three.js.
 import type { RaceResult } from './systems/race';
-import type { CarEntity } from './world';
+import type { CarEntity, CarHitParticipant } from './world';
 
 export interface GameEvents {
   /** Car hit a wall. Once per impact; a continuous scrape counts as one, unless a much harder hit lands mid-scrape. */
@@ -15,8 +15,8 @@ export interface GameEvents {
   driftEnd: { car: CarEntity };
   nitroStart: { car: CarEntity };
   nitroEnd: { car: CarEntity };
-  /** Two cars bumped. `impulse` is the velocity change (m/s) each car received. */
-  carHit: { a: CarEntity; b: CarEntity; impulse: number };
+  /** Two vehicles bumped (entrants and/or traffic). `impulse` is the velocity change (m/s) each received. */
+  carHit: { a: CarHitParticipant; b: CarHitParticipant; impulse: number };
   /** The cosmetic gearbox changed gear. `gear` is the new gear (1-based). */
   gearShift: { car: CarEntity; gear: number; up: boolean };
   /** Player has sustained reverse travel along the route, or recovered. Once per transition. */

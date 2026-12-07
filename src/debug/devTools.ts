@@ -202,6 +202,14 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   trafficF.add(TRAFFIC, 'cruiseSpeedMax', 10, 45, 0.5).name('cruise max m/s');
   trafficF.add(TRAFFIC, 'idmAccel', 0.5, 6, 0.1).name('IDM accel a');
   trafficF.add(TRAFFIC, 'idmComfortDecel', 1, 10, 0.1).name('IDM decel b');
+  trafficF.add(TRAFFIC, 'wreckImpulseThreshold', 0.5, 10, 0.1).name('wreck threshold m/s');
+  trafficF.add(TRAFFIC, 'wreckLinearDrag', 0, 5, 0.1).name('wreck drag 1/s');
+  trafficF.add(TRAFFIC, 'wreckAngularDamping', 0, 10, 0.1).name('wreck ang damp 1/s');
+  trafficF.add(TRAFFIC, 'wreckSleepLinearSpeed', 0.05, 1.5, 0.05).name('sleep lin m/s');
+  trafficF.add(TRAFFIC, 'wreckSleepAngularSpeed', 0.02, 1.0, 0.02).name('sleep ang rad/s');
+  trafficF.add(TRAFFIC, 'wreckSleepDelay', 0.1, 2.0, 0.05).name('sleep delay s');
+  trafficF.add(TRAFFIC, 'racerYawInertia', 0.2, 5, 0.05).name('racer yaw inertia');
+  trafficF.add(TRAFFIC, 'racerYawKickMax', 0.5, 8, 0.1).name('racer yaw kick max');
   const inputF = gui.addFolder('Input / Gamepad');
   inputF.add(INPUT, 'stickDeadzone', 0, 0.4, 0.01);
   inputF.add(INPUT, 'steerCurve', 1, 3, 0.05);

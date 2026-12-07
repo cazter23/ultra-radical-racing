@@ -1,8 +1,8 @@
-import { CarPhysics } from '../car/CarPhysics';
+import { CarPhysics, type CarContact } from '../car/CarPhysics';
 import { CAR_HALF_LENGTH, CAR_HALF_WIDTH } from '../car/carBody';
 import type { World } from '../game/world';
 import type { DriveInput } from '../input/Keyboard';
-import type { PairImpulse } from '../physics/PhysicsWorld';
+import type { PairContact } from '../physics/PhysicsWorld';
 import type { RAPIER } from '../physics/rapier';
 import { NetworkRoute } from '../track/NetworkRoute';
 import { createSection, type RaceRoute, type Section } from '../track/route';
@@ -67,7 +67,7 @@ export class TrafficRuntime {
   private readonly leaderLookup: LeaderLookup = createLeaderLookup();
   private readonly pedalOut: PedalOutput = createPedalOutput();
   private readonly laneCursor: LaneCursor = { edgeId: '', laneId: '', direction: 1, u: 0 };
-  private readonly pairImpulse: PairImpulse = { impulse: 0, nx: 0, ny: 0, nz: 0 };
+  private readonly pairContact: PairContact = { impulse: 0, nx: 0, ny: 0, nz: 0, tauA: 0 };
 
   private slotActivePrev!: Uint8Array;
   private slotGenPrev!: Int32Array;
@@ -76,6 +76,15 @@ export class TrafficRuntime {
   private dvy!: Float64Array;
   private dvz!: Float64Array;
   private hitFlag!: Uint8Array;
+  private racerYawKick!: Float64Array;
+  private wreckStartByVehicle!: Uint8Array;
+  private pairTouchingNow!: Uint8Array;
+  private pairEpisodeTriggered!: Uint8Array;
+  private touchingKeys!: Int32Array;
+  private touchingKeyCount = 0;
+  private triggeredPairs!: Int32Array;
+  private triggeredCount = 0;
+  private contactPool!: CarContact[];
   private pairIndices!: Int32Array;
   private pairCount = 0;
   private currentPairI = 0;
@@ -163,7 +172,40 @@ export class TrafficRuntime {
     this.dvy = new Float64Array(total);
     this.dvz = new Float64Array(total);
     this.hitFlag = new Uint8Array(total);
+    this.racerYawKick = new Float64Array(world.cars.length);
+    this.wreckStartByVehicle = new Uint8Array(capacity);
+    const pairTableSize = Math.max(1, total * total);
+    this.pairTouchingNow = new Uint8Array(pairTableSize);
+    this.pairEpisodeTriggered = new Uint8Array(pairTableSize);
+    this.touchingKeys = new Int32Array(pairTableSize);
+    this.touchingKeyCount = 0;
+    this.triggeredPairs = new Int32Array(pairTableSize);
+    this.triggeredCount = 0;
+    const contactPoolCap = Math.max(64, total * 4);
+    const fallbackPhys = world.player.phys;
+    this.contactPool = new Array<CarContact>(contactPoolCap);
+    for (let k = 0; k < contactPoolCap; k++) {
+      this.contactPool[k] = { a: fallbackPhys, b: fallbackPhys, impulse: 0 };
+    }
     this.pairIndices = new Int32Array(Math.max(1, total));
+  }
+
+  /** Clears all episode-triggered pair flags involving logical participant `idx`. */
+  private clearPairEpisodesFor(idx: number): void {
+    const total = this.lookup.records.length;
+    if (this.triggeredCount === 0) return;
+    let write = 0;
+    for (let k = 0; k < this.triggeredCount; k++) {
+      const pairKey = this.triggeredPairs[k];
+      const i = Math.floor(pairKey / total);
+      const j = pairKey - i * total;
+      if (i === idx || j === idx) {
+        this.pairEpisodeTriggered[pairKey] = 0;
+      } else {
+        this.triggeredPairs[write++] = pairKey;
+      }
+    }
+    this.triggeredCount = write;
   }
 
   /** Copies current start-of-step entrant states into preallocated `playerRef` and `externalVehicles`. */
@@ -204,6 +246,7 @@ export class TrafficRuntime {
         phys.activateAt(slot.x, slot.y, slot.z, slot.heading, slot.speed);
         slot.u = this.route.wrapS(phys.proj.s);
         this.slotInContact[s] = 0;
+        this.clearPairEpisodesFor(this.lookup.entrantCount + s);
         const rec = this.lookup.getTrafficSlot(s);
         if (rec) {
           rec.active = true;
@@ -212,6 +255,7 @@ export class TrafficRuntime {
       } else if (!slot.active && wasActive) {
         this.vehicles[s].deactivate();
         this.slotInContact[s] = 0;
+        this.clearPairEpisodesFor(this.lookup.entrantCount + s);
         const rec = this.lookup.getTrafficSlot(s);
         if (rec) {
           rec.active = false;
@@ -238,21 +282,37 @@ export class TrafficRuntime {
 
     pool.beginOccupancy();
 
-    // 1. Active civilians: always recorded in their own lane, plus any adjacent lane they physically overlap.
+    // 1. Active civilians: cruising cars always occupy their own lane plus any adjacent overlap;
+    // wrecks occupy only the lanes their actual (possibly rotated) footprint overlaps.
     for (let s = 0; s < this._capacity; s++) {
       const slot = pool.slots[s];
       if (!slot.active) continue;
-      const ownLane = slot.laneIndex;
-      if (ownLane >= 0 && ownLane < laneCount) {
-        pool.recordOccupant(ownLane, slot.id, slot.u, slot.speed, slot.direction, length, true, civHalfLen);
-      }
-      const lat = this.vehicles[s].proj.lateral;
+      const phys = this.vehicles[s];
+      const lat = phys.proj.lateral;
       route.sampleAt(slot.u, this.sectionScratch);
-      for (let l = 0; l < laneCount; l++) {
-        if (l === ownLane) continue;
-        const lane = findLaneInSection(this.sectionScratch, laneIds[l]);
-        if (lane && Math.abs(lat - lane.centre) < latOverlap) {
-          pool.recordOccupant(l, slot.id, slot.u, slot.speed, slot.direction, length, true, civHalfLen);
+      if (slot.wrecked) {
+        const sinRel = Math.abs(
+          Math.sin(phys.heading) * -phys.proj.tz + Math.cos(phys.heading) * phys.proj.tx,
+        );
+        const effHalfW = CAR_HALF_WIDTH + (CAR_HALF_LENGTH - CAR_HALF_WIDTH) * sinRel;
+        const wreckLatOverlap = TRAFFIC.vehicleHalfWidth + effHalfW + TRAFFIC.laneOverlapMargin;
+        for (let l = 0; l < laneCount; l++) {
+          const lane = findLaneInSection(this.sectionScratch, laneIds[l]);
+          if (lane && Math.abs(lat - lane.centre) < wreckLatOverlap) {
+            pool.recordOccupant(l, slot.id, slot.u, slot.speed, slot.direction, length, true, civHalfLen);
+          }
+        }
+      } else {
+        const ownLane = slot.laneIndex;
+        if (ownLane >= 0 && ownLane < laneCount) {
+          pool.recordOccupant(ownLane, slot.id, slot.u, slot.speed, slot.direction, length, true, civHalfLen);
+        }
+        for (let l = 0; l < laneCount; l++) {
+          if (l === ownLane) continue;
+          const lane = findLaneInSection(this.sectionScratch, laneIds[l]);
+          if (lane && Math.abs(lat - lane.centre) < latOverlap) {
+            pool.recordOccupant(l, slot.id, slot.u, slot.speed, slot.direction, length, true, civHalfLen);
+          }
         }
       }
     }
@@ -353,6 +413,11 @@ export class TrafficRuntime {
       const slot = pool.slots[s];
       if (!slot.active) continue;
       const phys = this.vehicles[s];
+      if (slot.wrecked) {
+        // Wrecks drop throttle and lane targeting; Rapier owns their XZ and yaw (0012 §1).
+        phys.prepareWreckStep(dt);
+        continue;
+      }
 
       pool.findNearestLeader(
         slot.laneIndex,
@@ -396,9 +461,10 @@ export class TrafficRuntime {
   /**
    * Fixed step 2 (called from `physicsSystem` when traffic is active): runs the single Rapier
    * `world.step(dt)` for all entrants and active civilians, collects contacts in deterministic
-   * logical participant order, keeps `world.contacts` and `touching` scoped to entrant pairs in T1,
-   * tracks `slotInContact` for retirement clearance, runs `afterStep`, and writes post-step poses
-   * back into `TrafficPool.slots`. Zero traffic-side allocations.
+   * logical participant order, records all positive-impulse contacts in `world.contacts` for
+   * role-tagged `carHit` emission, applies once-per-episode racer yaw kicks and civilian wreck
+   * transitions (0012 §1, §4, §5), runs wreck damping/sleep/wake, tracks `slotInContact`, and
+   * syncs post-step poses back into `TrafficPool.slots`. Zero traffic-side allocations.
    */
   stepPhysics(world: World, dt: number): void {
     const physics = world.physics;
@@ -411,20 +477,36 @@ export class TrafficRuntime {
     const dvy = this.dvy;
     const dvz = this.dvz;
     const hitFlag = this.hitFlag;
+    const racerYawKick = this.racerYawKick;
+    const wreckStartByVehicle = this.wreckStartByVehicle;
     const slotInContact = this.slotInContact;
+    const pairTouchingNow = this.pairTouchingNow;
+    const pairEpisodeTriggered = this.pairEpisodeTriggered;
+    const touchingKeys = this.touchingKeys;
     const pairIndices = this.pairIndices;
-    const pairImpulse = this.pairImpulse;
+    const pairContact = this.pairContact;
+    const contactPool = this.contactPool;
+    const wreckThreshold = TRAFFIC.wreckImpulseThreshold;
+    const yawInertia = Math.max(1e-6, TRAFFIC.racerYawInertia);
 
     dvx.fill(0);
     dvy.fill(0);
     dvz.fill(0);
     hitFlag.fill(0);
+    racerYawKick.fill(0);
+    wreckStartByVehicle.fill(0);
     slotInContact.fill(0);
+
+    for (let k = 0; k < this.touchingKeyCount; k++) {
+      pairTouchingNow[touchingKeys[k]] = 0;
+    }
+    this.touchingKeyCount = 0;
 
     for (let i = 0; i < entrantCount; i++) {
       records[i].phys.touching.clear();
     }
     world.contacts.length = 0;
+    let contactCount = 0;
 
     for (let i = 0; i < total; i++) {
       const recA = records[i];
@@ -451,20 +533,30 @@ export class TrafficRuntime {
         const j = pairIndices[p];
         const recB = records[j];
         const physB = recB.phys;
-        physics.impulseBetweenInto(physA.collider, physB.collider, pairImpulse);
-        const imp = pairImpulse.impulse;
+        const isRacerTraffic = i < entrantCount && j >= entrantCount;
+        physics.contactBetweenInto(physA.collider, physB.collider, physA.heading, isRacerTraffic, pairContact);
+        const imp = pairContact.impulse;
+        const pairKey = i * total + j;
+
         if (imp > 0) {
-          if (i < entrantCount && j < entrantCount) {
+          if (contactCount < contactPool.length) {
+            const slotContact = contactPool[contactCount++];
+            slotContact.a = physA;
+            slotContact.b = physB;
+            slotContact.impulse = imp;
+            world.contacts.push(slotContact);
+          } else {
             world.contacts.push({ a: physA, b: physB, impulse: imp });
           }
+
           const flatPair = physA.isYLocked && physB.isYLocked;
           const len = flatPair
-            ? Math.hypot(pairImpulse.nx, pairImpulse.nz)
-            : Math.hypot(pairImpulse.nx, pairImpulse.ny, pairImpulse.nz);
+            ? Math.hypot(pairContact.nx, pairContact.nz)
+            : Math.hypot(pairContact.nx, pairContact.ny, pairContact.nz);
           if (len > 0) {
-            const ix = (pairImpulse.nx / len) * imp;
-            const iy = flatPair ? 0 : (pairImpulse.ny / len) * imp;
-            const iz = (pairImpulse.nz / len) * imp;
+            const ix = (pairContact.nx / len) * imp;
+            const iy = flatPair ? 0 : (pairContact.ny / len) * imp;
+            const iz = (pairContact.nz / len) * imp;
             dvx[i] -= ix;
             dvy[i] -= iy;
             dvz[i] -= iz;
@@ -474,8 +566,28 @@ export class TrafficRuntime {
           }
           hitFlag[i] = 1;
           hitFlag[j] = 1;
+
+          // Crash response starts once per touching episode (0012 §1, §4, §5).
+          if (imp >= wreckThreshold && pairEpisodeTriggered[pairKey] === 0) {
+            pairEpisodeTriggered[pairKey] = 1;
+            this.triggeredPairs[this.triggeredCount++] = pairKey;
+            if (isRacerTraffic) {
+              racerYawKick[i] += pairContact.tauA / yawInertia;
+            }
+            if (recA.slotId >= 0 && !this.pool.slots[recA.slotId].wrecked) {
+              wreckStartByVehicle[recA.slotId] = 1;
+            }
+            if (recB.slotId >= 0 && !this.pool.slots[recB.slotId].wrecked) {
+              wreckStartByVehicle[recB.slotId] = 1;
+            }
+          }
         }
+
         if (imp > 0 || physics.touching(physA.collider, physB.collider)) {
+          if (pairTouchingNow[pairKey] === 0) {
+            pairTouchingNow[pairKey] = 1;
+            touchingKeys[this.touchingKeyCount++] = pairKey;
+          }
           if (i < entrantCount && j < entrantCount) {
             physA.touching.add(physB);
             physB.touching.add(physA);
@@ -486,23 +598,86 @@ export class TrafficRuntime {
       }
     }
 
-    // Entrants read back first.
-    for (let i = 0; i < entrantCount; i++) {
-      records[i].phys.afterStep(dvx[i], dvz[i], dvy[i], dt);
+    // Clear episode flags for any pair that stopped touching on this step.
+    if (this.triggeredCount > 0) {
+      let write = 0;
+      for (let k = 0; k < this.triggeredCount; k++) {
+        const pairKey = this.triggeredPairs[k];
+        if (pairTouchingNow[pairKey] !== 0) {
+          this.triggeredPairs[write++] = pairKey;
+        } else {
+          pairEpisodeTriggered[pairKey] = 0;
+        }
+      }
+      this.triggeredCount = write;
     }
 
-    // Active civilians read back solved yaw on impact, run wall response/projection, and sync slots.
+    // Entrants read back first; racers with new traffic impacts receive their clamped yaw kick once.
+    const yawKickMax = Math.max(0, TRAFFIC.racerYawKickMax);
+    for (let i = 0; i < entrantCount; i++) {
+      const phys = records[i].phys;
+      phys.afterStep(dvx[i], dvz[i], dvy[i], dt);
+      const kick = racerYawKick[i];
+      if (kick !== 0) {
+        const clamped = kick > yawKickMax ? yawKickMax : kick < -yawKickMax ? -yawKickMax : kick;
+        phys.yawRate += clamped;
+      }
+    }
+
+    // Active civilians read back, transition to wrecks on hard vehicle/wall hits, damp/sleep, and sync slots.
     const route = this.route;
     const cap = this._capacity;
+    const linearDrag = TRAFFIC.wreckLinearDrag;
+    const angularDamping = TRAFFIC.wreckAngularDamping;
+    const sleepLin = TRAFFIC.wreckSleepLinearSpeed;
+    const sleepAng = TRAFFIC.wreckSleepAngularSpeed;
+    const sleepDelay = TRAFFIC.wreckSleepDelay;
+
     for (let s = 0; s < cap; s++) {
       const slot = this.pool.slots[s];
       if (!slot.active) continue;
       const i = entrantCount + s;
       const phys = this.vehicles[s];
-      if (hitFlag[i]) {
-        phys.readSolvedYaw();
+
+      if (slot.wrecked || wreckStartByVehicle[s] !== 0) {
+        if (!slot.wrecked) {
+          slot.wrecked = true;
+          slot.wreckSleeping = false;
+          slot.wreckSleepTimer = 0;
+          slot.wreckTime = 0;
+        }
+        // Rapier owns XZ and yaw; read solved state directly without re-adding reported impulses.
+        phys.afterStepWreck(dt, linearDrag, angularDamping);
+        slot.wreckTime += dt;
+        if (phys.body.isSleeping()) {
+          slot.wreckSleeping = true;
+          slot.wreckSleepTimer = sleepDelay;
+        } else {
+          slot.wreckSleeping = false;
+          if (hitFlag[i] !== 0 || phys.speed >= sleepLin || Math.abs(phys.yawRate) >= sleepAng) {
+            slot.wreckSleepTimer = 0;
+          } else {
+            slot.wreckSleepTimer += dt;
+            if (slot.wreckSleepTimer >= sleepDelay - 1e-9) {
+              phys.sleepWreck();
+              slot.wreckSleeping = true;
+            }
+          }
+        }
+      } else {
+        if (hitFlag[i] !== 0) {
+          phys.readSolvedYaw();
+        }
+        phys.afterStep(dvx[i], dvz[i], dvy[i], dt);
+        if (phys.wallImpact >= wreckThreshold) {
+          slot.wrecked = true;
+          slot.wreckSleeping = false;
+          slot.wreckSleepTimer = 0;
+          slot.wreckTime = 0;
+          phys.syncWreckAngvel();
+        }
       }
-      phys.afterStep(dvx[i], dvz[i], dvy[i], dt);
+
       if (phys.touchingWall) slotInContact[s] = 1;
       slot.x = phys.x;
       slot.y = phys.y;
@@ -543,6 +718,10 @@ export class TrafficRuntime {
       this.slotActivePrev.fill(0);
       this.slotGenPrev.fill(0);
       this.slotInContact.fill(0);
+      this.pairTouchingNow.fill(0);
+      this.pairEpisodeTriggered.fill(0);
+      this.touchingKeyCount = 0;
+      this.triggeredCount = 0;
     }
 
     if (this.seedOnStart) {

@@ -20,6 +20,17 @@ export interface CarEntity {
   readonly driver: AIDriver | null;
 }
 
+/** Traffic endpoint in `carHit` events (decision 0012 §4). Narrow on `role === 'traffic'`. */
+export interface TrafficParticipant {
+  readonly phys: CarPhysics;
+  readonly role: 'traffic';
+  readonly slotId: number;
+  readonly generation: number;
+}
+
+/** Any vehicle endpoint in a `carHit` event: an entrant `CarEntity` or a `TrafficParticipant`. */
+export type CarHitParticipant = CarEntity | TrafficParticipant;
+
 export interface World<C extends CarEntity = CarEntity> {
   track: DrivingRoute;
   cars: C[];

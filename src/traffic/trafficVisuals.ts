@@ -122,6 +122,12 @@ function pickPaletteColor(slotId: number, generation: number): THREE.Color {
   return CIVILIAN_PALETTE[hash % CIVILIAN_PALETTE.length];
 }
 
+const WHITE_LIGHT = new THREE.Color(1, 1, 1);
+const HAZARD_ON_LIGHT = new THREE.Color(2.0, 1.8, 0.12);
+const HAZARD_OFF_LIGHT = new THREE.Color(0.12, 0.08, 0.08);
+const WRECK_TINT_MUL = 0.36;
+const HAZARD_HALF_PERIOD = 0.2; // 2.5 Hz hazard flasher blink (0.2 s on / 0.2 s off)
+
 export class TrafficVisuals {
   readonly hullMesh: THREE.InstancedMesh;
   readonly lightsMesh: THREE.InstancedMesh;
@@ -132,6 +138,7 @@ export class TrafficVisuals {
   private readonly tmpScale = new THREE.Vector3(1, 1, 1);
   private readonly tmpAxisY = new THREE.Vector3(0, 1, 0);
   private readonly tmpMat = new THREE.Matrix4();
+  private readonly tmpHullColor = new THREE.Color();
 
   constructor(
     private readonly runtime: TrafficRuntime,
@@ -159,16 +166,18 @@ export class TrafficVisuals {
     this.lightsMesh.frustumCulled = false;
     this.lightsMesh.count = 0;
 
-    // Pre-initialize instanceColor buffer once at setup so sync() allocates nothing.
+    // Pre-initialize instanceColor buffers once at setup so sync() allocates nothing.
     this.tmpMat.identity();
     for (let i = 0; i < this.maxInstances; i++) {
       this.hullMesh.setMatrixAt(i, this.tmpMat);
       this.hullMesh.setColorAt(i, CIVILIAN_PALETTE[0]);
       this.lightsMesh.setMatrixAt(i, this.tmpMat);
+      this.lightsMesh.setColorAt(i, WHITE_LIGHT);
     }
     this.hullMesh.instanceMatrix.needsUpdate = true;
     if (this.hullMesh.instanceColor) this.hullMesh.instanceColor.needsUpdate = true;
     this.lightsMesh.instanceMatrix.needsUpdate = true;
+    if (this.lightsMesh.instanceColor) this.lightsMesh.instanceColor.needsUpdate = true;
 
     scene.add(this.hullMesh);
     scene.add(this.lightsMesh);
@@ -195,9 +204,18 @@ export class TrafficVisuals {
       this.tmpQuat.setFromAxisAngle(this.tmpAxisY, heading);
       this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
 
+      const baseColor = pickPaletteColor(slot.id, slot.generation);
       this.hullMesh.setMatrixAt(activeIdx, this.tmpMat);
-      this.hullMesh.setColorAt(activeIdx, pickPaletteColor(slot.id, slot.generation));
       this.lightsMesh.setMatrixAt(activeIdx, this.tmpMat);
+      if (slot.wrecked) {
+        this.tmpHullColor.copy(baseColor).multiplyScalar(WRECK_TINT_MUL);
+        this.hullMesh.setColorAt(activeIdx, this.tmpHullColor);
+        const hazardOn = (Math.floor(slot.wreckTime / HAZARD_HALF_PERIOD) & 1) === 0;
+        this.lightsMesh.setColorAt(activeIdx, hazardOn ? HAZARD_ON_LIGHT : HAZARD_OFF_LIGHT);
+      } else {
+        this.hullMesh.setColorAt(activeIdx, baseColor);
+        this.lightsMesh.setColorAt(activeIdx, WHITE_LIGHT);
+      }
       activeIdx += 1;
     }
 
@@ -207,6 +225,7 @@ export class TrafficVisuals {
       this.hullMesh.instanceMatrix.needsUpdate = true;
       if (this.hullMesh.instanceColor) this.hullMesh.instanceColor.needsUpdate = true;
       this.lightsMesh.instanceMatrix.needsUpdate = true;
+      if (this.lightsMesh.instanceColor) this.lightsMesh.instanceColor.needsUpdate = true;
     }
   }
 }

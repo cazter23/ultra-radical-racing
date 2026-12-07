@@ -27,6 +27,12 @@ export interface TrafficSlot {
   /** Drawn target cruise speed for this spawn (m/s). */
   cruiseSpeed: number;
   wrecked: boolean;
+  /** True once a wreck has settled below thresholds for `wreckSleepDelay` and slept in Rapier. */
+  wreckSleeping: boolean;
+  /** Accumulated simulated seconds below both wreck sleep speed thresholds. */
+  wreckSleepTimer: number;
+  /** Elapsed simulated seconds since this slot entered the wreck state (drives hazard flashers). */
+  wreckTime: number;
 }
 
 /** Caller-owned output for nearest-leader queries in a lane. */
@@ -111,6 +117,9 @@ export class TrafficPool {
         speed: 0,
         cruiseSpeed: 0,
         wrecked: false,
+        wreckSleeping: false,
+        wreckSleepTimer: 0,
+        wreckTime: 0,
       };
     }
     this.slots = slots;
@@ -184,6 +193,9 @@ export class TrafficPool {
     slot.speed = speed;
     slot.cruiseSpeed = cruiseSpeed;
     slot.wrecked = false;
+    slot.wreckSleeping = false;
+    slot.wreckSleepTimer = 0;
+    slot.wreckTime = 0;
     this._activeCount += 1;
     return slot;
   }
@@ -200,6 +212,9 @@ export class TrafficPool {
     slot.active = false;
     slot.laneIndex = -1;
     slot.wrecked = false;
+    slot.wreckSleeping = false;
+    slot.wreckSleepTimer = 0;
+    slot.wreckTime = 0;
     slot.speed = 0;
     this._activeCount -= 1;
     return true;
@@ -226,6 +241,9 @@ export class TrafficPool {
       slot.speed = 0;
       slot.cruiseSpeed = 0;
       slot.wrecked = false;
+      slot.wreckSleeping = false;
+      slot.wreckSleepTimer = 0;
+      slot.wreckTime = 0;
     }
     this._activeCount = 0;
     this.occCount.fill(0);

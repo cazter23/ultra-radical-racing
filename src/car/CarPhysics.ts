@@ -207,6 +207,7 @@ export class CarPhysics {
 
     this.body.setEnabled(true);
     this.collider.setEnabled(true);
+    this.body.wakeUp();
     this.body.setEnabledTranslations(true, false, true, false);
     this.yLocked = true;
     if (!this.lockYaw) {
@@ -246,9 +247,95 @@ export class CarPhysics {
 
   /** Reads solved yaw angle and angular velocity from a yaw-unlocked Rapier body before sync overwrites them. */
   readSolvedYaw() {
-    const rot = this.body.rotation();
+    const rot = this.body.rotation(this.tmpQuat);
     this.heading = 2 * Math.atan2(rot.y, rot.w);
-    this.yawRate = this.body.angvel().y;
+    this.yawRate = this.body.angvel(this.tmpVec).y;
+  }
+
+  /**
+   * Prepares a wrecked civilian for the Rapier step without overwriting its Rapier-owned XZ/yaw or
+   * waking a sleeping body (decision 0012 §1). Zero allocations.
+   */
+  prepareWreckStep(dt: number) {
+    this.t += dt;
+    this.prevX = this.x;
+    this.prevY = this.y;
+    this.prevZ = this.z;
+    this.prevHeading = this.heading;
+    this.wallImpact = 0;
+    this.nearMissWall = false;
+    this.steer = 0;
+    this.drifting = false;
+    this.handbraking = false;
+    this.boosting = false;
+    this.longAccel = 0;
+  }
+
+  /**
+   * Post-solve read-back for a wrecked civilian (decision 0012 §1): reads Rapier's solved pose,
+   * linear velocity and angular velocity directly (never adding reported impulses onto a velocity
+   * that already includes them), updates route projection and wall-touch state, and applies
+   * ground drag and angular damping once per fixed step while awake and supported. Zero allocations.
+   */
+  afterStepWreck(dt: number, linearDrag: number, angularDamping: number) {
+    const p = this.body.translation(this.tmpVec);
+    this.x = p.x;
+    this.y = p.y;
+    this.z = p.z;
+    const rot = this.body.rotation(this.tmpQuat);
+    this.heading = 2 * Math.atan2(rot.y, rot.w);
+    const lv = this.body.linvel(this.tmpVec);
+    this.vx = lv.x;
+    if (!this.grounded) this.vy = lv.y;
+    this.vz = lv.z;
+    this.yawRate = this.body.angvel(this.tmpVec).y;
+
+    if (!(this.track instanceof NetworkRoute)) {
+      this.track.project(this.x, this.z, this.proj.index, this.proj);
+    }
+    this.touchingWall = this.physics.wallContactInto(this.collider, this.tmpWall);
+    this.probeGround(dt);
+
+    if (!this.body.isSleeping() && this.grounded) {
+      const linMul = Math.exp(-Math.max(0, linearDrag) * dt);
+      this.vx *= linMul;
+      this.vz *= linMul;
+      const angMul = Math.exp(-Math.max(0, angularDamping) * dt);
+      this.yawRate *= angMul;
+      this.tmpVec.x = this.vx;
+      this.tmpVec.y = this.vy;
+      this.tmpVec.z = this.vz;
+      this.body.setLinvel(this.tmpVec, false);
+      this.tmpVec.x = 0;
+      this.tmpVec.y = this.yawRate;
+      this.tmpVec.z = 0;
+      this.body.setAngvel(this.tmpVec, false);
+    }
+
+    const fx = Math.sin(this.heading);
+    const fz = Math.cos(this.heading);
+    this.fwdSpeed = this.vx * fx + this.vz * fz;
+    this.latSpeed = this.vx * -fz + this.vz * fx;
+    this.slip = Math.atan2(Math.abs(this.latSpeed), Math.max(Math.abs(this.fwdSpeed), 1));
+  }
+
+  /** Zeroes residual motion and puts a settled wreck to sleep in Rapier (wakes automatically on hit). */
+  sleepWreck() {
+    this.vx = this.vy = this.vz = 0;
+    this.yawRate = 0;
+    this.fwdSpeed = this.latSpeed = this.slip = 0;
+    this.body.setLinvel(this.tmpZero, false);
+    this.body.setAngvel(this.tmpZero, false);
+    this.body.sleep();
+  }
+
+  /** Restores `this.yawRate` onto a yaw-unlocked body after a barrier hit starts a wreck. */
+  syncWreckAngvel() {
+    if (this.lockYaw) return;
+    this.tmpVec.x = 0;
+    this.tmpVec.y = this.yawRate;
+    this.tmpVec.z = 0;
+    this.body.setAngvel(this.tmpVec, false);
   }
 
   /** Teleports the car onto the track, at rest. Also the AI's stuck reset. */

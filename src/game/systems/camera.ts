@@ -20,6 +20,10 @@ export function cameraSystem(world: World<Car>, bus: GameBus, camera: THREE.Pers
   bus.on('landing', ({ car, impact }) => {
     if (car === world.player && impact > 3) chase.addShake(Math.min(1, impact / 25));
   });
+  // Car/traffic crash shake is impact feedback like wallHit/landing (decision 0012 §4).
+  bus.on('carHit', ({ a, b, impulse }) => {
+    if ((a === world.player || b === world.player) && impulse > 1.5) chase.addShake(Math.min(1, impulse / 18));
+  });
   bus.on('gearShift', ({ car, up }) => {
     chase.effectsOn = FX.enabled;
     if (car === world.player && up) chase.kick(CAMERA.gearKickFov, CAMERA.gearKickShake, CAMERA.gearKickBack);

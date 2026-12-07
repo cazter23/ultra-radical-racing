@@ -33,6 +33,14 @@ export interface PairImpulse {
   nz: number;
 }
 
+/**
+ * Contact pair impulse plus signed world-space yaw moment `(r × J).y` on the first collider
+ * (`tauA`), used for racer traffic impacts (decision 0012 §5).
+ */
+export interface PairContact extends PairImpulse {
+  tauA: number;
+}
+
 export class PhysicsWorld {
   world: RAPIER.World;
   private readonly walls: RAPIER.Collider[] = [];
@@ -166,6 +174,49 @@ export class PhysicsWorld {
     out.nz += n.z * s * imp;
   };
 
+  private contactTarget: PairContact | null = null;
+  private contactComputeTorqueA = false;
+  private contactCosA = 1;
+  private contactSinA = 0;
+  private readonly tmpNormal = { x: 0, y: 0, z: 0 };
+  private readonly tmpLocalPt = { x: 0, y: 0, z: 0 };
+  private readonly accumulateContact = (m: RAPIER.TempContactManifold, flipped: boolean) => {
+    const num = m.numContacts();
+    if (num <= 0) return;
+    let impSum = 0;
+    for (let k = 0; k < num; k++) impSum += m.contactImpulse(k);
+    if (impSum <= 0) return;
+    const n = m.normal(this.tmpNormal);
+    const s = flipped ? -1 : 1;
+    const out = this.contactTarget!;
+    out.impulse += impSum;
+    out.nx += n.x * s * impSum;
+    out.ny += n.y * s * impSum;
+    out.nz += n.z * s * impSum;
+
+    if (this.contactComputeTorqueA) {
+      const ch = this.contactCosA;
+      const sh = this.contactSinA;
+      for (let k = 0; k < num; k++) {
+        const imp = m.contactImpulse(k);
+        if (imp <= 0) continue;
+        const lp = flipped
+          ? m.localContactPoint2(k, this.tmpLocalPt)
+          : m.localContactPoint1(k, this.tmpLocalPt);
+        if (!lp) continue;
+        // Capsule collider is rotated +90° about local X so collider (x, y, z) -> body (x, -z, y).
+        const bx = lp.x;
+        const bz = lp.y;
+        const rwx = bx * ch + bz * sh;
+        const rwz = -bx * sh + bz * ch;
+        // Impulse applied ON collider A points along -n * s.
+        const jx = -n.x * s * imp;
+        const jz = -n.z * s * imp;
+        out.tauA += rwz * jx - rwx * jz;
+      }
+    }
+  };
+
   /** Allocation-free wall contact query writing into caller-owned `out`. Returns true on contact. */
   wallContactInto(collider: RAPIER.Collider, out: WallContact, onVerticalContact?: () => void): boolean {
     let found = false;
@@ -210,6 +261,34 @@ export class PhysicsWorld {
     this.impulseTarget = out;
     this.world.contactPair(a, b, this.accumulateImpulse);
     this.impulseTarget = null;
+    return out;
+  }
+
+  /**
+   * Allocation-free pair impulse query that also accumulates world-space yaw torque `(r × J).y`
+   * on collider `a` when `computeTorqueA` is true (using `a`'s yaw `headingA`).
+   */
+  contactBetweenInto(
+    a: RAPIER.Collider,
+    b: RAPIER.Collider,
+    headingA: number,
+    computeTorqueA: boolean,
+    out: PairContact,
+  ): PairContact {
+    out.impulse = 0;
+    out.nx = 0;
+    out.ny = 0;
+    out.nz = 0;
+    out.tauA = 0;
+    this.contactTarget = out;
+    this.contactComputeTorqueA = computeTorqueA;
+    if (computeTorqueA) {
+      this.contactCosA = Math.cos(headingA);
+      this.contactSinA = Math.sin(headingA);
+    }
+    this.world.contactPair(a, b, this.accumulateContact);
+    this.contactTarget = null;
+    this.contactComputeTorqueA = false;
     return out;
   }
 
