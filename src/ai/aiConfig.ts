@@ -57,4 +57,12 @@ export const AI = {
   nitroClearAhead: 26, // m clear ahead in our lane before boosting
   nitroBurstMax: 0.95, // s max continuous boost burst so rivals spread nitro across laps
   nitroCooldown: 3.5, // s minimum gap between rival nitro bursts
+
+  // Traffic & wreck avoidance (read only when world.traffic is active; traffic-off path untouched)
+  trafficBrakeDecel: 34, // m/s² conservative decel used for closing-speed sight distance & braking
+  trafficSightTime: 0.75, // s lead time × closing speed for early lane changes around traffic/wrecks
+  trafficMaxLookAhead: 145, // m max forward sight distance for stopped wrecks at top/nitro speed
+  trafficNitroClearAhead: 75, // m clear ahead of civilians/wrecks before starting/holding AI nitro
+  trafficTightWallMargin: 2.0, // m fallback wall margin only when normal margin leaves no passing room
+  trafficTightPassGap: 0.55, // m minimum extra body-to-body gap in narrow-street squeeze fallback
 };

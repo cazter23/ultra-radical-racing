@@ -1081,12 +1081,13 @@ describe('T2 crashes, wrecks, racer yaw kick and traffic carHit', () => {
     vi.spyOn(Math, 'random').mockImplementation(seededRandom(4242));
     const rig = makeRig('legacy', {
       entrantCount: AI.count + 1,
-      allAI: true,
+      allAI: false,
       traffic: { seed: 202605, capacity: 23 },
     });
     try {
-      const { world, bus, systems } = rig;
+      const { world, bus, playerInput, systems } = rig;
       const traffic = world.traffic!;
+      playerInput.throttle = 1;
 
       const hitLog: Array<{ step: number; idA: number; idB: number; impulse: number }> = [];
       let curStep = 0;
@@ -1128,11 +1129,13 @@ describe('T2 crashes, wrecks, racer yaw kick and traffic carHit', () => {
         })),
       });
 
-      // Spawn an intentional cluster just ahead of the grid so the 6 AI racers pile into it.
+      // Spawn an intentional cluster directly in the manual player's launch path so a real
+      // multi-car pile-up occurs while the 5 AI rivals react around it.
       const setupPileupCluster = () => {
-        spawnCivilianAt(world, 'legacy-left', 155, -4.5, 14);
-        spawnCivilianAt(world, 'legacy-centre', 162, 0, 14);
-        spawnCivilianAt(world, 'legacy-right', 160, 4.5, 14);
+        const pLat = world.player.phys.proj.lateral;
+        spawnCivilianAt(world, 'legacy-left', 142, pLat - 2.3, 4);
+        spawnCivilianAt(world, 'legacy-centre', 138, pLat + 0.3, 4);
+        spawnCivilianAt(world, 'legacy-right', 145, pLat + 2.4, 4);
       };
 
       setupPileupCluster();

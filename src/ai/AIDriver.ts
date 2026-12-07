@@ -1,5 +1,5 @@
 import { AI } from './aiConfig';
-import { CAR_HALF_WIDTH, LAND_EPS, LAUNCH_LOOKAHEAD } from '../car/carBody';
+import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, LAND_EPS, LAUNCH_LOOKAHEAD } from '../car/carBody';
 import { CAR } from '../car/carConfig';
 import type { CarPhysics } from '../car/CarPhysics';
 import { emptyInput, type DriveInput } from '../input/Keyboard';
@@ -234,15 +234,18 @@ export class AIDriver {
     return cap;
   }
 
-  /** Reference autopilot path; flat routes retain the baseline behavior. */
+  /** Reference autopilot path; flat routes retain the baseline behavior when traffic is off. */
   private driveAutopilot(
     car: CarPhysics,
     others: CarPhysics[],
     time: number,
     dt: number,
     speedMul: number,
-    _traffic?: readonly TrafficObstacle[],
+    traffic?: readonly TrafficObstacle[],
   ): DriveInput {
+    if (traffic && traffic.length > 0) {
+      return this.driveAutopilotTraffic(car, others, traffic, time, dt, speedMul);
+    }
     const t = this.track;
     const o = this.out;
     const v = Math.max(0, car.fwdSpeed);
@@ -325,6 +328,530 @@ export class AIDriver {
     return o;
   }
 
+  /**
+   * Required forward sight distance (m) for a traffic obstacle given our speed `v` and its
+   * route-tangent speed `obsSpeed`, reserving braking distance + lane-change lead margin.
+   */
+  private trafficSightDistance(v: number, obsSpeed: number, wrecked: boolean): number {
+    const dv = v > obsSpeed ? v - obsSpeed : 0;
+    const decel = Math.max(10, AI.trafficBrakeDecel);
+    const stopDist = (dv * dv) / (2 * decel);
+    const lead = dv * AI.trafficSightTime;
+    const extra = wrecked ? 14 : 10;
+    const needed = stopDist + lead + AI.followGap + extra;
+    const maxSight = AI.trafficMaxLookAhead;
+    return needed <= AI.passLookAhead ? AI.passLookAhead : needed > maxSight ? maxSight : needed;
+  }
+
+  /**
+   * Kinematic safe speed cap (m/s) for an obstacle `ds` metres ahead (centre-to-centre) with
+   * half-length `obsHalfLen` and route-tangent speed `obsSpeed`. Returns `Infinity` if clear.
+   */
+  private trafficSafeApproachSpeed(
+    ds: number,
+    obsHalfLen: number,
+    obsSpeed: number,
+    wrecked: boolean,
+    decel: number,
+  ): number {
+    const safeBumperGap = (AI.followGap - CAR_HALF_LENGTH * 2) + (wrecked ? 2.5 : 1.2);
+    const bumperGap = ds - CAR_HALF_LENGTH - obsHalfLen;
+    const avail = bumperGap - safeBumperGap;
+    const vObs = obsSpeed > 0 ? obsSpeed : 0;
+    if (avail <= 0) {
+      return Math.max(0, vObs - Math.min(2.5, -avail * 0.6));
+    }
+    return vObs + Math.sqrt(2 * Math.max(10, decel) * avail);
+  }
+
+  /**
+   * Checks whether `candLane` (physical lateral offset) is clear of all entrants AND active
+   * traffic/wrecks for passing `blocker` at `blockGap`, rejecting gaps a civilian or sliding
+   * wreck is about to close (0012 §4 item 1). Zero allocations.
+   */
+  private isTrafficLaneFree(
+    car: CarPhysics,
+    blocker: CarPhysics | null,
+    others: CarPhysics[],
+    traffic: readonly TrafficObstacle[],
+    s: number,
+    v: number,
+    blockGap: number,
+    blockerSpeed: number,
+    candLane: number,
+    clearance: number,
+  ): boolean {
+    const len = this.track.length;
+    const behind = -AI.alongsideBehind;
+    const baseAhead = blockGap + 14;
+    for (let i = 0; i < others.length; i++) {
+      const other = others[i];
+      if (other === car || other === blocker) continue;
+      const ds = wrapDelta(s, other.s, len);
+      if (ds > behind && ds < baseAhead && Math.abs(other.proj.lateral - candLane) < clearance) {
+        return false;
+      }
+    }
+
+    const dvBlock = v - blockerSpeed > 1 ? v - blockerSpeed : 1;
+    const tPass = blockGap / dvBlock < 2.0 ? blockGap / dvBlock : 2.0;
+    const tLat = tPass < 0.6 ? tPass : 0.6;
+    const myY = car.y;
+
+    for (let i = 0; i < traffic.length; i++) {
+      const obs = traffic[i];
+      if (obs.phys === blocker) continue;
+      if (Math.abs(obs.y - myY) > 2.5) continue;
+
+      const effClear = clearance + (obs.halfWidth - CAR_HALF_WIDTH) + (obs.wrecked ? 0.25 : 0);
+      const lat0 = obs.lateral;
+      const lat1 = lat0 + obs.latVel * tLat;
+      const latMin = lat0 < lat1 ? lat0 : lat1;
+      const latMax = lat0 > lat1 ? lat0 : lat1;
+      if (candLane < latMin - effClear || candLane > latMax + effClear) continue;
+
+      const ds = wrapDelta(s, obs.s, len);
+      const dvObs = v > obs.speedAlong ? v - obs.speedAlong : 0;
+      const extraAhead = dvObs * 0.35 + (obs.wrecked ? 4 : 0);
+      if (ds > behind && ds < baseAhead + extraAhead) return false;
+
+      // Predict longitudinal gap at pass completion so we don't commit to a gap a slower
+      // civilian or stopped wreck ahead is closing onto the pass point.
+      const dsAtPass = ds - blockGap + (obs.speedAlong - blockerSpeed) * tPass;
+      const postPassMargin = 16 + dvObs * 0.25;
+      if (dsAtPass > behind && dsAtPass < postPassMargin) return false;
+      if (ds > behind && dsAtPass <= behind) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Scans evenly spaced physical lanes across `[minPhys, maxPhys]` to find an open corridor
+   * closest to `prefPhys` when the immediate sides of a traffic blocker are occupied (e.g. two
+   * staggered civilians in adjacent lanes). Returns `NaN` when the whole width is blocked.
+   */
+  private findOpenTrafficCorridor(
+    car: CarPhysics,
+    others: CarPhysics[],
+    traffic: readonly TrafficObstacle[],
+    s: number,
+    v: number,
+    blockGap: number,
+    blockerSpeed: number,
+    minPhys: number,
+    maxPhys: number,
+    prefPhys: number,
+    clearance: number,
+  ): number {
+    if (minPhys > maxPhys) return NaN;
+    const steps = 6;
+    let best = NaN;
+    let bestDist = Infinity;
+    const span = maxPhys - minPhys;
+    for (let k = 0; k <= steps; k++) {
+      const cand = steps > 0 ? minPhys + (span * k) / steps : (minPhys + maxPhys) * 0.5;
+      if (!this.isTrafficLaneFree(car, null, others, traffic, s, v, blockGap, blockerSpeed, cand, clearance)) {
+        continue;
+      }
+      const d = Math.abs(cand - prefPhys);
+      if (d < bestDist) {
+        bestDist = d;
+        best = cand;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Traffic-aware autopilot path (`?traffic&autopilot`): shares the same closing-speed sight
+   * distance, rotated wreck footprint, multi-car corridor clearance, alongside protection and
+   * kinematic braking as rivals so `?autopilot` threads and brakes cleanly through traffic.
+   */
+  private driveAutopilotTraffic(
+    car: CarPhysics,
+    others: CarPhysics[],
+    traffic: readonly TrafficObstacle[],
+    time: number,
+    dt: number,
+    speedMul: number,
+  ): DriveInput {
+    const t = this.track;
+    const o = this.out;
+    const v = Math.max(0, car.fwdSpeed);
+    const s = this.guidanceS(car);
+    const myLat = car.proj.lateral;
+    const L = AI.lookAheadBase + v * AI.lookAheadPerSpeed;
+    const section = t.sampleAt(s, this.section);
+    const p = t.sampleAt(s + L, this.pt);
+    const ahead = t.sampleAt(s + Math.max(L + 22, AI.passRoomAhead), this.aheadSection);
+
+    let maxC = 0;
+    let nearMaxC = 0;
+    let nearSignedC = 0;
+    const horizon = 30 + v * 1.1;
+    const nearWindow = L + 24;
+    for (let k = 0; k <= horizon; k += 6) {
+      const c = t.curvatureAt(s + k);
+      const ac = Math.abs(c);
+      if (ac > maxC) maxC = ac;
+      if (k <= nearWindow && ac > nearMaxC) {
+        nearMaxC = ac;
+        nearSignedC = c;
+      }
+    }
+
+    const wallMargin = AI.wallMargin;
+    const tightExtra =
+      nearMaxC > AI.tightCornerCurv
+        ? Math.min(AI.tightCornerMarginMax, (nearMaxC - AI.tightCornerCurv) * AI.tightCornerGain)
+        : 0;
+    const leftMargin = wallMargin + (nearSignedC < 0 ? tightExtra : 0);
+    const rightMargin = wallMargin + (nearSignedC > 0 ? tightExtra : 0);
+    const chordShift =
+      nearSignedC > 0 ? tightExtra * AI.tightCornerChordComp : nearSignedC < 0 ? -tightExtra * AI.tightCornerChordComp : 0;
+    const left = Math.max(0, Math.min(section.leftWidth, p.leftWidth) - leftMargin);
+    const right = Math.max(0, Math.min(section.rightWidth, p.rightWidth) - rightMargin);
+    const passLeft = Math.max(0, Math.min(left, ahead.leftWidth - leftMargin));
+    const passRight = Math.max(0, Math.min(right, ahead.rightWidth - rightMargin));
+
+    const tightLeftMargin = AI.trafficTightWallMargin + (nearSignedC < 0 ? tightExtra : 0);
+    const tightRightMargin = AI.trafficTightWallMargin + (nearSignedC > 0 ? tightExtra : 0);
+    const tightLeft = Math.max(left, Math.min(section.leftWidth, p.leftWidth, ahead.leftWidth) - tightLeftMargin);
+    const tightRight = Math.max(right, Math.min(section.rightWidth, p.rightWidth, ahead.rightWidth) - tightRightMargin);
+
+    let cornerTarget = Math.sqrt(AI.lateralGrip / Math.max(maxC, 1e-4));
+    const crestCap = t.verticalCurvatureAt ? this.crestSpeed(s, horizon) : Infinity;
+    if (t.verticalCurvatureAt) cornerTarget = Math.min(cornerTarget, crestCap);
+    const baseTarget = Math.min(CAR.maxSpeed * this.skill * speedMul, cornerTarget);
+
+    if (this.passHoldT > 0) this.passHoldT = Math.max(0, this.passHoldT - dt);
+    if (this.reopenT > 0) this.reopenT = Math.max(0, this.reopenT - dt);
+
+    let desiredLane = Math.max(-left, Math.min(right, this.baseLane + Math.sin(time * 0.11 + this.phase) * 4));
+    const minBodyGap = CAR_HALF_WIDTH * 2;
+    const passClear = Math.max(minBodyGap + 0.8, AI.passClearance);
+    const sideClear = Math.max(minBodyGap + 0.6, AI.sideClearance);
+
+    // Find closest blocking entrant or traffic obstacle ahead.
+    let blocker: CarPhysics | null = null;
+    let blockerObs: TrafficObstacle | null = null;
+    let blockGap = Infinity;
+    let blockerLat = 0;
+    let blockerSpeed = 0;
+    let blockerExtraHalfW = 0;
+
+    for (let i = 0; i < others.length; i++) {
+      const other = others[i];
+      if (other === car) continue;
+      const ds = wrapDelta(s, other.s, t.length);
+      if (ds <= 0 || ds >= AI.passLookAhead) continue;
+      const oLat = other.proj.lateral;
+      if (Math.abs(oLat - myLat) >= passClear * 0.9 && Math.abs(oLat - desiredLane) >= passClear * 0.9) continue;
+      if (v > other.fwdSpeed + 0.5 || (v > 2 && other.fwdSpeed < 5)) {
+        if (ds < blockGap) {
+          blocker = other;
+          blockerObs = null;
+          blockGap = ds;
+          blockerLat = oLat;
+          blockerSpeed = other.fwdSpeed;
+          blockerExtraHalfW = 0;
+        }
+      }
+    }
+
+    for (let i = 0; i < traffic.length; i++) {
+      const obs = traffic[i];
+      if (Math.abs(obs.y - car.y) > 2.5) continue;
+      const ds = wrapDelta(s, obs.s, t.length);
+      if (ds <= 0) continue;
+      const sight = this.trafficSightDistance(v, obs.speedAlong, obs.wrecked);
+      if (ds >= sight) continue;
+      const extraHalfW = obs.halfWidth - CAR_HALF_WIDTH;
+      const blockW = passClear * 0.9 + extraHalfW + (obs.wrecked ? 0.35 : 0);
+      const ttc = ds / Math.max(1, v - obs.speedAlong);
+      const predLat = obs.lateral + obs.latVel * (ttc < 0.5 ? ttc : 0.5);
+      const blocks =
+        Math.abs(obs.lateral - myLat) < blockW ||
+        Math.abs(obs.lateral - this.lane) < blockW ||
+        Math.abs(obs.lateral - desiredLane) < blockW ||
+        Math.abs(predLat - myLat) < blockW;
+      if (!blocks) continue;
+      const closing = v > obs.speedAlong + 0.5 || obs.wrecked || (v > 2 && obs.speedAlong < 5);
+      if (closing && ds < blockGap) {
+        blocker = obs.phys;
+        blockerObs = obs;
+        blockGap = ds;
+        blockerLat = obs.lateral;
+        blockerSpeed = obs.speedAlong;
+        blockerExtraHalfW = extraHalfW;
+      }
+    }
+
+    let passingCleanly = false;
+    let activelyAvoiding = false;
+    let tightSqueeze = false;
+    let yieldCap = Infinity;
+
+    if (blocker) {
+      const effPassClear = passClear + blockerExtraHalfW + (blockerObs?.wrecked ? 0.35 : 0);
+      const leftPhys = blockerLat - effPassClear;
+      const rightPhys = blockerLat + effPassClear;
+      const leftLane = leftPhys - chordShift;
+      const rightLane = rightPhys - chordShift;
+      const leftOpen =
+        leftLane >= -passLeft &&
+        this.isTrafficLaneFree(car, blocker, others, traffic, s, v, blockGap, blockerSpeed, leftPhys, sideClear);
+      const rightOpen =
+        rightLane <= passRight &&
+        this.isTrafficLaneFree(car, blocker, others, traffic, s, v, blockGap, blockerSpeed, rightPhys, sideClear);
+      const leftRoom = blockerLat - chordShift - -passLeft;
+      const rightRoom = passRight - (blockerLat - chordShift);
+
+      let chosen: -1 | 0 | 1 = 0;
+      if (this.passSide === -1 && leftOpen) chosen = -1;
+      else if (this.passSide === 1 && rightOpen) chosen = 1;
+      else if (leftOpen && rightOpen) {
+        if (myLat < blockerLat - 0.6 && leftRoom >= rightRoom - 1.5) chosen = -1;
+        else if (myLat > blockerLat + 0.6 && rightRoom >= leftRoom - 1.5) chosen = 1;
+        else chosen = leftRoom >= rightRoom ? -1 : 1;
+      } else if (leftOpen) chosen = -1;
+      else if (rightOpen) chosen = 1;
+
+      if (chosen !== 0) {
+        this.passSide = chosen;
+        this.passHoldT = AI.passHoldTime;
+        desiredLane = Math.max(-left, Math.min(right, chosen === -1 ? leftLane : rightLane));
+        passingCleanly = true;
+        activelyAvoiding = true;
+      } else {
+        // Check open multi-lane corridor across normal road bounds, then narrow-street squeeze fallback.
+        const altPhys = this.findOpenTrafficCorridor(
+          car, others, traffic, s, v, blockGap, blockerSpeed,
+          -passLeft + chordShift, passRight + chordShift, myLat, sideClear,
+        );
+        if (!Number.isNaN(altPhys)) {
+          desiredLane = Math.max(-left, Math.min(right, altPhys - chordShift));
+          this.passSide = altPhys < blockerLat ? -1 : 1;
+          this.passHoldT = AI.passHoldTime * 0.5;
+          passingCleanly = true;
+          activelyAvoiding = true;
+        } else {
+          const tightClear = minBodyGap + AI.trafficTightPassGap;
+          const squeezePhys = this.findOpenTrafficCorridor(
+            car, others, traffic, s, v, blockGap, blockerSpeed,
+            -tightLeft + chordShift, tightRight + chordShift, myLat, tightClear,
+          );
+          if (!Number.isNaN(squeezePhys)) {
+            desiredLane = Math.max(-tightLeft, Math.min(tightRight, squeezePhys - chordShift));
+            this.passSide = squeezePhys < blockerLat ? -1 : 1;
+            passingCleanly = true;
+            activelyAvoiding = true;
+            tightSqueeze = true;
+          } else {
+            this.passSide = 0;
+          }
+        }
+      }
+    } else if (this.passHoldT <= 0) {
+      this.passSide = 0;
+    }
+
+    // Alongside side-by-side protection (entrants + traffic).
+    const boundLeft = tightSqueeze ? tightLeft : left;
+    const boundRight = tightSqueeze ? tightRight : right;
+    let minAllowed = -boundLeft;
+    let maxAllowed = boundRight;
+    let squeezed = false;
+    let squeezeYieldSpeed = Infinity;
+
+    for (let i = 0; i < others.length; i++) {
+      const other = others[i];
+      if (other === car) continue;
+      const ds = wrapDelta(s, other.s, t.length);
+      if (ds <= -AI.alongsideBehind || ds >= AI.alongsideAhead) continue;
+      if (other === blocker && ds > minBodyGap + 0.6) continue;
+      const oLat = other.proj.lateral;
+      const sign = myLat < oLat ? -1 : 1;
+      if (sign === -1) {
+        const cap = oLat - sideClear - chordShift;
+        if (cap < -boundLeft) {
+          squeezed = true;
+          if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, other.fwdSpeed - 3);
+        }
+        maxAllowed = Math.min(maxAllowed, cap);
+      } else {
+        const floor = oLat + sideClear - chordShift;
+        if (floor > boundRight) {
+          squeezed = true;
+          if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, other.fwdSpeed - 3);
+        }
+        minAllowed = Math.max(minAllowed, floor);
+      }
+    }
+
+    for (let i = 0; i < traffic.length; i++) {
+      const obs = traffic[i];
+      if (Math.abs(obs.y - car.y) > 2.5) continue;
+      const ds = wrapDelta(s, obs.s, t.length);
+      const lenDelta = obs.halfLength - CAR_HALF_LENGTH;
+      if (ds <= -(AI.alongsideBehind + lenDelta) || ds >= AI.alongsideAhead + lenDelta) continue;
+      if (obs.phys === blocker && ds > minBodyGap + 0.6) continue;
+      const effSide = (tightSqueeze ? minBodyGap + AI.trafficTightPassGap : sideClear) + (obs.halfWidth - CAR_HALF_WIDTH);
+      const oLat = obs.lateral;
+      const sign = myLat < oLat ? -1 : 1;
+      if (sign === -1) {
+        const cap = oLat - effSide - chordShift;
+        if (cap < -boundLeft) {
+          squeezed = true;
+          if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, Math.max(0, obs.speedAlong - 2));
+        }
+        maxAllowed = Math.min(maxAllowed, cap);
+      } else {
+        const floor = oLat + effSide - chordShift;
+        if (floor > boundRight) {
+          squeezed = true;
+          if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, Math.max(0, obs.speedAlong - 2));
+        }
+        minAllowed = Math.max(minAllowed, floor);
+      }
+      if (Math.abs(oLat - desiredLane) < effSide) activelyAvoiding = true;
+    }
+
+    if (minAllowed <= maxAllowed) {
+      desiredLane = Math.max(minAllowed, Math.min(maxAllowed, desiredLane));
+      if (this.lane < minAllowed && myLat > this.lane) this.lane = Math.min(minAllowed, myLat);
+      if (this.lane > maxAllowed && myLat < this.lane) this.lane = Math.max(maxAllowed, myLat);
+    } else {
+      squeezed = true;
+      desiredLane = Math.max(-boundLeft, Math.min(boundRight, myLat));
+    }
+
+    if (squeezed && squeezeYieldSpeed < Infinity) {
+      yieldCap = Math.min(yieldCap, Math.max(0, squeezeYieldSpeed));
+    }
+    if (tightSqueeze) {
+      yieldCap = Math.min(yieldCap, Math.max(blockerSpeed + 14, 30));
+    }
+
+    const outsideCorridor = minAllowed <= maxAllowed && (this.lane < minAllowed || this.lane > maxAllowed);
+    const trackRate = outsideCorridor ? AI.laneChangeRate * 2.4 : activelyAvoiding ? AI.laneChangeRate * 1.15 : 2.0;
+    this.lane += (desiredLane - this.lane) * Math.min(1, trackRate * dt);
+    this.lane = Math.max(-boundLeft, Math.min(boundRight, this.lane));
+
+    // Steering (shorten look-ahead when actively evading a close traffic blocker so the car turns crisply around it)
+    const steerP =
+      blockerObs && passingCleanly && blockGap < L
+        ? t.sampleAt(s + Math.max(7, Math.min(L, blockGap + 2)), this.aheadSection)
+        : p;
+    const tx = steerP.x - steerP.tz * this.lane;
+    const tz = steerP.z + steerP.tx * this.lane;
+    const dx = tx - car.x;
+    const dz = tz - car.z;
+    const fx = Math.sin(car.heading);
+    const fz = Math.cos(car.heading);
+    const f = dx * fx + dz * fz;
+    const r = dx * -fz + dz * fx;
+    const angle = Math.atan2(r, f);
+    o.steer = Math.max(-1, Math.min(1, angle * AI.steerGain));
+
+    // Closing-speed braking against all threatening traffic obstacles in our path or target lane.
+    yieldCap = Math.min(
+      yieldCap,
+      this.computeTrafficYieldCap(car, traffic, s, v, myLat, desiredLane, blocker, passingCleanly),
+    );
+    if (blocker && !blockerObs && blockGap < 12) {
+      yieldCap = Math.min(yieldCap, blocker.fwdSpeed + 2);
+    }
+
+    const target = Math.min(baseTarget, yieldCap);
+    o.throttle = v < target ? 1 : 0;
+    const cornerBrake =
+      v > cornerTarget + AI.brakeMargin ? Math.min(1, (v - cornerTarget) / AI.brakeRamp) : 0;
+    const yieldBrake =
+      yieldCap < Infinity && v > yieldCap + AI.yieldBrakeMargin
+        ? Math.min(1, (v - yieldCap) / AI.brakeRamp)
+        : 0;
+    const crestBrake = v > crestCap ? Math.min(1, (v - crestCap) / AI.brakeRamp) : 0;
+    o.brake = Math.max(cornerBrake, yieldBrake, crestBrake);
+    o.nitro = false;
+    o.handbrake = false;
+
+    if (v < 2) this.stuckT += dt;
+    else this.stuckT = 0;
+    if (this.stuckT > 3) {
+      car.placeAt(s, this.lane);
+      this.stuckT = 0;
+    }
+    return o;
+  }
+
+  /**
+   * Computes the strictest kinematic approach speed cap across all active traffic obstacles
+   * ahead in our current or target lateral corridor (0012 §4 item 1). Zero allocations.
+   */
+  private computeTrafficYieldCap(
+    car: CarPhysics,
+    traffic: readonly TrafficObstacle[],
+    s: number,
+    v: number,
+    myLat: number,
+    desiredLane: number,
+    blocker: CarPhysics | null,
+    passingCleanly: boolean,
+  ): number {
+    const len = this.track.length;
+    const myY = car.y;
+    const minBodyGap = CAR_HALF_WIDTH * 2;
+    const baseDecel = AI.trafficBrakeDecel;
+    let cap = Infinity;
+
+    for (let i = 0; i < traffic.length; i++) {
+      const obs = traffic[i];
+      if (Math.abs(obs.y - myY) > 2.5) continue;
+      const ds = wrapDelta(s, obs.s, len);
+      // Obstacles with `ds <= 2.2` are already alongside our nose (handled by alongside protection).
+      if (ds <= 2.2) continue;
+      const sight = this.trafficSightDistance(v, obs.speedAlong, obs.wrecked);
+      if (ds >= sight) continue;
+
+      const extraHalfW = obs.halfWidth - CAR_HALF_WIDTH;
+      const physWidth = minBodyGap + extraHalfW;
+      const targetRiskW = physWidth + (obs.wrecked ? 0.65 : 0.45);
+      // When already committed to an open passing lane, only treat genuine bumper overlap as in-path
+      // so we never stall at low speed beside an obstacle we are already steering clear of.
+      const currentRiskW = passingCleanly ? physWidth + 0.25 : targetRiskW;
+      const latGapNow = Math.abs(obs.lateral - myLat);
+      const latGapAim = Math.abs(obs.lateral - desiredLane);
+      const inCurrentPath = latGapNow < currentRiskW;
+      const inTargetPath = latGapAim < targetRiskW;
+      if (!inCurrentPath && !inTargetPath) continue;
+
+      const isPrimary = obs.phys === blocker;
+      const bumperGap = ds - CAR_HALF_LENGTH - obs.halfLength;
+      if (inTargetPath && (!isPrimary || !passingCleanly)) {
+        // Either we cannot pass (boxed in) or another obstacle sits in our target lane:
+        // obey the full smooth stopping curve down to `obs.speedAlong`.
+        const vSafe = this.trafficSafeApproachSpeed(ds, obs.halfLength, obs.speedAlong, obs.wrecked, baseDecel);
+        if (vSafe < cap) cap = vSafe;
+      } else if (inCurrentPath) {
+        // Actively steering around this obstacle into a clear target lane, but still laterally
+        // overlapping its bumper: scrub speed if closing too fast to clear laterally, while
+        // keeping enough crawl speed (`>= 8 m/s` when `bumperGap > 1.5 m`) so steering stays live.
+        const dv = v > obs.speedAlong ? v - obs.speedAlong : 0;
+        const needLat = currentRiskW - latGapNow;
+        const tClear = needLat / 6.0;
+        if (bumperGap < dv * (tClear + 0.16) + 3.0) {
+          let vSafe = this.trafficSafeApproachSpeed(ds, obs.halfLength, obs.speedAlong, obs.wrecked, baseDecel * 1.25);
+          if (passingCleanly && vSafe < 8) {
+            vSafe = bumperGap > 1.2 ? 9 : 6.5;
+          }
+          if (vSafe < cap) cap = vSafe;
+        }
+      }
+    }
+    return cap;
+  }
+
   private isLaneFree(
     car: CarPhysics,
     blocker: CarPhysics,
@@ -354,7 +881,7 @@ export class AIDriver {
     time: number,
     dt: number,
     speedMul: number,
-    _traffic?: readonly TrafficObstacle[],
+    traffic?: readonly TrafficObstacle[],
   ): DriveInput {
     const t = this.track;
     const o = this.out;
@@ -362,6 +889,7 @@ export class AIDriver {
     const s = this.guidanceS(car);
     const myLat = car.proj.lateral;
     const coolingDown = speedMul < 1;
+    const hasTraffic = traffic !== undefined && traffic.length > 0;
     this.lastSwitchClosed = false;
 
     const L = AI.lookAheadBase + v * AI.lookAheadPerSpeed;
@@ -478,6 +1006,7 @@ export class AIDriver {
     // Detect closest blocker ahead (works at low speeds too for stopped/crashed cars or closing traffic,
     // while avoiding launch swerves when the grid accelerates together at matched speeds).
     let blocker: CarPhysics | null = null;
+    let blockerObs: TrafficObstacle | null = null;
     let blockGap = Infinity;
     for (let i = 0; i < others.length; i++) {
       const other = others[i];
@@ -498,21 +1027,67 @@ export class AIDriver {
       }
     }
 
+    if (hasTraffic) {
+      const myY = car.y;
+      for (let i = 0; i < traffic.length; i++) {
+        const obs = traffic[i];
+        if (Math.abs(obs.y - myY) > 2.5) continue;
+        const ds = wrapDelta(s, obs.s, t.length);
+        if (ds <= 0) continue;
+        const sight = this.trafficSightDistance(v, obs.speedAlong, obs.wrecked);
+        if (ds >= sight) continue;
+        const extraHalfW = obs.halfWidth - CAR_HALF_WIDTH;
+        const blockW = passClear * 0.9 + extraHalfW + (obs.wrecked ? 0.35 : 0);
+        const ttc = ds / Math.max(1, v - obs.speedAlong);
+        const predLat = obs.lateral + obs.latVel * (ttc < 0.5 ? ttc : 0.5);
+        const blocksPath =
+          Math.abs(obs.lateral - myLat) < blockW ||
+          Math.abs(obs.lateral - this.lane) < blockW ||
+          Math.abs(obs.lateral - desiredLane) < blockW ||
+          Math.abs(predLat - myLat) < blockW;
+        if (!blocksPath) continue;
+        const closing = v > obs.speedAlong + 0.5;
+        const slowObstacle = obs.wrecked || (v > 2 && obs.speedAlong < 5);
+        const fasterPace = v > baseTarget - 4 && baseTarget > obs.speedAlong + 1.5 && ds < sight * 0.85;
+        if (closing || slowObstacle || fasterPace) {
+          if (ds < blockGap) {
+            blocker = obs.phys;
+            blockerObs = obs;
+            blockGap = ds;
+          }
+        }
+      }
+    }
+
     let passingCleanly = false;
     let activelyAvoiding = false;
+    let tightSqueeze = false;
     let yieldCap = Infinity;
+    let boundLeft = left;
+    let boundRight = right;
 
     if (blocker) {
-      const bl = blocker.proj.lateral;
-      const leftPhys = bl - passClear;
-      const rightPhys = bl + passClear;
+      const bl = blockerObs ? blockerObs.lateral : blocker.proj.lateral;
+      const blockerSpeed = blockerObs ? blockerObs.speedAlong : blocker.fwdSpeed;
+      const extraHalfW = blockerObs ? blockerObs.halfWidth - CAR_HALF_WIDTH : 0;
+      const effPassClear = blockerObs ? passClear + extraHalfW + (blockerObs.wrecked ? 0.35 : 0) : passClear;
+      const effMinPassRoom = blockerObs ? minPassRoom + extraHalfW : minPassRoom;
+      const leftPhys = bl - effPassClear;
+      const rightPhys = bl + effPassClear;
       const leftLane = leftPhys - chordShift;
       const rightLane = rightPhys - chordShift;
 
       // Full-clearance check for starting a new pass or switching sides.
-      const leftOpen = leftLane >= -passLeft && this.isLaneFree(car, blocker, others, s, blockGap, leftPhys, sideClear);
+      const leftOpen =
+        leftLane >= -passLeft &&
+        (hasTraffic
+          ? this.isTrafficLaneFree(car, blocker, others, traffic, s, v, blockGap, blockerSpeed, leftPhys, sideClear)
+          : this.isLaneFree(car, blocker, others, s, blockGap, leftPhys, sideClear));
       const rightOpen =
-        rightLane <= passRight && this.isLaneFree(car, blocker, others, s, blockGap, rightPhys, sideClear);
+        rightLane <= passRight &&
+        (hasTraffic
+          ? this.isTrafficLaneFree(car, blocker, others, traffic, s, v, blockGap, blockerSpeed, rightPhys, sideClear)
+          : this.isLaneFree(car, blocker, others, s, blockGap, rightPhys, sideClear));
       const leftRoom = bl - chordShift - -passLeft;
       const rightRoom = passRight - (bl - chordShift);
 
@@ -521,13 +1096,17 @@ export class AIDriver {
       const leftHoldPhys = Math.max(-left + chordShift, leftPhys);
       const rightHoldPhys = Math.min(right + chordShift, rightPhys);
       const leftStillFits =
-        bl - chordShift - -left >= minPassRoom &&
-        bl - chordShift - -passLeft >= minPassRoom &&
-        this.isLaneFree(car, blocker, others, s, blockGap, leftHoldPhys, minBodyGap + 0.5);
+        bl - chordShift - -left >= effMinPassRoom &&
+        bl - chordShift - -passLeft >= effMinPassRoom &&
+        (hasTraffic
+          ? this.isTrafficLaneFree(car, blocker, others, traffic, s, v, blockGap, blockerSpeed, leftHoldPhys, minBodyGap + 0.5)
+          : this.isLaneFree(car, blocker, others, s, blockGap, leftHoldPhys, minBodyGap + 0.5));
       const rightStillFits =
-        right - (bl - chordShift) >= minPassRoom &&
-        passRight - (bl - chordShift) >= minPassRoom &&
-        this.isLaneFree(car, blocker, others, s, blockGap, rightHoldPhys, minBodyGap + 0.5);
+        right - (bl - chordShift) >= effMinPassRoom &&
+        passRight - (bl - chordShift) >= effMinPassRoom &&
+        (hasTraffic
+          ? this.isTrafficLaneFree(car, blocker, others, traffic, s, v, blockGap, blockerSpeed, rightHoldPhys, minBodyGap + 0.5)
+          : this.isLaneFree(car, blocker, others, s, blockGap, rightHoldPhys, minBodyGap + 0.5));
 
       let chosen: -1 | 0 | 1 = this.passSide;
       if (chosen === -1) {
@@ -566,7 +1145,9 @@ export class AIDriver {
       } else {
         // Right after a side closed, only that same side may be re-committed (no left-right chatter).
         // Never commit to the far side of a close blocker: that means cutting across its line.
-        const tooCloseToCross = blockGap < AI.passCrossGap;
+        // Against a slow/stopped traffic wreck, allow steering around once slowed down so we never jam.
+        const slowTrafficBlocker = blockerObs !== null && blockerSpeed < 10 && (v < 18 || (blockerObs.wrecked && blockGap > 5));
+        const tooCloseToCross = !slowTrafficBlocker && blockGap < AI.passCrossGap;
         const leftAllowed =
           leftOpen && !(this.reopenT > 0 && this.droppedSide === 1) && !(tooCloseToCross && myLat > bl + 1);
         const rightAllowed =
@@ -590,6 +1171,40 @@ export class AIDriver {
         desiredLane = Math.max(-left, Math.min(right, chosen === -1 ? leftLane : rightLane));
         passingCleanly = true;
         activelyAvoiding = true;
+      } else if (hasTraffic && blockerObs) {
+        // Immediate sides of a traffic blocker are occupied: search for an open multi-lane
+        // corridor first, then a narrow-street squeeze fallback (preserving A10 tightExtra).
+        const altPhys = this.findOpenTrafficCorridor(
+          car, others, traffic, s, v, blockGap, blockerSpeed,
+          -passLeft + chordShift, passRight + chordShift, myLat, sideClear,
+        );
+        if (!Number.isNaN(altPhys)) {
+          desiredLane = Math.max(-left, Math.min(right, altPhys - chordShift));
+          this.passSide = altPhys < bl ? -1 : 1;
+          this.passHoldT = AI.passHoldTime * 0.5;
+          passingCleanly = true;
+          activelyAvoiding = true;
+        } else {
+          const tightLeftMargin = AI.trafficTightWallMargin + (nearSignedC < 0 ? tightExtra : 0);
+          const tightRightMargin = AI.trafficTightWallMargin + (nearSignedC > 0 ? tightExtra : 0);
+          const tightLeft = Math.max(left, Math.min(section.leftWidth, p.leftWidth, ahead.leftWidth) - tightLeftMargin);
+          const tightRight = Math.max(right, Math.min(section.rightWidth, p.rightWidth, ahead.rightWidth) - tightRightMargin);
+          const tightClear = minBodyGap + AI.trafficTightPassGap;
+          const squeezePhys = this.findOpenTrafficCorridor(
+            car, others, traffic, s, v, blockGap, blockerSpeed,
+            -tightLeft + chordShift, tightRight + chordShift, myLat, tightClear,
+          );
+          if (!Number.isNaN(squeezePhys)) {
+            boundLeft = tightLeft;
+            boundRight = tightRight;
+            desiredLane = Math.max(-boundLeft, Math.min(boundRight, squeezePhys - chordShift));
+            this.passSide = squeezePhys < bl ? -1 : 1;
+            passingCleanly = true;
+            activelyAvoiding = true;
+            tightSqueeze = true;
+            yieldCap = Math.min(yieldCap, Math.max(blockerSpeed + 14, 30));
+          }
+        }
       }
     } else if (this.passHoldT <= 0) {
       this.passSide = 0;
@@ -597,9 +1212,10 @@ export class AIDriver {
 
     // --- 4. Side-by-side protection (strict alongside window, hysteresis, yield on squeeze) ---
     // Excludes cars behind (-alongsideBehind) and blockers further ahead (+alongsideAhead).
-    let minAllowed = -left;
-    let maxAllowed = right;
+    let minAllowed = -boundLeft;
+    let maxAllowed = boundRight;
     let nearestAlongside: CarPhysics | null = null;
+    let nearestAlongsideSpeed = 0;
     let nearestAlongsideDist = Infinity;
     let nearestAlongsideSign: -1 | 0 | 1 = 0;
     let squeezed = false;
@@ -632,13 +1248,14 @@ export class AIDriver {
       if (dAbs < nearestAlongsideDist) {
         nearestAlongsideDist = dAbs;
         nearestAlongside = other;
+        nearestAlongsideSpeed = other.fwdSpeed;
         nearestAlongsideSign = sign;
       }
 
       if (sign === -1) {
         // We are on the neighbour's LEFT; keep our lane <= oLat - sideClear - chordShift.
         const cap = oLat - sideClear - chordShift;
-        if (cap < -left) {
+        if (cap < -boundLeft) {
           squeezed = true;
           if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, other.fwdSpeed - 3);
         }
@@ -646,7 +1263,7 @@ export class AIDriver {
       } else {
         // We are on the neighbour's RIGHT; keep our lane >= oLat + sideClear - chordShift.
         const floor = oLat + sideClear - chordShift;
-        if (floor > right) {
+        if (floor > boundRight) {
           squeezed = true;
           if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, other.fwdSpeed - 3);
         }
@@ -662,6 +1279,66 @@ export class AIDriver {
       if (Math.abs(oLat - desiredLane) < sideClear) activelyAvoiding = true;
     }
 
+    if (hasTraffic) {
+      const myY = car.y;
+      const baseSide = tightSqueeze ? minBodyGap + AI.trafficTightPassGap : sideClear;
+      for (let i = 0; i < traffic.length; i++) {
+        const obs = traffic[i];
+        if (Math.abs(obs.y - myY) > 2.5) continue;
+        const ds = wrapDelta(s, obs.s, t.length);
+        const lenDelta = obs.halfLength - CAR_HALF_LENGTH;
+        if (ds <= -(AI.alongsideBehind + lenDelta) || ds >= AI.alongsideAhead + lenDelta) continue;
+        if (obs.phys === blocker && ds > minBodyGap + 0.6) continue;
+
+        const effSide = baseSide + (obs.halfWidth - CAR_HALF_WIDTH) + (obs.wrecked ? 0.2 : 0);
+        const oLat = obs.lateral;
+        let sign: -1 | 1;
+        if (obs.phys === this.alongsideCar && this.alongsideSign !== 0) {
+          if (this.alongsideSign === -1) {
+            sign = myLat > oLat + AI.sideHysteresis ? 1 : -1;
+          } else {
+            sign = myLat < oLat - AI.sideHysteresis ? -1 : 1;
+          }
+        } else if (Math.abs(myLat - oLat) < AI.sideHysteresis && this.passSide !== 0) {
+          sign = this.passSide;
+        } else {
+          sign = myLat < oLat ? -1 : 1;
+        }
+
+        const dAbs = Math.abs(ds);
+        if (dAbs < nearestAlongsideDist) {
+          nearestAlongsideDist = dAbs;
+          nearestAlongside = obs.phys;
+          nearestAlongsideSpeed = obs.speedAlong;
+          nearestAlongsideSign = sign;
+        }
+
+        const obsSpd = obs.speedAlong > 0 ? obs.speedAlong : 0;
+        if (sign === -1) {
+          const cap = oLat - effSide - chordShift;
+          if (cap < -boundLeft) {
+            squeezed = true;
+            if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, Math.max(0, obsSpd - 2));
+          }
+          maxAllowed = Math.min(maxAllowed, cap);
+        } else {
+          const floor = oLat + effSide - chordShift;
+          if (floor > boundRight) {
+            squeezed = true;
+            if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, Math.max(0, obsSpd - 2));
+          }
+          minAllowed = Math.max(minAllowed, floor);
+        }
+
+        if (passLeft + passRight < effSide + 1.2 && ds > -0.2) {
+          squeezed = true;
+          squeezeYieldSpeed = Math.min(squeezeYieldSpeed, Math.max(0, obsSpd - 2.5));
+        }
+
+        if (Math.abs(oLat - desiredLane) < effSide) activelyAvoiding = true;
+      }
+    }
+
     this.alongsideCar = nearestAlongside;
     this.alongsideSign = nearestAlongsideSign;
 
@@ -672,15 +1349,15 @@ export class AIDriver {
       // or take the midpoint into its door — hold OUR side's wall and yield behind the leading car.
       squeezed = true;
       if (nearestAlongside) {
-        desiredLane = nearestAlongsideSign < 0 ? -left : right;
+        desiredLane = nearestAlongsideSign < 0 ? -boundLeft : boundRight;
         if (wrapDelta(s, nearestAlongside.s, t.length) > -0.4) {
-          squeezeYieldSpeed = Math.min(squeezeYieldSpeed, nearestAlongside.fwdSpeed - 4);
+          squeezeYieldSpeed = Math.min(squeezeYieldSpeed, nearestAlongsideSpeed - 4);
         }
       } else {
-        desiredLane = Math.max(-left, Math.min(right, myLat));
+        desiredLane = Math.max(-boundLeft, Math.min(boundRight, myLat));
       }
     }
-    desiredLane = Math.max(-left, Math.min(right, desiredLane));
+    desiredLane = Math.max(-boundLeft, Math.min(boundRight, desiredLane));
 
     if (squeezed && squeezeYieldSpeed < Infinity) {
       yieldCap = Math.min(yieldCap, Math.max(0, squeezeYieldSpeed));
@@ -700,11 +1377,15 @@ export class AIDriver {
     const outsideCorridor = minAllowed <= maxAllowed && (this.lane < minAllowed || this.lane > maxAllowed);
     const trackRate = outsideCorridor ? AI.laneChangeRate * 2.4 : activelyAvoiding ? AI.laneChangeRate : 2.0;
     this.lane += (desiredLane - this.lane) * Math.min(1, trackRate * dt);
-    this.lane = Math.max(-left, Math.min(right, this.lane));
+    this.lane = Math.max(-boundLeft, Math.min(boundRight, this.lane));
 
     // --- 5. Pure-pursuit steering --------------------------------------------
-    const tx = p.x - p.tz * this.lane;
-    const tz = p.z + p.tx * this.lane;
+    const steerP =
+      hasTraffic && blockerObs && passingCleanly && blockGap < L
+        ? t.sampleAt(s + Math.max(7, Math.min(L, blockGap + 2)), this.aheadSection)
+        : p;
+    const tx = steerP.x - steerP.tz * this.lane;
+    const tz = steerP.z + steerP.tx * this.lane;
     const dx = tx - car.x;
     const dz = tz - car.z;
     const fx = Math.sin(car.heading);
@@ -715,7 +1396,7 @@ export class AIDriver {
     o.steer = Math.max(-1, Math.min(1, angle * AI.steerGain));
 
     // --- 6. Speed control: coast above straight cap, brake only for corners or blockers ---
-    if (blocker) {
+    if (blocker && !blockerObs) {
       const latGap = Math.abs(blocker.proj.lateral - myLat);
       const noseToTailRisk = latGap < minBodyGap + 0.7;
       const closeBlocked = !passingCleanly && blockGap < AI.yieldRange;
@@ -727,6 +1408,12 @@ export class AIDriver {
         const followSpeed = Math.max(0, blocker.fwdSpeed + Math.max(-2.2, Math.min(0.6, gapErr * 0.75)));
         yieldCap = Math.min(yieldCap, followSpeed);
       }
+    }
+    if (hasTraffic) {
+      yieldCap = Math.min(
+        yieldCap,
+        this.computeTrafficYieldCap(car, traffic, s, v, myLat, desiredLane, blocker, passingCleanly),
+      );
     }
 
     const target = Math.min(baseTarget, yieldCap);
@@ -745,7 +1432,18 @@ export class AIDriver {
     const useNitro =
       brake > 0 || yieldCap < Infinity
         ? this.stopNitro()
-        : this.updateNitro(car, others, dt, v, s, myLat, cornerTarget, coolingDown, blocker !== null && !passingCleanly);
+        : this.updateNitro(
+            car,
+            others,
+            dt,
+            v,
+            s,
+            myLat,
+            cornerTarget,
+            coolingDown,
+            blocker !== null && !passingCleanly,
+            traffic,
+          );
 
     o.nitro = useNitro;
     o.throttle = useNitro || v < target ? 1 : 0;
@@ -824,6 +1522,7 @@ export class AIDriver {
     cornerTarget: number,
     coolingDown: boolean,
     blocked: boolean,
+    traffic?: readonly TrafficObstacle[],
   ): boolean {
     if (this.nitroCooldown > 0) this.nitroCooldown = Math.max(0, this.nitroCooldown - dt);
 
@@ -853,6 +1552,23 @@ export class AIDriver {
         if (Math.abs(other.proj.lateral - myLat) < latCheck || Math.abs(other.proj.lateral - this.lane) < latCheck) {
           clearAhead = false;
           break;
+        }
+      }
+    }
+    if (clearAhead && traffic && traffic.length > 0) {
+      const myY = car.y;
+      const trafficClearBase = Math.max(AI.nitroClearAhead, AI.trafficNitroClearAhead);
+      for (let i = 0; i < traffic.length; i++) {
+        const obs = traffic[i];
+        if (Math.abs(obs.y - myY) > 2.5) continue;
+        const ds = wrapDelta(s, obs.s, t.length);
+        const clearDist = obs.wrecked ? trafficClearBase + 25 : trafficClearBase;
+        if (ds > 0 && ds < clearDist) {
+          const obsLatCheck = CAR_HALF_WIDTH + obs.halfWidth + 1.2;
+          if (Math.abs(obs.lateral - myLat) < obsLatCheck || Math.abs(obs.lateral - this.lane) < obsLatCheck) {
+            clearAhead = false;
+            break;
+          }
         }
       }
     }

@@ -51,7 +51,10 @@ Decision: [docs/decisions/0012-traffic-and-crashes.md](docs/decisions/0012-traff
 - [x] **Checkpoint 1:** Design plan + zero-alloc AI traffic obstacle plumbing (no behaviour change; 24/24 parity)
   - Files: `T3-PROGRESS.md`, `src/ai/AIDriver.ts`, `src/traffic/TrafficRuntime.ts`, `src/game/systems/driving.ts`
   - Verified: `npm run build` PASS, `npm test -- --maxWorkers=2` PASS (31/31 files, 331/331 tests), `node scripts/parity.mjs --base C:\Users\User\Projects\ultra-radical-racing` PASS (24/24 IDENTICAL).
-- [ ] **Checkpoint 2:** Rival + autopilot traffic & wreck avoidance (sight distance, closing-gap check, brake when boxed, A10 preserved; 24/24 parity)
+- [x] **Checkpoint 2:** Rival + autopilot traffic & wreck avoidance (sight distance, closing-gap check, brake when boxed, A10 preserved; 24/24 parity)
+  - Files: `src/ai/aiConfig.ts`, `src/ai/AIDriver.ts`, `test/trafficCrashes.test.ts` (updated T2 pile-up restart rig to manual player launch into staged cluster because T3 AI dodges the old cluster cleanly)
+  - Probe across both flat routes × seeds `[1234, 42, 991122]` (2-lap 6-AI): all 6 races finish in 69.7–115.1 s, 5/5 rivals finish, **0 stuck resets**, wrecks reduced to 1–7 per race (0–2 active at finish vs 52 wrecks / 15-of-20 in T2).
+  - Verified: `npm run build` PASS, `npm test -- --maxWorkers=2` PASS (31/31 files, 331/331 tests), `node scripts/parity.mjs --base C:\Users\User\Projects\ultra-radical-racing` PASS (24/24 IDENTICAL).
 - [ ] **Checkpoint 3:** Traffic near-miss nitro & events (touching skipped even at 0 impulse; entrant-only race/gears; 24/24 parity)
 - [ ] **Checkpoint 4:** Acceptance tests (2-lap 6-AI × 2 routes × 3 seeds zero stuck resets, close vs touching near-miss, mid-pile-up 30 s non-reroll tick-by-tick restart, reroll replay, parity)
 - [ ] **Checkpoint 5:** Measurements (both routes × 3 seeds), player-centred asymmetry & default-on recommendation, fixed-step timing, muted browser check + 3 screenshots in `docs/screens/traffic-t3/`, docs update, delete `T3-PROGRESS.md`
