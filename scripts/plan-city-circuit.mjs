@@ -1,7 +1,8 @@
-// Single-source generator & validator for City Circuit 1 ("Shinkai Bay Circuit").
-// Loads the real NetworkRoute compiler and routeValidator from src/ via Vite's SSR loader
-// (zero edits under src/), verifies closure, seams, clearances, crests, grid fit, jump
-// ballistics and the T6 off-route branch, and writes docs/tracks/city-circuit-1/plan.svg.
+// Validator and plan generator for City Circuit 1 ("Shinkai Bay Circuit", `c1-shinkai-bay`).
+// Single source of truth: imports SHINKAI_BAY_TRACK from src/track/shinkaiBayDef.ts through Vite's SSR
+// loader, compiles it with the real NetworkRoute + routeValidator, runs the design checks (closure,
+// seams, deck clearances, grid fit, crests, jump ballistics, shortcut delta) and writes
+// docs/tracks/city-circuit-1/plan.svg. Exits non-zero if any check fails.
 //
 // Usage: node scripts/plan-city-circuit.mjs
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -13,845 +14,347 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
 const OUT_SVG = resolve(ROOT, 'docs/tracks/city-circuit-1/plan.svg');
 
-// ---- Profiles (barrier collider height = 4 m per 0011 §2; visual barrier stays 1.2 m in C1a) ----
-const barrier = (offset) => ({ offset, height: 4, thickness: 3 });
-
-const PROFILES = {
-  // 16.0 m wide Start/Finish grand boulevard: 4 one-way lanes × 4.0 m
-  boulevard4: {
-    leftWidth: 8.0,
-    rightWidth: 8.0,
-    bank: 0,
-    lanes: [
-      { id: 'l1', centre: -6.0, direction: 1 },
-      { id: 'l2', centre: -2.0, direction: 1 },
-      { id: 'r1', centre: 2.0, direction: 1 },
-      { id: 'r2', centre: 6.0, direction: 1 },
-    ],
-    leftBarrier: barrier(-8.4),
-    rightBarrier: barrier(8.4),
-  },
-  // 15.0 m wide 4-lane two-way city avenue: 2 oncoming (-1) + 2 forward (+1) × 3.75 m
-  avenue4: {
-    leftWidth: 7.5,
-    rightWidth: 7.5,
-    bank: 0,
-    lanes: [
-      { id: 'on1', centre: -5.625, direction: -1 },
-      { id: 'on2', centre: -1.875, direction: -1 },
-      { id: 'fwd1', centre: 1.875, direction: 1 },
-      { id: 'fwd2', centre: 5.625, direction: 1 },
-    ],
-    leftBarrier: barrier(-7.9),
-    rightBarrier: barrier(7.9),
-  },
-  // 12.0 m wide narrow 3-lane two-way downtown street: 1 oncoming (-1) + 2 forward (+1) × 4.0 m
-  street3: {
-    leftWidth: 6.0,
-    rightWidth: 6.0,
-    bank: 0,
-    lanes: [
-      { id: 'on1', centre: -4.0, direction: -1 },
-      { id: 'fwd1', centre: 0.0, direction: 1 },
-      { id: 'fwd2', centre: 4.0, direction: 1 },
-    ],
-    leftBarrier: barrier(-6.4),
-    rightBarrier: barrier(6.4),
-  },
-  // 12.0 m wide one-way expressway on-ramp: 2 wide lanes × 6.0 m (matches elevation fixture deck)
-  ramp2: {
-    leftWidth: 6.0,
-    rightWidth: 6.0,
-    bank: 0,
-    lanes: [
-      { id: 'r_left', centre: -3.0, direction: 1 },
-      { id: 'r_right', centre: 3.0, direction: 1 },
-    ],
-    leftBarrier: barrier(-6.4),
-    rightBarrier: barrier(6.4),
-  },
-  // 13.0 m wide one-way elevated highway & tunnel: 3 lanes × 4.33 m
-  highway3: {
-    leftWidth: 6.5,
-    rightWidth: 6.5,
-    bank: 0,
-    lanes: [
-      { id: 'h1', centre: -4.2, direction: 1 },
-      { id: 'h2', centre: 0.0, direction: 1 },
-      { id: 'h3', centre: 4.2, direction: 1 },
-    ],
-    leftBarrier: barrier(-6.9),
-    rightBarrier: barrier(6.9),
-  },
-  // 19.0 m wide waterfront hairpin plaza apron: 4 two-way lanes (2+2) for drift room & clean AI 180°
-  hairpin4: {
-    leftWidth: 9.5,
-    rightWidth: 9.5,
-    bank: 0,
-    lanes: [
-      { id: 'on1', centre: -7.125, direction: -1 },
-      { id: 'on2', centre: -2.375, direction: -1 },
-      { id: 'fwd1', centre: 2.375, direction: 1 },
-      { id: 'fwd2', centre: 7.125, direction: 1 },
-    ],
-    leftBarrier: barrier(-9.9),
-    rightBarrier: barrier(9.9),
-  },
+/** Plan-only annotation: names and label nudges for the junction markers (geometry comes from the route). */
+const JUNCTION_LABELS = {
+  J1: { name: 'Civic Cross', dx: -96, dy: 24 },
+  J2: { name: 'Akiba Cross (T6 fork)', dx: 12, dy: -16 },
+  J3: { name: 'North Tech Cross', dx: -112, dy: -14 },
+  J4: { name: 'Skyway Plaza (T6 rejoin)', dx: 18, dy: 4 },
+  J5: { name: 'Harbour Gate', dx: -86, dy: -8 },
+  J6: { name: 'Bayview Turn', dx: 14, dy: 24 },
 };
-
-// ---- Exact vertical math constants ----
-// Shuto On-Ramp: y = 0 -> 9.0 m over 180.0 m plan length, +6.5% grade, sag R=350, crest R=500
-const RAMP_SAG_LEN = 350 * 0.065; // 22.75 m, dy = 0.739375 m
-const RAMP_CREST_LEN = 500 * 0.065; // 32.5 m, dy = 1.05625 m
-const RAMP_GRADE_DY = 9.0 - 0.5 * 0.065 * RAMP_SAG_LEN - 0.5 * 0.065 * RAMP_CREST_LEN; // 7.204375 m
-const RAMP_GRADE_LEN = RAMP_GRADE_DY / 0.065; // 110.83653846153846 m
-const RAMP_LEAD_LEN = 180.0 - RAMP_SAG_LEN - RAMP_GRADE_LEN - RAMP_CREST_LEN; // 13.91346153846154 m
-
-// Harbour Viaduct Jump: y = 9.0 -> 10.517 -> 0.0 m over 350.0 m plan length
-const JUMP_LEAD = 20.0; // level y=9.0
-const JUMP_SAG1_LEN = 200 * 0.08; // 16.0 m, dy = +0.64 -> 9.64
-const JUMP_UP_LEN = 10.0; // +8%, dy = +0.80 -> 10.44
-const JUMP_CREST_LEN = 24 * (0.08 + 0.09); // 4.08 m, dy = -0.0204 -> 10.4196 (apex 10.5168)
-const JUMP_SAG2_LEN = 350 * 0.09; // 31.5 m, dy = -1.4175 -> ends at 0
-const JUMP_DOWN_DY = 9.0 + 0.64 + 0.80 - 0.0204 - 1.4175; // 9.0021 m
-const JUMP_DOWN_LEN = JUMP_DOWN_DY / 0.09; // 100.02333333333333 m
-const JUMP_RUNOUT = 350.0 - (JUMP_LEAD + JUMP_SAG1_LEN + JUMP_UP_LEN + JUMP_CREST_LEN + JUMP_DOWN_LEN + JUMP_SAG2_LEN); // 168.39666666666667 m
-
-// ---- Edge radii & derived lengths ----
-const R_CIVIC = 36;
-const R_AKIBA = 36;
-const R_METRO = 38;
-const R_STATION = 48;
-const R_RAMP_APP = 70;
-const R_SWEEPER = 100;
-const R_HAIRPIN = 40;
-const R_WF = 42;
-
-const METRO_NORTH_ARC = (Math.PI / 2) * R_METRO;
-const RAMP_APP_LEN = (Math.PI / 2) * R_RAMP_APP;
-const WF_ARC = (Math.PI / 2) * R_WF;
-const WF_TOTAL = WF_ARC + 68 + WF_ARC + 66;
-
-const MAIN_EDGES = [
-  {
-    id: 'shinkaiBlvd',
-    label: 'Shinkai Boulevard (Start/Finish)',
-    district: 'downtown',
-    kind: 'boulevard',
-    profile: 'boulevard4',
-    plan: [{ kind: 'line', from: [0, 200], to: [0, -110] }],
-    profileKeys: [
-      { u: 0, profile: 'boulevard4' },
-      { u: 270, profile: 'boulevard4' },
-      { u: 310, profile: 'avenue4' },
-    ],
-    vertical: { startY: 0, segments: [] },
-  },
-  {
-    id: 'civicTurn',
-    label: 'J1 Civic Cross (90° R)',
-    district: 'downtown',
-    kind: 'junction',
-    profile: 'avenue4',
-    plan: [{ kind: 'arc', center: [36, -110], radius: R_CIVIC, startAngle: Math.PI, sweep: Math.PI / 2 }],
-    vertical: { startY: 0, segments: [] },
-  },
-  {
-    id: 'akibaWest',
-    label: 'Akiba West Street',
-    district: 'commercial',
-    kind: 'street',
-    profile: 'street3',
-    plan: [{ kind: 'line', from: [36, -146], to: [186, -146] }],
-    profileKeys: [
-      { u: 0, profile: 'avenue4' },
-      { u: 40, profile: 'street3' },
-    ],
-    vertical: { startY: 0, segments: [] },
-  },
-  {
-    id: 'akibaNorth',
-    label: 'J2 Akiba Cross & Neon Arcade St',
-    district: 'commercial',
-    kind: 'street',
-    profile: 'street3',
-    plan: [
-      { kind: 'arc', center: [186, -182], radius: R_AKIBA, startAngle: Math.PI / 2, sweep: -Math.PI / 2 },
-      { kind: 'line', from: [222, -182], to: [222, -282] },
-    ],
-    vertical: { startY: 0, segments: [] },
-  },
-  {
-    id: 'metroNorth',
-    label: 'J3 North Tech Turn & Metro North Ave',
-    district: 'commercial',
-    kind: 'street',
-    profile: 'street3',
-    plan: [
-      { kind: 'arc', center: [260, -282], radius: R_METRO, startAngle: Math.PI, sweep: Math.PI / 2 },
-      { kind: 'line', from: [260, -320], to: [380, -320] },
-    ],
-    profileKeys: [
-      { u: 0, profile: 'street3' },
-      { u: METRO_NORTH_ARC + 70, profile: 'street3' },
-      { u: METRO_NORTH_ARC + 120, profile: 'avenue4' },
-    ],
-    vertical: { startY: 0, segments: [] },
-  },
-  {
-    id: 'stationSouth',
-    label: 'Station Approach Avenue',
-    district: 'commercial',
-    kind: 'boulevard',
-    profile: 'avenue4',
-    plan: [
-      { kind: 'arc', center: [380, -272], radius: R_STATION, startAngle: -Math.PI / 2, sweep: Math.PI / 2 },
-      { kind: 'line', from: [428, -272], to: [428, -110] },
-    ],
-    vertical: { startY: 0, segments: [] },
-  },
-  {
-    id: 'rampApproach',
-    label: 'J4 Skyway Plaza & On-Ramp Sweeper',
-    district: 'downtown',
-    kind: 'ramp',
-    profile: 'ramp2',
-    plan: [{ kind: 'arc', center: [358, -110], radius: R_RAMP_APP, startAngle: 0, sweep: Math.PI / 2 }],
-    profileKeys: [
-      { u: 0, profile: 'avenue4' },
-      { u: 50, profile: 'avenue4' },
-      { u: RAMP_APP_LEN, profile: 'ramp2' },
-    ],
-    vertical: { startY: 0, segments: [] },
-  },
-  {
-    id: 'shutoRamp',
-    label: 'Shuto Skyway On-Ramp (+6.5%)',
-    district: 'highway',
-    kind: 'ramp',
-    profile: 'ramp2',
-    plan: [{ kind: 'line', from: [358, -40], to: [178, -40] }],
-    profileKeys: [
-      { u: 0, profile: 'ramp2' },
-      { u: 140, profile: 'ramp2' },
-      { u: 180, profile: 'highway3' },
-    ],
-    vertical: {
-      startY: 0,
-      segments: [
-        { kind: 'grade', length: RAMP_LEAD_LEN, grade: 0 },
-        { kind: 'curve', radius: 350, fromGrade: 0, toGrade: 0.065 },
-        { kind: 'grade', length: RAMP_GRADE_LEN, grade: 0.065 },
-        { kind: 'curve', radius: 500, fromGrade: 0.065, toGrade: 0 },
-      ],
-    },
-    slabThickness: 1.2,
-  },
-  {
-    id: 'bayTunnel',
-    label: 'Megablock Bay Tunnel (y = 9 m)',
-    district: 'highway',
-    kind: 'tunnel',
-    profile: 'highway3',
-    plan: [{ kind: 'line', from: [178, -40], to: [38, -40] }],
-    vertical: { startY: 9.0, segments: [] },
-    slabThickness: 1.2,
-  },
-  {
-    id: 'shinkaiOverpass',
-    label: 'Shinkai Overpass (y = 9 m)',
-    district: 'highway',
-    kind: 'overpass',
-    profile: 'highway3',
-    plan: [{ kind: 'line', from: [38, -40], to: [-132, -40] }],
-    vertical: { startY: 9.0, segments: [] },
-    slabThickness: 1.2,
-    piers: [
-      { x: 14, z: -40, radius: 1.2 },
-      { x: -14, z: -40, radius: 1.2 },
-      { x: -56, z: -40, radius: 1.2 },
-      { x: -98, z: -40, radius: 1.2 },
-    ],
-  },
-  {
-    id: 'skywaySweeper',
-    label: 'West Bay Skyway Sweeper (y = 9 m)',
-    district: 'highway',
-    kind: 'highway',
-    profile: 'highway3',
-    plan: [{ kind: 'arc', center: [-132, 60], radius: R_SWEEPER, startAngle: -Math.PI / 2, sweep: -Math.PI / 2 }],
-    vertical: { startY: 9.0, segments: [] },
-    slabThickness: 1.2,
-  },
-  {
-    id: 'harbourJump',
-    label: 'Harbour Viaduct Jump & Dock Straight',
-    district: 'industrial',
-    kind: 'jump',
-    profile: 'highway3',
-    plan: [{ kind: 'line', from: [-232, 60], to: [-232, 410] }],
-    profileKeys: [
-      { u: 0, profile: 'highway3' },
-      { u: 290, profile: 'highway3' },
-      { u: 350, profile: 'hairpin4' },
-    ],
-    vertical: {
-      startY: 9.0,
-      segments: [
-        { kind: 'grade', length: JUMP_LEAD, grade: 0 },
-        { kind: 'curve', radius: 200, fromGrade: 0, toGrade: 0.08 },
-        { kind: 'grade', length: JUMP_UP_LEN, grade: 0.08 },
-        { kind: 'curve', radius: 24, fromGrade: 0.08, toGrade: -0.09 },
-        { kind: 'grade', length: JUMP_DOWN_LEN, grade: -0.09 },
-        { kind: 'curve', radius: 350, fromGrade: -0.09, toGrade: 0 },
-        { kind: 'grade', length: JUMP_RUNOUT, grade: 0 },
-      ],
-    },
-    jumps: [{ startU: 30, endU: 60 }],
-  },
-  {
-    id: 'pierHairpin',
-    label: 'Pier 7 Hairpin (180° L, R = 40 m)',
-    district: 'waterfront',
-    kind: 'boulevard',
-    profile: 'hairpin4',
-    plan: [{ kind: 'arc', center: [-192, 410], radius: R_HAIRPIN, startAngle: Math.PI, sweep: -Math.PI }],
-    vertical: { startY: 0, segments: [] },
-  },
-  {
-    id: 'dockExit',
-    label: 'Kuroshio Dock Exit',
-    district: 'industrial',
-    kind: 'street',
-    profile: 'avenue4',
-    plan: [{ kind: 'line', from: [-152, 410], to: [-152, 350] }],
-    profileKeys: [
-      { u: 0, profile: 'hairpin4' },
-      { u: 45, profile: 'avenue4' },
-    ],
-    vertical: { startY: 0, segments: [] },
-  },
-  {
-    id: 'waterfrontS',
-    label: 'J5 Harbour Gate, Waterfront Promenade & J6 Bayview Turn',
-    district: 'waterfront',
-    kind: 'boulevard',
-    profile: 'avenue4',
-    plan: [
-      { kind: 'arc', center: [-110, 350], radius: R_WF, startAngle: Math.PI, sweep: Math.PI / 2 },
-      { kind: 'line', from: [-110, 308], to: [-42, 308] },
-      { kind: 'arc', center: [-42, 266], radius: R_WF, startAngle: Math.PI / 2, sweep: -Math.PI / 2 },
-      { kind: 'line', from: [0, 266], to: [0, 200] },
-    ],
-    profileKeys: [
-      { u: 0, profile: 'avenue4' },
-      { u: WF_TOTAL - 40, profile: 'avenue4' },
-      { u: WF_TOTAL, profile: 'boulevard4' },
-    ],
-    vertical: { startY: 0, segments: [] },
-  },
-];
-
-// Open T6 off-route branch (tagged as possible shortcut in C1a): leaves J2 (+186, -146) East, rejoins J4 (+428, -110)
-const BRANCH_EDGE = {
-  id: 'midtownBranch',
-  label: 'Midtown Station Bypass (Open T6 Branch / Tagged Shortcut)',
-  district: 'commercial',
-  kind: 'street',
-  profile: 'street3',
-  shortcut: { rejoinsAt: 'rampApproach' },
-  plan: [
-    { kind: 'line', from: [186, -146], to: [392, -146] },
-    { kind: 'arc', center: [392, -110], radius: 36, startAngle: -Math.PI / 2, sweep: Math.PI / 2 },
-  ],
-  profileKeys: [
-    { u: 0, profile: 'street3' },
-    { u: 150, profile: 'street3' },
-    { u: 206, profile: 'avenue4' },
-  ],
-  vertical: { startY: 0, segments: [] },
+const LANDMARK_NAMES = {
+  broadcastSpire: ['L1', 'Shinkai Broadcast Spire'],
+  transitHub: ['L2', 'Akiba Transit Hub'],
+  helixTower: ['L3', 'Helix Tower'],
+  megaGate: ['L4', 'Shuto Mega Gate'],
+  expoDome: ['L5', 'Shinkai Expo Dome'],
 };
-
-const START_S = 120; // (0, 0, +80) on shinkaiBlvd; grid s=76..106 -> z=+124..+94
-
-const MAIN_DEF = {
-  startS: START_S,
-  profiles: PROFILES,
-  edges: MAIN_EDGES,
-  route: MAIN_EDGES.map((e) => ({ edgeId: e.id, direction: 1 })),
-};
-
-// Alternate closed loop taking the open off-route branch J2 -> J4 to prove branch seam/clearance validity
-const BRANCH_ALT_DEF = {
-  startS: START_S,
-  profiles: PROFILES,
-  edges: [...MAIN_EDGES, BRANCH_EDGE],
-  route: [
-    { edgeId: 'shinkaiBlvd', direction: 1 },
-    { edgeId: 'civicTurn', direction: 1 },
-    { edgeId: 'akibaWest', direction: 1 },
-    { edgeId: 'midtownBranch', direction: 1 },
-    { edgeId: 'rampApproach', direction: 1 },
-    { edgeId: 'shutoRamp', direction: 1 },
-    { edgeId: 'bayTunnel', direction: 1 },
-    { edgeId: 'shinkaiOverpass', direction: 1 },
-    { edgeId: 'skywaySweeper', direction: 1 },
-    { edgeId: 'harbourJump', direction: 1 },
-    { edgeId: 'pierHairpin', direction: 1 },
-    { edgeId: 'dockExit', direction: 1 },
-    { edgeId: 'waterfrontS', direction: 1 },
-  ],
-};
-
-// ---- Blocked side streets (visual stubs + recessed barricades) ----
-const BLOCKED_STREETS = [
-  { id: 'J1-N', from: [0, -110], to: [0, -195], width: 15, barricadeAt: [0, -132], dir: [0, -1], blocker: 'Roadworks gantry + water barriers' },
-  { id: 'J1-W', from: [0, -110], to: [-90, -110], width: 14, barricadeAt: [-24, -110], dir: [-1, 0], blocker: 'Concrete Jersey blocks + bollards' },
-  { id: 'J3-N', from: [222, -282], to: [222, -355], width: 12, barricadeAt: [222, -302], dir: [0, -1], blocker: 'Parked box truck + cones' },
-  { id: 'J3-W', from: [222, -282], to: [148, -282], width: 12, barricadeAt: [202, -282], dir: [-1, 0], blocker: 'LED chevron barricade + bollards' },
-  { id: 'J4-S', from: [428, -110], to: [428, -25], width: 15, barricadeAt: [428, -86], dir: [0, 1], blocker: 'Highway maintenance barriers + arrow board' },
-  { id: 'J5-N', from: [-152, 350], to: [-152, 270], width: 14, barricadeAt: [-152, 328], dir: [0, -1], blocker: 'Port security gate + shipping containers' },
-  { id: 'J6-E', from: [-42, 308], to: [58, 308], width: 15, barricadeAt: [-18, 308], dir: [1, 0], blocker: 'Illuminated bollards + parked service van' },
-];
-
-// ---- Junction callouts ----
-const JUNCTIONS = [
-  { id: 'J1', name: 'Civic Cross', kind: 'blocked-4way', x: 0, z: -110, labelDx: -72, labelDy: -18 },
-  { id: 'J2', name: 'Akiba Cross (T6 Fork)', kind: 'open-fork', x: 186, z: -146, labelDx: -116, labelDy: 24 },
-  { id: 'J3', name: 'North Tech Cross', kind: 'blocked-4way', x: 222, z: -282, labelDx: -102, labelDy: -16 },
-  { id: 'J4', name: 'Skyway Plaza (T6 Rejoin)', kind: 'open-rejoin', x: 428, z: -110, labelDx: 16, labelDy: 4 },
-  { id: 'J5', name: 'Harbour Gate', kind: 'blocked-t', x: -152, z: 350, labelDx: 16, labelDy: 6 },
-  { id: 'J6', name: 'Bayview Turn', kind: 'blocked-t', x: -42, z: 308, labelDx: 14, labelDy: 22 },
-];
-
-// ---- Decorative overhead crossings ----
-const DECORATIVE_OVERHEADS = [
-  { id: 'D1', name: 'Monorail Viaduct', x1: 112, z1: -182, x2: 112, z2: -108, kind: 'monorail' },
-  { id: 'D2', name: 'Akiba Skybridge', x1: 194, z1: -232, x2: 250, z2: -232, kind: 'skybridge' },
-  { id: 'D3', name: 'Civic Skytube', x1: -34, z1: 18, x2: 34, z2: 18, kind: 'skytube' },
-];
-
-// ---- Hero landmarks (all 5 from src/render/landmarks.ts) ----
-const LANDMARKS = [
-  { id: 'L1', kind: 'broadcastSpire', name: 'Shinkai Broadcast Spire', x: -72, z: -175, desc: '165 m skyline beacon north-west of Civic Cross' },
-  { id: 'L2', kind: 'transitHub', name: 'Akiba Transit Hub', x: 325, z: -206, desc: '44 m station concourse beside Midtown Bypass' },
-  { id: 'L3', kind: 'helixTower', name: 'Helix Tower', x: 330, z: -380, desc: '115 m twisted glass tower framing Metro North' },
-  { id: 'L4', kind: 'megaGate', name: 'Shuto Mega Gate', x: 108, z: -64, desc: '102 m portal straddling the Bay Tunnel roof' },
-  { id: 'L5', kind: 'expoDome', name: 'Shinkai Expo Dome', x: -192, z: 505, desc: '54 m ribbed bay stadium behind Pier 7 Hairpin' },
-];
-
-// ---- District outlines ----
+const OVERHEAD_NAMES = { monorail: 'D1: Monorail Viaduct', skybridge: 'D2: Akiba Skybridge', skytube: 'D3: Civic Skytube' };
+/** Plan-only district outlines (the city placer reads edge.district). */
 const DISTRICTS = [
-  {
-    name: 'CIVIC PLAZA (DOWNTOWN)',
-    fill: '#38bdf8',
-    stroke: '#0284c7',
-    pts: [[-70, -155], [70, -155], [70, 215], [-70, 215]],
-    label: [16, 184],
-  },
-  {
-    name: 'AKIBA TECH ALLEY (COMMERCIAL)',
-    fill: '#f472b6',
-    stroke: '#db2777',
-    pts: [[74, -360], [470, -360], [470, -90], [74, -90]],
-    label: [248, -278],
-  },
-  {
-    name: 'SHUTO SKYWAY & BAY TUNNEL (HIGHWAY)',
-    fill: '#f59e0b',
-    stroke: '#d97706',
-    pts: [[-260, -80], [405, -80], [405, 6], [-138, 6], [-185, 86], [-260, 86]],
-    label: [186, -64],
-  },
-  {
-    name: 'KUROSHIO DOCKS (INDUSTRIAL)',
-    fill: '#fb923c',
-    stroke: '#ea580c',
-    pts: [[-275, 92], [-128, 92], [-128, 378], [-275, 378]],
-    label: [-210, 244],
-  },
-  {
-    name: 'WATERFRONT PROMENADE',
-    fill: '#2dd4bf',
-    stroke: '#0d9488',
-    pts: [[-275, 382], [-122, 382], [-122, 250], [42, 250], [42, 370], [-80, 476], [-275, 476]],
-    label: [-104, 396],
-  },
+  { name: 'CIVIC PLAZA (DOWNTOWN)', fill: '#38bdf8', stroke: '#0284c7', pts: [[-70, -165], [70, -165], [70, 215], [-70, 215]], label: [16, 184] },
+  { name: 'AKIBA TECH ALLEY (COMMERCIAL)', fill: '#f472b6', stroke: '#db2777', pts: [[74, -360], [470, -360], [470, -90], [74, -90]], label: [248, -278] },
+  { name: 'SHUTO SKYWAY & BAY TUNNEL', fill: '#f59e0b', stroke: '#d97706', pts: [[-260, -80], [405, -80], [405, 6], [-138, 6], [-185, 86], [-260, 86]], label: [186, -64] },
+  { name: 'KUROSHIO DOCKS (INDUSTRIAL)', fill: '#fb923c', stroke: '#ea580c', pts: [[-275, 92], [-128, 92], [-128, 378], [-275, 378]], label: [-210, 244] },
+  { name: 'WATERFRONT PROMENADE', fill: '#2dd4bf', stroke: '#0d9488', pts: [[-275, 382], [-130, 382], [-130, 250], [60, 250], [60, 318], [-275, 318]], label: [-40, 296] },
 ];
+const ELEVATED = new Set(['shutoRamp', 'bayTunnel', 'shinkaiOverpass', 'skywaySweeper', 'harbourJump']);
+
+const failures = [];
+function check(ok, message) {
+  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${message}`);
+  if (!ok) failures.push(message);
+}
+
+/** Plan length of a lane-connector `plan` (lines and arcs). */
+function planLength(plan) {
+  let len = 0;
+  for (const seg of plan) {
+    if (seg.kind === 'line') len += Math.hypot(seg.to[0] - seg.from[0], seg.to[1] - seg.from[1]);
+    else if (seg.kind === 'arc') len += Math.abs(seg.sweep) * seg.radius;
+    else throw new Error('cubic connector plans are not measured here');
+  }
+  return len;
+}
 
 async function main() {
-  const vite = await createServer({
-    root: ROOT,
-    logLevel: 'error',
-    server: { middlewareMode: true },
-  });
-
+  const vite = await createServer({ root: ROOT, logLevel: 'error', server: { middlewareMode: true } });
   try {
     const { NetworkRoute } = await vite.ssrLoadModule('/src/track/NetworkRoute.ts');
+    const { SHINKAI_BAY_TRACK } = await vite.ssrLoadModule('/src/track/shinkaiBayDef.ts');
     const { gridSlot } = await vite.ssrLoadModule('/src/game/grid.ts');
     const { CAR_HALF_WIDTH } = await vite.ssrLoadModule('/src/car/carBody.ts');
     const { AI } = await vite.ssrLoadModule('/src/ai/aiConfig.ts');
     const { DEFAULT_CAR, CARS } = await vite.ssrLoadModule('/src/car/cars.ts');
     const { CAR } = await vite.ssrLoadModule('/src/car/carConfig.ts');
     const { createSection } = await vite.ssrLoadModule('/src/track/route.ts');
+    const { getTrackDef } = await vite.ssrLoadModule('/src/tracks/registry.ts');
 
-    const route = new NetworkRoute(MAIN_DEF);
-    const branchAlt = new NetworkRoute(BRANCH_ALT_DEF);
-
-    const rampEdge = route.edgeById('shutoRamp');
-    const jumpEdge = route.edgeById('harbourJump');
-    const branchCompiled = branchAlt.edgeById('midtownBranch');
-
-    const mainSkippedLen =
-      route.edgeById('akibaNorth').length +
-      route.edgeById('metroNorth').length +
-      route.edgeById('stationSouth').length;
-
-    console.log('=== SHINKAI BAY CIRCUIT (c1-shinkai-bay) VALIDATION ===');
-    console.log(`Main lap length:     ${route.length.toFixed(2)} m (${(route.length / 1000).toFixed(3)} km)`);
-    console.log(`Start line startS:   ${route.startS} m`);
-    console.log(`Total samples (n):   ${route.n}`);
-    console.log(`Max seam gap:        ${(route.validation.maxSeamGap * 1000).toFixed(4)} mm`);
-    console.log(`Max vertical step:   ${(route.validation.maxSeamVerticalStep * 1000).toFixed(4)} mm`);
-    console.log(`Min deck surface:    ${route.validation.minSurfaceClearance.toFixed(3)} m`);
-    console.log(`Min deck headroom:   ${route.validation.minHeadroom.toFixed(3)} m`);
-    console.log(`Crest reports:       ${JSON.stringify(route.validation.crests)}`);
-    console.log(`Branch alt length:   ${branchAlt.length.toFixed(2)} m (branch edge ${branchCompiled.length.toFixed(2)} m vs skipped ${mainSkippedLen.toFixed(2)} m -> ${(mainSkippedLen - branchCompiled.length).toFixed(2)} m shorter)`);
-    console.log(`Branch alt seam gap: ${(branchAlt.validation.maxSeamGap * 1000).toFixed(4)} mm`);
-    console.log(`Branch alt headroom: ${branchAlt.validation.minHeadroom.toFixed(3)} m`);
-    console.log(`Ramp 3D arc length:  ${rampEdge.length.toFixed(4)} m`);
-    console.log(`Jump 3D arc length:  ${jumpEdge.length.toFixed(4)} m`);
-
-    // Verify grid fit
+    const def = SHINKAI_BAY_TRACK;
+    // Compiling runs every routeValidator rule; any violation throws here.
+    const route = new NetworkRoute(def);
+    const v = route.validation;
     const sec = createSection();
-    console.log('\n=== GRID FIT ===');
-    let minGridClearance = Infinity;
-    let maxGridCurv = 0;
+
+    console.log('=== SHINKAI BAY CIRCUIT (c1-shinkai-bay) ===');
+    console.log(`Lap length:   ${route.length.toFixed(2)} m over ${route.occurrences.length} race edges (${def.edges.length} physical edges)`);
+    console.log(`Start line:   s = ${route.startS} m`);
+    console.log(`Crests:       ${JSON.stringify(v.crests.map(c => ({ edge: c.edgeId, R: c.radius, launch: +c.launchSpeed.toFixed(2), jump: c.flaggedJump })))}`);
+    console.log(`Warnings:     ${v.warnings.length ? v.warnings.join(' | ') : 'none'}`);
+
+    console.log('\n=== CHECKS ===');
+    const reg = getTrackDef('c1-shinkai-bay');
+    check(reg.build().length === route.length, `registry builds the same route (${reg.name}, ${reg.defaultLaps} laps, traffic ${reg.traffic.allowed ? 'on' : 'off'})`);
+    check(route.length >= 2600 && route.length <= 2700, `lap length ${route.length.toFixed(1)} m in 2600–2700 m`);
+    check(v.maxSeamGap <= 0.001, `max seam gap ${(v.maxSeamGap * 1000).toFixed(4)} mm <= 1 mm (route seams + junction mouths)`);
+    check(v.maxSeamVerticalStep <= 0.001, `max seam vertical step ${(v.maxSeamVerticalStep * 1000).toFixed(4)} mm <= 1 mm`);
+    check(v.minSurfaceClearance >= 5, `min deck surface clearance ${v.minSurfaceClearance.toFixed(3)} m >= 5 m`);
+    check(v.minHeadroom >= 3, `min deck headroom ${v.minHeadroom.toFixed(3)} m >= 3 m (CONCEPT 7.8 m)`);
+    check(v.warnings.length === 0, 'no validator warnings');
+    for (const j of route.junctions) {
+      check(j.internalViaEdgeIds.length === 1,
+        `${j.id}: via ${j.internalViaEdgeIds.join(',') || '(none)'} inside the patch; mouths ${j.mouths.map(m => m.id).join(', ')}`);
+    }
+
+    // Starting grid on the straight.
+    let minClear = Infinity;
+    let maxCurv = 0;
     for (let k = 0; k < 6; k++) {
       const slot = gridSlot(k, 6, route.startS);
       const s = route.wrapS(slot.s);
       route.sampleAt(s, sec);
-      const bClear = (slot.lane > 0 ? sec.rightBarrier.offset - slot.lane : slot.lane - sec.leftBarrier.offset) - CAR_HALF_WIDTH;
-      const wMargin = (slot.lane > 0 ? sec.rightWidth - slot.lane : sec.leftWidth + slot.lane) - AI.wallMargin;
-      minGridClearance = Math.min(minGridClearance, bClear);
-      maxGridCurv = Math.max(maxGridCurv, Math.abs(route.curvatureAt(s)));
-      console.log(`  Slot ${k}: s=${s.toFixed(1)} m, lat=${slot.lane.toFixed(1)} m, barrierClear=${bClear.toFixed(2)} m, aiMargin=${wMargin.toFixed(2)} m`);
+      const clear = (slot.lane > 0 ? sec.rightBarrier.offset - slot.lane : slot.lane - sec.leftBarrier.offset) - CAR_HALF_WIDTH;
+      minClear = Math.min(minClear, clear);
+      for (let d = -80; d <= 190; d += 2) maxCurv = Math.max(maxCurv, Math.abs(route.curvatureAt(s + d)));
     }
-    console.log(`  Min barrier clearance: ${minGridClearance.toFixed(2)} m | Max grid curvature: ${maxGridCurv}`);
+    check(minClear >= AI.wallMargin - 0.5, `grid: min barrier clearance ${minClear.toFixed(2)} m`);
+    check(maxCurv === 0, `grid: straight from 80 m behind the back row to 190 m ahead of pole (max curvature ${maxCurv})`);
 
-    // Section breakdown table
+    // Crests: only the Harbour Jump launches; the ramp crest stays above every nitro speed.
+    const nitro = Math.max(...Object.values(CARS).map(c => c.stats.maxSpeed * c.stats.speedMult));
+    for (const c of v.crests) {
+      if (c.flaggedJump) check(c.edgeId === 'harbourJump', `flagged jump crest on ${c.edgeId} (R = ${c.radius} m)`);
+      else check(c.launchSpeed > nitro, `unflagged crest ${c.edgeId} launch ${c.launchSpeed.toFixed(1)} m/s > fastest nitro ${nitro.toFixed(1)} m/s`);
+    }
+
+    // Jump ballistics: every speed lands on harbourJump, ahead of the Pier 7 hairpin with braking room.
+    console.log('\n=== JUMP BALLISTICS (g = 16 m/s², from the crest start) ===');
+    const jumpEdge = route.edgeById('harbourJump');
+    const jv = jumpEdge.definition.vertical;
+    let crestD = 0;
+    for (const seg of jv.segments) {
+      if (seg.kind === 'curve' && seg.toGrade < seg.fromGrade) break;
+      crestD += seg.kind === 'grade' ? seg.length : seg.radius * Math.abs(seg.toGrade - seg.fromGrade);
+    }
+    const ev = { y: 0, grade: 0, verticalCurvature: 0 };
+    jumpEdge.evalVerticalAtPlan(crestD, ev);
+    const y0 = ev.y;
+    const g0 = ev.grade;
+    const brake = DEFAULT_CAR.stats.brake;
+    for (const speed of [22, 40, 60, 65, DEFAULT_CAR.stats.maxSpeed * DEFAULT_CAR.stats.speedMult, nitro]) {
+      let land = null;
+      for (let step = 1; step <= 480 && !land; step++) {
+        const t = step / 120;
+        const d = crestD + speed * t;
+        const y = y0 + g0 * speed * t - 0.5 * CAR.gravity * t * t;
+        jumpEdge.evalVerticalAtPlan(Math.min(jumpEdge.planLength, d), ev);
+        if (y <= ev.y && step > 5) land = { t, d };
+      }
+      const remaining = jumpEdge.planLength - land.d;
+      const brakeTo41 = Math.max(0, (speed * speed - 41 * 41) / (2 * brake));
+      console.log(`  v = ${speed.toFixed(1).padStart(5)} m/s: air ${land.t.toFixed(2)} s, lands d = ${land.d.toFixed(1)} m, ${remaining.toFixed(1)} m of runout, braking to 41 m/s needs ${brakeTo41.toFixed(1)} m`);
+      check(land.t < 3 && remaining > brakeTo41, `jump at ${speed.toFixed(1)} m/s lands on harbourJump with braking room for Pier 7`);
+    }
+
+    // Shortcut delta: J2 fork connector + branch + J4 merge connector vs the race edges it skips.
+    console.log('\n=== SHORTCUT (midtownBranch, strict by default) ===');
+    const branch = route.edgeById('midtownBranch');
+    const fork = route.junctionById('J2').definition.connectors.find(c => c.toEdgeId === 'midtownBranch' && c.toLaneId === 'fwd1');
+    const merge = route.junctionById('J4').definition.connectors.find(c => c.fromEdgeId === 'midtownBranch' && c.fromLaneId === 'fwd1');
+    const branchPath = planLength(fork.plan) + branch.length + planLength(merge.plan);
+    const firstSkipped = route.occurrences.findIndex(o => o.edgeId === 'j2Turn');
+    const lastSkipped = route.occurrences.findIndex(o => o.edgeId === 'j4Thru');
+    const skipped = route.occurrences.slice(firstSkipped, lastSkipped + 1).reduce((sum, o) => sum + o.length, 0);
+    console.log(`  branch path ${branchPath.toFixed(1)} m (edge ${branch.length.toFixed(1)} m) vs race ${skipped.toFixed(1)} m`);
+    check(branch.definition.shortcut?.rejoinsAt === 'rampApproach', 'midtownBranch tagged shortcut { rejoinsAt: rampApproach }');
+    check(skipped - branchPath > 250, `shortcut saves ${(skipped - branchPath).toFixed(1)} m, so the checkpoint guard matters`);
+
     console.log('\n=== OCCURRENCES & CHECKPOINTS ===');
     const checkpoints = [];
     for (const occ of route.occurrences) {
-      const def = MAIN_EDGES.find((e) => e.id === occ.edgeId);
-      const relS = route.wrapS(occ.startS - route.startS);
       route.sampleAt(occ.startS, sec);
-      checkpoints.push({
-        id: occ.occurrence === 0 ? 'C0' : `C${occ.occurrence}`,
-        edgeId: occ.edgeId,
-        s: occ.startS,
-        relS,
-        x: sec.x,
-        y: sec.position.y,
-        z: sec.z,
-      });
-      console.log(
-        `  #${occ.occurrence} ${occ.edgeId.padEnd(16)} s=[${occ.startS.toFixed(1)}, ${occ.endS.toFixed(1)}] len=${occ.length.toFixed(2)} m (${def.district})`,
-      );
+      checkpoints.push({ id: `C${occ.occurrence}`, x: sec.x, z: sec.z });
+      const district = def.edges.find(e => e.id === occ.edgeId).district;
+      console.log(`  C${String(occ.occurrence).padEnd(2)} ${occ.edgeId.padEnd(16)} s = [${occ.startS.toFixed(1).padStart(7)}, ${occ.endS.toFixed(1).padStart(7)}]  ${occ.length.toFixed(2).padStart(7)} m  ${district}`);
     }
 
-    // Jump ballistics check at 22, 40, 60, 65, 94.5, 108 m/s
-    console.log('\n=== JUMP BALLISTICS (g=16, crest +8% -> -9%, R=24) ===');
-    const g = CAR.gravity;
-    for (const v of [22, 40, 60, 65, DEFAULT_CAR.stats.maxSpeed * DEFAULT_CAR.stats.speedMult, CARS['test-fast'].stats.maxSpeed * CARS['test-fast'].stats.speedMult]) {
-      const y0 = 10.44;
-      const vy0 = 0.08 * v;
-      let tLand = 0;
-      let dLand = 0;
-      let yLand = 0;
-      let impact = 0;
-      for (let step = 1; step <= 480; step++) {
-        const t = step / 120;
-        const d = 46 + v * t;
-        const y = y0 + vy0 * t - 0.5 * g * t * t;
-        const vEval = { y: 0, grade: 0, verticalCurvature: 0 };
-        jumpEdge.evalVerticalAtPlan(Math.min(350, d), vEval);
-        if (y <= vEval.y && step > 5) {
-          tLand = t;
-          dLand = d;
-          yLand = vEval.y;
-          const vy = vy0 - g * t;
-          const inv = 1 / Math.hypot(1, vEval.grade);
-          const nx = -vEval.grade * inv;
-          const ny = inv;
-          impact = Math.max(0, -(v * nx + vy * ny));
-          break;
-        }
-      }
-      console.log(`  v=${v.toFixed(1).padStart(5)} m/s (${(v * 3.6).toFixed(0).padStart(3)} km/h): air=${tLand.toFixed(2)}s, landD=${dLand.toFixed(1)}m (jumpEnd=350m, rem=${(350 - dLand).toFixed(1)}m), y=${yLand.toFixed(2)}m, impact=${impact.toFixed(2)} m/s`);
-    }
-
-    // ---- Generate SVG ----
-    const svg = buildSvg(route, branchCompiled, mainSkippedLen, checkpoints);
+    const svg = buildSvg(route, def, { branchPath, skipped, checkpoints, branch });
     mkdirSync(dirname(OUT_SVG), { recursive: true });
     writeFileSync(OUT_SVG, svg, 'utf8');
     console.log(`\nWrote ${OUT_SVG} (${svg.length} bytes)`);
   } finally {
     await vite.close();
   }
+  if (failures.length) {
+    console.error(`\n${failures.length} check(s) failed:\n- ${failures.join('\n- ')}`);
+    process.exit(1);
+  }
+  console.log('\nAll checks passed.');
 }
 
-function buildSvg(route, branchCompiled, mainSkippedLen, checkpoints) {
-  // World bounds: X in [-320, 560], Z in [-425, 550] -> 880 m × 975 m
+function buildSvg(route, def, info) {
   const minX = -325;
   const maxX = 565;
   const minZ = -425;
-  const maxZ = 550;
-  const worldW = maxX - minX;
-  const worldH = maxZ - minZ;
-
+  const maxZ = 600;
   const scale = 1.2;
   const padL = 38;
   const padT = 76;
-  const mapW = Math.ceil(worldW * scale);
-  const mapH = Math.ceil(worldH * scale);
-  const panelW = 320;
+  const mapW = Math.ceil((maxX - minX) * scale);
+  const mapH = Math.ceil((maxZ - minZ) * scale);
+  const panelW = 330;
   const W = padL + mapW + panelW + 24;
   const H = padT + mapH + 36;
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const sx = x => (padL + (x - minX) * scale).toFixed(1);
+  const sy = z => (padT + (z - minZ) * scale).toFixed(1);
+  const pts = list => list.map(([x, z]) => `${sx(x)},${sy(z)}`).join(' ');
 
-  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const sx = (x) => (padL + (x - minX) * scale).toFixed(1);
-  const sy = (z) => (padT + (z - minZ) * scale).toFixed(1);
-  const sw = (m) => (m * scale).toFixed(2);
-
-  function ribbonPoly(segStart, segEnd, extraPad = 0) {
-    const leftPts = [];
-    const rightPts = [];
-    const n = route.n;
-    const step = 2;
-    const indices = [];
-    for (let i = segStart; i < segEnd; i += step) indices.push(i);
-    indices.push(segEnd % n);
-
-    for (const i of indices) {
-      const rx = -route.planTz[i];
-      const rz = route.planTx[i];
-      const lw = route.leftWidths[i] + extraPad;
-      const rw = route.rightWidths[i] + extraPad;
-      leftPts.push(`${sx(route.px[i] - rx * lw)},${sy(route.pz[i] - rz * lw)}`);
-      rightPts.push(`${sx(route.px[i] + rx * rw)},${sy(route.pz[i] + rz * rw)}`);
+  /** Ribbon polygon of a compiled edge between sample indices, at its barrier faces. */
+  function edgeRibbon(e, from = 0, to = e.sampleCount - 1) {
+    const left = [];
+    const right = [];
+    for (let i = from; i <= to; i++) {
+      if (i !== to && (i - from) % 2) continue;
+      const rx = -e.planTz[i];
+      const rz = e.planTx[i];
+      left.push([e.px[i] + rx * e.leftRibbonOffsets[i], e.pz[i] + rz * e.leftRibbonOffsets[i]]);
+      right.push([e.px[i] + rx * e.rightRibbonOffsets[i], e.pz[i] + rz * e.rightRibbonOffsets[i]]);
     }
-    return [...leftPts, ...rightPts.reverse()].join(' ');
+    return pts([...left, ...right.reverse()]);
+  }
+  function edgeCentre(e, from = 0, to = e.sampleCount - 1) {
+    const list = [];
+    for (let i = from; i <= to; i++) if (i === to || !((i - from) % 2)) list.push(`${sx(e.px[i])},${sy(e.pz[i])}`);
+    return `M ${list.join(' L ')}`;
   }
 
-  function centrePath(segStart, segEnd) {
-    const n = route.n;
-    const pts = [];
-    for (let i = segStart; i < segEnd; i += 2) {
-      pts.push(`${sx(route.px[i])},${sy(route.pz[i])}`);
-    }
-    const last = segEnd % n;
-    pts.push(`${sx(route.px[last])},${sy(route.pz[last])}`);
-    return 'M ' + pts.join(' L ');
-  }
-
-  function branchRibbon(edge, extraPad = 0) {
-    const leftPts = [];
-    const rightPts = [];
-    for (let i = 0; i < edge.sampleCount; i += 2) {
-      const rx = -edge.planTz[i];
-      const rz = edge.planTx[i];
-      const w = (edge.sampleU[i] > 180 ? 7.5 : 6.0) + extraPad;
-      leftPts.push(`${sx(edge.px[i] - rx * w)},${sy(edge.pz[i] - rz * w)}`);
-      rightPts.push(`${sx(edge.px[i] + rx * w)},${sy(edge.pz[i] + rz * w)}`);
-    }
-    const last = edge.sampleCount - 1;
-    const rx = -edge.planTz[last];
-    const rz = edge.planTx[last];
-    leftPts.push(`${sx(edge.px[last] - rx * (7.5 + extraPad))},${sy(edge.pz[last] - rz * (7.5 + extraPad))}`);
-    rightPts.push(`${sx(edge.px[last] + rx * (7.5 + extraPad))},${sy(edge.pz[last] + rz * (7.5 + extraPad))}`);
-    return [...leftPts, ...rightPts.reverse()].join(' ');
-  }
-
-  function branchCentre(edge) {
-    const pts = [];
-    for (let i = 0; i < edge.sampleCount; i += 2) {
-      pts.push(`${sx(edge.px[i])},${sy(edge.pz[i])}`);
-    }
-    const last = edge.sampleCount - 1;
-    pts.push(`${sx(edge.px[last])},${sy(edge.pz[last])}`);
-    return 'M ' + pts.join(' L ');
-  }
-
-  const elevatedIds = new Set(['shutoRamp', 'bayTunnel', 'shinkaiOverpass', 'skywaySweeper', 'harbourJump']);
-  const groundOccs = route.occurrences.filter((o) => !elevatedIds.has(o.edgeId));
-  const elevatedOccs = route.occurrences.filter((o) => elevatedIds.has(o.edgeId));
-
-  function renderOccurrence(occ) {
-    const start = occ.firstSegment;
-    const end = occ.firstSegment + occ.segmentCount;
+  const internalVia = new Set(route.junctions.flatMap(j => j.internalViaEdgeIds));
+  function renderEdge(e) {
     const out = [];
-
-    if (occ.edgeId === 'harbourJump') {
-      const chunks = [];
-      let curStart = start;
-      const tagOf = (i) => {
-        const localS = route.sampleS[i] - occ.startS;
-        if (localS >= 20 && localS <= 62) return 'jump';
-        if (route.py[i] > 0.25) return 'ramp';
-        return 'flat';
-      };
-      let curTag = tagOf(start);
-      for (let i = start + 1; i < end; i++) {
-        const t = tagOf(i);
-        if (t !== curTag) {
-          chunks.push([curStart, i, curTag]);
-          curStart = i;
-          curTag = t;
+    const dash = `<path d="${edgeCentre(e)}" fill="none" stroke="#f8fafc" stroke-width="1.2" stroke-dasharray="6,5" opacity="0.85"/>`;
+    if (e.id === 'harbourJump') {
+      // Split into flat / ramp / jump-range chunks for colour.
+      const tag = i => (e.jumps.some(j => e.sampleU[i] >= j.startU - 10 && e.sampleU[i] <= j.endU) ? 'jump' : e.py[i] > 0.25 ? 'ramp' : 'flat');
+      let start = 0;
+      for (let i = 1; i < e.sampleCount; i++) {
+        if (i === e.sampleCount - 1 || tag(i) !== tag(start)) {
+          const t = tag(start);
+          const col = t === 'jump' ? '#e11d48' : t === 'ramp' ? '#06b6d4' : '#334155';
+          out.push(`<polygon points="${edgeRibbon(e, start, i)}" fill="${col}" stroke="#0f172a" stroke-width="1"/>`);
+          start = i;
         }
       }
-      chunks.push([curStart, end, curTag]);
-      for (const [a, b, tag] of chunks) {
-        const col = tag === 'jump' ? '#e11d48' : tag === 'ramp' ? '#06b6d4' : '#334155';
-        if (tag !== 'flat') {
-          out.push(`<polygon points="${ribbonPoly(a, b, 2.2)}" fill="#0f172a" opacity="0.22"/>`);
-        }
-        out.push(`<polygon points="${ribbonPoly(a, b)}" fill="${col}" stroke="#0f172a" stroke-width="1"/>`);
-        out.push(`<path d="${centrePath(a, b)}" fill="none" stroke="#f8fafc" stroke-width="1.2" stroke-dasharray="6,5" opacity="0.85"/>`);
-      }
+      out.push(dash);
       return out.join('\n');
     }
-
-    const isTunnel = occ.edgeId === 'bayTunnel';
-    const isOverpass = occ.edgeId === 'shinkaiOverpass' || occ.edgeId === 'skywaySweeper';
-    const isRamp = occ.edgeId === 'shutoRamp';
-    const fill = isTunnel ? '#6366f1' : isOverpass ? '#f59e0b' : isRamp ? '#06b6d4' : '#334155';
-
-    if (isOverpass || isTunnel || isRamp) {
-      out.push(`<polygon points="${ribbonPoly(start, end, 3.2)}" fill="#0f172a" opacity="0.28"/>`);
+    const fill = e.id === 'bayTunnel' ? '#6366f1' : e.id === 'shutoRamp' ? '#06b6d4' : ELEVATED.has(e.id) ? '#f59e0b' : '#334155';
+    if (ELEVATED.has(e.id)) out.push(`<polygon points="${edgeRibbon(e)}" fill="#0f172a" opacity="0.25" transform="translate(3,3)"/>`);
+    const viaStroke = internalVia.has(e.id) ? ' stroke-dasharray="3,2"' : '';
+    out.push(`<polygon points="${edgeRibbon(e)}" fill="${fill}" stroke="#0f172a" stroke-width="1.1"${viaStroke}/>`);
+    if (e.id === 'bayTunnel') {
+      for (const t of e.definition.tunnels ?? []) {
+        const a = e.sampleU.findIndex(u => u >= t.startU);
+        let b = e.sampleU.findIndex(u => u >= t.endU);
+        if (b < 0) b = e.sampleCount - 1;
+        out.push(`<polygon points="${edgeRibbon(e, a, b)}" fill="url(#tunnelHatch)" stroke="#312e81" stroke-width="1.8"/>`);
+      }
     }
-    out.push(`<polygon points="${ribbonPoly(start, end)}" fill="${fill}" stroke="#0f172a" stroke-width="1.1"/>`);
-    if (isTunnel) {
-      out.push(`<polygon points="${ribbonPoly(start + 10, end - 10, 1.8)}" fill="url(#tunnelHatch)" stroke="#312e81" stroke-width="1.8"/>`);
-    }
-    out.push(`<path d="${centrePath(start, end)}" fill="none" stroke="#f8fafc" stroke-width="1.2" stroke-dasharray="6,5" opacity="0.85"/>`);
+    out.push(dash);
     return out.join('\n');
   }
 
-  // Direction-of-travel arrows along the 2.65 km circuit
-  const arrowDistances = [165, 420, 620, 790, 990, 1150, 1320, 1480, 1650, 1810, 2150, 2380, 2550];
-  const arrowSvgs = arrowDistances.map((s) => {
-    const i = Math.min(route.n - 1, Math.max(0, route.sampleS.findIndex((v) => v >= s)));
-    const x = route.px[i];
-    const z = route.pz[i];
-    const ang = (Math.atan2(route.planTz[i], route.planTx[i]) * 180) / Math.PI;
-    return `<g transform="translate(${sx(x)},${sy(z)}) rotate(${ang.toFixed(1)})">
-      <polygon points="8,0 -5,-4.5 -2.5,0 -5,4.5" fill="#ffffff" stroke="#0f172a" stroke-width="0.8"/>
-    </g>`;
+  const routeEdges = route.occurrences.map(o => route.edgeById(o.edgeId));
+  const ground = routeEdges.filter(e => !ELEVATED.has(e.id));
+  const elevated = routeEdges.filter(e => ELEVATED.has(e.id));
+
+  // Junction patches, blocked arms (stub + barricade line) and lane connectors.
+  const junctionSvgs = route.junctions.map(j => {
+    const poly = pts(j.boundary.map(b => [b.x, b.z]));
+    const arms = j.blockedArms.map(a => {
+      const l = Math.hypot(a.dirXZ[0], a.dirXZ[1]);
+      const dx = a.dirXZ[0] / l;
+      const dz = a.dirXZ[1] / l;
+      const hw = a.width / 2;
+      const [ox, , oz] = a.origin;
+      const rx = -dz;
+      const rz = dx;
+      const stub = [[ox - rx * hw, oz - rz * hw], [ox + rx * hw, oz + rz * hw], [ox + rx * hw + dx * a.visualLength, oz + rz * hw + dz * a.visualLength], [ox - rx * hw + dx * a.visualLength, oz - rz * hw + dz * a.visualLength]];
+      const bx = ox + dx * a.barricadeSetback;
+      const bz = oz + dz * a.barricadeSetback;
+      return `<polygon points="${pts(stub)}" fill="#94a3b8" opacity="0.55"/>
+      <line x1="${sx(bx - rx * hw)}" y1="${sy(bz - rz * hw)}" x2="${sx(bx + rx * hw)}" y2="${sy(bz + rz * hw)}" stroke="#dc2626" stroke-width="3.2"/>
+      <text x="${sx(ox + dx * (a.visualLength * 0.6) + rx * (hw + 3))}" y="${sy(oz + dz * (a.visualLength * 0.6) + rz * (hw + 3))}" font-size="8" font-weight="700" fill="#991b1b">${esc(`${a.id} (${a.blockerStyle})`)}</text>`;
+    });
+    return `<g><polygon points="${poly}" fill="#475569" stroke="#0f172a" stroke-width="0.8"/>${arms.join('\n')}</g>`;
+  });
+  const connectorSvgs = route.junctions.flatMap(j => j.definition.connectors.filter(c => c.plan).map(c => {
+    const samples = [];
+    for (const seg of c.plan) {
+      if (seg.kind === 'line') samples.push(seg.from, seg.to);
+      else for (let k = 0; k <= 12; k++) {
+        const a = seg.startAngle + (seg.sweep * k) / 12;
+        samples.push([seg.center[0] + Math.cos(a) * seg.radius, seg.center[1] + Math.sin(a) * seg.radius]);
+      }
+    }
+    return `<polyline points="${pts(samples)}" fill="none" stroke="#10b981" stroke-width="1.4" stroke-dasharray="3,2"/>`;
+  }));
+  const markerSvgs = route.junctions.map(j => {
+    const lbl = JUNCTION_LABELS[j.id] ?? { name: j.id, dx: 12, dy: 0 };
+    const open = j.definition.connectors.some(c => c.offRoute);
+    const stroke = open ? '#10b981' : '#dc2626';
+    return `<g><circle cx="${sx(j.cx)}" cy="${sy(j.cz)}" r="10" fill="${open ? '#d1fae5' : '#fee2e2'}" fill-opacity="0.9" stroke="${stroke}" stroke-width="2.2"/>
+      <text x="${sx(j.cx)}" y="${(Number(sy(j.cz)) + 3.5).toFixed(1)}" font-size="9" font-weight="800" fill="#0f172a" text-anchor="middle">${j.id}</text>
+      <text x="${(Number(sx(j.cx)) + lbl.dx).toFixed(1)}" y="${(Number(sy(j.cz)) + lbl.dy).toFixed(1)}" font-size="9.5" font-weight="700" fill="${open ? '#047857' : '#991b1b'}">${esc(lbl.name)}</text></g>`;
   });
 
-  // Start/Finish line (0, +80) + 6-car grid (z = +94..+124)
-  const sfX = 0;
-  const sfZ = 80;
-  const gridMarkers = [];
-  for (let k = 0; k < 6; k++) {
-    const row = Math.floor(k / 2);
-    const col = k % 2;
-    const gx = col ? 4.5 : -4.5;
-    const gz = sfZ + 14 + row * 12 + col * 6;
-    gridMarkers.push(
-      `<rect x="${(Number(sx(gx)) - 2.2).toFixed(1)}" y="${(Number(sy(gz)) - 3.5).toFixed(1)}" width="4.4" height="7" rx="1" fill="${k === 5 ? '#00e8ff' : '#f43f5e'}" stroke="#0f172a" stroke-width="0.6"/>`,
-    );
+  const branchSvg = `<polygon points="${edgeRibbon(info.branch)}" fill="#10b981" fill-opacity="0.35" stroke="#059669" stroke-width="1.8" stroke-dasharray="6,3"/>
+    <path d="${edgeCentre(info.branch)}" fill="none" stroke="#047857" stroke-width="1.5" stroke-dasharray="5,4"/>
+    <text x="${sx(330)}" y="${sy(-128)}" font-size="9.5" font-weight="700" fill="#047857" text-anchor="middle">OPEN T6 BRANCH / SHORTCUT: midtownBranch (${info.branch.length.toFixed(1)} m)</text>`;
+
+  const water = def.waterfront;
+  const waterSvg = water
+    ? `<polygon points="${pts(water.water)}" fill="#38bdf8" fill-opacity="0.25" stroke="none"/>
+       <polyline points="${pts(water.seawall ?? [])}" fill="none" stroke="#0369a1" stroke-width="2.4"/>
+       <text x="${sx(-40)}" y="${sy(560)}" font-size="10.5" font-weight="700" fill="#0369a1" letter-spacing="1.2">SHINKAI BAY (WATER &amp; SEAWALL)</text>`
+    : '';
+
+  const districtSvgs = DISTRICTS.map(d => `<g><polygon points="${pts(d.pts)}" fill="${d.fill}" fill-opacity="0.1" stroke="${d.stroke}" stroke-width="1.2" stroke-dasharray="7,4" stroke-opacity="0.6"/>
+    <text x="${sx(d.label[0])}" y="${sy(d.label[1])}" font-size="10.5" font-weight="700" fill="${d.stroke}">${esc(d.name)}</text></g>`);
+
+  const overheadSvgs = (def.overheads ?? []).map(o => {
+    const rx = -Math.cos(o.yaw);
+    const rz = Math.sin(o.yaw);
+    const a = [o.x - rx * o.leftPier, o.z - rz * o.leftPier];
+    const b = [o.x + rx * o.rightPier, o.z + rz * o.rightPier];
+    return `<g><line x1="${sx(a[0])}" y1="${sy(a[1])}" x2="${sx(b[0])}" y2="${sy(b[1])}" stroke="#7c3aed" stroke-width="4" stroke-dasharray="4,2"/>
+      <text x="${(Number(sx(b[0])) + 4).toFixed(1)}" y="${(Number(sy(b[1])) + 10).toFixed(1)}" font-size="9" font-weight="600" fill="#6d28d9">${esc(OVERHEAD_NAMES[o.kind])}</text></g>`;
+  });
+
+  const landmarkSvgs = (def.landmarks ?? []).map(l => {
+    const [id, name] = LANDMARK_NAMES[l.kind];
+    const x = Number(sx(l.x));
+    const y = Number(sy(l.z));
+    return `<g><polygon points="${x},${y - 9} ${x + 8},${y} ${x},${y + 9} ${x - 8},${y}" fill="#7c3aed" stroke="#ffffff" stroke-width="1.4"/>
+      <text x="${x}" y="${y + 3}" font-size="7.5" font-weight="800" fill="#ffffff" text-anchor="middle">${id}</text>
+      <text x="${x}" y="${y + 20}" font-size="9" font-weight="700" fill="#4c1d95" text-anchor="middle">${esc(name)}</text></g>`;
+  });
+
+  const cpSvgs = info.checkpoints.filter(c => c.id !== 'C0').map(c => `<g><circle cx="${sx(c.x)}" cy="${sy(c.z)}" r="4" fill="#facc15" stroke="#0f172a" stroke-width="1"/>
+    <text x="${(Number(sx(c.x)) + 6).toFixed(1)}" y="${(Number(sy(c.z)) - 5).toFixed(1)}" font-size="8" font-weight="700" fill="#854d0e">${c.id}</text></g>`);
+
+  const arrowSvgs = [];
+  for (let s = 165; s < route.length; s += 190) {
+    const i = Math.min(route.n - 1, route.sampleS.findIndex(v => v >= s));
+    const ang = (Math.atan2(route.planTz[i], route.planTx[i]) * 180) / Math.PI;
+    arrowSvgs.push(`<g transform="translate(${sx(route.px[i])},${sy(route.pz[i])}) rotate(${ang.toFixed(1)})"><polygon points="8,0 -5,-4.5 -2.5,0 -5,4.5" fill="#ffffff" stroke="#0f172a" stroke-width="0.8"/></g>`);
   }
 
-  // 100 m coordinate grid lines
+  const start = route.sampleAt(route.startS, { x: 0, z: 0, tx: 0, tz: 1, position: { x: 0, y: 0, z: 0 }, tangent: { x: 0, y: 0, z: 1 }, right: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, leftWidth: 0, rightWidth: 0, bank: 0, lanes: [], leftBarrier: null, rightBarrier: null });
   const gridLines = [];
   for (let gx = -300; gx <= 500; gx += 100) {
     gridLines.push(`<line x1="${sx(gx)}" y1="${padT}" x2="${sx(gx)}" y2="${padT + mapH}" stroke="#cbd5e1" stroke-width="0.6" stroke-dasharray="3,4"/>`);
     gridLines.push(`<text x="${sx(gx)}" y="${padT + mapH + 14}" font-size="9" fill="#64748b" text-anchor="middle">${gx}m</text>`);
   }
-  for (let gz = -400; gz <= 500; gz += 100) {
+  for (let gz = -400; gz <= 600; gz += 100) {
     gridLines.push(`<line x1="${padL}" y1="${sy(gz)}" x2="${padL + mapW}" y2="${sy(gz)}" stroke="#cbd5e1" stroke-width="0.6" stroke-dasharray="3,4"/>`);
     gridLines.push(`<text x="${padL - 6}" y="${(Number(sy(gz)) + 3).toFixed(1)}" font-size="9" fill="#64748b" text-anchor="end">${gz}m</text>`);
   }
 
-  // Bay water backdrop (south & west coastal edge behind Pier 7 Hairpin)
-  const bayWaterSvg = `<polygon points="${sx(minX)},${sy(458)} ${sx(-75)},${sy(458)} ${sx(60)},${sy(485)} ${sx(maxX)},${sy(485)} ${sx(maxX)},${sy(maxZ)} ${sx(minX)},${sy(maxZ)}" fill="#38bdf8" fill-opacity="0.18" stroke="#0284c7" stroke-width="1" stroke-dasharray="4,3"/>
-  <text x="${sx(-40)}" y="${sy(522)}" font-size="10.5" font-weight="700" fill="#0369a1" letter-spacing="1.2">SHINKAI BAY WATERFRONT (SEAWALL &amp; WATER)</text>`;
-
-  // District polygons
-  const districtSvgs = DISTRICTS.map((d) => {
-    const pts = d.pts.map(([x, z]) => `${sx(x)},${sy(z)}`).join(' ');
-    return `<g>
-      <polygon points="${pts}" fill="${d.fill}" fill-opacity="0.11" stroke="${d.stroke}" stroke-width="1.3" stroke-dasharray="7,4" stroke-opacity="0.65"/>
-      <text x="${sx(d.label[0])}" y="${sy(d.label[1])}" font-size="10.5" font-weight="700" fill="${d.stroke}" letter-spacing="0.5">${esc(d.name)}</text>
-    </g>`;
-  });
-
-  // Blocked side streets
-  const blockedSvgs = BLOCKED_STREETS.map((b) => {
-    const [x1, z1] = b.from;
-    const [x2, z2] = b.to;
-    const [bx, bz] = b.barricadeAt;
-    const [dx, dz] = b.dir;
-    const rx = -dz;
-    const rz = dx;
-    const hw = b.width / 2;
-    return `<g>
-      <line x1="${sx(x1)}" y1="${sy(z1)}" x2="${sx(x2)}" y2="${sy(z2)}" stroke="#94a3b8" stroke-width="${sw(b.width)}" stroke-linecap="butt" opacity="0.6"/>
-      <line x1="${sx(x1)}" y1="${sy(z1)}" x2="${sx(x2)}" y2="${sy(z2)}" stroke="#64748b" stroke-width="1" stroke-dasharray="4,4"/>
-      <line x1="${sx(bx - rx * hw)}" y1="${sy(bz - rz * hw)}" x2="${sx(bx + rx * hw)}" y2="${sy(bz + rz * hw)}" stroke="#dc2626" stroke-width="3.2"/>
-    </g>`;
-  });
-
-  // Decorative overheads
-  const decoSvgs = DECORATIVE_OVERHEADS.map((o) => {
-    const col = o.kind === 'monorail' ? '#7c3aed' : o.kind === 'skybridge' ? '#0ea5e9' : '#06b6d4';
-    const mx = (o.x1 + o.x2) / 2;
-    const mz = (o.z1 + o.z2) / 2;
-    const tx = o.kind === 'monorail' ? mx + 8 : o.x2 + 6;
-    const ty = o.kind === 'monorail' ? o.z1 + 8 : mz + 3;
-    return `<g>
-      <line x1="${sx(o.x1)}" y1="${sy(o.z1)}" x2="${sx(o.x2)}" y2="${sy(o.z2)}" stroke="${col}" stroke-width="4" stroke-dasharray="4,2" opacity="0.85"/>
-      <text x="${sx(tx)}" y="${sy(ty)}" font-size="9" font-weight="600" fill="${col}">${esc(o.id + ': ' + o.name)}</text>
-    </g>`;
-  });
-
-  // Junction rings & labels
-  const junctionSvgs = JUNCTIONS.map((j) => {
-    const isOpen = j.kind.startsWith('open');
-    const stroke = isOpen ? '#10b981' : '#dc2626';
-    const fill = isOpen ? '#d1fae5' : '#fee2e2';
-    return `<g>
-      <circle cx="${sx(j.x)}" cy="${sy(j.z)}" r="10" fill="${fill}" fill-opacity="0.85" stroke="${stroke}" stroke-width="2.2"/>
-      <text x="${sx(j.x)}" y="${(Number(sy(j.z)) + 3.5).toFixed(1)}" font-size="9" font-weight="800" fill="#0f172a" text-anchor="middle">${j.id}</text>
-      <text x="${(Number(sx(j.x)) + j.labelDx).toFixed(1)}" y="${(Number(sy(j.z)) + j.labelDy).toFixed(1)}" font-size="9.5" font-weight="700" fill="${isOpen ? '#047857' : '#991b1b'}">${esc(j.name)}</text>
-    </g>`;
-  });
-
-  // Checkpoints
-  const cpSvgs = checkpoints
-    .filter((cp) => cp.id !== 'C0')
-    .map((cp) => {
-      return `<g>
-        <circle cx="${sx(cp.x)}" cy="${sy(cp.z)}" r="4.5" fill="#facc15" stroke="#0f172a" stroke-width="1.1"/>
-        <text x="${(Number(sx(cp.x)) + 7).toFixed(1)}" y="${(Number(sy(cp.z)) - 6).toFixed(1)}" font-size="8.5" font-weight="700" fill="#854d0e">${cp.id}</text>
-      </g>`;
-    });
-
-  // Landmarks
-  const landmarkSvgs = LANDMARKS.map((l) => {
-    const lx = Number(sx(l.x));
-    const ly = Number(sy(l.z));
-    return `<g>
-      <polygon points="${lx},${ly - 9} ${lx + 8},${ly} ${lx},${ly + 9} ${lx - 8},${ly}" fill="#7c3aed" stroke="#ffffff" stroke-width="1.4"/>
-      <text x="${lx}" y="${ly + 3}" font-size="7.5" font-weight="800" fill="#ffffff" text-anchor="middle">${l.id}</text>
-      <text x="${lx}" y="${l.id === 'L4' ? ly - 13 : ly + 19}" font-size="9" font-weight="700" fill="#4c1d95" text-anchor="middle">${esc(l.name)}</text>
-    </g>`;
-  });
-
+  const v = route.validation;
   const legX = padL + mapW + 18;
-  const savedDist = mainSkippedLen - branchCompiled.length;
+  const order = route.occurrences.map((o, k) => `<text x="16" y="${818 + k * 13}">${k + 1}. ${esc(o.edgeId)} (${o.length.toFixed(0)} m)</text>`);
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
@@ -859,207 +362,60 @@ function buildSvg(route, branchCompiled, mainSkippedLen, checkpoints) {
     <pattern id="tunnelHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <line x1="0" y1="0" x2="0" y2="8" stroke="#c7d2fe" stroke-width="2.5" opacity="0.7"/>
     </pattern>
-    <pattern id="checker" width="6" height="6" patternUnits="userSpaceOnUse">
-      <rect width="3" height="3" fill="#0f172a"/>
-      <rect x="3" y="3" width="3" height="3" fill="#0f172a"/>
-      <rect x="3" width="3" height="3" fill="#ffffff"/>
-      <rect y="3" width="3" height="3" fill="#ffffff"/>
-    </pattern>
   </defs>
-
-  <!-- Background -->
   <rect width="${W}" height="${H}" fill="#f8fafc"/>
   <rect x="${padL}" y="${padT}" width="${mapW}" height="${mapH}" fill="#eef4fa" stroke="#94a3b8" stroke-width="1.2" rx="4"/>
-
-  <!-- Header -->
-  <text x="${padL}" y="32" font-size="22" font-weight="800" fill="#0f172a">SHINKAI BAY CIRCUIT (c1-shinkai-bay) — Top-Down Master Plan</text>
-  <text x="${padL}" y="53" font-size="12" fill="#475569">Daytime Neo-Tokyo Street Circuit · Lap Length: ${(route.length / 1000).toFixed(3)} km (${route.length.toFixed(1)} m) · Target: ~50–54 s/lap (3 laps ≈ 2:40) · Overpass: y = 9.0 m · 1 Open T6 Fork</text>
-
-  <!-- Coordinate Grid (100 m) -->
+  <text x="${padL}" y="32" font-size="22" font-weight="800" fill="#0f172a">SHINKAI BAY CIRCUIT (c1-shinkai-bay): top-down plan</text>
+  <text x="${padL}" y="53" font-size="12" fill="#475569">Generated from src/track/shinkaiBayDef.ts · lap ${route.length.toFixed(1)} m · ${route.occurrences.length} race edges · junctions J1–J6 · overpass y = 9 m over Shinkai Blvd</text>
   <g id="grid">${gridLines.join('\n')}</g>
-
-  <!-- Bay Water Horizon -->
-  <g id="bay-water">${bayWaterSvg}</g>
-
-  <!-- District Outlines -->
+  <g id="water">${waterSvg}</g>
   <g id="districts">${districtSvgs.join('\n')}</g>
-
-  <!-- Blocked Side Streets -->
-  <g id="blocked-streets">${blockedSvgs.join('\n')}</g>
-
-  <!-- Ground-level Road Network (y = 0 m) -->
-  <g id="ground-roads">
-    ${groundOccs.map(renderOccurrence).join('\n')}
-  </g>
-
-  <!-- Open T6 Off-Route Branch (Midtown Bypass: J2 -> J4, tagged shortcut) -->
-  <g id="t6-branch">
-    <polygon points="${branchRibbon(branchCompiled)}" fill="#10b981" fill-opacity="0.32" stroke="#059669" stroke-width="1.8" stroke-dasharray="6,3"/>
-    <path d="${branchCentre(branchCompiled)}" fill="none" stroke="#047857" stroke-width="1.5" stroke-dasharray="5,4"/>
-    <g transform="translate(${sx(290)},${sy(-146)})">
-      <polygon points="8,0 -5,-4.5 -2.5,0 -5,4.5" fill="#047857"/>
-    </g>
-    <text x="${sx(305)}" y="${sy(-124)}" font-size="9.5" font-weight="700" fill="#047857" text-anchor="middle">OPEN T6 BRANCH / SHORTCUT: Midtown Bypass (${branchCompiled.length.toFixed(1)} m)</text>
-  </g>
-
-  <!-- Elevated Highway, Ramp, Tunnel, Overpass & Jump -->
-  <g id="elevated-roads">
-    ${elevatedOccs.map(renderOccurrence).join('\n')}
-  </g>
-
-  <!-- Decorative Overhead Crossings -->
-  <g id="decorative-overheads">${decoSvgs.join('\n')}</g>
-
-  <!-- Direction-of-Travel Arrows -->
-  <g id="direction-arrows">${arrowSvgs.join('\n')}</g>
-
-  <!-- Start/Finish Line & 6-Car Grid -->
-  <g id="start-grid">
-    <rect x="${(Number(sx(sfX)) - Number(sw(8))).toFixed(1)}" y="${(Number(sy(sfZ)) - 4).toFixed(1)}" width="${sw(16)}" height="8" fill="url(#checker)" stroke="#0f172a" stroke-width="1"/>
-    ${gridMarkers.join('\n')}
-    <text x="${(Number(sx(sfX)) + 16).toFixed(1)}" y="${(Number(sy(sfZ)) + 4).toFixed(1)}" font-size="10.5" font-weight="800" fill="#0f172a">START / FINISH (s = 120 m, 4-lane one-way)</text>
-    <text x="${(Number(sx(sfX)) + 16).toFixed(1)}" y="${(Number(sy(sfZ + 28))).toFixed(1)}" font-size="9" fill="#334155">6-Car Grid (s = 76–106 m)</text>
-  </g>
-
-  <!-- Key Feature Callouts on Map -->
-  <g id="callouts" font-size="9.5" font-weight="700">
-    <text x="${sx(-115)}" y="${sy(-58)}" fill="#b45309" text-anchor="middle">SHINKAI OVERPASS (y = 9.0 m, glass sound walls)</text>
-    <text x="${sx(108)}" y="${sy(-14)}" fill="#3730a3" text-anchor="middle">BAY TUNNEL (120 m, y = 9.0 m)</text>
-    <text x="${sx(274)}" y="${sy(-14)}" fill="#0e7490" text-anchor="middle">SHUTO ON-RAMP (+6.5%, y = 0→9 m)</text>
-    <text x="${sx(-214)}" y="${sy(105)}" fill="#be123c" text-anchor="start">HARBOUR JUMP (y = 9→10.52→0 m)</text>
-    <text x="${sx(-214)}" y="${sy(119)}" fill="#be123c" text-anchor="start" font-size="8.8">R = 24 m crest · noTrafficSpawn</text>
-    <text x="${sx(-192)}" y="${sy(468)}" fill="#0f766e" text-anchor="middle">PIER 7 HAIRPIN (180° L, R=40 m)</text>
-  </g>
-
-  <!-- Checkpoints -->
-  <g id="checkpoints">${cpSvgs.join('\n')}</g>
-
-  <!-- Junction Markers -->
   <g id="junctions">${junctionSvgs.join('\n')}</g>
-
-  <!-- Hero Landmarks -->
+  <g id="ground-roads">${ground.map(renderEdge).join('\n')}</g>
+  <g id="t6-branch">${branchSvg}</g>
+  <g id="connectors">${connectorSvgs.join('\n')}</g>
+  <g id="elevated-roads">${elevated.map(renderEdge).join('\n')}</g>
+  <g id="overheads">${overheadSvgs.join('\n')}</g>
+  <g id="arrows">${arrowSvgs.join('\n')}</g>
+  <g id="start">
+    <line x1="${sx(start.x - 8)}" y1="${sy(start.z)}" x2="${sx(start.x + 8)}" y2="${sy(start.z)}" stroke="#0f172a" stroke-width="5" stroke-dasharray="2,2"/>
+    <text x="${(Number(sx(start.x)) + 16).toFixed(1)}" y="${(Number(sy(start.z)) + 4).toFixed(1)}" font-size="10.5" font-weight="800" fill="#0f172a">START / FINISH (s = ${route.startS} m, grid behind)</text>
+  </g>
+  <g id="checkpoints">${cpSvgs.join('\n')}</g>
+  <g id="junction-markers">${markerSvgs.join('\n')}</g>
   <g id="landmarks">${landmarkSvgs.join('\n')}</g>
-
-  <!-- North Arrow & Scale Bar -->
-  <g id="north-arrow" transform="translate(${padL + mapW - 54}, ${padT + 56})">
-    <circle r="24" fill="#ffffff" fill-opacity="0.92" stroke="#334155" stroke-width="1.2"/>
-    <polygon points="0,-17 6,6 0,1 -6,6" fill="#0f172a"/>
-    <text x="0" y="19" font-size="9" font-weight="800" fill="#0f172a" text-anchor="middle">N (−Z)</text>
-  </g>
-
-  <g id="scale-bar" transform="translate(${padL + mapW - 280}, ${padT + mapH - 36})">
-    <rect x="-12" y="-18" width="274" height="42" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#94a3b8" stroke-width="1"/>
-    <rect x="0" y="0" width="${sw(50)}" height="7" fill="#0f172a"/>
-    <rect x="${sw(50)}" y="0" width="${sw(50)}" height="7" fill="#ffffff" stroke="#0f172a" stroke-width="0.8"/>
-    <rect x="${sw(100)}" y="0" width="${sw(100)}" height="7" fill="#0f172a"/>
-    <text x="0" y="-4" font-size="9" font-weight="700" fill="#0f172a">0</text>
-    <text x="${sw(50)}" y="-4" font-size="9" font-weight="700" fill="#0f172a" text-anchor="middle">50</text>
-    <text x="${sw(100)}" y="-4" font-size="9" font-weight="700" fill="#0f172a" text-anchor="middle">100</text>
-    <text x="${sw(200)}" y="-4" font-size="9" font-weight="700" fill="#0f172a" text-anchor="middle">200 m</text>
-    <text x="${sw(100)}" y="19" font-size="8.5" fill="#475569" text-anchor="middle">True metric scale (1:1 plan, +X East, −Z North)</text>
-  </g>
-
-  <!-- Right-hand Legend Panel -->
   <g id="legend" transform="translate(${legX}, ${padT})">
     <rect x="0" y="0" width="${panelW}" height="${mapH}" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
-
     <text x="16" y="28" font-size="14" font-weight="800" fill="#0f172a">LEGEND &amp; VALIDATED SPECS</text>
-    <line x1="16" y1="38" x2="${panelW - 16}" y2="38" stroke="#e2e8f0" stroke-width="1.2"/>
-
-    <!-- Deck Elevation Key -->
-    <text x="16" y="58" font-size="11" font-weight="700" fill="#334155">DECK ELEVATION</text>
-    <rect x="16" y="68" width="22" height="10" rx="2" fill="#334155"/>
-    <text x="46" y="77" font-size="10.5" fill="#1e293b">Ground streets (y = 0.0 m)</text>
-    <rect x="16" y="86" width="22" height="10" rx="2" fill="#06b6d4"/>
-    <text x="46" y="95" font-size="10.5" fill="#1e293b">Ramps &amp; landing slope (0 &lt; y &lt; 9 m)</text>
-    <rect x="16" y="104" width="22" height="10" rx="2" fill="#f59e0b"/>
-    <text x="46" y="113" font-size="10.5" fill="#1e293b">Elevated Skyway / Overpass (y = 9.0 m)</text>
-    <rect x="16" y="122" width="22" height="10" rx="2" fill="#6366f1" stroke="#312e81"/>
-    <text x="46" y="131" font-size="10.5" fill="#1e293b">Megablock Bay Tunnel (120 m, y = 9.0 m)</text>
-    <rect x="16" y="140" width="22" height="10" rx="2" fill="#e11d48"/>
-    <text x="46" y="149" font-size="10.5" fill="#1e293b">Jump kicker &amp; crest (apex y = 10.52 m)</text>
-
-    <!-- Junctions & Network Key -->
-    <text x="16" y="178" font-size="11" font-weight="700" fill="#334155">JUNCTIONS &amp; TRAFFIC</text>
-    <circle cx="27" cy="193" r="7" fill="#d1fae5" stroke="#10b981" stroke-width="2"/>
-    <text x="46" y="197" font-size="10.5" fill="#1e293b">Open T6 junction (J2 fork, J4 rejoin)</text>
-    <rect x="16" y="209" width="22" height="10" rx="2" fill="#10b981" fill-opacity="0.35" stroke="#059669" stroke-dasharray="4,2"/>
-    <text x="46" y="218" font-size="10.5" fill="#1e293b">Open branch / tagged shortcut (Midtown)</text>
-    <circle cx="27" cy="235" r="7" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
-    <text x="46" y="239" font-size="10.5" fill="#1e293b">Blocked side street (barricade collider)</text>
-    <line x1="16" y1="256" x2="38" y2="256" stroke="#7c3aed" stroke-width="3.5" stroke-dasharray="4,2"/>
-    <text x="46" y="260" font-size="10.5" fill="#1e293b">Decorative overhead (D1–D3)</text>
-    <circle cx="27" cy="276" r="4.5" fill="#facc15" stroke="#0f172a" stroke-width="1.1"/>
-    <text x="46" y="280" font-size="10.5" fill="#1e293b">Route checkpoints (C1–C14 edge joins)</text>
-    <polygon points="27,291 34,298 27,305 20,298" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
-    <text x="46" y="302" font-size="10.5" fill="#1e293b">Hero landmarks (L1–L5)</text>
-
-    <!-- Road Widths -->
-    <line x1="16" y1="322" x2="${panelW - 16}" y2="322" stroke="#e2e8f0" stroke-width="1.2"/>
-    <text x="16" y="342" font-size="11" font-weight="700" fill="#334155">ROAD PROFILES</text>
-    <g font-size="10" fill="#334155">
-      <text x="16" y="360">• boulevard4: 16.0 m · 4 lanes (4+0 one-way)</text>
-      <text x="16" y="376">• avenue4: 15.0 m · 4 lanes (2+2 two-way)</text>
-      <text x="16" y="392">• street3: 12.0 m · 3 lanes (2 fwd + 1 onc)</text>
-      <text x="16" y="408">• ramp2: 12.0 m · 2 lanes (2+0 one-way)</text>
-      <text x="16" y="424">• highway3: 13.0 m · 3 lanes (3+0 one-way)</text>
-      <text x="16" y="440">• hairpin4: 19.0 m · 4 lanes (2+2 wide apron)</text>
+    <g font-size="10.5" fill="#1e293b">
+      <rect x="16" y="50" width="22" height="10" fill="#334155"/><text x="46" y="59">Ground street (y = 0)</text>
+      <rect x="16" y="68" width="22" height="10" fill="#475569" stroke="#0f172a" stroke-width="0.8"/><text x="46" y="77">Junction patch (via edge dashed)</text>
+      <rect x="16" y="86" width="22" height="10" fill="#06b6d4"/><text x="46" y="95">Ramp / landing slope</text>
+      <rect x="16" y="104" width="22" height="10" fill="#f59e0b"/><text x="46" y="113">Elevated skyway, y = 9 m (sound walls)</text>
+      <rect x="16" y="122" width="22" height="10" fill="#6366f1"/><text x="46" y="131">Bay Tunnel (covered span hatched)</text>
+      <rect x="16" y="140" width="22" height="10" fill="#e11d48"/><text x="46" y="149">Harbour Jump kicker &amp; crest</text>
+      <rect x="16" y="158" width="22" height="10" fill="#10b981" fill-opacity="0.35" stroke="#059669"/><text x="46" y="167">Off-route branch + lane connectors</text>
+      <line x1="16" y1="181" x2="38" y2="181" stroke="#dc2626" stroke-width="3"/><text x="46" y="185">Blocked arm barricade (collider)</text>
+      <circle cx="27" cy="200" r="4" fill="#facc15" stroke="#0f172a"/><text x="46" y="204">Checkpoint at each race-edge join</text>
     </g>
-
-    <!-- Validator Proof -->
-    <line x1="16" y1="458" x2="${panelW - 16}" y2="458" stroke="#e2e8f0" stroke-width="1.2"/>
-    <text x="16" y="478" font-size="11" font-weight="700" fill="#0f766e">ROUTEVALIDATOR PROOF</text>
+    <text x="16" y="236" font-size="11" font-weight="700" fill="#0f766e">ROUTEVALIDATOR</text>
     <g font-size="10" fill="#1e293b">
-      <text x="16" y="497">• Main lap length: ${route.length.toFixed(1)} m (${(route.length / 1000).toFixed(3)} km)</text>
-      <text x="16" y="513">• Seam / vertical step: ${(route.validation.maxSeamGap * 1000).toFixed(3)} mm (&lt; 1.0 mm)</text>
-      <text x="16" y="529">• Overpass surface gap: ${route.validation.minSurfaceClearance.toFixed(2)} m (≥ 5.0 m)</text>
-      <text x="16" y="545">• Overpass headroom: ${route.validation.minHeadroom.toFixed(2)} m (≥ 3.0 m)</text>
-      <text x="16" y="561">• Steepest normal grade: +6.5% (ramp)</text>
-      <text x="16" y="577">• Highway crest R: 500 m (launch 109.5 m/s)</text>
-      <text x="16" y="593">• Jump crest R: 24 m (launch 24.0 m/s)</text>
-      <text x="16" y="609">• Tightest 90° turn: R = 36 m (J1, J2)</text>
-      <text x="16" y="625">• Hairpin radius: R = 40 m (19 m apron)</text>
-      <text x="16" y="641">• T6 branch: ${branchCompiled.length.toFixed(1)} m (−${savedDist.toFixed(1)} m, 0.000 mm)</text>
+      <text x="16" y="254">• Lap length: ${route.length.toFixed(1)} m</text>
+      <text x="16" y="270">• Max seam gap: ${(v.maxSeamGap * 1000).toFixed(4)} mm (≤ 1 mm)</text>
+      <text x="16" y="286">• Overpass surface gap: ${v.minSurfaceClearance.toFixed(2)} m (≥ 5 m)</text>
+      <text x="16" y="302">• Overpass headroom: ${v.minHeadroom.toFixed(2)} m (≥ 3 m)</text>
+      <text x="16" y="318">• Warnings: ${v.warnings.length}</text>
+      <text x="16" y="334">• Shortcut: ${info.branchPath.toFixed(1)} m vs ${info.skipped.toFixed(1)} m (strict)</text>
+      <text x="16" y="350">• Tightest: R = 36 m (J1, J2); hairpin R = 40 m</text>
     </g>
-
-    <!-- Landmarks List -->
-    <line x1="16" y1="660" x2="${panelW - 16}" y2="660" stroke="#e2e8f0" stroke-width="1.2"/>
-    <text x="16" y="680" font-size="11" font-weight="700" fill="#4c1d95">HERO LANDMARKS</text>
-    <g font-size="9.8" fill="#334155">
-      <text x="16" y="698">L1 · Broadcast Spire (165 m, Civic NW)</text>
-      <text x="16" y="714">L2 · Transit Hub (44 m, Midtown Bypass)</text>
-      <text x="16" y="730">L3 · Helix Tower (115 m, Metro North)</text>
-      <text x="16" y="746">L4 · Mega Gate (102 m, Bay Tunnel Roof)</text>
-      <text x="16" y="762">L5 · Expo Dome (54 m, Pier 7 Bayfront)</text>
-    </g>
-
-    <!-- Section Order -->
-    <line x1="16" y1="780" x2="${panelW - 16}" y2="780" stroke="#e2e8f0" stroke-width="1.2"/>
-    <text x="16" y="800" font-size="11" font-weight="700" fill="#334155">DRIVING ORDER (15 EDGES)</text>
-    <g font-size="9.4" fill="#475569">
-      <text x="16" y="818">1. Shinkai Blvd (S/F, 310 m) → under bridge</text>
-      <text x="16" y="833">2. J1 Civic Cross (90° R, 57 m)</text>
-      <text x="16" y="848">3. Akiba West St (12 m 3-lane, 150 m)</text>
-      <text x="16" y="863">4. J2 Akiba Fork → Neon Arcade (157 m)</text>
-      <text x="16" y="878">5. J3 North Tech → Metro North (180 m)</text>
-      <text x="16" y="893">6. Station Approach → J4 Rejoin (237 m)</text>
-      <text x="16" y="908">7. Skyway Approach (R=70, 110 m)</text>
-      <text x="16" y="923">8. Shuto On-Ramp (+6.5%, 180 m)</text>
-      <text x="16" y="938">9. Megablock Bay Tunnel (120/140 m)</text>
-      <text x="16" y="953">10. Shinkai Overpass (y=9 m, 170 m)</text>
-      <text x="16" y="968">11. West Bay Sweeper (R=100, 157 m)</text>
-      <text x="16" y="983">12. Harbour Jump &amp; Docks (351 m)</text>
-      <text x="16" y="998">13. Pier 7 Hairpin (180° L, R=40, 126 m)</text>
-      <text x="16" y="1013">14. Kuroshio Dock Exit (60 m)</text>
-      <text x="16" y="1028">15. J5/J6 Waterfront S → S/F (266 m)</text>
-    </g>
-
+    <text x="16" y="800" font-size="11" font-weight="700" fill="#334155">DRIVING ORDER (${route.occurrences.length} RACE EDGES)</text>
+    <g font-size="9.4" fill="#475569">${order.join('\n')}</g>
     <text x="16" y="${mapH - 16}" font-size="8.8" fill="#64748b">Generated by scripts/plan-city-circuit.mjs</text>
   </g>
 </svg>`;
 }
 
-main().catch((err) => {
+main().catch(err => {
   console.error(err);
   process.exit(1);
 });

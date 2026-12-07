@@ -75,6 +75,15 @@ const PROFILES: Record<string, RoadProfile> = {
     ],
     leftBarrier: barrier(-6.4), rightBarrier: barrier(6.4),
   },
+  /** ramp2's two one-way lanes at avenue4's width: rampApproach drops the oncoming lanes here, then tapers. */
+  ramp2w: {
+    leftWidth: 7.5, rightWidth: 7.5, bank: 0,
+    lanes: [
+      { id: 'r_left', centre: -3.75, direction: 1 },
+      { id: 'r_right', centre: 3.75, direction: 1 },
+    ],
+    leftBarrier: barrier(-7.9), rightBarrier: barrier(7.9),
+  },
   /** 13.0 m one-way elevated highway and tunnel: 3 lanes. */
   highway3: {
     leftWidth: 6.5, rightWidth: 6.5, bank: 0,
@@ -207,7 +216,10 @@ const EDGES: NetworkEdgeDefinition[] = [
       { kind: 'line', from: [428, -110 - J4_LEAD], to: [428, -110] },
       { kind: 'arc', center: [358, -110], radius: R.rampApproach, startAngle: 0, sweep: Math.PI / 2 },
     ],
-    profileKeys: [{ u: 0, profile: 'avenue4' }, { u: J4_LEAD + 50, profile: 'avenue4' }, { u: RAMP_APP_LEN, profile: 'ramp2' }],
+    profileKeys: [
+      { u: 0, profile: 'avenue4' }, { u: J4_LEAD + 30, profile: 'avenue4' },
+      { u: J4_LEAD + 31, profile: 'ramp2w' }, { u: J4_LEAD + 50, profile: 'ramp2w' }, { u: RAMP_APP_LEN, profile: 'ramp2' },
+    ],
   },
   {
     id: 'shutoRamp', district: 'downtown', profile: 'ramp2', slabThickness: 1.2,
@@ -437,16 +449,18 @@ const OVERHEADS: AuthoredOverhead[] = [
 ];
 
 /**
- * Shinkai Bay: water south of the Waterfront Promenade and around the Pier 7 peninsula (which carries the
- * Expo Dome). The seawall runs along the land edge; every road keeps at least 4 m to the water line.
+ * Shinkai Bay: open sea south of the Waterfront Promenade and west of the Kuroshio Docks, out to the fog
+ * (kept inside the 6 km ground square it is cut from), around the Pier 7 peninsula that carries the Expo
+ * Dome. The seawall runs along the land edge; every road keeps at least 4 m to the water line.
  */
+const SEA = 2300;
 const WATERFRONT: WaterfrontDefinition = {
   water: [
-    [-138, 352], [-131.2, 328.8], [-110, 320], [140, 320], [140, 640],
-    [-420, 640], [-420, 470], [-255, 470], [-255, 548], [-138, 548],
+    [-138, 352], [-131.2, 328.8], [-110, 320], [SEA, 320], [SEA, SEA],
+    [-SEA, SEA], [-SEA, 470], [-255, 470], [-255, 548], [-138, 548],
   ],
   seawall: [
-    [-420, 470], [-255, 470], [-255, 548], [-138, 548], [-138, 352], [-131.2, 328.8], [-110, 320], [140, 320],
+    [-700, 470], [-255, 470], [-255, 548], [-138, 548], [-138, 352], [-131.2, 328.8], [-110, 320], [700, 320],
   ],
 };
 
