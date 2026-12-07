@@ -34,6 +34,72 @@ export interface VerticalProfile {
 export interface JumpRange { startU: number; endU: number }
 /** Optional support pier metadata for elevated decks. */
 export interface BridgePier { x: number; z: number; radius?: number }
+/** Optional barrier opening along one side of an edge, owned by a junction. */
+export interface BarrierGap {
+  side: 1 | -1;
+  startU: number;
+  endU: number;
+  /** Junction id owning this gap (checked by routeValidator so unintentional gaps fail). */
+  junctionId: string;
+}
+/**
+ * Optional tag marking an off-route branch as a candidate shortcut (adaptable policy).
+ * Default race progress stays strict (0010: progress never passes the next unpassed checkpoint).
+ */
+export interface ShortcutTag {
+  /** Downstream route edge id (or occurrence checkpoint) where this branch rejoins the circuit. */
+  rejoinsAt: string;
+}
+/** Physical edge endpoint attached to a junction mouth. */
+export interface JunctionApproach {
+  edgeId: string;
+  /** 'end' = edge terminates at the junction (u = length); 'start' = edge begins at the junction (u = 0). */
+  attach: 'start' | 'end';
+  /** Optional explicit mouth setback (m) along the edge if the paved patch trims back before the endpoint. Default 0. */
+  setback?: number;
+}
+/** One legal lane-to-lane path through a junction (0010 §Authoring, 0012 §2/T6). */
+export interface LaneConnector {
+  id: string;
+  fromEdgeId: string;
+  fromLaneId: string;
+  toEdgeId: string;
+  toLaneId: string;
+  /** Connecting curve edge id (compiled in edges[], may be traversed by route[] or off-route traffic). */
+  viaEdgeId?: string;
+  /** Optional explicit plan curve when the connector lives purely inside the junction patch (no separate ribbon edge). */
+  plan?: readonly PlanSegment[];
+  /** True if this connector is part of an active off-route branch (non-race) so overlay/T6 can distinguish it. */
+  offRoute?: boolean;
+}
+/** Visual-only recessed stub of a blocked side street behind a static barricade collider. */
+export interface BlockedSideStreet {
+  id: string;
+  /** Explicit world origin + outward unit XZ direction. */
+  origin: XYZ;
+  dirXZ: XZ;
+  width: number;
+  /** Visible asphalt stub depth past the mouth (e.g. 40–85 m) for clean sightlines. */
+  visualLength: number;
+  /** Distance from the junction mouth to the static barricade collider face (recommended: 2.5 m). */
+  barricadeSetback: number;
+  /** Styling tag consumed by the city pack / C1a prop placer. */
+  blockerStyle: 'roadworks' | 'bollards' | 'truck' | 'portGate';
+}
+/** One authored intersection: shared ground patch, open mouths, lane links, and optional blocked arms. */
+export interface JunctionDefinition {
+  id: string;
+  /** Elevation plane of the junction patch (m). All incident edge endpoints must match within MAX_SEAM_GAP. */
+  y: number;
+  /** Incident physical edges in counter-clockwise angular order around the junction centre. */
+  approaches: readonly JunctionApproach[];
+  /** Legal directed lane transitions (read by T6 traffic & debug overlay; validated by routeValidator). */
+  connectors: readonly LaneConnector[];
+  /** Optional blocked cross-street arms radiating from this junction. */
+  blockedArms?: readonly BlockedSideStreet[];
+  /** Optional kerb-return fillet radius (m) connecting adjacent approach outer corners (default 4 m). */
+  cornerRadius?: number;
+}
 /** One physical road edge in a multi-edge 3D road network. */
 export interface NetworkEdgeDefinition {
   id: string;
@@ -45,6 +111,19 @@ export interface NetworkEdgeDefinition {
   slabThickness?: number;
   jumps?: readonly JumpRange[];
   piers?: readonly BridgePier[];
+  barrierGaps?: readonly BarrierGap[];
+  /** Optional visual barrier style override; physics collider always stays 4 m tall (0011 §2). */
+  visualBarrierStyle?: 'jersey' | 'parapet' | 'soundwall' | 'tunnel';
+  /** Optional explicit district override for the 3D city placer. */
+  district?: 'downtown' | 'commercial' | 'industrial' | 'waterfront';
+  /** Optional covered tunnel interval(s) along the edge (metres u). */
+  tunnels?: readonly { startU: number; endU: number }[];
+  /** Optional traffic spawn suppression ranges (e.g. jump crest/landing apron). */
+  noTrafficSpawn?: readonly { startU: number; endU: number }[];
+  /** Optional shortcut tag for an off-route branch. */
+  shortcut?: ShortcutTag;
+  /** Optional opt-out from T6 off-route reachability dead-end validation. */
+  deadEnd?: boolean;
 }
 /** Multi-edge 3D road network with one closed race route traversal list. */
 export interface NetworkRouteDefinition {
@@ -53,6 +132,10 @@ export interface NetworkRouteDefinition {
   profiles: Readonly<Record<string, RoadProfile>>;
   edges: readonly NetworkEdgeDefinition[];
   route: readonly RouteTraversal[];
+  /** Optional authored intersections with shared patches, lane links, and blocked arms. */
+  junctions?: readonly JunctionDefinition[];
+  /** Optional flag marking elevated slabs/piers visual-only (no Rapier structure colliders). */
+  visualOnlyStructures?: boolean;
 }
 /** One periodic physical edge, with explicit tangent-controlled spans and metre-based overrides. */
 export interface FlatRouteDefinition {

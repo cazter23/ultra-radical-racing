@@ -3,6 +3,7 @@
 import type { DrivingRoute } from '../track/DrivingRoute';
 import { ELEVATION_TRACK } from '../track/elevationTrackDef';
 import { FlatRoute } from '../track/FlatRoute';
+import { JUNCTION_TRACK } from '../track/junctionTrackDef';
 import { NetworkRoute } from '../track/NetworkRoute';
 import { TEST_TRACK } from '../track/testTrackDef';
 import { Track } from '../track/Track';
@@ -45,6 +46,14 @@ export const TRACKS: readonly TrackDef[] = [
     defaultLaps: 3,
     traffic: { allowed: false },
     tags: ['test-fixture'],
+  },
+  {
+    id: 'junction',
+    name: 'Junction Fork Fixture',
+    build: () => new NetworkRoute(JUNCTION_TRACK),
+    defaultLaps: 3,
+    traffic: { allowed: false },
+    tags: ['fixture'],
   },
 ];
 

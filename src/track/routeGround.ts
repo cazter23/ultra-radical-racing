@@ -1,5 +1,7 @@
-// Builds 3D road-surface triangles from a NetworkRoute's ribbons for GroundIndex. Node-safe.
+// Builds 3D road-surface triangles from a NetworkRoute's ribbons, junction patches, and blocked-arm aprons. Node-safe.
 import type { NetworkRoute } from './NetworkRoute';
+
+const BLOCKED_APRON_EXTRA = 2.0; // m ground apron past barricadeSetback (C1A-DESIGN §1.3)
 
 export interface GroundTriangles {
   vertices: Float32Array;
@@ -7,49 +9,193 @@ export interface GroundTriangles {
 }
 
 /**
- * Triangulates the route's paved surface (from left barrier inner face to right barrier inner face,
- * or road width when a barrier is absent) into a shared-vertex triangle mesh with upward (+Y)
- * normals, ready for `GroundIndex.addGround(vertices, indices)`.
+ * Triangulates the network's paved surface (all physical edges from left barrier inner face to
+ * right barrier inner face, shared-vertex junction patches, and blocked-street ground aprons)
+ * into a shared-vertex triangle mesh with upward (+Y) normals for `GroundIndex.addGround()`.
  *
- * Consecutive edges share exact seam vertex indices (including the final-to-first closure),
- * leaving zero gaps or vertical steps at edge joins. If a future city route traverses the same
- * physical edge more than once, its triangles are emitted only once.
+ * Consecutive edges, junction mouths, and blocked-street aprons share exact seam vertex indices
+ * with zero T-junctions, leaving 0.000 mm gaps and 0.000 mm vertical steps.
  */
 export function buildRouteGroundMesh(route: NetworkRoute): GroundTriangles {
-  const n = route.n;
-  const vertices = new Float32Array(n * 6);
-  for (let i = 0; i < n; i++) {
-    const px = route.px[i];
-    const py = route.py[i];
-    const pz = route.pz[i];
-    const rx = -route.planTz[i];
-    const rz = route.planTx[i];
-    const leftOff = route.leftBarrierOffsets[i];
-    const rightOff = route.rightBarrierOffsets[i];
-    const base = i * 6;
-    vertices[base] = px + rx * leftOff;
-    vertices[base + 1] = py;
-    vertices[base + 2] = pz + rz * leftOff;
-    vertices[base + 3] = px + rx * rightOff;
-    vertices[base + 4] = py;
-    vertices[base + 5] = pz + rz * rightOff;
+  const uniqueRouteEdges = new Set(route.occurrences.map(o => o.edgeId));
+  const isSimpleRouteOnly = route.junctions.length === 0 && route.compiledEdges.length === uniqueRouteEdges.size;
+
+  // Preserve the exact legacy vertex/index buffer layout for simple junction-free routes (e.g. elevation fixture).
+  if (isSimpleRouteOnly) {
+    const n = route.n;
+    const vertices = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) {
+      const px = route.px[i];
+      const py = route.py[i];
+      const pz = route.pz[i];
+      const rx = -route.planTz[i];
+      const rz = route.planTx[i];
+      const leftOff = route.leftBarrierOffsets[i];
+      const rightOff = route.rightBarrierOffsets[i];
+      const base = i * 6;
+      vertices[base] = px + rx * leftOff;
+      vertices[base + 1] = py;
+      vertices[base + 2] = pz + rz * leftOff;
+      vertices[base + 3] = px + rx * rightOff;
+      vertices[base + 4] = py;
+      vertices[base + 5] = pz + rz * rightOff;
+    }
+    const emittedEdges = new Set<string>();
+    const indexList: number[] = [];
+    for (const occ of route.occurrences) {
+      if (emittedEdges.has(occ.edgeId)) continue;
+      emittedEdges.add(occ.edgeId);
+      for (let k = 0; k < occ.segmentCount; k++) {
+        const i = occ.firstSegment + k;
+        const j = (i + 1) % n;
+        const a = i * 2;
+        const b = j * 2;
+        // Upward (+Y) counter-clockwise winding viewed from +Y: (L0, R0, L1) and (R0, R1, L1).
+        indexList.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    }
+    return { vertices, indices: new Uint32Array(indexList) };
   }
 
-  // Deduplicate by physical edge ID so a repeated edge never emits overlapping coplanar triangles.
-  const emittedEdges = new Set<string>();
+  // General network path: all physical edges + shared-vertex junction patches + blocked-street aprons.
+  const verts: number[] = [];
   const indexList: number[] = [];
-  for (const occ of route.occurrences) {
-    if (emittedEdges.has(occ.edgeId)) continue;
-    emittedEdges.add(occ.edgeId);
-    for (let k = 0; k < occ.segmentCount; k++) {
-      const i = occ.firstSegment + k;
-      const j = (i + 1) % n;
-      const a = i * 2;
-      const b = j * 2;
-      // Upward (+Y) counter-clockwise winding viewed from +Y: (L0, R0, L1) and (R0, R1, L1).
-      indexList.push(a, a + 1, b, a + 1, b + 1, b);
+  const seamBuckets = new Map<string, number[]>();
+
+  const addRawVertex = (x: number, y: number, z: number): number => {
+    const idx = verts.length / 3;
+    verts.push(x, y, z);
+    return idx;
+  };
+
+  /** Allocates or reuses a seam vertex within 1e-6 m so touching seams share exact indices. */
+  const addSeamVertex = (x: number, y: number, z: number): number => {
+    const qx = Math.round(x * 1000);
+    const qy = Math.round(y * 1000);
+    const qz = Math.round(z * 1000);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const list = seamBuckets.get(`${qx + dx},${qy + dy},${qz + dz}`);
+          if (!list) continue;
+          for (const idx of list) {
+            const vx = verts[idx * 3];
+            const vy = verts[idx * 3 + 1];
+            const vz = verts[idx * 3 + 2];
+            if (Math.hypot(vx - x, vy - y, vz - z) <= 1e-6) return idx;
+          }
+        }
+      }
+    }
+    const idx = addRawVertex(x, y, z);
+    const key = `${qx},${qy},${qz}`;
+    let list = seamBuckets.get(key);
+    if (!list) seamBuckets.set(key, list = []);
+    list.push(idx);
+    return idx;
+  };
+
+  // Track which sample indices on each edge are junction mouth seams (so setback mouths weld too).
+  const mouthSampleByEdge = new Map<string, Set<number>>();
+  const internalViaEdges = new Set<string>();
+  for (const junc of route.junctions) {
+    for (const viaId of junc.internalViaEdgeIds) internalViaEdges.add(viaId);
+    for (const m of junc.mouths) {
+      if (m.kind !== 'approach' || m.sampleIndex === undefined) continue;
+      let set = mouthSampleByEdge.get(m.id);
+      if (!set) mouthSampleByEdge.set(m.id, set = new Set());
+      set.add(m.sampleIndex);
     }
   }
 
-  return { vertices, indices: new Uint32Array(indexList) };
+  // Exact edge ribbon vertex index lookup for junction mouth sharing.
+  const edgeCornerIdx = new Map<string, number>();
+
+  // 1. Emit every physical edge (route + off-route), skipping internal junction viaEdges covered by patches.
+  for (const edge of route.compiledEdges) {
+    if (internalViaEdges.has(edge.id)) continue;
+    const mouthSamples = mouthSampleByEdge.get(edge.id);
+    const m = edge.sampleCount;
+    const vLeft = new Uint32Array(m);
+    const vRight = new Uint32Array(m);
+
+    for (let i = 0; i < m; i++) {
+      const px = edge.px[i], py = edge.py[i], pz = edge.pz[i];
+      const rx = -edge.planTz[i], rz = edge.planTx[i];
+      const lx = px + rx * edge.leftRibbonOffsets[i];
+      const lz = pz + rz * edge.leftRibbonOffsets[i];
+      const rpx = px + rx * edge.rightRibbonOffsets[i];
+      const rpz = pz + rz * edge.rightRibbonOffsets[i];
+
+      const isSeam = i === 0 || i === m - 1 || (mouthSamples?.has(i) ?? false);
+      const vl = isSeam ? addSeamVertex(lx, py, lz) : addRawVertex(lx, py, lz);
+      const vr = isSeam ? addSeamVertex(rpx, py, rpz) : addRawVertex(rpx, py, rpz);
+      vLeft[i] = vl;
+      vRight[i] = vr;
+      if (isSeam) {
+        edgeCornerIdx.set(`${edge.id}:${i}:left`, vl);
+        edgeCornerIdx.set(`${edge.id}:${i}:right`, vr);
+      }
+    }
+
+    for (let i = 0; i < m - 1; i++) {
+      // Upward (+Y) counter-clockwise winding viewed from +Y: (L0, R0, L1) and (R0, R1, L1).
+      indexList.push(vLeft[i], vRight[i], vLeft[i + 1], vRight[i], vRight[i + 1], vLeft[i + 1]);
+    }
+  }
+
+  // 2. Emit shared-vertex junction patches and blocked-street ground aprons.
+  for (const junc of route.junctions) {
+    const vCenter = addRawVertex(junc.cx, junc.y, junc.cz);
+    const blockedCorners = new Map<string, { start?: number; end?: number }>();
+    const ring: number[] = [];
+
+    for (const bv of junc.boundary) {
+      let idx: number;
+      if (bv.edgeRef) {
+        const key = `${bv.edgeRef.edgeId}:${bv.edgeRef.sampleIndex}:${bv.edgeRef.side}`;
+        idx = edgeCornerIdx.get(key) ?? addSeamVertex(bv.x, bv.y, bv.z);
+      } else {
+        idx = addSeamVertex(bv.x, bv.y, bv.z);
+        if (bv.blockedRef) {
+          let rec = blockedCorners.get(bv.blockedRef.armId);
+          if (!rec) blockedCorners.set(bv.blockedRef.armId, rec = {});
+          rec[bv.blockedRef.corner] = idx;
+        }
+      }
+      if (ring.length === 0 || ring[ring.length - 1] !== idx) ring.push(idx);
+    }
+    if (ring.length > 1 && ring[0] === ring[ring.length - 1]) ring.pop();
+
+    // Star-fan triangulation from centroid (vCenter, ring[k], ring[k+1]) with exact +Y upward normal.
+    for (let k = 0; k < ring.length; k++) {
+      const a = ring[k];
+      const b = ring[(k + 1) % ring.length];
+      if (a !== b) indexList.push(vCenter, a, b);
+    }
+
+    // Blocked-street ground aprons: extend barricadeSetback + 2 m past the mouth, sharing exact mouth vertices.
+    for (const arm of junc.blockedArms) {
+      const dl = Math.hypot(arm.dirXZ[0], arm.dirXZ[1]) || 1;
+      const dx = arm.dirXZ[0] / dl;
+      const dz = arm.dirXZ[1] / dl;
+      const outRightX = -dz;
+      const outRightZ = dx;
+      const hw = arm.width * 0.5;
+      const ox = arm.origin[0];
+      const oz = arm.origin[2];
+      const depth = arm.barricadeSetback + BLOCKED_APRON_EXTRA;
+
+      const rec = blockedCorners.get(arm.id);
+      const vStart = rec?.start ?? addSeamVertex(ox + outRightX * hw, junc.y, oz + outRightZ * hw);
+      const vEnd = rec?.end ?? addSeamVertex(ox - outRightX * hw, junc.y, oz - outRightZ * hw);
+      const vFarStart = addRawVertex(ox + dx * depth + outRightX * hw, junc.y, oz + dz * depth + outRightZ * hw);
+      const vFarEnd = addRawVertex(ox + dx * depth - outRightX * hw, junc.y, oz + dz * depth - outRightZ * hw);
+
+      // Upward (+Y) CCW viewed from +Y: (vEnd, vStart, vFarEnd) and (vStart, vFarStart, vFarEnd).
+      indexList.push(vEnd, vStart, vFarEnd, vStart, vFarStart, vFarEnd);
+    }
+  }
+
+  return { vertices: new Float32Array(verts), indices: new Uint32Array(indexList) };
 }

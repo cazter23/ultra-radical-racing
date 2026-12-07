@@ -21,8 +21,8 @@ import { Track } from '../src/track/Track';
 import { DEFAULT_TRACK_ID, findTrackDef, getTrackDef, TRACKS } from '../src/tracks/registry';
 
 describe('G1 track registry', () => {
-  it('registers legacy, test and elevation with expected metadata and route types', () => {
-    expect(TRACKS.map((t) => t.id)).toEqual(['legacy', 'test', 'elevation']);
+  it('registers legacy, test, elevation and junction with expected metadata and route types', () => {
+    expect(TRACKS.map((t) => t.id)).toEqual(['legacy', 'test', 'elevation', 'junction']);
     expect(DEFAULT_TRACK_ID).toBe('legacy');
 
     const legacy = getTrackDef('legacy');
@@ -40,6 +40,11 @@ describe('G1 track registry', () => {
     expect(elevation.traffic.allowed).toBe(false);
     expect(elevation.tags).toContain('test-fixture');
     expect(elevation.build()).toBeInstanceOf(NetworkRoute);
+
+    const junction = getTrackDef('junction');
+    expect(junction.traffic.allowed).toBe(false);
+    expect(junction.tags).toContain('fixture');
+    expect(junction.build()).toBeInstanceOf(NetworkRoute);
   });
 
   it('throws on unknown track id and returns undefined from findTrackDef', () => {

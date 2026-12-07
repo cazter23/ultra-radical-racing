@@ -1,14 +1,18 @@
 // Multi-edge 3D road network compiler and RaceRoute implementation. Node-safe (no Three.js/DOM).
 import {
   createProjection, createSection,
-  type Barrier, type BarrierPoint, type BarrierRun, type FlatSample, type Hint,
-  type NetworkEdgeDefinition, type NetworkRouteDefinition, type PlanSegment, type ProfileKey,
-  type Projection, type RaceRoute, type RoadEdge, type RoadProfile, type RouteTraversal,
-  type Section, type XYZ,
+  type Barrier, type BarrierGap, type BarrierPoint, type BarrierRun, type BlockedSideStreet,
+  type FlatSample, type Hint, type JunctionDefinition, type Lane, type NetworkEdgeDefinition,
+  type NetworkRouteDefinition, type PlanSegment, type ProfileKey, type Projection,
+  type RaceRoute, type RoadEdge, type RoadProfile, type RouteTraversal, type Section,
+  type Vec3, type XYZ,
 } from './route';
 import {
-  collectCrestReports, validateDeckClearances, validateDefinitionStructure, validateSeam,
-  validateVerticalProfile, type CompiledRibbonSegment, type ValidationReport,
+  collectCrestReports, collectRouteWarnings, MAX_SEAM_GAP, validateBarrierGapsAndBarricades,
+  validateDeckClearances, validateDefinitionStructure, validateJunctionApproaches,
+  validateJunctionPatch, validateLaneConnectors, validateOffRouteReachability,
+  validatePlanSegment, validateSeam, validateShortcutTags, validateVerticalProfile,
+  type CompiledRibbonSegment, type ConnectorPlanMetrics, type Pt2, type ValidationReport,
 } from './routeValidator';
 
 const BASE_SAMPLE_SPACING = 1.0; // m on straight/flat segments
@@ -20,6 +24,9 @@ const MAX_VERTICAL_GRADE_STEP = 0.0025;
 const MAX_VERTICAL_SAGITTA = 0.0005; // 0.5 mm chord tolerance on vertical curves
 const PLAN_INTERNAL_TOL = 0.001; // 1 mm between consecutive plan segments in an edge
 const CUBIC_LUT_STEPS = 256;
+const CORNER_FILLET_SEGMENTS = 5; // 4 interior vertices along each kerb-return fillet arc
+const BLOCKED_APRON_EXTRA = 2.0; // m ground apron past barricadeSetback (C1A-DESIGN §1.3)
+const BLOCKED_FLANK_DEPTH = 3.0; // m flanking barrier extension along blocked-arm stubs (matches wall thickness)
 
 // Projection tolerances (decisions 0010 & 0011 §2: min deck separation is 5 m, slab is 1 m).
 const HINT_LOCAL_WINDOW = 20; // segments each side along the route (~20 m on straights, ~5 m on 0.25 m crests)
@@ -139,6 +146,64 @@ function evalPlanSegment(cp: CompiledPlanSegment, localD: number, out: PlanEval)
   evalCubicRaw(seg.controls, (lo + f) / CUBIC_LUT_STEPS, out);
 }
 
+function evalConnectorPlanMetrics(
+  junctionId: string,
+  connId: string,
+  plan: readonly PlanSegment[],
+): ConnectorPlanMetrics {
+  const compiled: CompiledPlanSegment[] = [];
+  let acc = 0;
+  const prevEnd: PlanEval = { x: 0, z: 0, tx: 0, tz: 1, curvature: 0 };
+  const currStart: PlanEval = { x: 0, z: 0, tx: 0, tz: 1, curvature: 0 };
+  for (let i = 0; i < plan.length; i++) {
+    validatePlanSegment(`${junctionId}/${connId}`, i, plan[i]);
+    const cp = compilePlanSegment(plan[i], acc);
+    if (i > 0) {
+      evalPlanSegment(compiled[i - 1], compiled[i - 1].length, prevEnd);
+      evalPlanSegment(cp, 0, currStart);
+      const gap = Math.hypot(prevEnd.x - currStart.x, prevEnd.z - currStart.z);
+      const dot = prevEnd.tx * currStart.tx + prevEnd.tz * currStart.tz;
+      if (gap > PLAN_INTERNAL_TOL || dot < 1 - 1e-3) {
+        throw new Error(
+          `Junction "${junctionId}" connector "${connId}" plan discontinuity between segments ${i - 1} and ${i} `
+          + `(gap ${(gap * 1000).toFixed(2)} mm, tangent dot ${dot.toFixed(6)})`,
+        );
+      }
+    }
+    compiled.push(cp);
+    acc += cp.length;
+  }
+  const startEv: PlanEval = { x: 0, z: 0, tx: 0, tz: 1, curvature: 0 };
+  const endEv: PlanEval = { x: 0, z: 0, tx: 0, tz: 1, curvature: 0 };
+  evalPlanSegment(compiled[0], 0, startEv);
+  evalPlanSegment(compiled[compiled.length - 1], compiled[compiled.length - 1].length, endEv);
+
+  let minRadius = Infinity;
+  const tmp: PlanEval = { x: 0, z: 0, tx: 0, tz: 1, curvature: 0 };
+  for (const cp of compiled) {
+    if (cp.seg.kind === 'arc') {
+      if (cp.seg.radius < minRadius) minRadius = cp.seg.radius;
+    } else if (cp.seg.kind === 'cubic') {
+      for (let k = 0; k <= 32; k++) {
+        evalPlanSegment(cp, (cp.length * k) / 32, tmp);
+        const absK = Math.abs(tmp.curvature);
+        if (absK > 1e-9) minRadius = Math.min(minRadius, 1 / absK);
+      }
+    }
+  }
+  return {
+    startX: startEv.x,
+    startZ: startEv.z,
+    startTx: startEv.tx,
+    startTz: startEv.tz,
+    endX: endEv.x,
+    endZ: endEv.z,
+    endTx: endEv.tx,
+    endTz: endEv.tz,
+    minRadius,
+  };
+}
+
 // ---- Vertical profile evaluation (pure f64)
 
 interface CompiledVerticalPiece {
@@ -217,14 +282,90 @@ export interface CompiledEdge {
   readonly curvature: Float64Array; // plan curvature, + = right
   readonly verticalCurvature: Float64Array; // + = crest
   readonly grade: Float64Array;
+  readonly leftWidths: Float64Array;
+  readonly rightWidths: Float64Array;
+  /** Signed road-ribbon edge offsets (profile barrier offsets ignoring gaps, falling back to ±width). */
+  readonly leftRibbonOffsets: Float64Array;
+  readonly rightRibbonOffsets: Float64Array;
   readonly profileKeys: readonly ProfileKey[];
   readonly jumps: readonly { startU: number; endU: number }[];
+  readonly barrierGaps: readonly BarrierGap[];
   planToArc(d: number): number;
   arcToPlan(u: number): number;
   evalVerticalAtPlan(d: number, out: VerticalEval): void;
+  profileAt(u: number): { leftWidth: number; rightWidth: number; lanes: readonly Lane[] };
 }
 
-function compileEdge(edge: NetworkEdgeDefinition, profiles: Readonly<Record<string, RoadProfile>>): CompiledEdge {
+// ---- Compiled junction types (C1a-1)
+
+export interface CompiledJunctionMouth {
+  readonly kind: 'approach' | 'blocked';
+  /** Edge ID (for 'approach') or blocked arm ID (for 'blocked'). */
+  readonly id: string;
+  readonly attach?: 'start' | 'end';
+  readonly sampleIndex?: number;
+  readonly blockedArm?: BlockedSideStreet;
+  /** Outward unit direction in XZ (pointing away from junction interior). */
+  readonly outDirX: number;
+  readonly outDirZ: number;
+  /** Mouth centre in world XZ. */
+  readonly cx: number;
+  readonly cz: number;
+  /** First mouth corner encountered when walking the junction boundary CCW viewed from +Y. */
+  readonly ccwStartX: number;
+  readonly ccwStartZ: number;
+  /** Second mouth corner encountered when walking the junction boundary CCW viewed from +Y. */
+  readonly ccwEndX: number;
+  readonly ccwEndZ: number;
+  /** Canonical left/right side of the approach edge matching ccwStart/ccwEnd. */
+  readonly ccwStartSide?: 'left' | 'right';
+  readonly ccwEndSide?: 'left' | 'right';
+  readonly barrierHeight: number;
+  readonly barrierThickness: number;
+}
+
+export interface JunctionBoundaryVertex {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  /** Identifies exact compiled edge seam vertex for zero-T-junction sharing in routeGround. */
+  readonly edgeRef?: { readonly edgeId: string; readonly sampleIndex: number; readonly side: 'left' | 'right' };
+  /** Identifies exact blocked-arm mouth corner for apron seam sharing in routeGround. */
+  readonly blockedRef?: { readonly armId: string; readonly corner: 'start' | 'end' };
+}
+
+export interface JunctionCornerFillet {
+  readonly fromMouthIndex: number;
+  readonly toMouthIndex: number;
+  /** Ordered points along the kerb-return corner (from M_a.ccwEnd to M_b.ccwStart, inclusive). */
+  readonly points: readonly Vec3[];
+  readonly barrierHeight: number;
+  readonly barrierThickness: number;
+}
+
+export interface CompiledJunction {
+  readonly id: string;
+  readonly definition: JunctionDefinition;
+  readonly y: number;
+  readonly cx: number;
+  readonly cz: number;
+  /** Incident mouths ordered CCW viewed from +Y around (cx, cz). */
+  readonly mouths: readonly CompiledJunctionMouth[];
+  /** Simple star-shaped closed polygon boundary vertices in CCW order viewed from +Y. */
+  readonly boundary: readonly JunctionBoundaryVertex[];
+  /** Kerb-return corner curves between consecutive mouths (when they do not already touch). */
+  readonly corners: readonly JunctionCornerFillet[];
+  /** Blocked arms attached to this junction. */
+  readonly blockedArms: readonly BlockedSideStreet[];
+  /** Internal viaEdgeIds completely covered by this junction patch (skipped in ground ribbons to avoid overlap). */
+  readonly internalViaEdgeIds: readonly string[];
+}
+
+function compileEdge(
+  edge: NetworkEdgeDefinition,
+  profiles: Readonly<Record<string, RoadProfile>>,
+  extraApproachUs: readonly number[] = [],
+): CompiledEdge {
   // 1. Compile plan segments and verify internal continuity.
   const planSegs: CompiledPlanSegment[] = [];
   let planLength = 0;
@@ -321,7 +462,9 @@ function compileEdge(edge: NetworkEdgeDefinition, profiles: Readonly<Record<stri
     }
   }
 
-  // 5. Collect adaptive sample plan distances (including all exact boundaries & vertical apexes).
+  const barrierGaps = edge.barrierGaps ?? [];
+
+  // 5. Collect adaptive sample plan distances (including all exact boundaries, gap bounds & vertical apexes).
   const dList: number[] = [0, planLength];
   for (const cp of planSegs) {
     dList.push(cp.d0, cp.d1);
@@ -346,6 +489,19 @@ function compileEdge(edge: NetworkEdgeDefinition, profiles: Readonly<Record<stri
   for (const j of jumps) {
     dList.push(arcToPlan(j.startU), arcToPlan(Math.min(j.endU, totalU)));
   }
+  for (const g of barrierGaps) {
+    if (Number.isFinite(g.startU) && g.startU >= 0 && g.startU <= totalU + 1e-6) {
+      dList.push(arcToPlan(Math.min(g.startU, totalU)));
+    }
+    if (Number.isFinite(g.endU) && g.endU >= 0 && g.endU <= totalU + 1e-6) {
+      dList.push(arcToPlan(Math.min(g.endU, totalU)));
+    }
+  }
+  for (const u of extraApproachUs) {
+    if (Number.isFinite(u) && u >= 0 && u <= totalU + 1e-6) {
+      dList.push(arcToPlan(Math.min(u, totalU)));
+    }
+  }
 
   dList.sort((a, b) => a - b);
   const uniqueD: number[] = [];
@@ -358,7 +514,7 @@ function compileEdge(edge: NetworkEdgeDefinition, profiles: Readonly<Record<stri
   uniqueD[0] = 0;
   uniqueD[uniqueD.length - 1] = planLength;
 
-  // 6. Evaluate geometry at every sample.
+  // 6. Evaluate geometry & underlying ribbon widths at every sample.
   const m = uniqueD.length;
   const sampleD = Float64Array.from(uniqueD);
   const sampleU = new Float64Array(m);
@@ -373,6 +529,10 @@ function compileEdge(edge: NetworkEdgeDefinition, profiles: Readonly<Record<stri
   const curvature = new Float64Array(m);
   const verticalCurvature = new Float64Array(m);
   const grade = new Float64Array(m);
+  const leftWidths = new Float64Array(m);
+  const rightWidths = new Float64Array(m);
+  const leftRibbonOffsets = new Float64Array(m);
+  const rightRibbonOffsets = new Float64Array(m);
 
   const pEval: PlanEval = { x: 0, z: 0, tx: 0, tz: 1, curvature: 0 };
   let segIdx = 0;
@@ -397,7 +557,7 @@ function compileEdge(edge: NetworkEdgeDefinition, profiles: Readonly<Record<stri
     grade[i] = vEval.grade;
   }
 
-  return {
+  const compiled: CompiledEdge = {
     id: edge.id,
     definition: edge,
     planLength,
@@ -412,12 +572,46 @@ function compileEdge(edge: NetworkEdgeDefinition, profiles: Readonly<Record<stri
     curvature,
     verticalCurvature,
     grade,
+    leftWidths,
+    rightWidths,
+    leftRibbonOffsets,
+    rightRibbonOffsets,
     profileKeys: rawKeys,
     jumps,
+    barrierGaps,
     planToArc,
     arcToPlan,
     evalVerticalAtPlan: (d, out) => evalVertical(vPieces, d, out),
+    profileAt: (u) => {
+      const sec = createSection();
+      writeEdgeProfile(compiled, profiles, u, 1, sec, false);
+      return { leftWidth: sec.leftWidth, rightWidth: sec.rightWidth, lanes: sec.lanes };
+    },
   };
+
+  const sec = createSection();
+  for (let i = 0; i < m; i++) {
+    writeEdgeProfile(compiled, profiles, sampleU[i], 1, sec, false);
+    leftWidths[i] = sec.leftWidth;
+    rightWidths[i] = sec.rightWidth;
+    leftRibbonOffsets[i] = sec.leftBarrier ? sec.leftBarrier.offset : -sec.leftWidth;
+    rightRibbonOffsets[i] = sec.rightBarrier ? sec.rightBarrier.offset : sec.rightWidth;
+  }
+
+  return compiled;
+}
+
+/** True when canonical edge distance `u` lies inside an authored BarrierGap on canonical side `side`. */
+function isInBarrierGap(edge: CompiledEdge, side: 1 | -1, u: number): boolean {
+  const gaps = edge.barrierGaps;
+  for (let i = 0; i < gaps.length; i++) {
+    const g = gaps[i];
+    if (g.side !== side) continue;
+    if (u > g.startU + 1e-9 && u < g.endU - 1e-9) return true;
+    if (g.startU <= 1e-9 && u <= 1e-9) return true;
+    if (g.endU >= edge.length - 1e-6 && u >= edge.length - 1e-6) return true;
+  }
+  return false;
 }
 
 /** Writes interpolated cross-section profile at edge distance `u` (canonical edge orientation). */
@@ -427,6 +621,7 @@ function writeEdgeProfile(
   u: number,
   direction: 1 | -1,
   out: Section,
+  applyGaps = true,
 ): void {
   const keys = edge.profileKeys;
   const clampedU = Math.min(edge.length, Math.max(0, u));
@@ -455,8 +650,10 @@ function writeEdgeProfile(
       out.lanes[i].centre = lerp(lane.centre, target.centre);
       out.lanes[i].direction = lane.direction;
     }
-    copyBarrier(a.leftBarrier, b.leftBarrier, f, 1, out, 'leftBarrier');
-    copyBarrier(a.rightBarrier, b.rightBarrier, f, 1, out, 'rightBarrier');
+    if (applyGaps && isInBarrierGap(edge, -1, clampedU)) out.leftBarrier = null;
+    else copyBarrier(a.leftBarrier, b.leftBarrier, f, 1, out, 'leftBarrier');
+    if (applyGaps && isInBarrierGap(edge, 1, clampedU)) out.rightBarrier = null;
+    else copyBarrier(a.rightBarrier, b.rightBarrier, f, 1, out, 'rightBarrier');
   } else {
     // Reverse traversal swaps left/right and negates lateral offsets and lane directions (0010).
     out.leftWidth = rightW;
@@ -470,8 +667,10 @@ function writeEdgeProfile(
       out.lanes[i].centre = -lerp(lane.centre, target.centre);
       out.lanes[i].direction = lane.direction === 1 ? -1 : 1;
     }
-    copyBarrier(a.rightBarrier, b.rightBarrier, f, -1, out, 'leftBarrier');
-    copyBarrier(a.leftBarrier, b.leftBarrier, f, -1, out, 'rightBarrier');
+    if (applyGaps && isInBarrierGap(edge, 1, clampedU)) out.leftBarrier = null;
+    else copyBarrier(a.rightBarrier, b.rightBarrier, f, -1, out, 'leftBarrier');
+    if (applyGaps && isInBarrierGap(edge, -1, clampedU)) out.rightBarrier = null;
+    else copyBarrier(a.leftBarrier, b.leftBarrier, f, -1, out, 'rightBarrier');
   }
 }
 
@@ -489,6 +688,311 @@ function copyBarrier(
   out[slot]!.offset = (a.offset + (target.offset - a.offset) * f) * sign;
   out[slot]!.height = a.height + (target.height - a.height) * f;
   out[slot]!.thickness = a.thickness + (target.thickness - a.thickness) * f;
+}
+
+// ---- Junction compilation helpers
+
+function approachSampleIndex(edge: { sampleCount: number; sampleU: Float64Array; length: number }, attach: 'start' | 'end', setback: number): number {
+  if (setback <= 1e-9) return attach === 'start' ? 0 : edge.sampleCount - 1;
+  const targetU = attach === 'start' ? setback : Math.max(0, edge.length - setback);
+  let best = 0;
+  let bestDiff = Infinity;
+  for (let i = 0; i < edge.sampleCount; i++) {
+    const d = Math.abs(edge.sampleU[i] - targetU);
+    if (d < bestDiff) { bestDiff = d; best = i; }
+  }
+  return best;
+}
+
+/** Builds a smooth kerb-return corner curve from P (outward dir da) to Q (outward dir db) in CCW order from +Y. */
+function buildCornerFilletPoints(
+  px: number, pz: number, daX: number, daZ: number,
+  qx: number, qz: number, dbX: number, dbZ: number,
+  y: number, cornerRadius: number,
+): Vec3[] {
+  if (cornerRadius <= 1e-6) return [{ x: px, y, z: pz }, { x: qx, y, z: qz }];
+
+  // Outward-from-road normals at P (coming in along -da) and Q (leaving along +db).
+  const naX = daZ, naZ = -daX;
+  const nbX = -dbZ, nbZ = dbX;
+  const det = naZ * nbX - naX * nbZ;
+  if (Math.abs(det) > 1e-6) {
+    const dx = qx - px;
+    const dz = qz - pz;
+    const t1 = (dz * nbX - dx * nbZ) / det;
+    const t2 = (naX * dz - naZ * dx) / det;
+    // Exact circular fillet when both tangent normals intersect at equal positive distance.
+    if (t1 > 1e-3 && t2 > 1e-3 && Math.abs(t1 - t2) < 0.05) {
+      const r = 0.5 * (t1 + t2);
+      const ox = px + naX * r;
+      const oz = pz + naZ * r;
+      const a0 = Math.atan2(pz - oz, px - ox);
+      const a1 = Math.atan2(qz - oz, qx - ox);
+      let sweep = a1 - a0;
+      while (sweep <= -Math.PI) sweep += 2 * Math.PI;
+      while (sweep > Math.PI) sweep -= 2 * Math.PI;
+      if (Math.abs(sweep) > 1e-3 && Math.abs(sweep) < Math.PI - 1e-3) {
+        const pts: Vec3[] = [];
+        for (let k = 0; k <= CORNER_FILLET_SEGMENTS; k++) {
+          if (k === 0) { pts.push({ x: px, y, z: pz }); continue; }
+          if (k === CORNER_FILLET_SEGMENTS) { pts.push({ x: qx, y, z: qz }); continue; }
+          const ang = a0 + (sweep * k) / CORNER_FILLET_SEGMENTS;
+          pts.push({ x: ox + Math.cos(ang) * r, y, z: oz + Math.sin(ang) * r });
+        }
+        return pts;
+      }
+    }
+    // Fallback smooth quadratic Bézier when tangent rays (-da, -db) intersect ahead of both corners.
+    const iaX = -daX, iaZ = -daZ;
+    const ibX = -dbX, ibZ = -dbZ;
+    const tDet = iaX * (-ibZ) - iaZ * (-ibX);
+    if (Math.abs(tDet) > 1e-6) {
+      const s1 = (dx * (-ibZ) - dz * (-ibX)) / tDet;
+      const s2 = (iaX * dz - iaZ * dx) / tDet;
+      const maxReach = Math.max(cornerRadius * 4, 24);
+      if (s1 > 1e-3 && s2 > 1e-3 && s1 <= maxReach && s2 <= maxReach) {
+        const ix = px + iaX * s1;
+        const iz = pz + iaZ * s1;
+        const pts: Vec3[] = [];
+        for (let k = 0; k <= CORNER_FILLET_SEGMENTS; k++) {
+          if (k === 0) { pts.push({ x: px, y, z: pz }); continue; }
+          if (k === CORNER_FILLET_SEGMENTS) { pts.push({ x: qx, y, z: qz }); continue; }
+          const t = k / CORNER_FILLET_SEGMENTS;
+          const u = 1 - t;
+          pts.push({
+            x: u * u * px + 2 * u * t * ix + t * t * qx,
+            y,
+            z: u * u * pz + 2 * u * t * iz + t * t * qz,
+          });
+        }
+        return pts;
+      }
+    }
+  }
+  return [{ x: px, y, z: pz }, { x: qx, y, z: qz }];
+}
+
+function pointInStarPolygonXZ(
+  x: number, z: number,
+  cx: number, cz: number,
+  boundary: readonly { readonly x: number; readonly z: number }[],
+  tol = 1e-3,
+): boolean {
+  const n = boundary.length;
+  for (let i = 0; i < n; i++) {
+    const a = boundary[i];
+    const b = boundary[(i + 1) % n];
+    // Test against triangle (centroid, a, b) in CCW order viewed from +Y.
+    const c1 = (a.z - cz) * (b.x - cx) - (a.x - cx) * (b.z - cz);
+    if (c1 <= 0) continue;
+    const w0 = ((a.z - z) * (b.x - x) - (a.x - x) * (b.z - z)) / c1;
+    const w1 = ((b.z - z) * (cx - x) - (b.x - x) * (cz - z)) / c1;
+    const w2 = ((cz - z) * (a.x - x) - (cx - x) * (a.z - z)) / c1;
+    const edgeTol = tol / Math.max(1, Math.sqrt(c1));
+    if (w0 >= -edgeTol && w1 >= -edgeTol && w2 >= -edgeTol) return true;
+  }
+  return false;
+}
+
+function compileJunction(
+  jDef: JunctionDefinition,
+  edgeMap: ReadonlyMap<string, CompiledEdge>,
+  profiles: Readonly<Record<string, RoadProfile>>,
+): CompiledJunction {
+  // Rule 1: approach attachment height & grade validation.
+  validateJunctionApproaches(jDef, edgeMap, approachSampleIndex);
+
+  const sec = createSection();
+  const rawMouths: CompiledJunctionMouth[] = [];
+  let defaultBarrierH = 4;
+  let defaultBarrierT = 3;
+
+  for (const app of jDef.approaches) {
+    const edge = edgeMap.get(app.edgeId)!;
+    const idx = approachSampleIndex(edge, app.attach, app.setback ?? 0);
+    const rx = -edge.planTz[idx];
+    const rz = edge.planTx[idx];
+    const lx = edge.px[idx] + rx * edge.leftRibbonOffsets[idx];
+    const lz = edge.pz[idx] + rz * edge.leftRibbonOffsets[idx];
+    const rpx = edge.px[idx] + rx * edge.rightRibbonOffsets[idx];
+    const rpz = edge.pz[idx] + rz * edge.rightRibbonOffsets[idx];
+
+    writeEdgeProfile(edge, profiles, edge.sampleU[idx], 1, sec, false);
+    const bh = sec.leftBarrier?.height ?? sec.rightBarrier?.height ?? defaultBarrierH;
+    const bt = sec.leftBarrier?.thickness ?? sec.rightBarrier?.thickness ?? defaultBarrierT;
+    defaultBarrierH = bh;
+    defaultBarrierT = bt;
+
+    const isStart = app.attach === 'start';
+    const outDirX = isStart ? edge.planTx[idx] : -edge.planTx[idx];
+    const outDirZ = isStart ? edge.planTz[idx] : -edge.planTz[idx];
+    // CCW viewed from +Y: 'end' enters at L and exits at R; 'start' enters at R and exits at L.
+    rawMouths.push({
+      kind: 'approach',
+      id: app.edgeId,
+      attach: app.attach,
+      sampleIndex: idx,
+      outDirX,
+      outDirZ,
+      cx: edge.px[idx],
+      cz: edge.pz[idx],
+      ccwStartX: isStart ? rpx : lx,
+      ccwStartZ: isStart ? rpz : lz,
+      ccwEndX: isStart ? lx : rpx,
+      ccwEndZ: isStart ? lz : rpz,
+      ccwStartSide: isStart ? 'right' : 'left',
+      ccwEndSide: isStart ? 'left' : 'right',
+      barrierHeight: bh,
+      barrierThickness: bt,
+    });
+  }
+
+  const blockedArms = jDef.blockedArms ?? [];
+  for (const arm of blockedArms) {
+    const dl = Math.hypot(arm.dirXZ[0], arm.dirXZ[1]) || 1;
+    const dx = arm.dirXZ[0] / dl;
+    const dz = arm.dirXZ[1] / dl;
+    const outRightX = -dz;
+    const outRightZ = dx;
+    const hw = arm.width * 0.5;
+    rawMouths.push({
+      kind: 'blocked',
+      id: arm.id,
+      blockedArm: arm,
+      outDirX: dx,
+      outDirZ: dz,
+      cx: arm.origin[0],
+      cz: arm.origin[2],
+      ccwStartX: arm.origin[0] + outRightX * hw,
+      ccwStartZ: arm.origin[2] + outRightZ * hw,
+      ccwEndX: arm.origin[0] - outRightX * hw,
+      ccwEndZ: arm.origin[2] - outRightZ * hw,
+      barrierHeight: defaultBarrierH,
+      barrierThickness: defaultBarrierT,
+    });
+  }
+
+  let sumX = 0, sumZ = 0;
+  for (const m of rawMouths) { sumX += m.cx; sumZ += m.cz; }
+  const cx = sumX / rawMouths.length;
+  const cz = sumZ / rawMouths.length;
+
+  // Order all incident mouths CCW viewed from +Y: atan2(-(z - cz), x - cx) increasing.
+  const mouths = [...rawMouths].sort(
+    (a, b) => Math.atan2(-(a.cz - cz), a.cx - cx) - Math.atan2(-(b.cz - cz), b.cx - cx),
+  );
+
+  const cornerRadius = jDef.cornerRadius ?? 4;
+  const rawBoundary: JunctionBoundaryVertex[] = [];
+  const corners: JunctionCornerFillet[] = [];
+
+  for (let i = 0; i < mouths.length; i++) {
+    const ma = mouths[i];
+    const mb = mouths[(i + 1) % mouths.length];
+    if (ma.kind === 'approach') {
+      rawBoundary.push({
+        x: ma.ccwStartX, y: jDef.y, z: ma.ccwStartZ,
+        edgeRef: { edgeId: ma.id, sampleIndex: ma.sampleIndex!, side: ma.ccwStartSide! },
+      });
+      rawBoundary.push({
+        x: ma.ccwEndX, y: jDef.y, z: ma.ccwEndZ,
+        edgeRef: { edgeId: ma.id, sampleIndex: ma.sampleIndex!, side: ma.ccwEndSide! },
+      });
+    } else {
+      rawBoundary.push({
+        x: ma.ccwStartX, y: jDef.y, z: ma.ccwStartZ,
+        blockedRef: { armId: ma.id, corner: 'start' },
+      });
+      rawBoundary.push({
+        x: ma.ccwEndX, y: jDef.y, z: ma.ccwEndZ,
+        blockedRef: { armId: ma.id, corner: 'end' },
+      });
+    }
+
+    const chord = Math.hypot(mb.ccwStartX - ma.ccwEndX, mb.ccwStartZ - ma.ccwEndZ);
+    if (chord > MAX_SEAM_GAP) {
+      const filletPts = buildCornerFilletPoints(
+        ma.ccwEndX, ma.ccwEndZ, ma.outDirX, ma.outDirZ,
+        mb.ccwStartX, mb.ccwStartZ, mb.outDirX, mb.outDirZ,
+        jDef.y, cornerRadius,
+      );
+      for (let k = 1; k < filletPts.length - 1; k++) {
+        rawBoundary.push({ x: filletPts[k].x, y: jDef.y, z: filletPts[k].z });
+      }
+      corners.push({
+        fromMouthIndex: i,
+        toMouthIndex: (i + 1) % mouths.length,
+        points: filletPts,
+        barrierHeight: Math.max(ma.barrierHeight, mb.barrierHeight),
+        barrierThickness: Math.max(ma.barrierThickness, mb.barrierThickness),
+      });
+    }
+  }
+
+  // Deduplicate consecutive touching boundary vertices (prefer keeping edgeRef over blockedRef/fillet).
+  const boundary: JunctionBoundaryVertex[] = [];
+  for (const v of rawBoundary) {
+    if (boundary.length > 0) {
+      const prev = boundary[boundary.length - 1];
+      if (Math.hypot(v.x - prev.x, v.z - prev.z) <= MAX_SEAM_GAP) {
+        if (!prev.edgeRef && v.edgeRef) boundary[boundary.length - 1] = v;
+        continue;
+      }
+    }
+    boundary.push(v);
+  }
+  if (boundary.length > 1) {
+    const first = boundary[0];
+    const last = boundary[boundary.length - 1];
+    if (Math.hypot(first.x - last.x, first.z - last.z) <= MAX_SEAM_GAP) {
+      if (!first.edgeRef && last.edgeRef) boundary[0] = last;
+      boundary.pop();
+    }
+  }
+
+  // Identify internal viaEdgeIds completely covered by this junction patch.
+  const approachEdgeIds = new Set(jDef.approaches.map(a => a.edgeId));
+  const seenVia = new Set<string>();
+  const internalViaEdgeIds: string[] = [];
+  for (const conn of jDef.connectors) {
+    if (!conn.viaEdgeId || seenVia.has(conn.viaEdgeId) || approachEdgeIds.has(conn.viaEdgeId)) continue;
+    seenVia.add(conn.viaEdgeId);
+    const via = edgeMap.get(conn.viaEdgeId);
+    if (!via) continue;
+    const matchesMouth = (x: number, y: number, z: number) =>
+      Math.abs(y - jDef.y) <= MAX_SEAM_GAP && mouths.some(m => m.kind === 'approach' && Math.hypot(m.cx - x, m.cz - z) <= MAX_SEAM_GAP);
+    const lastIdx = via.sampleCount - 1;
+    if (!matchesMouth(via.px[0], via.py[0], via.pz[0]) || !matchesMouth(via.px[lastIdx], via.py[lastIdx], via.pz[lastIdx])) {
+      continue;
+    }
+    let allInside = true;
+    for (let i = 0; i < via.sampleCount; i++) {
+      if (Math.abs(via.py[i] - jDef.y) > MAX_SEAM_GAP) { allInside = false; break; }
+      const rx = -via.planTz[i], rz = via.planTx[i];
+      const lx = via.px[i] + rx * via.leftRibbonOffsets[i];
+      const lz = via.pz[i] + rz * via.leftRibbonOffsets[i];
+      const rpx = via.px[i] + rx * via.rightRibbonOffsets[i];
+      const rpz = via.pz[i] + rz * via.rightRibbonOffsets[i];
+      if (!pointInStarPolygonXZ(lx, lz, cx, cz, boundary) || !pointInStarPolygonXZ(rpx, rpz, cx, cz, boundary)) {
+        allInside = false;
+        break;
+      }
+    }
+    if (allInside) internalViaEdgeIds.push(via.id);
+  }
+
+  return {
+    id: jDef.id,
+    definition: jDef,
+    y: jDef.y,
+    cx,
+    cz,
+    mouths,
+    boundary,
+    corners,
+    blockedArms,
+    internalViaEdgeIds,
+  };
 }
 
 // ---- Occurrence & route jump metadata
@@ -515,8 +1019,8 @@ export interface RouteJumpRange {
 
 /**
  * Multi-edge 3D road network implementing `RaceRoute` (decisions 0010 & 0011).
- * Compiles edges with plan spans, vertical profiles, keyed road profiles, jump flags,
- * shared seam vertices, barrier runs, deck-clearance validation, and 3D hinted projection.
+ * Compiles all physical edges (route + off-route), junctions, barrier gaps, shared seam vertices,
+ * all-network deck-clearance and junction validation, and 3D hinted projection on route[].
  */
 export class NetworkRoute implements RaceRoute {
   readonly startS: number;
@@ -524,6 +1028,8 @@ export class NetworkRoute implements RaceRoute {
   readonly n: number;
   readonly ds: number;
   readonly edges: readonly RoadEdge[];
+  readonly compiledEdges: readonly CompiledEdge[];
+  readonly junctions: readonly CompiledJunction[];
   readonly traversals: readonly RouteTraversal[];
   readonly barriers: readonly BarrierRun[];
   readonly occurrences: readonly RouteOccurrence[];
@@ -549,6 +1055,7 @@ export class NetworkRoute implements RaceRoute {
   readonly rightBarrierOffsets: Float64Array; // positive; falls back to +rightWidth when absent
 
   private readonly edgeMap: ReadonlyMap<string, CompiledEdge>;
+  private readonly junctionMap: ReadonlyMap<string, CompiledJunction>;
   private readonly segOccurrence: Int32Array;
   private readonly segLocalIndex: Int32Array;
   private readonly segEdgeU0: Float64Array;
@@ -559,12 +1066,37 @@ export class NetworkRoute implements RaceRoute {
   constructor(readonly definition: NetworkRouteDefinition) {
     validateDefinitionStructure(definition);
 
-    // 1. Compile every physical edge.
+    // Collect any explicit junction mouth setback distances so edges sample exact mouth positions.
+    const setbackByEdge = new Map<string, number[]>();
+    for (const j of definition.junctions ?? []) {
+      for (const a of j.approaches) {
+        if (a.setback && a.setback > 0) {
+          let list = setbackByEdge.get(a.edgeId);
+          if (!list) setbackByEdge.set(a.edgeId, list = []);
+          list.push(a.attach === 'start' ? a.setback : -a.setback);
+        }
+      }
+    }
+
+    // 1. Compile every physical edge in definition.edges (both route[] and off-route edges).
     const edgeMap = new Map<string, CompiledEdge>();
+    const compiledEdges: CompiledEdge[] = [];
     for (const edgeDef of definition.edges) {
-      edgeMap.set(edgeDef.id, compileEdge(edgeDef, definition.profiles));
+      const rawSetbacks = setbackByEdge.get(edgeDef.id) ?? [];
+      // First pass if negative (end-relative) setbacks exist, otherwise direct compile.
+      let compiled = compileEdge(edgeDef, definition.profiles, rawSetbacks.filter(v => v > 0));
+      const endSetbacks = rawSetbacks.filter(v => v < 0).map(v => compiled.length + v);
+      if (endSetbacks.length > 0) {
+        compiled = compileEdge(edgeDef, definition.profiles, [
+          ...rawSetbacks.filter(v => v > 0),
+          ...endSetbacks,
+        ]);
+      }
+      edgeMap.set(edgeDef.id, compiled);
+      compiledEdges.push(compiled);
     }
     this.edgeMap = edgeMap;
+    this.compiledEdges = compiledEdges;
     this.traversals = definition.route;
     this.edges = definition.edges.map(e => ({
       id: e.id,
@@ -573,7 +1105,7 @@ export class NetworkRoute implements RaceRoute {
       profile: definition.profiles[e.profile],
     }));
 
-    // 2. Validate every seam between consecutive traversals (including final-to-first closure).
+    // 2. Validate every seam between consecutive route[] traversals (including final-to-first closure).
     let maxSeamGap = 0;
     let maxSeamVerticalStep = 0;
     const tmpEnd = createSection();
@@ -590,8 +1122,9 @@ export class NetworkRoute implements RaceRoute {
       const endU = currT.direction === 1 ? currE.length : 0;
       const startU = nextT.direction === 1 ? 0 : nextE.length;
 
-      writeEdgeProfile(currE, definition.profiles, endU, currT.direction, tmpEnd);
-      writeEdgeProfile(nextE, definition.profiles, startU, nextT.direction, tmpStart);
+      // Ignore barrierGaps here so ribbon-edge seam validation checks the underlying paved surface.
+      writeEdgeProfile(currE, definition.profiles, endU, currT.direction, tmpEnd, false);
+      writeEdgeProfile(nextE, definition.profiles, startU, nextT.direction, tmpStart, false);
 
       const eTx = currE.planTx[endIdx] * currT.direction;
       const eTz = currE.planTz[endIdx] * currT.direction;
@@ -621,6 +1154,21 @@ export class NetworkRoute implements RaceRoute {
       if (seam.gap > maxSeamGap) maxSeamGap = seam.gap;
       if (seam.verticalStep > maxSeamVerticalStep) maxSeamVerticalStep = seam.verticalStep;
     }
+
+    // 2b. Compile and validate authored junctions (Rules 1, 2, 3).
+    const junctions: CompiledJunction[] = [];
+    const junctionMap = new Map<string, CompiledJunction>();
+    for (const jDef of definition.junctions ?? []) {
+      const compiled = compileJunction(jDef, edgeMap, definition.profiles);
+      const patchStats = validateJunctionPatch(compiled, edgeMap);
+      if (patchStats.maxSeamGap > maxSeamGap) maxSeamGap = patchStats.maxSeamGap;
+      if (patchStats.maxVerticalStep > maxSeamVerticalStep) maxSeamVerticalStep = patchStats.maxVerticalStep;
+      validateLaneConnectors(jDef, edgeMap, approachSampleIndex, evalConnectorPlanMetrics);
+      junctions.push(compiled);
+      junctionMap.set(compiled.id, compiled);
+    }
+    this.junctions = junctions;
+    this.junctionMap = junctionMap;
 
     // 3. Assemble shared-vertex closed route sample arrays across all traversals.
     let totalSegments = 0;
@@ -714,7 +1262,8 @@ export class NetworkRoute implements RaceRoute {
         this.verticalCurvature[idx] = vMid.verticalCurvature;
         this.grade[idx] = vMid.grade * dir;
 
-        writeEdgeProfile(e, definition.profiles, u0, dir, sec);
+        // Use underlying profile ribbon extent (ignoring barrierGaps) so road surface & projection never pinch.
+        writeEdgeProfile(e, definition.profiles, u0, dir, sec, false);
         this.leftWidths[idx] = sec.leftWidth;
         this.rightWidths[idx] = sec.rightWidth;
         this.leftBarrierOffsets[idx] = sec.leftBarrier ? sec.leftBarrier.offset : -sec.leftWidth;
@@ -730,8 +1279,9 @@ export class NetworkRoute implements RaceRoute {
       }
     }
 
-    // 4. Build compiled ribbon segments for stacked-deck clearance validation.
-    const ribbons: CompiledRibbonSegment[] = new Array(n);
+    // 4. Build compiled ribbon segments for projection grid (route[]) and all-network deck clearance (Rule 5).
+    const junctionOwnership = buildJunctionOwnershipMap(junctions, edgeMap);
+    const routeRibbons: CompiledRibbonSegment[] = new Array(n);
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const occ = occurrences[this.segOccurrence[i]];
@@ -739,10 +1289,13 @@ export class NetworkRoute implements RaceRoute {
       const rx0 = -this.planTz[i], rz0 = this.planTx[i];
       const rx1 = -this.planTz[j], rz1 = this.planTx[j];
       const endS = j === 0 ? totalLength : this.sampleS[j];
-      ribbons[i] = {
+      const uMid = 0.5 * (this.segEdgeU0[i] + this.segEdgeU1[i]);
+      routeRibbons[i] = {
         edgeId: occ.edgeId,
         occurrence: occ.occurrence,
         sMid: 0.5 * (this.sampleS[i] + endS),
+        uMid,
+        junctionIds: junctionOwnership(occ.edgeId, uMid),
         slabThickness: e.slabThickness,
         lx0: this.px[i] + rx0 * this.leftBarrierOffsets[i],
         lz0: this.pz[i] + rz0 * this.leftBarrierOffsets[i],
@@ -759,24 +1312,122 @@ export class NetworkRoute implements RaceRoute {
       };
     }
 
-    const clearances = validateDeckClearances(ribbons, totalLength);
+    const allGroundSegments: CompiledRibbonSegment[] = [...routeRibbons];
+    const routeEdgeIds = new Set(occurrences.map(o => o.edgeId));
+    for (const e of compiledEdges) {
+      if (routeEdgeIds.has(e.id)) continue;
+      for (let k = 0; k < e.sampleCount - 1; k++) {
+        const rx0 = -e.planTz[k], rz0 = e.planTx[k];
+        const rx1 = -e.planTz[k + 1], rz1 = e.planTx[k + 1];
+        const uMid = 0.5 * (e.sampleU[k] + e.sampleU[k + 1]);
+        allGroundSegments.push({
+          edgeId: e.id,
+          occurrence: -1,
+          sMid: -1,
+          uMid,
+          junctionIds: junctionOwnership(e.id, uMid),
+          slabThickness: e.slabThickness,
+          lx0: e.px[k] + rx0 * e.leftRibbonOffsets[k],
+          lz0: e.pz[k] + rz0 * e.leftRibbonOffsets[k],
+          rx0: e.px[k] + rx0 * e.rightRibbonOffsets[k],
+          rz0: e.pz[k] + rz0 * e.rightRibbonOffsets[k],
+          rx1: e.px[k + 1] + rx1 * e.rightRibbonOffsets[k + 1],
+          rz1: e.pz[k + 1] + rz1 * e.rightRibbonOffsets[k + 1],
+          lx1: e.px[k + 1] + rx1 * e.leftRibbonOffsets[k + 1],
+          lz1: e.pz[k + 1] + rz1 * e.leftRibbonOffsets[k + 1],
+          y0: e.py[k],
+          y1: e.py[k + 1],
+          ax: e.px[k], az: e.pz[k],
+          bx: e.px[k + 1], bz: e.pz[k + 1],
+        });
+      }
+    }
+    for (const junc of junctions) {
+      const b = junc.boundary;
+      for (let k = 0; k < b.length; k++) {
+        const va = b[k];
+        const vb = b[(k + 1) % b.length];
+        const tri: Pt2[] = [[junc.cx, junc.cz], [va.x, va.z], [vb.x, vb.z]];
+        allGroundSegments.push({
+          edgeId: `junction:${junc.id}`,
+          occurrence: -1,
+          sMid: -1,
+          junctionIds: [junc.id],
+          slabThickness: 0,
+          lx0: junc.cx, lz0: junc.cz, rx0: va.x, rz0: va.z, rx1: vb.x, rz1: vb.z, lx1: junc.cx, lz1: junc.cz,
+          polyXZ: tri,
+          y0: junc.y, y1: junc.y,
+          ax: junc.cx, az: junc.cz, bx: va.x, bz: va.z,
+        });
+      }
+      for (const arm of junc.blockedArms) {
+        const dl = Math.hypot(arm.dirXZ[0], arm.dirXZ[1]) || 1;
+        const dx = arm.dirXZ[0] / dl, dz = arm.dirXZ[1] / dl;
+        const rx = -dz, rz = dx;
+        const hw = arm.width * 0.5;
+        const depth = arm.barricadeSetback + BLOCKED_APRON_EXTRA;
+        const ox = arm.origin[0], oz = arm.origin[2];
+        const fx = ox + dx * depth, fz = oz + dz * depth;
+        allGroundSegments.push({
+          edgeId: `blocked:${arm.id}`,
+          occurrence: -1,
+          sMid: -1,
+          junctionIds: [junc.id],
+          slabThickness: 0,
+          lx0: ox - rx * hw, lz0: oz - rz * hw,
+          rx0: ox + rx * hw, rz0: oz + rz * hw,
+          rx1: fx + rx * hw, rz1: fz + rz * hw,
+          lx1: fx - rx * hw, lz1: fz - rz * hw,
+          y0: junc.y, y1: junc.y,
+          ax: ox, az: oz, bx: fx, bz: fz,
+        });
+      }
+    }
+
+    // Rule 5: all-network deck clearance.
+    const clearances = validateDeckClearances(allGroundSegments, totalLength);
+    // Rule 6: off-route branch reachability (no T6 dead-ends).
+    validateOffRouteReachability(definition);
+    // Rule 9: shortcut tag validity.
+    validateShortcutTags(definition);
+
+    // 5. Build barriers across all physical edges & junction corners, then run Rule 4.
+    const isSimpleRouteOnly = junctions.length === 0 && compiledEdges.length === routeEdgeIds.size
+      && compiledEdges.every(e => e.barrierGaps.length === 0);
+    this.barriers = isSimpleRouteOnly ? this.buildLegacyRouteBarriers() : this.buildNetworkBarriers();
+    validateBarrierGapsAndBarricades(compiledEdges, junctions, this.barriers);
+
+    // Rules 7 & 8: jump-vs-checkpoint overshoot warning + blind-crest braking warning.
     const crests = collectCrestReports(definition.edges, (id, d) => edgeMap.get(id)!.planToArc(d));
+    const warnings = collectRouteWarnings(
+      occurrences,
+      edgeMap,
+      totalLength,
+      this.startS,
+      (s) => this.sampleYAt(s),
+      (s) => this.curvatureAt(s),
+    );
     this.validation = {
       minSurfaceClearance: clearances.minSurfaceClearance,
       minHeadroom: clearances.minHeadroom,
       maxSeamGap,
       maxSeamVerticalStep,
       crests,
+      warnings,
     };
 
-    // 5. Build barriers and XZ spatial index for fast 3D projection.
-    this.barriers = this.buildBarriers();
-    this.buildProjectionGrid(ribbons);
+    // 6. Build XZ spatial index for fast 3D race-route projection.
+    this.buildProjectionGrid(routeRibbons);
   }
 
   /** Returns the compiled physical edge by ID, if present. */
   edgeById(id: string): CompiledEdge | undefined {
     return this.edgeMap.get(id);
+  }
+
+  /** Returns the compiled junction by ID, if present. */
+  junctionById(id: string): CompiledJunction | undefined {
+    return this.junctionMap.get(id);
   }
 
   wrapS(s: number): number {
@@ -795,6 +1446,16 @@ export class NetworkRoute implements RaceRoute {
       else hi = mid;
     }
     return lo;
+  }
+
+  private sampleYAt(s: number): number {
+    const wrapped = this.wrapS(s);
+    const i = this.segmentAtS(wrapped);
+    const j = (i + 1) % this.n;
+    const endS = j === 0 ? this.length : this.sampleS[j];
+    const span = endS - this.sampleS[i];
+    const f = span > 1e-12 ? (wrapped - this.sampleS[i]) / span : 0;
+    return this.py[i] + (this.py[j] - this.py[i]) * f;
   }
 
   sectionAt<T extends FlatSample>(index: number, out: T): T & Section {
@@ -907,7 +1568,8 @@ export class NetworkRoute implements RaceRoute {
     p.up.z = rx * ty;
   }
 
-  private buildBarriers(): readonly BarrierRun[] {
+  /** Original closed-route barrier builder (preserved exactly for simple junction-free routes). */
+  private buildLegacyRouteBarriers(): readonly BarrierRun[] {
     const runs: BarrierRun[] = [];
     const sec = createSection();
     for (const side of [1, -1] as const) {
@@ -937,7 +1599,6 @@ export class NetworkRoute implements RaceRoute {
       if (!hasGap) {
         runs.push({ side, closed: true, points: present as BarrierPoint[] });
       } else {
-        // Split into contiguous open barrier runs around any null gaps.
         let i = 0;
         while (i < this.n) {
           while (i < this.n && !present[i]) i++;
@@ -947,6 +1608,212 @@ export class NetworkRoute implements RaceRoute {
           if (pts.length >= 2) runs.push({ side, closed: false, points: pts });
         }
       }
+    }
+    return runs;
+  }
+
+  /**
+   * Builds barrier runs per physical edge (honouring barrierGaps), adds junction kerb-return corner
+   * barriers (plus blocked-arm stub flanks), and joins compatible runs across plain seams so
+   * continuous walls stay seamless while open junction mouths cap cleanly.
+   */
+  private buildNetworkBarriers(): readonly BarrierRun[] {
+    interface BarrierPiece {
+      side: 1 | -1;
+      points: BarrierPoint[];
+    }
+    const pieces: BarrierPiece[] = [];
+    const sec = createSection();
+
+    // 1. Per-edge barrier pieces across ALL physical edges (route[] + off-route).
+    const makeEdgePoint = (e: CompiledEdge, i: number, side: 1 | -1): BarrierPoint | null => {
+      writeEdgeProfile(e, this.definition.profiles, e.sampleU[i], 1, sec, false);
+      const b = side === 1 ? sec.rightBarrier : sec.leftBarrier;
+      if (!b) return null;
+      const rx = -e.planTz[i];
+      const rz = e.planTx[i];
+      return {
+        x: e.px[i] + rx * b.offset,
+        y: e.py[i],
+        z: e.pz[i] + rz * b.offset,
+        nx: rx * side,
+        nz: rz * side,
+        offset: b.offset,
+        height: b.height,
+        thickness: b.thickness,
+      };
+    };
+
+    for (const e of this.compiledEdges) {
+      const segCount = e.sampleCount - 1;
+      for (const side of [1, -1] as const) {
+        const active = new Uint8Array(segCount);
+        for (let k = 0; k < segCount; k++) {
+          const uMid = 0.5 * (e.sampleU[k] + e.sampleU[k + 1]);
+          if (isInBarrierGap(e, side, uMid)) continue;
+          writeEdgeProfile(e, this.definition.profiles, uMid, 1, sec, false);
+          const b = side === 1 ? sec.rightBarrier : sec.leftBarrier;
+          if (b) active[k] = 1;
+        }
+        let k = 0;
+        while (k < segCount) {
+          while (k < segCount && !active[k]) k++;
+          if (k >= segCount) break;
+          const startSeg = k;
+          while (k < segCount && active[k]) k++;
+          const endSeg = k; // exclusive; vertices are startSeg .. endSeg inclusive
+          const pts: BarrierPoint[] = [];
+          for (let i = startSeg; i <= endSeg; i++) {
+            const pt = makeEdgePoint(e, i, side);
+            if (pt) pts.push(pt);
+          }
+          if (pts.length >= 2) pieces.push({ side, points: pts });
+        }
+      }
+    }
+
+    // 2. Junction kerb-return corner barriers (skip any corner already covered by an active viaEdge barrier).
+    for (const junc of this.junctions) {
+      const viaBarriers: { x0: number; z0: number; x1: number; z1: number }[] = [];
+      for (const viaId of junc.internalViaEdgeIds) {
+        const via = this.edgeMap.get(viaId);
+        if (!via) continue;
+        for (const side of [1, -1] as const) {
+          const midU = via.length * 0.5;
+          if (isInBarrierGap(via, side, midU)) continue;
+          const p0 = makeEdgePoint(via, 0, side);
+          const p1 = makeEdgePoint(via, via.sampleCount - 1, side);
+          if (p0 && p1) viaBarriers.push({ x0: p0.x, z0: p0.z, x1: p1.x, z1: p1.z });
+        }
+      }
+
+      for (const corner of junc.corners) {
+        const raw = corner.points;
+        if (raw.length < 2) continue;
+        const pFirst = raw[0];
+        const pLast = raw[raw.length - 1];
+        const coveredByVia = viaBarriers.some(vb =>
+          (Math.hypot(vb.x0 - pFirst.x, vb.z0 - pFirst.z) <= MAX_SEAM_GAP && Math.hypot(vb.x1 - pLast.x, vb.z1 - pLast.z) <= MAX_SEAM_GAP)
+          || (Math.hypot(vb.x1 - pFirst.x, vb.z1 - pFirst.z) <= MAX_SEAM_GAP && Math.hypot(vb.x0 - pLast.x, vb.z0 - pLast.z) <= MAX_SEAM_GAP),
+        );
+        if (coveredByVia) continue;
+
+        const ma = junc.mouths[corner.fromMouthIndex];
+        const mb = junc.mouths[corner.toMouthIndex];
+        const extPts: Vec3[] = [...raw];
+        // Extend corners bordering a blocked arm by BLOCKED_FLANK_DEPTH along the blocked arm so
+        // the recessed barricade overlaps the corner flanks cleanly without diagonal leaks.
+        if (ma.kind === 'blocked') {
+          extPts.unshift({
+            x: pFirst.x + ma.outDirX * BLOCKED_FLANK_DEPTH,
+            y: junc.y,
+            z: pFirst.z + ma.outDirZ * BLOCKED_FLANK_DEPTH,
+          });
+        }
+        if (mb.kind === 'blocked') {
+          extPts.push({
+            x: pLast.x + mb.outDirX * BLOCKED_FLANK_DEPTH,
+            y: junc.y,
+            z: pLast.z + mb.outDirZ * BLOCKED_FLANK_DEPTH,
+          });
+        }
+
+        const pts: BarrierPoint[] = [];
+        for (let i = 0; i < extPts.length; i++) {
+          const prev = extPts[Math.max(0, i - 1)];
+          const next = extPts[Math.min(extPts.length - 1, i + 1)];
+          let tx = next.x - prev.x;
+          let tz = next.z - prev.z;
+          const len = Math.hypot(tx, tz) || 1;
+          tx /= len; tz /= len;
+          // Outward normal of CCW junction boundary viewed from +Y is (-tz, tx).
+          let nx = -tz;
+          let nz = tx;
+          // Exact endpoint normals match adjacent approach/blocked outward directions so plain seams join cleanly.
+          if (i === 0 && ma.kind === 'approach') {
+            nx = ma.outDirZ;
+            nz = -ma.outDirX;
+          } else if (i === extPts.length - 1 && mb.kind === 'approach') {
+            nx = -mb.outDirZ;
+            nz = mb.outDirX;
+          }
+          pts.push({
+            x: extPts[i].x,
+            y: extPts[i].y,
+            z: extPts[i].z,
+            nx,
+            nz,
+            offset: 0,
+            height: corner.barrierHeight,
+            thickness: corner.barrierThickness,
+          });
+        }
+        if (pts.length >= 2) pieces.push({ side: 1, points: pts });
+      }
+    }
+
+    // 3. Join compatible barrier pieces across continuous seams (only when endpoints & outward normals match).
+    const pointsMatch = (a: BarrierPoint, b: BarrierPoint): boolean => {
+      if (Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > MAX_SEAM_GAP) return false;
+      if (a.nx * b.nx + a.nz * b.nz < 0.99) return false;
+      if (Math.abs(a.height - b.height) > 1e-3 || Math.abs(a.thickness - b.thickness) > 1e-3) return false;
+      return true;
+    };
+
+    const used = new Uint8Array(pieces.length);
+    const runs: BarrierRun[] = [];
+    for (let i = 0; i < pieces.length; i++) {
+      if (used[i]) continue;
+      used[i] = 1;
+      const chain: BarrierPoint[] = [...pieces[i].points];
+      const side = pieces[i].side;
+
+      // Grow forward from chain end, then backward from chain start.
+      let grew = true;
+      while (grew) {
+        grew = false;
+        const tail = chain[chain.length - 1];
+        for (let j = 0; j < pieces.length; j++) {
+          if (used[j]) continue;
+          const p = pieces[j].points;
+          if (pointsMatch(tail, p[0])) {
+            used[j] = 1;
+            for (let k = 1; k < p.length; k++) chain.push(p[k]);
+            grew = true;
+            break;
+          }
+          if (pointsMatch(tail, p[p.length - 1])) {
+            used[j] = 1;
+            for (let k = p.length - 2; k >= 0; k--) chain.push(p[k]);
+            grew = true;
+            break;
+          }
+        }
+        const head = chain[0];
+        for (let j = 0; j < pieces.length; j++) {
+          if (used[j]) continue;
+          const p = pieces[j].points;
+          if (pointsMatch(p[p.length - 1], head)) {
+            used[j] = 1;
+            for (let k = p.length - 2; k >= 0; k--) chain.unshift(p[k]);
+            grew = true;
+            break;
+          }
+          if (pointsMatch(p[0], head)) {
+            used[j] = 1;
+            for (let k = 1; k < p.length; k++) chain.unshift(p[k]);
+            grew = true;
+            break;
+          }
+        }
+      }
+
+      let closed = false;
+      if (chain.length >= 3 && pointsMatch(chain[0], chain[chain.length - 1])) {
+        chain.pop();
+        closed = true;
+      }
+      runs.push({ side, closed, points: chain });
     }
     return runs;
   }
@@ -1173,6 +2040,46 @@ export class NetworkRoute implements RaceRoute {
     result.surfaceY = surfaceY;
     return result;
   }
+}
+
+/** Maps `(edgeId, u)` to any junction IDs whose flat mouth/interior legitimately touches it. */
+function buildJunctionOwnershipMap(
+  junctions: readonly CompiledJunction[],
+  edgeMap: ReadonlyMap<string, CompiledEdge>,
+): (edgeId: string, u: number) => readonly string[] | undefined {
+  const byEdge = new Map<string, { junctionId: string; uMin: number; uMax: number }[]>();
+  const add = (edgeId: string, junctionId: string, uMin: number, uMax: number) => {
+    let list = byEdge.get(edgeId);
+    if (!list) byEdge.set(edgeId, list = []);
+    list.push({ junctionId, uMin, uMax });
+  };
+  for (const j of junctions) {
+    for (const app of j.definition.approaches) {
+      const e = edgeMap.get(app.edgeId);
+      if (!e) continue;
+      const sb = app.setback ?? 0;
+      if (app.attach === 'start') add(e.id, j.id, 0, sb + 12);
+      else add(e.id, j.id, e.length - sb - 12, e.length);
+    }
+    for (const c of j.definition.connectors) {
+      if (c.viaEdgeId) {
+        const e = edgeMap.get(c.viaEdgeId);
+        if (e) add(e.id, j.id, 0, e.length);
+      }
+    }
+  }
+  return (edgeId: string, u: number) => {
+    const entries = byEdge.get(edgeId);
+    if (!entries) return undefined;
+    let out: string[] | undefined;
+    for (const entry of entries) {
+      if (u >= entry.uMin - 1e-6 && u <= entry.uMax + 1e-6) {
+        out ??= [];
+        if (!out.includes(entry.junctionId)) out.push(entry.junctionId);
+      }
+    }
+    return out;
+  };
 }
 
 function extractEdgeControls(compiled: CompiledEdge): readonly XYZ[] {
