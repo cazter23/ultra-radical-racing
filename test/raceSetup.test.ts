@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AI } from '../src/ai/aiConfig';
 import { CAR_COLORS } from '../src/car/carConfig';
+import { DEFAULT_CAR, getCar } from '../src/car/cars';
 import { EventBus, type GameEvents } from '../src/game/events';
 import { gridSlot } from '../src/game/grid';
 import { RACE } from '../src/game/raceConfig';
@@ -146,5 +147,37 @@ describe('G1 setup -> world construction & deterministic seeds', () => {
     expect(deriveTrafficSeed(1)).not.toBe(deriveTrafficSeed(2));
     expect(deriveDriverSeed(1, 0)).not.toEqual(deriveDriverSeed(2, 0));
     expect(deriveDriverSeed(42, 0)).not.toEqual(deriveDriverSeed(42, 1));
+  });
+});
+
+describe('G1 + G2: car ids in the race setup', () => {
+  it('?car sets only the player entrant, and buildRaceWorld gives each entrant its car stats', () => {
+    const setup = raceSetupFromSearch('?car=test-fast');
+    const player = setup.entrants.find((e) => e.driver === 'player');
+    expect(player?.carId).toBe('test-fast');
+    expect(setup.entrants.filter((e) => e.carId !== undefined)).toHaveLength(1);
+
+    const world = buildRaceWorld(setup);
+    try {
+      expect(world.player.phys.stats.maxSpeed).toBe(getCar('test-fast').stats.maxSpeed);
+      for (const car of world.cars) {
+        if (car !== world.player) expect(car.phys.stats.maxSpeed).toBe(DEFAULT_CAR.stats.maxSpeed);
+      }
+      // Stats are per-instance copies, never the registry template itself.
+      expect(world.player.phys.stats).not.toBe(getCar('test-fast').stats);
+    } finally {
+      world.physics.free();
+    }
+  });
+
+  it('an unknown or missing ?car leaves the player on the default car', () => {
+    for (const search of ['', '?car=does-not-exist']) {
+      const world = buildRaceWorld(raceSetupFromSearch(search));
+      try {
+        expect(world.player.phys.stats).toEqual(DEFAULT_CAR.stats);
+      } finally {
+        world.physics.free();
+      }
+    }
   });
 });
