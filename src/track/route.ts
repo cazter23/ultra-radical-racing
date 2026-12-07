@@ -161,6 +161,20 @@ export interface AuthoredOverhead {
   /** Accent colour (hex). Defaults per kind. */
   accentHex?: number;
 }
+/**
+ * Authored bay water and seawall for the 3D city (C1a-5, M8). Visual only: no collider, nothing the
+ * fixed step reads. The city planner keeps buildings and props out of the water polygon.
+ */
+export interface WaterfrontDefinition {
+  /** Closed water polygon in plan (x, z), either winding. Must stay clear of every road surface. */
+  water: readonly XZ[];
+  /** Water surface height (m). Defaults to -1.8. */
+  waterY?: number;
+  /** Seawall coping line (x, z) along the land edge, in order. The water side is found from `water`. */
+  seawall?: readonly XZ[];
+  /** Promenade (seawall top) height (m). Defaults to 0. */
+  promenadeY?: number;
+}
 /** Multi-edge 3D road network with one closed race route traversal list. */
 export interface NetworkRouteDefinition {
   /** Start/finish distance in route metres, in [0, length). */
@@ -178,6 +192,8 @@ export interface NetworkRouteDefinition {
   landmarks?: readonly AuthoredLandmark[];
   /** Optional hand-placed monorail / skybridge / skytube spans for 'city' presentation (placed before any guessed span). */
   overheads?: readonly AuthoredOverhead[];
+  /** Optional bay water + seawall for 'city' presentation (C1a-5, M8). Visual only. */
+  waterfront?: WaterfrontDefinition;
 }
 /** One periodic physical edge, with explicit tangent-controlled spans and metre-based overrides. */
 export interface FlatRouteDefinition {

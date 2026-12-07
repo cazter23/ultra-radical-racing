@@ -140,7 +140,10 @@ function appendEdgeStripes(
 
 export function buildNetworkMesh(route: NetworkRoute): THREE.Group {
   if (route.definition.presentation === 'city') {
-    return buildNetworkCityMesh(route);
+    // C1a-5: every 'city' route gets the city pack (render/networkDecor.ts) through the city build, which
+    // places real barricade sets on each blocked-street collider face and the viaduct kit (box girders,
+    // hammerhead piers, abutments, retaining walls), so the placeholders are off.
+    return buildNetworkCityMesh(route, { placeholderBarricades: false, placeholderViaducts: false });
   }
   setTrackMaterialRefs(null);
   const group=new THREE.Group();

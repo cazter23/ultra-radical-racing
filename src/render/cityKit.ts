@@ -167,10 +167,12 @@ export function createCityKitResources(biome: BiomeThemeId = RENDER.cityBiome): 
     roughness: 0.52,
     metalness: 0.35,
   });
+  // Vertex colours carry glass and tyres; the instance colour paints the body (C1a-5).
   const parkedCarMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.26,
-    metalness: 0.68,
+    vertexColors: true,
+    roughness: 0.3,
+    metalness: 0.55,
   });
 
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -356,6 +358,12 @@ export function disposeCityGroup(group: THREE.Group, res: CityKitResources) {
     } else if (o instanceof THREE.Mesh) {
       if (!res.sharedGeos.has(o.geometry)) o.geometry.dispose();
       if (o.userData.disposeMaterial && o.material instanceof THREE.Material) {
+        // Per-build textures owned by the material (e.g. the bay water's ripple normal map).
+        if (o.userData.disposeMaps && o.material instanceof THREE.MeshStandardMaterial) {
+          o.material.map?.dispose();
+          o.material.normalMap?.dispose();
+          o.material.roughnessMap?.dispose();
+        }
         o.material.dispose();
       }
     }

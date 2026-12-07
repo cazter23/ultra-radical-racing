@@ -500,8 +500,8 @@ export function emitSidewalkCanopy(
 }
 
 /**
- * M7d: Dockside 12 m steel harbour floodlight mast + optional heavy yellow/grey mooring bollards.
- * 0 new draw calls.
+ * M7d: Dockside steel harbour floodlight mast (9 m, scaled to the street: the first 12 m mast with a 2.2 m
+ * head dwarfed the kiosks beside it) + optional heavy yellow/grey mooring bollards. 0 new draw calls.
  */
 export function emitHarbourFloodlight(
   out: CityBatches,
@@ -511,21 +511,27 @@ export function emitHarbourFloodlight(
   yaw: number,
   includeMooringBollards = true,
 ) {
-  const H = 12.0;
-  // Tall steel lattice mast
-  out.trusses.push({ x, y: y0 + H * 0.5, z, yaw, sx: 0.65, sy: H, sz: 0.65 });
-  // Floodlight luminaire head + crisp daylight-white flood lamps
-  out.dark.push({ x, y: y0 + H + 0.3, z, yaw, sx: 2.2, sy: 0.55, sz: 0.65 });
-  out.glow.push({
-    x: x + Math.sin(yaw) * 0.34,
-    y: y0 + H + 0.25,
-    z: z + Math.cos(yaw) * 0.34,
-    yaw,
-    sx: 1.9,
-    sy: 0.32,
-    sz: 0.12,
-    color: glow(0xfff4dc, RENDER.neonBrightness * 1.2),
-  });
+  const H = 9.0;
+  // Slim steel lattice mast on a small concrete footing
+  out.containers.push({ x, y: y0 + 0.2, z, yaw, sx: 0.8, sy: 0.4, sz: 0.8, color: UTILITY_GREY });
+  out.trusses.push({ x, y: y0 + H * 0.5, z, yaw, sx: 0.38, sy: H, sz: 0.38 });
+  // Floodlight head: short cross-arm with two lamp boxes facing the road
+  out.dark.push({ x, y: y0 + H + 0.1, z, yaw, sx: 1.3, sy: 0.14, sz: 0.14 });
+  for (const off of [-0.45, 0.45]) {
+    const lx = x + Math.cos(yaw) * off;
+    const lz = z - Math.sin(yaw) * off;
+    out.dark.push({ x: lx, y: y0 + H + 0.22, z: lz, yaw, sx: 0.48, sy: 0.3, sz: 0.26 });
+    out.glow.push({
+      x: lx + Math.sin(yaw) * 0.14,
+      y: y0 + H + 0.2,
+      z: lz + Math.cos(yaw) * 0.14,
+      yaw,
+      sx: 0.4,
+      sy: 0.22,
+      sz: 0.04,
+      color: glow(0xfff4dc, RENDER.neonBrightness * 1.2),
+    });
+  }
 
   if (includeMooringBollards) {
     const rx = Math.cos(yaw);
@@ -540,36 +546,90 @@ export function emitHarbourFloodlight(
 }
 
 /**
- * M7e: Single ~60-tri merged low-poly sedan silhouette (`4.2 m` along Z, `1.85 m` along X, `1.45 m` tall,
- * base at `y = 0`) for instanced kerbside parked cars (`batches.parkedCars`, +1 draw call).
+ * M7e: One merged low-poly sedan (`4.2 m` along Z, front at +Z, `1.85 m` wide, `1.45 m` tall, base at `y = 0`)
+ * for instanced kerbside parked cars (`batches.parkedCars`, +1 draw call). The body is an extruded side
+ * profile (hood, cowl, rear deck), the greenhouse a narrower trapezoid with a raked windscreen, and the
+ * wheels hexagonal discs. Vertex colours: white on painted panels (the instance colour shows), dark glass
+ * and tyres everywhere else. Flat-shaded, non-indexed, 44 triangles.
  */
 export function createParkedCarGeometry() {
-  const parts = [
-    // Lower body chassis (4.2 × 0.72 × 1.85 m, lifted 0.24 m for ground clearance)
-    new THREE.BoxGeometry(1.85, 0.72, 4.2).translate(0, 0.6, 0),
-    // Cabin greenhouse (1.56 × 0.54 × 2.1 m, slightly rearward)
-    new THREE.BoxGeometry(1.56, 0.54, 2.1).translate(0, 1.18, -0.18),
-    // Front & rear axle wheel blocks
-    new THREE.BoxGeometry(1.92, 0.42, 0.62).translate(0, 0.21, 1.25),
-    new THREE.BoxGeometry(1.92, 0.42, 0.62).translate(0, 0.21, -1.25),
-  ];
   const pos: number[] = [];
-  const norm: number[] = [];
-  for (const g of parts) {
-    const nonIdx = g.toNonIndexed();
-    nonIdx.computeVertexNormals();
-    const p = nonIdx.getAttribute('position');
-    const n = nonIdx.getAttribute('normal');
-    for (let i = 0; i < p.count; i++) {
-      pos.push(p.getX(i), p.getY(i), p.getZ(i));
-      norm.push(n.getX(i), n.getY(i), n.getZ(i));
+  const nrm: number[] = [];
+  const col: number[] = [];
+  const PAINT = [1, 1, 1];
+  const GLASS = [0.1, 0.13, 0.17];
+  const TYRE = [0.05, 0.05, 0.06];
+  /** One flat triangle, wound so its normal points away from `inside` (convex parts). */
+  const tri = (a: number[], b: number[], c: number[], rgb: number[], inside: readonly number[]) => {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    let verts = [a, b, c];
+    if (nx * (a[0] - inside[0]) + ny * (a[1] - inside[1]) + nz * (a[2] - inside[2]) < 0) {
+      verts = [a, c, b];
+      nx = -nx; ny = -ny; nz = -nz;
     }
-    nonIdx.dispose();
-    g.dispose();
+    for (const p of verts) {
+      pos.push(p[0], p[1], p[2]);
+      nrm.push(nx, ny, nz);
+      col.push(rgb[0], rgb[1], rgb[2]);
+    }
+  };
+  /**
+   * Extrudes a convex side profile (z, y) across x in [-w, w]. `colors[i]` paints the side quad from point i
+   * to i + 1; null skips it (hidden underside). Caps take `capColor`.
+   */
+  const prism = (profile: readonly (readonly [number, number])[], w: number, colors: readonly (number[] | null)[], capColor: number[]) => {
+    const n = profile.length;
+    let cz = 0;
+    let cy = 0;
+    for (const [z, y] of profile) {
+      cz += z / n;
+      cy += y / n;
+    }
+    const inside = [0, cy, cz];
+    const R = profile.map(([z, y]) => [w, y, z]);
+    const L = profile.map(([z, y]) => [-w, y, z]);
+    for (let i = 1; i < n - 1; i++) {
+      tri(R[0], R[i], R[i + 1], capColor, inside);
+      tri(L[0], L[i], L[i + 1], capColor, inside);
+    }
+    for (let i = 0; i < n; i++) {
+      const c = colors[i];
+      if (!c) continue;
+      const j = (i + 1) % n;
+      tri(R[i], L[i], L[j], c, inside);
+      tri(R[i], L[j], R[j], c, inside);
+    }
+  };
+
+  // Lower body, front at +Z: tail-bottom, nose-bottom, nose-top, cowl, rear deck, tail-top.
+  const body = [[-2.1, 0.3], [2.1, 0.3], [2.1, 0.68], [0.95, 0.9], [-1.45, 0.92], [-2.1, 0.8]] as const;
+  prism(body, 0.925, [null, PAINT, PAINT, PAINT, PAINT, PAINT], PAINT);
+  // Greenhouse: windscreen, roof, rear window; narrower than the body. Base (last side) hidden.
+  const cabin = [[0.95, 0.9], [0.25, 1.45], [-0.95, 1.43], [-1.3, 0.92]] as const;
+  prism(cabin, 0.78, [GLASS, PAINT, GLASS, null], GLASS);
+
+  // Wheels: hexagonal discs just proud of the body sides at both axles, facing outward.
+  for (const zAxle of [1.3, -1.3]) {
+    for (const side of [1, -1]) {
+      const x = side * 0.94;
+      const pts: number[][] = [];
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        pts.push([x, 0.34 + Math.sin(a) * 0.34, zAxle + Math.cos(a) * 0.34]);
+      }
+      const inside = [x - side, 0.34, zAxle];
+      for (let k = 1; k < 5; k++) tri(pts[0], pts[k], pts[k + 1], TYRE, inside);
+    }
   }
+
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return out;
 }
 

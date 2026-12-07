@@ -129,6 +129,7 @@ export function buildShinkaiShowcase(originX = 1400, originZ = 0) {
     // Dispose temporary custom meshes from measurement
     for (const m of tmp.customMeshes) {
       m.geometry.dispose();
+      if (m.userData.disposeMaps && m.material instanceof THREE.MeshStandardMaterial) m.material.normalMap?.dispose();
       if (m.userData.disposeMaterial && m.material instanceof THREE.Material) m.material.dispose();
     }
     stats.push({

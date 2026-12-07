@@ -20,6 +20,7 @@ import {
 } from './streetscape';
 import { emitHarbourIndustrialYard, emitMonorailViaduct, emitNeonTunnel, emitPedestrianSkybridge } from './infrastructure';
 import { planNetworkCity, type NetworkCityPlan, type NetworkCityPlanOptions, type PavementStrip } from './cityPlan';
+import { createNetworkDecor } from './networkDecor';
 
 /** Salt so the emitter's styling stream never aliases the planner's plot stream. */
 const EMIT_SALT = 0x5c17a4;
@@ -36,9 +37,18 @@ export interface NetworkCityOptions extends NetworkCityPlanOptions {
   decorate?: (batches: CityBatches, plan: NetworkCityPlan, route: NetworkRoute) => void;
 }
 
-function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number) {
-  // Tunnels (authored edge.tunnels with true 3D frames, or a guessed showcase tunnel).
-  for (const t of plan.tunnels) emitNeonTunnel(batches, t.frames, 0x00e8ff, 0xff36c6);
+function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number, route: NetworkRoute) {
+  // Tunnels (authored edge.tunnels with true 3D frames, or a guessed showcase tunnel). Authored tunnels get
+  // the M4 architectural portals and a lane board with one arrow per lane (C1a-5).
+  for (const t of plan.tunnels) {
+    if (!t.authored || !t.edgeId) {
+      emitNeonTunnel(batches, t.frames, 0x00e8ff, 0xff36c6);
+      continue;
+    }
+    const e = route.edgeById(t.edgeId);
+    const laneCount = e ? e.profileAt(e.length / 2).lanes.length : 3;
+    emitNeonTunnel(batches, t.frames, 0x00e8ff, 0xff36c6, { portalStyle: 'architectural', laneCount });
+  }
 
   // Overhead spans.
   for (const o of plan.overheads) {
@@ -169,11 +179,24 @@ function pavementGeometry(strips: readonly PavementStrip[]) {
   return g;
 }
 
-/** Plans and assembles the full city group for a NetworkRoute with `presentation: 'city'`. */
+/**
+ * Plans and assembles the full city group for a NetworkRoute with `presentation: 'city'`. The Shinkai Bay
+ * kit (networkDecor.ts, C1a-5) always runs through the planner's hooks: it reserves its footprints before
+ * anything else is placed, and emits after the plan. Extra `reserve` / `decorate` hooks run after it.
+ */
 export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitResources, options: NetworkCityOptions = {}) {
-  const plan = planNetworkCity(route, options);
+  const seed = options.seed ?? RENDER.citySeed;
+  const decor = createNetworkDecor(route, seed);
+  const plan = planNetworkCity(route, {
+    ...options,
+    reserve: (grid, roads) => {
+      decor.reserve(grid, roads);
+      options.reserve?.(grid, roads);
+    },
+  });
   const batches = createCityBatches();
-  emitPlan(batches, plan, seeded(((options.seed ?? RENDER.citySeed) ^ EMIT_SALT) >>> 0));
+  emitPlan(batches, plan, seeded((seed ^ EMIT_SALT) >>> 0), route);
+  decor.decorate(batches, plan);
   options.decorate?.(batches, plan, route);
   const paveMesh = new THREE.Mesh(pavementGeometry(plan.pavement), resources.materials.pavement);
   const group = assembleCityGroup(batches, resources, [paveMesh], {
@@ -184,6 +207,22 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     lampsPlanned: plan.lamps.length,
     skippedUnderDeck: plan.skippedUnderDeck,
   });
-  group.userData.networkPlan = { stubs: plan.stubs, piers: plan.piers, warnings: plan.warnings };
+  const kit = decor.plan;
+  group.userData.networkPlan = { stubs: plan.stubs, piers: plan.piers, warnings: [...plan.warnings, ...(kit?.warnings ?? [])] };
+  group.userData.decor = kit
+    ? {
+        crosswalks: kit.crosswalks.length,
+        arrows: kit.arrows.length,
+        barricades: kit.barricades.length,
+        piers: kit.piers.length,
+        girders: kit.girders.length,
+        retainingRuns: kit.retaining.length,
+        jumps: kit.jumps.length,
+        signs: kit.signs.length,
+        forks: kit.forks.length,
+        props: kit.props.length,
+        waterfront: kit.waterfront ? 1 : 0,
+      }
+    : null;
   return group;
 }

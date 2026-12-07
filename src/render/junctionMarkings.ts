@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { RENDER } from './renderConfig';
 import type { CityBatches } from './cityKit';
 
-export type RoadDecalVariant = 0 | 1 | 2 | 3 | 4;
-export type LaneArrowKind = 'straight' | 'left' | 'right' | 'straightLeft';
+export type RoadDecalVariant = 0 | 1 | 2 | 3 | 4 | 5;
+export type LaneArrowKind = 'straight' | 'left' | 'right' | 'straightLeft' | 'straightRight';
 
 /** Default vertical lift above road asphalt `y0` to prevent z-fighting. */
 export const ROAD_DECAL_LIFT = 0.022;
@@ -18,6 +18,7 @@ const DECAL_QUADS: readonly (readonly [number, number])[] = [
   [0.5, 0.0],  // 2: Left turn arrow
   [0.75, 0.0], // 3: Right turn arrow
   [0.0, 0.5],  // 4: Straight + left split arrow (J2 fork)
+  [0.25, 0.5], // 5: Straight + right split arrow (C1a-5)
 ] as const;
 
 const ARROW_VARIANT: Record<LaneArrowKind, RoadDecalVariant> = {
@@ -25,6 +26,7 @@ const ARROW_VARIANT: Record<LaneArrowKind, RoadDecalVariant> = {
   left: 2,
   right: 3,
   straightLeft: 4,
+  straightRight: 5,
 };
 
 /** Creates a unit XZ plane geometry carrying per-instance `aVariant` (vec2 4×2 decal atlas tile). */
@@ -41,18 +43,36 @@ export function createRoadDecalGeometry(variants: RoadDecalVariant[]) {
   return geo;
 }
 
-function drawHead(g: CanvasRenderingContext2D, tipX: number, tipY: number, dirX: number, dirY: number, size: number) {
-  const px = -dirY;
-  const py = dirX;
-  const baseX = tipX - dirX * size;
-  const baseY = tipY - dirY * size;
+/** Fills a polygon given in tile units (0..1, canvas y down) inside the tile at (ox, oy) of size s. */
+function fillTilePoly(g: CanvasRenderingContext2D, ox: number, oy: number, s: number, pts: readonly (readonly [number, number])[], mirror: boolean) {
   g.beginPath();
-  g.moveTo(tipX, tipY);
-  g.lineTo(baseX + px * size * 0.72, baseY + py * size * 0.72);
-  g.lineTo(baseX - px * size * 0.72, baseY - py * size * 0.72);
+  pts.forEach(([x, y], i) => {
+    const px = ox + (mirror ? 1 - x : x) * s;
+    const py = oy + y * s;
+    if (i === 0) g.moveTo(px, py);
+    else g.lineTo(px, py);
+  });
   g.closePath();
   g.fill();
 }
+
+// Arrow outlines in tile units, drawn as seen from above by a driver travelling up the tile (canvas y down).
+// The decal maps tile-up to local +Z and tile-left to the driver's left (see emitLaneArrow).
+const ARROW_STRAIGHT = [
+  [0.5, 0.05], [0.71, 0.4], [0.56, 0.4], [0.56, 0.95], [0.44, 0.95], [0.44, 0.4], [0.29, 0.4],
+] as const;
+/** Turn arrow: stem from the bottom, elbow, head pointing left (mirrored for right). */
+const ARROW_TURN = [
+  [0.66, 0.95], [0.54, 0.95], [0.54, 0.5], [0.3, 0.5], [0.3, 0.62], [0.06, 0.44],
+  [0.3, 0.26], [0.3, 0.38], [0.66, 0.38],
+] as const;
+/** Straight + turn: full stem with its head, and a branch leaving it to the left (mirrored for right). */
+const ARROW_SPLIT_STEM = [
+  [0.62, 0.05], [0.8, 0.36], [0.68, 0.36], [0.68, 0.95], [0.56, 0.95], [0.56, 0.36], [0.44, 0.36],
+] as const;
+const ARROW_SPLIT_BRANCH = [
+  [0.58, 0.74], [0.3, 0.6], [0.3, 0.7], [0.07, 0.5], [0.3, 0.3], [0.3, 0.42], [0.58, 0.56],
+] as const;
 
 function paintDecalTile(g: CanvasRenderingContext2D, ox: number, oy: number, s: number, variant: RoadDecalVariant) {
   g.save();
@@ -71,29 +91,13 @@ function paintDecalTile(g: CanvasRenderingContext2D, ox: number, oy: number, s: 
       g.fillRect(ox + i * step + (step - barW) * 0.5, oy + padY, barW, s - padY * 2);
     }
   } else if (variant === 1) {
-    // Straight arrow pointing toward local +Z (top of canvas in UV orientation)
-    const cx = ox + s * 0.5;
-    g.fillRect(cx - s * 0.08, oy + s * 0.34, s * 0.16, s * 0.56);
-    drawHead(g, cx, oy + s * 0.12, 0, -1, s * 0.28);
-  } else if (variant === 2) {
-    // Left turn arrow
-    const cx = ox + s * 0.62;
-    g.fillRect(cx - s * 0.08, oy + s * 0.42, s * 0.16, s * 0.48);
-    g.fillRect(ox + s * 0.32, oy + s * 0.42, cx - (ox + s * 0.32) + s * 0.08, s * 0.16);
-    drawHead(g, ox + s * 0.12, oy + s * 0.5, -1, 0, s * 0.26);
-  } else if (variant === 3) {
-    // Right turn arrow
-    const cx = ox + s * 0.38;
-    g.fillRect(cx - s * 0.08, oy + s * 0.42, s * 0.16, s * 0.48);
-    g.fillRect(cx - s * 0.08, oy + s * 0.42, ox + s * 0.68 - (cx - s * 0.08), s * 0.16);
-    drawHead(g, ox + s * 0.88, oy + s * 0.5, 1, 0, s * 0.26);
+    fillTilePoly(g, ox, oy, s, ARROW_STRAIGHT, false);
+  } else if (variant === 2 || variant === 3) {
+    fillTilePoly(g, ox, oy, s, ARROW_TURN, variant === 3);
   } else {
-    // Straight + Left split arrow (for J2 open fork)
-    const cx = ox + s * 0.62;
-    g.fillRect(cx - s * 0.07, oy + s * 0.32, s * 0.14, s * 0.58);
-    drawHead(g, cx, oy + s * 0.12, 0, -1, s * 0.24);
-    g.fillRect(ox + s * 0.3, oy + s * 0.52, cx - (ox + s * 0.3), s * 0.13);
-    drawHead(g, ox + s * 0.12, oy + s * 0.585, -1, 0, s * 0.22);
+    const mirror = variant === 5;
+    fillTilePoly(g, ox, oy, s, ARROW_SPLIT_STEM, mirror);
+    fillTilePoly(g, ox, oy, s, ARROW_SPLIT_BRANCH, mirror);
   }
   g.restore();
 }
@@ -112,6 +116,7 @@ function roadDecalAtlasTexture() {
   paintDecalTile(g, tile * 2, tile, tile, 2);
   paintDecalTile(g, tile * 3, tile, tile, 3);
   paintDecalTile(g, 0, 0, tile, 4);
+  paintDecalTile(g, tile, 0, tile, 5);
 
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
@@ -209,8 +214,9 @@ export function emitCrosswalk(
 }
 
 /**
- * Emits a painted white lane turn arrow (`straight`, `left`, `right`, or `straightLeft`).
- * Points along local +Z (`(sin(yaw), cos(yaw))`). Sits flat at `y0 + 0.022 m`.
+ * Emits a painted white lane arrow (`straight`, `left`, `right`, `straightLeft` or `straightRight`).
+ * Points along `(sin(yaw), cos(yaw))`, the lane's travel direction; `left` turns to the driver's left.
+ * Sits flat at `y0 + 0.022 m`.
  */
 export function emitLaneArrow(
   out: CityBatches,
@@ -226,7 +232,9 @@ export function emitLaneArrow(
     x,
     y: y0 + ROAD_DECAL_LIFT,
     z,
-    yaw,
+    // The atlas tile's "up" lands on local -Z of the unit decal plane (rotateX(-PI/2) maps uv v to -Z), so
+    // turn the quad half a revolution to point the arrow along +Z. Before C1a-5 every arrow pointed backwards.
+    yaw: yaw + Math.PI,
     sx: width,
     sy: 1,
     sz: length,

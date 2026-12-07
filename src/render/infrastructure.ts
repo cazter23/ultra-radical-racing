@@ -100,6 +100,68 @@ export interface WaterfrontBaySpec {
   promenadeY?: number;
   /** Continuous seawall embankment polyline points (optional). */
   seawallPoints?: readonly SeawallPoint[];
+  /** Optional plan polygon (x, z) of the water; replaces the centre/width/depth rectangle (C1a-5). */
+  waterPolygon?: readonly (readonly [number, number])[];
+}
+
+/**
+ * Tileable ripple normal map (Node-safe DataTexture, no canvas): a few crossing sine swells whose slopes
+ * break the sky reflection into glints, so the bay reads as water close up. Owned by the water material.
+ */
+export function createWaterNormalTexture(size = 256) {
+  const data = new Uint8Array(size * size * 4);
+  // Integer wave numbers keep the tile seamless; many directions hide its period.
+  const waves = [
+    [3, 1, 0.9, 0.0],
+    [-2, 5, 0.7, 1.3],
+    [5, -3, 0.5, 2.1],
+    [1, 7, 0.36, 0.7],
+    [-7, -4, 0.3, 3.3],
+    [-9, 6, 0.2, 4.2],
+    [11, 4, 0.16, 5.1],
+    [4, -13, 0.12, 1.9],
+  ] as const;
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      const u = i / size;
+      const v = j / size;
+      let dx = 0;
+      let dy = 0;
+      for (const [kx, ky, a, ph] of waves) {
+        const c = Math.cos(2 * Math.PI * (kx * u + ky * v) + ph) * a;
+        dx += c * kx;
+        dy += c * ky;
+      }
+      const nx = -dx * 0.045;
+      const ny = -dy * 0.045;
+      const l = Math.hypot(nx, ny, 1);
+      const k = (j * size + i) * 4;
+      data[k] = Math.round((nx / l * 0.5 + 0.5) * 255);
+      data[k + 1] = Math.round((ny / l * 0.5 + 0.5) * 255);
+      data[k + 2] = Math.round((1 / l * 0.5 + 0.5) * 255);
+      data[k + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** World-space UVs (one tile per `tile` metres, turned off the world axes) for a flat XZ geometry. */
+function planUVs(geo: THREE.BufferGeometry, tile: number, angle = 0.37) {
+  const p = geo.getAttribute('position');
+  const uv = new Float32Array(p.count * 2);
+  const c = Math.cos(angle) / tile;
+  const s = Math.sin(angle) / tile;
+  for (let i = 0; i < p.count; i++) {
+    uv[i * 2] = p.getX(i) * c - p.getZ(i) * s;
+    uv[i * 2 + 1] = p.getX(i) * s + p.getZ(i) * c;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
 
 /**
@@ -629,17 +691,34 @@ export function emitWaterfrontBay(out: CityBatches, spec: WaterfrontBaySpec) {
   const waterY = spec.waterY ?? -1.8;
   const promY = spec.promenadeY ?? 0.0;
 
-  // 1. Open-water sunlit azure bay plane (reflects sky env map, zero animated shader cost)
-  const waterGeo = new THREE.PlaneGeometry(waterW, waterD);
-  waterGeo.rotateX(-Math.PI / 2);
-  waterGeo.translate(spec.waterCenterX, waterY, spec.waterCenterZ);
+  // 1. Open bay water: deep harbour blue with a ripple normal map catching the sky reflection (static,
+  //    no animated shader, so the iGPU cost is one textured plane).
+  let waterGeo: THREE.BufferGeometry;
+  if (spec.waterPolygon && spec.waterPolygon.length >= 3) {
+    // Shape in local XY with y = -z, so rotateX(-PI/2) lands it back on (x, z) facing up.
+    const shape = new THREE.Shape(spec.waterPolygon.map(([x, z]) => new THREE.Vector2(x, -z)));
+    waterGeo = new THREE.ShapeGeometry(shape);
+    waterGeo.rotateX(-Math.PI / 2);
+    waterGeo.translate(0, waterY, 0);
+  } else {
+    waterGeo = new THREE.PlaneGeometry(waterW, waterD);
+    waterGeo.rotateX(-Math.PI / 2);
+    waterGeo.translate(spec.waterCenterX, waterY, spec.waterCenterZ);
+  }
+  planUVs(waterGeo, 26);
+  const normalMap = createWaterNormalTexture();
   const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x1c7ec4,
-    roughness: 0.14,
-    metalness: 0.25,
+    color: 0x0c4a74,
+    roughness: 0.11,
+    metalness: 0.05,
+    normalMap,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    envMapIntensity: 0.8,
   });
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+  waterMesh.name = 'bay-water';
   waterMesh.userData.disposeMaterial = true;
+  waterMesh.userData.disposeMaps = true;
   out.customMeshes.push(waterMesh);
 
   // 2. Stepped concrete seawall embankment along the waterfront polyline
@@ -647,21 +726,30 @@ export function emitWaterfrontBay(out: CityBatches, spec: WaterfrontBaySpec) {
   if (!pts || pts.length < 2) return;
 
   const pos: number[] = [];
+  const col: number[] = [];
   const idx: number[] = [];
-  const ringVerts = 5;
+  const ringVerts = 7;
   const midY = waterY + (promY - waterY) * 0.45;
+  // Concrete above the waterline, darker wet concrete at it, then a pale foam lip on the water.
+  const dry = [0.78, 0.81, 0.85];
+  const wet = [0.42, 0.47, 0.52];
+  const foam = [0.86, 0.92, 0.96];
+  const sea = [0.1, 0.34, 0.5];
 
   for (const p of pts) {
-    // Profile walking from land-side coping -> seawall outer lip -> mid-step -> water toe
-    const profile: [number, number][] = [
-      [-1.4, promY],
-      [0.0, promY],
-      [0.35, midY],
-      [1.1, midY],
-      [1.7, waterY - 0.3],
+    // Profile walking from land-side coping -> seawall outer lip -> mid-step -> wet toe -> foam lip on the water
+    const profile: [number, number, number[]][] = [
+      [-1.4, promY, dry],
+      [0.0, promY, dry],
+      [0.35, midY, dry],
+      [1.1, midY, wet],
+      [1.5, waterY + 0.05, wet],
+      [1.6, waterY + 0.05, foam],
+      [3.2, waterY + 0.05, sea],
     ];
-    for (const [d, y] of profile) {
+    for (const [d, y, c] of profile) {
       pos.push(p.x + p.nx * d, y, p.z + p.nz * d);
+      col.push(c[0], c[1], c[2]);
     }
   }
 
@@ -679,16 +767,19 @@ export function emitWaterfrontBay(out: CityBatches, spec: WaterfrontBaySpec) {
 
   const wallGeo = new THREE.BufferGeometry();
   wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  wallGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   wallGeo.setIndex(idx);
   wallGeo.computeVertexNormals();
 
   const wallMat = new THREE.MeshStandardMaterial({
-    color: 0xc8ced8,
+    color: 0xffffff,
+    vertexColors: true,
     roughness: 0.86,
     metalness: 0.05,
     side: THREE.DoubleSide,
   });
   const wallMesh = new THREE.Mesh(wallGeo, wallMat);
+  wallMesh.name = 'bay-seawall';
   wallMesh.userData.disposeMaterial = true;
   out.customMeshes.push(wallMesh);
 

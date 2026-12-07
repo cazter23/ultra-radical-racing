@@ -113,6 +113,31 @@ interface EnvState {
 
 let env: EnvState | null = null;
 
+/**
+ * The 6 km ground plane. On a 'city' NetworkRoute with an authored waterfront (C1a-5, M8) the water polygon is
+ * cut out so the bay, which sits below the ground at waterY, shows through. Every other route keeps the
+ * plain PlaneGeometry (flat routes are unchanged).
+ */
+export function floorGeometry(track: DrivingRoute, cx: number, cz: number) {
+  const water = track instanceof NetworkRoute && track.definition.presentation === 'city' ? track.definition.waterfront?.water : undefined;
+  if (!water || water.length < 3) return new THREE.PlaneGeometry(6000, 6000);
+  // Local XY of the floor mesh (rotation.x = -PI/2 at (cx, cz)): local (x, y) = world (x - cx, -(z - cz)).
+  const shape = new THREE.Shape([
+    new THREE.Vector2(-3000, -3000),
+    new THREE.Vector2(3000, -3000),
+    new THREE.Vector2(3000, 3000),
+    new THREE.Vector2(-3000, 3000),
+  ]);
+  shape.holes.push(new THREE.Path(water.map(([x, z]) => new THREE.Vector2(x - cx, -(z - cz)))));
+  const geo = new THREE.ShapeGeometry(shape);
+  // Same 0..1 UVs as the 6000 m PlaneGeometry, so the ground texture repeat is unchanged.
+  const p = geo.getAttribute('position');
+  const uv = geo.getAttribute('uv');
+  for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + 3000) / 6000, (p.getY(i) + 3000) / 6000);
+  uv.needsUpdate = true;
+  return geo;
+}
+
 export function buildEnvironment(scene: THREE.Scene, track: DrivingRoute) {
   const fogColor = new THREE.Color(RENDER.fogColor);
   scene.background = fogColor.clone();
@@ -244,7 +269,7 @@ export function buildEnvironment(scene: THREE.Scene, track: DrivingRoute) {
   const ground = groundTexture();
   ground.repeat.set(6000 / 24, 6000 / 24);
   const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(6000, 6000),
+    floorGeometry(track, cx, cz),
     new THREE.MeshStandardMaterial({
       map: ground,
       roughness: 0.92,
