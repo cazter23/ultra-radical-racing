@@ -136,6 +136,8 @@ export interface NetworkRouteDefinition {
   junctions?: readonly JunctionDefinition[];
   /** Optional flag marking elevated slabs/piers visual-only (no Rapier structure colliders). */
   visualOnlyStructures?: boolean;
+  /** Optional visual presentation mode for NetworkRoute meshes. Defaults to 'fixture'. */
+  presentation?: 'fixture' | 'city';
 }
 /** One periodic physical edge, with explicit tangent-controlled spans and metre-based overrides. */
 export interface FlatRouteDefinition {

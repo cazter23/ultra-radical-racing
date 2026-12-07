@@ -6,7 +6,11 @@ import {
   buildNetworkBarrierMeshes, buildNetworkBarricades, buildNetworkStructures,
   type NetworkMeshData,
 } from './networkGeometry';
+import { buildNetworkCityMesh } from './networkCityMesh';
+import { setTrackMaterialRefs } from './streetStyle';
 import { createSection } from './route';
+
+export { buildNetworkCityMesh, getBlockedBarricadePlacements, type BlockedBarricadePlacement, type NetworkCityMeshOptions } from './networkCityMesh';
 
 function mesh(data: NetworkMeshData, material: THREE.Material) {
   const geometry=new THREE.BufferGeometry();
@@ -135,6 +139,10 @@ function appendEdgeStripes(
 }
 
 export function buildNetworkMesh(route: NetworkRoute): THREE.Group {
+  if (route.definition.presentation === 'city') {
+    return buildNetworkCityMesh(route);
+  }
+  setTrackMaterialRefs(null);
   const group=new THREE.Group();
   const uniqueRouteEdges = new Set(route.occurrences.map(o => o.edgeId));
   const isSimpleFixture = route.junctions.length === 0 && route.compiledEdges.length === uniqueRouteEdges.size;

@@ -29,6 +29,7 @@ export const JUNCTION_TRACK: NetworkRouteDefinition = {
   startS: JUNCTION_START_S,
   profiles: { street },
   visualOnlyStructures: true,
+  presentation: 'city',
   edges: [
     {
       id: 'startStraight',
