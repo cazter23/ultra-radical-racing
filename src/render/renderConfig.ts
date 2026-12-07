@@ -1,11 +1,16 @@
 // Rendering tuning: daytime sky, sun, fog, grading, bloom, city, road and car look.
 // Objects are mutable so the lil-gui panel can tweak them live. Node-safe (no Three.js / DOM).
+import type { GfxPreset } from './gpuClass';
 import type { BiomeThemeId, LookPresetId } from './lookPresets';
 
 export const RENDER = {
   // Active look preset & swappable biome theme (live-switchable in devTools)
   lookPreset: 'daylight' as LookPresetId,
   cityBiome: 'neoTokyo' as BiomeThemeId,
+
+  // Graphics preset (postfx.ts): main.ts resolves it at startup from ?gfx=, else the GPU class
+  // (gpuClass.ts). 'low' = 0.75 render scale, FXAA instead of 4x MSAA, half-res bloom. Live in devTools.
+  gfxPreset: 'high' as GfxPreset,
 
   // Bloom & tone mapping (daytime: threshold > 1 so sunlit surfaces never bloom, HDR accents do)
   bloomStrength: 0.34,

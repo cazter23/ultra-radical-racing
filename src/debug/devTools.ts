@@ -19,7 +19,8 @@ import { BIOME_THEME_IDS, LOOK_PRESET_IDS, type BiomeThemeId, type LookPresetId 
 import { buildShinkaiShowcase } from '../render/shinkaiShowcase';
 import { rebuildCity, refreshCityMaterials } from '../render/city';
 import { applyLookPreset, refreshEnvironment } from '../render/environment';
-import { refreshPostFx } from '../render/postfx';
+import { refreshPostFx, setGfxPreset } from '../render/postfx';
+import { GFX_PRESETS, type GfxPreset } from '../render/gpuClass';
 import { refreshTrackMaterials } from '../track/trackMesh';
 import { refreshCarMaterials } from '../car/carMesh';
 import type { Car } from '../car/Car';
@@ -239,6 +240,7 @@ export function createDevTools(
   inputF.add(INPUT, 'rumbleDrift', 0, 1, 0.05);
   inputF.add(INPUT, 'rumbleGearShift', 0, 1, 0.05);
   const fx = gui.addFolder('Render');
+  fx.add(RENDER, 'gfxPreset', GFX_PRESETS).name('graphics preset').onChange((v: GfxPreset) => setGfxPreset(v));
   fx.add(RENDER, 'bloomStrength', 0, 2).onChange((v: number) => (bloom.strength = v));
   fx.add(RENDER, 'bloomRadius', 0, 1.5).onChange((v: number) => (bloom.radius = v));
   fx.add(RENDER, 'bloomThreshold', 0, 2).onChange((v: number) => (bloom.threshold = v));
@@ -368,7 +370,7 @@ export function createDevTools(
       const v = AUDIO.engineVoice;
       const eng =
         v === 'electric' ? 'ELECTRIC' : v === 'synth' ? 'SYNTH' : st === 'ready' ? 'SAMPLES' : `SAMPLES→SYNTH (${st})`;
-      text.innerHTML = `${Math.round(p.speed * 3.6)} km/h · ${fps.toFixed(0)} fps · FX ${FX.enabled ? 'ON' : 'OFF'} · ENG ${eng}<br>${tags || '&nbsp;'}`;
+      text.innerHTML = `${Math.round(p.speed * 3.6)} km/h · ${fps.toFixed(0)} fps · GFX ${RENDER.gfxPreset.toUpperCase()} · FX ${FX.enabled ? 'ON' : 'OFF'} · ENG ${eng}<br>${tags || '&nbsp;'}`;
     },
     dispose() {
       disposeShowcase();
