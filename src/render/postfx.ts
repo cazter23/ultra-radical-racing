@@ -53,6 +53,11 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   const target = new THREE.WebGLRenderTarget(size.x, size.y, {
     type: THREE.HalfFloatType, // keep HDR values > 1 so emissive colours bloom
     samples: 4,
+    // Nothing after RenderPass reads depth, so skip the MSAA depth/stencil resolve that three.js
+    // otherwise blits after every pass into this target. On ANGLE/D3D11 that blit cost ~15 ms a frame
+    // on an Intel UHD 770 at 1080p; output is pixel-identical. The composer's clone inherits these.
+    resolveDepthBuffer: false,
+    resolveStencilBuffer: false,
   });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
