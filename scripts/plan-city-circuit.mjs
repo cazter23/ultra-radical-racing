@@ -117,22 +117,20 @@ const JUMP_DOWN_DY = 9.0 + 0.64 + 0.80 - 0.0204 - 1.4175; // 9.0021 m
 const JUMP_DOWN_LEN = JUMP_DOWN_DY / 0.09; // 100.02333333333333 m
 const JUMP_RUNOUT = 350.0 - (JUMP_LEAD + JUMP_SAG1_LEN + JUMP_UP_LEN + JUMP_CREST_LEN + JUMP_DOWN_LEN + JUMP_SAG2_LEN); // 168.39666666666667 m
 
-// ---- Edge definitions ----
+// ---- Edge radii & derived lengths ----
 const R_CIVIC = 36;
 const R_AKIBA = 36;
 const R_METRO = 38;
-const R_STATION = 52;
-const R_RAMP_APP = 80;
-const R_SWEEPER = 110;
+const R_STATION = 48;
+const R_RAMP_APP = 70;
+const R_SWEEPER = 100;
 const R_HAIRPIN = 40;
 const R_WF = 42;
 
-const AKIBA_NORTH_ARC = (Math.PI / 2) * R_AKIBA;
 const METRO_NORTH_ARC = (Math.PI / 2) * R_METRO;
-const STATION_SOUTH_ARC = (Math.PI / 2) * R_STATION;
 const RAMP_APP_LEN = (Math.PI / 2) * R_RAMP_APP;
 const WF_ARC = (Math.PI / 2) * R_WF;
-const WF_TOTAL = WF_ARC + 54 + WF_ARC + 46;
+const WF_TOTAL = WF_ARC + 68 + WF_ARC + 66;
 
 const MAIN_EDGES = [
   {
@@ -141,11 +139,11 @@ const MAIN_EDGES = [
     district: 'downtown',
     kind: 'boulevard',
     profile: 'boulevard4',
-    plan: [{ kind: 'line', from: [0, 240], to: [0, -120] }],
+    plan: [{ kind: 'line', from: [0, 200], to: [0, -110] }],
     profileKeys: [
       { u: 0, profile: 'boulevard4' },
-      { u: 320, profile: 'boulevard4' },
-      { u: 360, profile: 'avenue4' },
+      { u: 270, profile: 'boulevard4' },
+      { u: 310, profile: 'avenue4' },
     ],
     vertical: { startY: 0, segments: [] },
   },
@@ -155,7 +153,7 @@ const MAIN_EDGES = [
     district: 'downtown',
     kind: 'junction',
     profile: 'avenue4',
-    plan: [{ kind: 'arc', center: [36, -120], radius: R_CIVIC, startAngle: Math.PI, sweep: Math.PI / 2 }],
+    plan: [{ kind: 'arc', center: [36, -110], radius: R_CIVIC, startAngle: Math.PI, sweep: Math.PI / 2 }],
     vertical: { startY: 0, segments: [] },
   },
   {
@@ -164,7 +162,7 @@ const MAIN_EDGES = [
     district: 'commercial',
     kind: 'street',
     profile: 'street3',
-    plan: [{ kind: 'line', from: [36, -156], to: [256, -156] }],
+    plan: [{ kind: 'line', from: [36, -146], to: [186, -146] }],
     profileKeys: [
       { u: 0, profile: 'avenue4' },
       { u: 40, profile: 'street3' },
@@ -178,8 +176,8 @@ const MAIN_EDGES = [
     kind: 'street',
     profile: 'street3',
     plan: [
-      { kind: 'arc', center: [256, -192], radius: R_AKIBA, startAngle: Math.PI / 2, sweep: -Math.PI / 2 },
-      { kind: 'line', from: [292, -192], to: [292, -352] },
+      { kind: 'arc', center: [186, -182], radius: R_AKIBA, startAngle: Math.PI / 2, sweep: -Math.PI / 2 },
+      { kind: 'line', from: [222, -182], to: [222, -282] },
     ],
     vertical: { startY: 0, segments: [] },
   },
@@ -190,13 +188,13 @@ const MAIN_EDGES = [
     kind: 'street',
     profile: 'street3',
     plan: [
-      { kind: 'arc', center: [330, -352], radius: R_METRO, startAngle: Math.PI, sweep: Math.PI / 2 },
-      { kind: 'line', from: [330, -390], to: [520, -390] },
+      { kind: 'arc', center: [260, -282], radius: R_METRO, startAngle: Math.PI, sweep: Math.PI / 2 },
+      { kind: 'line', from: [260, -320], to: [380, -320] },
     ],
     profileKeys: [
       { u: 0, profile: 'street3' },
-      { u: METRO_NORTH_ARC + 130, profile: 'street3' },
-      { u: METRO_NORTH_ARC + 190, profile: 'avenue4' },
+      { u: METRO_NORTH_ARC + 70, profile: 'street3' },
+      { u: METRO_NORTH_ARC + 120, profile: 'avenue4' },
     ],
     vertical: { startY: 0, segments: [] },
   },
@@ -207,8 +205,8 @@ const MAIN_EDGES = [
     kind: 'boulevard',
     profile: 'avenue4',
     plan: [
-      { kind: 'arc', center: [520, -338], radius: R_STATION, startAngle: -Math.PI / 2, sweep: Math.PI / 2 },
-      { kind: 'line', from: [572, -338], to: [572, -120] },
+      { kind: 'arc', center: [380, -272], radius: R_STATION, startAngle: -Math.PI / 2, sweep: Math.PI / 2 },
+      { kind: 'line', from: [428, -272], to: [428, -110] },
     ],
     vertical: { startY: 0, segments: [] },
   },
@@ -218,10 +216,10 @@ const MAIN_EDGES = [
     district: 'downtown',
     kind: 'ramp',
     profile: 'ramp2',
-    plan: [{ kind: 'arc', center: [492, -120], radius: R_RAMP_APP, startAngle: 0, sweep: Math.PI / 2 }],
+    plan: [{ kind: 'arc', center: [358, -110], radius: R_RAMP_APP, startAngle: 0, sweep: Math.PI / 2 }],
     profileKeys: [
       { u: 0, profile: 'avenue4' },
-      { u: 60, profile: 'avenue4' },
+      { u: 50, profile: 'avenue4' },
       { u: RAMP_APP_LEN, profile: 'ramp2' },
     ],
     vertical: { startY: 0, segments: [] },
@@ -232,7 +230,7 @@ const MAIN_EDGES = [
     district: 'highway',
     kind: 'ramp',
     profile: 'ramp2',
-    plan: [{ kind: 'line', from: [492, -40], to: [312, -40] }],
+    plan: [{ kind: 'line', from: [358, -40], to: [178, -40] }],
     profileKeys: [
       { u: 0, profile: 'ramp2' },
       { u: 140, profile: 'ramp2' },
@@ -255,7 +253,7 @@ const MAIN_EDGES = [
     district: 'highway',
     kind: 'tunnel',
     profile: 'highway3',
-    plan: [{ kind: 'line', from: [312, -40], to: [112, -40] }],
+    plan: [{ kind: 'line', from: [178, -40], to: [38, -40] }],
     vertical: { startY: 9.0, segments: [] },
     slabThickness: 1.2,
   },
@@ -265,14 +263,14 @@ const MAIN_EDGES = [
     district: 'highway',
     kind: 'overpass',
     profile: 'highway3',
-    plan: [{ kind: 'line', from: [112, -40], to: [-108, -40] }],
+    plan: [{ kind: 'line', from: [38, -40], to: [-132, -40] }],
     vertical: { startY: 9.0, segments: [] },
     slabThickness: 1.2,
     piers: [
-      { x: 56, z: -40, radius: 1.2 },
       { x: 14, z: -40, radius: 1.2 },
       { x: -14, z: -40, radius: 1.2 },
       { x: -56, z: -40, radius: 1.2 },
+      { x: -98, z: -40, radius: 1.2 },
     ],
   },
   {
@@ -281,7 +279,7 @@ const MAIN_EDGES = [
     district: 'highway',
     kind: 'highway',
     profile: 'highway3',
-    plan: [{ kind: 'arc', center: [-108, 70], radius: R_SWEEPER, startAngle: -Math.PI / 2, sweep: -Math.PI / 2 }],
+    plan: [{ kind: 'arc', center: [-132, 60], radius: R_SWEEPER, startAngle: -Math.PI / 2, sweep: -Math.PI / 2 }],
     vertical: { startY: 9.0, segments: [] },
     slabThickness: 1.2,
   },
@@ -291,7 +289,7 @@ const MAIN_EDGES = [
     district: 'industrial',
     kind: 'jump',
     profile: 'highway3',
-    plan: [{ kind: 'line', from: [-218, 70], to: [-218, 420] }],
+    plan: [{ kind: 'line', from: [-232, 60], to: [-232, 410] }],
     profileKeys: [
       { u: 0, profile: 'highway3' },
       { u: 290, profile: 'highway3' },
@@ -317,7 +315,7 @@ const MAIN_EDGES = [
     district: 'waterfront',
     kind: 'boulevard',
     profile: 'hairpin4',
-    plan: [{ kind: 'arc', center: [-178, 420], radius: R_HAIRPIN, startAngle: Math.PI, sweep: -Math.PI }],
+    plan: [{ kind: 'arc', center: [-192, 410], radius: R_HAIRPIN, startAngle: Math.PI, sweep: -Math.PI }],
     vertical: { startY: 0, segments: [] },
   },
   {
@@ -326,7 +324,7 @@ const MAIN_EDGES = [
     district: 'industrial',
     kind: 'street',
     profile: 'avenue4',
-    plan: [{ kind: 'line', from: [-138, 420], to: [-138, 370] }],
+    plan: [{ kind: 'line', from: [-152, 410], to: [-152, 350] }],
     profileKeys: [
       { u: 0, profile: 'hairpin4' },
       { u: 45, profile: 'avenue4' },
@@ -340,10 +338,10 @@ const MAIN_EDGES = [
     kind: 'boulevard',
     profile: 'avenue4',
     plan: [
-      { kind: 'arc', center: [-96, 370], radius: R_WF, startAngle: Math.PI, sweep: Math.PI / 2 },
-      { kind: 'line', from: [-96, 328], to: [-42, 328] },
-      { kind: 'arc', center: [-42, 286], radius: R_WF, startAngle: Math.PI / 2, sweep: -Math.PI / 2 },
-      { kind: 'line', from: [0, 286], to: [0, 240] },
+      { kind: 'arc', center: [-110, 350], radius: R_WF, startAngle: Math.PI, sweep: Math.PI / 2 },
+      { kind: 'line', from: [-110, 308], to: [-42, 308] },
+      { kind: 'arc', center: [-42, 266], radius: R_WF, startAngle: Math.PI / 2, sweep: -Math.PI / 2 },
+      { kind: 'line', from: [0, 266], to: [0, 200] },
     ],
     profileKeys: [
       { u: 0, profile: 'avenue4' },
@@ -354,26 +352,27 @@ const MAIN_EDGES = [
   },
 ];
 
-// Open T6 off-route branch: leaves J2 (+256, -156) heading East, passes Transit Hub, rejoins J4 (+572, -120)
+// Open T6 off-route branch (tagged as possible shortcut in C1a): leaves J2 (+186, -146) East, rejoins J4 (+428, -110)
 const BRANCH_EDGE = {
   id: 'midtownBranch',
-  label: 'Midtown Station Bypass (Open T6 Branch)',
+  label: 'Midtown Station Bypass (Open T6 Branch / Tagged Shortcut)',
   district: 'commercial',
   kind: 'street',
   profile: 'street3',
+  shortcut: { rejoinsAt: 'rampApproach' },
   plan: [
-    { kind: 'line', from: [256, -156], to: [536, -156] },
-    { kind: 'arc', center: [536, -120], radius: 36, startAngle: -Math.PI / 2, sweep: Math.PI / 2 },
+    { kind: 'line', from: [186, -146], to: [392, -146] },
+    { kind: 'arc', center: [392, -110], radius: 36, startAngle: -Math.PI / 2, sweep: Math.PI / 2 },
   ],
   profileKeys: [
     { u: 0, profile: 'street3' },
-    { u: 220, profile: 'street3' },
-    { u: 280, profile: 'avenue4' },
+    { u: 150, profile: 'street3' },
+    { u: 206, profile: 'avenue4' },
   ],
   vertical: { startY: 0, segments: [] },
 };
 
-const START_S = 140; // (0, 0, +100) on shinkaiBlvd; grid s=96..126 -> z=+144..+114
+const START_S = 120; // (0, 0, +80) on shinkaiBlvd; grid s=76..106 -> z=+124..+94
 
 const MAIN_DEF = {
   startS: START_S,
@@ -404,41 +403,41 @@ const BRANCH_ALT_DEF = {
   ],
 };
 
-// ---- Blocked side streets (visual stubs + barricades) ----
+// ---- Blocked side streets (visual stubs + recessed barricades) ----
 const BLOCKED_STREETS = [
-  { id: 'J1-N', from: [0, -120], to: [0, -210], width: 15, barricadeAt: [0, -142], dir: [0, -1], blocker: 'Roadworks gantry + water barriers' },
-  { id: 'J1-W', from: [0, -120], to: [-95, -120], width: 14, barricadeAt: [-24, -120], dir: [-1, 0], blocker: 'Concrete Jersey blocks + bollards' },
-  { id: 'J3-N', from: [292, -352], to: [292, -430], width: 12, barricadeAt: [292, -372], dir: [0, -1], blocker: 'Parked box truck + cones' },
-  { id: 'J3-W', from: [292, -352], to: [210, -352], width: 12, barricadeAt: [272, -352], dir: [-1, 0], blocker: 'LED chevron barricade + bollards' },
-  { id: 'J4-S', from: [572, -120], to: [572, -30], width: 15, barricadeAt: [572, -96], dir: [0, 1], blocker: 'Highway maintenance barriers + arrow board' },
-  { id: 'J5-N', from: [-138, 370], to: [-138, 285], width: 14, barricadeAt: [-138, 348], dir: [0, -1], blocker: 'Port security gate + shipping containers' },
-  { id: 'J6-E', from: [-42, 328], to: [65, 328], width: 15, barricadeAt: [-18, 328], dir: [1, 0], blocker: 'Illuminated bollards + parked service van' },
+  { id: 'J1-N', from: [0, -110], to: [0, -195], width: 15, barricadeAt: [0, -132], dir: [0, -1], blocker: 'Roadworks gantry + water barriers' },
+  { id: 'J1-W', from: [0, -110], to: [-90, -110], width: 14, barricadeAt: [-24, -110], dir: [-1, 0], blocker: 'Concrete Jersey blocks + bollards' },
+  { id: 'J3-N', from: [222, -282], to: [222, -355], width: 12, barricadeAt: [222, -302], dir: [0, -1], blocker: 'Parked box truck + cones' },
+  { id: 'J3-W', from: [222, -282], to: [148, -282], width: 12, barricadeAt: [202, -282], dir: [-1, 0], blocker: 'LED chevron barricade + bollards' },
+  { id: 'J4-S', from: [428, -110], to: [428, -25], width: 15, barricadeAt: [428, -86], dir: [0, 1], blocker: 'Highway maintenance barriers + arrow board' },
+  { id: 'J5-N', from: [-152, 350], to: [-152, 270], width: 14, barricadeAt: [-152, 328], dir: [0, -1], blocker: 'Port security gate + shipping containers' },
+  { id: 'J6-E', from: [-42, 308], to: [58, 308], width: 15, barricadeAt: [-18, 308], dir: [1, 0], blocker: 'Illuminated bollards + parked service van' },
 ];
 
 // ---- Junction callouts ----
 const JUNCTIONS = [
-  { id: 'J1', name: 'Civic Cross', kind: 'blocked-4way', x: 0, z: -120, labelDx: -72, labelDy: -18 },
-  { id: 'J2', name: 'Akiba Cross (T6 Fork)', kind: 'open-fork', x: 256, z: -156, labelDx: -115, labelDy: 24 },
-  { id: 'J3', name: 'North Tech Cross', kind: 'blocked-4way', x: 292, z: -352, labelDx: -102, labelDy: -16 },
-  { id: 'J4', name: 'Skyway Plaza (T6 Rejoin)', kind: 'open-rejoin', x: 572, z: -120, labelDx: -136, labelDy: 22 },
-  { id: 'J5', name: 'Harbour Gate', kind: 'blocked-t', x: -138, z: 370, labelDx: 16, labelDy: 6 },
-  { id: 'J6', name: 'Bayview Turn', kind: 'blocked-t', x: -42, z: 328, labelDx: 14, labelDy: 22 },
+  { id: 'J1', name: 'Civic Cross', kind: 'blocked-4way', x: 0, z: -110, labelDx: -72, labelDy: -18 },
+  { id: 'J2', name: 'Akiba Cross (T6 Fork)', kind: 'open-fork', x: 186, z: -146, labelDx: -116, labelDy: 24 },
+  { id: 'J3', name: 'North Tech Cross', kind: 'blocked-4way', x: 222, z: -282, labelDx: -102, labelDy: -16 },
+  { id: 'J4', name: 'Skyway Plaza (T6 Rejoin)', kind: 'open-rejoin', x: 428, z: -110, labelDx: 16, labelDy: 4 },
+  { id: 'J5', name: 'Harbour Gate', kind: 'blocked-t', x: -152, z: 350, labelDx: 16, labelDy: 6 },
+  { id: 'J6', name: 'Bayview Turn', kind: 'blocked-t', x: -42, z: 308, labelDx: 14, labelDy: 22 },
 ];
 
 // ---- Decorative overhead crossings ----
 const DECORATIVE_OVERHEADS = [
-  { id: 'D1', name: 'Monorail Viaduct', x1: 146, z1: -195, x2: 146, z2: -115, kind: 'monorail' },
-  { id: 'D2', name: 'Akiba Skybridge', x1: 264, z1: -272, x2: 320, z2: -272, kind: 'skybridge' },
+  { id: 'D1', name: 'Monorail Viaduct', x1: 112, z1: -182, x2: 112, z2: -108, kind: 'monorail' },
+  { id: 'D2', name: 'Akiba Skybridge', x1: 194, z1: -232, x2: 250, z2: -232, kind: 'skybridge' },
   { id: 'D3', name: 'Civic Skytube', x1: -34, z1: 18, x2: 34, z2: 18, kind: 'skytube' },
 ];
 
 // ---- Hero landmarks (all 5 from src/render/landmarks.ts) ----
 const LANDMARKS = [
-  { id: 'L1', kind: 'broadcastSpire', name: 'Shinkai Broadcast Spire', x: -72, z: -185, desc: '165 m skyline beacon north-west of Civic Cross' },
-  { id: 'L2', kind: 'transitHub', name: 'Akiba Transit Hub', x: 420, z: -222, desc: '44 m station concourse beside Midtown Bypass' },
-  { id: 'L3', kind: 'helixTower', name: 'Helix Tower', x: 445, z: -455, desc: '115 m twisted glass tower framing Metro North' },
-  { id: 'L4', kind: 'megaGate', name: 'Shuto Mega Gate', x: 212, z: -64, desc: '102 m portal straddling the Bay Tunnel roof' },
-  { id: 'L5', kind: 'expoDome', name: 'Shinkai Expo Dome', x: -178, z: 515, desc: '54 m ribbed bay stadium behind Pier 7 Hairpin' },
+  { id: 'L1', kind: 'broadcastSpire', name: 'Shinkai Broadcast Spire', x: -72, z: -175, desc: '165 m skyline beacon north-west of Civic Cross' },
+  { id: 'L2', kind: 'transitHub', name: 'Akiba Transit Hub', x: 325, z: -206, desc: '44 m station concourse beside Midtown Bypass' },
+  { id: 'L3', kind: 'helixTower', name: 'Helix Tower', x: 330, z: -380, desc: '115 m twisted glass tower framing Metro North' },
+  { id: 'L4', kind: 'megaGate', name: 'Shuto Mega Gate', x: 108, z: -64, desc: '102 m portal straddling the Bay Tunnel roof' },
+  { id: 'L5', kind: 'expoDome', name: 'Shinkai Expo Dome', x: -192, z: 505, desc: '54 m ribbed bay stadium behind Pier 7 Hairpin' },
 ];
 
 // ---- District outlines ----
@@ -447,40 +446,39 @@ const DISTRICTS = [
     name: 'CIVIC PLAZA (DOWNTOWN)',
     fill: '#38bdf8',
     stroke: '#0284c7',
-    pts: [[-75, -165], [75, -165], [75, 255], [-75, 255]],
-    label: [18, 224],
+    pts: [[-70, -155], [70, -155], [70, 215], [-70, 215]],
+    label: [16, 184],
   },
   {
     name: 'AKIBA TECH ALLEY (COMMERCIAL)',
     fill: '#f472b6',
     stroke: '#db2777',
-    pts: [[80, -435], [615, -435], [615, -100], [80, -100]],
-    label: [345, -345],
+    pts: [[74, -360], [470, -360], [470, -90], [74, -90]],
+    label: [248, -278],
   },
   {
     name: 'SHUTO SKYWAY & BAY TUNNEL (HIGHWAY)',
     fill: '#f59e0b',
     stroke: '#d97706',
-    pts: [[-245, -80], [540, -80], [540, 8], [-115, 8], [-165, 95], [-245, 95]],
-    label: [290, -64],
+    pts: [[-260, -80], [405, -80], [405, 6], [-138, 6], [-185, 86], [-260, 86]],
+    label: [186, -64],
   },
   {
     name: 'KUROSHIO DOCKS (INDUSTRIAL)',
     fill: '#fb923c',
     stroke: '#ea580c',
-    pts: [[-265, 100], [-115, 100], [-115, 388], [-265, 388]],
-    label: [-198, 252],
+    pts: [[-275, 92], [-128, 92], [-128, 378], [-275, 378]],
+    label: [-210, 244],
   },
   {
     name: 'WATERFRONT PROMENADE',
     fill: '#2dd4bf',
     stroke: '#0d9488',
-    pts: [[-265, 392], [-110, 392], [-110, 270], [45, 270], [45, 390], [-70, 488], [-265, 488]],
-    label: [-95, 412],
+    pts: [[-275, 382], [-122, 382], [-122, 250], [42, 250], [42, 370], [-80, 476], [-275, 476]],
+    label: [-104, 396],
   },
 ];
 
-// ---- Run real NetworkRoute & routeValidator via Vite SSR loader ----
 async function main() {
   const vite = await createServer({
     root: ROOT,
@@ -500,10 +498,14 @@ async function main() {
     const route = new NetworkRoute(MAIN_DEF);
     const branchAlt = new NetworkRoute(BRANCH_ALT_DEF);
 
-    // Fix exact 3D arc length on shutoRamp & harbourJump profileKeys if needed
     const rampEdge = route.edgeById('shutoRamp');
     const jumpEdge = route.edgeById('harbourJump');
     const branchCompiled = branchAlt.edgeById('midtownBranch');
+
+    const mainSkippedLen =
+      route.edgeById('akibaNorth').length +
+      route.edgeById('metroNorth').length +
+      route.edgeById('stationSouth').length;
 
     console.log('=== SHINKAI BAY CIRCUIT (c1-shinkai-bay) VALIDATION ===');
     console.log(`Main lap length:     ${route.length.toFixed(2)} m (${(route.length / 1000).toFixed(3)} km)`);
@@ -514,7 +516,7 @@ async function main() {
     console.log(`Min deck surface:    ${route.validation.minSurfaceClearance.toFixed(3)} m`);
     console.log(`Min deck headroom:   ${route.validation.minHeadroom.toFixed(3)} m`);
     console.log(`Crest reports:       ${JSON.stringify(route.validation.crests)}`);
-    console.log(`Branch alt length:   ${branchAlt.length.toFixed(2)} m (branch edge ${branchCompiled.length.toFixed(2)} m)`);
+    console.log(`Branch alt length:   ${branchAlt.length.toFixed(2)} m (branch edge ${branchCompiled.length.toFixed(2)} m vs skipped ${mainSkippedLen.toFixed(2)} m -> ${(mainSkippedLen - branchCompiled.length).toFixed(2)} m shorter)`);
     console.log(`Branch alt seam gap: ${(branchAlt.validation.maxSeamGap * 1000).toFixed(4)} mm`);
     console.log(`Branch alt headroom: ${branchAlt.validation.minHeadroom.toFixed(3)} m`);
     console.log(`Ramp 3D arc length:  ${rampEdge.length.toFixed(4)} m`);
@@ -558,11 +560,10 @@ async function main() {
       );
     }
 
-    // Jump ballistics check at 40, 60, 65, 94.5, 108 m/s
+    // Jump ballistics check at 22, 40, 60, 65, 94.5, 108 m/s
     console.log('\n=== JUMP BALLISTICS (g=16, crest +8% -> -9%, R=24) ===');
     const g = CAR.gravity;
     for (const v of [22, 40, 60, 65, DEFAULT_CAR.stats.maxSpeed * DEFAULT_CAR.stats.speedMult, CARS['test-fast'].stats.maxSpeed * CARS['test-fast'].stats.speedMult]) {
-      // Simulate from crest entry u=46 m, y=10.44, vy=0.08*v
       const y0 = 10.44;
       const vy0 = 0.08 * v;
       let tLand = 0;
@@ -581,7 +582,7 @@ async function main() {
           yLand = vEval.y;
           const vy = vy0 - g * t;
           const inv = 1 / Math.hypot(1, vEval.grade);
-          const nx = -vEval.grade * inv; // along forward
+          const nx = -vEval.grade * inv;
           const ny = inv;
           impact = Math.max(0, -(v * nx + vy * ny));
           break;
@@ -591,7 +592,7 @@ async function main() {
     }
 
     // ---- Generate SVG ----
-    const svg = buildSvg(route, branchCompiled, checkpoints);
+    const svg = buildSvg(route, branchCompiled, mainSkippedLen, checkpoints);
     mkdirSync(dirname(OUT_SVG), { recursive: true });
     writeFileSync(OUT_SVG, svg, 'utf8');
     console.log(`\nWrote ${OUT_SVG} (${svg.length} bytes)`);
@@ -600,22 +601,21 @@ async function main() {
   }
 }
 
-function buildSvg(route, branchCompiled, checkpoints) {
-  // World bounds: X in [-300, 645], Z in [-485, 555] -> ~945 m × 1040 m
-  const minX = -315;
-  const maxX = 675;
-  const minZ = -495;
-  const maxZ = 565;
+function buildSvg(route, branchCompiled, mainSkippedLen, checkpoints) {
+  // World bounds: X in [-320, 560], Z in [-425, 550] -> 880 m × 975 m
+  const minX = -325;
+  const maxX = 565;
+  const minZ = -425;
+  const maxZ = 550;
   const worldW = maxX - minX;
   const worldH = maxZ - minZ;
 
-  // Map scale: 1.15 px per metre + right legend panel
-  const scale = 1.12;
-  const padL = 36;
+  const scale = 1.2;
+  const padL = 38;
   const padT = 76;
   const mapW = Math.ceil(worldW * scale);
   const mapH = Math.ceil(worldH * scale);
-  const panelW = 310;
+  const panelW = 320;
   const W = padL + mapW + panelW + 24;
   const H = padT + mapH + 36;
 
@@ -624,16 +624,6 @@ function buildSvg(route, branchCompiled, checkpoints) {
   const sy = (z) => (padT + (z - minZ) * scale).toFixed(1);
   const sw = (m) => (m * scale).toFixed(2);
 
-  // Colour ramp by elevation height
-  function heightColor(y, isJump, isTunnel) {
-    if (isJump) return '#e11d48'; // jump kicker/crest crimson-magenta
-    if (isTunnel) return '#6366f1'; // elevated tunnel indigo-violet
-    if (y >= 8.5) return '#f59e0b'; // y = 9 m skyway deck amber
-    if (y > 0.2) return '#06b6d4'; // ramp transition cyan
-    return '#334155'; // y = 0 m street slate
-  }
-
-  // Build road ribbon polygon for a range of route segments [segStart, segEnd)
   function ribbonPoly(segStart, segEnd, extraPad = 0) {
     const leftPts = [];
     const rightPts = [];
@@ -665,14 +655,13 @@ function buildSvg(route, branchCompiled, checkpoints) {
     return 'M ' + pts.join(' L ');
   }
 
-  // Branch ribbon polygon from compiled edge
   function branchRibbon(edge, extraPad = 0) {
     const leftPts = [];
     const rightPts = [];
     for (let i = 0; i < edge.sampleCount; i += 2) {
       const rx = -edge.planTz[i];
       const rz = edge.planTx[i];
-      const w = (edge.sampleU[i] > 250 ? 7.5 : 6.0) + extraPad;
+      const w = (edge.sampleU[i] > 180 ? 7.5 : 6.0) + extraPad;
       leftPts.push(`${sx(edge.px[i] - rx * w)},${sy(edge.pz[i] - rz * w)}`);
       rightPts.push(`${sx(edge.px[i] + rx * w)},${sy(edge.pz[i] + rz * w)}`);
     }
@@ -694,19 +683,16 @@ function buildSvg(route, branchCompiled, checkpoints) {
     return 'M ' + pts.join(' L ');
   }
 
-  // Partition occurrences into ground layer (drawn first) and elevated layer (drawn on top!)
   const elevatedIds = new Set(['shutoRamp', 'bayTunnel', 'shinkaiOverpass', 'skywaySweeper', 'harbourJump']);
   const groundOccs = route.occurrences.filter((o) => !elevatedIds.has(o.edgeId));
   const elevatedOccs = route.occurrences.filter((o) => elevatedIds.has(o.edgeId));
 
-  // Sub-slice harbourJump & shutoRamp so ramp/jump colours split accurately
   function renderOccurrence(occ) {
     const start = occ.firstSegment;
     const end = occ.firstSegment + occ.segmentCount;
     const out = [];
 
     if (occ.edgeId === 'harbourJump') {
-      // Split by height/jump: crest/jump u in [20, 60], slope u in [60, 182], flat landing u in [182, end]
       const chunks = [];
       let curStart = start;
       const tagOf = (i) => {
@@ -741,21 +727,19 @@ function buildSvg(route, branchCompiled, checkpoints) {
     const isRamp = occ.edgeId === 'shutoRamp';
     const fill = isTunnel ? '#6366f1' : isOverpass ? '#f59e0b' : isRamp ? '#06b6d4' : '#334155';
 
-    // Drop shadow under elevated viaduct decks
     if (isOverpass || isTunnel || isRamp) {
       out.push(`<polygon points="${ribbonPoly(start, end, 3.2)}" fill="#0f172a" opacity="0.28"/>`);
     }
     out.push(`<polygon points="${ribbonPoly(start, end)}" fill="${fill}" stroke="#0f172a" stroke-width="1.1"/>`);
     if (isTunnel) {
-      // Tunnel roof ribs overlay for u in [20, 180]
-      out.push(`<polygon points="${ribbonPoly(start + 20, end - 20, 1.8)}" fill="url(#tunnelHatch)" stroke="#312e81" stroke-width="1.8"/>`);
+      out.push(`<polygon points="${ribbonPoly(start + 10, end - 10, 1.8)}" fill="url(#tunnelHatch)" stroke="#312e81" stroke-width="1.8"/>`);
     }
     out.push(`<path d="${centrePath(start, end)}" fill="none" stroke="#f8fafc" stroke-width="1.2" stroke-dasharray="6,5" opacity="0.85"/>`);
     return out.join('\n');
   }
 
-  // Direction-of-travel arrows sampled at clean route distances
-  const arrowDistances = [190, 470, 740, 1020, 1290, 1520, 1730, 1930, 2130, 2320, 2600, 2810, 2990];
+  // Direction-of-travel arrows along the 2.65 km circuit
+  const arrowDistances = [165, 420, 620, 790, 990, 1150, 1320, 1480, 1650, 1810, 2150, 2380, 2550];
   const arrowSvgs = arrowDistances.map((s) => {
     const i = Math.min(route.n - 1, Math.max(0, route.sampleS.findIndex((v) => v >= s)));
     const x = route.px[i];
@@ -766,15 +750,15 @@ function buildSvg(route, branchCompiled, checkpoints) {
     </g>`;
   });
 
-  // Start/Finish line + 6-car grid
+  // Start/Finish line (0, +80) + 6-car grid (z = +94..+124)
   const sfX = 0;
-  const sfZ = 100;
+  const sfZ = 80;
   const gridMarkers = [];
   for (let k = 0; k < 6; k++) {
     const row = Math.floor(k / 2);
     const col = k % 2;
     const gx = col ? 4.5 : -4.5;
-    const gz = 100 + 14 + row * 12 + col * 6;
+    const gz = sfZ + 14 + row * 12 + col * 6;
     gridMarkers.push(
       `<rect x="${(Number(sx(gx)) - 2.2).toFixed(1)}" y="${(Number(sy(gz)) - 3.5).toFixed(1)}" width="4.4" height="7" rx="1" fill="${k === 5 ? '#00e8ff' : '#f43f5e'}" stroke="#0f172a" stroke-width="0.6"/>`,
     );
@@ -782,7 +766,7 @@ function buildSvg(route, branchCompiled, checkpoints) {
 
   // 100 m coordinate grid lines
   const gridLines = [];
-  for (let gx = -300; gx <= 600; gx += 100) {
+  for (let gx = -300; gx <= 500; gx += 100) {
     gridLines.push(`<line x1="${sx(gx)}" y1="${padT}" x2="${sx(gx)}" y2="${padT + mapH}" stroke="#cbd5e1" stroke-width="0.6" stroke-dasharray="3,4"/>`);
     gridLines.push(`<text x="${sx(gx)}" y="${padT + mapH + 14}" font-size="9" fill="#64748b" text-anchor="middle">${gx}m</text>`);
   }
@@ -790,6 +774,10 @@ function buildSvg(route, branchCompiled, checkpoints) {
     gridLines.push(`<line x1="${padL}" y1="${sy(gz)}" x2="${padL + mapW}" y2="${sy(gz)}" stroke="#cbd5e1" stroke-width="0.6" stroke-dasharray="3,4"/>`);
     gridLines.push(`<text x="${padL - 6}" y="${(Number(sy(gz)) + 3).toFixed(1)}" font-size="9" fill="#64748b" text-anchor="end">${gz}m</text>`);
   }
+
+  // Bay water backdrop (south & west coastal edge behind Pier 7 Hairpin)
+  const bayWaterSvg = `<polygon points="${sx(minX)},${sy(458)} ${sx(-75)},${sy(458)} ${sx(60)},${sy(485)} ${sx(maxX)},${sy(485)} ${sx(maxX)},${sy(maxZ)} ${sx(minX)},${sy(maxZ)}" fill="#38bdf8" fill-opacity="0.18" stroke="#0284c7" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="${sx(-40)}" y="${sy(522)}" font-size="10.5" font-weight="700" fill="#0369a1" letter-spacing="1.2">SHINKAI BAY WATERFRONT (SEAWALL &amp; WATER)</text>`;
 
   // District polygons
   const districtSvgs = DISTRICTS.map((d) => {
@@ -841,7 +829,7 @@ function buildSvg(route, branchCompiled, checkpoints) {
     </g>`;
   });
 
-  // Checkpoints (key edge joins along main route)
+  // Checkpoints
   const cpSvgs = checkpoints
     .filter((cp) => cp.id !== 'C0')
     .map((cp) => {
@@ -862,8 +850,8 @@ function buildSvg(route, branchCompiled, checkpoints) {
     </g>`;
   });
 
-  // Legend panel X start
   const legX = padL + mapW + 18;
+  const savedDist = mainSkippedLen - branchCompiled.length;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
@@ -885,10 +873,13 @@ function buildSvg(route, branchCompiled, checkpoints) {
 
   <!-- Header -->
   <text x="${padL}" y="32" font-size="22" font-weight="800" fill="#0f172a">SHINKAI BAY CIRCUIT (c1-shinkai-bay) — Top-Down Master Plan</text>
-  <text x="${padL}" y="53" font-size="12" fill="#475569">Daytime Neo-Tokyo Street Circuit · Lap Length: ${(route.length / 1000).toFixed(3)} km (${route.length.toFixed(1)} m) · Target: ~60 s/lap · Overpass: y = 9.0 m (7.8 m headroom) · 1 Open T6 Fork</text>
+  <text x="${padL}" y="53" font-size="12" fill="#475569">Daytime Neo-Tokyo Street Circuit · Lap Length: ${(route.length / 1000).toFixed(3)} km (${route.length.toFixed(1)} m) · Target: ~50–54 s/lap (3 laps ≈ 2:40) · Overpass: y = 9.0 m · 1 Open T6 Fork</text>
 
   <!-- Coordinate Grid (100 m) -->
   <g id="grid">${gridLines.join('\n')}</g>
+
+  <!-- Bay Water Horizon -->
+  <g id="bay-water">${bayWaterSvg}</g>
 
   <!-- District Outlines -->
   <g id="districts">${districtSvgs.join('\n')}</g>
@@ -901,17 +892,17 @@ function buildSvg(route, branchCompiled, checkpoints) {
     ${groundOccs.map(renderOccurrence).join('\n')}
   </g>
 
-  <!-- Open T6 Off-Route Branch (Midtown Bypass: J2 -> J4) -->
+  <!-- Open T6 Off-Route Branch (Midtown Bypass: J2 -> J4, tagged shortcut) -->
   <g id="t6-branch">
     <polygon points="${branchRibbon(branchCompiled)}" fill="#10b981" fill-opacity="0.32" stroke="#059669" stroke-width="1.8" stroke-dasharray="6,3"/>
     <path d="${branchCentre(branchCompiled)}" fill="none" stroke="#047857" stroke-width="1.5" stroke-dasharray="5,4"/>
-    <g transform="translate(${sx(396)},${sy(-156)})">
+    <g transform="translate(${sx(290)},${sy(-146)})">
       <polygon points="8,0 -5,-4.5 -2.5,0 -5,4.5" fill="#047857"/>
     </g>
-    <text x="${sx(420)}" y="${sy(-134)}" font-size="9.5" font-weight="700" fill="#047857" text-anchor="middle">OPEN T6 BRANCH: Midtown Bypass (336.6 m)</text>
+    <text x="${sx(305)}" y="${sy(-124)}" font-size="9.5" font-weight="700" fill="#047857" text-anchor="middle">OPEN T6 BRANCH / SHORTCUT: Midtown Bypass (${branchCompiled.length.toFixed(1)} m)</text>
   </g>
 
-  <!-- Elevated Highway, Ramp, Tunnel, Overpass & Jump (drawn above y=0 roads) -->
+  <!-- Elevated Highway, Ramp, Tunnel, Overpass & Jump -->
   <g id="elevated-roads">
     ${elevatedOccs.map(renderOccurrence).join('\n')}
   </g>
@@ -926,17 +917,18 @@ function buildSvg(route, branchCompiled, checkpoints) {
   <g id="start-grid">
     <rect x="${(Number(sx(sfX)) - Number(sw(8))).toFixed(1)}" y="${(Number(sy(sfZ)) - 4).toFixed(1)}" width="${sw(16)}" height="8" fill="url(#checker)" stroke="#0f172a" stroke-width="1"/>
     ${gridMarkers.join('\n')}
-    <text x="${(Number(sx(sfX)) + 16).toFixed(1)}" y="${(Number(sy(sfZ)) + 4).toFixed(1)}" font-size="10.5" font-weight="800" fill="#0f172a">START / FINISH (s = 140 m)</text>
-    <text x="${(Number(sx(sfX)) + 16).toFixed(1)}" y="${(Number(sy(sfZ + 28))).toFixed(1)}" font-size="9" fill="#334155">6-Car Grid (s = 96–126 m)</text>
+    <text x="${(Number(sx(sfX)) + 16).toFixed(1)}" y="${(Number(sy(sfZ)) + 4).toFixed(1)}" font-size="10.5" font-weight="800" fill="#0f172a">START / FINISH (s = 120 m, 4-lane one-way)</text>
+    <text x="${(Number(sx(sfX)) + 16).toFixed(1)}" y="${(Number(sy(sfZ + 28))).toFixed(1)}" font-size="9" fill="#334155">6-Car Grid (s = 76–106 m)</text>
   </g>
 
   <!-- Key Feature Callouts on Map -->
   <g id="callouts" font-size="9.5" font-weight="700">
-    <text x="${sx(-105)}" y="${sy(-60)}" fill="#b45309" text-anchor="middle">SHINKAI OVERPASS (y = 9.0 m over y = 0 m)</text>
-    <text x="${sx(212)}" y="${sy(-14)}" fill="#3730a3" text-anchor="middle">MEGABLOCK BAY TUNNEL (160 m, y = 9.0 m)</text>
-    <text x="${sx(402)}" y="${sy(-14)}" fill="#0e7490" text-anchor="middle">SHUTO ON-RAMP (+6.5%, y = 0→9 m)</text>
-    <text x="${sx(-200)}" y="${sy(122)}" fill="#be123c" text-anchor="start">HARBOUR JUMP (y = 9→10.52→0 m, R=24)</text>
-    <text x="${sx(-178)}" y="${sy(478)}" fill="#0f766e" text-anchor="middle">PIER 7 HAIRPIN (180° L, R=40 m)</text>
+    <text x="${sx(-115)}" y="${sy(-58)}" fill="#b45309" text-anchor="middle">SHINKAI OVERPASS (y = 9.0 m, glass sound walls)</text>
+    <text x="${sx(108)}" y="${sy(-14)}" fill="#3730a3" text-anchor="middle">BAY TUNNEL (120 m, y = 9.0 m)</text>
+    <text x="${sx(274)}" y="${sy(-14)}" fill="#0e7490" text-anchor="middle">SHUTO ON-RAMP (+6.5%, y = 0→9 m)</text>
+    <text x="${sx(-214)}" y="${sy(105)}" fill="#be123c" text-anchor="start">HARBOUR JUMP (y = 9→10.52→0 m)</text>
+    <text x="${sx(-214)}" y="${sy(119)}" fill="#be123c" text-anchor="start" font-size="8.8">R = 24 m crest · noTrafficSpawn</text>
+    <text x="${sx(-192)}" y="${sy(468)}" fill="#0f766e" text-anchor="middle">PIER 7 HAIRPIN (180° L, R=40 m)</text>
   </g>
 
   <!-- Checkpoints -->
@@ -948,15 +940,15 @@ function buildSvg(route, branchCompiled, checkpoints) {
   <!-- Hero Landmarks -->
   <g id="landmarks">${landmarkSvgs.join('\n')}</g>
 
-  <!-- North Arrow & Scale Bar (inside map lower-right corner) -->
+  <!-- North Arrow & Scale Bar -->
   <g id="north-arrow" transform="translate(${padL + mapW - 54}, ${padT + 56})">
     <circle r="24" fill="#ffffff" fill-opacity="0.92" stroke="#334155" stroke-width="1.2"/>
     <polygon points="0,-17 6,6 0,1 -6,6" fill="#0f172a"/>
     <text x="0" y="19" font-size="9" font-weight="800" fill="#0f172a" text-anchor="middle">N (−Z)</text>
   </g>
 
-  <g id="scale-bar" transform="translate(${padL + mapW - 266}, ${padT + mapH - 36})">
-    <rect x="-12" y="-18" width="260" height="42" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#94a3b8" stroke-width="1"/>
+  <g id="scale-bar" transform="translate(${padL + mapW - 280}, ${padT + mapH - 36})">
+    <rect x="-12" y="-18" width="274" height="42" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#94a3b8" stroke-width="1"/>
     <rect x="0" y="0" width="${sw(50)}" height="7" fill="#0f172a"/>
     <rect x="${sw(50)}" y="0" width="${sw(50)}" height="7" fill="#ffffff" stroke="#0f172a" stroke-width="0.8"/>
     <rect x="${sw(100)}" y="0" width="${sw(100)}" height="7" fill="#0f172a"/>
@@ -983,7 +975,7 @@ function buildSvg(route, branchCompiled, checkpoints) {
     <rect x="16" y="104" width="22" height="10" rx="2" fill="#f59e0b"/>
     <text x="46" y="113" font-size="10.5" fill="#1e293b">Elevated Skyway / Overpass (y = 9.0 m)</text>
     <rect x="16" y="122" width="22" height="10" rx="2" fill="#6366f1" stroke="#312e81"/>
-    <text x="46" y="131" font-size="10.5" fill="#1e293b">Megablock Bay Tunnel (160 m, y = 9.0 m)</text>
+    <text x="46" y="131" font-size="10.5" fill="#1e293b">Megablock Bay Tunnel (120 m, y = 9.0 m)</text>
     <rect x="16" y="140" width="22" height="10" rx="2" fill="#e11d48"/>
     <text x="46" y="149" font-size="10.5" fill="#1e293b">Jump kicker &amp; crest (apex y = 10.52 m)</text>
 
@@ -992,9 +984,9 @@ function buildSvg(route, branchCompiled, checkpoints) {
     <circle cx="27" cy="193" r="7" fill="#d1fae5" stroke="#10b981" stroke-width="2"/>
     <text x="46" y="197" font-size="10.5" fill="#1e293b">Open T6 junction (J2 fork, J4 rejoin)</text>
     <rect x="16" y="209" width="22" height="10" rx="2" fill="#10b981" fill-opacity="0.35" stroke="#059669" stroke-dasharray="4,2"/>
-    <text x="46" y="218" font-size="10.5" fill="#1e293b">Open off-route branch (Midtown Bypass)</text>
+    <text x="46" y="218" font-size="10.5" fill="#1e293b">Open branch / tagged shortcut (Midtown)</text>
     <circle cx="27" cy="235" r="7" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
-    <text x="46" y="239" font-size="10.5" fill="#1e293b">Blocked side street (barricade line in red)</text>
+    <text x="46" y="239" font-size="10.5" fill="#1e293b">Blocked side street (barricade collider)</text>
     <line x1="16" y1="256" x2="38" y2="256" stroke="#7c3aed" stroke-width="3.5" stroke-dasharray="4,2"/>
     <text x="46" y="260" font-size="10.5" fill="#1e293b">Decorative overhead (D1–D3)</text>
     <circle cx="27" cy="276" r="4.5" fill="#facc15" stroke="#0f172a" stroke-width="1.1"/>
@@ -1027,7 +1019,7 @@ function buildSvg(route, branchCompiled, checkpoints) {
       <text x="16" y="593">• Jump crest R: 24 m (launch 24.0 m/s)</text>
       <text x="16" y="609">• Tightest 90° turn: R = 36 m (J1, J2)</text>
       <text x="16" y="625">• Hairpin radius: R = 40 m (19 m apron)</text>
-      <text x="16" y="641">• T6 branch closure: 0.000 mm (336.6 m)</text>
+      <text x="16" y="641">• T6 branch: ${branchCompiled.length.toFixed(1)} m (−${savedDist.toFixed(1)} m, 0.000 mm)</text>
     </g>
 
     <!-- Landmarks List -->
@@ -1045,21 +1037,21 @@ function buildSvg(route, branchCompiled, checkpoints) {
     <line x1="16" y1="780" x2="${panelW - 16}" y2="780" stroke="#e2e8f0" stroke-width="1.2"/>
     <text x="16" y="800" font-size="11" font-weight="700" fill="#334155">DRIVING ORDER (15 EDGES)</text>
     <g font-size="9.4" fill="#475569">
-      <text x="16" y="818">1. Shinkai Blvd (S/F, 360 m) → under bridge</text>
+      <text x="16" y="818">1. Shinkai Blvd (S/F, 310 m) → under bridge</text>
       <text x="16" y="833">2. J1 Civic Cross (90° R, 57 m)</text>
-      <text x="16" y="848">3. Akiba West St (12 m 3-lane, 220 m)</text>
-      <text x="16" y="863">4. J2 Akiba Fork → Neon Arcade (217 m)</text>
-      <text x="16" y="878">5. J3 North Tech → Metro North (250 m)</text>
-      <text x="16" y="893">6. Station Approach → J4 Rejoin (300 m)</text>
-      <text x="16" y="908">7. Skyway Approach (R=80, 126 m)</text>
+      <text x="16" y="848">3. Akiba West St (12 m 3-lane, 150 m)</text>
+      <text x="16" y="863">4. J2 Akiba Fork → Neon Arcade (157 m)</text>
+      <text x="16" y="878">5. J3 North Tech → Metro North (180 m)</text>
+      <text x="16" y="893">6. Station Approach → J4 Rejoin (237 m)</text>
+      <text x="16" y="908">7. Skyway Approach (R=70, 110 m)</text>
       <text x="16" y="923">8. Shuto On-Ramp (+6.5%, 180 m)</text>
-      <text x="16" y="938">9. Megablock Bay Tunnel (160/200 m)</text>
-      <text x="16" y="953">10. Shinkai Overpass (y=9 m, 220 m)</text>
-      <text x="16" y="968">11. West Bay Sweeper (R=110, 173 m)</text>
+      <text x="16" y="938">9. Megablock Bay Tunnel (120/140 m)</text>
+      <text x="16" y="953">10. Shinkai Overpass (y=9 m, 170 m)</text>
+      <text x="16" y="968">11. West Bay Sweeper (R=100, 157 m)</text>
       <text x="16" y="983">12. Harbour Jump &amp; Docks (351 m)</text>
       <text x="16" y="998">13. Pier 7 Hairpin (180° L, R=40, 126 m)</text>
-      <text x="16" y="1013">14. Kuroshio Dock Exit (50 m)</text>
-      <text x="16" y="1028">15. J5/J6 Waterfront S → S/F (232 m)</text>
+      <text x="16" y="1013">14. Kuroshio Dock Exit (60 m)</text>
+      <text x="16" y="1028">15. J5/J6 Waterfront S → S/F (266 m)</text>
     </g>
 
     <text x="16" y="${mapH - 16}" font-size="8.8" fill="#64748b">Generated by scripts/plan-city-circuit.mjs</text>
