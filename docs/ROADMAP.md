@@ -145,6 +145,23 @@ These three changes go in before phase 1, which is the first phase to need them.
 **Done when**
 - ✅ A full race can be started, run, finished and restarted cleanly.
 
+## ⬜ Phase 6: Game shell (tracks, cars, modes, progression)
+
+**Status:** planned. The full plan is in [EXTENSIBILITY.md](EXTENSIBILITY.md), including rules that apply to work starting now.
+
+**Scope**
+- G1: track registry and a single `RaceSetup` input to `Game` (URL flags become a dev shortcut).
+- G2: per-car stats (`CarStats` on each car instead of the global `CAR`), a car registry and per-car handling targets. Needs a decision note.
+- G3: `Game.dispose()`, so races start and end without reloading the page.
+- G4: car model registry and paint.
+- G5: modes as system sets; time trial with a ghost.
+- G6: versioned profile, saves and unlock rules.
+- G7: menus and graphics presets.
+- G8: challenges (event-driven objectives).
+
+**Done when**
+- A player can pick a track, car and mode from a menu, race, and keep unlocks and best times between sessions.
+
 ## Later
 
 - **Gamepad input & rumble (done):** standard-layout controller support (`src/input/gamepad.ts`, `src/input/PlayerInput.ts`, `src/input/inputConfig.ts`) working simultaneously with keyboard (largest magnitude wins per axis), press-edge action routing, and event-driven `dual-rumble` feedback (`src/game/systems/rumble.ts`, respecting `FX.enabled` for speed-feel effects).

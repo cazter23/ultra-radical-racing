@@ -139,4 +139,5 @@ docs/                  vision, roadmap, architecture, tuning targets, decision r
 - [docs/ROADMAP.md](docs/ROADMAP.md): phases, scope, status
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): frame loop, modules, extension points
 - [docs/TUNING.md](docs/TUNING.md): handling targets and how they're measured
+- [docs/EXTENSIBILITY.md](docs/EXTENSIBILITY.md): plan for tracks, cars, modes and progression, plus rules new work follows now
 - [docs/decisions/](docs/decisions/): why things are the way they are
