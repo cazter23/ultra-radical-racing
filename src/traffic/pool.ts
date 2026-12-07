@@ -218,6 +218,7 @@ export class TrafficPool {
     if (expectedGeneration !== undefined && slot.generation !== expectedGeneration) return false;
     slot.active = false;
     slot.laneIndex = -1;
+    slot.lateral = NaN;
     slot.wrecked = false;
     slot.wreckSleeping = false;
     slot.wreckSleepTimer = 0;
@@ -245,6 +246,7 @@ export class TrafficPool {
       slot.y = 0;
       slot.z = 0;
       slot.heading = 0;
+      slot.lateral = NaN;
       slot.speed = 0;
       slot.cruiseSpeed = 0;
       slot.wrecked = false;
