@@ -1,4 +1,5 @@
 import { CAR_HALF_LENGTH } from '../car/carBody';
+import { NITRO } from '../car/nitroConfig';
 import { createSection, type RaceRoute, type Section } from '../track/route';
 import { idmDesiredGap } from './idm';
 import {
@@ -8,6 +9,7 @@ import {
   sampleLanePoint,
   type PursuitTarget,
 } from './laneFollow';
+import type { NetworkLaneMap } from './networkLanes';
 import type { TrafficPool } from './pool';
 import { TRAFFIC } from './trafficConfig';
 
@@ -89,6 +91,11 @@ export interface SpawnerOptions {
   edgeId?: string;
   /** Explicit eligible lane IDs (defaults to persistent directed lanes of `route`). */
   eligibleLanes?: readonly string[];
+  /**
+   * 3D NetworkRoute lane chains (T5). When set, candidates are route distances sampled on the
+   * chains, jump/landing and `noTrafficSpawn` ranges are excluded, and overlap tests respect levels.
+   */
+  network?: NetworkLaneMap;
 }
 
 export interface SpawnResetOptions {
@@ -193,6 +200,7 @@ export class TrafficSpawner {
   private readonly slotRngs: readonly RngStream[];
   private readonly candTarget: PursuitTarget = createPursuitTarget();
   private readonly candSection: Section = createSection();
+  private readonly network: NetworkLaneMap | null;
 
   private initialSeed: number;
   private raceCap: number;
@@ -211,10 +219,16 @@ export class TrafficSpawner {
     this.eligibleLaneIds = lanes;
     this.eligibleLaneIndices = new Int32Array(lanes.length);
     this.laneDirections = new Int8Array(lanes.length);
+    this.network = options.network ?? null;
     route.sampleAt(0, this.candSection);
     for (let i = 0; i < lanes.length; i++) {
       this.eligibleLaneIndices[i] = pool.laneIndexOf(lanes[i]);
-      this.laneDirections[i] = findLaneInSection(this.candSection, lanes[i])?.direction ?? 1;
+      if (this.network) {
+        const chain = this.network.chainIndexOf(lanes[i]);
+        this.laneDirections[i] = chain >= 0 ? this.network.directions[chain] : 1;
+      } else {
+        this.laneDirections[i] = findLaneInSection(this.candSection, lanes[i])?.direction ?? 1;
+      }
     }
     this.hasOncoming = this.laneDirections.includes(-1);
     this.laneBlocked = new Uint8Array(Math.max(1, lanes.length));
@@ -402,16 +416,7 @@ export class TrafficSpawner {
     requireHidden = true,
   ): boolean {
     if (eligibleIdx < 0 || eligibleIdx >= this.eligibleLaneIds.length) return false;
-    const laneId = this.eligibleLaneIds[eligibleIdx];
-    const target = sampleLanePoint(
-      this.route,
-      this.edgeId,
-      laneId,
-      this.laneDirections[eligibleIdx] as 1 | -1,
-      candU,
-      this.candTarget,
-      this.candSection,
-    );
+    const target = this.sampleCandidate(eligibleIdx, candU);
     if (!target.found) return false;
 
     return this.validateSampledCandidate(
@@ -423,6 +428,32 @@ export class TrafficSpawner {
       candSpeed,
       requireHidden,
     );
+  }
+
+  /** Samples eligible lane `eligibleIdx` at `candU` (edge u on flat routes, route s on networks). */
+  private sampleCandidate(eligibleIdx: number, candU: number): PursuitTarget {
+    if (this.network) {
+      return this.network.sampleChainPoint(
+        this.network.chainIndexOf(this.eligibleLaneIds[eligibleIdx]),
+        candU,
+        this.candTarget,
+        this.candSection,
+      );
+    }
+    return sampleLanePoint(
+      this.route,
+      this.edgeId,
+      this.eligibleLaneIds[eligibleIdx],
+      this.laneDirections[eligibleIdx] as 1 | -1,
+      candU,
+      this.candTarget,
+      this.candSection,
+    );
+  }
+
+  /** Physical lane id of pool lane `poolLaneIdx` (named `laneId` on flat routes) at `u`. */
+  private laneIdAt(poolLaneIdx: number, laneId: string, u: number): string {
+    return this.network && poolLaneIdx >= 0 ? this.network.laneIdAt(poolLaneIdx, u) : laneId;
   }
 
   /** Draws a seeded longitudinal offset `ds` inside the window (`[-windowBehind, +windowAhead]`). */
@@ -460,15 +491,7 @@ export class TrafficSpawner {
     if (freeSlotId < 0) return false;
 
     const laneId = this.eligibleLaneIds[eligibleIdx];
-    const target = sampleLanePoint(
-      this.route,
-      this.edgeId,
-      laneId,
-      this.laneDirections[eligibleIdx] as 1 | -1,
-      candU,
-      this.candTarget,
-      this.candSection,
-    );
+    const target = this.sampleCandidate(eligibleIdx, candU);
     if (!target.found) return false;
 
     // Draw per-slot cruise speed speculatively; restore stream if candidate is rejected.
@@ -495,8 +518,8 @@ export class TrafficSpawner {
     const heading = Math.atan2(target.tx, target.tz);
     const poolLaneIdx = this.eligibleLaneIndices[eligibleIdx];
     const slot = this.pool.activate(
-      this.edgeId,
-      laneId,
+      this.network ? this.network.edgeIdAt(target.u) : this.edgeId,
+      this.laneIdAt(poolLaneIdx, laneId, target.u),
       this.laneDirections[eligibleIdx] as 1 | -1,
       target.u,
       target.x,
@@ -512,6 +535,11 @@ export class TrafficSpawner {
       return false;
     }
     return true;
+  }
+
+  /** Physical lane id of eligible lane `k` at `u`. */
+  private eligibleLaneIdAt(k: number, u: number): string {
+    return this.laneIdAt(this.eligibleLaneIndices[k], this.eligibleLaneIds[k], u);
   }
 
   private validateSampledCandidate(
@@ -530,6 +558,12 @@ export class TrafficSpawner {
     // 1. Route window check (must stay within [-windowBehind, +windowAhead]).
     const playerDs = wrapDelta(player.u, candU, length);
     if (playerDs < -TRAFFIC.windowBehind || playerDs > TRAFFIC.windowAhead) return false;
+
+    // 1b. Network routes: never on a jump, its approach or landing apron, or a noTrafficSpawn range.
+    const network = this.network;
+    if (network && network.isNoSpawn(candU)) return false;
+    // On a network route a vehicle on another level (beyond 0011's vertical limit) never overlaps.
+    const maxDy = network ? NITRO.carNearMissMaxDy : Infinity;
 
     // 2. Conservative visibility check (both straight-line distance & cone, handles hairpins).
     if (requireHidden && isPointVisible(player, target.x, target.y, target.z)) return false;
@@ -556,6 +590,7 @@ export class TrafficSpawner {
       const slot = this.pool.slots[i];
       if (!slot.active) continue;
 
+      if (Math.abs(target.y - slot.y) > maxDy) continue;
       // Physical XZ overlap check (catches hairpins & angled wrecks too).
       const dx = target.x - slot.x;
       const dz = target.z - slot.z;
@@ -572,9 +607,11 @@ export class TrafficSpawner {
       if (wreckPlaced) {
         latOverlaps = Math.abs(wreckLat - candLat) < wreckLatBound;
       } else {
-        const slotLane = findLaneInSection(section, slot.laneId);
+        const slotLane = findLaneInSection(section, this.laneIdAt(slot.laneIndex, slot.laneId, candU));
         const slotLat = slotLane ? slotLane.centre : NaN;
-        const sameLane = slot.laneId === this.eligibleLaneIds[eligibleIdx];
+        const sameLane = network
+          ? slot.laneIndex === this.eligibleLaneIndices[eligibleIdx]
+          : slot.laneId === this.eligibleLaneIds[eligibleIdx];
         latOverlaps = sameLane || (Number.isFinite(slotLat) && Math.abs(slotLat - candLat) < latOverlapBound);
       }
 
@@ -595,9 +632,9 @@ export class TrafficSpawner {
       if (eligibleCount >= 2 && absDs <= sideWindow) {
         for (let k = 0; k < eligibleCount; k++) {
           if (wreckPlaced) {
-            const lane = findLaneInSection(section, this.eligibleLaneIds[k]);
+            const lane = findLaneInSection(section, this.eligibleLaneIdAt(k, candU));
             if (lane && Math.abs(wreckLat - lane.centre) < wreckLatBound) this.laneBlocked[k] = 1;
-          } else if (this.eligibleLaneIds[k] === slot.laneId) {
+          } else if (network ? this.eligibleLaneIndices[k] === slot.laneIndex : this.eligibleLaneIds[k] === slot.laneId) {
             this.laneBlocked[k] = 1;
             break;
           }
@@ -608,6 +645,7 @@ export class TrafficSpawner {
     // 4. Check against all external vehicles (racers: overlap, braking gaps, roadblock).
     for (let i = 0; i < others.length; i++) {
       const o = others[i];
+      if (Math.abs(target.y - o.y) > maxDy) continue;
       const oHalfLen = o.halfLength ?? halfLen;
       const oHalfWidth = o.halfWidth ?? halfWidth;
       const minCenter = halfLen + oHalfLen + overlapMargin;
@@ -637,7 +675,7 @@ export class TrafficSpawner {
       if (eligibleCount >= 2 && absDs <= sideWindow) {
         for (let k = 0; k < eligibleCount; k++) {
           if (this.laneBlocked[k]) continue;
-          const lane = findLaneInSection(section, this.eligibleLaneIds[k]);
+          const lane = findLaneInSection(section, this.eligibleLaneIdAt(k, candU));
           if (lane && Math.abs(o.lateral - lane.centre) < latBound) {
             this.laneBlocked[k] = 1;
           }

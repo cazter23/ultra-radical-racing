@@ -10,7 +10,7 @@ import type { DriveInput } from '../input/Keyboard';
 import type { PairContact } from '../physics/PhysicsWorld';
 import type { RAPIER } from '../physics/rapier';
 import { NetworkRoute } from '../track/NetworkRoute';
-import { createSection, type RaceRoute, type Section } from '../track/route';
+import { createSection, type Hint, type RaceRoute, type Section } from '../track/route';
 import { accelToPedals, createPedalOutput, idmAcceleration, type PedalOutput } from './idm';
 import {
   computeBendSpeedLimit,
@@ -24,6 +24,7 @@ import {
   type LaneCursor,
   type PursuitTarget,
 } from './laneFollow';
+import { NetworkLaneMap } from './networkLanes';
 import { createLeaderLookup, TrafficPool, type LeaderLookup } from './pool';
 import {
   TrafficSpawner,
@@ -44,7 +45,10 @@ export interface TrafficRuntimeOptions {
 }
 
 /**
- * Node-safe Phase 4 T1 traffic runtime attached to a flat-route `World` when traffic is enabled.
+ * Node-safe Phase 4 traffic runtime attached to a `World` when traffic is enabled.
+ * Flat single-edge routes (T1–T4) track edge-local `u`. On a 3D `NetworkRoute` (T5) civilians track
+ * route distance `s` through `NetworkLaneMap` lane chains, keep to their own level by height, and
+ * use 0011's ground probes (support always, launch only on marked crests and jumps).
  * Owns the preallocated pool, spawner, disabled-at-setup civilian `CarPhysics` bodies, shared
  * `VehicleLookup` (0012 §4) and reusable scratch buffers so the fixed-step hot path allocates
  * nothing after setup.
@@ -54,6 +58,8 @@ export class TrafficRuntime {
   readonly edgeId: string;
   readonly laneIds: readonly string[];
   readonly hasOncoming: boolean;
+  /** Route-wide lane chains and per-metre jump/crest tables on a 3D NetworkRoute (T5), else null. */
+  readonly network: NetworkLaneMap | null;
 
   pool!: TrafficPool;
   spawner!: TrafficSpawner;
@@ -74,6 +80,7 @@ export class TrafficRuntime {
   private readonly pedalOut: PedalOutput = createPedalOutput();
   private readonly laneCursor: LaneCursor = { edgeId: '', laneId: '', direction: 1, u: 0 };
   private readonly pairContact: PairContact = { impulse: 0, nx: 0, ny: 0, nz: 0, tauA: 0 };
+  private readonly spawnHint: Hint = { occurrence: -1, edgeId: '', segment: -1 };
 
   private slotActivePrev!: Uint8Array;
   private slotGenPrev!: Int32Array;
@@ -107,14 +114,20 @@ export class TrafficRuntime {
   };
 
   constructor(world: World, opts: TrafficRuntimeOptions = {}) {
-    if (world.track instanceof NetworkRoute) {
-      throw new Error('TrafficRuntime T1 supports flat routes only (decks are T5)');
-    }
     this.route = world.track;
-    this.edgeId = this.route.edges[0]?.id ?? '';
-    this.laneIds = findPersistentLanes(this.route, this.edgeId);
-    this.route.sampleAt(0, this.sectionScratch);
-    this.hasOncoming = this.sectionScratch.lanes.some(l => l.direction === -1);
+    if (world.track instanceof NetworkRoute) {
+      // T5: follow the race traversal across every edge; only forward lane chains are populated.
+      this.network = new NetworkLaneMap(world.track);
+      this.edgeId = world.track.occurrences[0]?.edgeId ?? '';
+      this.laneIds = this.network.chainIds;
+      this.hasOncoming = false;
+    } else {
+      this.network = null;
+      this.edgeId = this.route.edges[0]?.id ?? '';
+      this.laneIds = findPersistentLanes(this.route, this.edgeId);
+      this.route.sampleAt(0, this.sectionScratch);
+      this.hasOncoming = this.sectionScratch.lanes.some(l => l.direction === -1);
+    }
     this.explicitCapacity = opts.capacity;
     this.seedOnStart = opts.seedInitial ?? true;
 
@@ -194,6 +207,7 @@ export class TrafficRuntime {
       seed,
       edgeId: this.edgeId,
       eligibleLanes: this.laneIds,
+      network: this.network ?? undefined,
     });
 
     // Allocate disabled dynamic civilian bodies in ascending slot order AFTER the six grid bodies (0012 §3).
@@ -311,7 +325,13 @@ export class TrafficRuntime {
 
       if (slot.active && (!wasActive || slot.generation !== prevGen)) {
         const phys = this.vehicles[s];
-        phys.activateAt(slot.x, slot.y, slot.z, slot.heading, slot.speed);
+        if (this.network) {
+          // Seed the intended occurrence, edge and height so a crossing spawn starts on its own level.
+          phys.activateAt(slot.x, slot.y, slot.z, slot.heading, slot.speed, this.network.writeHint(slot.u, this.spawnHint));
+          phys.launchProbe = this.network.needsLaunchProbe(slot.u);
+        } else {
+          phys.activateAt(slot.x, slot.y, slot.z, slot.heading, slot.speed);
+        }
         slot.u = this.route.wrapS(phys.proj.s);
         this.slotInContact[s] = 0;
         this.clearPairEpisodesFor(this.lookup.entrantCount + s);
@@ -340,6 +360,10 @@ export class TrafficRuntime {
    * lateral footprint overlaps a persistent directed lane. Zero allocations.
    */
   rebuildOccupancy(world: World): void {
+    if (this.network) {
+      this.rebuildOccupancyNetwork(world, this.network);
+      return;
+    }
     const pool = this.pool;
     const route = this.route;
     const length = route.length;
@@ -392,6 +416,65 @@ export class TrafficRuntime {
       route.sampleAt(ext.u, this.sectionScratch);
       for (let l = 0; l < laneCount; l++) {
         const lane = findLaneInSection(this.sectionScratch, laneIds[l]);
+        if (lane && Math.abs(ext.lateral - lane.centre) < latOverlap) {
+          pool.recordOccupant(l, -(k + 2), ext.u, ext.speed, 1, length, true, CAR_HALF_LENGTH);
+        }
+      }
+    }
+
+    pool.sortOccupancy();
+  }
+
+  /**
+   * Network-route occupancy (T5): lane ids resolve per occurrence through the lane chains, and a
+   * vehicle occupies a lane only when its height is within 0011's vertical limit of that lane's road
+   * at its route distance, so the bridge and the street below never see each other as leaders.
+   */
+  private rebuildOccupancyNetwork(world: World, map: NetworkLaneMap): void {
+    const pool = this.pool;
+    const route = this.route;
+    const length = route.length;
+    const laneCount = pool.laneCount;
+    const section = this.sectionScratch;
+    const civHalfLen = TRAFFIC.vehicleLength * 0.5;
+    const latOverlap = TRAFFIC.vehicleHalfWidth + CAR_HALF_WIDTH + TRAFFIC.laneOverlapMargin;
+    const maxDy = NITRO.carNearMissMaxDy;
+
+    pool.beginOccupancy();
+
+    for (let s = 0; s < this._capacity; s++) {
+      const slot = pool.slots[s];
+      if (!slot.active) continue;
+      const phys = this.vehicles[s];
+      route.sampleAt(slot.u, section);
+      if (Math.abs(phys.y - section.position.y) > maxDy) continue;
+      const lat = phys.proj.lateral;
+      let overlap = latOverlap;
+      if (slot.wrecked) {
+        const sinRel = Math.abs(
+          Math.sin(phys.heading) * -phys.proj.tz + Math.cos(phys.heading) * phys.proj.tx,
+        );
+        const effHalfW = CAR_HALF_WIDTH + (CAR_HALF_LENGTH - CAR_HALF_WIDTH) * sinRel;
+        overlap = TRAFFIC.vehicleHalfWidth + effHalfW + TRAFFIC.laneOverlapMargin;
+      } else if (slot.laneIndex >= 0 && slot.laneIndex < laneCount) {
+        pool.recordOccupant(slot.laneIndex, slot.id, slot.u, slot.speed, slot.direction, length, true, civHalfLen);
+      }
+      for (let l = 0; l < laneCount; l++) {
+        if (!slot.wrecked && l === slot.laneIndex) continue;
+        const lane = findLaneInSection(section, map.laneIdAt(l, slot.u));
+        if (lane && Math.abs(lat - lane.centre) < overlap) {
+          pool.recordOccupant(l, slot.id, slot.u, slot.speed, slot.direction, length, true, civHalfLen);
+        }
+      }
+    }
+
+    const extCount = world.cars.length;
+    for (let k = 0; k < extCount; k++) {
+      const ext = this.externalVehicles[k];
+      route.sampleAt(ext.u, section);
+      if (Math.abs(ext.y - section.position.y) > maxDy) continue;
+      for (let l = 0; l < laneCount; l++) {
+        const lane = findLaneInSection(section, map.laneIdAt(l, ext.u));
         if (lane && Math.abs(ext.lateral - lane.centre) < latOverlap) {
           pool.recordOccupant(l, -(k + 2), ext.u, ext.speed, 1, length, true, CAR_HALF_LENGTH);
         }
@@ -455,6 +538,7 @@ export class TrafficRuntime {
   activateAtLane(laneId: string, u: number, speed: number, cruiseSpeed = speed): number {
     const laneIdx = this.pool.laneIndexOf(laneId);
     if (laneIdx < 0) return -1;
+    if (this.network) return this.activateAtChain(this.network, laneIdx, u, speed, cruiseSpeed);
     this.route.sampleAt(u, this.sectionScratch);
     const lane = findLaneInSection(this.sectionScratch, laneId);
     if (!lane) return -1;
@@ -489,6 +573,30 @@ export class TrafficRuntime {
     return slot.id;
   }
 
+  /** Network-route explicit activation on lane chain `chain` at route distance `s`. */
+  private activateAtChain(map: NetworkLaneMap, chain: number, s: number, speed: number, cruiseSpeed: number): number {
+    const target = map.sampleChainPoint(chain, s, this.pursuitTarget, this.sectionScratch);
+    if (!target.found) return -1;
+    const heading = Math.atan2(target.tx, target.tz);
+    const slot = this.pool.activate(
+      map.edgeIdAt(target.u),
+      map.laneIdAt(chain, target.u),
+      map.directions[chain],
+      target.u,
+      target.x,
+      target.y,
+      target.z,
+      heading,
+      speed,
+      cruiseSpeed,
+      chain,
+    );
+    if (!slot) return -1;
+    this.syncSlotLifecycles();
+    this.rebuildAvoidanceObstacles();
+    return slot.id;
+  }
+
   /**
    * Fixed step 0 (before driving): updates start-of-step entrant snapshots, runs spawn/recycle
    * window checks, synchronizes Rapier body activation/deactivation, rebuilds lane occupancy,
@@ -508,6 +616,10 @@ export class TrafficRuntime {
    * Reads start-of-step positions and occupancy. Zero allocations.
    */
   driveCivilians(dt: number): void {
+    if (this.network) {
+      this.driveCiviliansNetwork(this.network, dt);
+      return;
+    }
     const route = this.route;
     const length = route.length;
     const pool = this.pool;
@@ -560,6 +672,63 @@ export class TrafficRuntime {
       cursor.u = slot.u;
       const lookAhead = computeLookAhead(slot.speed);
       computePursuitTarget(route, cursor, lookAhead, target, section);
+      const steer = target.found
+        ? computePursuitSteer(phys.x, phys.z, phys.heading, target.x, target.z)
+        : 0;
+
+      inp.throttle = pedals.throttle;
+      inp.brake = pedals.brake;
+      inp.steer = steer;
+      phys.drive(inp, dt);
+    }
+  }
+
+  /**
+   * Network-route driving (T5): pure pursuit along the lane chain at route distance `s`, the bend
+   * limit from plan curvature, and the precomputed crest cap so a cruising civilian never launches.
+   * Sets the per-car launch-probe flag (marked crests and jump lips only; wrecks always probe).
+   */
+  private driveCiviliansNetwork(map: NetworkLaneMap, dt: number): void {
+    const length = this.route.length;
+    const pool = this.pool;
+    const cap = this._capacity;
+    const halfLen = TRAFFIC.vehicleLength * 0.5;
+    const target = this.pursuitTarget;
+    const section = this.sectionScratch;
+    const leader = this.leaderLookup;
+    const pedals = this.pedalOut;
+    const inp = this.civInput;
+    inp.nitro = false;
+    inp.handbrake = false;
+
+    for (let s = 0; s < cap; s++) {
+      const slot = pool.slots[s];
+      if (!slot.active) continue;
+      const phys = this.vehicles[s];
+      if (slot.wrecked) {
+        // A wreck may have left its lane, where crest classification is unknown: full probe path.
+        phys.launchProbe = true;
+        phys.prepareWreckStep(dt);
+        continue;
+      }
+      phys.launchProbe = map.needsLaunchProbe(slot.u);
+
+      pool.findNearestLeader(slot.laneIndex, slot.u, slot.direction, length, slot.id, leader, true, halfLen);
+
+      const bendLimit = map.bendSpeedLimit(slot.u, slot.speed);
+      const crestCap = map.crestCapAt(slot.u);
+      let vTarget = slot.cruiseSpeed < bendLimit ? slot.cruiseSpeed : bendLimit;
+      if (crestCap < vTarget) vTarget = crestCap;
+      const reqAccel = idmAcceleration(
+        slot.speed,
+        vTarget,
+        leader.found ? leader.bumperGap : undefined,
+        leader.found ? leader.speed : undefined,
+      );
+      accelToPedals(reqAccel, phys.fwdSpeed, pedals, false, phys.stats);
+
+      // While airborne (a pushed civilian over a lip), aim along the lane below the flight.
+      map.sampleChainPoint(slot.laneIndex, slot.u + computeLookAhead(slot.speed), target, section);
       const steer = target.found
         ? computePursuitSteer(phys.x, phys.z, phys.heading, target.x, target.z)
         : 0;
@@ -799,6 +968,11 @@ export class TrafficRuntime {
       slot.u = route.wrapS(phys.proj.s);
       slot.lateral = phys.proj.lateral;
       slot.speed = (phys.vx * phys.proj.tx + phys.vz * phys.proj.tz) * slot.direction;
+      if (this.network) {
+        // Lane identity carries across edge seams through the chain (no string allocation).
+        slot.edgeId = this.network.edgeIdAt(slot.u);
+        slot.laneId = this.network.laneIdAt(slot.laneIndex, slot.u);
+      }
     }
   }
 
@@ -881,12 +1055,8 @@ export class TrafficRuntime {
   }
 }
 
-/** Attaches a `TrafficRuntime` to `world` on flat routes; returns `null` on `NetworkRoute`. */
+/** Attaches a `TrafficRuntime` to `world` (flat routes and, since T5, 3D NetworkRoutes). */
 export function attachTraffic(world: World, opts?: TrafficRuntimeOptions): TrafficRuntime | null {
-  if (world.track instanceof NetworkRoute) {
-    world.traffic = null;
-    return null;
-  }
   const runtime = new TrafficRuntime(world, opts);
   world.traffic = runtime;
   return runtime;

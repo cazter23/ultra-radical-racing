@@ -37,12 +37,12 @@ describe('G1 track registry', () => {
     expect(testTrack.build()).toBeInstanceOf(FlatRoute);
 
     const elevation = getTrackDef('elevation');
-    expect(elevation.traffic.allowed).toBe(false);
+    expect(elevation.traffic.allowed).toBe(true);
     expect(elevation.tags).toContain('test-fixture');
     expect(elevation.build()).toBeInstanceOf(NetworkRoute);
 
     const junction = getTrackDef('junction');
-    expect(junction.traffic.allowed).toBe(false);
+    expect(junction.traffic.allowed).toBe(true);
     expect(junction.tags).toContain('fixture');
     expect(junction.build()).toBeInstanceOf(NetworkRoute);
   });

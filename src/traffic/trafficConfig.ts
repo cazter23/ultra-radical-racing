@@ -74,6 +74,16 @@ export const TRAFFIC = {
   racerYawInertia: 0.75, // unit-mass·m² effective yaw inertia dividing signed (r × J).y on a racer (T2 tuned from 1.0)
   racerYawKickMax: 3.5, // rad/s clamp on the sum of new traffic yaw kicks per racer per step (T2 tuned from 2.0)
 
+  // --- 3D NetworkRoutes: grades, decks and jumps (0012 §7, T5) -------------------
+  // Civilians never jump on purpose: over any crest (flagged jump or not) they hold the AI's
+  // crest cap √(margin · a_L / κ) so they stay grounded and in lane. The launch probe still runs
+  // on marked jumps and launch-capable crests, so a pushed civilian or a wreck flies and lands.
+  crestSpeedMargin: 0.9, // fraction of the 0011 launch threshold a_L (same margin as AIDriver.crestSpeed)
+  crestHorizon: 60, // m of route ahead scanned for the crest cap (precomputed per metre at setup)
+  launchZoneMargin: 12, // m added before/after each launch zone (> τ·v_max look-ahead plus a slide)
+  jumpSpawnApronBefore: 30, // m before a flagged jump range where spawning is forbidden
+  jumpLandingApron: 120, // m after a flagged jump range kept spawn-free (covers a nitro-speed landing)
+
   // --- Deterministic seeding -----------------------------------------------------
   defaultSeed: 0x54524146, // default u32 traffic seed ('TRAF')
 };

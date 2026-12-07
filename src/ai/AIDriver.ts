@@ -1334,7 +1334,9 @@ export class AIDriver {
       }
 
       // Narrow road ahead while side-by-side: trailing car yields cleanly before entering the funnel.
-      if (passLeft + passRight < sideClear + 1.2 && ds > -0.2) {
+      // On network routes only the car actually behind yields: two level cars would otherwise both
+      // yield to each other's speed - 3.5 and stop for good in a narrow deck corner (T5).
+      if (passLeft + passRight < sideClear + 1.2 && (t.verticalCurvatureAt ? ds > 0 : ds > -0.2)) {
         squeezed = true;
         squeezeYieldSpeed = Math.min(squeezeYieldSpeed, other.fwdSpeed - 3.5);
       }
@@ -1393,7 +1395,9 @@ export class AIDriver {
           minAllowed = Math.max(minAllowed, floor);
         }
 
-        if (passLeft + passRight < effSide + 1.2 && ds > -0.2) {
+        // A stopped wreck alongside is passed at a crawl, not yielded behind: on a 12 m deck in a
+        // tight corner this funnel rule otherwise holds the rival at zero forever (T5, network only).
+        if (passLeft + passRight < effSide + 1.2 && ds > -0.2 && !(obs.wrecked && t.verticalCurvatureAt)) {
           squeezed = true;
           squeezeYieldSpeed = Math.min(squeezeYieldSpeed, Math.max(0, obsSpd - 2.5));
         }

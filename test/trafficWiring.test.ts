@@ -120,15 +120,18 @@ function snapshotTraffic(world: World) {
 }
 
 describe('T1 wired traffic integration', () => {
-  it('leaves NetworkRoute (elevation) without traffic until T5', () => {
+  it('attaches traffic to a NetworkRoute (elevation) since T5, on route-wide lane chains', () => {
     const track = new NetworkRoute(ELEVATION_TRACK);
     const physics = new PhysicsWorld(track);
     try {
       const phys = new CarPhysics(track, physics);
       phys.placeAt(track.startS, 0);
       const world = createWorld(track, [{ phys, role: 'player', driver: null }]);
-      expect(attachTraffic(world)).toBeNull();
-      expect(world.traffic).toBeNull();
+      const runtime = attachTraffic(world);
+      expect(runtime).not.toBeNull();
+      expect(world.traffic).toBe(runtime);
+      expect(runtime!.network).not.toBeNull();
+      expect(runtime!.laneIds).toEqual(['a', 'b']);
     } finally {
       physics.free();
     }

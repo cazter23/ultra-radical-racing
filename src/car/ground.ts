@@ -7,6 +7,8 @@ interface GroundState {
   vx: number; vy: number; vz: number;
   grounded: boolean; airborne: boolean; airTime: number; landImpact: number; landedAirTime: number;
   support: GroundHit; supportMisses: number; lookAheadMisses: number;
+  /** False skips the launch look-ahead (civilians off marked crests, 0012 §7). Undefined = probe. */
+  launchProbe?: boolean;
 }
 
 /** Vertical speed tangent to the support plane at the car's horizontal velocity. */
@@ -70,12 +72,15 @@ export function updateSupport(c: GroundState, physics: PhysicsWorld, ahead: Grou
   // A grounded command describes the preceding step's plane. At a sharp crest it
   // overstates the outgoing tangent by ~kappa*v^2*dt/2 and can defeat the AI margin.
   // Predict from the refreshed support tangent, but retain the actual vy at takeoff.
-  const probeVy = atSurface && (c.grounded || c.landImpact > 0) ? planeVy(c.support, c.vx, c.vz) : c.vy;
-  const predictedY = c.y + probeVy * t - 0.5 * (CAR.gravity + CAR.crestStick) * t * t;
-  const aheadHit = physics.groundBelow(c.x + c.vx * t, predictedY + PROBE_LIFT,
-    c.z + c.vz * t, PROBE_LIFT + 0.5, ahead);
-  if (!aheadHit) c.lookAheadMisses++;
-  const leaving = !aheadHit || predictedY - ahead.y > LAND_EPS;
+  let leaving = false;
+  if (c.launchProbe !== false) {
+    const probeVy = atSurface && (c.grounded || c.landImpact > 0) ? planeVy(c.support, c.vx, c.vz) : c.vy;
+    const predictedY = c.y + probeVy * t - 0.5 * (CAR.gravity + CAR.crestStick) * t * t;
+    const aheadHit = physics.groundBelow(c.x + c.vx * t, predictedY + PROBE_LIFT,
+      c.z + c.vz * t, PROBE_LIFT + 0.5, ahead);
+    if (!aheadHit) c.lookAheadMisses++;
+    leaving = !aheadHit || predictedY - ahead.y > LAND_EPS;
+  }
   c.grounded = supported && !leaving && (c.grounded || atSurface);
   if (c.grounded && c.airTime > 0 && c.landImpact === 0) {
     c.landImpact = Math.max(0, -(c.vx * c.support.nx + c.vy * c.support.ny + c.vz * c.support.nz));

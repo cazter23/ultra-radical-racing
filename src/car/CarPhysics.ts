@@ -14,7 +14,7 @@ import type { RAPIER } from '../physics/rapier';
 import type { TrackProjection } from '../track/Track';
 import type { DrivingRoute } from '../track/DrivingRoute';
 import { NetworkRoute } from '../track/NetworkRoute';
-import { createProjection, createSection } from '../track/route';
+import { createProjection, createSection, type Hint } from '../track/route';
 
 /**
  * Arcade car on a Rapier body (decision 0009). Owns the car state; handling, nitro and proximity
@@ -70,6 +70,11 @@ export class CarPhysics {
   // Probe miss counters for the flat parity gate.
   supportMisses = 0;
   lookAheadMisses = 0;
+  /**
+   * Run 0011's launch look-ahead after the step. Racers always do. On network routes the traffic
+   * runtime clears it for cruising civilians away from marked crests and jump lips (0012 §7).
+   */
+  launchProbe = true;
 
   wallImpact = 0; // impact speed this step (for camera shake)
   touchingWall = false;
@@ -142,6 +147,7 @@ export class CarPhysics {
     this.support.y = this.support.nx = this.support.nz = 0;
     this.support.ny = 1;
     this.supportMisses = this.lookAheadMisses = 0;
+    this.launchProbe = true;
     this.vx = this.vz = this.yawRate = this.steer = 0;
     this.prevX = this.prevZ = this.prevHeading = 0;
     this.fwdSpeed = this.latSpeed = this.slip = this.longAccel = 0;
@@ -175,8 +181,10 @@ export class CarPhysics {
   /**
    * Activates a pooled civilian body at an explicit world pose and forward speed without allocating.
    * Resets both current and previous poses, velocities, locks, sleep and projection together (0012 §3).
+   * On a network route, `hint` seeds the projection with the intended occurrence (0012 §7) and the
+   * support is probed at the spawn point, so a spawn on a grade or deck starts on the right surface.
    */
-  activateAt(x: number, y: number, z: number, heading: number, speed: number) {
+  activateAt(x: number, y: number, z: number, heading: number, speed: number, hint?: Readonly<Hint>) {
     this.x = this.prevX = x;
     this.y = this.prevY = y;
     this.z = this.prevZ = z;
@@ -233,8 +241,16 @@ export class CarPhysics {
     this.body.setLinvel(this.tmpVec, true);
     this.body.setAngvel(this.tmpZero, true);
     this.proj.index = -1;
-    if (this.track instanceof NetworkRoute) this.projectNetwork(false);
-    else this.track.project(x, z, -1, this.proj);
+    if (this.track instanceof NetworkRoute) {
+      this.physics.groundBelow(x, y + 0.1, z, 0.2, this.support);
+      if (hint) {
+        const h = this.routeProjection.hint;
+        h.occurrence = hint.occurrence;
+        h.edgeId = hint.edgeId;
+        h.segment = hint.segment;
+      }
+      this.projectNetwork(hint !== undefined);
+    } else this.track.project(x, z, -1, this.proj);
   }
 
   /** Disables a pooled civilian body and collider on legal retirement (zero allocations). */
@@ -274,6 +290,16 @@ export class CarPhysics {
     this.handbraking = false;
     this.boosting = false;
     this.longAccel = 0;
+    if (this.track instanceof NetworkRoute && !this.body.isSleeping()) {
+      // Rapier keeps XZ and yaw; the ground controller owns vertical motion on grades, crests and
+      // in the air exactly as for a driven car (0011 §3, 0012 §7). The ground never makes a wall hit.
+      const bodyVy = driveGround(this, this.physics, this.aheadSupport, dt);
+      this.syncYLock();
+      this.tmpVec.x = this.vx;
+      this.tmpVec.y = bodyVy;
+      this.tmpVec.z = this.vz;
+      this.body.setLinvel(this.tmpVec, false);
+    }
   }
 
   /**
@@ -306,6 +332,7 @@ export class CarPhysics {
     }
     this.touchingWall = this.physics.wallContactInto(this.collider, this.tmpWall);
     this.probeGround(dt);
+    if (this.track instanceof NetworkRoute && this.grounded) this.projectNetwork(true);
 
     if (this.grounded) {
       const linMul = Math.exp(-Math.max(0, linearDrag) * dt);

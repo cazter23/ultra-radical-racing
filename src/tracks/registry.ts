@@ -45,7 +45,7 @@ export const TRACKS: readonly TrackDef[] = [
     name: 'Elevation Figure-8',
     build: () => new NetworkRoute(ELEVATION_TRACK),
     defaultLaps: 3,
-    traffic: { allowed: false },
+    traffic: { allowed: true },
     tags: ['test-fixture'],
   },
   {
@@ -53,7 +53,7 @@ export const TRACKS: readonly TrackDef[] = [
     name: 'Junction Fork Fixture',
     build: () => new NetworkRoute(JUNCTION_TRACK),
     defaultLaps: 3,
-    traffic: { allowed: false },
+    traffic: { allowed: true },
     tags: ['fixture'],
   },
   {

@@ -137,6 +137,7 @@ export class TrafficVisuals {
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpScale = new THREE.Vector3(1, 1, 1);
   private readonly tmpAxisY = new THREE.Vector3(0, 1, 0);
+  private readonly tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   private readonly tmpMat = new THREE.Matrix4();
   private readonly tmpHullColor = new THREE.Color();
 
@@ -201,7 +202,21 @@ export class TrafficVisuals {
         p.prevZ + (p.z - p.prevZ) * alpha,
       );
       const heading = lerpAngle(p.prevHeading, p.heading, alpha);
-      this.tmpQuat.setFromAxisAngle(this.tmpAxisY, heading);
+      // Pitch with the grade (0011 §6 sign: nose-up is negative rotation.x); level roads stay yaw-only.
+      const n = p.support;
+      let pitch = 0;
+      if (p.airborne) {
+        const air = -Math.atan2(p.vy, Math.max(1, p.speed)) * 0.5;
+        pitch = air > 0.35 ? 0.35 : air < -0.35 ? -0.35 : air;
+      } else if (n.nx !== 0 || n.nz !== 0) {
+        pitch = -Math.atan(-(n.nx * Math.sin(heading) + n.nz * Math.cos(heading)) / n.ny);
+      }
+      if (pitch === 0) {
+        this.tmpQuat.setFromAxisAngle(this.tmpAxisY, heading);
+      } else {
+        this.tmpEuler.set(pitch, heading, 0, 'YXZ');
+        this.tmpQuat.setFromEuler(this.tmpEuler);
+      }
       this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
 
       const baseColor = pickPaletteColor(slot.id, slot.generation);
