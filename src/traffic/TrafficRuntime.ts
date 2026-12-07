@@ -1,3 +1,4 @@
+import { CIVILIAN_CAR } from '../car/cars';
 import type { TrafficObstacle } from '../ai/AIDriver';
 import { CarPhysics, type CarContact } from '../car/CarPhysics';
 import { CAR_HALF_LENGTH, CAR_HALF_WIDTH } from '../car/carBody';
@@ -195,7 +196,7 @@ export class TrafficRuntime {
     // Allocate disabled dynamic civilian bodies in ascending slot order AFTER the six grid bodies (0012 §3).
     this.vehicles = new Array(capacity);
     for (let s = 0; s < capacity; s++) {
-      this.vehicles[s] = new CarPhysics(world.track, world.physics, { enabled: false, lockYaw: false });
+      this.vehicles[s] = new CarPhysics(world.track, world.physics, CIVILIAN_CAR.stats, { enabled: false, lockYaw: false });
     }
     this.lookup = new VehicleLookup(world.cars, this.vehicles);
 
@@ -531,7 +532,7 @@ export class TrafficRuntime {
         leader.found ? leader.speed : undefined,
       );
       // Invert handling.ts's longitudinal model against the car's nose speed so braking never engages reverse.
-      accelToPedals(reqAccel, phys.fwdSpeed, pedals, false);
+      accelToPedals(reqAccel, phys.fwdSpeed, pedals, false, phys.stats);
 
       cursor.edgeId = slot.edgeId;
       cursor.laneId = slot.laneId;

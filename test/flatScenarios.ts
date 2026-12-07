@@ -2,8 +2,6 @@
 import { AIDriver } from '../src/ai/AIDriver';
 import { CarPhysics } from '../src/car/CarPhysics';
 import { wallLimit } from '../src/car/carBody';
-import { CAR } from '../src/car/carConfig';
-import { NITRO } from '../src/car/nitroConfig';
 import { EventBus, type GameEvents } from '../src/game/events';
 import { gridSlot } from '../src/game/grid';
 import { stepWorld } from '../src/game/stepSystems';
@@ -78,7 +76,7 @@ export function runScenario(scenario: Scenario, visit: (snapshot: TraceValue, ca
         phys.placeAt(s, scenario.kind === 'scrape' ? wallLimit(track, s) - 0.02 : 0);
         if (scenario.kind === 'hit') phys.heading -= scenario.angle! * Math.PI / 180;
         if (scenario.kind === 'scrape') phys.heading -= 0.06;
-        const v = scenario.kind === 'hit' ? CAR.maxSpeed * NITRO.speedMult : (scenario.kmh ?? 0) / 3.6;
+        const v = scenario.kind === 'hit' ? 70 * 1.35 /* fixed pre-G2 boosted speed; identical inputs for both checkouts */ : (scenario.kmh ?? 0) / 3.6;
         phys.vx = Math.sin(phys.heading) * v;
         phys.vz = Math.cos(phys.heading) * v;
         if (handling) phys.maxSpeedMul = Math.min(1, v / 70);

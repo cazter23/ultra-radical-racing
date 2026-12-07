@@ -1,3 +1,4 @@
+import { DEFAULT_CAR } from '../src/car/cars';
 // Camera speed-feel effects: shake, acceleration lag and kicks must vanish completely when FX is
 // off, and the pure helpers must behave.
 import * as THREE from 'three';
@@ -33,7 +34,7 @@ const NEW_GAINS = [
 
 /** A stand-in for the player car with just what the camera reads. */
 function fakeCar() {
-  const phys = { speed: 80, fwdSpeed: 80, vx: 0, vz: 80, longAccel: 30 };
+  const phys = { stats: { ...DEFAULT_CAR.stats }, speed: 80, fwdSpeed: 80, vx: 0, vz: 80, longAccel: 30 };
   const car = {
     role: 'player',
     driver: null,
@@ -151,7 +152,7 @@ function fakeVisualCar() {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const phys = {
+  const phys = { stats: { ...DEFAULT_CAR.stats },
     x: 0, y: 0, z: 0,
     prevX: 0, prevY: 0, prevZ: 0,
     heading: 0, prevHeading: 0,
@@ -301,7 +302,7 @@ describe('E6 chase camera elevation and clearance', () => {
       chase.effectsOn = false;
       chase.snap(car);
 
-      const expectedSpeedRatio = Math.min(1.4, Math.abs(car.phys.fwdSpeed) / CAR.maxSpeed);
+      const expectedSpeedRatio = Math.min(1.4, Math.abs(car.phys.fwdSpeed) / DEFAULT_CAR.stats.maxSpeed);
       const expectedY = CAMERA.height - expectedSpeedRatio * 0.3;
 
       for (let i = 0; i < 60; i++) {
@@ -352,7 +353,7 @@ describe('E6 chase camera elevation and clearance', () => {
     const dt = 1 / 60;
     chase.update(car, dt);
     const expectedCarYs = 4 * (1 - Math.exp(-CAMERA.heightSharpness * dt));
-    const speedRatio = Math.min(1.4, Math.abs(car.phys.fwdSpeed) / CAR.maxSpeed);
+    const speedRatio = Math.min(1.4, Math.abs(car.phys.fwdSpeed) / DEFAULT_CAR.stats.maxSpeed);
     expect(cam.position.y).toBeCloseTo(expectedCarYs + CAMERA.height - speedRatio * 0.3, 9);
     expect(cam.position.y).toBeLessThan(4 + CAMERA.height - speedRatio * 0.3);
 
@@ -432,7 +433,7 @@ describe('E6 chase camera elevation and clearance', () => {
     reportedGroundY = 8.0;
     chase.update(car, 1 / 60);
     expect(lastYTop).toBeLessThan(5.0);
-    const speedRatio = Math.min(1.4, Math.abs(car.phys.fwdSpeed) / CAR.maxSpeed);
+    const speedRatio = Math.min(1.4, Math.abs(car.phys.fwdSpeed) / DEFAULT_CAR.stats.maxSpeed);
     expect(cam.position.y).toBeCloseTo(CAMERA.height - speedRatio * 0.3, 9);
   });
 });
@@ -455,6 +456,7 @@ describe('E6 speed lines on elevated routes', () => {
       driver: null,
       boostVis: 0,
       phys: {
+        stats: { ...DEFAULT_CAR.stats },
         x: bridgeSec.x,
         y: 8,
         z: bridgeSec.z,

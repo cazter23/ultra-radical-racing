@@ -2,6 +2,7 @@
 // physics. Objects are mutable so the lil-gui panel can tweak them live.
 
 export const DRIVETRAIN = {
+  referenceMaxSpeed: 70, // authored speed scale for cosmetic gearbox/audio curves (0013)
   /** Road speed (m/s) per 1000 rpm in each gear. The array length is the gear count (6). Top speed without nitro is ~62 m/s, so 6th is the cruising gear. */
   gearSpeedPerKrpm: [2.45, 4.1, 5.7, 7.0, 8.15, 10.4],
   idleRpm: 900,

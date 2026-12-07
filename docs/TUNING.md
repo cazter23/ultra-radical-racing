@@ -44,7 +44,7 @@ All three are inert for driving on the two flat routes. The Car tuning folder ex
 
 **AI** (90 s headless race, 6 AI cars, seeded randomness): about 1.8 laps each, minimum 204–211 km/h after the start, with zero wall hits and zero stuck resets. Test limits are ≥ 1.6 laps, ≥ 170 km/h, 0 walls and 0 resets.
 
-## What the main knobs do (`CAR` in `src/car/carConfig.ts`)
+## What the main knobs do (per-car stats in `src/car/cars.ts`)
 
 | Knob | Effect |
 |---|---|
@@ -102,6 +102,17 @@ All flat steering, grip, drift, acceleration and drag values remain unchanged. T
 Measured at 120 Hz on the elevation fixture: the 40 m/s crest launches at x=89.320 m, stays unsupported for **111 steps (0.925 s)**, and touches down at x=126.321 m with **6.766 m/s** normal impact (targets 111 +/-3, x=122-130 m, 6.7 +/-0.5 m/s). At 15 m/s it never leaves the ground. A 20 m drop gives **25.333 m/s** impact versus analytic 25.298 m/s (within one gravity step, 0.133 m/s). Coasting up 7% at 30 m/s adds **1.1173 m/s^2** deceleration versus flat (target 1.12 +/-0.06); `gradeFactor=0` is exact. An unflagged R=20 crest stays grounded under the specified AI cap with both reference and rival drivers.
 
 Six seeded cars complete two laps in 92.15 s, each jumping twice, with zero wall impacts, resets or launches outside the jump range. The muted Chrome game check also completes two laps for all six cars, with 12 takeoffs and 12 landings, all in the designed jump, no wall hits or resets. E6 owns slope pitch/roll, camera changes and speed-line height.
+
+## Per-car G2 targets
+
+`test/carStats.test.ts` uses the same handling harness with each registry template. These are temporary test cars, not a decided roster or class scheme. Default handling assertions remain unchanged. Full-throttle top speed is measured after 60 s without nitro; it is below `maxSpeed` because the existing thrust roll-off and drag stay active. Each measured speed must also match the discrete model's equilibrium within 0.0001 m/s.
+
+| Car | `maxSpeed` / accel / grip | Measured no-boost top | 0-100 km/h | Radius at 120 km/h | Targets |
+|---|---|---|---|---|---|
+| `test-quick` | 62 m/s / 42 m/s^2 / 22 | 204.29 km/h | 0.75 s | 16.03 m | Top 200-210 km/h and below default; 0-100 <0.85 s and quicker than default; radius 13-17 m and tighter than default |
+| `test-fast` | 80 m/s / 28 m/s^2 / 19 | 242.79 km/h | 1.12 s | 18.62 m | Top 240-245 km/h and above default; 0-100 1.05-1.20 s and slower than default; radius 18-22 m and wider than default |
+
+Both retain normal-turn response <=0.35 s, settle <=0.3 s, slip <=6 degrees and no normal-turn drift. Shift drift stays under each car's slip cap (+1 degree numerical headroom), keeps speed >100 km/h and settles below 3 degrees after release. Wall tests verify the car's own bounce and tangential scrub numerically. A seeded mixed six-car field (`1234`, two laps, legacy loop) finishes all entrants in 117.3 s with zero stuck resets; peak speeds stay within each car's boosted cap. Traffic's existing suite remains unchanged in behaviour, and an additional inversion check supplies distinct civilian stats. Live tuning isolation includes two instances of the same definition and restart.
 
 ## History
 

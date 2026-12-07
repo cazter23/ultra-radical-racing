@@ -1,3 +1,4 @@
+import { getCar } from './car/cars';
 import * as THREE from 'three';
 import { AUDIO } from './audio/audioConfig';
 import { Game } from './game/Game';
@@ -23,4 +24,4 @@ renderer.toneMappingExposure = RENDER.exposure;
 document.body.appendChild(renderer.domElement);
 
 await initPhysics(); // Rapier WASM: compile before the Game builds its physics world
-new Game(renderer, new THREE.Scene(), autopilot, track).start();
+new Game(renderer, new THREE.Scene(), autopilot, track, getCar(params.get('car'))).start();

@@ -1,6 +1,7 @@
 // Headless helpers for measuring car feel. Only imports Node-safe modules
 // (no DOM): Track, CarPhysics, PhysicsWorld, AIDriver, the configs, game/ systems and events.
 // Rapier's WASM is initialised by test/setup.ts before any test runs.
+import type { CarStats } from '../src/car/carStats';
 import { CarPhysics, senseCars, stepCars } from '../src/car/CarPhysics';
 import { EventBus, type GameEvents } from '../src/game/events';
 import { createStepSystems, stepWorld } from '../src/game/stepSystems';
@@ -52,14 +53,14 @@ export interface Sample {
  * Car at a steady speed on the front straight, driven by `inputAt(t)`.
  * Speed is held by capping max speed at the starting speed and holding throttle.
  */
-export function simulate(track: Track, kmh: number, seconds: number, inputAt: (t: number) => Partial<DriveInput>) {
+export function simulate(track: Track, kmh: number, seconds: number, inputAt: (t: number) => Partial<DriveInput>, stats?: CarStats) {
   const physics = newPhysics(track);
-  const car = new CarPhysics(track, physics);
+  const car = new CarPhysics(track, physics, stats);
   car.placeAt(60, 0);
   const v = kmh / 3.6;
   car.vx = Math.sin(car.heading) * v;
   car.vz = Math.cos(car.heading) * v;
-  car.maxSpeedMul = Math.min(1, v / 70);
+  car.maxSpeedMul = Math.min(1, v / car.stats.maxSpeed);
   car.nitro = 0;
 
   const rows: Sample[] = [];
@@ -91,13 +92,13 @@ export function timeTo(rows: Sample[], key: 'yaw' | 'path' | 'steer', frac: numb
 }
 
 /** Turn-response summary for holding full right lock for `hold` s, then letting go. */
-export function turnResponse(track: Track, kmh: number, hold = 1.5) {
-  const rows = simulate(track, kmh, hold + 1, (t) => ({ steer: t < hold ? 1 : 0 }));
+export function turnResponse(track: Track, kmh: number, hold = 1.5, stats?: CarStats) {
+  const rows = simulate(track, kmh, hold + 1, (t) => ({ steer: t < hold ? 1 : 0 }), stats);
   const press = rows.filter((r) => r.t <= hold + 1e-9);
   const end = press[press.length - 1];
   const after = rows.filter((r) => r.t > hold);
   const settled = after.find((r) => Math.abs(r.path) < 0.1 * end.path);
-  const tap = simulate(track, kmh, 1.5, (t) => ({ steer: t < 0.1 ? 1 : 0 }));
+  const tap = simulate(track, kmh, 1.5, (t) => ({ steer: t < 0.1 ? 1 : 0 }), stats);
   return {
     path90: timeTo(press, 'path', 0.9, end.path),
     yaw90: timeTo(press, 'yaw', 0.9, end.yaw),

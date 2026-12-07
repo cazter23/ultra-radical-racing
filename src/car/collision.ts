@@ -1,4 +1,4 @@
-import { CAR } from './carConfig';
+import type { CarStats } from './carStats';
 
 /**
  * The wall response: how a car leaves a wall. Rapier finds the contact and stops the car at the
@@ -9,6 +9,7 @@ import { CAR } from './carConfig';
 
 /** What the wall response reads and writes. */
 export interface WallState {
+  readonly stats: CarStats;
   vx: number;
   vz: number;
   heading: number;
@@ -26,9 +27,9 @@ export function wallResponse(c: WallState, nx: number, nz: number) {
   if (!(vn > 0)) return;
   const spd = Math.max(Math.hypot(c.vx, c.vz), 1);
   const impact = vn / spd; // sin of hit angle
-  c.vx -= nx * vn * (1 + CAR.wallBounce);
-  c.vz -= nz * vn * (1 + CAR.wallBounce);
-  const scrub = 1 - CAR.wallScrub * impact;
+  c.vx -= nx * vn * (1 + c.stats.wallBounce);
+  c.vz -= nz * vn * (1 + c.stats.wallBounce);
+  const scrub = 1 - c.stats.wallScrub * impact;
   c.vx *= scrub;
   c.vz *= scrub;
   c.wallImpact = vn;

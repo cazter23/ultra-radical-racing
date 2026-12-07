@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { CAR } from '../car/carConfig';
 import type { GroundHit } from '../physics/PhysicsWorld';
 import { CAMERA } from './cameraConfig';
 import { lagOffset, shakeAmplitude, smoothNoise } from './cameraFx';
@@ -104,7 +103,7 @@ export class ChaseCamera {
         : 0;
     this.grade += (targetGrade - this.grade) * hk;
 
-    const speedRatio = Math.min(1.4, Math.abs(p.fwdSpeed) / CAR.maxSpeed);
+    const speedRatio = Math.min(1.4, Math.abs(p.fwdSpeed) / p.stats.maxSpeed);
     const targetDist = CAMERA.distance + CAMERA.distanceSpeedAdd * speedRatio + car.boostVis * 1.0;
     this.dist += (targetDist - this.dist) * (1 - Math.exp(-4 * dt));
 

@@ -1,5 +1,5 @@
+import { DEFAULT_CAR } from '../src/car/cars';
 import { describe, expect, it, vi } from 'vitest';
-import { CAR } from '../src/car/carConfig';
 import { FlatRoute } from '../src/track/FlatRoute';
 import { LegacyLoop } from '../src/track/LegacyLoop';
 import { createSection, type RaceRoute } from '../src/track/route';
@@ -45,17 +45,17 @@ function heapUsedBytes(): number {
 function stepLongitudinal1D(state: { x: number; v: number }, throttle: number, brake: number, dt: number): number {
   let fwd = state.v;
   const before = fwd;
-  const vmax = CAR.maxSpeed;
+  const vmax = DEFAULT_CAR.stats.maxSpeed;
   if (throttle > 0 && fwd < vmax) {
     const r = Math.max(0, fwd) / vmax;
-    fwd += CAR.accel * throttle * (1 - r * r) * dt;
+    fwd += DEFAULT_CAR.stats.accel * throttle * (1 - r * r) * dt;
   }
   if (fwd > vmax) fwd -= (fwd - vmax) * 1.2 * dt;
   if (brake > 0) {
-    if (fwd > 0.5) fwd = Math.max(0, fwd - CAR.brake * brake * dt);
-    else fwd = Math.max(-CAR.reverseMax, fwd - CAR.accel * 0.5 * brake * dt);
+    if (fwd > 0.5) fwd = Math.max(0, fwd - DEFAULT_CAR.stats.brake * brake * dt);
+    else fwd = Math.max(-DEFAULT_CAR.stats.reverseMax, fwd - DEFAULT_CAR.stats.accel * 0.5 * brake * dt);
   }
-  fwd -= fwd * (CAR.drag + (throttle > 0 ? 0 : 0.15)) * dt;
+  fwd -= fwd * (DEFAULT_CAR.stats.drag + (throttle > 0 ? 0 : 0.15)) * dt;
   state.v = fwd;
   state.x += fwd * dt;
   return (fwd - before) / dt;
@@ -230,7 +230,7 @@ describe('traffic core', () => {
       }
 
       expect(Math.abs(car.v - targetSpeed)).toBeLessThan(0.02);
-      // At cruising speed, throttle compensates CAR.drag cleanly and holds speed steady
+      // At cruising speed, throttle compensates DEFAULT_CAR.stats.drag cleanly and holds speed steady
       const cruise = { x: 0, v: targetSpeed };
       for (let step = 0; step < 120 * 5; step++) {
         const reqA = idmAcceleration(cruise.v, targetSpeed);

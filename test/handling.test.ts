@@ -1,8 +1,8 @@
 // Guards the arcade handling feel. Thresholds have headroom over the measured
 // values recorded in docs/TUNING.md. If you change the feel on purpose, update
 // both the thresholds here and that doc, and say so in your summary.
+import { DEFAULT_CAR } from '../src/car/cars';
 import { describe, expect, it } from 'vitest';
-import { CAR } from '../src/car/carConfig';
 import { openTrack, simulate, turnResponse } from './harness';
 
 const track = openTrack();
@@ -50,7 +50,7 @@ describe('Shift drift at 200 km/h', () => {
 
   it('never spins — slip stays at or under the cap', () => {
     const maxSlip = Math.max(...rows.map((r) => Math.abs(r.slipDeg)));
-    expect(maxSlip).toBeLessThanOrEqual((CAR.maxSlip * 180) / Math.PI + 1);
+    expect(maxSlip).toBeLessThanOrEqual((DEFAULT_CAR.stats.maxSlip * 180) / Math.PI + 1);
   });
 
   it('keeps most of its speed', () => {

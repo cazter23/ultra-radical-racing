@@ -1,3 +1,5 @@
+import { DEFAULT_CAR } from './cars';
+import type { CarStats } from './carStats';
 import { NITRO } from './nitroConfig';
 import { CAR } from './carConfig';
 import { applyGrip, longitudinal, steerAndYaw, steerInAir, type BodyFrame } from './handling';
@@ -27,8 +29,6 @@ import { createProjection, createSection } from '../track/route';
  * `vx, vz` and `yawRate` belong to handling: they're written to the body before the Rapier step,
  * and after it the velocity takes the contact impulses and the wall response.
  */
-export const STARTING_NITRO = 0.35;
-
 export class CarPhysics {
   x = 0;
   z = 0;
@@ -52,7 +52,7 @@ export class CarPhysics {
   drifting = false;
   handbraking = false;
 
-  nitro = STARTING_NITRO;
+  nitro: number;
   boosting = false;
   nearMissWall = false;
   nearMissCar = false;
@@ -98,11 +98,16 @@ export class CarPhysics {
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
 
+  readonly stats: CarStats;
+
   constructor(
     private track: DrivingRoute,
     readonly physics: PhysicsWorld,
+    stats: CarStats = DEFAULT_CAR.stats,
     opts?: CarBodyOptions,
   ) {
+    this.stats = { ...stats }; // one mutable copy per instance; no per-tick allocation
+    this.nitro = this.stats.startingNitro;
     this.startEnabled = opts?.enabled ?? true;
     this.lockYaw = opts?.lockYaw ?? true;
     const { body, collider } = opts ? createCarBody(physics, opts) : createCarBody(physics);
@@ -141,7 +146,7 @@ export class CarPhysics {
     this.prevX = this.prevZ = this.prevHeading = 0;
     this.fwdSpeed = this.latSpeed = this.slip = this.longAccel = 0;
     this.drifting = this.handbraking = false;
-    this.nitro = STARTING_NITRO;
+    this.nitro = this.stats.startingNitro;
     this.boosting = this.nearMissWall = this.nearMissCar = false;
     this.wallImpact = 0;
     this.touchingWall = false;

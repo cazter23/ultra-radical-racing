@@ -1,3 +1,4 @@
+import { DEFAULT_CAR } from '../src/car/cars';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CarPhysics } from '../src/car/CarPhysics';
 import { EventBus, type GameEvents } from '../src/game/events';
@@ -18,7 +19,7 @@ function rig(progress: number[] = [0], player = 0, countdown = false, length = 2
   const physics = {} as PhysicsWorld;
   const cars: CarEntity[] = progress.map((p, i) => ({
     role: i === player ? 'player' : 'rival', driver: null,
-    phys: { s: wrapS(startS + p), physics, vx: 0, vz: 0,
+    phys: { stats: { ...DEFAULT_CAR.stats }, s: wrapS(startS + p), physics, vx: 0, vz: 0,
       heading: 0, proj: { tx: 0, tz: 1 } } as unknown as CarPhysics,
   }));
   const world = createWorld({ length, wrapS, startS } as Track, cars);

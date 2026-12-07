@@ -1,6 +1,4 @@
 import { NetworkRoute } from '../../track/NetworkRoute';
-import { CAR } from '../../car/carConfig';
-import { NITRO } from '../../car/nitroConfig';
 import type { GameBus } from '../events';
 import { RACE } from '../raceConfig';
 import type { System } from '../system';
@@ -299,7 +297,6 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
       race.elapsed = elapsed;
 
       const totalLaps = Math.max(1, Math.round(RACE.laps));
-      const maxStepDist = Math.max(CAR.maxSpeed * NITRO.speedMult * TELEPORT_SPEED_MULT, 1) * dt;
       const justFinished: CarRaceState[] = [];
       const spacing = Math.max(1, RACE.gapMarkerSpacing);
       if (spacing !== markerSpacing || totalLaps * L !== markerFinish) {
@@ -310,6 +307,7 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
       for (const t of trackers) {
         const st = t.state;
         const p = st.car.phys;
+        const maxStepDist = Math.max(p.stats.maxSpeed * p.stats.speedMult * TELEPORT_SPEED_MULT, 1) * dt;
         const s = p.s;
         let ds = wrappedDelta(t.prevS, s, L);
         t.prevS = s;

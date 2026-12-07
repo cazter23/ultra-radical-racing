@@ -1,6 +1,6 @@
 # Extensibility plan: tracks, cars, modes and progression
 
-**Status:** plan, 2026-12-06. Nothing here is built yet. Each step that changes a hard-to-reverse format (car stats, save data, ghost data, UI technology) gets its own decision note when it starts.
+**Status:** G2 implemented, 2026-12-06; other steps remain planned in this checkout. Each step that changes a hard-to-reverse format (car stats, save data, ghost data, UI technology) gets its own decision note when it starts.
 
 The game will grow past one race on one car: more tracks, unlockable cars with their own looks and stats, time trials, challenges, and a menu with saved progress. This plan describes the layer that makes that cheap. It also lists the rules new work should follow now, so the gaps don't widen while the city track and traffic are being built.
 
@@ -19,7 +19,7 @@ The game will grow past one race on one car: more tracks, unlockable cars with t
 
 | Gap | Today |
 |---|---|
-| Per-car stats | One global `CAR` object (plus `NITRO`). They're read on about 50 lines across `handling.ts` (24), `nitro.ts` (9), traffic `idm.ts` (9), `AIDriver.ts` (5), `ground.ts` (3) and `CarPhysics.ts` (2). Rivals differ only by `maxSpeedMul` (AI skill). Every car is the same car. |
+| Per-car stats | **G2 done:** Node-safe `car/cars.ts` registry and independent mutable `CarPhysics.stats` for entrants/civilians; default values and parity preserved. Two temporary test cars exercise the split. Shared world/refill rules remain global (0013). |
 | Track selection | Hard-coded `if`s on `?track=` in `main.ts` and `Game.ts`. Look settings (`RENDER`), lap count (`RACE.laps`) and traffic (`TRAFFIC.enabled`) are global, set by URL flags. |
 | Race setup | `Game`'s constructor builds a fixed field: one player plus `AI.count` rivals, colours from `CAR_COLORS`, skills from `game/grid.ts`. URL flags are the only input. |
 | Game lifecycle | `Game` is built once per page load. It attaches window listeners, owns the loop and the Rapier world, and has no `dispose()`. A menu needs to start and end races without reloading the page. |
@@ -46,14 +46,13 @@ interface TrackDef {
   tags?: string[];            // 'city', 'test-fixture', ...
 }
 
-// cars/registry.ts (Node-safe)
+// car/cars.ts (Node-safe; implemented in G2)
 interface CarDef {
   id: string;
   name: string;
   stats: CarStats;            // see 2.2
   model: string;              // model id, see 2.3
   paints: number[];           // allowed colours
-  class?: string;             // for balancing and challenge rules
 }
 ```
 
@@ -63,12 +62,12 @@ Unlock rules don't live in these files (see 2.5). Test fixtures (`test`, `elevat
 
 Split today's `CAR` in two:
 
-- **`CarStats`**: what differs between cars. Top speed, acceleration, braking, steering rates, grip, drift values, nitro capacity, boost and fill rates, mass feel (wall bounce and scrub), visual body roll.
-- **World rules**: what stays shared, because it's physics, not the car. Gravity, crest stick, coyote time, landing thresholds and grade factor stay in a global config (`CAR` keeps them, or they move to a small `WORLD` config).
+- **`CarStats`**: top speed, acceleration, brake/reverse/drag, steering rates/responses, grip, drift/handbrake/slip/scrub values, wall bounce/scrub, body roll, nitro drain/boost/extra acceleration and starting meter.
+- **Shared rules**: `CAR` retains gravity, crest stick, coyote time, landing threshold, grade factor, air yaw and air pitch follow. `NITRO` retains refill rates/eligibility, distances and vertical limit. Capacity remains normalized 0-1; collider dimensions stay shared. See [0013](decisions/0013-per-car-stats.md) for the full split.
 
-`CarPhysics` gets a `stats` reference at construction, and handling, nitro and ground read `c.stats.x` instead of `CAR.x`. `AIDriver` reads its own car's stats. Traffic civilians get a `civilian` `CarDef`. The current `CAR` values become the default car's stats object, so the first refactor is **bit-identical**: parity 24/24, goldens unchanged. The tuning panel edits the selected car's stats object, which keeps the "read at point of use" rule.
+`CarPhysics` copies a stats template once at construction; handling, collision and nitro read `c.stats.x`, while ground retains shared world rules. `AIDriver` reads its own car's stats. Traffic civilians get a `civilian` `CarDef`. The current `CAR` values become the default car's stats object, so the first refactor is **bit-identical**: parity 24/24, goldens unchanged. The tuning panel edits only the player instance's stats, preserving the "read at point of use" rule. Camera, cosmetic gearboxes and audio use the player speed reference; `?car=<id>` selects the player definition.
 
-`test/handling.test.ts` and [TUNING.md](TUNING.md) become per-car: each shipped car gets its own targets, run by the same tests. Balancing rules (e.g. a car class can't beat another class's top speed) become tests too.
+`test/handling.test.ts` and [TUNING.md](TUNING.md) become per-car: each shipped car gets its own targets, run by the same tests. The two test cars have their own simple directional and sanity targets. Class balancing waits for a roster decision.
 
 ### 2.3 Car models and paint
 
@@ -122,7 +121,7 @@ Each step keeps the game playable and the gates green: build, tests and parity 2
 | Step | What | Depends on | Notes |
 |---|---|---|---|
 | **G1** Track registry + `RaceSetup` | Registry with the three current routes. `main.ts` builds a `RaceSetup` from URL flags, and `Game` takes the setup. Laps, traffic and seed come from the setup. | — | Bit-identical. Small. The first city track (C1b) should land through this. |
-| **G2** Per-car stats | `CarStats`, a car registry with one default car, `CarPhysics.stats`, and handling/nitro/ground/AI/traffic reading per-car stats. Then two test cars with different stats, and per-car handling targets. | G1 | Decision note (0013). Default car bit-identical; the test cars are new. |
+| **G2 done** Per-car stats | `CarStats`, a car registry with one default car, `CarPhysics.stats`, and handling/nitro/ground/AI/traffic reading per-car stats. Then two test cars with different stats, and per-car handling targets. | G1 | Decision note (0013). Default car bit-identical; the test cars are new. |
 | **G3** Game lifecycle | `Game.dispose()` and recreate without reloading the page. A leak test (create and dispose 20 races, memory and draw calls flat). | — | Needed before menus. |
 | **G4** Car models + paint | Model registry, the current model as the first entry, two procedural variants. | G2 | Imported models need their own note. |
 | **G5** Modes + time trial | Mode as system sets. Time trial with display ghost and best laps. Input recording behind a dev flag. | G1, G3 | Ghost format in a decision note. |
@@ -137,7 +136,7 @@ Each step keeps the game playable and the gates green: build, tests and parity 2
 Until the steps above land, new work should not widen the gaps:
 
 1. **New tracks go through one place.** No new `?track=` branches scattered through files. Until G1 exists, add the route in the same two spots as today and nowhere else.
-2. **No new per-car reads of global `CAR`** outside handling, nitro, ground, AI and traffic. New code that needs car stats takes them from the car.
+2. **Car-side values come from `car.stats` everywhere.** Registry values in `src/car/cars.ts` are templates, copied per instance at setup. Only world/air rules (`CAR`) and nitro refill rules (`NITRO`) stay global. Sliders edit the player instance. Presentation uses the player speed reference (0013).
 3. **The meta layer stays out of the simulation.** Fixed-step systems never read profile, unlock or menu state. A race is fully described by its `RaceSetup`.
 4. **New modes and objectives are systems** that listen to events. They don't edit physics, AI or race rules.
 5. **Keep determinism.** No `Math.random()` in fixed-step code. Seeds come from the setup.

@@ -1,6 +1,7 @@
 // Browser-side game: builds the world, owns the event bus and the two ordered system lists, and
 // runs the loop. Not Node-safe (Three.js scene, DOM, requestAnimationFrame); tests use
 // `stepSystems.ts` and `world.ts` instead.
+import { DEFAULT_CAR, type CarDef } from '../car/cars';
 import * as THREE from 'three';
 import { AIDriver } from '../ai/AIDriver';
 import { Car } from '../car/Car';
@@ -55,7 +56,7 @@ export class Game {
   private readonly input: PlayerInput;
   private last = 0;
 
-  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, autopilot: boolean, trackName: 'legacy' | 'test' | 'elevation' = 'legacy') {
+  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, autopilot: boolean, trackName: 'legacy' | 'test' | 'elevation' = 'legacy', playerCar: CarDef = DEFAULT_CAR) {
     const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 7000);
 
     const track: DrivingRoute = trackName === 'elevation' ? new NetworkRoute(ELEVATION_TRACK)
@@ -74,7 +75,7 @@ export class Game {
       const color = slot.isPlayer ? CAR_COLORS[0] : CAR_COLORS[(k % (CAR_COLORS.length - 1)) + 1];
       const aiDriven = !slot.isPlayer || autopilot;
       const driver = aiDriven ? new AIDriver(track, slot.aiLane, slot.skill) : null;
-      const car = new Car(track, physics, color, slot.isPlayer ? 'player' : 'rival', driver);
+      const car = new Car(track, physics, color, slot.isPlayer ? 'player' : 'rival', driver, slot.isPlayer ? playerCar : DEFAULT_CAR);
       car.phys.placeAt(track.wrapS(slot.s), slot.lane);
       scene.add(car.vis.root);
       cars.push(car);
@@ -92,7 +93,7 @@ export class Game {
     const input = (this.input = new PlayerInput(kb, (connected) => {
       if (hint) hint.innerHTML = connected ? baseHint + padHint : baseHint;
     }));
-    const dev = createDevTools(kb, renderer, scene, fx.bloom);
+    const dev = createDevTools(kb, renderer, scene, fx.bloom, world.player.phys.stats);
 
     // --- Systems ------------------------------------------------------------
     this.stepSystems = createStepSystems(world, this.bus, () => input.read());

@@ -1,3 +1,4 @@
+import { DEFAULT_CAR } from '../src/car/cars';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CAR } from '../src/car/carConfig';
 import { CAR_HALF_WIDTH } from '../src/car/carBody';
@@ -61,7 +62,7 @@ function spawn(physics: PhysicsWorld, z: number, y: number, grounded = true) {
 function drive(car: CarPhysics, speed = 0) {
   const slope = -car.support.nz / car.support.ny;
   const grade = car.grounded && speed >= 0.5 ? -CAR.gravity * CAR.gradeFactor * slope / Math.sqrt(1 + slope * slope) : 0;
-  car.vz = car.airborne ? speed : (speed - grade * DT) / (1 - (CAR.drag + 0.15) * DT);
+  car.vz = car.airborne ? speed : (speed - grade * DT) / (1 - (DEFAULT_CAR.stats.drag + 0.15) * DT);
   car.drive(emptyInput(), DT);
 }
 

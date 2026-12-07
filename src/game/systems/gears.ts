@@ -1,4 +1,4 @@
-import { createDrivetrain, stepDrivetrain } from '../../car/drivetrain';
+import { createDrivetrain, presentationSpeed, stepDrivetrain } from '../../car/drivetrain';
 import type { GameBus } from '../events';
 import type { System } from '../system';
 import type { World } from '../world';
@@ -14,7 +14,8 @@ export function gearSystem(world: World, bus: GameBus): System {
         let state = world.drivetrains.get(car);
         if (!state) world.drivetrains.set(car, (state = createDrivetrain()));
         const throttle = world.inputs.get(car)?.throttle ?? 0;
-        const shift = stepDrivetrain(state, car.phys.fwdSpeed, throttle, dt);
+        // All cosmetic gearboxes use the player reference (0013); default scaling is exactly 1.
+        const shift = stepDrivetrain(state, presentationSpeed(car.phys.fwdSpeed, world.player.phys.stats), throttle, dt);
         if (shift !== 0) bus.emit('gearShift', { car, gear: state.gear, up: shift > 0 });
       }
     },

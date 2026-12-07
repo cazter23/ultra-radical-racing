@@ -20,6 +20,7 @@ node scripts/parity.mjs --base <main-checkout> # full exact review gate, includi
 - **`?track=elevation`** selects the 2.252 km figure-eight with a ramp, y = 8 bridge over the street, and jump (e.g. `?track=elevation&autopilot&mute`).
 - **`?track=test`** selects the flat 1.505 km variable-width fixture; omit it for the original loop.
 - **`?traffic`** enables Phase 4 civilian traffic on both flat routes (`TRAFFIC.enabled`, OFF by default; ignored on `?track=elevation` until T5).
+- **`?car=<id>`** selects the player car from `src/car/cars.ts` (`default`, `test-quick`, `test-fast`; unknown ids use default). Test cars are temporary placeholders.
 - **`?autopilot`** in the URL hands the player car to the AI, for hands-off checks.
 - **`?mute`** starts the game with all audio muted (M still toggles).
 - **Agents always run the game muted:** open it with `?mute` (e.g. `?autopilot&mute`). Any key or pointer event, even a synthetic one, starts the audio, and the user hears it.
@@ -46,6 +47,7 @@ src/
   physics/rapier.ts    Rapier import + initPhysics() (async WASM init)    [Node-safe]
   physics/PhysicsWorld.ts  the Rapier world: wall colliders, step, contact queries  [Node-safe]
   physics/trackWalls.ts    collider bands from shared route barrier runs   [Node-safe]
+  car/cars.ts, carStats.ts  Node-safe car registry/templates + CarStats; copied once per car
   car/CarPhysics.ts    owns car state + its Rapier body; drive() = handling, stepCars() = Rapier
                        step + walls + contacts, senseCars() = nitro + near-miss  [Node-safe]
   car/handling.ts, collision.ts, proximity.ts, nitro.ts, carBody.ts
@@ -72,7 +74,8 @@ src/
                        and post-processing (bloom)
   debug/devTools.ts    HUD + lil-gui tuning panel
   Tuning, one file per area next to the code it tunes:
-    car/carConfig.ts (CAR, CAR_COLORS)   car/nitroConfig.ts (NITRO)   ai/aiConfig.ts (AI)
+    car/cars.ts (per-car stats templates)   car/carConfig.ts (CAR world/air rules, CAR_COLORS)
+    car/nitroConfig.ts (NITRO shared refill rules)   ai/aiConfig.ts (AI)
     camera/cameraConfig.ts (CAMERA)   render/renderConfig.ts (RENDER, SPEED_LINES)   track/trackConfig.ts (TRACK)
     car/drivetrainConfig.ts (DRIVETRAIN)   audio/audioConfig.ts (AUDIO)   game/raceConfig.ts (RACE)
     traffic/trafficConfig.ts (TRAFFIC)   input/inputConfig.ts (INPUT)
@@ -98,10 +101,10 @@ docs/                  vision, roadmap, architecture, tuning targets, decision r
   - New behaviour (audio, particles, traffic, race logic) is a **system** added to `Game`'s ordered lists, not an edit to the loop. See "How to add a system" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
   - Gameplay moments (`wallHit`, `nearMiss`, `driftStart/End`, `nitroStart/End`, `carHit`, `gearShift`) are **events** on the bus. React with `bus.on`; don't poll `CarPhysics` flags from new code.
   - `CarPhysics` stays unaware of the bus; the `eventDetection` system emits from the fixed step. Fixed-step systems use only the `dt` they're given, never frame time.
-- **Tuning lives in the per-area config files** (`carConfig.ts`, `nitroConfig.ts`, `aiConfig.ts`, `cameraConfig.ts`, `renderConfig.ts`, `trackConfig.ts`; paths in Layout above).
+- **Tuning lives in per-car `src/car/cars.ts` stats templates and the per-area config files** (`carConfig.ts`, `nitroConfig.ts`, `aiConfig.ts`, `cameraConfig.ts`, `renderConfig.ts`, `trackConfig.ts`; paths in Layout above).
   - The config objects are mutable because the lil-gui panel edits them live.
-  - Read `CAR.x` at the point of use. Never copy values into module-level constants.
-  - New tunables go in the config file of the area they tune, plus a slider in `devTools.ts` if they affect feel. Don't make a new catch-all config file.
+  - `CarPhysics.stats` is a mutable per-instance copy made at construction. Read `car.stats.x` at the point of use; Car/Nitro sliders edit only the player instance. Shared world/air rules remain in `CAR`, shared nitro refill rules in `NITRO`. Never cache these values in module-level constants.
+  - New per-car values go in `CarStats` and `cars.ts`; shared tunables go in the config file of the area they tune, plus a slider in `devTools.ts` if they affect feel. Don't make a new catch-all config file.
 - **One input shape.** Player and AI both produce a `DriveInput` and share `CarPhysics`. Don't fork physics per driver.
 - **Physics init is async.** Rapier's WASM must be compiled before any `PhysicsWorld` exists: `main.ts` awaits `initPhysics()` before `new Game`, and tests get it from `test/setup.ts`. A car needs a world (`new CarPhysics(track, physics)`); move it only with `placeAt` ([decision 0009](docs/decisions/0009-rapier-car-bodies.md)).
 - **Node-safe modules** (`Track`, `CarPhysics`, `physics/`, `AIDriver`, the config files, and the files marked in Layout under `game/`) are imported by tests.

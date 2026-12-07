@@ -151,7 +151,7 @@ These three changes go in before phase 1, which is the first phase to need them.
 
 **Scope**
 - G1: track registry and a single `RaceSetup` input to `Game` (URL flags become a dev shortcut).
-- G2: per-car stats (`CarStats` on each car instead of the global `CAR`), a car registry and per-car handling targets. Needs a decision note.
+- **G2 done:** Node-safe `CarStats` and `car/cars.ts` registry (`default`, `civilian`, temporary `test-quick`/`test-fast`). Each physics instance owns mutable stats; handling, walls, nitro, AI, traffic inversion and race guards read them in place. World/air rules and nitro refill rules remain shared. Car/Nitro tuning edits only the player; `?car=<id>` selects its template. Camera, cosmetic gearboxes and audio use the player speed reference. [Decision 0013](decisions/0013-per-car-stats.md) records the split. Default handling thresholds/values and goldens unchanged; 24/24 parity against the separate base. New per-car handling, live-edit isolation, civilian inversion and seeded mixed-field tests pass; all six mixed entrants finish two laps in 117.3 s with zero stuck resets. Build and 351 tests pass. All three muted dev URLs were rendered and inspected in Chrome with fixed-step advancement under slow software WebGL; player-only slider edits were confirmed.
 - G3: `Game.dispose()`, so races start and end without reloading the page.
 - G4: car model registry and paint.
 - G5: modes as system sets; time trial with a ghost.

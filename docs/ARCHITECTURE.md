@@ -131,7 +131,8 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `track/routeGround.ts` | Track-side `buildRouteGroundMesh(route)` producing shared-vertex `{ vertices, indices }` road-surface triangles in `GroundIndex` format. Node-safe. | NetworkRoute |
 | `track/DrivingRoute.ts`, `networkGeometry.ts`, `networkMesh.ts` | Runtime flat/network union; Node-safe deck-height barrier/slab/pier geometry shared with physics; independent Three.js elevation fixture renderer | Track, NetworkRoute, routeGround |
 | `track/trackMesh.ts` | Sunlit slate asphalt, light-concrete urban kerbs, sub-bloom amber-yellow/white lane markings, precast concrete Jersey barriers (collider-aligned inner faces + merged 3D top/outer concrete body + single thin cyan/magenta accent line), 10 m instanced amber/white reflector delineators, single emerald-green Start/Finish steel truss gantry at `track.startS`, and asphalt checker strip (DOM canvas textures, per-sample elevation ready, live `refreshTrackMaterials()`) | Track, RENDER |
-| `car/CarPhysics.ts` | Owns the car state, its Rapier body and the public surface (`drive`, `placeAt`, `speed`, `s`, `CarContact`), plus `stepCars` and `senseCars`, which run the physics and sensing halves of the step for all cars (see "Car physics modules") | the car modules, PhysicsWorld, Track |
+| `car/carStats.ts`, `cars.ts` | Node-safe `CarStats` + `CarDef` registry/templates (`default`, `civilian`, two temporary test cars); `getCar` safely resolves dev ids | carConfig (palette) |
+| `car/CarPhysics.ts` | Owns independent mutable `stats` (copied once at construction), the car state, its Rapier body and the public surface (`drive`, `placeAt`, `speed`, `s`, `CarContact`), plus `stepCars` and `senseCars`, which run the physics and sensing halves of the step for all cars (see "Car physics modules") | the car modules, PhysicsWorld, Track |
 | `car/ground.ts` | Grounded vertical velocity, takeoff prediction, airborne gravity, landing clamp and coyote timer. Node-safe. | car config, carBody, PhysicsWorld |
 | `car/handling.ts` | Steering ramp and yaw, the grip model ([decision 0002](decisions/0002-arcade-grip-model.md)), longitudinal accel/brake/drag, drift detection. Produces the new velocity; takes `boosting` and `vmax` from nitro. Node-safe. | car and nitro config |
 | `car/collision.ts` | The wall response, given Rapier's contact normal: bounce, scrub, nose nudge along the wall, `wallImpact`. Car-vs-car bumps are Rapier's. No nitro or near-miss logic. Node-safe. | car config |
@@ -159,8 +160,9 @@ One per area; the lil-gui panel edits them live, so read values at the point of 
 
 | File | Exports |
 |---|---|
-| `car/carConfig.ts` | `CAR`, `CAR_COLORS` |
-| `car/nitroConfig.ts` | `NITRO` |
+| `car/cars.ts` | Per-car stats templates; live sliders edit only `world.player.phys.stats` |
+| `car/carConfig.ts` | `CAR` shared world/air rules, legacy radius, `CAR_COLORS` |
+| `car/nitroConfig.ts` | `NITRO` shared refill rules and sensing distances |
 | `ai/aiConfig.ts` | `AI` |
 | `camera/cameraConfig.ts` | `CAMERA` |
 | `render/renderConfig.ts` | `RENDER` |
@@ -218,6 +220,10 @@ E2 verification: `npm run build` passes; `npm test` passes 206 tests in 23 files
 E3 verification used the requested main snapshot `06dfe50`. All 24 traces matched, including both 90 s AI races, and both routes kept positive zero for Y and vertical velocity. The full suite passed 235 tests in 12.34 s. Seeded Chrome captures after eight simulated seconds of muted autopilot matched the pre-E3 build (`6a908c1`) byte for byte on both routes.
 
 ## Car physics modules
+
+`CarPhysics(track, physics, stats = DEFAULT_CAR.stats, opts?)` owns a per-instance stats copy and its Rapier body. Handling, collision, nitro and AI read those values in place; ground reads shared `CAR` world rules. `TrafficRuntime` constructs civilians from `CIVILIAN_CAR.stats` and passes `phys.stats` to pedal inversion. Race teleport guards use the entrant's own speed/boost stats. Restart retains the same stats object and restores its `startingNitro`. No new per-tick allocations. See [0013](decisions/0013-per-car-stats.md).
+
+`?car=<id>` resolves the player definition in `main.ts`; `Game` passes it only to the player and binds tuning to that instance. Camera uses player `maxSpeed`; cosmetic gearboxes and player audio use `presentationSpeed`, scaling speed by `DRIVETRAIN.referenceMaxSpeed / player.stats.maxSpeed` (authored reference 70 m/s). Body roll uses each car's own stats; HUD speed stays physical.
 
 `CarPhysics` owns the state and its Rapier body; each part is plain functions over it, typed with a narrow interface (or `Pick<>`) that shows what it reads and writes. One fixed step runs in three parts, because all cars share one Rapier step:
 
@@ -314,7 +320,7 @@ Pure, Node-safe Phase 4 building blocks under `src/traffic/` (decision 0012, T0)
 
 - `traffic/trafficConfig.ts`: mutable `TRAFFIC` tuning object (cruise speeds, IDM parameters, density/window/cap, and fixed simulation-side visibility bounds; never reads `CAMERA`).
 - `traffic/laneFollow.ts`: allocation-free lane-centre pursuit targeting, seam wrapping, bend speed limits and persistent forward-lane discovery through `RaceRoute`/`Section` queries only.
-- `traffic/idm.ts`: IDM desired gap and clamped acceleration, plus a separate longitudinal pedal inversion against `CAR`/`NITRO` with drag compensation and reverse-safe stopped hold.
+- `traffic/idm.ts`: IDM desired gap and clamped acceleration, plus a separate longitudinal pedal inversion against each civilian's live stats with drag compensation and reverse-safe stopped hold.
 - `traffic/pool.ts`: fixed-capacity `TrafficPool` with lowest-free slot activation, monotonic generation counters, explicit retirement, stable slot-order iteration and reusable typed-array lane-occupancy buffers with seam-aware nearest-leader queries.
 - `traffic/spawn.ts`: deterministic `TrafficSpawner` with its own Mulberry32 streams (traffic seed + per-slot streams, zero `Math.random()`), fixed-order candidate offsets, overlap/braking-gap/roadblock/visibility guards, rounded-down density target and A7-style `reset({ reroll })`.
 
@@ -395,7 +401,7 @@ Every fixed-input golden step also asserts y = vy = 0, grounded = true and airbo
 
 ## Slopes and flight rules (E5)
 
-The ground-handling path supplies `longitudinal` with gravity along the nose, skipping grades below 15% when stopped without throttle. `gradeAccel !== 0` guards the addition, preserving the flat instructions and values. After coyote time, `steerInAir` only turns the nose within `CAR.maxSlip` of velocity; grip, throttle, brakes, drag and drift detection stop. Nitro drains normally and adds horizontal thrust without a speed cap; drift fill stops. Touchdown preserves horizontal velocity. `landedAirTime` retains the just-completed duration for exactly the landing step, since `airTime` immediately returns to zero. Reset and placement clear it.
+The ground-handling path supplies `longitudinal` with gravity along the nose, skipping grades below 15% when stopped without throttle. `gradeAccel !== 0` guards the addition, preserving the flat instructions and values. After coyote time, `steerInAir` only turns the nose within `car.stats.maxSlip` of velocity; grip, throttle, brakes, drag and drift detection stop. Nitro drains normally and adds horizontal thrust without a speed cap; drift fill stops. Touchdown preserves horizontal velocity. `landedAirTime` retains the just-completed duration for exactly the landing step, since `airTime` immediately returns to zero. Reset and placement clear it.
 
 `eventDetection` compares support/airborne transitions and emits the events above. `rumble` subscribes to `landing` for the player: peak `INPUT.rumbleLanding * clamp(impact / 18, 0, 1)`, duration 90-220 ms, strong/weak motors 1/0.6. Like crash rumble, it ignores `FX.enabled` but respects the input vibration switch and global strength. Takeoff itself has no vibration.
 

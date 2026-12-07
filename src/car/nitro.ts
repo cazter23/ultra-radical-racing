@@ -1,4 +1,4 @@
-import { CAR } from './carConfig';
+import type { CarStats } from './carStats';
 import { NITRO } from './nitroConfig';
 import type { DriveInput } from '../input/Keyboard';
 
@@ -11,6 +11,7 @@ import type { DriveInput } from '../input/Keyboard';
 
 /** What the drain reads and writes. */
 export interface NitroDrainState {
+  readonly stats: CarStats;
   nitro: number;
   boosting: boolean;
   maxSpeedMul: number;
@@ -19,12 +20,13 @@ export interface NitroDrainState {
 /** Decides `boosting`, drains the meter, and returns this step's top speed for handling. */
 export function drainNitro(c: NitroDrainState, inp: DriveInput, dt: number): number {
   c.boosting = inp.nitro && c.nitro > 0;
-  if (c.boosting) c.nitro = Math.max(0, c.nitro - NITRO.drainRate * dt);
-  return CAR.maxSpeed * c.maxSpeedMul * (c.boosting ? NITRO.speedMult : 1);
+  if (c.boosting) c.nitro = Math.max(0, c.nitro - c.stats.drainRate * dt);
+  return c.stats.maxSpeed * c.maxSpeedMul * (c.boosting ? c.stats.speedMult : 1);
 }
 
 /** What the per-car fills read and write. */
 export interface NitroFillState {
+  readonly stats: CarStats;
   nitro: number;
   fwdSpeed: number;
   drifting: boolean;
@@ -41,7 +43,7 @@ export interface NitroFillState {
 export function fillNitro(c: NitroFillState, wallGap: number, sinceWallTouch: number, dt: number) {
   const fwd = c.fwdSpeed;
   if (fwd > NITRO.minSpeedForFill) {
-    const speedK = Math.min(1, fwd / CAR.maxSpeed);
+    const speedK = Math.min(1, fwd / c.stats.maxSpeed);
     if (c.drifting && !c.airborne) c.nitro += NITRO.driftFill * Math.min(1, c.slip / 0.5) * speedK * dt;
     if (wallGap < NITRO.wallNearMissDist && sinceWallTouch > 0.4) {
       c.nitro += NITRO.wallNearMissFill * (1 - wallGap / NITRO.wallNearMissDist) * dt;

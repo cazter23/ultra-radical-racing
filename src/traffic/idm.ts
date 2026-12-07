@@ -1,10 +1,10 @@
-import { CAR } from '../car/carConfig';
-import { NITRO } from '../car/nitroConfig';
+import { CIVILIAN_CAR } from '../car/cars';
+import type { CarStats } from '../car/carStats';
 import { TRAFFIC } from './trafficConfig';
 
 /**
  * IDM car-following model and longitudinal pedal inversion (decision 0012 §2).
- * Pure, allocation-free functions; every constant is read from `TRAFFIC`, `CAR` or `NITRO`
+ * Pure, allocation-free functions; every constant is read from `TRAFFIC` or the civilian stats
  * at the point of use.
  */
 
@@ -75,8 +75,8 @@ export function idmAcceleration(
 /**
  * Translates a requested longitudinal acceleration (m/s²) into `{ throttle, brake }` against
  * the shared longitudinal model in `car/handling.ts`:
- * - compensates aerodynamic/rolling drag (`CAR.drag`) while cruising so steady speed holds accurately
- * - accounts for `CAR.accel * (1 - (v / vmax)²)` thrust roll-off, `CAR.brake`, `NITRO` boost when
+ * - compensates aerodynamic/rolling drag (`stats.drag`) while cruising so steady speed holds accurately
+ * - accounts for `stats.accel * (1 - (v / vmax)²)` thrust roll-off, `stats.brake`, per-car boost when
  *   enabled, overspeed bleed and lift-off drag (`TRAFFIC.coastDragExtra`)
  * - holds zero input once stopped or below `TRAFFIC.stopBrakeSpeed` so braking never engages reverse
  */
@@ -85,6 +85,7 @@ export function accelToPedals(
   speed: number,
   out: PedalOutput,
   boosting = false,
+  stats: CarStats = CIVILIAN_CAR.stats,
 ): PedalOutput {
   const clampedAccel = Math.max(-TRAFFIC.idmMaxBrake, requestedAccel);
   const v = Math.max(0, speed);
@@ -96,14 +97,14 @@ export function accelToPedals(
     return out;
   }
 
-  const vmax = boosting ? CAR.maxSpeed * NITRO.speedMult : CAR.maxSpeed;
-  const extraAccel = boosting && v < vmax ? NITRO.extraAccel : 0;
-  const baseDrag = v * CAR.drag;
+  const vmax = boosting ? stats.maxSpeed * stats.speedMult : stats.maxSpeed;
+  const extraAccel = boosting && v < vmax ? stats.extraAccel : 0;
+  const baseDrag = v * stats.drag;
   const neededThrust = clampedAccel + baseDrag - extraAccel;
 
   if (neededThrust > 0 && v < vmax) {
     const r = v / vmax;
-    const availAccel = CAR.accel * (1 - r * r);
+    const availAccel = stats.accel * (1 - r * r);
     if (availAccel > 0) {
       const t = neededThrust / availAccel;
       out.throttle = t > 1 ? 1 : t;
@@ -121,13 +122,13 @@ export function accelToPedals(
     return out;
   }
 
-  const coastDrag = v * (CAR.drag + TRAFFIC.coastDragExtra);
+  const coastDrag = v * (stats.drag + TRAFFIC.coastDragExtra);
   const overspeedBleed = v > vmax ? (v - vmax) * TRAFFIC.overspeedBleedRate : 0;
   const passiveDecel = coastDrag + overspeedBleed;
   const neededBrake = -clampedAccel - passiveDecel;
 
-  if (neededBrake > 0 && CAR.brake > 0) {
-    const b = neededBrake / CAR.brake;
+  if (neededBrake > 0 && stats.brake > 0) {
+    const b = neededBrake / stats.brake;
     out.brake = b > 1 ? 1 : b;
   } else {
     out.brake = 0;

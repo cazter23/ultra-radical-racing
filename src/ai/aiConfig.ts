@@ -17,7 +17,7 @@ export const AI = {
   // Per-driver character (rivals only; player autopilot at skill=1 keeps reference behaviour)
   topSpeedBase: 0.915, // straight-line speed cap share for the fastest rival (anchors near drag-limited speed)
   topSpeedSpread: 0.95, // straight-line cap loss per unit skill below top rival
-  speedJitter: 0.038, // straight-line speed contrast (±fraction of CAR.maxSpeed, traded against cornering)
+  speedJitter: 0.038, // straight-line speed contrast (±fraction of car.stats.maxSpeed, traded against cornering)
   cornerSkillSpread: 1.15, // lateralGrip share loss per unit (1 - skill)
   brakePointSpread: 2.0, // braking horizon increase per unit (1 - skill); lower skill brakes earlier
   traitJitter: 0.095, // cornering/braking personality contrast (±fraction, opposite to speedJitter)

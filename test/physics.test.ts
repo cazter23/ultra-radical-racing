@@ -1,12 +1,11 @@
+import { DEFAULT_CAR } from '../src/car/cars';
 // The Rapier seam (decision 0009): free driving moves the body by exactly handling's velocity, the
 // wall response is applied once, nothing tunnels through a wall, and the sim is deterministic.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
 import { AI } from '../src/ai/aiConfig';
 import { wallLimit } from '../src/car/carBody';
-import { CAR } from '../src/car/carConfig';
 import { CarPhysics, senseCars, stepCars } from '../src/car/CarPhysics';
-import { NITRO } from '../src/car/nitroConfig';
 import { gridSlot } from '../src/game/grid';
 import { emptyInput } from '../src/input/Keyboard';
 import { DT, getTrack, newPhysics, openTrack, seededRandom, stepBare } from './harness';
@@ -45,7 +44,7 @@ describe('walls', () => {
   }
 
   it.each([15, 45, 90])('never tunnels: %i° into the wall at nitro top speed, holding throttle and nitro', (angle) => {
-    const { track, physics, car } = hit(CAR.maxSpeed * NITRO.speedMult * 3.6, angle);
+    const { track, physics, car } = hit(DEFAULT_CAR.stats.maxSpeed * DEFAULT_CAR.stats.speedMult * 3.6, angle);
     car.nitro = 1;
     let maxLat = 0;
     for (let i = 0; i < 240; i++) {
@@ -66,10 +65,10 @@ describe('walls', () => {
         expect(wall.nx * -car.proj.tz + wall.nz * car.proj.tx).toBeGreaterThan(0.999); // ≈ the right wall's outward normal
         const { nx, nz } = wall;
         const vn = vIn.vx * nx + vIn.vz * nz;
-        const scrub = 1 - CAR.wallScrub * (vn / Math.hypot(vIn.vx, vIn.vz));
+        const scrub = 1 - DEFAULT_CAR.stats.wallScrub * (vn / Math.hypot(vIn.vx, vIn.vz));
         const vnOut = car.vx * nx + car.vz * nz;
         expect(car.wallImpact).toBeCloseTo(vn, 3);
-        expect(vnOut).toBeCloseTo(-CAR.wallBounce * vn * scrub, 2);
+        expect(vnOut).toBeCloseTo(-DEFAULT_CAR.stats.wallBounce * vn * scrub, 2);
       }
     }
     expect(car.wallImpact).toBeGreaterThan(0);

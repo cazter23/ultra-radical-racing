@@ -1,5 +1,6 @@
 // Cosmetic gearbox + RPM model, derived only from road speed and throttle. Node-safe. It never
 // feeds back into physics: acceleration stays exactly what CarPhysics says it is.
+import type { CarStats } from './carStats';
 import { DRIVETRAIN } from './drivetrainConfig';
 
 export interface DrivetrainState {
@@ -76,4 +77,9 @@ export function stepDrivetrain(s: DrivetrainState, speed: number, throttle: numb
   }
   s.rpm = displayRpm(s.gear, speed, throttle);
   return shift;
+}
+
+/** Convert road speed to the authored presentation scale using the player's live stats. */
+export function presentationSpeed(speed: number, playerStats: CarStats): number {
+  return speed * (DRIVETRAIN.referenceMaxSpeed / playerStats.maxSpeed);
 }

@@ -1,3 +1,4 @@
+import { presentationSpeed } from '../../car/drivetrain';
 import { AUDIO, ENGINE_VOICES } from '../../audio/audioConfig';
 import { carCrunchStrength, downshiftBlip, shiftDip, wallCrunchStrength, whooshStrength } from '../../audio/audioCurves';
 import { AudioEngine, createAudioFrame } from '../../audio/AudioEngine';
@@ -108,7 +109,8 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard): Syst
 
       frame.rpm = rpm;
       frame.throttle = throttle;
-      frame.speed = p.speed;
+      // The authored audio speed curves follow the player's live max-speed reference (0013).
+      frame.speed = presentationSpeed(p.speed, p.stats);
       frame.slip = p.slip;
       frame.drifting = drifting;
       frame.boosting = boosting;

@@ -1,3 +1,4 @@
+import { DEFAULT_CAR, type CarDef } from './cars';
 import * as THREE from 'three';
 import type { AIDriver } from '../ai/AIDriver';
 import type { CarEntity, CarRole } from '../game/world';
@@ -61,9 +62,10 @@ export class Car implements CarEntity {
     hex: number,
     readonly role: CarRole = 'rival',
     readonly driver: AIDriver | null = null,
+    readonly definition: CarDef = DEFAULT_CAR,
   ) {
     this.hex = hex;
-    this.phys = new CarPhysics(track, physics);
+    this.phys = new CarPhysics(track, physics, definition.stats);
     this.vis = buildCarMesh(hex);
     this.vis.root.rotation.order = 'YXZ';
   }
@@ -122,7 +124,7 @@ export class Car implements CarEntity {
     root.rotation.z = this.rootRoll;
 
     const k = 1 - Math.exp(-14 * dt);
-    const targetRoll = THREE.MathUtils.clamp(p.yawRate * p.fwdSpeed * CAR.bodyRoll, -CAR.bodyRollMax, CAR.bodyRollMax);
+    const targetRoll = THREE.MathUtils.clamp(p.yawRate * p.fwdSpeed * p.stats.bodyRoll, -p.stats.bodyRollMax, p.stats.bodyRollMax);
     const targetPitch = THREE.MathUtils.clamp(-p.longAccel * 0.0018, -0.05, 0.05);
     this.roll += (targetRoll - this.roll) * k;
     this.pitch += (targetPitch - this.pitch) * k;

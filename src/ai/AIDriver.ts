@@ -308,7 +308,7 @@ export class AIDriver {
     let cornerTarget = Math.sqrt(AI.lateralGrip / Math.max(maxC, 1e-4));
     const crestCap = t.verticalCurvatureAt ? this.crestSpeed(s, horizon) : Infinity;
     if (t.verticalCurvatureAt) cornerTarget = Math.min(cornerTarget, crestCap);
-    let target = Math.min(CAR.maxSpeed * this.skill * speedMul, cornerTarget);
+    let target = Math.min(car.stats.maxSpeed * this.skill * speedMul, cornerTarget);
     if (blocker && blockGap < 12) target = Math.min(target, blocker.fwdSpeed + 2);
 
     o.throttle = v < target ? 1 : 0;
@@ -522,7 +522,7 @@ export class AIDriver {
     let cornerTarget = Math.sqrt(AI.lateralGrip / Math.max(maxC, 1e-4));
     const crestCap = t.verticalCurvatureAt ? this.crestSpeed(s, horizon) : Infinity;
     if (t.verticalCurvatureAt) cornerTarget = Math.min(cornerTarget, crestCap);
-    const baseTarget = Math.min(CAR.maxSpeed * this.skill * speedMul, cornerTarget);
+    const baseTarget = Math.min(car.stats.maxSpeed * this.skill * speedMul, cornerTarget);
 
     if (this.passHoldT > 0) this.passHoldT = Math.max(0, this.passHoldT - dt);
     if (this.reopenT > 0) this.reopenT = Math.max(0, this.reopenT - dt);
@@ -899,7 +899,7 @@ export class AIDriver {
 
     // --- 1. Per-driver character & curvature scan ----------------------------
     const deficit = Math.max(0, 1 - this.skill);
-    // Anchor straight cap near the car's drag-limited speed (~0.884 × CAR.maxSpeed) and trade speed
+    // Anchor straight cap near the car's drag-limited speed (~0.884 × car.stats.maxSpeed) and trade speed
     // against cornering grip via `archetype` so rivals battle on both straights and bends.
     const speedShare = Math.max(
       0.76,
@@ -913,7 +913,7 @@ export class AIDriver {
       1.0,
       Math.min(1.45, 1 + deficit * AI.brakePointSpread + (this.brakeBias + 1) * 0.5 * AI.traitJitter * 1.4),
     );
-    const straightCap = CAR.maxSpeed * speedShare * speedMul;
+    const straightCap = car.stats.maxSpeed * speedShare * speedMul;
 
     const baseHorizon = (30 + v * 1.1) * brakeScale;
     const effectiveHorizon =

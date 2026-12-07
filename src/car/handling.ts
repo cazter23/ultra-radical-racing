@@ -1,5 +1,5 @@
+import type { CarStats } from './carStats';
 import { CAR } from './carConfig';
-import { NITRO } from './nitroConfig';
 import type { DriveInput } from '../input/Keyboard';
 
 /**
@@ -12,6 +12,7 @@ import type { DriveInput } from '../input/Keyboard';
 
 /** What steering and yaw read and write. */
 export interface SteerState {
+  readonly stats: CarStats;
   heading: number;
   vx: number;
   vz: number;
@@ -25,26 +26,26 @@ export interface SteerState {
 export function steerAndYaw(c: SteerState, inp: DriveInput, dt: number): number {
   // Ramp toward the key quickly; return to centre even faster so the car settles.
   const returning = Math.abs(inp.steer) < Math.abs(c.steer) || inp.steer * c.steer < 0;
-  const steerK = returning ? CAR.steerReturn : CAR.steerResponse;
+  const steerK = returning ? c.stats.steerReturn : c.stats.steerResponse;
   c.steer += (inp.steer - c.steer) * Math.min(1, steerK * dt);
   const fwd0 = c.vx * Math.sin(c.heading) + c.vz * Math.cos(c.heading);
-  const speedRatio = Math.min(1, Math.abs(fwd0) / CAR.maxSpeed);
+  const speedRatio = Math.min(1, Math.abs(fwd0) / c.stats.maxSpeed);
 
   // Sliding only starts from the handbrake; normal turns stay planted (their
   // slip stays under driftSlipAngle). Once a drift is going, grip eases back
   // in as the slip shrinks, so releasing Shift doesn't snap the car straight.
   c.handbraking = inp.handbrake && fwd0 > 10;
-  const holdK = Math.min(1, Math.max(0, (c.slip - CAR.driftSlipAngle) / 0.15));
-  const grip = c.handbraking ? CAR.handbrakeGrip : CAR.grip + (CAR.driftHoldGrip - CAR.grip) * holdK;
+  const holdK = Math.min(1, Math.max(0, (c.slip - c.stats.driftSlipAngle) / 0.15));
+  const grip = c.handbraking ? c.stats.handbrakeGrip : c.stats.grip + (c.stats.driftHoldGrip - c.stats.grip) * holdK;
 
   // Extra yaw only in a real drift (beyond the drift threshold), so normal
   // cornering doesn't feed back into itself.
-  const driftAmt = c.handbraking ? 1 : Math.min(1, Math.max(0, (c.slip - CAR.driftSlipAngle) / 0.2));
-  let rate = CAR.steerRateLow + (CAR.steerRateHigh - CAR.steerRateLow) * speedRatio;
+  const driftAmt = c.handbraking ? 1 : Math.min(1, Math.max(0, (c.slip - c.stats.driftSlipAngle) / 0.2));
+  let rate = c.stats.steerRateLow + (c.stats.steerRateHigh - c.stats.steerRateLow) * speedRatio;
   rate *= Math.min(1, Math.abs(fwd0) / 8); // no spinning on the spot
-  rate *= 1 + (CAR.driftSteerBoost - 1) * driftAmt;
+  rate *= 1 + (c.stats.driftSteerBoost - 1) * driftAmt;
   const targetYaw = -c.steer * rate * Math.sign(fwd0 || 1);
-  c.yawRate += (targetYaw - c.yawRate) * Math.min(1, CAR.yawResponse * dt);
+  c.yawRate += (targetYaw - c.yawRate) * Math.min(1, c.stats.yawResponse * dt);
   c.heading += c.yawRate * dt;
   return grip;
 }
@@ -62,7 +63,7 @@ export interface BodyFrame {
 }
 
 /** What grip reads and writes. */
-export type GripState = Pick<SteerState, 'heading' | 'vx' | 'vz'>;
+export type GripState = Pick<SteerState, 'heading' | 'vx' | 'vz' | 'stats'>;
 
 /**
  * Arcade model: grip rotates the velocity *direction* toward the nose, so
@@ -78,15 +79,15 @@ export function applyGrip(c: GripState, grip: number, dt: number, out?: BodyFram
     const velAngle = Math.atan2(c.vx, c.vz);
     let slip = Math.atan2(Math.sin(velAngle - c.heading), Math.cos(velAngle - c.heading));
     slip *= Math.exp(-grip * dt);
-    slip = Math.max(-CAR.maxSlip, Math.min(CAR.maxSlip, slip));
-    spd -= spd * CAR.slideScrub * Math.abs(slip) * dt;
+    slip = Math.max(-c.stats.maxSlip, Math.min(c.stats.maxSlip, slip));
+    spd -= spd * c.stats.slideScrub * Math.abs(slip) * dt;
     const a = c.heading + slip;
     c.vx = Math.sin(a) * spd;
     c.vz = Math.cos(a) * spd;
   } else {
     // Slow / reversing: plain lateral damping.
     const f0 = c.vx * fx + c.vz * fz;
-    const l0 = (c.vx * rx + c.vz * rz) * Math.exp(-CAR.grip * dt);
+    const l0 = (c.vx * rx + c.vz * rz) * Math.exp(-c.stats.grip * dt);
     c.vx = fx * f0 + rx * l0;
     c.vz = fz * f0 + rz * l0;
   }
@@ -106,6 +107,7 @@ export function applyGrip(c: GripState, grip: number, dt: number, out?: BodyFram
 
 /** What the longitudinal step reads and writes. */
 export interface LongitudinalState {
+  readonly stats: CarStats;
   vx: number;
   vz: number;
   handbraking: boolean;
@@ -136,22 +138,22 @@ export function longitudinal(
 
   if (inp.throttle > 0 && fwd < vmax) {
     const r = Math.max(0, fwd) / vmax;
-    fwd += CAR.accel * inp.throttle * (1 - r * r) * dt;
+    fwd += c.stats.accel * inp.throttle * (1 - r * r) * dt;
   }
-  if (boosting && fwd < vmax) fwd += NITRO.extraAccel * dt;
+  if (boosting && fwd < vmax) fwd += c.stats.extraAccel * dt;
   if (fwd > vmax) fwd -= (fwd - vmax) * 1.2 * dt; // bleed off after boost ends
   if (inp.brake > 0) {
-    if (fwd > 0.5) fwd = Math.max(0, fwd - CAR.brake * inp.brake * dt);
-    else fwd = Math.max(-CAR.reverseMax, fwd - CAR.accel * 0.5 * inp.brake * dt);
+    if (fwd > 0.5) fwd = Math.max(0, fwd - c.stats.brake * inp.brake * dt);
+    else fwd = Math.max(-c.stats.reverseMax, fwd - c.stats.accel * 0.5 * inp.brake * dt);
   }
-  fwd -= fwd * (CAR.drag + (inp.throttle > 0 ? 0 : 0.15)) * dt;
-  if (c.handbraking) fwd -= fwd * CAR.handbrakeDrag * dt;
+  fwd -= fwd * (c.stats.drag + (inp.throttle > 0 ? 0 : 0.15)) * dt;
+  if (c.handbraking) fwd -= fwd * c.stats.handbrakeDrag * dt;
 
   if (gradeAccel !== 0) fwd += gradeAccel * dt;
 
   c.slip = Math.atan2(Math.abs(lat), Math.max(Math.abs(fwd), 1));
-  c.drifting = c.slip > CAR.driftSlipAngle && fwd > 15;
-  if (c.drifting) fwd -= fwd * CAR.driftDrag * dt;
+  c.drifting = c.slip > c.stats.driftSlipAngle && fwd > 15;
+  if (c.drifting) fwd -= fwd * c.stats.driftDrag * dt;
 
   c.longAccel = (fwd - fwdBefore) / dt;
   c.fwdSpeed = fwd;
@@ -167,14 +169,14 @@ export function steerInAir(c: SteerState & LongitudinalState, inp: DriveInput, b
   c.steer = Math.max(-1, Math.min(1, inp.steer));
   const wanted = c.heading - c.steer * CAR.airYawRate * dt;
   const slip = Math.atan2(Math.sin(wanted - direction), Math.cos(wanted - direction));
-  c.heading = wanted + Math.max(-CAR.maxSlip, Math.min(CAR.maxSlip, slip)) - slip;
+  c.heading = wanted + Math.max(-c.stats.maxSlip, Math.min(c.stats.maxSlip, slip)) - slip;
   c.yawRate = Math.atan2(Math.sin(c.heading - before), Math.cos(c.heading - before)) / dt;
   const fx = Math.sin(c.heading), fz = Math.cos(c.heading);
   if (boosting) {
-    c.vx += fx * NITRO.extraAccel * dt;
-    c.vz += fz * NITRO.extraAccel * dt;
+    c.vx += fx * c.stats.extraAccel * dt;
+    c.vz += fz * c.stats.extraAccel * dt;
   }
-  c.longAccel = boosting ? NITRO.extraAccel : 0;
+  c.longAccel = boosting ? c.stats.extraAccel : 0;
   c.fwdSpeed = c.vx * fx + c.vz * fz;
   c.latSpeed = c.vx * -fz + c.vz * fx;
 }

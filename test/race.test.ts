@@ -1,9 +1,9 @@
+import { DEFAULT_CAR } from '../src/car/cars';
 // Headless tests for race rules: countdown hold, unwrapped progress, lap counting, reverse &
 // teleport protection, stable positions, grace period, and a full all-AI race.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
 import { AI } from '../src/ai/aiConfig';
-import { CAR } from '../src/car/carConfig';
 import { CarPhysics } from '../src/car/CarPhysics';
 import { EventBus, type GameEvents } from '../src/game/events';
 import { gridSlot } from '../src/game/grid';
@@ -739,7 +739,7 @@ describe('restartRace and post-finish flow', () => {
       expect(pPlayer.wallImpact).toBe(0);
     }
 
-    const cruiseCap = CAR.maxSpeed * RACE.cooldownSpeedMul;
+    const cruiseCap = DEFAULT_CAR.stats.maxSpeed * RACE.cooldownSpeedMul;
     expect(pPlayer.fwdSpeed).toBeGreaterThan(25);
     expect(pPlayer.fwdSpeed).toBeLessThan(cruiseCap + 6);
     expect(pRival.fwdSpeed).toBeGreaterThan(25);

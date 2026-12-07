@@ -1,8 +1,8 @@
+import { DEFAULT_CAR } from '../src/car/cars';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
 import { CarPhysics, stepCars } from '../src/car/CarPhysics';
 import { CAR } from '../src/car/carConfig';
-import { NITRO } from '../src/car/nitroConfig';
 import { EventBus } from '../src/game/events';
 import { gridSlot } from '../src/game/grid';
 import { restartRace } from '../src/game/restart';
@@ -33,9 +33,9 @@ function coastAt(car: CarPhysics, speed: number) {
   const n = car.support;
   const slope = -(n.nx * Math.sin(car.heading) + n.nz * Math.cos(car.heading)) / n.ny;
   const grade = car.grounded ? -CAR.gravity * CAR.gradeFactor * slope / Math.sqrt(1 + slope * slope) : 0;
-  const beforeDrag = (speed - grade * DT) / (1 - (CAR.drag + 0.15) * DT);
-  const entrySpeed = speed > CAR.maxSpeed
-    ? (beforeDrag - CAR.maxSpeed * 1.2 * DT) / (1 - 1.2 * DT) : beforeDrag;
+  const beforeDrag = (speed - grade * DT) / (1 - (DEFAULT_CAR.stats.drag + 0.15) * DT);
+  const entrySpeed = speed > DEFAULT_CAR.stats.maxSpeed
+    ? (beforeDrag - DEFAULT_CAR.stats.maxSpeed * 1.2 * DT) / (1 - 1.2 * DT) : beforeDrag;
   car.vx = Math.sin(car.heading) * entrySpeed;
   car.vz = Math.cos(car.heading) * entrySpeed;
   car.drive(emptyInput(), DT);
@@ -119,7 +119,7 @@ it('retains confirmed progress on a projection miss and throughout a fall from y
 
 it.each([60, 90, 114])('0011 test 6: nitro top speed stays grounded across the R=500 crest (start %s m)', start => {
   const { physics, car } = rig(edgeS('ramp', start));
-  const speed = CAR.maxSpeed * NITRO.speedMult;
+  const speed = DEFAULT_CAR.stats.maxSpeed * DEFAULT_CAR.stats.speedMult;
   let airSteps = 0;
   for (let step = 0; step < 500 && car.x < -80; step++) {
     coastAt(car, speed);

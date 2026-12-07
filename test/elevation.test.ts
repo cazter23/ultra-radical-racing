@@ -1,8 +1,8 @@
+import { DEFAULT_CAR } from '../src/car/cars';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
 import { CarPhysics, senseCars, stepCars } from '../src/car/CarPhysics';
 import { CAR } from '../src/car/carConfig';
-import { NITRO } from '../src/car/nitroConfig';
 import { EventBus, type GameEvents } from '../src/game/events';
 import { FX } from '../src/game/fx';
 import { gridSlot } from '../src/game/grid';
@@ -45,7 +45,7 @@ function fixedSpeed(car: CarPhysics, speed: number) {
   const n = car.support;
   const slope = -(n.nx * Math.sin(car.heading) + n.nz * Math.cos(car.heading)) / n.ny;
   const grade = car.grounded ? -CAR.gravity * CAR.gradeFactor * slope / Math.sqrt(1 + slope * slope) : 0;
-  const entry = car.airborne ? speed : (speed - grade * DT) / (1 - (CAR.drag + 0.15) * DT);
+  const entry = car.airborne ? speed : (speed - grade * DT) / (1 - (DEFAULT_CAR.stats.drag + 0.15) * DT);
   car.vx = Math.sin(car.heading) * entry; car.vz = Math.cos(car.heading) * entry;
   car.drive(emptyInput(), DT);
 }
@@ -152,14 +152,14 @@ it('air handling freezes drift and velocity, clamps nose yaw, and only nitro pus
   for (let k = 0; k < 60; k++) {
     car.drive({ ...emptyInput(), steer: 1, throttle: 1, brake: 1, handbrake: true }, DT);
     expect(car.vx).toBe(0); expect(car.vz).toBe(40); expect(car.drifting).toBe(true);
-    expect(car.heading).toBeCloseTo(-Math.min(CAR.maxSlip, (k + 1) * CAR.airYawRate * DT), 12);
+    expect(car.heading).toBeCloseTo(-Math.min(DEFAULT_CAR.stats.maxSlip, (k + 1) * CAR.airYawRate * DT), 12);
     car.fillNitro(DT); expect(car.nitro).toBe(initialNitro);
   }
   const vx = car.vx, vz = car.vz;
   car.drive({ ...emptyInput(), nitro: true }, DT);
-  expect(car.vx - vx).toBeCloseTo(Math.sin(car.heading) * NITRO.extraAccel * DT, 12);
-  expect(car.vz - vz).toBeCloseTo(Math.cos(car.heading) * NITRO.extraAccel * DT, 12);
-  expect(car.nitro).toBe(initialNitro - NITRO.drainRate * DT);
+  expect(car.vx - vx).toBeCloseTo(Math.sin(car.heading) * DEFAULT_CAR.stats.extraAccel * DT, 12);
+  expect(car.vz - vz).toBeCloseTo(Math.cos(car.heading) * DEFAULT_CAR.stats.extraAccel * DT, 12);
+  expect(car.nitro).toBe(initialNitro - DEFAULT_CAR.stats.drainRate * DT);
   stepCars(physics, [car], DT); expect(car.grounded).toBe(false);
 });
 
