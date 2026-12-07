@@ -144,6 +144,16 @@ docs/                  vision, roadmap, architecture, tuning targets, decision r
 - **Don't reopen settled decisions** in [docs/decisions/](docs/decisions/) without new evidence. Propose a superseding note instead.
 - **Report honestly:** what you verified, what you couldn't, and any test output if something fails.
 
+## How much to test
+
+A full `npm test` plus parity takes several minutes, and repeated runs are the biggest time sink in a task. Test in proportion:
+
+- **While working:** run only the test files your change touches (`npx vitest run test/<file>.test.ts`), plus `npm run build` for types.
+- **Full `npm test` and `scripts/parity.mjs`: once, at the end,** after your final rebase onto main. Run them again only if that run fails and you fix something, or if main moves again before you finish.
+- **Browser screenshots and the 20-race leak check:** only when your change touches rendering, scene setup or `dispose` code. Take each screenshot set once, near the end.
+- **Measurements** (timings, draw calls, race stats): once, on the final code. Don't re-measure after doc-only or unrelated changes.
+- If a brief asks for more checks than this, do what the brief asks, but still don't repeat a full run that already passed on the same code.
+
 ## Self-review before you finish
 
 Passing tests is not the same as done. These are the misses review keeps finding, so check each one that applies before you write your summary.
