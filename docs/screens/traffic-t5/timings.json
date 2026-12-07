@@ -1,0 +1,412 @@
+{
+  "machine": {
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700",
+    "os": "win32 10.0.26300",
+    "node": "v24.19.0"
+  },
+  "method": {
+    "warmup": 2400,
+    "steps": 5000,
+    "order": "off/on/on/off",
+    "systems": 7,
+    "freshProcessPerCell": true,
+    "description": "All seven fixed-step systems timed per step (traffic, driving, physics incl. support/launch probes, nitro, events, gears, race). Steady/pileup hold 20 civilians round the whole loop; stream is the default 65 m/lane density in the 350/150 m window."
+  },
+  "runs": [
+    [
+      {
+        "mode": "steady",
+        "track": "elevation",
+        "count": 20,
+        "off": {
+          "p50ms": 0.15270000000055006,
+          "p95ms": 0.21920000000000073
+        },
+        "on": {
+          "p50ms": 0.4655000000002474,
+          "p95ms": 0.6913000000004104
+        },
+        "addedP95ms": 0.47210000000040964,
+        "averageActive": [
+          20,
+          20
+        ],
+        "averageAwake": [
+          17.3994,
+          17.3994
+        ],
+        "averageLaunchProbed": [
+          0.6996,
+          0.6996
+        ]
+      },
+      {
+        "mode": "pileup",
+        "track": "elevation",
+        "count": 20,
+        "off": {
+          "p50ms": 0.14179999999942083,
+          "p95ms": 0.22659999999996217
+        },
+        "on": {
+          "p50ms": 0.5779999999995198,
+          "p95ms": 0.888400000000729
+        },
+        "addedP95ms": 0.6618000000007669,
+        "averageActive": [
+          20,
+          20
+        ],
+        "averageAwake": [
+          20,
+          20
+        ],
+        "averageLaunchProbed": [
+          0,
+          0
+        ]
+      },
+      {
+        "mode": "stream",
+        "track": "elevation",
+        "count": 20,
+        "off": {
+          "p50ms": 0.15430000000003474,
+          "p95ms": 0.23520000000007713
+        },
+        "on": {
+          "p50ms": 0.3594999999995707,
+          "p95ms": 0.5308999999997468
+        },
+        "addedP95ms": 0.29569999999966967,
+        "averageActive": [
+          14.9576,
+          14.9576
+        ],
+        "averageAwake": [
+          11.2806,
+          11.2806
+        ],
+        "averageLaunchProbed": [
+          0.559,
+          0.559
+        ]
+      },
+      {
+        "mode": "stream",
+        "track": "junction",
+        "count": 20,
+        "off": {
+          "p50ms": 0.14140000000043074,
+          "p95ms": 0.2195000000001528
+        },
+        "on": {
+          "p50ms": 0.33250000000043656,
+          "p95ms": 0.5474000000003798
+        },
+        "addedP95ms": 0.327900000000227,
+        "averageActive": [
+          14.9596,
+          14.9596
+        ],
+        "averageAwake": [
+          11.8572,
+          11.8572
+        ],
+        "averageLaunchProbed": [
+          0,
+          0
+        ]
+      },
+      {
+        "mode": "steady",
+        "track": "legacy",
+        "count": 20,
+        "off": {
+          "p50ms": 0.09400000000005093,
+          "p95ms": 0.12109999999938736
+        },
+        "on": {
+          "p50ms": 0.15619999999989886,
+          "p95ms": 0.4194999999999709
+        },
+        "addedP95ms": 0.29840000000058353,
+        "averageActive": [
+          20,
+          20
+        ],
+        "averageAwake": [
+          18.3978,
+          18.3978
+        ],
+        "averageLaunchProbed": [
+          20,
+          20
+        ]
+      },
+      {
+        "mode": "pileup",
+        "track": "legacy",
+        "count": 20,
+        "off": {
+          "p50ms": 0.08989999999994325,
+          "p95ms": 0.11340000000018335
+        },
+        "on": {
+          "p50ms": 0.1311000000000604,
+          "p95ms": 0.35190000000011423
+        },
+        "addedP95ms": 0.23849999999993088,
+        "averageActive": [
+          20,
+          20
+        ],
+        "averageAwake": [
+          20,
+          20
+        ],
+        "averageLaunchProbed": [
+          20,
+          20
+        ]
+      },
+      {
+        "mode": "stream",
+        "track": "legacy",
+        "count": 20,
+        "off": {
+          "p50ms": 0.09569999999985157,
+          "p95ms": 0.12660000000050786
+        },
+        "on": {
+          "p50ms": 0.1449999999999818,
+          "p95ms": 0.41449999999986176
+        },
+        "addedP95ms": 0.2878999999993539,
+        "averageActive": [
+          19.8858,
+          19.8858
+        ],
+        "averageAwake": [
+          19.8606,
+          19.8606
+        ],
+        "averageLaunchProbed": [
+          19.8858,
+          19.8858
+        ]
+      }
+    ],
+    [
+      {
+        "mode": "steady",
+        "track": "elevation",
+        "count": 20,
+        "off": {
+          "p50ms": 0.18469999999979336,
+          "p95ms": 0.24239999999917927
+        },
+        "on": {
+          "p50ms": 0.4938000000001921,
+          "p95ms": 0.6804000000001906
+        },
+        "addedP95ms": 0.43800000000101136,
+        "averageActive": [
+          20,
+          20
+        ],
+        "averageAwake": [
+          17.3994,
+          17.3994
+        ],
+        "averageLaunchProbed": [
+          0.6996,
+          0.6996
+        ]
+      },
+      {
+        "mode": "pileup",
+        "track": "elevation",
+        "count": 20,
+        "off": {
+          "p50ms": 0.07730000000003656,
+          "p95ms": 0.15560000000004948
+        },
+        "on": {
+          "p50ms": 0.36749999999938154,
+          "p95ms": 0.7977999999998246
+        },
+        "addedP95ms": 0.6421999999997752,
+        "averageActive": [
+          20,
+          20
+        ],
+        "averageAwake": [
+          20,
+          20
+        ],
+        "averageLaunchProbed": [
+          0,
+          0
+        ]
+      },
+      {
+        "mode": "stream",
+        "track": "elevation",
+        "count": 20,
+        "off": {
+          "p50ms": 0.10120000000006257,
+          "p95ms": 0.18889999999987594
+        },
+        "on": {
+          "p50ms": 0.24130000000013752,
+          "p95ms": 0.3993999999997868
+        },
+        "addedP95ms": 0.21049999999991087,
+        "averageActive": [
+          14.9576,
+          14.9576
+        ],
+        "averageAwake": [
+          11.2806,
+          11.2806
+        ],
+        "averageLaunchProbed": [
+          0.559,
+          0.559
+        ]
+      },
+      {
+        "mode": "stream",
+        "track": "junction",
+        "count": 20,
+        "off": {
+          "p50ms": 0.09389999999984866,
+          "p95ms": 0.15399999999999636
+        },
+        "on": {
+          "p50ms": 0.2323999999998705,
+          "p95ms": 0.340900000000147
+        },
+        "addedP95ms": 0.1869000000001506,
+        "averageActive": [
+          14.9596,
+          14.9596
+        ],
+        "averageAwake": [
+          11.8572,
+          11.8572
+        ],
+        "averageLaunchProbed": [
+          0,
+          0
+        ]
+      },
+      {
+        "mode": "steady",
+        "track": "legacy",
+        "count": 20,
+        "off": {
+          "p50ms": 0.0886000000000422,
+          "p95ms": 0.1432999999999538
+        },
+        "on": {
+          "p50ms": 0.29569999999966967,
+          "p95ms": 0.4602999999997337
+        },
+        "addedP95ms": 0.3169999999997799,
+        "averageActive": [
+          20,
+          20
+        ],
+        "averageAwake": [
+          18.3978,
+          18.3978
+        ],
+        "averageLaunchProbed": [
+          20,
+          20
+        ]
+      },
+      {
+        "mode": "pileup",
+        "track": "legacy",
+        "count": 20,
+        "off": {
+          "p50ms": 0.08910000000014406,
+          "p95ms": 0.11969999999928405
+        },
+        "on": {
+          "p50ms": 0.16630000000009204,
+          "p95ms": 0.45820000000003347
+        },
+        "addedP95ms": 0.3385000000007494,
+        "averageActive": [
+          20,
+          20
+        ],
+        "averageAwake": [
+          20,
+          20
+        ],
+        "averageLaunchProbed": [
+          20,
+          20
+        ]
+      },
+      {
+        "mode": "stream",
+        "track": "legacy",
+        "count": 20,
+        "off": {
+          "p50ms": 0.0928000000000111,
+          "p95ms": 0.11799999999948341
+        },
+        "on": {
+          "p50ms": 0.15189999999984138,
+          "p95ms": 0.41800000000012005
+        },
+        "addedP95ms": 0.30000000000063665,
+        "averageActive": [
+          19.8858,
+          19.8858
+        ],
+        "averageAwake": [
+          19.8606,
+          19.8606
+        ],
+        "averageLaunchProbed": [
+          19.8858,
+          19.8858
+        ]
+      }
+    ]
+  ],
+  "pileupNoiseCheck": {
+    "note": "Identical pile-up staging, fresh process per cell, run back to back after the two full runs. The flat two-lane test route runs unchanged main code.",
+    "rows": [
+      {
+        "track": "test",
+        "addedP95ms": 0.463,
+        "onP95ms": 0.604
+      },
+      {
+        "track": "elevation",
+        "addedP95ms": 0.714,
+        "onP95ms": 0.965
+      },
+      {
+        "track": "test",
+        "addedP95ms": 0.953,
+        "onP95ms": 1.188
+      }
+    ]
+  },
+  "gate": "0012 \u00a76: p95 <= 1.0 ms all fixed-step systems, <= 0.5 ms added vs the six-racer fixture, 20 civilians",
+  "verdict": {
+    "elevation steady": "pass",
+    "elevation stream": "pass",
+    "junction stream": "pass",
+    "elevation pileup": "total pass, added fails (+0.64..+0.71 ms); unchanged flat two-lane pile-up also exceeds on this machine (+0.46..+0.95 ms)"
+  }
+}

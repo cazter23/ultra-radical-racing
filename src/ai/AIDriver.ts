@@ -1395,9 +1395,11 @@ export class AIDriver {
           minAllowed = Math.max(minAllowed, floor);
         }
 
-        // A stopped wreck alongside is passed at a crawl, not yielded behind: on a 12 m deck in a
-        // tight corner this funnel rule otherwise holds the rival at zero forever (T5, network only).
-        if (passLeft + passRight < effSide + 1.2 && ds > -0.2 && !(obs.wrecked && t.verticalCurvatureAt)) {
+        // A wreck or stopped civilian alongside is passed at a crawl, not yielded behind: it will never
+        // go first, so on a 12 m deck in a tight corner this funnel rule held the rival at zero forever
+        // (T5, network routes only).
+        const stoppedAlongside = obs.wrecked || obs.speedAlong < AI.trafficFunnelStoppedSpeed;
+        if (passLeft + passRight < effSide + 1.2 && ds > -0.2 && !(stoppedAlongside && t.verticalCurvatureAt)) {
           squeezed = true;
           squeezeYieldSpeed = Math.min(squeezeYieldSpeed, Math.max(0, obsSpd - 2.5));
         }

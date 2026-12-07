@@ -66,4 +66,5 @@ export const AI = {
   trafficNitroClearAhead: 75, // m clear ahead of civilians/wrecks before starting/holding AI nitro
   trafficTightWallMargin: 2.0, // m fallback wall margin only when normal margin leaves no passing room
   trafficTightPassGap: 0.55, // m minimum extra body-to-body gap in narrow-street squeeze fallback
+  trafficFunnelStoppedSpeed: 2, // m/s; on network routes a traffic obstacle this slow (or wrecked) is passed at a crawl, never yielded behind in a narrow funnel (T5)
 };

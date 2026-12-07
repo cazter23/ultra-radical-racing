@@ -435,7 +435,6 @@ export class TrafficRuntime {
     const route = this.route;
     const length = route.length;
     const laneCount = pool.laneCount;
-    const section = this.sectionScratch;
     const civHalfLen = TRAFFIC.vehicleLength * 0.5;
     const latOverlap = TRAFFIC.vehicleHalfWidth + CAR_HALF_WIDTH + TRAFFIC.laneOverlapMargin;
     const maxDy = NITRO.carNearMissMaxDy;
@@ -446,8 +445,7 @@ export class TrafficRuntime {
       const slot = pool.slots[s];
       if (!slot.active) continue;
       const phys = this.vehicles[s];
-      route.sampleAt(slot.u, section);
-      if (Math.abs(phys.y - section.position.y) > maxDy) continue;
+      if (Math.abs(phys.y - map.roadYAt(slot.u)) > maxDy) continue;
       const lat = phys.proj.lateral;
       let overlap = latOverlap;
       if (slot.wrecked) {
@@ -461,8 +459,7 @@ export class TrafficRuntime {
       }
       for (let l = 0; l < laneCount; l++) {
         if (!slot.wrecked && l === slot.laneIndex) continue;
-        const lane = findLaneInSection(section, map.laneIdAt(l, slot.u));
-        if (lane && Math.abs(lat - lane.centre) < overlap) {
+        if (Math.abs(lat - map.laneCentreAt(l, slot.u)) < overlap) {
           pool.recordOccupant(l, slot.id, slot.u, slot.speed, slot.direction, length, true, civHalfLen);
         }
       }
@@ -471,11 +468,9 @@ export class TrafficRuntime {
     const extCount = world.cars.length;
     for (let k = 0; k < extCount; k++) {
       const ext = this.externalVehicles[k];
-      route.sampleAt(ext.u, section);
-      if (Math.abs(ext.y - section.position.y) > maxDy) continue;
+      if (Math.abs(ext.y - map.roadYAt(ext.u)) > maxDy) continue;
       for (let l = 0; l < laneCount; l++) {
-        const lane = findLaneInSection(section, map.laneIdAt(l, ext.u));
-        if (lane && Math.abs(ext.lateral - lane.centre) < latOverlap) {
+        if (Math.abs(ext.lateral - map.laneCentreAt(l, ext.u)) < latOverlap) {
           pool.recordOccupant(l, -(k + 2), ext.u, ext.speed, 1, length, true, CAR_HALF_LENGTH);
         }
       }
@@ -694,7 +689,6 @@ export class TrafficRuntime {
     const cap = this._capacity;
     const halfLen = TRAFFIC.vehicleLength * 0.5;
     const target = this.pursuitTarget;
-    const section = this.sectionScratch;
     const leader = this.leaderLookup;
     const pedals = this.pedalOut;
     const inp = this.civInput;
@@ -706,8 +700,9 @@ export class TrafficRuntime {
       if (!slot.active) continue;
       const phys = this.vehicles[s];
       if (slot.wrecked) {
-        // A wreck may have left its lane, where crest classification is unknown: full probe path.
-        phys.launchProbe = true;
+        // Crest classification is per route metre across the whole (unbanked) road, so a wreck that
+        // has slid out of its lane is still classified; only one off the road takes the full path.
+        phys.launchProbe = map.needsLaunchProbe(slot.u) || !(Math.abs(slot.lateral) < TRAFFIC.wreckClassifiedLateral);
         phys.prepareWreckStep(dt);
         continue;
       }
@@ -728,7 +723,7 @@ export class TrafficRuntime {
       accelToPedals(reqAccel, phys.fwdSpeed, pedals, false, phys.stats);
 
       // While airborne (a pushed civilian over a lip), aim along the lane below the flight.
-      map.sampleChainPoint(slot.laneIndex, slot.u + computeLookAhead(slot.speed), target, section);
+      map.chainPoint(slot.laneIndex, slot.u + computeLookAhead(slot.speed), target);
       const steer = target.found
         ? computePursuitSteer(phys.x, phys.z, phys.heading, target.x, target.z)
         : 0;

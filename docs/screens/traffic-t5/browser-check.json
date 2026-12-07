@@ -1,0 +1,362 @@
+{
+  "setup": {
+    "url": "http://localhost:5175/?track=elevation&traffic&autopilot&mute&seed=1234",
+    "muted": true,
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "networkTraffic": true,
+    "lanes": [
+      "a",
+      "b"
+    ]
+  },
+  "ramp": [
+    {
+      "edge": "ramp",
+      "lane": "a",
+      "u": 945.6,
+      "y": 0.01,
+      "lateral": -3,
+      "grounded": true,
+      "launchProbe": false,
+      "wrecked": false
+    },
+    {
+      "edge": "ramp",
+      "lane": "b",
+      "u": 957.6,
+      "y": 0.34,
+      "lateral": 3,
+      "grounded": true,
+      "launchProbe": false,
+      "wrecked": false
+    },
+    {
+      "edge": "ramp",
+      "lane": "a",
+      "u": 974.2,
+      "y": 1.42,
+      "lateral": -3,
+      "grounded": true,
+      "launchProbe": false,
+      "wrecked": false
+    },
+    {
+      "edge": "ramp",
+      "lane": "b",
+      "u": 990.2,
+      "y": 2.54,
+      "lateral": 3,
+      "grounded": true,
+      "launchProbe": false,
+      "wrecked": false
+    }
+  ],
+  "crossing": {
+    "rows": [
+      {
+        "edge": "street",
+        "lane": "a",
+        "u": 230,
+        "y": 0,
+        "lateral": -3.5,
+        "grounded": true,
+        "launchProbe": false,
+        "wrecked": false
+      },
+      {
+        "edge": "street",
+        "lane": "b",
+        "u": 238,
+        "y": 0,
+        "lateral": 3.5,
+        "grounded": true,
+        "launchProbe": false,
+        "wrecked": false
+      },
+      {
+        "edge": "bridge",
+        "lane": "a",
+        "u": 1181.9,
+        "y": 8,
+        "lateral": -3,
+        "grounded": true,
+        "launchProbe": false,
+        "wrecked": false
+      },
+      {
+        "edge": "bridge",
+        "lane": "b",
+        "u": 1175.9,
+        "y": 8,
+        "lateral": 3,
+        "grounded": true,
+        "launchProbe": false,
+        "wrecked": false
+      },
+      {
+        "edge": "bridge",
+        "lane": "a",
+        "u": 1163.4,
+        "y": 8,
+        "lateral": -3,
+        "grounded": true,
+        "launchProbe": false,
+        "wrecked": false
+      }
+    ],
+    "minPlanDistanceAcrossLevels": 9.01,
+    "contacts": 0
+  },
+  "jump": {
+    "flew": true,
+    "ticks": 115,
+    "inAir": [
+      {
+        "edge": "jump",
+        "lane": "a",
+        "u": 1276.5,
+        "y": 10.05,
+        "lateral": -3,
+        "grounded": true,
+        "launchProbe": true,
+        "wrecked": false
+      },
+      {
+        "edge": "jump",
+        "lane": "a",
+        "u": 1261.2,
+        "y": 8.58,
+        "lateral": -3,
+        "grounded": true,
+        "launchProbe": true,
+        "wrecked": false
+      },
+      {
+        "edge": "jump",
+        "lane": "b",
+        "u": 1275.7,
+        "y": 10.18,
+        "lateral": 3,
+        "grounded": false,
+        "launchProbe": true,
+        "wrecked": false
+      }
+    ]
+  },
+  "landing": [
+    {
+      "edge": "jump",
+      "lane": "a",
+      "u": 1314.4,
+      "y": 6.58,
+      "lateral": -3,
+      "grounded": true,
+      "launchProbe": false,
+      "wrecked": false
+    },
+    {
+      "edge": "jump",
+      "lane": "a",
+      "u": 1286.8,
+      "y": 9.32,
+      "lateral": -3,
+      "grounded": true,
+      "launchProbe": true,
+      "wrecked": false
+    },
+    {
+      "edge": "jump",
+      "lane": "b",
+      "u": 1363.2,
+      "y": 1.72,
+      "lateral": 3,
+      "grounded": true,
+      "launchProbe": false,
+      "wrecked": false
+    }
+  ],
+  "leak": [
+    {
+      "race": 1,
+      "trackId": "elevation",
+      "traffic": true,
+      "active": 8,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 2,
+      "trackId": "legacy",
+      "traffic": true,
+      "active": 15,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 36
+    },
+    {
+      "race": 3,
+      "trackId": "elevation",
+      "traffic": true,
+      "active": 8,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 4,
+      "trackId": "junction",
+      "traffic": true,
+      "active": 8,
+      "geometries": 126,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 5,
+      "trackId": "elevation",
+      "traffic": true,
+      "active": 8,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 6,
+      "trackId": "two-way",
+      "traffic": true,
+      "active": 10,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 36
+    },
+    {
+      "race": 7,
+      "trackId": "elevation",
+      "traffic": true,
+      "active": 8,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 8,
+      "trackId": "test",
+      "traffic": true,
+      "active": 13,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 36
+    },
+    {
+      "race": 9,
+      "trackId": "elevation",
+      "traffic": true,
+      "active": 8,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 10,
+      "trackId": "junction",
+      "traffic": true,
+      "active": 8,
+      "geometries": 126,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 11,
+      "trackId": "elevation",
+      "traffic": true,
+      "active": 8,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 12,
+      "trackId": "legacy",
+      "traffic": true,
+      "active": 15,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 36
+    },
+    {
+      "race": 13,
+      "trackId": "elevation",
+      "traffic": true,
+      "active": 8,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 14,
+      "trackId": "junction",
+      "traffic": true,
+      "active": 8,
+      "geometries": 126,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 15,
+      "trackId": "elevation",
+      "traffic": true,
+      "active": 8,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 16,
+      "trackId": "two-way",
+      "traffic": true,
+      "active": 10,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 36
+    },
+    {
+      "race": 17,
+      "trackId": "elevation",
+      "traffic": true,
+      "active": 8,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 18,
+      "trackId": "test",
+      "traffic": true,
+      "active": 13,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 36
+    },
+    {
+      "race": 19,
+      "trackId": "elevation",
+      "traffic": true,
+      "active": 8,
+      "geometries": 127,
+      "textures": 32,
+      "programs": 35
+    },
+    {
+      "race": 20,
+      "trackId": "junction",
+      "traffic": true,
+      "active": 8,
+      "geometries": 126,
+      "textures": 32,
+      "programs": 35
+    }
+  ],
+  "leakFlat": true,
+  "errors": []
+}

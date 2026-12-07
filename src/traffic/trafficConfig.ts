@@ -83,6 +83,7 @@ export const TRAFFIC = {
   launchZoneMargin: 12, // m added before/after each launch zone (> τ·v_max look-ahead plus a slide)
   jumpSpawnApronBefore: 30, // m before a flagged jump range where spawning is forbidden
   jumpLandingApron: 120, // m after a flagged jump range kept spawn-free (covers a nitro-speed landing)
+  wreckClassifiedLateral: 8, // m |lateral| within which a wreck is on the classified road (else full launch path)
 
   // --- Deterministic seeding -----------------------------------------------------
   defaultSeed: 0x54524146, // default u32 traffic seed ('TRAF')

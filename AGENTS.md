@@ -18,7 +18,7 @@ node scripts/parity.mjs --base <main-checkout> # full exact review gate, includi
 - **Golden traces:** any change that regenerates `test/flatGolden.json` must call it out and explain why in its summary. See the golden/parity workflow in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 - **`?track=<id>`** selects a registered route from `src/tracks/registry.ts`: `'legacy'` (default loop), `'test'` (flat 1.505 km variable-width fixture), `'two-way'` (1.903 km flat oncoming-traffic fixture, e.g. `?track=two-way&traffic&autopilot&mute`), `'elevation'` (2.252 km figure-eight with ramp, y = 8 bridge and jump, e.g. `?track=elevation&autopilot&mute`), or `'junction'` (C1a fork/off-route/blocked-street fixture, e.g. `?track=junction&autopilot&mute`).
-- **`?traffic`** enables Phase 4 civilian traffic on routes with `traffic.allowed` (ignored on `'elevation'` until T5).
+- **`?traffic`** enables Phase 4 civilian traffic on routes with `traffic.allowed` (every registered track since T5, e.g. `?track=elevation&traffic&autopilot&mute`).
 - **`?laps=N`** sets the race lap count in `RaceSetup`.
 - **`?seed=N`** sets a deterministic u32 master seed in `RaceSetup` (derives AI driver seeds/phases and traffic seed).
 - **`?car=<id>`** selects the player car from `src/car/cars.ts` (`default`, `test-quick`, `test-fast`; unknown ids use default). Test cars are temporary placeholders.
@@ -64,7 +64,7 @@ src/
   audio/               Web Audio: audioCurves.ts, evCurves.ts, engineMix.ts (pure maths), engineSamples.ts (loop manifest),
                        audioStatus.ts (HUD sound-gesture flag) [all Node-safe]; AudioEngine.ts (browser-only graph)
   ai/AIDriver.ts       pure-pursuit driver → DriveInput                      [Node-safe]
-  traffic/             Phase 4 traffic: laneFollow, idm, pool, spawn, vehicleLookup, TrafficRuntime, trafficConfig [all Node-safe];
+  traffic/             Phase 4 traffic: laneFollow, networkLanes (3D route lane chains), idm, pool, spawn, vehicleLookup, TrafficRuntime, trafficConfig [all Node-safe];
                        trafficVisuals.ts (browser-only instanced low-poly hull + emissive lights)
   tracks/registry.ts   track registry (TrackDef lookup for legacy, test, elevation, junction, two-way) [Node-safe]
   track/Track.ts       compatibility entry point for the legacy route         [Node-safe]

@@ -38,6 +38,21 @@ export class NetworkLaneMap {
   readonly launchZone: Uint8Array;
   /** Safe crest speed cap (m/s) for any crest within `crestHorizon` metres ahead of each bin. */
   readonly crestCapAhead: Float64Array;
+  /** Largest |plan curvature| of any route segment overlapping each bin (bend speed scan). */
+  private readonly absCurvBin: Float64Array;
+  /** Occurrence at each bin start, or -1 where an occurrence seam falls inside the bin. */
+  private readonly occByBin: Int32Array | null = null;
+  /**
+   * Hot-path lane tables: per chain, the exact lane centre sampled at s = 0, 1, … and s = length
+   * (`binCount + 1` knots): world x, y, z, signed lateral and plan tangent. Linear interpolation over
+   * 1 m stays within millimetres on R=50 bends and the R=20 crest, and needs no `sampleAt`.
+   */
+  private readonly knotX: Float64Array[];
+  private readonly knotY: Float64Array[];
+  private readonly knotZ: Float64Array[];
+  private readonly knotLat: Float64Array[];
+  private readonly knotTx: Float64Array;
+  private readonly knotTz: Float64Array;
 
   constructor(route: NetworkRoute) {
     this.route = route;
@@ -153,6 +168,58 @@ export class NetworkLaneMap {
       }
       if (k >= capableCurv) markRange(this.launchZone, s0 - TRAFFIC.launchZoneMargin, s1 + TRAFFIC.launchZoneMargin);
     }
+    // Bend scan and occurrence tables.
+    this.absCurvBin = new Float64Array(bins);
+    for (let i = 0; i < n; i++) {
+      const c = Math.abs(route.curvature[i]);
+      const s0 = route.sampleS[i];
+      const s1 = i + 1 < n ? route.sampleS[i + 1] : length;
+      for (let b = Math.floor(s0); b <= Math.min(bins - 1, Math.floor(s1)); b++) {
+        if (c > this.absCurvBin[b]) this.absCurvBin[b] = c;
+      }
+    }
+    const occByBin = new Int32Array(bins);
+    for (let b = 0; b < bins; b++) {
+      const o0 = this.occurrenceAt(b);
+      const o1 = this.occurrenceAt(Math.min(length - 1e-9, b + 1 - 1e-9));
+      occByBin[b] = o0 === o1 ? o0 : -1;
+    }
+    this.occByBin = occByBin;
+
+    // Lane-centre knots (exact samples) for the hot path.
+    const chains = chainIds.length;
+    this.knotX = [];
+    this.knotY = [];
+    this.knotZ = [];
+    this.knotLat = [];
+    this.knotTx = new Float64Array(bins + 1);
+    this.knotTz = new Float64Array(bins + 1);
+    for (let c = 0; c < chains; c++) {
+      this.knotX.push(new Float64Array(bins + 1));
+      this.knotY.push(new Float64Array(bins + 1));
+      this.knotZ.push(new Float64Array(bins + 1));
+      this.knotLat.push(new Float64Array(bins + 1));
+    }
+    const knot = { x: 0, y: 0, z: 0, tx: 0, tz: 1, u: 0, laneCentre: 0, found: false };
+    for (let b = 0; b <= bins; b++) {
+      const sk = b < bins ? b : length;
+      for (let c = 0; c < chains; c++) {
+        this.sampleChainPoint(c, sk, knot, section);
+        // A lane missing at a knot (never on a chain) keeps the previous knot.
+        if (!knot.found && b > 0) {
+          knot.x = this.knotX[c][b - 1]; knot.y = this.knotY[c][b - 1]; knot.z = this.knotZ[c][b - 1];
+          knot.laneCentre = this.knotLat[c][b - 1];
+        }
+        this.knotX[c][b] = knot.x;
+        this.knotY[c][b] = knot.y;
+        this.knotZ[c][b] = knot.z;
+        this.knotLat[c][b] = knot.laneCentre;
+      }
+      route.sampleAt(sk, section);
+      this.knotTx[b] = section.tx;
+      this.knotTz[b] = section.tz;
+    }
+
     // Minimum crest cap over the horizon ahead of each bin (civilians never jump on purpose).
     const horizon = Math.max(0, Math.ceil(TRAFFIC.crestHorizon));
     for (let b = 0; b < bins; b++) {
@@ -172,9 +239,14 @@ export class NetworkLaneMap {
     return b >= this.binCount ? this.binCount - 1 : b < 0 ? 0 : b;
   }
 
-  /** Occurrence index containing route distance `s` (binary search, allocation-free). */
+  /** Occurrence index containing route distance `s` (table, else binary search; allocation-free). */
   occurrenceAt(s: number): number {
     const w = this.route.wrapS(s);
+    if (this.occByBin) {
+      const b = Math.floor(w);
+      const o = b >= 0 && b < this.binCount ? this.occByBin[b] : -1;
+      if (o >= 0) return o;
+    }
     const starts = this.occStart;
     let lo = 0;
     let hi = starts.length;
@@ -266,17 +338,71 @@ export class NetworkLaneMap {
     return out;
   }
 
-  /** Bend speed limit ahead of `s` from plan curvature (same rule as the flat `computeBendSpeedLimit`). */
+  /**
+   * Bend speed limit ahead of `s` (the flat `computeBendSpeedLimit` rule), reading the per-metre
+   * |curvature| table, which is the largest segment curvature in each metre (slightly conservative).
+   */
   bendSpeedLimit(s: number, speed: number): number {
-    const route = this.route;
     const horizon = TRAFFIC.curvatureHorizonBase + Math.max(0, speed) * TRAFFIC.curvatureHorizonPerSpeed;
     const step = Math.max(0.5, TRAFFIC.curvatureSampleStep);
+    const table = this.absCurvBin;
     let maxC = 0;
     for (let k = 0; k <= horizon; k += step) {
-      const c = Math.abs(route.curvatureAt(s + k));
+      const c = table[this.binAt(s + k)];
       if (c > maxC) maxC = c;
     }
     return Math.sqrt(TRAFFIC.cornerLateralGrip / Math.max(maxC, 1e-4));
+  }
+
+  /**
+   * Hot-path lane-centre point of `chain` at route distance `s`, interpolated between the exact
+   * 1 m knots (no `sampleAt`). Writes x, y, z, plan tangent, lateral and wrapped `u`.
+   */
+  chainPoint(chain: number, s: number, out: PursuitTarget): PursuitTarget {
+    const length = this.route.length;
+    const w = this.route.wrapS(s);
+    let b = Math.floor(w);
+    if (b >= this.binCount) b = this.binCount - 1;
+    const span = b + 1 < this.binCount ? 1 : length - b;
+    const f = span > 1e-9 ? (w - b) / span : 0;
+    const X = this.knotX[chain], Y = this.knotY[chain], Z = this.knotZ[chain], LAT = this.knotLat[chain];
+    out.x = X[b] + (X[b + 1] - X[b]) * f;
+    out.y = Y[b] + (Y[b + 1] - Y[b]) * f;
+    out.z = Z[b] + (Z[b + 1] - Z[b]) * f;
+    out.laneCentre = LAT[b] + (LAT[b + 1] - LAT[b]) * f;
+    let tx = this.knotTx[b] + (this.knotTx[b + 1] - this.knotTx[b]) * f;
+    let tz = this.knotTz[b] + (this.knotTz[b + 1] - this.knotTz[b]) * f;
+    const l = Math.hypot(tx, tz) || 1;
+    const dir = this.directions[chain];
+    tx = (tx / l) * dir;
+    tz = (tz / l) * dir;
+    out.tx = tx;
+    out.tz = tz;
+    out.u = w;
+    out.found = true;
+    return out;
+  }
+
+  /** Interpolated lane-centre lateral of `chain` at `s` (occupancy hot path). */
+  laneCentreAt(chain: number, s: number): number {
+    const w = this.route.wrapS(s);
+    let b = Math.floor(w);
+    if (b >= this.binCount) b = this.binCount - 1;
+    const span = b + 1 < this.binCount ? 1 : this.route.length - b;
+    const f = span > 1e-9 ? (w - b) / span : 0;
+    const LAT = this.knotLat[chain];
+    return LAT[b] + (LAT[b + 1] - LAT[b]) * f;
+  }
+
+  /** Interpolated road height of chain 0's lane centre at `s` (bank is 0, so the road height). */
+  roadYAt(s: number): number {
+    const w = this.route.wrapS(s);
+    let b = Math.floor(w);
+    if (b >= this.binCount) b = this.binCount - 1;
+    const span = b + 1 < this.binCount ? 1 : this.route.length - b;
+    const f = span > 1e-9 ? (w - b) / span : 0;
+    const Y = this.knotY[0];
+    return Y[b] + (Y[b + 1] - Y[b]) * f;
   }
 }
 
