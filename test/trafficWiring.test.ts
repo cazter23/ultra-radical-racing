@@ -425,10 +425,12 @@ describe('T1 wired traffic integration', () => {
           }
         }
 
-        // Every carHit emitted in T1 must strictly involve two entrants (never traffic).
+        // Every carHit emitted carries valid participant roles (entrants and/or traffic).
         for (const hit of carHitPayloads) {
-          expect(world.cars).toContain(hit.a);
-          expect(world.cars).toContain(hit.b);
+          expect(['player', 'rival', 'traffic']).toContain(hit.a.role);
+          expect(['player', 'rival', 'traffic']).toContain(hit.b.role);
+          if (hit.a.role !== 'traffic') expect(world.cars).toContain(hit.a);
+          if (hit.b.role !== 'traffic') expect(world.cars).toContain(hit.b);
         }
 
         // Restore TRAFFIC.maxActive before next route iteration.
@@ -439,7 +441,7 @@ describe('T1 wired traffic integration', () => {
     }
   });
 
-  it('applies real Rapier contact response between racer and civilian while emitting no T1 traffic carHit', () => {
+  it('applies real Rapier contact response between racer and civilian, emits traffic carHit, and leaves traffic nearMiss for T3', () => {
     const rig = makeTrafficWorld('legacy', {
       entrantCount: 1,
       traffic: { seed: 405, capacity: 2, seedInitial: false },
@@ -462,9 +464,9 @@ describe('T1 wired traffic integration', () => {
       const civId = traffic.activateAtLane(laneId, 112, 16, 16);
       const civPhys = traffic.vehicles[civId];
 
-      let carHits = 0;
+      const carHits: GameEvents['carHit'][] = [];
       let nearMisses = 0;
-      bus.on('carHit', () => carHits++);
+      bus.on('carHit', (e) => carHits.push(e));
       bus.on('nearMiss', () => nearMisses++);
 
       let sawContact = false;
@@ -487,8 +489,10 @@ describe('T1 wired traffic integration', () => {
       // Normal two-sided impulse: racer slows down significantly, civilian gets pushed forward.
       expect(playerSpeedAfterHit).toBeLessThan(playerSpeedBeforeHit - 10);
       expect(civSpeedAfterHit).toBeGreaterThan(25);
-      // T1 emits nothing new for traffic contacts or traffic near-misses.
-      expect(carHits).toBe(0);
+      // T2 emits carHit with roles for traffic contacts; traffic near-miss remains T3.
+      expect(carHits.length).toBeGreaterThanOrEqual(1);
+      expect(carHits[0].a).toBe(world.player);
+      expect(carHits[0].b.role).toBe('traffic');
       expect(nearMisses).toBe(0);
     } finally {
       rig.free();
