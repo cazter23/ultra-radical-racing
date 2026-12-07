@@ -7,6 +7,31 @@ import { createProjection, createSection, type RaceRoute } from '../track/route'
 
 type MistakeKind = 'none' | 'earlyBrake' | 'lift' | 'wideLine';
 
+/**
+ * Start-of-step obstacle view of an active civilian or wreck on the shared route (decision 0012 §4).
+ * Preallocated and updated in place by `TrafficRuntime` once per fixed step so AI avoidance
+ * allocates nothing on the hot path and `world.physList` stays strictly entrant-only.
+ */
+export interface TrafficObstacle {
+  readonly phys: CarPhysics;
+  /** Wrapped route distance along the shared edge (m). */
+  s: number;
+  /** World vertical height (m); ready for 2.5 m deck isolation. */
+  y: number;
+  /** Signed lateral centre offset from route centreline (m, + = right). */
+  lateral: number;
+  /** Effective lateral half-width on the track from the rotated capsule footprint (m). */
+  halfWidth: number;
+  /** Effective longitudinal half-length along the track from the rotated capsule footprint (m). */
+  halfLength: number;
+  /** Signed speed along the track tangent (m/s). */
+  speedAlong: number;
+  /** Signed lateral velocity along the track normal (m/s, + = right). */
+  latVel: number;
+  /** True when the civilian is in the Rapier-owned wreck state. */
+  wrecked: boolean;
+}
+
 /** Signed shortest wrapped delta from `fromS` to `toS` on a closed route of length `length`. */
 function wrapDelta(fromS: number, toS: number, length: number): number {
   let ds = toS - fromS;
@@ -174,11 +199,18 @@ export class AIDriver {
     this.alongsideSign = 0;
   }
 
-  drive(car: CarPhysics, others: CarPhysics[], time: number, dt: number, speedMul = 1): DriveInput {
+  drive(
+    car: CarPhysics,
+    others: CarPhysics[],
+    time: number,
+    dt: number,
+    speedMul = 1,
+    traffic?: readonly TrafficObstacle[],
+  ): DriveInput {
     if (this.isAutopilot) {
-      return this.driveAutopilot(car, others, time, dt, speedMul);
+      return this.driveAutopilot(car, others, time, dt, speedMul, traffic);
     }
-    return this.driveRival(car, others, time, dt, speedMul);
+    return this.driveRival(car, others, time, dt, speedMul, traffic);
   }
 
   /** Pursuit follows the road below a flight without confirming race progress in the air. */
@@ -203,7 +235,14 @@ export class AIDriver {
   }
 
   /** Reference autopilot path; flat routes retain the baseline behavior. */
-  private driveAutopilot(car: CarPhysics, others: CarPhysics[], time: number, dt: number, speedMul: number): DriveInput {
+  private driveAutopilot(
+    car: CarPhysics,
+    others: CarPhysics[],
+    time: number,
+    dt: number,
+    speedMul: number,
+    _traffic?: readonly TrafficObstacle[],
+  ): DriveInput {
     const t = this.track;
     const o = this.out;
     const v = Math.max(0, car.fwdSpeed);
@@ -309,7 +348,14 @@ export class AIDriver {
     return true;
   }
 
-  private driveRival(car: CarPhysics, others: CarPhysics[], time: number, dt: number, speedMul: number): DriveInput {
+  private driveRival(
+    car: CarPhysics,
+    others: CarPhysics[],
+    time: number,
+    dt: number,
+    speedMul: number,
+    _traffic?: readonly TrafficObstacle[],
+  ): DriveInput {
     const t = this.track;
     const o = this.out;
     const v = Math.max(0, car.fwdSpeed);

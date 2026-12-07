@@ -1,3 +1,4 @@
+import type { TrafficObstacle } from '../ai/AIDriver';
 import { CarPhysics, type CarContact } from '../car/CarPhysics';
 import { CAR_HALF_LENGTH, CAR_HALF_WIDTH } from '../car/carBody';
 import type { World } from '../game/world';
@@ -72,6 +73,8 @@ export class TrafficRuntime {
   private slotActivePrev!: Uint8Array;
   private slotGenPrev!: Int32Array;
   private slotInContact!: Uint8Array;
+  private obstaclePool!: TrafficObstacle[];
+  private _avoidanceObstacles!: TrafficObstacle[];
   private dvx!: Float64Array;
   private dvy!: Float64Array;
   private dvz!: Float64Array;
@@ -130,11 +133,20 @@ export class TrafficRuntime {
     } else {
       this.syncEntrants(world);
       this.rebuildOccupancy(world);
+      this.rebuildAvoidanceObstacles();
     }
   }
 
   get capacity(): number {
     return this._capacity;
+  }
+
+  /**
+   * Reusable start-of-step list of active civilian/wreck obstacles for AI avoidance (0012 §4).
+   * Populated once per fixed step in ascending slot order; zero per-step allocations.
+   */
+  get avoidanceObstacles(): readonly TrafficObstacle[] {
+    return this._avoidanceObstacles;
   }
 
   /** True if traffic slot `slotId` had any vehicle or wall contact on the most recent physics step. */
@@ -168,6 +180,22 @@ export class TrafficRuntime {
     this.slotActivePrev = new Uint8Array(capacity);
     this.slotGenPrev = new Int32Array(capacity);
     this.slotInContact = new Uint8Array(capacity);
+    this.obstaclePool = new Array<TrafficObstacle>(capacity);
+    for (let s = 0; s < capacity; s++) {
+      this.obstaclePool[s] = {
+        phys: this.vehicles[s],
+        s: 0,
+        y: 0,
+        lateral: 0,
+        halfWidth: CAR_HALF_WIDTH,
+        halfLength: CAR_HALF_LENGTH,
+        speedAlong: 0,
+        latVel: 0,
+        wrecked: false,
+      };
+    }
+    this._avoidanceObstacles = new Array<TrafficObstacle>(capacity);
+    this._avoidanceObstacles.length = 0;
     this.dvx = new Float64Array(total);
     this.dvy = new Float64Array(total);
     this.dvz = new Float64Array(total);
@@ -333,12 +361,50 @@ export class TrafficRuntime {
     pool.sortOccupancy();
   }
 
+  /**
+   * Rebuilds the reusable start-of-step `avoidanceObstacles` list from active pool slots in
+   * ascending slot order, computing exact rotated capsule lateral/longitudinal footprints and
+   * route-frame velocities. Zero allocations.
+   */
+  rebuildAvoidanceObstacles(): void {
+    const out = this._avoidanceObstacles;
+    out.length = 0;
+    const cap = this._capacity;
+    const slots = this.pool.slots;
+    const vehicles = this.vehicles;
+    const obsPool = this.obstaclePool;
+    const segHalf = CAR_HALF_LENGTH - CAR_HALF_WIDTH;
+
+    for (let s = 0; s < cap; s++) {
+      const slot = slots[s];
+      if (!slot.active) continue;
+      const phys = vehicles[s];
+      const obs = obsPool[s];
+      const sh = Math.sin(phys.heading);
+      const ch = Math.cos(phys.heading);
+      const tx = phys.proj.tx;
+      const tz = phys.proj.tz;
+      const sinRel = Math.abs(sh * -tz + ch * tx);
+      const cosRel = Math.abs(sh * tx + ch * tz);
+      obs.s = slot.u;
+      obs.y = phys.y;
+      obs.lateral = phys.proj.lateral;
+      obs.halfWidth = CAR_HALF_WIDTH + segHalf * sinRel;
+      obs.halfLength = CAR_HALF_WIDTH + segHalf * cosRel;
+      obs.speedAlong = phys.vx * tx + phys.vz * tz;
+      obs.latVel = phys.vx * -tz + phys.vz * tx;
+      obs.wrecked = slot.wrecked;
+      out.push(obs);
+    }
+  }
+
   /** Seeds the initial traffic population before frame 0 and activates the spawned bodies. */
   seedInitial(world: World): number {
     this.syncEntrants(world);
     const spawned = this.spawner.seedInitial(this.playerRef, this.externalVehicles);
     this.syncSlotLifecycles();
     this.rebuildOccupancy(world);
+    this.rebuildAvoidanceObstacles();
     return spawned;
   }
 
@@ -375,18 +441,21 @@ export class TrafficRuntime {
     );
     if (!slot) return -1;
     this.syncSlotLifecycles();
+    this.rebuildAvoidanceObstacles();
     return slot.id;
   }
 
   /**
    * Fixed step 0 (before driving): updates start-of-step entrant snapshots, runs spawn/recycle
-   * window checks, synchronizes Rapier body activation/deactivation, and rebuilds lane occupancy.
+   * window checks, synchronizes Rapier body activation/deactivation, rebuilds lane occupancy,
+   * and populates the reusable AI avoidance obstacle list.
    */
   stepTraffic(world: World): void {
     this.syncEntrants(world);
     this.spawner.step(this.playerRef, this.externalVehicles, this.slotInContact);
     this.syncSlotLifecycles();
     this.rebuildOccupancy(world);
+    this.rebuildAvoidanceObstacles();
   }
 
   /**
@@ -729,6 +798,7 @@ export class TrafficRuntime {
     } else {
       this.syncEntrants(world);
       this.rebuildOccupancy(world);
+      this.rebuildAvoidanceObstacles();
     }
   }
 }

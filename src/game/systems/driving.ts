@@ -25,6 +25,7 @@ export function drivingSystem(world: World, readPlayerInput: () => DriveInput): 
       const held = race?.phase === 'countdown';
       const raceOver = race?.phase === 'finished';
       const playerInput = readPlayerInput();
+      const trafficObs = world.traffic ? world.traffic.avoidanceObstacles : undefined;
       for (let k = 0; k < world.cars.length; k++) {
         const car = world.cars[k];
         let input: DriveInput;
@@ -46,14 +47,14 @@ export function drivingSystem(world: World, readPlayerInput: () => DriveInput): 
               driver = playerCooldownAI;
             }
             if (driver) {
-              input = driver.drive(car.phys, world.physList, world.time, dt, RACE.cooldownSpeedMul);
+              input = driver.drive(car.phys, world.physList, world.time, dt, RACE.cooldownSpeedMul, trafficObs);
               input.nitro = false;
             } else {
               input = HOLD_STILL;
             }
           } else {
             const d = car.driver;
-            input = d ? d.drive(car.phys, world.physList, world.time, dt) : playerInput;
+            input = d ? d.drive(car.phys, world.physList, world.time, dt, 1, trafficObs) : playerInput;
             if (d && car === world.player) {
               input.nitro = playerInput.nitro; // autopilot still lets you test nitro
             }
