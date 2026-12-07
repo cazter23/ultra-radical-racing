@@ -1,4 +1,5 @@
 import { NetworkRoute } from '../../track/NetworkRoute';
+import { createSection } from '../../track/route';
 import type { GameBus } from '../events';
 import { RACE } from '../raceConfig';
 import type { System } from '../system';
@@ -61,6 +62,12 @@ const POSITION_HYSTERESIS = 0.1;
  * corner `ds/dt` reaches ~1.2× car speed; 1.8× leaves margin for bumps while catching `placeAt` teleports.
  */
 const TELEPORT_SPEED_MULT = 1.8;
+/**
+ * A grounded checkpoint crossing only counts with the car on the road there: its projected lateral
+ * within the ribbon half-width plus this margin (m). Off-route ground (a shortcut branch beside a
+ * junction) still projects onto the nearest race edge, and must not confirm that edge's join (0010).
+ */
+const CHECKPOINT_LATERAL_MARGIN = 3;
 
 interface CarTracker {
   state: CarRaceState;
@@ -93,6 +100,7 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
   const checkpoints = world.track instanceof NetworkRoute
     ? [...new Set([0, ...world.track.occurrences.map(o => world.track.wrapS(o.startS - world.track.startS))])].sort((a, b) => a - b)
     : [];
+  const cpSection = createSection();
   function checkpointAfter(progress: number): number {
     const lap = Math.floor(progress / L);
     const local = progress - lap * L;
@@ -323,11 +331,20 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
           if (landing) {
             // A touchdown inside the flight bound confirms the checkpoints the flight carried the car
             // over (decision 0014). A rejected landing has already zeroed ds and still earns nothing.
-            while (st.progress + ds >= t.nextCheckpoint - EPS) t.nextCheckpoint = checkpointAfter(t.nextCheckpoint);
+            // Only checkpoints between the take-off and the touchdown count: a car whose progress is
+            // held behind an unconfirmed join (off-route earlier) gains nothing from a later flight.
+            while (st.progress + ds >= t.nextCheckpoint - EPS) {
+              const flown = wrappedDelta(world.track.wrapS(world.track.startS + t.nextCheckpoint), s, L);
+              if (flown < -EPS || flown > ds + EPS) break;
+              t.nextCheckpoint = checkpointAfter(t.nextCheckpoint);
+            }
           } else if (st.progress + ds >= t.nextCheckpoint - EPS) {
             const checkpointS = world.track.wrapS(world.track.startS + t.nextCheckpoint);
             const distanceAfter = wrappedDelta(checkpointS, s, L);
-            if (distanceAfter >= -EPS && distanceAfter <= maxStepDist) {
+            const at = world.track.sampleAt(checkpointS, cpSection);
+            const lat = p.proj.lateral;
+            const onRoad = lat >= -(at.leftWidth + CHECKPOINT_LATERAL_MARGIN) && lat <= at.rightWidth + CHECKPOINT_LATERAL_MARGIN;
+            if (onRoad && distanceAfter >= -EPS && distanceAfter <= maxStepDist) {
               t.nextCheckpoint = checkpointAfter(t.nextCheckpoint);
             } else ds = Math.max(0, t.nextCheckpoint - st.progress);
           }

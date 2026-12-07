@@ -5,6 +5,7 @@ import { ELEVATION_TRACK } from '../track/elevationTrackDef';
 import { FlatRoute } from '../track/FlatRoute';
 import { JUNCTION_TRACK } from '../track/junctionTrackDef';
 import { NetworkRoute } from '../track/NetworkRoute';
+import { SHINKAI_BAY_TRACK } from '../track/shinkaiBayDef';
 import { TEST_TRACK } from '../track/testTrackDef';
 import { Track } from '../track/Track';
 import { TWO_WAY_TRACK } from '../track/twoWayTrackDef';
@@ -63,6 +64,14 @@ export const TRACKS: readonly TrackDef[] = [
     defaultLaps: 2,
     traffic: { allowed: true },
     tags: ['test-fixture'],
+  },
+  {
+    id: 'c1-shinkai-bay',
+    name: 'Shinkai Bay',
+    build: () => new NetworkRoute(SHINKAI_BAY_TRACK),
+    defaultLaps: 3,
+    traffic: { allowed: false },
+    tags: ['city'],
   },
 ];
 
