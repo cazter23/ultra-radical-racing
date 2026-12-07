@@ -1,10 +1,13 @@
 // Reusable sculpted 3D architectural BufferGeometries for the Daytime Neo-Tokyo building kit:
 //  1) Chamfered/beveled tower prism (45° vertical bevels catching directional sunlight, metric UVs)
-//  2) Open 3D structural steel X-brace exoskeleton truss bay
-//  3) Tapered angled architectural crown fin / twin-blade crest
+//  2) Cylindrical / elliptical drum tower (16-sided smooth vertical curtain-wall drum, seamless arc UVs)
+//  3) Tapered octagonal obelisk / landmark spire (8-sided beveled tapering shaft)
+//  4) Slanted-roof architectural wedge (diagonal roofline with level world-proportional side UVs)
+//  5) Open 3D structural steel X-brace exoskeleton truss bay
+//  6) Tapered angled architectural crown fin / twin-blade crest
 // Track-agnostic & zero external downloads; intended to be instanced across flat or 3D elevated tracks.
 import * as THREE from 'three';
-import { BUILDING_STYLE_QUADS, type BuildingStyle } from './buildingMaterials';
+import { attachStyleAttribute, type BuildingStyle } from './buildingMaterials';
 
 interface MeshAccum {
   pos: number[];
@@ -32,6 +35,36 @@ function pushQuad(
   acc.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
 }
 
+function pushQuadUV(
+  acc: MeshAccum,
+  p0: [number, number, number],
+  p1: [number, number, number],
+  p2: [number, number, number],
+  p3: [number, number, number],
+  n: [number, number, number],
+  uv0: [number, number],
+  uv1: [number, number],
+  uv2: [number, number],
+  uv3: [number, number],
+) {
+  const base = acc.pos.length / 3;
+  acc.pos.push(...p0, ...p1, ...p2, ...p3);
+  acc.norm.push(...n, ...n, ...n, ...n);
+  acc.uv.push(...uv0, ...uv1, ...uv2, ...uv3);
+  acc.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+}
+
+function faceNormal(
+  a: [number, number, number],
+  b: [number, number, number],
+  c: [number, number, number],
+): [number, number, number] {
+  const ab = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const ac = new THREE.Vector3(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+  const n = ab.cross(ac).normalize();
+  return [n.x, n.y, n.z];
+}
+
 /** Appends an axis-aligned or oriented box (given center, half-extents, and optional quaternion) into `acc`. */
 function appendBox(
   acc: MeshAccum,
@@ -56,7 +89,6 @@ function appendBox(
     return [n.x, n.y, n.z];
   };
 
-  // +Z, -Z, +X, -X, +Y, -Y faces (CCW outward)
   pushQuad(acc, xformP(-1, -1, 1), xformP(1, -1, 1), xformP(1, 1, 1), xformP(-1, 1, 1), xformN(0, 0, 1), 0, 0, 1, 1);
   pushQuad(acc, xformP(1, -1, -1), xformP(-1, -1, -1), xformP(-1, 1, -1), xformP(1, 1, -1), xformN(0, 0, -1), 0, 0, 1, 1);
   pushQuad(acc, xformP(1, -1, 1), xformP(1, -1, -1), xformP(1, 1, -1), xformP(1, 1, 1), xformN(1, 0, 0), 0, 0, 1, 1);
@@ -87,11 +119,10 @@ function finalizeGeometry(acc: MeshAccum) {
 
 /**
  * Unit chamfered-corner architectural prism (`[-0.5, 0.5]^3`) with 45° corner bevels and
- * per-instance `aStyle` (vec2 atlas quadrant) attribute. Drop-in compatible with `materials.facade`.
+ * per-instance `aStyle` attribute. Drop-in compatible with `materials.facade`.
  */
 export function createChamferedBuildingGeometry(styles: BuildingStyle[], bevel = 0.085) {
   const c = 0.5 - bevel;
-  // 8-point chamfered footprint walking along +T (CCW outward around +Y)
   const ring: readonly [number, number][] = [
     [-c, 0.5],
     [c, 0.5],
@@ -105,14 +136,12 @@ export function createChamferedBuildingGeometry(styles: BuildingStyle[], bevel =
 
   const acc: MeshAccum = { pos: [], norm: [], uv: [], idx: [] };
 
-  // 8 vertical faces (4 main walls + 4 crisp 45° chamfered corners)
   for (let i = 0; i < ring.length; i++) {
     const [x0, z0] = ring[i];
     const [x1, z1] = ring[(i + 1) % ring.length];
     const dx = x1 - x0;
     const dz = z1 - z0;
     const edgeLen = Math.hypot(dx, dz);
-    // Outward normal = cross((dx, 0, dz), (0, 1, 0)) = (-dz, 0, dx) normalized
     const nx = -dz / edgeLen;
     const nz = dx / edgeLen;
     pushQuad(
@@ -157,15 +186,174 @@ export function createChamferedBuildingGeometry(styles: BuildingStyle[], bevel =
     acc.idx.push(botCenter, botCenter + 1 + ((i + 1) % ring.length), botCenter + 1 + i);
   }
 
-  const geo = finalizeGeometry(acc);
-  const quadData = new Float32Array(Math.max(1, styles.length) * 2);
-  for (let i = 0; i < styles.length; i++) {
-    const q = BUILDING_STYLE_QUADS[styles[i]];
-    quadData[i * 2] = q[0];
-    quadData[i * 2 + 1] = q[1];
+  return attachStyleAttribute(finalizeGeometry(acc), styles);
+}
+
+/**
+ * Unit 16-sided cylindrical / elliptical architectural drum tower (`[-0.5, 0.5]^3`).
+ * Uses cumulative perimeter arc-length UVs so windows wrap seamlessly around circular or oval towers
+ * while keeping curved Fresnel reflections and directional sun highlights smooth.
+ */
+export function createCylinderBuildingGeometry(styles: BuildingStyle[], sides = 16) {
+  const ring: [number, number][] = [];
+  for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2;
+    ring.push([0.5 * Math.sin(a), 0.5 * Math.cos(a)]);
   }
-  geo.setAttribute('aStyle', new THREE.InstancedBufferAttribute(quadData, 2));
-  return geo;
+
+  const acc: MeshAccum = { pos: [], norm: [], uv: [], idx: [] };
+  let uCursor = 0;
+  for (let i = 0; i < sides; i++) {
+    const [x0, z0] = ring[i];
+    const [x1, z1] = ring[(i + 1) % sides];
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const edgeLen = Math.hypot(dx, dz);
+    const nx = -dz / edgeLen;
+    const nz = dx / edgeLen;
+    pushQuad(
+      acc,
+      [x0, -0.5, z0],
+      [x1, -0.5, z1],
+      [x1, 0.5, z1],
+      [x0, 0.5, z0],
+      [nx, 0, nz],
+      uCursor,
+      0,
+      uCursor + edgeLen,
+      1,
+    );
+    uCursor += edgeLen;
+  }
+
+  // Top roof cap (+Y)
+  const topCenter = acc.pos.length / 3;
+  acc.pos.push(0, 0.5, 0);
+  acc.norm.push(0, 1, 0);
+  acc.uv.push(0.5, 0.5);
+  for (const [x, z] of ring) {
+    acc.pos.push(x, 0.5, z);
+    acc.norm.push(0, 1, 0);
+    acc.uv.push(x + 0.5, z + 0.5);
+  }
+  for (let i = 0; i < sides; i++) {
+    acc.idx.push(topCenter, topCenter + 1 + i, topCenter + 1 + ((i + 1) % sides));
+  }
+
+  // Bottom soffit cap (-Y)
+  const botCenter = acc.pos.length / 3;
+  acc.pos.push(0, -0.5, 0);
+  acc.norm.push(0, -1, 0);
+  acc.uv.push(0.5, 0.5);
+  for (const [x, z] of ring) {
+    acc.pos.push(x, -0.5, z);
+    acc.norm.push(0, -1, 0);
+    acc.uv.push(x + 0.5, z + 0.5);
+  }
+  for (let i = 0; i < sides; i++) {
+    acc.idx.push(botCenter, botCenter + 1 + ((i + 1) % sides), botCenter + 1 + i);
+  }
+
+  return attachStyleAttribute(finalizeGeometry(acc), styles);
+}
+
+/**
+ * Unit tapered chamfered-octagonal obelisk / landmark spire (`[-0.5, 0.5]^3`).
+ * Tapers smoothly from 100% width at the base to `topScale` at the crown (normal.y < 0.5 so facade
+ * glass and diagrid cladding wrap cleanly up all 8 tapered faces).
+ */
+export function createTaperedBuildingGeometry(styles: BuildingStyle[], topScale = 0.54, bevel = 0.08) {
+  const c = 0.5 - bevel;
+  const ring: readonly [number, number][] = [
+    [-c, 0.5],
+    [c, 0.5],
+    [0.5, c],
+    [0.5, -c],
+    [c, -0.5],
+    [-c, -0.5],
+    [-0.5, -c],
+    [-0.5, c],
+  ];
+
+  const acc: MeshAccum = { pos: [], norm: [], uv: [], idx: [] };
+
+  for (let i = 0; i < ring.length; i++) {
+    const [x0, z0] = ring[i];
+    const [x1, z1] = ring[(i + 1) % ring.length];
+    const edgeLen = Math.hypot(x1 - x0, z1 - z0);
+    const p0: [number, number, number] = [x0, -0.5, z0];
+    const p1: [number, number, number] = [x1, -0.5, z1];
+    const p2: [number, number, number] = [x1 * topScale, 0.5, z1 * topScale];
+    const p3: [number, number, number] = [x0 * topScale, 0.5, z0 * topScale];
+    const n = faceNormal(p0, p1, p3);
+    pushQuad(acc, p0, p1, p2, p3, n, 0, 0, edgeLen * (0.5 + 0.5 * topScale), 1);
+  }
+
+  // Top crown roof cap (+Y)
+  const topCenter = acc.pos.length / 3;
+  acc.pos.push(0, 0.5, 0);
+  acc.norm.push(0, 1, 0);
+  acc.uv.push(0.5, 0.5);
+  for (const [x, z] of ring) {
+    acc.pos.push(x * topScale, 0.5, z * topScale);
+    acc.norm.push(0, 1, 0);
+    acc.uv.push(x * topScale + 0.5, z * topScale + 0.5);
+  }
+  for (let i = 0; i < ring.length; i++) {
+    acc.idx.push(topCenter, topCenter + 1 + i, topCenter + 1 + ((i + 1) % ring.length));
+  }
+
+  // Bottom soffit cap (-Y)
+  const botCenter = acc.pos.length / 3;
+  acc.pos.push(0, -0.5, 0);
+  acc.norm.push(0, -1, 0);
+  acc.uv.push(0.5, 0.5);
+  for (const [x, z] of ring) {
+    acc.pos.push(x, -0.5, z);
+    acc.norm.push(0, -1, 0);
+    acc.uv.push(x + 0.5, z + 0.5);
+  }
+  for (let i = 0; i < ring.length; i++) {
+    acc.idx.push(botCenter, botCenter + 1 + ((i + 1) % ring.length), botCenter + 1 + i);
+  }
+
+  return attachStyleAttribute(finalizeGeometry(acc), styles);
+}
+
+/**
+ * Unit slanted-roof architectural wedge (`[-0.5, 0.5]^3`).
+ * Full height (`y = +0.5`) along `+X`, sloping smoothly down to `y = -0.5 + frontHeight` along `-X`.
+ * Side walls use affine height-proportional UVs (`v = y + 0.5`) so floor slabs and windows stay
+ * dead horizontal right into the diagonal roofline, while the sloped top receives sunlit roof shading.
+ */
+export function createWedgeBuildingGeometry(styles: BuildingStyle[], frontHeight = 0.42) {
+  const yF = -0.5 + frontHeight;
+  const bBL: [number, number, number] = [-0.5, -0.5, -0.5];
+  const bBR: [number, number, number] = [0.5, -0.5, -0.5];
+  const bFR: [number, number, number] = [0.5, -0.5, 0.5];
+  const bFL: [number, number, number] = [-0.5, -0.5, 0.5];
+
+  const tBL: [number, number, number] = [-0.5, yF, -0.5];
+  const tBR: [number, number, number] = [0.5, 0.5, -0.5];
+  const tFR: [number, number, number] = [0.5, 0.5, 0.5];
+  const tFL: [number, number, number] = [-0.5, yF, 0.5];
+
+  const acc: MeshAccum = { pos: [], norm: [], uv: [], idx: [] };
+
+  // Low front wall (-X)
+  pushQuad(acc, bBL, bFL, tFL, tBL, [-1, 0, 0], 0, 0, 1, frontHeight);
+  // Tall back wall (+X)
+  pushQuad(acc, bFR, bBR, tBR, tFR, [1, 0, 0], 0, 0, 1, 1);
+  // Trapezoidal +Z side wall (affine UVs keep floors strictly level)
+  pushQuadUV(acc, bFL, bFR, tFR, tFL, [0, 0, 1], [0, 0], [1, 0], [1, 1], [0, frontHeight]);
+  // Trapezoidal -Z side wall
+  pushQuadUV(acc, bBR, bBL, tBL, tBR, [0, 0, -1], [0, 0], [1, 0], [1, frontHeight], [0, 1]);
+  // Slanted roof (+Y / -X, normal.y > 0.5 -> vRoof = 1)
+  pushQuad(acc, tFL, tFR, tBR, tBL, faceNormal(tFL, tFR, tBL), 0, 0, 1, 1);
+  // Bottom cap (-Y)
+  pushQuad(acc, bBL, bBR, bFR, bFL, [0, -1, 0], 0, 0, 1, 1);
+
+  return attachStyleAttribute(finalizeGeometry(acc), styles);
 }
 
 /**
@@ -179,14 +367,12 @@ export function createTrussBayGeometry() {
   const beamR = 0.038;
   const braceR = 0.026;
 
-  // 4 corner vertical steel columns
   for (const sx of [-c, c]) {
     for (const sz of [-c, c]) {
       appendBox(acc, sx, 0, sz, colR, 0.5, colR);
     }
   }
 
-  // Top & bottom perimeter girders
   for (const sy of [-0.462, 0.462]) {
     appendBox(acc, 0, sy, c, 0.5, beamR, beamR);
     appendBox(acc, 0, sy, -c, 0.5, beamR, beamR);
@@ -194,7 +380,6 @@ export function createTrussBayGeometry() {
     appendBox(acc, -c, sy, 0, beamR, beamR, 0.5);
   }
 
-  // Diagonal X-braces across ±Z and ±X structural faces
   const y0 = -0.45;
   const y1 = 0.45;
   for (const sz of [-c, c]) {
@@ -222,7 +407,6 @@ export function createFinCrownGeometry() {
   const yLow = -0.04;
   const yHigh = 0.5;
 
-  // 8 vertices of the sloped tapered prism
   const bFL: [number, number, number] = [-bx, yBot, 0.5];
   const bFR: [number, number, number] = [bx, yBot, 0.5];
   const bBR: [number, number, number] = [bx, yBot, -0.5];
@@ -233,18 +417,6 @@ export function createFinCrownGeometry() {
   const tBR: [number, number, number] = [tx, yLow, -0.5];
   const tBL: [number, number, number] = [-tx, yLow, -0.5];
 
-  const faceNormal = (
-    a: [number, number, number],
-    b: [number, number, number],
-    c: [number, number, number],
-  ): [number, number, number] => {
-    const ab = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-    const ac = new THREE.Vector3(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
-    const n = ab.cross(ac).normalize();
-    return [n.x, n.y, n.z];
-  };
-
-  // Front (+Z), Back (-Z), Right (+X), Left (-X), Slanted Top (+Y/+Z), Bottom (-Y)
   pushQuad(acc, bFL, bFR, tFR, tFL, faceNormal(bFL, bFR, tFL), 0, 0, 1, 1);
   pushQuad(acc, bBR, bBL, tBL, tBR, faceNormal(bBR, bBL, tBR), 0, 0, 1, 1);
   pushQuad(acc, bFR, bBR, tBR, tFR, faceNormal(bFR, bBR, tFR), 0, 0, 1, 1);

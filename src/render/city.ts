@@ -19,8 +19,11 @@ import {
 } from './buildingMaterials';
 import {
   createChamferedBuildingGeometry,
+  createCylinderBuildingGeometry,
   createFinCrownGeometry,
+  createTaperedBuildingGeometry,
   createTrussBayGeometry,
+  createWedgeBuildingGeometry,
 } from './buildingGeometry';
 import {
   emitNeoTokyoBuilding,
@@ -165,6 +168,9 @@ interface Ctx extends CityBatches {
   grid: Occupancy;
   buildings: BuildingBoxInstance[];
   chamfered: BuildingBoxInstance[];
+  cylinders: BuildingBoxInstance[];
+  tapered: BuildingBoxInstance[];
+  wedges: BuildingBoxInstance[];
   dark: BoxInstance[];
   trusses: BoxInstance[];
   fins: BoxInstance[];
@@ -532,6 +538,9 @@ export function buildCity(scene: THREE.Scene, track: Track) {
     grid: new Occupancy(minX - margin, minZ - margin, maxX + margin, maxZ + margin),
     buildings: [],
     chamfered: [],
+    cylinders: [],
+    tapered: [],
+    wedges: [],
     dark: [],
     trusses: [],
     fins: [],
@@ -561,6 +570,18 @@ export function buildCity(scene: THREE.Scene, track: Track) {
     const chamferGeo = createChamferedBuildingGeometry(ctx.chamfered.map(b => b.style));
     group.add(instanced(chamferGeo, materials.facade, ctx.chamfered));
   }
+  if (ctx.cylinders.length) {
+    const cylGeo = createCylinderBuildingGeometry(ctx.cylinders.map(b => b.style));
+    group.add(instanced(cylGeo, materials.facade, ctx.cylinders));
+  }
+  if (ctx.tapered.length) {
+    const tapGeo = createTaperedBuildingGeometry(ctx.tapered.map(b => b.style));
+    group.add(instanced(tapGeo, materials.facade, ctx.tapered));
+  }
+  if (ctx.wedges.length) {
+    const wedgeGeo = createWedgeBuildingGeometry(ctx.wedges.map(b => b.style));
+    group.add(instanced(wedgeGeo, materials.facade, ctx.wedges));
+  }
   for (const [boxes, geo, mat] of [
     [ctx.dark, boxGeo, materials.dark],
     [ctx.trusses, trussGeo, materials.dark],
@@ -583,6 +604,9 @@ export function buildCity(scene: THREE.Scene, track: Track) {
   group.userData.counts = {
     buildings: ctx.buildings.length,
     chamfered: ctx.chamfered.length,
+    cylinders: ctx.cylinders.length,
+    tapered: ctx.tapered.length,
+    wedges: ctx.wedges.length,
     dark: ctx.dark.length,
     trusses: ctx.trusses.length,
     fins: ctx.fins.length,

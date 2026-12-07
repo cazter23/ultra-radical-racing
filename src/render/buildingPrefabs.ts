@@ -29,6 +29,9 @@ export interface VariantBoxInstance extends BoxInstance {
 export interface CityBatches {
   buildings: BuildingBoxInstance[];
   chamfered: BuildingBoxInstance[];
+  cylinders: BuildingBoxInstance[];
+  tapered: BuildingBoxInstance[];
+  wedges: BuildingBoxInstance[];
   dark: BoxInstance[];
   trusses: BoxInstance[];
   fins: BoxInstance[];
@@ -76,24 +79,36 @@ export function hash01(x: number, z: number, salt: number) {
 const neonGlow = (rnd: () => number, k = 1) =>
   glow(NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)], RENDER.neonBrightness * k * (0.85 + rnd() * 0.3));
 
+/** Returns yaw where local +X points AWAY from the street (tall wedge back) and -X faces the street. */
+function awayFromStreetYaw(yaw: number, tx: number, tz: number, nx: number, nz: number) {
+  return tz * nx - tx * nz >= 0 ? yaw : yaw + Math.PI;
+}
+
+/** Distributes all 8 Neo-Tokyo architectural styles by height & urban row for varied contrast. */
 function pickNeoTokyoStyle(cx: number, cz: number, h: number, row: number): BuildingStyle {
   const u = hash01(cx, cz, row + 3);
   if (row === 2 || h > 44) {
-    if (u < 0.38) return 0; // deep technical curtain-glass skyscraper
-    if (u < 0.70) return 2; // dark graphite titanium monolith + data veins
-    if (u < 0.88) return 3; // ribbed corporate megablock
-    return 1;               // concrete + angled brise-soleil
+    if (u < 0.28) return 0; // deep technical curtain-glass skyscraper
+    if (u < 0.44) return 4; // diagrid diamond-truss sky-glass
+    if (u < 0.66) return 2; // dark graphite titanium monolith + data veins
+    if (u < 0.84) return 5; // sunlit pearl-champagne ceramic + bronze glass
+    return 3;               // ribbed corporate megablock
   }
   if (row === 1) {
-    if (u < 0.30) return 0;
-    if (u < 0.58) return 2;
-    if (u < 0.82) return 3;
-    return 1;
+    if (u < 0.20) return 0;
+    if (u < 0.34) return 4;
+    if (u < 0.54) return 5;
+    if (u < 0.72) return 6; // terraced ribbon-window + emerald sky-planters
+    if (u < 0.86) return 2;
+    return 3;
   }
-  // Street front: high-contrast alternation of bright concrete/louvre, dark graphite, tech glass & ribbed blocks
-  if (u < 0.28) return 1;
-  if (u < 0.56) return 2;
-  if (u < 0.80) return 0;
+  // Street front: lively mix of bright ceramic, terraced planters, concrete louvres, diagrid glass & graphite
+  if (u < 0.20) return 5;
+  if (u < 0.38) return 6;
+  if (u < 0.56) return 1;
+  if (u < 0.68) return 4;
+  if (u < 0.82) return 2;
+  if (u < 0.92) return 0;
   return 3;
 }
 
@@ -123,7 +138,6 @@ function emitRooftopMech(
   const mz = topZ + nz * ox + tz * oz;
 
   out.dark.push({ x: mx, y: topY + 0.35 + mh / 2, z: mz, yaw, sx: md, sy: mh, sz: mw });
-  // Secondary cooling unit & angled exhaust cowl beside the main penthouse
   const subW = mw * 0.55;
   const subD = md * 0.48;
   const subH = mh * 0.62;
@@ -174,7 +188,6 @@ function emitMountedBladeSign(
     color: new THREE.Color(hex),
     variant,
   });
-  // Top & bottom 3D brushed-titanium cantilever mounting brackets bridging wall to blade frame
   const bx = wallX - nx * (proj * 0.52);
   const bz = wallZ - nz * (proj * 0.52);
   for (const dy of [-height * 0.36, height * 0.36]) {
@@ -183,15 +196,15 @@ function emitMountedBladeSign(
 }
 
 /**
- * Emits one high-detail Daytime Neo-Tokyo building into `out`.
+ * Emits one high-detail Daytime Neo-Tokyo building into `out` across 10 architectural archetypes.
  * Preserves the caller's seeded PRNG draw sequence when called from `city.ts`.
  */
 export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
   const { cx, y0, cz, yaw, tx, tz, nx, nz, w, d, h, row, rnd } = plot;
   const tints = [
-    new THREE.Color(0xf4f8fc),
-    new THREE.Color(0xe3ecf7),
-    new THREE.Color(0xdce6f2),
+    new THREE.Color(0xf6f8fc),
+    new THREE.Color(0xe6eef8),
+    new THREE.Color(0xf4f0e8), // subtle warm ivory tint
     new THREE.Color(0xeef2f8),
   ];
   const tint = tints[Math.floor(rnd() * tints.length)];
@@ -200,6 +213,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
   const hA = hash01(cx, cz, 11);
   const hB = hash01(cx, cz, 29);
   const hC = hash01(cx, cz, 53);
+  const hD = hash01(cx, cz, 79);
   const accentHex = NEON_PALETTE[Math.floor(hC * 3)]; // cyan, hot magenta, or electric amber
 
   const targetList = (useChamfer: boolean) => (useChamfer ? out.chamfered : out.buildings);
@@ -210,27 +224,359 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
   let topD = d;
   let topY = y0 + h;
   let hasRoofGlowCap = false;
-  let isCantilever = false;
+  let skipStorefront = false;
+  let skipBoxRoofCap = false;
+  let skipStepTier = false;
+  let fasciaY = y0 + 4.25;
+  let isPortal = false;
+  let isCylinder = false;
 
-  // ---- 1. Primary Architectural Massing (5 Neo-Tokyo Archetypes) --------------------------------
+  // ---- 1. Primary Architectural Massing (10 Neo-Tokyo Archetypes) -------------------------------
   if (!detail) {
     out.buildings.push({ x: cx, y: y0 + h / 2, z: cz, yaw, sx: d, sy: h, sz: w, color: tint, style });
+  } else if (row === 0 && h < 22 && hA < 0.34) {
+    // Archetype 10a: Slanted-Roof Cyber-Pavilion / Showroom (bold diagonal wedge breaking flat rooflines)
+    skipBoxRoofCap = true;
+    skipStepTier = true;
+    const pavStyle: BuildingStyle = hB < 0.48 ? 5 : hB < 0.72 ? 4 : hB < 0.88 ? 1 : 6;
+    const sideways = hC > 0.55 && w >= d * 0.9;
+    if (sideways) {
+      const sideYaw = yaw + (hD > 0.5 ? Math.PI / 2 : -Math.PI / 2);
+      out.wedges.push({ x: cx, y: y0 + h / 2, z: cz, yaw: sideYaw, sx: w, sy: h, sz: d, color: tint, style: pavStyle });
+    } else {
+      const wYaw = awayFromStreetYaw(yaw, tx, tz, nx, nz);
+      out.wedges.push({ x: cx, y: y0 + h / 2, z: cz, yaw: wYaw, sx: d, sy: h, sz: w, color: tint, style: pavStyle });
+      // Crisp glowing accent bar along the lower street-facing eaves
+      const eaveY = y0 + h * 0.42;
+      out.glow.push({
+        x: cx - nx * (d * 0.5 + 0.08),
+        y: eaveY,
+        z: cz - nz * (d * 0.5 + 0.08),
+        yaw,
+        sx: 0.16,
+        sy: 0.16,
+        sz: w * 0.94,
+        color: glow(accentHex, RENDER.neonBrightness * 1.15),
+      });
+    }
+    fasciaY = y0 + Math.min(4.1, h * 0.34);
+  } else if (row === 0 && h < 23 && hA < 0.56) {
+    // Archetype 10b: Cyber-Industrial Data-Centre / Substation Vault (windowless ribbed block + exhaust truss)
+    skipStorefront = true;
+    skipStepTier = true;
+    const useChamfer = hB > 0.4;
+    targetList(useChamfer).push({ x: cx, y: y0 + h / 2, z: cz, yaw, sx: d, sy: h, sz: w, color: tint, style: 7 });
+    // Heavy external vertical cooling-fin ribs on street face
+    const ribs = w > 16 ? 5 : 3;
+    const fx = cx - nx * (d / 2 + 0.18);
+    const fz = cz - nz * (d / 2 + 0.18);
+    for (let r = 0; r < ribs; r++) {
+      const u = -0.4 + (0.8 * r) / (ribs - 1);
+      out.dark.push({
+        x: fx + tx * (w * u),
+        y: y0 + h * 0.5,
+        z: fz + tz * (w * u),
+        yaw,
+        sx: 0.5,
+        sy: h * 0.96,
+        sz: 0.45,
+      });
+    }
+    // Horizontal amber/cyan utility status strip near roof cornice
+    out.glow.push({
+      x: cx - nx * (d / 2 + 0.14),
+      y: y0 + h - 0.85,
+      z: cz - nz * (d / 2 + 0.14),
+      yaw,
+      sx: 0.16,
+      sy: 0.18,
+      sz: w * 0.86,
+      color: glow(hC > 0.5 ? NEON_PALETTE[2] : NEON_PALETTE[0], RENDER.neonBrightness * 1.15),
+    });
+    // Oversized rooftop 3D steel exhaust shroud cage
+    const cageH = 2.8 + hB * 2.2;
+    out.trusses.push({ x: cx, y: y0 + h + cageH / 2, z: cz, yaw, sx: d * 0.62, sy: cageH, sz: w * 0.66 });
+    out.dark.push({ x: cx, y: y0 + h + cageH * 0.42, z: cz, yaw, sx: d * 0.52, sy: cageH * 0.84, sz: w * 0.54 });
+    topY = y0 + h + cageH;
+    skipBoxRoofCap = true;
+  } else if (w >= 11 && d >= 11 && h >= 16 && hD < 0.19) {
+    // Archetype 6: Cylindrical / Oval Glass Drum Tower (smooth curved curtain-wall + circular structural rings)
+    isCylinder = true;
+    skipStorefront = true;
+    skipBoxRoofCap = true;
+    skipStepTier = true;
+    const cylStyle: BuildingStyle = hB < 0.30 ? 4 : hB < 0.68 ? 0 : 5;
+    // Slight oval or circular footprint strictly inside plot bounds
+    const diamD = d * (0.9 + hC * 0.08);
+    const diamW = hA > 0.5 ? Math.min(w * 0.94, diamD * 1.12) : w * 0.92;
+    const baseH = Math.min(h * 0.18, 6.2);
+    // Recessed dark-graphite circular podium collar
+    out.cylinders.push({
+      x: cx,
+      y: y0 + baseH / 2,
+      z: cz,
+      yaw,
+      sx: diamD * 0.88,
+      sy: baseH,
+      sz: diamW * 0.88,
+      color: new THREE.Color(0xc8d4e4),
+      style: 2,
+    });
+    // Primary smooth 16-sided glass drum shaft
+    const shaftH = h - baseH;
+    out.cylinders.push({
+      x: cx,
+      y: y0 + baseH + shaftH / 2,
+      z: cz,
+      yaw,
+      sx: diamD,
+      sy: shaftH,
+      sz: diamW,
+      color: tint,
+      style: cylStyle,
+    });
+    // Circular projecting dark structural belt rings every ~15 m (reuses cylinder geometry!)
+    const ringCount = Math.max(1, Math.min(4, Math.floor(shaftH / 15)));
+    for (let r = 0; r <= ringCount; r++) {
+      const ry = y0 + baseH + (shaftH * r) / ringCount;
+      out.cylinders.push({
+        x: cx,
+        y: ry,
+        z: cz,
+        yaw,
+        sx: diamD * 1.045,
+        sy: r === ringCount ? 0.95 : 0.72,
+        sz: diamW * 1.045,
+        color: new THREE.Color(0xd2dce8),
+        style: 2,
+      });
+    }
+    // Recessed circular rooftop mechanical drum + crown accent beacon
+    const capH = 2.6 + hC * 3.0;
+    out.cylinders.push({
+      x: cx,
+      y: y0 + h + capH / 2,
+      z: cz,
+      yaw,
+      sx: diamD * 0.62,
+      sy: capH,
+      sz: diamW * 0.62,
+      color: tint,
+      style: 2,
+    });
+    if (h > 26) {
+      out.glow.push({
+        x: cx - nx * (diamD * 0.46),
+        y: y0 + h + 0.15,
+        z: cz - nz * (diamD * 0.46),
+        yaw,
+        sx: 0.24,
+        sy: 0.28,
+        sz: diamW * 0.44,
+        color: glow(accentHex, RENDER.neonBrightness * 1.15),
+      });
+      hasRoofGlowCap = true;
+    }
+    topW = diamW * 0.62;
+    topD = diamD * 0.62;
+    topY = y0 + h + capH;
+  } else if ((row >= 1 || h > 28) && h >= 26 && hD < 0.44) {
+    // Archetype 7: Tapered Faceted Spire / Obelisk Landmark (sculptural narrowing octagonal skyscraper)
+    skipBoxRoofCap = true;
+    skipStepTier = true;
+    const spireStyle: BuildingStyle = hB < 0.32 ? 4 : hB < 0.68 ? 5 : 0;
+    const podH = Math.min(h * 0.26, 12.5);
+    const spireH = h - podH;
+    // Broad chamfered podium base + structural transition collar
+    out.chamfered.push({ x: cx, y: y0 + podH / 2, z: cz, yaw, sx: d, sy: podH, sz: w, color: tint, style: spireStyle === 5 ? 5 : 2 });
+    out.dark.push({ x: cx, y: y0 + podH + 0.3, z: cz, yaw, sx: d * 1.03, sy: 0.65, sz: w * 1.03 });
+    // Tapered octagonal spire shaft
+    out.tapered.push({
+      x: cx,
+      y: y0 + podH + spireH / 2,
+      z: cz,
+      yaw,
+      sx: d * 0.96,
+      sy: spireH,
+      sz: w * 0.96,
+      color: tint,
+      style: spireStyle,
+    });
+    // Crown collar + optional slanted glass wedge apex + needle spire
+    const crownW = w * 0.52;
+    const crownD = d * 0.52;
+    out.dark.push({ x: cx, y: y0 + h + 0.3, z: cz, yaw, sx: crownD * 1.05, sy: 0.6, sz: crownW * 1.05 });
+    const apexH = 4.2 + hC * 6.5;
+    out.wedges.push({
+      x: cx,
+      y: y0 + h + 0.6 + apexH / 2,
+      z: cz,
+      yaw: awayFromStreetYaw(yaw, tx, tz, nx, nz),
+      sx: crownD * 0.94,
+      sy: apexH,
+      sz: crownW * 0.94,
+      color: tint,
+      style: spireStyle,
+    });
+    // Illuminated beacon strip at the spire shoulder
+    out.glow.push({
+      x: cx - nx * (crownD * 0.5 + 0.08),
+      y: y0 + h + 0.32,
+      z: cz - nz * (crownD * 0.5 + 0.08),
+      yaw,
+      sx: 0.22,
+      sy: 0.26,
+      sz: crownW * 0.85,
+      color: glow(accentHex, RENDER.neonBrightness * 1.2),
+    });
+    hasRoofGlowCap = true;
+    topW = crownW * 0.8;
+    topD = crownD * 0.8;
+    topY = y0 + h + 0.6 + apexH;
+  } else if (w >= 16 && h >= 18 && hD < 0.60) {
+    // Archetype 8: Twin-Tower Sky-Gate (Portal) Block — two slim shafts with an open sky-void + high glazed skybridge
+    isPortal = true;
+    skipStorefront = true;
+    skipBoxRoofCap = true;
+    skipStepTier = true;
+    const shaftW = w * 0.34;
+    const gapW = w - shaftW * 2; // ~32% open sky portal right through the building!
+    const offsetZ = (w - shaftW) * 0.5;
+    const shaftStyle: BuildingStyle = hB < 0.28 ? 4 : hB < 0.64 ? 5 : 0;
+    const bridgeH = Math.min(4.2, h * 0.18);
+    const bridgeY = y0 + h * (0.62 + hC * 0.14);
+
+    for (const side of [-1, 1] as const) {
+      const sxPos = cx + tx * (side * offsetZ);
+      const szPos = cz + tz * (side * offsetZ);
+      const towerH = side === 1 && hA > 0.55 ? h * 0.9 : h;
+      out.chamfered.push({
+        x: sxPos,
+        y: y0 + towerH / 2,
+        z: szPos,
+        yaw,
+        sx: d * 0.94,
+        sy: towerH,
+        sz: shaftW,
+        color: tint,
+        style: shaftStyle,
+      });
+      out.dark.push({ x: sxPos, y: y0 + towerH + 0.25, z: szPos, yaw, sx: d * 0.98, sy: 0.5, sz: shaftW * 1.04 });
+      // Inner portal vertical neon edge trim framing the sky-void
+      out.glow.push({
+        x: sxPos - tx * (side * (shaftW * 0.5 + 0.08)) - nx * (d * 0.44),
+        y: y0 + bridgeY * 0.5,
+        z: szPos - tz * (side * (shaftW * 0.5 + 0.08)) - nz * (d * 0.44),
+        yaw,
+        sx: 0.16,
+        sy: Math.max(4, bridgeY - y0 - 1.5),
+        sz: 0.16,
+        color: glow(accentHex, RENDER.neonBrightness * 1.12),
+      });
+    }
+
+    // Elevated enclosed glazed sky-lobby + 3D steel X-brace truss spanning the open central portal
+    const spanW = gapW + 1.2;
+    out.trusses.push({ x: cx, y: bridgeY - 0.85, z: cz, yaw, sx: d * 0.66, sy: 1.5, sz: spanW });
+    out.buildings.push({
+      x: cx,
+      y: bridgeY + bridgeH / 2,
+      z: cz,
+      yaw,
+      sx: d * 0.72,
+      sy: bridgeH,
+      sz: spanW,
+      color: new THREE.Color(0xeaf4ff),
+      style: 0,
+    });
+    out.dark.push({ x: cx, y: bridgeY + bridgeH + 0.24, z: cz, yaw, sx: d * 0.78, sy: 0.48, sz: spanW + 0.4 });
+    out.glow.push({
+      x: cx - nx * (d * 0.37),
+      y: bridgeY - 0.12,
+      z: cz - nz * (d * 0.37),
+      yaw,
+      sx: 0.18,
+      sy: 0.16,
+      sz: gapW * 0.96,
+      color: glow(accentHex, RENDER.neonBrightness * 1.2),
+    });
+    topX = cx - tx * offsetZ;
+    topZ = cz - tz * offsetZ;
+    topW = shaftW;
+    topD = d * 0.94;
+  } else if (row <= 1 && w >= 12 && d >= 10 && h >= 16 && hD < 0.76) {
+    // Archetype 9: Terraced Ziggurat Arcology (3–4 receding concrete/greenery terraces + angled penthouse)
+    skipStepTier = true;
+    const zigStyle: BuildingStyle = hB < 0.62 ? 6 : 5; // emerald sky-planters or warm pearl-champagne
+    const tiers = h > 28 ? 4 : 3;
+    let curY = y0;
+    let curW = w;
+    let curD = d;
+    let curX = cx;
+    let curZ = cz;
+    for (let t = 0; t < tiers; t++) {
+      const frac = t === 0 ? 0.34 : t === tiers - 1 ? 1 - 0.34 - (tiers - 2) * 0.26 : 0.26;
+      const th = h * frac;
+      const useChamfer = t >= 1 && hC > 0.4;
+      targetList(useChamfer).push({
+        x: curX,
+        y: curY + th / 2,
+        z: curZ,
+        yaw,
+        sx: curD,
+        sy: th,
+        sz: curW,
+        color: tint,
+        style: zigStyle,
+      });
+      // Projecting architectural terrace slab coping
+      out.dark.push({ x: curX, y: curY + th + 0.2, z: curZ, yaw, sx: curD + 0.36, sy: 0.42, sz: curW + 0.36 });
+      curY += th;
+      if (t < tiers - 1) {
+        const nextW = curW * 0.79;
+        const nextD = curD * 0.8;
+        // Shift upper tiers slightly away from street to create dramatic sunlit front balconies!
+        const shiftD = (curD - nextD) * 0.36;
+        curX += nx * shiftD;
+        curZ += nz * shiftD;
+        curW = nextW;
+        curD = nextD;
+      }
+    }
+    // Diagonal glass wedge penthouse crowning the terraced arcology
+    const pentH = 3.4 + hA * 2.6;
+    out.wedges.push({
+      x: curX,
+      y: curY + 0.4 + pentH / 2,
+      z: curZ,
+      yaw: awayFromStreetYaw(yaw, tx, tz, nx, nz),
+      sx: curD * 0.78,
+      sy: pentH,
+      sz: curW * 0.78,
+      color: tint,
+      style: 4,
+    });
+    skipBoxRoofCap = true;
+    topX = curX;
+    topZ = curZ;
+    topW = curW * 0.78;
+    topD = curD * 0.78;
+    topY = curY + 0.4 + pentH;
   } else if (row === 0 && h >= 14 && w >= 10 && d >= 10 && hA < 0.34) {
     // Archetype 1: Cantilevered Cyber-Metro Megablock (recessed 3D X-brace truss core + bold overhang)
-    isCantilever = true;
+    skipStorefront = true;
+    fasciaY = y0 + 8.8;
     const coreH = Math.min(h * 0.42, 6.8 + hB * 3.0);
     const upperH = h - coreH;
     const coreD = d * 0.62;
     const coreW = w * 0.72;
-    const coreShift = (d - coreD) * 0.42; // pushed away from street so upper block dramatically overhangs!
+    const coreShift = (d - coreD) * 0.42;
     const coreX = cx + nx * coreShift;
     const coreZ = cz + nz * coreShift;
 
-    // Dark brushed-titanium inner core + exposed 3D X-brace steel exoskeleton cage around base
     out.dark.push({ x: coreX, y: y0 + coreH / 2, z: coreZ, yaw, sx: coreD * 0.84, sy: coreH, sz: coreW * 0.84 });
     out.trusses.push({ x: coreX, y: y0 + coreH / 2, z: coreZ, yaw, sx: coreD * 1.04, sy: coreH, sz: coreW * 1.04 });
 
-    // Flanking colonnade buttress fins supporting the street-side cantilever lip
     for (const side of [-1, 1] as const) {
       const fzOff = side * (w * 0.36);
       out.fins.push({
@@ -244,7 +590,6 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       });
     }
 
-    // Thick structural transfer slab + recessed glowing neon underside strip
     out.dark.push({ x: cx, y: y0 + coreH + 0.35, z: cz, yaw, sx: d + 0.35, sy: 0.7, sz: w + 0.35 });
     out.glow.push({
       x: cx - nx * (d * 0.46),
@@ -257,7 +602,6 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       color: glow(accentHex, RENDER.neonBrightness * 1.15),
     });
 
-    // Overhanging chamfered upper block
     out.chamfered.push({
       x: cx,
       y: y0 + coreH + 0.7 + upperH / 2,
@@ -269,7 +613,6 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       color: tint,
       style,
     });
-    // Crisp dark visor cornice capping the cantilevered volume
     out.dark.push({ x: cx, y: y0 + coreH + 0.7 + upperH + 0.25, z: cz, yaw, sx: d + 0.45, sy: 0.5, sz: w + 0.45 });
     topY = y0 + coreH + 0.7 + upperH;
   } else if (row === 0 && w >= 12 && h >= 16 && hA < 0.66) {
@@ -280,7 +623,6 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     const lowH = bandY - y0;
     const hiH = h - lowH - bandH;
     targetList(useChamfer).push({ x: cx, y: y0 + lowH / 2, z: cz, yaw, sx: d, sy: lowH, sz: w, color: tint, style });
-    // Recessed dark mechanical transfer floor wrapped in 3D steel trusses
     out.dark.push({ x: cx, y: bandY + bandH / 2, z: cz, yaw, sx: d * 0.88, sy: bandH, sz: w * 0.88 });
     out.trusses.push({ x: cx, y: bandY + bandH / 2, z: cz, yaw, sx: d * 0.98, sy: bandH, sz: w * 0.98 });
     targetList(useChamfer).push({
@@ -294,7 +636,6 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       color: tint,
       style,
     });
-    // External vertical titanium exoskeleton ribs running full height on street face
     const ribCount = w > 18 ? 4 : 3;
     const fx = cx - nx * (d / 2 + 0.12);
     const fz = cz - nz * (d / 2 + 0.12);
@@ -310,7 +651,6 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
         sz: 0.48,
       });
     }
-    // Full-height razor-thin glowing corner spine on one street-front edge
     const edgeSign = hC > 0.5 ? 1 : -1;
     out.glow.push({
       x: fx + tx * (w * 0.46 * edgeSign),
@@ -324,19 +664,17 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     });
     topW = w * 0.96;
     topD = d * 0.96;
-  } else if ((row >= 1 || h > 34) && h > 30 && hA < 0.55) {
-    // Archetype 4: Twin-Blade Skyline Megatower (Option 2 iconic stepped multi-shaft skyline hero!)
+  } else if ((row >= 1 || h > 34) && h > 30 && hA < 0.62) {
+    // Archetype 4: Twin-Blade Skyline Megatower (stepped multi-shaft skyline hero + twin slanted crests)
     const baseH = h * 0.48;
     const coreH = h * 0.52;
     out.chamfered.push({ x: cx, y: y0 + baseH / 2, z: cz, yaw, sx: d, sy: baseH, sz: w, color: tint, style });
     out.dark.push({ x: cx, y: y0 + baseH + 0.3, z: cz, yaw, sx: d * 1.03, sy: 0.65, sz: w * 1.03 });
 
-    // Central upper chamfered tower shaft
     const cw = w * 0.68;
     const cd = d * 0.72;
     out.chamfered.push({ x: cx, y: y0 + baseH + coreH / 2, z: cz, yaw, sx: cd, sy: coreH, sz: cw, color: tint, style });
 
-    // Asymmetrical flanking shoulder wing
     const wingSide = hB > 0.5 ? 1 : -1;
     const wingH = h * (0.68 + hC * 0.14);
     const wingW = w * 0.32;
@@ -350,10 +688,9 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       sy: wingH,
       sz: wingW,
       color: tint,
-      style: style === 2 ? 0 : 2,
+      style: style === 2 ? 4 : 2,
     });
 
-    // Vertical illuminated spine running up the central core
     out.glow.push({
       x: cx - nx * (cd / 2 + 0.08),
       y: y0 + h * 0.58,
@@ -367,7 +704,6 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
 
     topW = cw;
     topD = cd;
-    // Dual iconic angled blade crests crowning the megatower summit
     const bladeH = 6.5 + hC * 9.5;
     for (const s of [-1, 1] as const) {
       out.fins.push({
@@ -405,11 +741,29 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       style,
     });
   } else {
-    // Archetype 5: Monolith Arcology Block (chamfered graphite/tech prism with mid-tower collar)
+    // Archetype 5: Monolith Arcology Block (chamfered/box prism + mid collar + optional diagonal glass crown)
     const useChamfer = hB > 0.35;
     targetList(useChamfer).push({ x: cx, y: y0 + h / 2, z: cz, yaw, sx: d, sy: h, sz: w, color: tint, style });
     if (h > 22) {
       out.dark.push({ x: cx, y: y0 + h * 0.62, z: cz, yaw, sx: d * 1.03, sy: 1.1, sz: w * 1.03 });
+    }
+    if (h > 24 && hC > 0.56) {
+      const crownH = 4.5 + hA * 6.0;
+      const crownYaw = awayFromStreetYaw(yaw, tx, tz, nx, nz) + (hD > 0.5 ? 0 : Math.PI);
+      out.wedges.push({
+        x: cx,
+        y: y0 + h + crownH / 2,
+        z: cz,
+        yaw: crownYaw,
+        sx: d * 0.96,
+        sy: crownH,
+        sz: w * 0.96,
+        color: tint,
+        style,
+      });
+      topY = y0 + h + crownH;
+      skipBoxRoofCap = true;
+      skipStepTier = true;
     }
   }
 
@@ -419,64 +773,68 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     const d2 = topD * (0.45 + rnd() * 0.35);
     const h2 = h * (0.15 + rnd() * 0.35);
     const back = ((topD - d2) / 2) * rnd();
-    const x2 = topX + nx * back;
-    const z2 = topZ + nz * back;
-    targetList(detail && hC > 0.45).push({
-      x: x2,
-      y: topY + h2 / 2,
-      z: z2,
-      yaw,
-      sx: d2,
-      sy: h2,
-      sz: w2,
-      color: tint,
-      style,
-    });
-    if (detail) {
-      out.dark.push({ x: topX, y: topY + 0.22, z: topZ, yaw, sx: topD * 1.02, sy: 0.44, sz: topW * 1.02 });
+    if (!skipStepTier) {
+      const x2 = topX + nx * back;
+      const z2 = topZ + nz * back;
+      targetList(detail && hC > 0.45).push({
+        x: x2,
+        y: topY + h2 / 2,
+        z: z2,
+        yaw,
+        sx: d2,
+        sy: h2,
+        sz: w2,
+        color: tint,
+        style,
+      });
+      if (detail) {
+        out.dark.push({ x: topX, y: topY + 0.22, z: topZ, yaw, sx: topD * 1.02, sy: 0.44, sz: topW * 1.02 });
+      }
+      topX = x2;
+      topZ = z2;
+      topW = w2;
+      topD = d2;
+      topY += h2;
     }
-    topX = x2;
-    topZ = z2;
-    topW = w2;
-    topD = d2;
-    topY += h2;
   } else if (rnd() < (row === 2 ? 0.25 : 0.3)) {
-    if (row === 2) {
-      out.glow.push({
-        x: topX,
-        y: topY + 0.4,
-        z: topZ,
-        yaw,
-        sx: topD * 1.02,
-        sy: 0.8,
-        sz: topW * 1.02,
-        color: neonGlow(rnd),
-      });
-      hasRoofGlowCap = true;
-    } else {
-      out.glow.push({
-        x: topX - nx * (topD / 2 - 0.2),
-        y: topY + 0.2,
-        z: topZ - nz * (topD / 2 - 0.2),
-        yaw,
-        sx: 0.35,
-        sy: 0.35,
-        sz: topW,
-        color: neonGlow(rnd),
-      });
+    const capCol = neonGlow(rnd); // preserve PRNG draw count
+    if (!skipBoxRoofCap) {
+      if (row === 2) {
+        out.glow.push({
+          x: topX,
+          y: topY + 0.4,
+          z: topZ,
+          yaw,
+          sx: topD * 1.02,
+          sy: 0.8,
+          sz: topW * 1.02,
+          color: capCol,
+        });
+        hasRoofGlowCap = true;
+      } else {
+        out.glow.push({
+          x: topX - nx * (topD / 2 - 0.2),
+          y: topY + 0.2,
+          z: topZ - nz * (topD / 2 - 0.2),
+          yaw,
+          sx: 0.35,
+          sy: 0.35,
+          sz: topW,
+          color: capCol,
+        });
+      }
     }
   }
 
   // ---- 3. Rooftop Architectural Crowns, HVAC Banks, Spires & Mid-Skyline Holo Pylons -----------
   if (detail) {
-    if (!hasRoofGlowCap) {
+    if (!hasRoofGlowCap && !skipBoxRoofCap) {
       out.dark.push({ x: topX, y: topY + 0.22, z: topZ, yaw, sx: topD * 1.025, sy: 0.44, sz: topW * 1.025 });
     }
-    if (topY - y0 > 20 && hA > 0.35) {
+    if (!skipBoxRoofCap && topY - y0 > 20 && hA > 0.35) {
       emitRooftopMech(out, topX, topY, topZ, yaw, tx, tz, nx, nz, topW, topD, hA, hB);
     }
-    // Tall rooftop Neo-Tokyo holographic pylon on select row-1 / tall street-front towers
-    if (row <= 1 && topY - y0 >= 22 && topW >= 8 && hC > 0.66) {
+    if (!skipBoxRoofCap && row <= 1 && topY - y0 >= 22 && topW >= 8 && hC > 0.66) {
       const pyH = 7.5 + hA * 6.5;
       const pyW = Math.min(3.2, topW * 0.22);
       const px = topX - nx * (topD * 0.38);
@@ -494,12 +852,10 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
         variant: (hB > 0.5 ? 2 : 0) as PropVariant,
       });
     }
-    // Skyline antenna spires & beacons
-    if ((row >= 1 || topY - y0 > 34) && topY - y0 > 32 && hB > 0.52) {
-      const spireH = 8 + hA * 14;
+    if ((row >= 1 || topY - y0 > 34) && topY - y0 > 30 && hB > 0.48) {
+      const spireH = 8 + hA * 15;
       out.dark.push({ x: topX, y: topY + spireH / 2, z: topZ, yaw, sx: 0.36, sy: spireH, sz: 0.36 });
-      if (hC > 0.48) {
-        // Secondary offset twin antenna mast
+      if (hC > 0.48 && !isCylinder) {
         out.dark.push({
           x: topX + tx * (topW * 0.16),
           y: topY + spireH * 0.36,
@@ -510,7 +866,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
           sz: 0.24,
         });
       }
-      if (row === 2 && hA > 0.62) {
+      if (row === 2 && hA > 0.58) {
         const beaconHex = hB > 0.78 ? NEON_PALETTE[1] : NEON_PALETTE[0];
         out.glow.push({
           x: topX,
@@ -535,16 +891,14 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     const warm = rnd() < 0.6;
     if (!warm) rnd(); // preserve seeded PRNG call count
     const shade = 0.58 + rnd() * 0.16;
-    if (!isCantilever) {
+    if (!skipStorefront) {
       const c = warm
         ? new THREE.Color(0x4b7499).multiplyScalar(shade + 0.02)
         : new THREE.Color(0x325b82).multiplyScalar(shade);
       out.glow.push({ x: fx - nx * 0.06, y: y0 + 1.5, z: fz - nz * 0.06, yaw, sx: 0.1, sy: 2.5, sz: w * 0.84, color: c });
       if (detail) {
-        // Sleek cantilevered metal canopy kept strictly clear of barrier walls
         const proj = Math.min(0.85, Math.max(0.25, RENDER.citySetback * 0.36));
         out.dark.push({ x: fx - nx * (proj / 2), y: y0 + 3.22, z: fz - nz * (proj / 2), yaw, sx: proj, sy: 0.26, sz: w * 0.88 });
-        // Subtle vertical structural framing mullions across ground-floor arcade
         for (const u of [-0.42, 0, 0.42]) {
           out.dark.push({ x: fx - nx * 0.14 + tx * (w * u), y: y0 + 1.6, z: fz - nz * 0.14 + tz * (w * u), yaw, sx: 0.28, sy: 3.2, sz: 0.28 });
         }
@@ -552,27 +906,28 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     }
   }
 
-  // Horizontal street-front holographic fascia sign
+  // Horizontal street-front holographic fascia sign (skipped across open portal gap or cylindrical drums)
   if (rnd() < 0.45) {
     const sw = w * (0.55 + rnd() * 0.3);
     const hex = NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)];
     rnd(); // preserve seeded PRNG draw count
-    const variant: PropVariant = hA < 0.5 ? 0 : 1;
-    const fasciaY = isCantilever ? y0 + 8.8 : y0 + 4.25;
-    out.signs.push({
-      x: fx - nx * 0.18,
-      y: fasciaY,
-      z: fz - nz * 0.18,
-      yaw,
-      sx: 0.18,
-      sy: 1.25,
-      sz: sw,
-      color: new THREE.Color(hex),
-      variant,
-    });
+    if (!isPortal && !isCylinder) {
+      const variant: PropVariant = hA < 0.5 ? 0 : 1;
+      out.signs.push({
+        x: fx - nx * 0.18,
+        y: fasciaY,
+        z: fz - nz * 0.18,
+        yaw,
+        sx: 0.18,
+        sy: 1.25,
+        sz: sw,
+        color: new THREE.Color(hex),
+        variant,
+      });
+    }
   }
 
-  // Tall Option-2 vertical holographic blade sign mounted with 3D titanium brackets
+  // Tall Neo-Tokyo vertical holographic blade sign mounted with 3D titanium brackets
   let hasBlade = false;
   if (h > 10 && rnd() < 0.32) {
     hasBlade = true;
@@ -580,23 +935,26 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     const bh = Math.min(6.0 + rnd() * 5.2, Math.max(4.8, h - 4.2));
     const hex = NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)];
     rnd(); // preserve seeded PRNG draw count
-    const variant: PropVariant = hB < 0.5 ? 2 : 3;
-    emitMountedBladeSign(
-      out,
-      fx + tx * a,
-      fz + tz * a,
-      y0 + 5.6 + bh / 2,
-      yaw,
-      nx,
-      nz,
-      1.26,
-      bh,
-      hex,
-      variant,
-    );
+    if (!isCylinder) {
+      // On Twin-Tower portals, pin blade sign onto one of the solid side towers rather than the open gap
+      const anchorA = isPortal ? (a >= 0 ? w * 0.34 : -w * 0.34) : a;
+      const variant: PropVariant = hB < 0.5 ? 2 : 3;
+      emitMountedBladeSign(
+        out,
+        fx + tx * anchorA,
+        fz + tz * anchorA,
+        y0 + 5.6 + bh / 2,
+        yaw,
+        nx,
+        nz,
+        1.26,
+        bh,
+        hex,
+        variant,
+      );
+    }
   }
-  // Extra spatial-hash Neo-Tokyo blade sign on tall street-front buildings (preserves seeded RNG)
-  if (detail && !hasBlade && h > 16 && hC > 0.72) {
+  if (detail && !hasBlade && !isCylinder && !isPortal && h > 16 && hC > 0.72) {
     const bh = Math.min(6.8 + hA * 4.5, h - 5.0);
     const a = (hB - 0.5) * Math.max(0, w - 4);
     emitMountedBladeSign(
@@ -629,7 +987,6 @@ export function emitTransitSkytube(out: CityBatches, span: SkytubeSpan) {
   const tubeH = 3.2;
   const tubeW = 3.4;
 
-  // Heavy structural titanium support towers + 3D X-brace collars + vertical accent rails outside the road
   const railColor = glow(accentHex, RENDER.neonBrightness * 1.32);
   const tx = Math.sin(yaw);
   const tz = Math.cos(yaw);
@@ -652,11 +1009,9 @@ export function emitTransitSkytube(out: CityBatches, span: SkytubeSpan) {
     });
   }
 
-  // Structural under-deck truss spine + upper roof fairing
   out.dark.push({ x: mx, y: deckY - 0.35, z: mz, yaw, sx: totalSpan + 1.4, sy: 0.7, sz: tubeW + 0.5 });
   out.dark.push({ x: mx, y: deckY + tubeH + 0.35, z: mz, yaw, sx: totalSpan + 1.4, sy: 0.7, sz: tubeW + 0.5 });
 
-  // Segmented 3D steel truss bays running beneath the transit tube deck
   const trussSegs = Math.max(2, Math.round(totalSpan / 5.5));
   const segLen = totalSpan / trussSegs;
   for (let k = 0; k < trussSegs; k++) {
@@ -672,7 +1027,6 @@ export function emitTransitSkytube(out: CityBatches, span: SkytubeSpan) {
     });
   }
 
-  // Enclosed glazed transit corridor cabin (reuses tech-glass Style 0 with 3D depth/reflections)
   out.buildings.push({
     x: mx,
     y: deckY + tubeH / 2,
@@ -681,11 +1035,10 @@ export function emitTransitSkytube(out: CityBatches, span: SkytubeSpan) {
     sx: totalSpan,
     sy: tubeH,
     sz: tubeW,
-    color: new THREE.Color(0xdcebf8),
-    style: 0,
+    color: new THREE.Color(0xe6f2ff),
+    style: 4,
   });
 
-  // Crisp twin horizontal glowing guide rails tucked along the bottom edges of the skytube
   for (const s of [-1, 1] as const) {
     out.glow.push({
       x: mx + tx * (s * (tubeW * 0.54)),

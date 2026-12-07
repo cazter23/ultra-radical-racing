@@ -1,21 +1,26 @@
-// High-detail procedural Daytime Neo-Tokyo building materials, 2K facade + 1K relief/mask atlases,
-// and custom 3D interior-mapping parallax + normal-relief + Fresnel specular shader.
+// High-detail procedural Daytime Neo-Tokyo building materials, 8-style (4×2) 2K×1K albedo +
+// 2K×1K linear height/glass/meta atlases, and custom 3D interior-mapping parallax + normal-relief
+// + Fresnel specular shader.
 // Track-agnostic & decoupled from city.ts so future 3D elevated city tracks reuse this kit directly.
 // Browser-only (canvas textures, Three.js materials).
 import * as THREE from 'three';
 import { RENDER } from './renderConfig';
 
-export type BuildingStyle = 0 | 1 | 2 | 3;
+export type BuildingStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
-/** UV quadrant origin (u0, v0) inside the 2×2 facade atlas for each Neo-Tokyo architectural style. */
+/** UV tile origin (u0, v0) inside the 4×2 facade atlas for each Neo-Tokyo architectural style. */
 export const BUILDING_STYLE_QUADS: readonly (readonly [number, number])[] = [
-  [0.0, 0.0], // 0: Deep technical curtain-glass + brushed titanium ribs
-  [0.5, 0.0], // 1: Layered Neo-Tokyo concrete + angled brise-soleil louvres
-  [0.0, 0.5], // 2: Dark graphite titanium monolith + razor-thin HDR data seams
-  [0.5, 0.5], // 3: High-tech ribbed corporate megablock + recessed visor bands
+  [0.0, 0.0],  // 0: Deep technical curtain-glass + brushed titanium ribs
+  [0.25, 0.0], // 1: Layered Neo-Tokyo concrete + angled brise-soleil louvres
+  [0.5, 0.0],  // 2: Dark graphite titanium monolith + razor-thin HDR data seams
+  [0.75, 0.0], // 3: High-tech ribbed corporate megablock + recessed visor bands
+  [0.0, 0.5],  // 4: Diagrid / diamond-truss sky-glass curtain wall
+  [0.25, 0.5], // 5: Sunlit pearl-white / warm-champagne ceramic + bronze ribbon glass
+  [0.5, 0.5],  // 6: Terraced ribbon-window concrete + recessed emerald sky-planters
+  [0.75, 0.5], // 7: Windowless cyber-industrial / data-centre ribbed vault + vents
 ] as const;
 
-export const WIN_CELLS = 16; // each quadrant holds WIN_CELLS × WIN_CELLS window bays
+export const WIN_CELLS = 16; // each style tile holds WIN_CELLS × WIN_CELLS window bays
 export const WIN_CELL_M = [2.4, 3.3] as const; // metres per window bay (width, floor height)
 
 const DEG = Math.PI / 180;
@@ -39,13 +44,13 @@ function sunDirFromConfig(out = new THREE.Vector3()) {
   return out.set(Math.sin(az) * ce, Math.sin(el), Math.cos(az) * ce).normalize();
 }
 
-// ---- Dual-canvas pixel-registered painter (2K albedo + 1K height/glass/meta detail) -------------
+// ---- Dual-canvas 1:1 pixel-registered painter (2048×1024 albedo + 2048×1024 linear detail) ------
 
 interface DualPainter {
-  ga: CanvasRenderingContext2D; // 2048×2048 albedo (2× detail coords)
-  gd: CanvasRenderingContext2D; // 1024×1024 detail (R=height, G=glassMask, B=metal/emissive or roomLit)
-  ox: number; // detail-space tile origin X (0 or 512)
-  oy: number; // detail-space tile origin Y (0 or 512)
+  ga: CanvasRenderingContext2D; // 2048×1024 albedo (512×512 per style, 4×2 grid)
+  gd: CanvasRenderingContext2D; // 2048×1024 linear detail (R=height, G=glassMask, B=metal/emissive or roomLit)
+  ox: number; // tile origin X (0, 512, 1024, 1536)
+  oy: number; // tile origin Y (0 or 512)
 }
 
 function detRgb(height: number, glass: number, meta: number) {
@@ -55,24 +60,53 @@ function detRgb(height: number, glass: number, meta: number) {
   return `rgb(${r},${g},${b})`;
 }
 
-/** Paints aligned rectangles into both the 2K albedo atlas and 1K linear detail atlas. */
+/** Paints pixel-aligned rectangles into both the albedo atlas and linear detail atlas. */
 function rect(p: DualPainter, x: number, y: number, w: number, h: number, col: string, height: number, glass: number, meta: number) {
   p.ga.fillStyle = col;
-  p.ga.fillRect((p.ox + x) * 2, (p.oy + y) * 2, w * 2, h * 2);
+  p.ga.fillRect(p.ox + x, p.oy + y, w, h);
   p.gd.fillStyle = detRgb(height, glass, meta);
   p.gd.fillRect(p.ox + x, p.oy + y, w, h);
 }
 
-/** Paints crisp extra micro-detail directly onto the 2K albedo (e.g. subtle reflections, mullions). */
+/** Paints subtle albedo-only micro-detail (mullion highlights, subtle reflection gradients). */
 function hiRect(p: DualPainter, x: number, y: number, w: number, h: number, col: string) {
   p.ga.fillStyle = col;
-  p.ga.fillRect((p.ox + x) * 2, (p.oy + y) * 2, w * 2, h * 2);
+  p.ga.fillRect(p.ox + x, p.oy + y, w, h);
+}
+
+/** Strokes a pixel-registered diagonal structural bar into both albedo and detail atlases. */
+function diagBar(
+  p: DualPainter,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  width: number,
+  col: string,
+  height: number,
+  glass: number,
+  meta: number,
+) {
+  p.ga.strokeStyle = col;
+  p.ga.lineWidth = width;
+  p.ga.lineCap = 'square';
+  p.ga.beginPath();
+  p.ga.moveTo(p.ox + x0, p.oy + y0);
+  p.ga.lineTo(p.ox + x1, p.oy + y1);
+  p.ga.stroke();
+
+  p.gd.strokeStyle = detRgb(height, glass, meta);
+  p.gd.lineWidth = width;
+  p.gd.lineCap = 'square';
+  p.gd.beginPath();
+  p.gd.moveTo(p.ox + x0, p.oy + y0);
+  p.gd.lineTo(p.ox + x1, p.oy + y1);
+  p.gd.stroke();
 }
 
 /** Style 0: Deep technical curtain-glass skyscraper with brushed titanium ribs & mechanical floors. */
 function paintTechGlass(p: DualPainter, tile: number, rnd: () => number) {
-  const px = tile / WIN_CELLS; // 32 detail px (64 albedo px)
-  // Brushed titanium base frame
+  const px = tile / WIN_CELLS; // 32 px per bay
   rect(p, 0, 0, tile, tile, '#7e8999', 0.72, 0, 0.56);
 
   const glassCols = ['#1b4d82', '#235e9c', '#2c6fb0', '#163f6b', '#367fc0', '#20568e'];
@@ -81,7 +115,6 @@ function paintTechGlass(p: DualPainter, tile: number, rnd: () => number) {
     const isMechFloor = row === 5 || row === 12;
 
     if (isMechFloor) {
-      // Recessed technical louver plant floor (breaks vertical monotony on tall skyscrapers)
       rect(p, 0, y, tile, px, '#353d49', 0.35, 0, 0.42);
       rect(p, 0, y, tile, 3, '#a4b0c2', 0.94, 0, 0.6);
       rect(p, 0, y + px - 2, tile, 2, '#222832', 0.28, 0, 0.32);
@@ -89,21 +122,18 @@ function paintTechGlass(p: DualPainter, tile: number, rnd: () => number) {
         rect(p, 0, y + ly, tile, 2, '#5a6576', 0.62, 0, 0.5);
         rect(p, 0, y + ly + 2, tile, 2, '#222834', 0.22, 0, 0.25);
       }
-      // Subtle cool cyan technical indicator strip tucked along top of mechanical floor
       if (row === 5) {
         rect(p, 0, y + 3, tile, 1.5, '#2ae8ff', 0.78, 0, 0.96);
       }
       continue;
     }
 
-    // Proud horizontal titanium spandrel beam + shadow lip
     rect(p, 0, y, tile, 4, '#9aa6b8', 0.88, 0, 0.58);
     rect(p, 0, y + 4, tile, 1.5, '#3b4452', 0.32, 0, 0.35);
     const floorLight = 0.25 + rnd() * 0.55;
 
     for (let col = 0; col < WIN_CELLS; col++) {
       const x = col * px;
-      // Vertical titanium rib (every 4th bay gets a heavier structural exoskeleton pier)
       const heavyRib = col % 4 === 0;
       const ribW = heavyRib ? 5 : 2.5;
       rect(p, x, y, ribW, px, heavyRib ? '#b6c2d2' : '#8591a3', heavyRib ? 0.96 : 0.8, 0, 0.62);
@@ -112,19 +142,16 @@ function paintTechGlass(p: DualPainter, tile: number, rnd: () => number) {
         hiRect(p, x + ribW - 1, y, 1, px, '#4a5464');
       }
 
-      // Recessed dark window bezel
       const gx = x + ribW + 0.5;
       const gw = px - ribW - 1.5;
       rect(p, gx, y + 5.5, gw, px - 6.5, '#202a38', 0.25, 0, 0.3);
 
-      // Deep reflective glass bay (B = room lighting variation for 3D interior mapping)
       const c = new THREE.Color(glassCols[Math.floor(rnd() * glassCols.length)]);
       if (rnd() < floorLight) c.lerp(new THREE.Color('#6dbef2'), 0.22 + rnd() * 0.28);
       else if (rnd() < 0.3) c.multiplyScalar(0.75);
       const roomLit = 0.22 + rnd() * 0.72;
       rect(p, gx + 1, y + 6.5, gw - 2, px - 8.5, `#${c.getHexString()}`, 0.06, 1.0, roomLit);
 
-      // Fine crisp intermediate mullion bar (high-res only so glass still reads continuous)
       hiRect(p, gx + gw * 0.5 - 0.4, y + 6.5, 0.8, px - 8.5, 'rgba(130, 152, 178, 0.55)');
       hiRect(p, gx + 1, y + 6.5, gw - 2, 2.2, 'rgba(195, 236, 255, 0.35)');
       hiRect(p, gx + 1, y + px - 4, gw - 2, 2, 'rgba(12, 24, 42, 0.42)');
@@ -135,36 +162,28 @@ function paintTechGlass(p: DualPainter, tile: number, rnd: () => number) {
 /** Style 1: Layered Neo-Tokyo architectural concrete + heavy angled brise-soleil sun-louvre bays. */
 function paintConcreteLouvre(p: DualPainter, tile: number, rnd: () => number) {
   const px = tile / WIN_CELLS;
-  // Clean sunlit cast architectural concrete (crisp bright contrast against deep louvred glass)
   rect(p, 0, 0, tile, tile, '#d3dce8', 0.68, 0, 0.14);
 
   const glassCols = ['#143c64', '#1d4d7c', '#103152', '#265c8e'];
   for (let row = 0; row < WIN_CELLS; row++) {
     const y = row * px;
-    // Concrete floor slab with crisp expansion seam & sunlit top bevel
     rect(p, 0, y, tile, 1.5, '#8692a2', 0.38, 0, 0.12);
     rect(p, 0, y + 1.5, tile, 2, '#edf3fa', 0.84, 0, 0.14);
     rect(p, 0, y + 3.5, tile, 5.5, '#d6dfeb', 0.72, 0, 0.14);
-    // Deep shadow recess beneath slab brow
     rect(p, 0, y + 9, tile, 2, '#5a6372', 0.34, 0, 0.22);
-
-    // Recessed horizontal window ribbon channel
     rect(p, 0, y + 11, tile, px - 12, '#222b38', 0.18, 0, 0.28);
 
     for (let col = 0; col < WIN_CELLS; col++) {
       const x = col * px;
-      // Subtle cast-concrete vertical panel seam + form-tie dots on the spandrel
       hiRect(p, x, y + 1.5, 0.8, 7.5, 'rgba(82, 92, 108, 0.45)');
       hiRect(p, x + 5, y + 5, 1.2, 1.2, 'rgba(72, 82, 98, 0.42)');
       hiRect(p, x + px - 6, y + 5, 1.2, 1.2, 'rgba(72, 82, 98, 0.42)');
 
-      // Recessed glass pane
       const c = new THREE.Color(glassCols[Math.floor(rnd() * glassCols.length)]);
       if (rnd() < 0.35) c.lerp(new THREE.Color('#70bdf0'), 0.24);
       const roomLit = 0.2 + rnd() * 0.7;
       rect(p, x + 2, y + 12, px - 4, px - 14, `#${c.getHexString()}`, 0.05, 1.0, roomLit);
 
-      // Vertical brushed-steel window divider + structural concrete pilaster every 3rd bay
       if (col % 3 === 0) {
         rect(p, x, y + 9, 4.5, px - 9, '#b6c0ce', 0.88, 0, 0.18);
         hiRect(p, x + 0.5, y + 9, 1, px - 9, '#dce3ee');
@@ -172,13 +191,12 @@ function paintConcreteLouvre(p: DualPainter, tile: number, rnd: () => number) {
         rect(p, x, y + 11, 2, px - 12, '#4a5566', 0.56, 0, 0.45);
       }
 
-      // Signature Option-2 angled metallic brise-soleil sun-louvre blade shading upper half of window!
       if ((col + row) % 2 === 0 || row % 3 === 1) {
         const lx = x + (col % 3 === 0 ? 4.5 : 2);
         const lw = px - (col % 3 === 0 ? 4.5 : 2);
-        rect(p, lx, y + 12.5, lw, 2.2, '#9ca8ba', 0.96, 0, 0.58); // sunlit angled blade top
-        rect(p, lx, y + 14.7, lw, 1.4, '#363f4e', 0.42, 0, 0.35); // blade underside shadow
-        rect(p, lx, y + 17.5, lw, 2.0, '#929eb0', 0.92, 0, 0.56); // second louvre blade
+        rect(p, lx, y + 12.5, lw, 2.2, '#9ca8ba', 0.96, 0, 0.58);
+        rect(p, lx, y + 14.7, lw, 1.4, '#363f4e', 0.42, 0, 0.35);
+        rect(p, lx, y + 17.5, lw, 2.0, '#929eb0', 0.92, 0, 0.56);
         rect(p, lx, y + 19.5, lw, 1.2, '#303846', 0.38, 0, 0.32);
       }
     }
@@ -188,16 +206,14 @@ function paintConcreteLouvre(p: DualPainter, tile: number, rnd: () => number) {
 /** Style 2: Dark graphite/titanium cyber-monolith with beveled armour seams & razor-thin HDR data veins. */
 function paintGraphiteMonolith(p: DualPainter, tile: number, rnd: () => number) {
   const px = tile / WIN_CELLS;
-  // Style 2: Deep architectural gunmetal/titanium composite plating (readable bevels even in shade)
   rect(p, 0, 0, tile, tile, '#4e5868', 0.72, 0, 0.52);
 
   const glassCols = ['#1b5b96', '#2672b4', '#16497a', '#3184c8'];
   const accents = ['#00ebff', '#ff36c6', '#ffa024'];
   for (let row = 0; row < WIN_CELLS; row++) {
     const y = row * px;
-    // Heavy machined horizontal titanium seam + bright bevel catch-light
     rect(p, 0, y, tile, 1.5, '#252c38', 0.22, 0, 0.3);
-    rect(p, 0, y + 1.5, tile, 2.5, '#727e92', 0.90, 0, 0.62);
+    rect(p, 0, y + 1.5, tile, 2.5, '#727e92', 0.9, 0, 0.62);
     rect(p, 0, y + 4, tile, 1.2, '#333b48', 0.35, 0, 0.36);
 
     const hasHorizVein = row === 3 || row === 11;
@@ -208,14 +224,11 @@ function paintGraphiteMonolith(p: DualPainter, tile: number, rnd: () => number) 
 
     for (let col = 0; col < WIN_CELLS; col++) {
       const x = col * px;
-      // Alternating subtle composite panel shade variation
       const panelTone = (row + col) % 2 === 0 ? '#556072' : '#485262';
       rect(p, x + 1, y + 5.5, px - 2, px - 6.5, panelTone, 0.74, 0, 0.52);
-      // Machined vertical seam groove + micro bevel
       rect(p, x, y + 5, 1.2, px - 5, '#252c38', 0.22, 0, 0.3);
       hiRect(p, x + 1.2, y + 5.5, 1.0, px - 6.5, '#78859a');
 
-      // Narrow recessed high-tech vertical window slit (70% of bays; rest are solid armoured vent panels)
       if ((col + row * 3) % 5 !== 0) {
         rect(p, x + 5.5, y + 7.5, px - 11, px - 10, '#181e28', 0.22, 0, 0.28);
         const c = new THREE.Color(glassCols[Math.floor(rnd() * glassCols.length)]);
@@ -224,14 +237,12 @@ function paintGraphiteMonolith(p: DualPainter, tile: number, rnd: () => number) 
         rect(p, x + 6.8, y + 8.5, px - 13.6, px - 12, `#${c.getHexString()}`, 0.05, 1.0, roomLit);
         hiRect(p, x + 6.8, y + 8.5, px - 13.6, 2, 'rgba(180, 238, 255, 0.42)');
       } else {
-        // Recessed armoured intake louvre panel
         rect(p, x + 4.5, y + 8, px - 9, px - 11, '#2a303b', 0.36, 0, 0.44);
         for (let ly = 10; ly < px - 4; ly += 4) {
           rect(p, x + 5.5, y + ly, px - 11, 1.8, '#535d6e', 0.76, 0, 0.56);
         }
       }
 
-      // Occasional razor-thin vertical HDR data channel tucked into a structural seam
       if (col === 4 && row >= 4 && row <= 10) {
         rect(p, x + 1.2, y + 5.5, 1.3, px - 6, accents[0], 0.85, 0, 0.96);
       } else if (col === 12 && row >= 7 && row <= 14) {
@@ -244,21 +255,17 @@ function paintGraphiteMonolith(p: DualPainter, tile: number, rnd: () => number) 
 /** Style 3: High-tech ribbed corporate megablock with proud silver exoskeleton fins & wide visor glass. */
 function paintRibbedMegablock(p: DualPainter, tile: number, rnd: () => number) {
   const px = tile / WIN_CELLS;
-  // Bright brushed-silver titanium base
   rect(p, 0, 0, tile, tile, '#adb8c7', 0.76, 0, 0.52);
 
   const glassCols = ['#20588c', '#2b6da8', '#1a4975', '#397fc0'];
   for (let row = 0; row < WIN_CELLS; row++) {
     const y = row * px;
     const isGallery = row % 4 === 0;
-
-    // Horizontal recessed structural band
     rect(p, 0, y, tile, 5, isGallery ? '#737f92' : '#c2ccd9', isGallery ? 0.62 : 0.88, 0, 0.54);
     rect(p, 0, y + 5, tile, 1.6, '#394252', 0.32, 0, 0.34);
 
     for (let col = 0; col < WIN_CELLS; col++) {
       const x = col * px;
-      // Wide panoramic recessed visor glass
       rect(p, x + 2, y + 6.6, px - 4, px - 7.6, '#1c2533', 0.22, 0, 0.28);
       const c = new THREE.Color(glassCols[Math.floor(rnd() * glassCols.length)]);
       if (rnd() < 0.45) c.lerp(new THREE.Color('#88d4ff'), 0.25);
@@ -266,14 +273,12 @@ function paintRibbedMegablock(p: DualPainter, tile: number, rnd: () => number) {
       rect(p, x + 3, y + 7.6, px - 6, px - 9.6, `#${c.getHexString()}`, 0.05, 1.0, roomLit);
       hiRect(p, x + 3, y + 7.6, px - 6, 2.2, 'rgba(205, 240, 255, 0.42)');
 
-      // Proud projecting vertical titanium exoskeleton fins between bays
       const majorFin = col % 2 === 0;
       const fw = majorFin ? 4.2 : 2.2;
       rect(p, x, y, fw, px, majorFin ? '#cfd8e5' : '#8e99ab', majorFin ? 0.98 : 0.82, 0, 0.6);
       hiRect(p, x + 0.4, y, 1, px, '#eef4fb');
       hiRect(p, x + fw - 0.9, y, 0.9, px, '#525d6e');
 
-      // Horizontal dark louver bar across gallery floors
       if (isGallery) {
         rect(p, x + fw, y + px * 0.52, px - fw, 3.2, '#434d5e', 0.72, 0, 0.5);
       }
@@ -281,23 +286,248 @@ function paintRibbedMegablock(p: DualPainter, tile: number, rnd: () => number) {
   }
 }
 
+/** Style 4: Diagrid / diamond-truss sky-glass curtain wall (breaks orthogonal rectangular grids). */
+function paintDiagridGlass(p: DualPainter, tile: number, rnd: () => number) {
+  const px = tile / WIN_CELLS;
+  const glassCols = ['#1f6494', '#2a7ab0', '#18527d', '#348dc4', '#226c9e'];
+
+  // Full luminous cerulean-aqua glass curtain wall with subtle floor slabs behind the diagrid
+  for (let row = 0; row < WIN_CELLS; row++) {
+    const y = row * px;
+    for (let col = 0; col < WIN_CELLS; col++) {
+      const x = col * px;
+      const c = new THREE.Color(glassCols[Math.floor(rnd() * glassCols.length)]);
+      if (rnd() < 0.45) c.lerp(new THREE.Color('#7ed4fa'), 0.22);
+      const roomLit = 0.24 + rnd() * 0.72;
+      rect(p, x, y, px, px, `#${c.getHexString()}`, 0.06, 1.0, roomLit);
+      // Faint recessed glass seam + floor slab line inside curtain wall
+      rect(p, x, y, px, 2.2, '#435870', 0.42, 0, 0.48);
+      hiRect(p, x, y + 2.2, 1.2, px - 2.2, 'rgba(130, 178, 210, 0.35)');
+    }
+  }
+
+  // Bold diagonal brushed-silver structural diamond exoskeleton spanning 2×2 window bays (64×64 px)
+  p.ga.save();
+  p.gd.save();
+  p.ga.beginPath();
+  p.ga.rect(p.ox, p.oy, tile, tile);
+  p.ga.clip();
+  p.gd.beginPath();
+  p.gd.rect(p.ox, p.oy, tile, tile);
+  p.gd.clip();
+
+  const cell = px * 2; // 64 px diamond pitch
+  for (let gy = -1; gy <= WIN_CELLS / 2; gy++) {
+    for (let gx = -1; gx <= WIN_CELLS / 2; gx++) {
+      const x0 = gx * cell;
+      const y0 = gy * cell;
+      const x1 = x0 + cell;
+      const y1 = y0 + cell;
+      // Shadow flange under each diagonal strut for crisp 3D relief
+      diagBar(p, x0, y0 + 2, x1, y1 + 2, 6.4, '#364454', 0.52, 0, 0.44);
+      diagBar(p, x1, y0 + 2, x0, y1 + 2, 6.4, '#364454', 0.52, 0, 0.44);
+      // Bright brushed-silver structural steel diagonal X-bar
+      diagBar(p, x0, y0, x1, y1, 4.4, '#cfdbe8', 0.96, 0, 0.68);
+      diagBar(p, x1, y0, x0, y1, 4.4, '#cfdbe8', 0.96, 0, 0.68);
+    }
+  }
+
+  // Machined structural node hubs at diamond intersections + subtle cyan node lights every 4th row
+  for (let gy = 0; gy <= WIN_CELLS / 2; gy++) {
+    const cy = gy * cell;
+    for (let gx = 0; gx <= WIN_CELLS / 2; gx++) {
+      const cx = gx * cell;
+      rect(p, cx - 4.5, cy - 4.5, 9, 9, '#dce6f2', 1.0, 0, 0.7);
+      if (gy % 2 === 1 && gx % 2 === 0) {
+        rect(p, cx - 1.5, cy - 1.5, 3, 3, '#22ecff', 0.95, 0, 0.96);
+      }
+      // Mid-diamond intersection node
+      const mx = cx + cell * 0.5;
+      const my = cy + cell * 0.5;
+      rect(p, mx - 3.5, my - 3.5, 7, 7, '#c2d0e0', 0.96, 0, 0.65);
+    }
+  }
+
+  p.ga.restore();
+  p.gd.restore();
+}
+
+/** Style 5: Sunlit pearl-white / warm-champagne high-tech ceramic cladding + sleek bronze-tinted ribbon glass. */
+function paintPearlChampagne(p: DualPainter, tile: number, rnd: () => number) {
+  const px = tile / WIN_CELLS;
+  // Warm sunlit Japanese ceramic/alucobond ivory-champagne base (crisp warm contrast against blue/graphite towers)
+  rect(p, 0, 0, tile, tile, '#e4dfd6', 0.78, 0, 0.24);
+
+  const glassCols = ['#244459', '#2f536b', '#1b374a', '#3b647d'];
+  for (let row = 0; row < WIN_CELLS; row++) {
+    const y = row * px;
+    const isFeatureBand = row % 4 === 2;
+
+    // Warm chamfered ceramic spandrel courses
+    rect(p, 0, y, tile, 1.4, '#9e978c', 0.34, 0, 0.18);
+    rect(p, 0, y + 1.4, tile, 2.2, '#f5f2eb', 0.92, 0, 0.28);
+    rect(p, 0, y + 3.6, tile, isFeatureBand ? 11.4 : 8.4, isFeatureBand ? '#d6cfc2' : '#e6e1d7', 0.8, 0, 0.24);
+    // Warm anodized bronze drip lip above ribbon glazing
+    const glassTop = y + (isFeatureBand ? 15 : 12);
+    rect(p, 0, glassTop - 1.8, tile, 1.8, '#5a534c', 0.44, 0, 0.52);
+
+    const glassH = px - (glassTop - y) - 2.2;
+    rect(p, 0, glassTop, tile, glassH + 1.2, '#222830', 0.18, 0, 0.34);
+
+    for (let col = 0; col < WIN_CELLS; col++) {
+      const x = col * px;
+      // Subtle ceramic tile vertical joints & slight warm albedo shift per panel
+      const panelCol = (col + row) % 3 === 0 ? '#ebe7df' : '#ded8cd';
+      hiRect(p, x + 1, y + 3.6, px - 2, isFeatureBand ? 10 : 7, panelCol);
+      hiRect(p, x, y + 1.4, 1, isFeatureBand ? 12 : 9, 'rgba(122, 114, 102, 0.45)');
+
+      // Continuous recessed bronze-teal smoked ribbon window
+      const c = new THREE.Color(glassCols[Math.floor(rnd() * glassCols.length)]);
+      if (rnd() < 0.35) c.lerp(new THREE.Color('#8ecae8'), 0.24);
+      const roomLit = 0.24 + rnd() * 0.72;
+      rect(p, x + 1.4, glassTop + 0.8, px - 2.8, glassH - 0.8, `#${c.getHexString()}`, 0.05, 1.0, roomLit);
+      hiRect(p, x + 1.4, glassTop + 0.8, px - 2.8, 1.8, 'rgba(255, 240, 212, 0.32)');
+
+      // Slim dark-bronze mullion divider; wider ceramic pilaster every 4 bays
+      if (col % 4 === 0) {
+        rect(p, x, y + 3.6, 5, px - 3.6, '#d9d2c5', 0.94, 0, 0.26);
+        hiRect(p, x + 0.6, y + 3.6, 1.2, px - 3.6, '#f6f3ec');
+        hiRect(p, x + 4, y + 3.6, 1, px - 3.6, '#8c8478');
+      } else {
+        rect(p, x, glassTop, 1.6, glassH + 1, '#4c4640', 0.56, 0, 0.54);
+      }
+    }
+  }
+}
+
+/** Style 6: Terraced ribbon-window concrete + recessed emerald urban sky-planter greenery bands. */
+function paintTerracedPlanter(p: DualPainter, tile: number, rnd: () => number) {
+  const px = tile / WIN_CELLS;
+  rect(p, 0, 0, tile, tile, '#cfd7e3', 0.72, 0, 0.14);
+
+  const glassCols = ['#194e78', '#226192', '#144166', '#2d74a8'];
+  const leafCols = ['#2f7356', '#3b8766', '#489b76', '#255c44', '#55aa84'];
+  for (let row = 0; row < WIN_CELLS; row++) {
+    const y = row * px;
+    const isPlanterFloor = row % 3 === 1;
+
+    // Thick projecting sunlit concrete balcony / terrace slab
+    rect(p, 0, y, tile, 2, '#eef4fb', 0.94, 0, 0.14);
+    rect(p, 0, y + 2, tile, 6.5, '#d4dce7', 0.82, 0, 0.14);
+    rect(p, 0, y + 8.5, tile, 2.2, '#626d7e', 0.34, 0, 0.2);
+
+    // Wide continuous recessed ribbon glazing
+    const winY = y + 10.7;
+    const winH = isPlanterFloor ? px - 18.5 : px - 11.7;
+    rect(p, 0, winY, tile, winH, '#1b2430', 0.16, 0, 0.28);
+
+    for (let col = 0; col < WIN_CELLS; col++) {
+      const x = col * px;
+      const c = new THREE.Color(glassCols[Math.floor(rnd() * glassCols.length)]);
+      if (rnd() < 0.4) c.lerp(new THREE.Color('#7ecaf4'), 0.24);
+      const roomLit = 0.24 + rnd() * 0.72;
+      rect(p, x + 1.2, winY + 0.8, px - 2.4, winH - 1.6, `#${c.getHexString()}`, 0.05, 1.0, roomLit);
+      rect(p, x, winY, 1.4, winH, '#4b5768', 0.52, 0, 0.44);
+
+      if (isPlanterFloor) {
+        // Concrete planter trough rim along lower terrace edge + lush dappled greenery clusters (matte, zero bloom)
+        const py = y + px - 7.8;
+        rect(p, x, py + 4.4, px, 3.4, '#bfc9d6', 0.88, 0, 0.12);
+        rect(p, x, py + 3.6, px, 1.2, '#6c7686', 0.45, 0, 0.15);
+        for (let k = 0; k < 6; k++) {
+          const lx = x + k * 5.2 + rnd() * 1.4;
+          const lh = 4.2 + rnd() * 3.2;
+          const lc = leafCols[Math.floor(rnd() * leafCols.length)];
+          rect(p, lx, py + 4.6 - lh, 4.8, lh, lc, 0.7 + rnd() * 0.22, 0, 0.06);
+        }
+      }
+    }
+  }
+}
+
+/** Style 7: Windowless cyber-industrial / data-centre ribbed titanium & precast vault with cooling louvers. */
+function paintIndustrialVault(p: DualPainter, tile: number, rnd: () => number) {
+  const px = tile / WIN_CELLS;
+  // Heavy architectural precast slate-titanium shell (largely windowless for visual rest & urban variety)
+  rect(p, 0, 0, tile, tile, '#687384', 0.74, 0, 0.46);
+
+  for (let row = 0; row < WIN_CELLS; row++) {
+    const y = row * px;
+    const isVentBand = row % 4 === 1 || row % 4 === 2;
+
+    // Deep horizontal precast panel joint + top catch-light
+    rect(p, 0, y, tile, 2, '#343c48', 0.22, 0, 0.3);
+    rect(p, 0, y + 2, tile, 2.2, '#9aa6b8', 0.9, 0, 0.56);
+
+    for (let col = 0; col < WIN_CELLS; col++) {
+      const x = col * px;
+      // Alternating corrugated titanium vs matte precast concrete vault plates
+      const plateCol = (row + col) % 2 === 0 ? '#748092' : '#636e80';
+      rect(p, x + 2.4, y + 4.2, px - 3.6, px - 5.4, plateCol, 0.74, 0, 0.44);
+
+      // Heavy vertical structural ribs every 2 bays
+      const heavy = col % 2 === 0;
+      const rw = heavy ? 4.4 : 2.0;
+      rect(p, x, y + 2, rw, px - 2, heavy ? '#8f9cae' : '#4a5362', heavy ? 0.96 : 0.62, 0, 0.58);
+      if (heavy) {
+        hiRect(p, x + 0.5, y + 2, 1.1, px - 2, '#c2cede');
+      }
+
+      if (isVentBand && col % 3 !== 0) {
+        // Oversized recessed dark cooling-intake louver bank
+        const vx = x + rw + 2;
+        const vw = px - rw - 4;
+        rect(p, vx, y + 6.5, vw, px - 9.5, '#262d38', 0.24, 0, 0.36);
+        for (let ly = 8; ly < px - 4; ly += 3.6) {
+          rect(p, vx + 1, y + ly, vw - 2, 1.7, '#7c889a', 0.84, 0, 0.58);
+          rect(p, vx + 1, y + ly + 1.7, vw - 2, 1.3, '#1e242e', 0.22, 0, 0.3);
+        }
+      } else if (row % 4 === 0 && col % 4 === 2) {
+        // Sparse armoured control-room slit window
+        rect(p, x + 5, y + 10, px - 8, 9, '#192230', 0.22, 0, 0.3);
+        rect(p, x + 6, y + 11, px - 10, 7, '#1d5688', 0.06, 1.0, 0.45 + rnd() * 0.45);
+      } else {
+        // Corrugated vertical stiffening ribs on solid vault plating
+        for (let rx = x + rw + 3.5; rx < x + px - 2.5; rx += 5) {
+          rect(p, rx, y + 5.5, 1.6, px - 8, '#8793a6', 0.86, 0, 0.52);
+          hiRect(p, rx + 1.6, y + 5.5, 1, px - 8, 'rgba(34, 42, 54, 0.45)');
+        }
+      }
+
+      // Sparse industrial amber / cyan server-status slit (HDR accent seam)
+      if (row === 4 && col % 4 === 1) {
+        rect(p, x + rw + 3, y + 5.5, px - rw - 6, 2.0, '#ff9e24', 0.84, 0, 0.96);
+      } else if (row === 12 && col % 4 === 3) {
+        rect(p, x + rw + 3, y + 5.5, px - rw - 6, 2.0, '#00e8ff', 0.84, 0, 0.96);
+      }
+    }
+  }
+}
+
 function createFacadeAtlases() {
-  const detTile = 512;
+  const tile = 512;
   const ca = document.createElement('canvas');
-  ca.width = ca.height = detTile * 4; // 2048×2048 albedo
+  ca.width = tile * 4;  // 2048×1024 albedo (8 styles @ 512×512)
+  ca.height = tile * 2;
   const ga = ca.getContext('2d')!;
 
   const cd = document.createElement('canvas');
-  cd.width = cd.height = detTile * 2; // 1024×1024 linear detail (R=height, G=glass, B=meta)
+  cd.width = tile * 4;  // 2048×1024 linear detail (1:1 pixel-registered: R=height, G=glass, B=meta)
+  cd.height = tile * 2;
   const gd = cd.getContext('2d')!;
 
   const rnd = seeded(7);
 
-  // Canvas Y=0 is top; WebGL flipY=true maps bottom canvas half (y=512..1024) to UV v=0..0.5
-  paintTechGlass({ ga, gd, ox: 0, oy: detTile }, detTile, rnd);           // (0.0, 0.0) Style 0
-  paintConcreteLouvre({ ga, gd, ox: detTile, oy: detTile }, detTile, rnd); // (0.5, 0.0) Style 1
-  paintGraphiteMonolith({ ga, gd, ox: 0, oy: 0 }, detTile, rnd);           // (0.0, 0.5) Style 2
-  paintRibbedMegablock({ ga, gd, ox: detTile, oy: 0 }, detTile, rnd);      // (0.5, 0.5) Style 3
+  // Canvas Y=0 is top; WebGL flipY=true maps bottom half (oy=512) to UV v=0..0.5, top half (oy=0) to v=0.5..1.0
+  paintTechGlass({ ga, gd, ox: 0, oy: tile }, tile, rnd);                // Style 0: (0.00, 0.0)
+  paintConcreteLouvre({ ga, gd, ox: tile, oy: tile }, tile, rnd);        // Style 1: (0.25, 0.0)
+  paintGraphiteMonolith({ ga, gd, ox: tile * 2, oy: tile }, tile, rnd);  // Style 2: (0.50, 0.0)
+  paintRibbedMegablock({ ga, gd, ox: tile * 3, oy: tile }, tile, rnd);   // Style 3: (0.75, 0.0)
+
+  paintDiagridGlass({ ga, gd, ox: 0, oy: 0 }, tile, rnd);                // Style 4: (0.00, 0.5)
+  paintPearlChampagne({ ga, gd, ox: tile, oy: 0 }, tile, rnd);           // Style 5: (0.25, 0.5)
+  paintTerracedPlanter({ ga, gd, ox: tile * 2, oy: 0 }, tile, rnd);      // Style 6: (0.50, 0.5)
+  paintIndustrialVault({ ga, gd, ox: tile * 3, oy: 0 }, tile, rnd);      // Style 7: (0.75, 0.5)
 
   const albedo = new THREE.CanvasTexture(ca);
   albedo.wrapS = albedo.wrapT = THREE.ClampToEdgeWrapping;
@@ -329,7 +559,6 @@ function createStructuralMetalTextures() {
   gb.fillStyle = '#808080';
   gb.fillRect(0, 0, s, s);
 
-  // Subtle brushed directional streaks
   for (let i = 0; i < 480; i++) {
     const y = rnd() * s;
     const len = 18 + rnd() * 72;
@@ -342,7 +571,6 @@ function createStructuralMetalTextures() {
     gb.fillRect(x, y, len, 1.5);
   }
 
-  // Machined structural panel seam grid + rivet/bolt recesses
   ga.strokeStyle = '#333c4a';
   ga.lineWidth = 3;
   gb.strokeStyle = '#282828';
@@ -362,7 +590,6 @@ function createStructuralMetalTextures() {
     gb.lineTo(step, s);
     gb.stroke();
 
-    // Sunlit bevel edge next to each seam
     ga.fillStyle = 'rgba(195, 212, 232, 0.24)';
     ga.fillRect(0, step + 2, s, 2);
     gb.fillStyle = '#d4d4d4';
@@ -416,7 +643,6 @@ function pavementTexture() {
   g.moveTo(0, 128);
   g.lineTo(256, 128);
   g.stroke();
-  // Subtle sunlit tile bevel
   g.fillStyle = 'rgba(225, 236, 248, 0.25)';
   g.fillRect(3, 3, 250, 3);
   g.fillRect(3, 130, 250, 3);
@@ -427,9 +653,8 @@ function pavementTexture() {
   return t;
 }
 
-/** Creates a unit box geometry carrying a per-instance `aStyle` (vec2 atlas quadrant) attribute. */
-export function createBuildingBoxGeometry(styles: BuildingStyle[]) {
-  const geo = new THREE.BoxGeometry(1, 1, 1);
+/** Attaches the per-instance `aStyle` (vec2 4×2 atlas tile origin) attribute to any facade geometry. */
+export function attachStyleAttribute(geo: THREE.BufferGeometry, styles: BuildingStyle[]) {
   const quadData = new Float32Array(Math.max(1, styles.length) * 2);
   for (let i = 0; i < styles.length; i++) {
     const q = BUILDING_STYLE_QUADS[styles[i]];
@@ -438,6 +663,11 @@ export function createBuildingBoxGeometry(styles: BuildingStyle[]) {
   }
   geo.setAttribute('aStyle', new THREE.InstancedBufferAttribute(quadData, 2));
   return geo;
+}
+
+/** Creates a unit box geometry carrying a per-instance `aStyle` attribute. */
+export function createBuildingBoxGeometry(styles: BuildingStyle[]) {
+  return attachStyleAttribute(new THREE.BoxGeometry(1, 1, 1), styles);
 }
 
 export function createBuildingMaterials() {
@@ -463,9 +693,9 @@ export function createBuildingMaterials() {
   };
 
   // High-detail Daytime Neo-Tokyo facade shader:
-  // - Supports both BoxGeometry and ChamferedBuildingGeometry (45° bevels) via universal tangent sizing
-  // - Seam-free 2×2 textureGrad sampling on 2K albedo + 1K height/glass/meta detail atlas
-  // - 2-tap height normal perturbation (crisp sunlit bevels, louvres, mullions)
+  // - Supports Box, Chamfered, Cylinder, Tapered Obelisk & Slanted Wedge geometries via universal tangent sizing
+  // - Seam-free 4×2 textureGrad sampling on 2048×1024 albedo + 2048×1024 height/glass/meta detail atlas
+  // - 2-tap height normal perturbation (crisp sunlit bevels, diagrid struts, louvres, mullions)
   // - Analytic 3D interior-mapping parallax rooms behind every glass window pane
   // - View-angle Fresnel sky reflections + GGX-style directional sun specular + thin HDR data seams
   const facade = new THREE.MeshBasicMaterial({ map: albedo });
@@ -496,7 +726,7 @@ export function createBuildingMaterials() {
         #ifdef USE_INSTANCING
         {
           vec3 cs = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-          // Universal horizontal width metric for orthogonal box faces AND 45° chamfer bevels
+          // Universal horizontal width metric for orthogonal boxes, 45° chamfers, cylinders, tapered spires & wedges
           vec2 hDir = normalize(vec2(-normal.z, normal.x) + vec2(1e-5, 0.0));
           float faceW = length(hDir * cs.xz);
           vec2 face = vec2(faceW, cs.y);
@@ -538,6 +768,9 @@ export function createBuildingMaterials() {
         varying float vRoof;
         varying float vInstHash;
 
+        const vec2 ATLAS_INSET = vec2(0.002, 0.004);
+        const vec2 ATLAS_SPAN  = vec2(0.246, 0.492);
+
         float ntHash(vec2 p) {
           return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
         }
@@ -563,29 +796,24 @@ export function createBuildingMaterials() {
 
           vec3 roomCol;
           if (tHit == tZ) {
-            // Back office wall + subtle monitor/window-strip gradient
             vec3 wallBase = mix(vec3(0.06, 0.11, 0.19), vec3(0.22, 0.31, 0.44), litRoom);
             float deskBand = smoothstep(0.22, 0.27, hitUV.y) * (1.0 - smoothstep(0.55, 0.62, hitUV.y));
             wallBase += lightTint * (deskBand * litRoom * 0.36);
             roomCol = wallBase * 0.74;
           } else if (tHit == tY) {
             if (rV > 0.0) {
-              // Ceiling with crisp recessed LED light panel (reads clearly at speed!)
               float panelX = step(0.16, hitUV.x) * step(hitUV.x, 0.84);
               float panelZ = step(0.14, hitZ) * step(hitZ, 0.78);
               vec3 ceilBase = mix(vec3(0.09, 0.15, 0.24), vec3(0.32, 0.42, 0.56), litRoom);
               roomCol = ceilBase + lightTint * (panelX * panelZ * litRoom * 1.25);
             } else {
-              // Dark modern office floor slab
               roomCol = mix(vec3(0.04, 0.07, 0.12), vec3(0.11, 0.16, 0.23), litRoom) * (1.0 - 0.38 * hitZ);
             }
           } else {
-            // Side partition wall with realistic depth falloff
             vec3 sideBase = mix(vec3(0.06, 0.11, 0.19), vec3(0.19, 0.27, 0.39), litRoom);
             roomCol = sideBase * mix(0.86, 0.42, hitZ);
           }
 
-          // Subtle upper window-blind drop in ~35% of rooms
           float hasBlind = step(0.65, fract(seed * 13.7));
           float blind = hasBlind * step(0.72, cellUv.y);
           roomCol = mix(roomCol, vec3(0.32, 0.42, 0.54), blind * 0.52);
@@ -601,16 +829,16 @@ export function createBuildingMaterials() {
         vec2 ntTileUv = fract(vTileUv);
         #ifdef USE_MAP
           if (vRoof > 0.5) {
-            // Detailed architectural concrete roof slab with expansion grid & gravel tone variation
+            // Detailed architectural concrete/metal roof slab with expansion grid & gravel tone variation
             vec2 rf = fract(vTileUv);
             float seam = 1.0 - (step(0.03, rf.x) * step(0.03, rf.y));
             float grain = ntHash(floor(vTileUv * 8.0)) * 0.08;
-            vec3 roofBase = vec3(0.48, 0.52, 0.58) + grain - seam * 0.12;
+            vec3 roofBase = vec3(0.50, 0.54, 0.60) + grain - seam * 0.12;
             diffuseColor.rgb *= roofBase;
           } else {
-            vec2 atlasUv = vQuad + (0.004 + ntTileUv * 0.492);
-            ntDdx = clamp(dFdx(vTileUv) * 0.492, vec2(-0.08), vec2(0.08));
-            ntDdy = clamp(dFdy(vTileUv) * 0.492, vec2(-0.08), vec2(0.08));
+            vec2 atlasUv = vQuad + ATLAS_INSET + ntTileUv * ATLAS_SPAN;
+            ntDdx = clamp(dFdx(vTileUv) * ATLAS_SPAN, vec2(-0.04, -0.08), vec2(0.04, 0.08));
+            ntDdy = clamp(dFdy(vTileUv) * ATLAS_SPAN, vec2(-0.04, -0.08), vec2(0.04, 0.08));
             diffuseColor *= textureGrad(map, atlasUv, ntDdx, ntDdy);
             detailSample = textureGrad(uDetailMap, atlasUv, ntDdx, ntDdy);
           }
@@ -633,13 +861,13 @@ export function createBuildingMaterials() {
         float emissiveSeam = (1.0 - glass) * (1.0 - roof) * smoothstep(0.80, 0.94, detailSample.b);
         float metalness = (1.0 - glass) * (1.0 - roof) * clamp(detailSample.b * 1.4, 0.0, 0.85);
 
-        // 2-tap height finite-difference normal perturbation (razor-sharp bevels, louvres & mullions)
+        // 2-tap height finite-difference normal perturbation (razor-sharp bevels, diagrids, louvres & mullions)
         vec3 T = roof < 0.5 ? normalize(cross(vec3(0.0, 1.0, 0.0), wn)) : vec3(1.0, 0.0, 0.0);
         vec3 pN = wn;
         if (roof < 0.5 && uRelief > 0.01) {
           const float du = 1.0 / 512.0;
-          vec2 uvR = vQuad + (0.004 + fract(vTileUv + vec2(du, 0.0)) * 0.492);
-          vec2 uvU = vQuad + (0.004 + fract(vTileUv + vec2(0.0, du)) * 0.492);
+          vec2 uvR = vQuad + ATLAS_INSET + fract(vTileUv + vec2(du, 0.0)) * ATLAS_SPAN;
+          vec2 uvU = vQuad + ATLAS_INSET + fract(vTileUv + vec2(0.0, du)) * ATLAS_SPAN;
           float hC = detailSample.r;
           float hR = textureGrad(uDetailMap, uvR, ntDdx, ntDdy).r;
           float hU = textureGrad(uDetailMap, uvU, ntDdx, ntDdy).r;
@@ -655,7 +883,7 @@ export function createBuildingMaterials() {
         light = mix(light, litCol * 1.04, roof * 0.72);
         float ao = mix(0.74, 1.0, smoothstep(0.0, 9.0, vWorldPos.y));
 
-        // Solid architectural cladding & brushed titanium response
+        // Solid architectural cladding, ceramic, concrete, greenery & brushed titanium response
         vec3 halfV = normalize(sunD + viewVec);
         float ndh = max(0.0, dot(pN, halfV));
         float metalSpec = pow(ndh, mix(18.0, 52.0, metalness)) * (0.14 + 0.52 * metalness) * sunLit * uSpecular;
@@ -663,7 +891,7 @@ export function createBuildingMaterials() {
         vec3 claddingCol = diffuseColor.rgb * cityTint * uFacade * light * ao
           + uSunColor * metalSpec + uSkyTint * claddingFres;
 
-        // Glass panes: rich cobalt daytime glass revealing 3D parallax interiors under Fresnel sky reflection
+        // Glass panes: rich cobalt/aqua daytime glass revealing 3D parallax interiors under Fresnel sky reflection
         vec3 glassCol = claddingCol;
         if (glass > 0.02) {
           vec2 cellScaled = vTileUv * ${WIN_CELLS}.0;
@@ -681,7 +909,6 @@ export function createBuildingMaterials() {
           vec3 room = sampleInteriorRoom(cellUv, cellId, -viewVec, T, wn, detailSample.b, uInteriorDepth);
           float roomVis = clamp(uInteriorDepth, 0.0, 1.0) * (1.0 - fresnel * 0.72);
           vec3 combinedGlass = mix(deepGlass * light * ao, room * (0.92 + 0.32 * uWindow), roomVis);
-          // Crisp Fresnel sky reflection dominates at grazing angles without washing out straight-on interiors
           combinedGlass = mix(combinedGlass, skyRefl * (0.95 * uWindow), fresnel * 0.44 * uSpecular);
 
           float glassSpec = pow(max(0.0, dot(pN, halfV)), 110.0) * sunLit * 1.15 * uSpecular;
