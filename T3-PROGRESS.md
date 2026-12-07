@@ -58,5 +58,7 @@ Decision: [docs/decisions/0012-traffic-and-crashes.md](docs/decisions/0012-traff
 - [x] **Checkpoint 3:** Traffic near-miss nitro & events (touching skipped even at 0 impulse; entrant-only race/gears; 24/24 parity)
   - Files: `src/traffic/TrafficRuntime.ts` (`senseNearMiss`, `isPairTouching`, `isRacerTouchingSlot`), `src/game/systems/nitro.ts`, `test/trafficWiring.test.ts`
   - Verified: `npm run build` PASS, `npm test -- --maxWorkers=2` PASS (31/31 files, 331/331 tests), `node scripts/parity.mjs --base C:\Users\User\Projects\ultra-radical-racing` PASS (24/24 IDENTICAL).
-- [ ] **Checkpoint 4:** Acceptance tests (2-lap 6-AI × 2 routes × 3 seeds zero stuck resets, close vs touching near-miss, mid-pile-up 30 s non-reroll tick-by-tick restart, reroll replay, parity)
+- [x] **Checkpoint 4:** Acceptance tests (2-lap 6-AI × 2 routes × 3 seeds zero stuck resets, close vs touching near-miss, mid-pile-up 30 s non-reroll tick-by-tick restart, reroll replay, parity)
+  - Files: `test/trafficRacing.test.ts` (10 tests: 6 × 2-lap races on both flat routes × seeds `[1234, 42, 991122]`, close vs zero-impulse touching near-miss + pairwise + tank cap, sideways wreck avoidance, 30 s tick-by-tick mid-pile-up non-reroll restart & reroll replay, GC-forced 4,000-tick hot-path heap check with AI avoidance + near-miss)
+  - Verified: `npm run build` PASS, `npm test -- --maxWorkers=2` PASS (32/32 files, 341/341 tests), `node scripts/parity.mjs --base C:\Users\User\Projects\ultra-radical-racing` PASS (24/24 IDENTICAL).
 - [ ] **Checkpoint 5:** Measurements (both routes × 3 seeds), player-centred asymmetry & default-on recommendation, fixed-step timing, muted browser check + 3 screenshots in `docs/screens/traffic-t3/`, docs update, delete `T3-PROGRESS.md`
