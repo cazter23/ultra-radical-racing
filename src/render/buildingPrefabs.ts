@@ -6,38 +6,29 @@ import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
 import type { BuildingStyle } from './buildingMaterials';
 import type { PropVariant } from './cityProps';
+import type {
+  BoxInstance,
+  BuildingBoxInstance,
+  CityBatches,
+  VariantBoxInstance,
+} from './cityKit';
 
-export interface BoxInstance {
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-  sx: number;
-  sy: number;
-  sz: number;
-  color?: THREE.Color;
-}
+export type { BoxInstance, BuildingBoxInstance, CityBatches, VariantBoxInstance };
 
-export interface BuildingBoxInstance extends BoxInstance {
-  style: BuildingStyle;
-}
+export type DistrictKind = 'downtown' | 'commercial' | 'industrial' | 'waterfront' | 'mixed';
 
-export interface VariantBoxInstance extends BoxInstance {
-  variant: PropVariant;
-}
-
-export interface CityBatches {
-  buildings: BuildingBoxInstance[];
-  chamfered: BuildingBoxInstance[];
-  cylinders: BuildingBoxInstance[];
-  tapered: BuildingBoxInstance[];
-  wedges: BuildingBoxInstance[];
-  dark: BoxInstance[];
-  trusses: BoxInstance[];
-  fins: BoxInstance[];
-  glow: BoxInstance[];
-  signs: VariantBoxInstance[];
-}
+export type BuildingArchetype =
+  | 'cantilever'
+  | 'exoskeleton'
+  | 'podium'
+  | 'twinBlade'
+  | 'monolith'
+  | 'cylinder'
+  | 'spire'
+  | 'skyGate'
+  | 'ziggurat'
+  | 'pavilion'
+  | 'dataVault';
 
 export interface BuildingPlot {
   cx: number;
@@ -53,6 +44,12 @@ export interface BuildingPlot {
   h: number; // total base height (m)
   row: 0 | 1 | 2; // 0 = street front, 1 = mid back row, 2 = distant skyline
   rnd: () => number; // seeded PRNG (call order preserved for flat-route parity)
+  /** Optional district theme biasing style & archetype selection for future multi-district maps. */
+  district?: DistrictKind;
+  /** Optional explicit archetype override for hand-authored map plots. */
+  archetype?: BuildingArchetype;
+  /** Optional explicit facade style override (0..7) for hand-authored map plots. */
+  style?: BuildingStyle;
 }
 
 export interface SkytubeSpan {
@@ -84,9 +81,34 @@ function awayFromStreetYaw(yaw: number, tx: number, tz: number, nx: number, nz: 
   return tz * nx - tx * nz >= 0 ? yaw : yaw + Math.PI;
 }
 
-/** Distributes all 8 Neo-Tokyo architectural styles by height & urban row for varied contrast. */
-function pickNeoTokyoStyle(cx: number, cz: number, h: number, row: number): BuildingStyle {
+/** Distributes all 8 Neo-Tokyo architectural styles by height, urban row, and optional district. */
+function pickNeoTokyoStyle(cx: number, cz: number, h: number, row: number, district: DistrictKind): BuildingStyle {
   const u = hash01(cx, cz, row + 3);
+  if (district === 'industrial') {
+    if (u < 0.36) return 7; // windowless cyber-industrial vault
+    if (u < 0.66) return 2; // dark graphite monolith
+    if (u < 0.84) return 3; // ribbed corporate block
+    return 1;
+  }
+  if (district === 'waterfront') {
+    if (u < 0.34) return 6; // terraced sky-planters
+    if (u < 0.64) return 5; // warm pearl-champagne ceramic
+    if (u < 0.84) return 4; // bright diagrid sky-glass
+    return 0;
+  }
+  if (district === 'commercial') {
+    if (u < 0.26) return 5; // bright pearl-champagne
+    if (u < 0.48) return 1; // concrete + brise-soleil
+    if (u < 0.68) return 3; // ribbed megablock
+    if (u < 0.84) return 4; // diagrid glass
+    return 6;
+  }
+  if (district === 'downtown') {
+    if (u < 0.28) return 0; // deep tech curtain glass
+    if (u < 0.54) return 4; // diagrid diamond-truss glass
+    if (u < 0.76) return 2; // graphite monolith
+    return 5;
+  }
   if (row === 2 || h > 44) {
     if (u < 0.28) return 0; // deep technical curtain-glass skyscraper
     if (u < 0.44) return 4; // diagrid diamond-truss sky-glass
@@ -208,7 +230,8 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     new THREE.Color(0xeef2f8),
   ];
   const tint = tints[Math.floor(rnd() * tints.length)];
-  const style = pickNeoTokyoStyle(cx, cz, h, row);
+  const district: DistrictKind = plot.district ?? 'mixed';
+  const style = plot.style ?? pickNeoTokyoStyle(cx, cz, h, row, district);
   const detail = RENDER.buildingDetail >= 1;
   const hA = hash01(cx, cz, 11);
   const hB = hash01(cx, cz, 29);
@@ -217,6 +240,22 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
   const accentHex = NEON_PALETTE[Math.floor(hC * 3)]; // cyan, hot magenta, or electric amber
 
   const targetList = (useChamfer: boolean) => (useChamfer ? out.chamfered : out.buildings);
+
+  // Resolve final archetype (respecting explicit plot.archetype override or district weighting)
+  let arch: BuildingArchetype = plot.archetype ?? 'monolith';
+  if (!plot.archetype && detail) {
+    if (row === 0 && h < 22 && (district === 'commercial' ? hA < 0.44 : hA < 0.32)) arch = 'pavilion';
+    else if (row === 0 && h < 24 && (district === 'industrial' ? hA < 0.78 : hA < 0.54)) arch = 'dataVault';
+    else if (w >= 11 && d >= 11 && h >= 16 && (district === 'downtown' || district === 'waterfront' ? hD < 0.24 : hD < 0.18)) arch = 'cylinder';
+    else if ((row >= 1 || h > 28) && h >= 26 && (district === 'downtown' ? hD < 0.54 : hD < 0.43)) arch = 'spire';
+    else if (w >= 16 && h >= 18 && hD < 0.59) arch = 'skyGate';
+    else if (row <= 1 && w >= 12 && d >= 10 && h >= 16 && (district === 'waterfront' ? hD < 0.88 : hD < 0.75)) arch = 'ziggurat';
+    else if (row === 0 && h >= 14 && w >= 10 && d >= 10 && (district === 'commercial' ? hA < 0.52 : hA < 0.34)) arch = 'cantilever';
+    else if (row === 0 && w >= 12 && h >= 16 && hA < 0.66) arch = 'exoskeleton';
+    else if ((row >= 1 || h > 34) && h > 30 && hA < 0.62) arch = 'twinBlade';
+    else if (row === 0 && w > 13 && h > 16) arch = 'podium';
+    else arch = 'monolith';
+  }
 
   let topX = cx;
   let topZ = cz;
@@ -234,7 +273,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
   // ---- 1. Primary Architectural Massing (10 Neo-Tokyo Archetypes) -------------------------------
   if (!detail) {
     out.buildings.push({ x: cx, y: y0 + h / 2, z: cz, yaw, sx: d, sy: h, sz: w, color: tint, style });
-  } else if (row === 0 && h < 22 && hA < 0.34) {
+  } else if (arch === 'pavilion') {
     // Archetype 10a: Slanted-Roof Cyber-Pavilion / Showroom (bold diagonal wedge breaking flat rooflines)
     skipBoxRoofCap = true;
     skipStepTier = true;
@@ -260,7 +299,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       });
     }
     fasciaY = y0 + Math.min(4.1, h * 0.34);
-  } else if (row === 0 && h < 23 && hA < 0.56) {
+  } else if (arch === 'dataVault') {
     // Archetype 10b: Cyber-Industrial Data-Centre / Substation Vault (windowless ribbed block + exhaust truss)
     skipStorefront = true;
     skipStepTier = true;
@@ -299,7 +338,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     out.dark.push({ x: cx, y: y0 + h + cageH * 0.42, z: cz, yaw, sx: d * 0.52, sy: cageH * 0.84, sz: w * 0.54 });
     topY = y0 + h + cageH;
     skipBoxRoofCap = true;
-  } else if (w >= 11 && d >= 11 && h >= 16 && hD < 0.19) {
+  } else if (arch === 'cylinder') {
     // Archetype 6: Cylindrical / Oval Glass Drum Tower (smooth curved curtain-wall + circular structural rings)
     isCylinder = true;
     skipStorefront = true;
@@ -380,7 +419,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     topW = diamW * 0.62;
     topD = diamD * 0.62;
     topY = y0 + h + capH;
-  } else if ((row >= 1 || h > 28) && h >= 26 && hD < 0.44) {
+  } else if (arch === 'spire') {
     // Archetype 7: Tapered Faceted Spire / Obelisk Landmark (sculptural narrowing octagonal skyscraper)
     skipBoxRoofCap = true;
     skipStepTier = true;
@@ -433,7 +472,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     topW = crownW * 0.8;
     topD = crownD * 0.8;
     topY = y0 + h + 0.6 + apexH;
-  } else if (w >= 16 && h >= 18 && hD < 0.60) {
+  } else if (arch === 'skyGate') {
     // Archetype 8: Twin-Tower Sky-Gate (Portal) Block — two slim shafts with an open sky-void + high glazed skybridge
     isPortal = true;
     skipStorefront = true;
@@ -504,7 +543,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     topZ = cz - tz * offsetZ;
     topW = shaftW;
     topD = d * 0.94;
-  } else if (row <= 1 && w >= 12 && d >= 10 && h >= 16 && hD < 0.76) {
+  } else if (arch === 'ziggurat') {
     // Archetype 9: Terraced Ziggurat Arcology (3–4 receding concrete/greenery terraces + angled penthouse)
     skipStepTier = true;
     const zigStyle: BuildingStyle = hB < 0.62 ? 6 : 5; // emerald sky-planters or warm pearl-champagne
@@ -562,7 +601,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     topW = curW * 0.78;
     topD = curD * 0.78;
     topY = curY + 0.4 + pentH;
-  } else if (row === 0 && h >= 14 && w >= 10 && d >= 10 && hA < 0.34) {
+  } else if (arch === 'cantilever') {
     // Archetype 1: Cantilevered Cyber-Metro Megablock (recessed 3D X-brace truss core + bold overhang)
     skipStorefront = true;
     fasciaY = y0 + 8.8;
@@ -615,7 +654,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     });
     out.dark.push({ x: cx, y: y0 + coreH + 0.7 + upperH + 0.25, z: cz, yaw, sx: d + 0.45, sy: 0.5, sz: w + 0.45 });
     topY = y0 + coreH + 0.7 + upperH;
-  } else if (row === 0 && w >= 12 && h >= 16 && hA < 0.66) {
+  } else if (arch === 'exoskeleton') {
     // Archetype 2: Exoskeleton Ribbed Mid-Rise (chamfered tower + external vertical ribs + mid truss band)
     const useChamfer = hB > 0.3;
     const bandY = y0 + h * 0.48;
@@ -664,7 +703,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     });
     topW = w * 0.96;
     topD = d * 0.96;
-  } else if ((row >= 1 || h > 34) && h > 30 && hA < 0.62) {
+  } else if (arch === 'twinBlade') {
     // Archetype 4: Twin-Blade Skyline Megatower (stepped multi-shaft skyline hero + twin slanted crests)
     const baseH = h * 0.48;
     const coreH = h * 0.52;
@@ -716,7 +755,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
         sz: Math.max(1.2, cw * 0.2),
       });
     }
-  } else if (row === 0 && w > 13 && h > 16) {
+  } else if (arch === 'podium') {
     // Archetype 3: Stepped Cyber-Plaza Podium Tower (recessed framed lobby + chamfered upper shaft)
     const ph = 6.4 + hB * 2.4;
     const wUp = w * 0.84;
@@ -912,7 +951,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     const hex = NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)];
     rnd(); // preserve seeded PRNG draw count
     if (!isPortal && !isCylinder) {
-      const variant: PropVariant = hA < 0.5 ? 0 : 1;
+      const variant: PropVariant = (hA < 0.35 ? 0 : hA < 0.68 ? 1 : hA < 0.85 ? 6 : 7) as PropVariant;
       out.signs.push({
         x: fx - nx * 0.18,
         y: fasciaY,
@@ -927,7 +966,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     }
   }
 
-  // Tall Neo-Tokyo vertical holographic blade sign mounted with 3D titanium brackets
+  // Tall Neo-Tokyo vertical holographic blade sign mounted with 3D titanium brackets (including Akihabara Variant 5!)
   let hasBlade = false;
   if (h > 10 && rnd() < 0.32) {
     hasBlade = true;
@@ -936,9 +975,8 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     const hex = NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)];
     rnd(); // preserve seeded PRNG draw count
     if (!isCylinder) {
-      // On Twin-Tower portals, pin blade sign onto one of the solid side towers rather than the open gap
       const anchorA = isPortal ? (a >= 0 ? w * 0.34 : -w * 0.34) : a;
-      const variant: PropVariant = hB < 0.5 ? 2 : 3;
+      const variant: PropVariant = (hB < 0.34 ? 2 : hB < 0.67 ? 3 : 5) as PropVariant;
       emitMountedBladeSign(
         out,
         fx + tx * anchorA,
@@ -954,7 +992,8 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       );
     }
   }
-  if (detail && !hasBlade && !isCylinder && !isPortal && h > 16 && hC > 0.72) {
+  // Extra Akihabara stacked blade sign or curved wrap-around corner billboard in commercial districts
+  if (detail && !hasBlade && !isCylinder && !isPortal && h > 16 && (district === 'commercial' ? hC > 0.42 : hC > 0.7)) {
     const bh = Math.min(6.8 + hA * 4.5, h - 5.0);
     const a = (hB - 0.5) * Math.max(0, w - 4);
     emitMountedBladeSign(
@@ -968,8 +1007,23 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       1.26,
       bh,
       accentHex,
-      (hA > 0.5 ? 2 : 3) as PropVariant,
+      (hA < 0.35 ? 2 : hA < 0.7 ? 5 : 3) as PropVariant,
     );
+  }
+  if (detail && district === 'commercial' && !isCylinder && !isPortal && h > 15 && w > 12 && hD > 0.72) {
+    // Wrap-around curved holographic corner media screen on prominent commercial corners!
+    const cornerSide = hB > 0.5 ? 1 : -1;
+    out.curvedSigns.push({
+      x: fx + tx * (cornerSide * (w * 0.46)) - nx * 0.2,
+      y: y0 + 7.4,
+      z: fz + tz * (cornerSide * (w * 0.46)) - nz * 0.2,
+      yaw: yaw + (cornerSide > 0 ? 0.65 : -0.65),
+      sx: 3.6,
+      sy: 3.4,
+      sz: 3.6,
+      color: new THREE.Color(accentHex),
+      variant: 6,
+    });
   }
 }
 

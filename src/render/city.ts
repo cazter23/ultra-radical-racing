@@ -1,46 +1,49 @@
-// Daytime Neo-Tokyo city dressing around a route: street-front megablocks, a taller back row,
-// distant skyline, street lamps, highway sign gantries, elevated transit skytubes and pavement.
+// Daytime Neo-Tokyo flat-route city placer powered by the track-agnostic City Environment Resource Pack.
 // Visual only: no colliders, nothing the fixed step reads. Browser-only (Three.js scene).
 //
-// Building materials, sculpted geometries, prefabs and signage live in dedicated track-agnostic
-// modules (buildingMaterials.ts, buildingGeometry.ts, buildingPrefabs.ts, cityProps.ts) so the
-// future 3D elevated city circuits can reuse the exact same architecture kit.
+// All reusable art modules live outside this placer (`buildingMaterials.ts`, `buildingGeometry.ts`,
+// `buildingPrefabs.ts`, `landmarks.ts`, `streetscape.ts`, `infrastructure.ts`, `cityProps.ts`, `cityKit.ts`)
+// so future 3D elevated city tracks can reuse the exact same kit directly.
 import * as THREE from 'three';
 import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
 import type { Track } from '../track/Track';
 import type { BarrierRun } from '../track/route';
-import {
-  createBuildingBoxGeometry,
-  createBuildingMaterials,
-  seeded,
-  updateBuildingMaterials,
-  type BuildingMaterials,
-} from './buildingMaterials';
-import {
-  createChamferedBuildingGeometry,
-  createCylinderBuildingGeometry,
-  createFinCrownGeometry,
-  createTaperedBuildingGeometry,
-  createTrussBayGeometry,
-  createWedgeBuildingGeometry,
-} from './buildingGeometry';
+import { seeded } from './buildingMaterials';
 import {
   emitNeoTokyoBuilding,
   emitTransitSkytube,
+  hash01,
   NEON_PALETTE,
-  type BoxInstance,
-  type BuildingBoxInstance,
-  type CityBatches,
-  type VariantBoxInstance,
+  type DistrictKind,
 } from './buildingPrefabs';
+import type { GantryVariant } from './cityProps';
 import {
-  createCityPropMaterials,
-  createVariantBoxGeometry,
-  updateCityPropMaterials,
-  type CityPropMaterials,
-  type PropVariant,
-} from './cityProps';
+  assembleCityGroup,
+  createCityBatches,
+  createCityKitResources,
+  disposeCityGroup,
+  updateCityKitMaterials,
+  type CityBatches,
+  type CityKitResources,
+} from './cityKit';
+import { emitLandmark, type LandmarkKind } from './landmarks';
+import {
+  emitCornerChevron,
+  emitPalmTree,
+  emitSidewalkGuardrail,
+  emitStreetTree,
+  emitTrafficSignal,
+  emitTransitShelter,
+} from './streetscape';
+import {
+  emitHarbourIndustrialYard,
+  emitMonorailViaduct,
+  emitNeonTunnel,
+  emitPedestrianSkybridge,
+  type RouteFrame,
+} from './infrastructure';
+import { BIOME_PALETTES } from './lookPresets';
 
 export { seeded };
 
@@ -83,7 +86,6 @@ class Occupancy {
   }
 }
 
-/** Calls `fn` on points covering a rectangle (centre, unit along-axis a, half extents). Stops on false. */
 function rectPoints(cx: number, cz: number, ax: number, az: number, hw: number, hd: number, fn: (x: number, z: number) => boolean | void) {
   const nu = Math.max(1, Math.ceil((2 * hw) / STEP));
   const nv = Math.max(1, Math.ceil((2 * hd) / STEP));
@@ -97,29 +99,9 @@ function rectPoints(cx: number, cz: number, ax: number, az: number, hw: number, 
   return true;
 }
 
-// ---- instance buffers ---------------------------------------------------------------------------
+// ---- shared kit resources (reused across rebuilds; disposable via disposeCityResources) ---------
 
-function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, boxes: BoxInstance[]) {
-  const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, boxes.length));
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  const p = new THREE.Vector3();
-  const s = new THREE.Vector3();
-  boxes.forEach((b, i) => {
-    q.setFromAxisAngle(up, b.yaw);
-    mesh.setMatrixAt(i, m.compose(p.set(b.x, b.y, b.z), q, s.set(b.sx, b.sy, b.sz)));
-    if (b.color) mesh.setColorAt(i, b.color);
-  });
-  mesh.count = boxes.length;
-  mesh.computeBoundingSphere();
-  return mesh;
-}
-
-// ---- shared materials (built once, kept across rebuilds) ----------------------------------------
-
-let materials: BuildingMaterials | null = null;
-let propMaterials: CityPropMaterials | null = null;
+let resources: CityKitResources | null = null;
 
 // ---- route helpers ------------------------------------------------------------------------------
 
@@ -141,7 +123,6 @@ function indexAtS(track: Track, s: number) {
 const runOf = (track: Track, side: 1 | -1) => track.barriers.find(r => r.side === side)!;
 const outerOf = (p: BarrierRun['points'][number]) => Math.abs(p.offset) + p.thickness;
 
-/** Smallest gap from (x, z) to any section's wall outer face (negative = inside a road band). */
 function roadClearance(track: Track, x: number, z: number) {
   const left = runOf(track, -1).points;
   const right = runOf(track, 1).points;
@@ -156,28 +137,28 @@ function roadClearance(track: Track, x: number, z: number) {
   return best;
 }
 
-/** Street-front setback for the road half-width on this side: tight streets get close buildings. */
 const setbackAt = (p: BarrierRun['points'][number]) =>
   RENDER.citySetback + RENDER.citySetbackPerWidth * Math.max(0, Math.abs(p.offset) - 0.4 - 7);
 
+/** Assigns smooth urban districts around a route when `RENDER.cityDistricts` is active. */
+function districtAtS(track: Track, s: number): DistrictKind {
+  if (!RENDER.cityDistricts) return 'mixed';
+  if (RENDER.cityBiome === 'coastal') return 'waterfront';
+  if (RENDER.cityBiome === 'harbour') return 'industrial';
+  const frac = track.wrapS(s - track.startS) / track.length;
+  if (frac < 0.28) return 'downtown';
+  if (frac < 0.54) return 'commercial';
+  if (frac < 0.78) return 'waterfront';
+  return 'industrial';
+}
+
 // ---- the build ----------------------------------------------------------------------------------
 
-interface Ctx extends CityBatches {
+interface Ctx {
   track: Track;
   rnd: () => number;
   grid: Occupancy;
-  buildings: BuildingBoxInstance[];
-  chamfered: BuildingBoxInstance[];
-  cylinders: BuildingBoxInstance[];
-  tapered: BuildingBoxInstance[];
-  wedges: BuildingBoxInstance[];
-  dark: BoxInstance[];
-  trusses: BoxInstance[];
-  fins: BoxInstance[];
-  glow: BoxInstance[];
-  pools: BoxInstance[];
-  gantrySigns: VariantBoxInstance[];
-  signs: VariantBoxInstance[];
+  batches: CityBatches;
 }
 
 const neon = (rnd: () => number, k = 1) =>
@@ -209,7 +190,6 @@ function rasterRoad(ctx: Ctx, clear: number) {
   }
 }
 
-/** Places one building if its footprint is clear; returns false otherwise. `nx, nz` points away from the road. */
 function tryBuilding(
   ctx: Ctx,
   fx: number,
@@ -222,6 +202,7 @@ function tryBuilding(
   d: number,
   h: number,
   row: 0 | 1 | 2,
+  district: DistrictKind,
 ) {
   const { grid } = ctx;
   const cx = fx + nx * (d / 2);
@@ -229,11 +210,22 @@ function tryBuilding(
   const free = rectPoints(cx, cz, tx, tz, w / 2, d / 2, (x, z) => !grid.has(x, z, ROAD | CLEAR | TAKEN));
   if (!free) return false;
   rectPoints(cx, cz, tx, tz, w / 2, d / 2, (x, z) => grid.mark(x, z, TAKEN, true));
-  emitNeoTokyoBuilding(ctx, {
+
+  // In industrial districts, convert select low street-front plots into colourful shipping-container yards + gantry cranes!
+  const yaw = Math.atan2(tx, tz);
+  const yardHash = hash01(cx, cz, 97);
+  if (RENDER.buildingDetail >= 1 && row === 0 && district === 'industrial' && h < 19 && w >= 12 && yardHash < 0.32) {
+    // Emit yard without perturbing building PRNG stream (run normal building PRNG draws would be heavy,
+    // so only use spatial hash; streetRow's own plot loop already drew w/d/h/gap/density).
+    emitHarbourIndustrialYard(ctx.batches, { cx, y0: 0, cz, yaw, tx, tz, nx, nz, w, d, seed: yardHash });
+    return true;
+  }
+
+  emitNeoTokyoBuilding(ctx.batches, {
     cx,
     y0: 0,
     cz,
-    yaw: Math.atan2(tx, tz),
+    yaw,
     tx,
     tz,
     nx,
@@ -243,11 +235,11 @@ function tryBuilding(
     h,
     row,
     rnd: ctx.rnd,
+    district,
   });
   return true;
 }
 
-/** One row of buildings along a wall's outer face. Row 0 is the street front; row 1 sits behind it. */
 function streetRow(ctx: Ctx, run: BarrierRun, row: 0 | 1) {
   const { track, rnd } = ctx;
   const pts = run.points;
@@ -289,7 +281,8 @@ function streetRow(ctx: Ctx, run: BarrierRun, row: 0 | 1) {
       const i = at(cursor + ww / 2);
       const p = pts[i];
       const set = setbackAt(p) + (row ? 27 + rnd() * 6 : 0);
-      if (tryBuilding(ctx, ox[i] + p.nx * set, oz[i] + p.nz * set, track.tx[i], track.tz[i], p.nx, p.nz, ww, dd, h, row)) {
+      const dist = districtAtS(track, sampleS(track, i));
+      if (tryBuilding(ctx, ox[i] + p.nx * set, oz[i] + p.nz * set, track.tx[i], track.tz[i], p.nx, p.nz, ww, dd, h, row, dist)) {
         placed = ww;
         break;
       }
@@ -298,7 +291,7 @@ function streetRow(ctx: Ctx, run: BarrierRun, row: 0 | 1) {
   }
 }
 
-/** Start/finish gantry position from trackMesh, so lamps, sign gantries and skytubes keep clear of it. */
+/** Start/finish gantry position from trackMesh, so lamps, sign gantries, tunnels and skytubes keep clear of it. */
 function archS(track: Track) {
   return [track.wrapS(track.startS)];
 }
@@ -311,7 +304,7 @@ function nearAny(track: Track, s: number, list: number[], gap: number) {
 }
 
 function gantries(ctx: Ctx, arches: number[]) {
-  const { track, rnd, grid } = ctx;
+  const { track, rnd, grid, batches } = ctx;
   const placed: number[] = [];
   const left = runOf(track, -1).points;
   const right = runOf(track, 1).points;
@@ -336,19 +329,19 @@ function gantries(ctx: Ctx, arches: number[]) {
     const yaw = Math.atan2(tx, tz);
     const H = 9;
     for (const [px, pz] of pillars) {
-      ctx.dark.push({ x: px, y: H / 2, z: pz, yaw, sx: 0.8, sy: H, sz: 0.8 });
+      batches.dark.push({ x: px, y: H / 2, z: pz, yaw, sx: 0.8, sy: H, sz: 0.8 });
       grid.mark(px, pz, TAKEN, true);
     }
     const mid = (R - L) / 2;
     const span = L + R;
-    ctx.dark.push({ x: x + rx * mid, y: H, z: z + rz * mid, yaw, sx: span + 0.8, sy: 0.9, sz: 0.9 });
-    ctx.glow.push({ x: x + rx * mid, y: H - 0.5, z: z + rz * mid, yaw, sx: span, sy: 0.12, sz: 0.14, color: neon(rnd, 0.9) });
+    batches.dark.push({ x: x + rx * mid, y: H, z: z + rz * mid, yaw, sx: span + 0.8, sy: 0.9, sz: 0.9 });
+    batches.glow.push({ x: x + rx * mid, y: H - 0.5, z: z + rz * mid, yaw, sx: span, sy: 0.12, sz: 0.14, color: neon(rnd, 0.9) });
     const panels = span > 32 ? 3 : 2;
     for (let k = 0; k < panels; k++) {
       const lat = -L + 2.5 + ((span - 5) * (k + 0.5)) / panels;
       neon(rnd); // preserve seeded PRNG sequence while styling highway signs green
-      const variant = ((placed.length * 2 + k) % 4) as PropVariant;
-      ctx.gantrySigns.push({
+      const variant = ((placed.length * 2 + k) % 4) as GantryVariant;
+      batches.gantrySigns.push({
         x: x + rx * lat,
         y: H - 1.65,
         z: z + rz * lat,
@@ -364,49 +357,290 @@ function gantries(ctx: Ctx, arches: number[]) {
   return placed;
 }
 
-/** Places elevated enclosed Neo-Tokyo transit skytubes high above straightaways (zero RNG side-effects). */
-function skytubes(ctx: Ctx, avoid: number[]) {
-  if (!RENDER.skytubes || RENDER.buildingDetail < 1) return;
-  const { track } = ctx;
+/** Places elevated enclosed transit skytubes, monorail viaduct + train, pedestrian skybridges, and showcase neon tunnel. */
+function infrastructure(ctx: Ctx, avoid: number[]) {
+  if (RENDER.buildingDetail < 1) return { placed: [] as number[], tunnelS: -1 };
+  const { track, batches } = ctx;
   const placed: number[] = [];
   const left = runOf(track, -1).points;
   const right = runOf(track, 1).points;
-  const spacing = 420;
-  for (let s = track.startS + 140; s < track.startS + track.length - 80; s += 15) {
-    if (nearAny(track, s, placed, spacing) || nearAny(track, s, avoid, 55)) continue;
-    let straight = true;
-    for (let ds = -24; ds <= 24 && straight; ds += 6) {
-      if (Math.abs(track.curvature[indexAtS(track, s + ds)]) > 1 / 220) straight = false;
+
+  // 1. Elevated Neo-Tokyo transit skytubes
+  if (RENDER.skytubes) {
+    const spacing = 460;
+    for (let s = track.startS + 140; s < track.startS + track.length - 80; s += 15) {
+      if (nearAny(track, s, placed, spacing) || nearAny(track, s, avoid, 55)) continue;
+      let straight = true;
+      for (let ds = -24; ds <= 24 && straight; ds += 6) {
+        if (Math.abs(track.curvature[indexAtS(track, s + ds)]) > 1 / 220) straight = false;
+      }
+      if (!straight) continue;
+      const i = indexAtS(track, s);
+      const x = track.px[i];
+      const z = track.pz[i];
+      const tx = track.tx[i];
+      const tz = track.tz[i];
+      const rx = -tz;
+      const rz = tx;
+      const L = outerOf(left[i]) + 2.75;
+      const R = outerOf(right[i]) + 2.75;
+      if (roadClearance(track, x - rx * L, z - rz * L) < 1.5 || roadClearance(track, x + rx * R, z + rz * R) < 1.5) continue;
+      emitTransitSkytube(batches, {
+        x,
+        y0: 0,
+        z,
+        yaw: Math.atan2(tx, tz),
+        rx,
+        rz,
+        leftPier: L,
+        rightPier: R,
+        clearanceY: 15.6 + (placed.length % 2) * 2.0,
+        accentHex: placed.length % 2 === 0 ? NEON_PALETTE[0] : NEON_PALETTE[1],
+      });
+      placed.push(track.wrapS(s));
     }
-    if (!straight) continue;
+  }
+
+  // 2. Elevated Monorail Viaduct + 3-car futuristic train crossing high over a street canyon (Reference 1!)
+  if (RENDER.monorail) {
+    const monoPlaced: number[] = [];
+    for (let s = track.startS + 230; s < track.startS + track.length - 120 && monoPlaced.length < 2; s += 15) {
+      if (nearAny(track, s, [...avoid, ...placed, ...monoPlaced], 95)) continue;
+      let straight = true;
+      for (let ds = -20; ds <= 20 && straight; ds += 5) {
+        if (Math.abs(track.curvature[indexAtS(track, s + ds)]) > 1 / 200) straight = false;
+      }
+      if (!straight) continue;
+      const i = indexAtS(track, s);
+      const x = track.px[i];
+      const z = track.pz[i];
+      const tx = track.tx[i];
+      const tz = track.tz[i];
+      const rx = -tz;
+      const rz = tx;
+      const L = outerOf(left[i]) + 2.6;
+      const R = outerOf(right[i]) + 2.6;
+      if (roadClearance(track, x - rx * L, z - rz * L) < 1.4 || roadClearance(track, x + rx * R, z + rz * R) < 1.4) continue;
+      emitMonorailViaduct(batches, {
+        x,
+        y0: 0,
+        z,
+        yaw: Math.atan2(tx, tz),
+        rx,
+        rz,
+        leftPier: L,
+        rightPier: R,
+        clearanceY: 12.2,
+        accentHex: monoPlaced.length === 0 ? 0x00e8ff : 0xff36c6,
+      });
+      monoPlaced.push(track.wrapS(s));
+      placed.push(track.wrapS(s));
+    }
+  }
+
+  // 3. Commercial Pedestrian Skybridges (lower clearance ~9.8 m, Reference 1!)
+  if (RENDER.streetscape) {
+    let bridges = 0;
+    for (let s = track.startS + 340; s < track.startS + track.length - 140 && bridges < 2; s += 20) {
+      if (nearAny(track, s, [...avoid, ...placed], 85)) continue;
+      let straight = true;
+      for (let ds = -15; ds <= 15 && straight; ds += 5) {
+        if (Math.abs(track.curvature[indexAtS(track, s + ds)]) > 1 / 180) straight = false;
+      }
+      if (!straight) continue;
+      const i = indexAtS(track, s);
+      const x = track.px[i];
+      const z = track.pz[i];
+      const tx = track.tx[i];
+      const tz = track.tz[i];
+      const rx = -tz;
+      const rz = tx;
+      const L = outerOf(left[i]) + 2.1;
+      const R = outerOf(right[i]) + 2.1;
+      if (roadClearance(track, x - rx * L, z - rz * L) < 1.0 || roadClearance(track, x + rx * R, z + rz * R) < 1.0) continue;
+      emitPedestrianSkybridge(batches, {
+        x,
+        y0: 0,
+        z,
+        yaw: Math.atan2(tx, tz),
+        rx,
+        rz,
+        leftPier: L,
+        rightPier: R,
+        clearanceY: 9.8,
+        accentHex: 0x38b8ff,
+      });
+      placed.push(track.wrapS(s));
+      bridges++;
+    }
+  }
+
+  // 4. Showcase Neon-Ringed Highway Tunnel (~64 m on a clean backstretch of the legacy loop, Reference 2!)
+  let tunnelS = -1;
+  if (RENDER.tunnels && track.length >= 2400) {
+    const tunnelLen = 64;
+    for (let s0 = track.startS + track.length * 0.42; s0 < track.startS + track.length - 160; s0 += 16) {
+      if (nearAny(track, s0 + tunnelLen * 0.5, [...avoid, ...placed], 56)) continue;
+      // Ensure gentle curvature & clean clearance along the full tunnel length
+      let clean = true;
+      const frames: RouteFrame[] = [];
+      for (let ds = 0; ds <= tunnelLen && clean; ds += 4) {
+        const idx = indexAtS(track, s0 + ds);
+        if (Math.abs(track.curvature[idx]) > 1 / 115) clean = false;
+        const tx = track.tx[idx];
+        const tz = track.tz[idx];
+        const rx = -tz;
+        const rz = tx;
+        const leftOuter = outerOf(left[idx]);
+        const rightOuter = outerOf(right[idx]);
+        if (
+          roadClearance(track, track.px[idx] - rx * (leftOuter + 1.4), track.pz[idx] - rz * (leftOuter + 1.4)) < 0.6 ||
+          roadClearance(track, track.px[idx] + rx * (rightOuter + 1.4), track.pz[idx] + rz * (rightOuter + 1.4)) < 0.6
+        ) {
+          clean = false;
+        }
+        frames.push({
+          x: track.px[idx],
+          y: 0,
+          z: track.pz[idx],
+          tx,
+          tz,
+          rx,
+          rz,
+          leftOuter,
+          rightOuter,
+        });
+      }
+      if (!clean || frames.length < 4) continue;
+      emitNeonTunnel(batches, frames, 0x00e8ff, 0xff36c6);
+      tunnelS = track.wrapS(s0);
+      // Mark the entire 64 m tunnel span so lamps & streetscape keep clear of the vault walls
+      for (let ds = 4; ds <= tunnelLen - 4; ds += 14) placed.push(track.wrapS(s0 + ds));
+      break;
+    }
+  }
+
+  return { placed, tunnelS };
+}
+
+/** Places iconic skyline/mid-row hero landmarks with strict occupancy clearance (zero RNG side-effects). */
+function placeLandmarks(ctx: Ctx) {
+  if (!RENDER.landmarks || RENDER.buildingDetail < 1) return 0;
+  const { track, grid, batches } = ctx;
+  const specs: readonly { frac: number; side: 1 | -1; dist: number; kind: LandmarkKind; scale: number; radius: number }[] = [
+    { frac: 0.11, side: 1, dist: 120, kind: 'broadcastSpire', scale: 1.05, radius: 22 },
+    { frac: 0.34, side: -1, dist: 95, kind: 'helixTower', scale: 0.95, radius: 18 },
+    { frac: 0.58, side: 1, dist: 110, kind: 'expoDome', scale: 0.92, radius: 32 },
+    { frac: 0.78, side: -1, dist: 105, kind: 'megaGate', scale: 0.95, radius: 26 },
+    { frac: 0.22, side: -1, dist: 88, kind: 'transitHub', scale: 0.9, radius: 24 },
+  ];
+  let count = 0;
+  for (const sp of specs) {
+    const s = track.wrapS(track.startS + sp.frac * track.length);
     const i = indexAtS(track, s);
-    const x = track.px[i];
-    const z = track.pz[i];
     const tx = track.tx[i];
     const tz = track.tz[i];
     const rx = -tz;
     const rz = tx;
-    const L = outerOf(left[i]) + 2.75;
-    const R = outerOf(right[i]) + 2.75;
-    if (roadClearance(track, x - rx * L, z - rz * L) < 1.5 || roadClearance(track, x + rx * R, z + rz * R) < 1.5) continue;
-    emitTransitSkytube(ctx, {
-      x,
-      y0: 0,
-      z,
-      yaw: Math.atan2(tx, tz),
-      rx,
-      rz,
-      leftPier: L,
-      rightPier: R,
-      clearanceY: 15.2 + (placed.length % 2) * 2.2,
-      accentHex: placed.length % 2 === 0 ? NEON_PALETTE[0] : NEON_PALETTE[1],
-    });
-    placed.push(track.wrapS(s));
+    const yaw = Math.atan2(tx, tz);
+    // Try candidate distances outward until a clean plot is found
+    for (const dTry of [sp.dist, sp.dist + 45, sp.dist + 95, sp.dist - 25]) {
+      const lx = track.px[i] + rx * (sp.side * dTry);
+      const lz = track.pz[i] + rz * (sp.side * dTry);
+      if (roadClearance(track, lx, lz) < sp.radius + 14) continue;
+      const free = rectPoints(lx, lz, tx, tz, sp.radius, sp.radius, (px, pz) => !grid.has(px, pz, ROAD | CLEAR | TAKEN));
+      if (!free) continue;
+      rectPoints(lx, lz, tx, tz, sp.radius, sp.radius, (px, pz) => grid.mark(px, pz, TAKEN, true));
+      emitLandmark(batches, { kind: sp.kind, x: lx, y0: 0, z: lz, yaw, scale: sp.scale });
+      count++;
+      break;
+    }
+  }
+  return count;
+}
+
+/** Places eye-level streetscape: palms, manicured trees, traffic signals, transit shelters, guardrails & corner chevrons. */
+function placeStreetscape(ctx: Ctx, avoid: number[]) {
+  if (!RENDER.streetscape || RENDER.buildingDetail < 1) return;
+  const { track, grid, batches } = ctx;
+  const pal = BIOME_PALETTES[RENDER.cityBiome];
+
+  // 1. Floating holographic corner-warning chevrons on sharp bends (outside wall of turns with R < 115 m!)
+  const chevThreshold = 1 / 115;
+  for (let s = 0; s < track.length; s += 14) {
+    const i = indexAtS(track, s);
+    const k = track.curvature[i];
+    if (Math.abs(k) < chevThreshold) continue;
+    // Positive curvature = turning right (left side is outside); negative = turning left (right side is outside).
+    const turnSign: 1 | -1 = k > 0 ? 1 : -1;
+    const outside: 1 | -1 = k > 0 ? -1 : 1;
+    const p = runOf(track, outside).points[i];
+    const reach = p.thickness + 0.9;
+    const cx = p.x + p.nx * reach;
+    const cz = p.z + p.nz * reach;
+    if (roadClearance(track, cx, cz) < 0.4) continue;
+    const yaw = Math.atan2(track.tx[i], track.tz[i]);
+    emitCornerChevron(batches, cx, 0, cz, yaw, turnSign, turnSign > 0 ? 0xff36c6 : 0x00e8ff);
+  }
+
+  // 2. Boulevard palms, street trees, traffic signals, transit shelters & pedestrian guardrails
+  for (const side of [-1, 1] as const) {
+    const pts = runOf(track, side).points;
+    let slot = 0;
+    for (let s = side === 1 ? 12 : 4; s < track.length; s += 26) {
+      if (nearAny(track, s, avoid, 14)) continue;
+      const i = indexAtS(track, s);
+      const p = pts[i];
+      const set = setbackAt(p);
+      if (set < 1.9) continue; // keep very tight streets clean
+      const reach = p.thickness + Math.min(2.1, set * 0.55);
+      const bx = p.x + p.nx * reach;
+      const bz = p.z + p.nz * reach;
+      if (roadClearance(track, bx, bz) < 0.9 || grid.has(bx, bz, ROAD | TAKEN)) continue;
+
+      const yaw = Math.atan2(track.tx[i], track.tz[i]);
+      const dist = districtAtS(track, s);
+      const h = hash01(bx, bz, slot + 19);
+
+      if (slot % 7 === 3 && Math.abs(track.curvature[i]) < 1 / 180) {
+        // Cantilevered Reference-1 traffic signal over sidewalk edge
+        emitTrafficSignal(batches, bx, 0, bz, yaw, -p.nx, -p.nz, Math.min(3.8, reach + 0.6));
+        grid.mark(bx, bz, TAKEN, false);
+      } else if (slot % 6 === 2 && set >= 3.2 && dist !== 'industrial') {
+        // Sleek roadside transit shelter on wide pavements
+        const free = rectPoints(bx, bz, track.tx[i], track.tz[i], 2.8, 0.9, (x, z) => !grid.has(x, z, ROAD | TAKEN));
+        if (free) {
+          emitTransitShelter(batches, bx, 0, bz, yaw, track.tx[i], track.tz[i]);
+          rectPoints(bx, bz, track.tx[i], track.tz[i], 2.8, 0.9, (x, z) => grid.mark(x, z, TAKEN, false));
+        }
+      } else if (dist !== 'industrial' || h < 0.25) {
+        // Stylized palm tree or manicured street tree in a concrete sidewalk planter
+        const palmChance = dist === 'waterfront' ? Math.max(0.82, pal.palmShare) : dist === 'downtown' ? pal.palmShare * 0.6 : pal.palmShare;
+        const scale = 0.88 + h * 0.28;
+        if (h < palmChance) {
+          emitPalmTree(batches, bx, 0, bz, yaw + h * 6.28, scale);
+        } else {
+          emitStreetTree(batches, bx, 0, bz, yaw + h * 6.28, scale);
+        }
+        grid.mark(bx, bz, TAKEN, false);
+      }
+
+      // Pedestrian sidewalk guardrail segments along commercial & downtown boulevards
+      if ((dist === 'commercial' || dist === 'downtown') && slot % 4 === 0 && set >= 2.6 && Math.abs(track.curvature[i]) < 1 / 160) {
+        const gx = p.x + p.nx * (p.thickness + 0.95);
+        const gz = p.z + p.nz * (p.thickness + 0.95);
+        if (roadClearance(track, gx, gz) >= 0.55) {
+          emitSidewalkGuardrail(batches, gx, 0, gz, yaw, track.tx[i], track.tz[i], 6.0);
+        }
+      }
+
+      slot++;
+    }
   }
 }
 
 function lamps(ctx: Ctx, avoid: number[]) {
-  const { track, grid } = ctx;
+  const { track, grid, batches } = ctx;
   for (const side of [-1, 1] as const) {
     const pts = runOf(track, side).points;
     let count = 0;
@@ -422,19 +656,19 @@ function lamps(ctx: Ctx, avoid: number[]) {
       const yaw = Math.atan2(track.tx[i], track.tz[i]);
       const H = 8.5;
       const arm = reach + 1.1;
-      ctx.dark.push({ x: bx, y: H / 2, z: bz, yaw, sx: 0.22, sy: H, sz: 0.22 });
-      ctx.dark.push({ x: bx - p.nx * (arm / 2), y: H - 0.1, z: bz - p.nz * (arm / 2), yaw, sx: arm, sy: 0.15, sz: 0.15 });
+      batches.dark.push({ x: bx, y: H / 2, z: bz, yaw, sx: 0.22, sy: H, sz: 0.22 });
+      batches.dark.push({ x: bx - p.nx * (arm / 2), y: H - 0.1, z: bz - p.nz * (arm / 2), yaw, sx: arm, sy: 0.15, sz: 0.15 });
       const hx = bx - p.nx * (arm - 0.5);
       const hz = bz - p.nz * (arm - 0.5);
       const hex = count++ % 5 === 4 ? LAMP_COOL : LAMP_WARM;
-      ctx.glow.push({ x: hx, y: H - 0.28, z: hz, yaw, sx: 1, sy: 0.16, sz: 0.45, color: glow(hex, RENDER.lampBrightness) });
-      ctx.pools.push({ x: hx, y: 0.05, z: hz, yaw, sx: 16, sy: 1, sz: 16, color: new THREE.Color(hex).multiplyScalar(RENDER.lampPoolStrength) });
+      batches.glow.push({ x: hx, y: H - 0.28, z: hz, yaw, sx: 1, sy: 0.16, sz: 0.45, color: glow(hex, RENDER.lampBrightness) });
+      batches.pools.push({ x: hx, y: 0.05, z: hz, yaw, sx: 16, sy: 1, sz: 16, color: new THREE.Color(hex).multiplyScalar(RENDER.lampPoolStrength) });
     }
   }
 }
 
 function skyline(ctx: Ctx, minX: number, minZ: number, maxX: number, maxZ: number) {
-  const { track, rnd, grid } = ctx;
+  const { track, rnd, grid, batches } = ctx;
   const want = Math.round(240 * RENDER.cityDensity);
   const yaw0 = 0.3;
   let placed = 0;
@@ -450,7 +684,7 @@ function skyline(ctx: Ctx, minX: number, minZ: number, maxX: number, maxZ: numbe
     if (roadClearance(track, x, z) < 45 + Math.max(w, d) / 2) continue;
     if (!rectPoints(x, z, ax, az, w / 2, d / 2, (px, pz) => !grid.has(px, pz, ROAD | CLEAR | TAKEN))) continue;
     rectPoints(x, z, ax, az, w / 2, d / 2, (px, pz) => grid.mark(px, pz, TAKEN, true));
-    emitNeoTokyoBuilding(ctx, {
+    emitNeoTokyoBuilding(batches, {
       cx: x,
       y0: 0,
       cz: z,
@@ -469,7 +703,6 @@ function skyline(ctx: Ctx, minX: number, minZ: number, maxX: number, maxZ: numbe
   }
 }
 
-/** Pavement from each wall's inner face out to the street-front building line. One merged mesh. */
 function pavement(track: Track) {
   const pos: number[] = [];
   const uv: number[] = [];
@@ -499,26 +732,13 @@ function pavement(track: Track) {
 // ---- public API ---------------------------------------------------------------------------------
 
 let current: { scene: THREE.Scene; track: Track; group: THREE.Group } | null = null;
-const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-const poolGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-const trussGeo = createTrussBayGeometry();
-const finGeo = createFinCrownGeometry();
-const sharedGeos = new Set<THREE.BufferGeometry>([boxGeo, poolGeo, trussGeo, finGeo]);
 
-/** Builds the city around `track` and adds it to `scene`. Replaces a previous build. */
+/** Builds the city around `track` and adds it to `scene`. Replaces and disposes any previous build. */
 export function buildCity(scene: THREE.Scene, track: Track) {
-  materials ??= createBuildingMaterials();
-  propMaterials ??= createCityPropMaterials();
+  resources ??= createCityKitResources(RENDER.cityBiome);
   if (current) {
     current.scene.remove(current.group);
-    current.group.traverse(o => {
-      if (o instanceof THREE.InstancedMesh) {
-        if (!sharedGeos.has(o.geometry)) o.geometry.dispose();
-        o.dispose();
-      } else if (o instanceof THREE.Mesh && !sharedGeos.has(o.geometry)) {
-        o.geometry.dispose();
-      }
-    });
+    disposeCityGroup(current.group, resources);
   }
 
   let minX = Infinity;
@@ -536,86 +756,30 @@ export function buildCity(scene: THREE.Scene, track: Track) {
     track,
     rnd: seeded(RENDER.citySeed),
     grid: new Occupancy(minX - margin, minZ - margin, maxX + margin, maxZ + margin),
-    buildings: [],
-    chamfered: [],
-    cylinders: [],
-    tapered: [],
-    wedges: [],
-    dark: [],
-    trusses: [],
-    fins: [],
-    glow: [],
-    pools: [],
-    gantrySigns: [],
-    signs: [],
+    batches: createCityBatches(),
   };
+
   rasterRoad(ctx, 1.2);
   const arches = archS(track);
   const overhead = gantries(ctx, arches);
-  lamps(ctx, [...arches, ...overhead]);
+  const { placed: infraPlaced, tunnelS } = infrastructure(ctx, [...arches, ...overhead]);
+  lamps(ctx, [...arches, ...overhead, ...infraPlaced]);
+
   const layers = Math.round(RENDER.cityLayers);
   for (const run of track.barriers) streetRow(ctx, run, 0);
   if (layers >= 2) for (const run of track.barriers) streetRow(ctx, run, 1);
+  // Place iconic hero landmarks before distant skyline filler so landmarks claim prime vista plots!
+  const landmarkCount = layers >= 2 ? placeLandmarks(ctx) : 0;
   if (layers >= 3) skyline(ctx, minX - 450, minZ - 450, maxX + 450, maxZ + 450);
-  skytubes(ctx, [...arches, ...overhead]);
 
-  const group = new THREE.Group();
-  group.name = 'city';
-  group.add(new THREE.Mesh(pavement(track), materials.pavement));
-  if (ctx.buildings.length) {
-    const buildingGeo = createBuildingBoxGeometry(ctx.buildings.map(b => b.style));
-    group.add(instanced(buildingGeo, materials.facade, ctx.buildings));
-  }
-  if (ctx.chamfered.length) {
-    const chamferGeo = createChamferedBuildingGeometry(ctx.chamfered.map(b => b.style));
-    group.add(instanced(chamferGeo, materials.facade, ctx.chamfered));
-  }
-  if (ctx.cylinders.length) {
-    const cylGeo = createCylinderBuildingGeometry(ctx.cylinders.map(b => b.style));
-    group.add(instanced(cylGeo, materials.facade, ctx.cylinders));
-  }
-  if (ctx.tapered.length) {
-    const tapGeo = createTaperedBuildingGeometry(ctx.tapered.map(b => b.style));
-    group.add(instanced(tapGeo, materials.facade, ctx.tapered));
-  }
-  if (ctx.wedges.length) {
-    const wedgeGeo = createWedgeBuildingGeometry(ctx.wedges.map(b => b.style));
-    group.add(instanced(wedgeGeo, materials.facade, ctx.wedges));
-  }
-  for (const [boxes, geo, mat] of [
-    [ctx.dark, boxGeo, materials.dark],
-    [ctx.trusses, trussGeo, materials.dark],
-    [ctx.fins, finGeo, materials.dark],
-    [ctx.glow, boxGeo, materials.glow],
-    [ctx.pools, poolGeo, materials.pool],
-  ] as const) {
-    if (boxes.length) group.add(instanced(geo, mat, boxes));
-  }
-  if (ctx.gantrySigns.length) {
-    const gGeo = createVariantBoxGeometry(ctx.gantrySigns.map(b => b.variant));
-    group.add(instanced(gGeo, propMaterials.gantrySign, ctx.gantrySigns));
-  }
-  if (ctx.signs.length) {
-    const sGeo = createVariantBoxGeometry(ctx.signs.map(b => b.variant));
-    const sMesh = instanced(sGeo, propMaterials.streetSign, ctx.signs);
-    sMesh.renderOrder = 3;
-    group.add(sMesh);
-  }
-  group.userData.counts = {
-    buildings: ctx.buildings.length,
-    chamfered: ctx.chamfered.length,
-    cylinders: ctx.cylinders.length,
-    tapered: ctx.tapered.length,
-    wedges: ctx.wedges.length,
-    dark: ctx.dark.length,
-    trusses: ctx.trusses.length,
-    fins: ctx.fins.length,
-    glow: ctx.glow.length,
-    lamps: ctx.pools.length,
+  placeStreetscape(ctx, [...arches, ...overhead, ...infraPlaced]);
+
+  const paveMesh = new THREE.Mesh(pavement(track), resources.materials.pavement);
+  const group = assembleCityGroup(ctx.batches, resources, [paveMesh], {
     gantries: overhead.length,
-    gantrySigns: ctx.gantrySigns.length,
-    signs: ctx.signs.length,
-  };
+    landmarks: landmarkCount,
+    tunnelS,
+  });
   scene.add(group);
   current = { scene, track, group };
   return group;
@@ -626,8 +790,20 @@ export function rebuildCity() {
   if (current) buildCity(current.scene, current.track);
 }
 
-/** Pushes live material values (glass, interior parallax, relief, specular, signs) without a rebuild. */
+/** Pushes live material values (glass, nightGlow, biome palette, interior parallax, relief, specular, signs) without a rebuild. */
 export function refreshCityMaterials() {
-  if (materials) updateBuildingMaterials(materials);
-  if (propMaterials) updateCityPropMaterials(propMaterials);
+  if (resources) updateCityKitMaterials(resources);
+}
+
+/** Disposes all GPU resources held by the city kit (for future Game.dispose() / G3 lifecycle). */
+export function disposeCityResources() {
+  if (current && resources) {
+    current.scene.remove(current.group);
+    disposeCityGroup(current.group, resources);
+    current = null;
+  }
+  if (resources) {
+    resources.dispose();
+    resources = null;
+  }
 }

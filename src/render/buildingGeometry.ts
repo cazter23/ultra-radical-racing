@@ -357,6 +357,61 @@ export function createWedgeBuildingGeometry(styles: BuildingStyle[], frontHeight
 }
 
 /**
+ * Unit architectural ribbed expo/stadium dome (`[-0.5, 0.5]^3`) compatible with `materials.facade`.
+ * Uses faceted radial rings from base (`y = -0.5`, radius `0.5`) to crown (`y = +0.5`) with smooth
+ * perimeter UVs so diagrid or curtain-glass styles wrap naturally across the stadium shell.
+ */
+export function createDomeGeometry(styles: BuildingStyle[], radialSegs = 16, rings = 5) {
+  const acc: MeshAccum = { pos: [], norm: [], uv: [], idx: [] };
+
+  for (let r = 0; r < rings; r++) {
+    const t0 = r / rings;
+    const t1 = (r + 1) / rings;
+    const phi0 = t0 * (Math.PI * 0.48);
+    const phi1 = t1 * (Math.PI * 0.48);
+    const rad0 = 0.5 * Math.cos(phi0);
+    const rad1 = 0.5 * Math.cos(phi1);
+    const y0 = -0.5 + Math.sin(phi0);
+    const y1 = -0.5 + Math.sin(phi1);
+
+    for (let s = 0; s < radialSegs; s++) {
+      const a0 = (s / radialSegs) * Math.PI * 2;
+      const a1 = ((s + 1) / radialSegs) * Math.PI * 2;
+      const p0: [number, number, number] = [rad0 * Math.sin(a0), y0, rad0 * Math.cos(a0)];
+      const p1: [number, number, number] = [rad0 * Math.sin(a1), y0, rad0 * Math.cos(a1)];
+      const p2: [number, number, number] = [rad1 * Math.sin(a1), y1, rad1 * Math.cos(a1)];
+      const p3: [number, number, number] = [rad1 * Math.sin(a0), y1, rad1 * Math.cos(a0)];
+      const n = faceNormal(p0, p1, p3);
+      const u0 = (s / radialSegs) * Math.PI;
+      const u1 = ((s + 1) / radialSegs) * Math.PI;
+      pushQuad(acc, p0, p1, p2, p3, n, u0, t0, u1, t1);
+    }
+  }
+
+  // Flat skylight crown cap (+Y)
+  const topPhi = Math.PI * 0.48;
+  const topRad = 0.5 * Math.cos(topPhi);
+  const topY = -0.5 + Math.sin(topPhi);
+  const topCenter = acc.pos.length / 3;
+  acc.pos.push(0, topY, 0);
+  acc.norm.push(0, 1, 0);
+  acc.uv.push(0.5, 0.5);
+  for (let s = 0; s < radialSegs; s++) {
+    const a = (s / radialSegs) * Math.PI * 2;
+    const x = topRad * Math.sin(a);
+    const z = topRad * Math.cos(a);
+    acc.pos.push(x, topY, z);
+    acc.norm.push(0, 1, 0);
+    acc.uv.push(x + 0.5, z + 0.5);
+  }
+  for (let s = 0; s < radialSegs; s++) {
+    acc.idx.push(topCenter, topCenter + 1 + s, topCenter + 1 + ((s + 1) % radialSegs));
+  }
+
+  return attachStyleAttribute(finalizeGeometry(acc), styles);
+}
+
+/**
  * Open 3D structural steel exoskeleton truss bay (`[-0.5, 0.5]^3`):
  * 4 corner columns, top/bottom perimeter chords, and diagonal X-braces on all four faces.
  */

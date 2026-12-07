@@ -4,6 +4,7 @@
 // Track-agnostic & decoupled from city.ts so future 3D elevated city tracks reuse this kit directly.
 // Browser-only (canvas textures, Three.js materials).
 import * as THREE from 'three';
+import { BIOME_PALETTES, type BiomeThemeId } from './lookPresets';
 import { RENDER } from './renderConfig';
 
 export type BuildingStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
@@ -670,9 +671,12 @@ export function createBuildingBoxGeometry(styles: BuildingStyle[]) {
   return attachStyleAttribute(new THREE.BoxGeometry(1, 1, 1), styles);
 }
 
-export function createBuildingMaterials() {
+export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) {
   const { albedo, detail } = createFacadeAtlases();
   const metal = createStructuralMetalTextures();
+  const poolTex = radialTexture();
+  const paveTex = pavementTexture();
+  const pal = BIOME_PALETTES[biome];
 
   const facadeUniforms = {
     uDetailMap: { value: detail },
@@ -683,6 +687,9 @@ export function createBuildingMaterials() {
     uRelief: { value: RENDER.facadeRelief },
     uSpecular: { value: RENDER.facadeSpecular },
     uNeonBright: { value: RENDER.neonBrightness },
+    uNightGlow: { value: RENDER.nightGlow },
+    uCladdingShift: { value: new THREE.Color(pal.claddingShift) },
+    uGlassShift: { value: new THREE.Color(pal.glassShift) },
     uSunDir: { value: sunDirFromConfig() },
     uSunColor: { value: new THREE.Color(RENDER.sunColor) },
     uShadowTint: { value: new THREE.Color('#647eb5') },
@@ -755,6 +762,9 @@ export function createBuildingMaterials() {
         uniform float uRelief;
         uniform float uSpecular;
         uniform float uNeonBright;
+        uniform float uNightGlow;
+        uniform vec3 uCladdingShift;
+        uniform vec3 uGlassShift;
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
         uniform vec3 uShadowTint;
@@ -888,7 +898,7 @@ export function createBuildingMaterials() {
         float ndh = max(0.0, dot(pN, halfV));
         float metalSpec = pow(ndh, mix(18.0, 52.0, metalness)) * (0.14 + 0.52 * metalness) * sunLit * uSpecular;
         float claddingFres = pow(1.0 - max(0.0, dot(pN, viewVec)), 3.0) * metalness * 0.24 * uSpecular;
-        vec3 claddingCol = diffuseColor.rgb * cityTint * uFacade * light * ao
+        vec3 claddingCol = diffuseColor.rgb * uCladdingShift * cityTint * uFacade * light * ao
           + uSunColor * metalSpec + uSkyTint * claddingFres;
 
         // Glass panes: rich cobalt/aqua daytime glass revealing 3D parallax interiors under Fresnel sky reflection
@@ -901,14 +911,17 @@ export function createBuildingMaterials() {
           float reflUp = clamp(reflDir.y * 0.5 + 0.5, 0.0, 1.0);
           vec3 skyRefl = mix(uSkyHorizon, mix(uSkyTint, uSkyTop, smoothstep(0.42, 0.90, reflUp)), smoothstep(0.08, 0.52, reflUp));
           float skyGrad = smoothstep(0.0, 75.0, vWorldPos.y);
-          vec3 deepGlass = mix(diffuseColor.rgb * 0.78, skyRefl * 0.88, 0.24 + 0.26 * skyGrad) * uWindow;
+          vec3 deepGlass = mix(diffuseColor.rgb * uGlassShift * 0.78, skyRefl * 0.88, 0.24 + 0.26 * skyGrad) * uWindow;
 
           float ndv = max(0.0, dot(wn, viewVec));
           float fresnel = clamp(0.14 + 0.80 * pow(1.0 - ndv, 3.0), 0.14, 0.94);
 
           vec3 room = sampleInteriorRoom(cellUv, cellId, -viewVec, T, wn, detailSample.b, uInteriorDepth);
           float roomVis = clamp(uInteriorDepth, 0.0, 1.0) * (1.0 - fresnel * 0.72);
-          vec3 combinedGlass = mix(deepGlass * light * ao, room * (0.92 + 0.32 * uWindow), roomVis);
+          // At goldenHour / dusk / night, lit interior rooms radiate warm/cyan office glow through glass
+          float nightMask = smoothstep(0.42, 0.82, detailSample.b) * clamp(uNightGlow, 0.0, 1.5);
+          vec3 nightRoom = room * (1.0 + nightMask * 2.45) + vec3(0.18, 0.15, 0.11) * nightMask * 0.45;
+          vec3 combinedGlass = mix(deepGlass * light * ao, nightRoom * (0.92 + 0.32 * uWindow), max(roomVis, nightMask * 0.72));
           combinedGlass = mix(combinedGlass, skyRefl * (0.95 * uWindow), fresnel * 0.44 * uSpecular);
 
           float glassSpec = pow(max(0.0, dot(pN, halfV)), 110.0) * sunLit * 1.15 * uSpecular;
@@ -929,7 +942,7 @@ export function createBuildingMaterials() {
 
   // Light pools: additive, so fog has to darken them rather than blend them towards the fog colour.
   const pool = new THREE.MeshBasicMaterial({
-    map: radialTexture(),
+    map: poolTex,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -949,28 +962,51 @@ export function createBuildingMaterials() {
     );
   };
 
+  const dark = new THREE.MeshStandardMaterial({
+    color: pal.metalColor,
+    map: metal.map,
+    bumpMap: metal.bump,
+    bumpScale: 0.045,
+    metalness: 0.52,
+    roughness: 0.36,
+  });
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const pavement = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(pal.pavementBase).multiplyScalar(1.36),
+    map: paveTex,
+    roughness: 0.86,
+    metalness: 0.04,
+  });
+
   return {
     facadeUniforms,
     facade,
-    dark: new THREE.MeshStandardMaterial({
-      color: 0xb6c4d8,
-      map: metal.map,
-      bumpMap: metal.bump,
-      bumpScale: 0.045,
-      metalness: 0.52,
-      roughness: 0.36,
-    }),
-    glow: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    dark,
+    glow: glowMat,
     pool,
-    pavement: new THREE.MeshStandardMaterial({ map: pavementTexture(), roughness: 0.86, metalness: 0.04 }),
+    pavement,
+    dispose() {
+      albedo.dispose();
+      detail.dispose();
+      metal.map.dispose();
+      metal.bump.dispose();
+      poolTex.dispose();
+      paveTex.dispose();
+      facade.dispose();
+      dark.dispose();
+      glowMat.dispose();
+      pool.dispose();
+      pavement.dispose();
+    },
   };
 }
 
 export type BuildingMaterials = ReturnType<typeof createBuildingMaterials>;
 
-/** Pushes live sun, sky, glass, interior parallax, relief, specular and lamp-pool values from RENDER. */
+/** Pushes live sun, sky, glass, nightGlow, biome palette, relief, specular and lamp-pool values from RENDER. */
 export function updateBuildingMaterials(mats: BuildingMaterials) {
   const u = mats.facadeUniforms;
+  const pal = BIOME_PALETTES[RENDER.cityBiome];
   u.uWindow.value = RENDER.windowBrightness;
   u.uFacade.value = RENDER.facadeBrightness;
   u.uShade.value = RENDER.facadeShade;
@@ -978,10 +1014,15 @@ export function updateBuildingMaterials(mats: BuildingMaterials) {
   u.uRelief.value = RENDER.facadeRelief;
   u.uSpecular.value = RENDER.facadeSpecular;
   u.uNeonBright.value = RENDER.neonBrightness;
+  u.uNightGlow.value = RENDER.nightGlow;
+  u.uCladdingShift.value.set(pal.claddingShift);
+  u.uGlassShift.value.set(pal.glassShift);
   sunDirFromConfig(u.uSunDir.value);
   u.uSunColor.value.set(RENDER.sunColor);
   u.uSkyTint.value.set(RENDER.skyMid);
   u.uSkyTop.value.set(RENDER.skyTop);
   u.uSkyHorizon.value.set(RENDER.skyHorizon);
+  mats.dark.color.setHex(pal.metalColor);
+  mats.pavement.color.set(pal.pavementBase).multiplyScalar(1.36);
   mats.pool.visible = RENDER.lampPoolStrength > 0.001;
 }

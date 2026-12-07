@@ -1,7 +1,12 @@
 // Rendering tuning: daytime sky, sun, fog, grading, bloom, city, road and car look.
 // Objects are mutable so the lil-gui panel can tweak them live. Node-safe (no Three.js / DOM).
+import type { BiomeThemeId, LookPresetId } from './lookPresets';
 
 export const RENDER = {
+  // Active look preset & swappable biome theme (live-switchable in devTools)
+  lookPreset: 'daylight' as LookPresetId,
+  cityBiome: 'neoTokyo' as BiomeThemeId,
+
   // Bloom & tone mapping (daytime: threshold > 1 so sunlit surfaces never bloom, HDR accents do)
   bloomStrength: 0.34,
   bloomRadius: 0.32,
@@ -48,8 +53,14 @@ export const RENDER = {
   interiorDepth: 0.85, // 0 = flat glass, 1 = full 3D parallax interior rooms behind windows
   facadeRelief: 0.92, // normal-map relief strength on panel seams, mullions & brise-soleil louvres
   facadeSpecular: 0.88, // Fresnel sky reflection & directional sun specular on glass and brushed metal
+  nightGlow: 0.0, // 0 = daylight shaded rooms, 1 = glowing dusk/night 3D office interiors
   buildingDetail: 1, // 0 = simple boxes, 1 = full Neo-Tokyo sculpted kit (cantilevers, trusses, fins)
+  cityDistricts: true, // arc-length district zoning (downtown, commercial, waterfront, industrial)
+  landmarks: true, // iconic skyline/mid-row hero landmarks (spire, helix, dome, mega-gate, transit hub)
+  streetscape: true, // eye-level palms, street trees, traffic lights, transit shelters & corner chevrons
   skytubes: true, // elevated enclosed transit skytubes spanning straightaways
+  monorail: true, // elevated monorail viaduct & streamlined train spanning street canyons
+  tunnels: true, // showcase neon-ringed arched highway tunnel section
   neonBrightness: 1.48, // HDR multiplier for daylight rooftop & facade neon accents
   signBrightness: 1.82, // HDR brightness for translucent Neo-Tokyo holographic street & blade signage
   gantrySignBrightness: 0.96, // green highway gantry sign brightness (sub-bloom so white text stays crisp)

@@ -1,8 +1,13 @@
 import * as THREE from 'three';
+import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { RENDER } from './renderConfig';
+import { LOOK_PRESETS, type LookPresetId } from './lookPresets';
 import type { DrivingRoute } from '../track/DrivingRoute';
 import { NetworkRoute } from '../track/NetworkRoute';
-import { buildCity, refreshCityMaterials, seeded } from './city';
+import { buildCity, rebuildCity, refreshCityMaterials, seeded } from './city';
+import { refreshPostFx } from './postfx';
+import { refreshTrackMaterials } from '../track/trackMesh';
+import { refreshCarMaterials } from '../car/carMesh';
 
 const DEG = Math.PI / 180;
 
@@ -285,5 +290,36 @@ export function refreshEnvironment() {
   skyUniforms.uCloudAmount.value = RENDER.cloudAmount;
 
   scene.environmentIntensity = RENDER.envIntensity;
+  // Rebuild tiny 256×128 sky reflection map so live sky/preset changes update car & road reflections cleanly.
+  const nextEnv = buildSkyEnvTexture();
+  env.envTex.dispose();
+  env.envTex = nextEnv;
+  scene.environment = nextEnv;
   refreshCityMaterials();
+}
+
+/**
+ * Applies a curated time-of-day look preset (`daylight`, `goldenHour`, `dusk`, `night`) into RENDER
+ * and refreshes sky, fog, env reflection map, bloom, post-fx grade, buildings, road and cars live.
+ */
+export function applyLookPreset(
+  presetId: LookPresetId,
+  renderer?: THREE.WebGLRenderer,
+  bloom?: UnrealBloomPass,
+) {
+  const preset = LOOK_PRESETS[presetId];
+  RENDER.lookPreset = presetId;
+  Object.assign(RENDER, preset);
+  if (renderer) renderer.toneMappingExposure = RENDER.exposure;
+  if (bloom) {
+    bloom.strength = RENDER.bloomStrength;
+    bloom.radius = RENDER.bloomRadius;
+    bloom.threshold = RENDER.bloomThreshold;
+  }
+  refreshEnvironment();
+  refreshPostFx();
+  refreshTrackMaterials();
+  refreshCarMaterials();
+  // Rebuild city when lamp brightness / pool intensity changes significantly so night pools appear cleanly.
+  rebuildCity();
 }

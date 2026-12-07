@@ -13,8 +13,9 @@ import { RACE } from '../game/raceConfig';
 import { INPUT } from '../input/inputConfig';
 import { TRAFFIC } from '../traffic/trafficConfig';
 import { RENDER, SPEED_LINES } from '../render/renderConfig';
+import { BIOME_THEME_IDS, LOOK_PRESET_IDS, type BiomeThemeId, type LookPresetId } from '../render/lookPresets';
 import { rebuildCity, refreshCityMaterials } from '../render/city';
-import { refreshEnvironment } from '../render/environment';
+import { applyLookPreset, refreshEnvironment } from '../render/environment';
 import { refreshPostFx } from '../render/postfx';
 import { refreshTrackMaterials } from '../track/trackMesh';
 import { refreshCarMaterials } from '../car/carMesh';
@@ -235,6 +236,10 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   fx.add(RENDER, 'shadowCool', 0, 0.5).onChange(refreshPostFx);
   fx.add(RENDER, 'highlightWarm', 0, 0.5).onChange(refreshPostFx);
   const skyF = gui.addFolder('Daylight: sky & sun');
+  skyF.add(RENDER, 'lookPreset', LOOK_PRESET_IDS).name('time of day').onChange((v: LookPresetId) => {
+    applyLookPreset(v, renderer, bloom);
+    gui.controllersRecursive().forEach(c => c.updateDisplay());
+  });
   skyF.addColor(RENDER, 'skyTop').onChange(refreshEnvironment);
   skyF.addColor(RENDER, 'skyMid').onChange(refreshEnvironment);
   skyF.addColor(RENDER, 'skyHorizon').onChange(refreshEnvironment);
@@ -254,13 +259,22 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
   skyF.add(RENDER, 'hemiIntensity', 0, 3).onChange(refreshEnvironment);
   skyF.add(RENDER, 'envIntensity', 0, 2).onChange(refreshEnvironment);
   const cityF = gui.addFolder('City (look only, rebuilds on release)');
+  cityF.add(RENDER, 'cityBiome', BIOME_THEME_IDS).name('biome theme').onChange((_v: BiomeThemeId) => {
+    refreshCityMaterials();
+    rebuildCity();
+  });
+  cityF.add(RENDER, 'cityDistricts').name('district zoning').onChange(rebuildCity);
+  cityF.add(RENDER, 'landmarks').name('hero landmarks').onChange(rebuildCity);
+  cityF.add(RENDER, 'streetscape').name('trees & streetscape').onChange(rebuildCity);
+  cityF.add(RENDER, 'skytubes').onChange(rebuildCity);
+  cityF.add(RENDER, 'monorail').name('monorail viaduct').onChange(rebuildCity);
+  cityF.add(RENDER, 'tunnels').name('neon tunnel').onChange(rebuildCity);
   cityF.add(RENDER, 'cityDensity', 0, 1, 0.05).onFinishChange(rebuildCity);
   cityF.add(RENDER, 'cityLayers', 1, 3, 1).onFinishChange(rebuildCity);
   cityF.add(RENDER, 'citySetback', 0.5, 12, 0.5).onFinishChange(rebuildCity);
   cityF.add(RENDER, 'cityHeightMax', 15, 120, 1).onFinishChange(rebuildCity);
   cityF.add(RENDER, 'lampSpacing', 15, 80, 1).onFinishChange(rebuildCity);
   cityF.add(RENDER, 'buildingDetail', 0, 1, 1).onFinishChange(rebuildCity);
-  cityF.add(RENDER, 'skytubes').onChange(rebuildCity);
   cityF.add(RENDER, 'neonBrightness', 0, 3).onFinishChange(rebuildCity);
   cityF.add(RENDER, 'signBrightness', 0, 2.5).onChange(refreshCityMaterials);
   cityF.add(RENDER, 'gantrySignBrightness', 0, 2).onChange(() => {
@@ -273,6 +287,7 @@ export function createDevTools(kb: Keyboard, renderer: THREE.WebGLRenderer, scen
     refreshCityMaterials();
   });
   cityF.add(RENDER, 'windowBrightness', 0, 2.5).onChange(refreshCityMaterials);
+  cityF.add(RENDER, 'nightGlow', 0, 1.5, 0.05).onChange(refreshCityMaterials);
   cityF.add(RENDER, 'facadeBrightness', 0.4, 1.8).onChange(refreshCityMaterials);
   cityF.add(RENDER, 'facadeShade', 0.15, 1).onChange(refreshCityMaterials);
   cityF.add(RENDER, 'interiorDepth', 0, 1.2).onChange(refreshCityMaterials);
