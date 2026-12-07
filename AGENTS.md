@@ -130,7 +130,7 @@ docs/                  vision, roadmap, architecture, tuning targets, decision r
 
 1. `npm run build` passes (no type errors).
 2. `npm test` passes. Don't loosen a threshold just to make it pass; explain any intentional change.
-3. Visual changes are checked in the running game (screenshot or a description of what you saw). If you couldn't check, say so.
+3. Visual changes are checked in the running game, and the screenshots are actually *looked at* (see "Self-review before you finish" below). If you couldn't check, say so.
 4. Docs are updated:
    - Roadmap status in [docs/ROADMAP.md](docs/ROADMAP.md).
    - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) if module structure or data flow changed.
@@ -143,6 +143,27 @@ docs/                  vision, roadmap, architecture, tuning targets, decision r
 - **New dependencies** need a one-line reason in your summary (and a decision note if they're structural, like Rapier).
 - **Don't reopen settled decisions** in [docs/decisions/](docs/decisions/) without new evidence. Propose a superseding note instead.
 - **Report honestly:** what you verified, what you couldn't, and any test output if something fails.
+
+## Self-review before you finish
+
+Passing tests is not the same as done. These are the misses review keeps finding, so check each one that applies before you write your summary.
+
+- **Look at every screenshot you take, and describe it.** For each one, write one line in your summary saying what is in the frame and anything wrong with it. Check:
+  - **Scale against the car.** The car is about 3 m long and 2.2 m wide (`carBody.ts`). A lamp, mast or kiosk that dwarfs it, or a crowd of props smaller than it, is wrong.
+  - **Direction.** Arrows, signs and chevrons point the way traffic actually drives on that lane.
+  - **It reads as the thing.** View it from the chase camera at speed *and* up close. A parked car must look like a car, not stacked boxes; water must look like water.
+  - **It sits right.** Nothing floats, sinks into the road, z-fights, or blocks the driving line.
+
+  If something looks off and you leave it, say so in the summary. Don't take a screenshot just to tick the box.
+- **Every new piece of mutable state has a reset.** When you add a field to a slot, car, driver or system, clear it in *every* path that reuses the object (`reset`, `retire`, restart and pool reuse), and make sure an exact-restart test covers it. A value that survives a restart breaks determinism.
+- **Watch test cost.** Report `npm test` wall time before and after your change. If your new tests add more than about 5 s, say why, and trim the simulation length first rather than raising timeouts.
+- **Keep files and functions small.**
+  - Aim for new files under about 800 lines and functions under about 150. Split by concern rather than growing one file.
+  - Don't split existing large files unless your task asks for it.
+  - Replace long `if/else` chains of hand-picked thresholds with a named table or config entry.
+  - Allocate `THREE.Color`/`Vector3` once per build, never per frame.
+- **Read your own diff once as a reviewer** before you commit: leftover debug code, unused exports, dead branches, comments that no longer match the code.
+- **Split the summary into "verified" and "assumed".** Say what you ran or looked at, and what you're inferring.
 
 ## Docs index
 
