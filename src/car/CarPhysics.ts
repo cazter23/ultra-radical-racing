@@ -278,6 +278,12 @@ export class CarPhysics {
    * ground drag and angular damping once per fixed step while awake and supported. Zero allocations.
    */
   afterStepWreck(dt: number, linearDrag: number, angularDamping: number) {
+    if (this.body.isSleeping()) {
+      this.vx = this.vy = this.vz = 0;
+      this.yawRate = 0;
+      this.fwdSpeed = this.latSpeed = this.slip = 0;
+      return;
+    }
     const p = this.body.translation(this.tmpVec);
     this.x = p.x;
     this.y = p.y;
@@ -296,7 +302,7 @@ export class CarPhysics {
     this.touchingWall = this.physics.wallContactInto(this.collider, this.tmpWall);
     this.probeGround(dt);
 
-    if (!this.body.isSleeping() && this.grounded) {
+    if (this.grounded) {
       const linMul = Math.exp(-Math.max(0, linearDrag) * dt);
       this.vx *= linMul;
       this.vz *= linMul;

@@ -71,8 +71,8 @@ export const TRAFFIC = {
   wreckSleepLinearSpeed: 0.3, // m/s below which the wreck sleep timer accumulates
   wreckSleepAngularSpeed: 0.15, // rad/s below which the wreck sleep timer accumulates
   wreckSleepDelay: 0.5, // s below both thresholds before zeroing residual motion and sleeping
-  racerYawInertia: 1.0, // unit-mass·m² effective yaw inertia dividing signed (r × J).y on a racer
-  racerYawKickMax: 2.0, // rad/s clamp on the sum of new traffic yaw kicks per racer per step
+  racerYawInertia: 0.75, // unit-mass·m² effective yaw inertia dividing signed (r × J).y on a racer (T2 tuned from 1.0)
+  racerYawKickMax: 3.5, // rad/s clamp on the sum of new traffic yaw kicks per racer per step (T2 tuned from 2.0)
 
   // --- Deterministic seeding -----------------------------------------------------
   defaultSeed: 0x54524146, // default u32 traffic seed ('TRAF')

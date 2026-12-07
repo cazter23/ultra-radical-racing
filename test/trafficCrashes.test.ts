@@ -930,7 +930,6 @@ describe('T2 crashes, wrecks, racer yaw kick and traffic carHit', () => {
     });
     try {
       const { world, bus, systems } = rig;
-      const traffic = world.traffic!;
       TRAFFIC.laneMetresPerCar = 1e9;
       TRAFFIC.windowAhead = 1000;
       TRAFFIC.windowBehind = 1000;
@@ -938,10 +937,10 @@ describe('T2 crashes, wrecks, racer yaw kick and traffic carHit', () => {
       // Wire cameraSystem and rumbleSystem with FX off to prove crash feedback stays active.
       FX.enabled = false;
       const { chase } = cameraSystem(world as unknown as World<Car>, bus, new THREE.PerspectiveCamera());
-      const rumbleCalls: Array<{ type: string; params: Record<string, number> }> = [];
+      const rumbleCalls: Array<{ type: string; params: unknown }> = [];
       rumbleSystem(world, bus, () => ({
         playEffect: (type, params) => {
-          rumbleCalls.push({ type, params: params as Record<string, number> });
+          rumbleCalls.push({ type, params });
         },
       }));
 
