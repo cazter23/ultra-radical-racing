@@ -16,6 +16,7 @@ import { INPUT } from '../input/inputConfig';
 import { TRAFFIC } from '../traffic/trafficConfig';
 import { RENDER, SPEED_LINES } from '../render/renderConfig';
 import { BIOME_THEME_IDS, LOOK_PRESET_IDS, type BiomeThemeId, type LookPresetId } from '../render/lookPresets';
+import { buildShinkaiShowcase } from '../render/shinkaiShowcase';
 import { rebuildCity, refreshCityMaterials } from '../render/city';
 import { applyLookPreset, refreshEnvironment } from '../render/environment';
 import { refreshPostFx } from '../render/postfx';
@@ -324,6 +325,27 @@ export function createDevTools(
   let guiOn = false;
   kb.onPress('Backquote', () => gui.show((guiOn = !guiOn)));
 
+  let showcase: ReturnType<typeof buildShinkaiShowcase> | null = null;
+  const disposeShowcase = () => {
+    if (!showcase) return;
+    scene.remove(showcase.group);
+    showcase.dispose();
+    showcase = null;
+  };
+  const showShinkaiShowcase = (originX = 1400, originZ = 0) => {
+    disposeShowcase();
+    showcase = buildShinkaiShowcase(originX, originZ);
+    scene.add(showcase.group);
+    return { stats: showcase.stats, shots: showcase.shots };
+  };
+  queueMicrotask(() => {
+    const winUrr = (window as unknown as { urr?: Record<string, unknown> }).urr;
+    if (winUrr) {
+      winUrr.showShinkaiShowcase = showShinkaiShowcase;
+      winUrr.hideShinkaiShowcase = disposeShowcase;
+    }
+  });
+
   let fps = 60;
   let acc = 0;
   return {
@@ -349,6 +371,7 @@ export function createDevTools(
       text.innerHTML = `${Math.round(p.speed * 3.6)} km/h · ${fps.toFixed(0)} fps · FX ${FX.enabled ? 'ON' : 'OFF'} · ENG ${eng}<br>${tags || '&nbsp;'}`;
     },
     dispose() {
+      disposeShowcase();
       gui.destroy();
       hud.innerHTML = '';
       hud.style.display = '';

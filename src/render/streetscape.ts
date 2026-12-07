@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
 import type { CityBatches } from './cityKit';
+import type { GantryVariant } from './cityProps';
 
 interface MeshAccum {
   pos: number[];
@@ -259,5 +260,341 @@ export function emitCornerChevron(
     sz: 0.12,
     color: new THREE.Color(hex),
     variant: 4,
+  });
+}
+
+// ---- M6: Junction Route-Guidance Signage (cantilever arms, fork gantries & double chevrons) -----
+
+/**
+ * M6a: Cantilever directional junction signboard ahead of a 90° city turn.
+ * `inwardX, inwardZ` points from the sidewalk pole toward the road centreline. 0 new draw calls.
+ */
+export function emitJunctionCantileverSign(
+  out: CityBatches,
+  x: number,
+  y0: number,
+  z: number,
+  yaw: number,
+  inwardX: number,
+  inwardZ: number,
+  variant: GantryVariant,
+  armLen = 6.4,
+) {
+  const H = 7.4;
+  // Steel vertical pole + concrete pedestal
+  out.dark.push({ x, y: y0 + H * 0.5, z, yaw, sx: 0.32, sy: H, sz: 0.32 });
+  out.dark.push({ x, y: y0 + 0.35, z, yaw, sx: 0.72, sy: 0.7, sz: 0.72 });
+  // Overhanging cantilever arm at y0 + 6.9 m (6.0 m clearance below signboard)
+  const ax = x + inwardX * (armLen * 0.5);
+  const az = z + inwardZ * (armLen * 0.5);
+  out.dark.push({ x: ax, y: y0 + H - 0.35, z: az, yaw, sx: armLen, sy: 0.24, sz: 0.24 });
+  // Emerald highway directional signboard (4.6 m × 1.8 m)
+  const sx = x + inwardX * (armLen * 0.65);
+  const sz = z + inwardZ * (armLen * 0.65);
+  out.gantrySigns.push({
+    x: sx,
+    y: y0 + 6.9,
+    z: sz,
+    yaw,
+    sx: 4.6,
+    sy: 1.8,
+    sz: 0.22,
+    variant,
+  });
+}
+
+/**
+ * M6b: Full-span overhead fork gantry (e.g. J2 Akiba Cross / J4 Skyway Plaza) with 2 emerald signboards.
+ * `rx, rz` is the right-hand road normal; `leftPier` / `rightPier` are positive offsets behind barriers.
+ * 0 new draw calls.
+ */
+export function emitForkOverheadGantry(
+  out: CityBatches,
+  x: number,
+  y0: number,
+  z: number,
+  yaw: number,
+  rx: number,
+  rz: number,
+  leftPier: number,
+  rightPier: number,
+  leftVariant: GantryVariant,
+  rightVariant: GantryVariant = 2,
+  clearanceY = 6.2,
+) {
+  const span = leftPier + rightPier;
+  const midOff = (rightPier - leftPier) * 0.5;
+  const mx = x + rx * midOff;
+  const mz = z + rz * midOff;
+  const beamY = y0 + clearanceY + 1.1;
+
+  // Left & right steel truss legs strictly behind barriers
+  for (const lat of [-leftPier, rightPier]) {
+    out.trusses.push({
+      x: x + rx * lat,
+      y: y0 + (clearanceY + 1.4) * 0.5,
+      z: z + rz * lat,
+      yaw,
+      sx: 0.72,
+      sy: clearanceY + 1.4,
+      sz: 0.72,
+    });
+  }
+  // Overhead steel cross-truss
+  out.trusses.push({ x: mx, y: beamY, z: mz, yaw, sx: span + 0.8, sy: 0.85, sz: 0.72 });
+  // Two emerald highway signboards (primary left race turn + secondary straight bypass)
+  const offset = Math.min(span * 0.22, 3.6);
+  out.gantrySigns.push({
+    x: mx - rx * offset,
+    y: beamY,
+    z: mz - rz * offset,
+    yaw,
+    sx: 5.2,
+    sy: 1.95,
+    sz: 0.24,
+    variant: leftVariant,
+  });
+  out.gantrySigns.push({
+    x: mx + rx * offset,
+    y: beamY,
+    z: mz + rz * offset,
+    yaw,
+    sx: 4.4,
+    sy: 1.75,
+    sz: 0.24,
+    variant: rightVariant,
+  });
+}
+
+/**
+ * M6c: Stacked double-height corner holographic chevron array for tight R = 36–40 m corners.
+ * 0 new draw calls (reuses `signs` Variant 4).
+ */
+export function emitDoubleCornerChevron(
+  out: CityBatches,
+  x: number,
+  y0: number,
+  z: number,
+  yaw: number,
+  turnSign: 1 | -1,
+  hex = 0xff36c6,
+) {
+  const panelYaw = (turnSign > 0 ? yaw + Math.PI : yaw) - turnSign * 0.22;
+  out.dark.push({ x, y: y0 + 2.2, z, yaw, sx: 0.16, sy: 4.4, sz: 0.16 });
+  for (const h of [2.15, 3.85]) {
+    out.signs.push({
+      x,
+      y: y0 + h,
+      z,
+      yaw: panelYaw,
+      sx: 3.3,
+      sy: 1.45,
+      sz: 0.12,
+      color: new THREE.Color(hex),
+      variant: 4,
+    });
+  }
+}
+
+// ---- M7: Dense Close-to-Road "Friction" Street Props & Kerbside Parked Cars ---------------------
+
+const TITANIUM_LIGHT = new THREE.Color(0xdce4ef);
+const UTILITY_GREY = new THREE.Color(0xbcc4d0);
+const CANOPY_BLUE = new THREE.Color(0x286898);
+const HARBOUR_YELLOW = new THREE.Color(0xe6b422);
+
+const PARKED_CAR_PALETTE = [
+  0xdce4ef, // pearl silver
+  0x325a8c, // midnight steel blue
+  0xc83e48, // crimson red
+  0x2c3442, // graphite slate
+  0xe48828, // tangerine
+  0x3c7864, // muted teal
+] as const;
+
+/**
+ * M7a: Neo-Tokyo vending kiosk / ticket totem (1.4 × 2.3 × 0.85 m) for downtown/commercial sidewalks.
+ * 0 new draw calls.
+ */
+export function emitVendingKiosk(
+  out: CityBatches,
+  x: number,
+  y0: number,
+  z: number,
+  yaw: number,
+  accentHex = 0x00e8ff,
+) {
+  out.containers.push({ x, y: y0 + 1.15, z, yaw, sx: 1.4, sy: 2.3, sz: 0.85, color: TITANIUM_LIGHT });
+  // Front recessed bezel + backlit display band
+  const fx = x + Math.sin(yaw) * 0.43;
+  const fz = z + Math.cos(yaw) * 0.43;
+  out.dark.push({ x: fx, y: y0 + 1.32, z: fz, yaw, sx: 1.12, sy: 1.35, sz: 0.06 });
+  out.glow.push({
+    x: x + Math.sin(yaw) * 0.46,
+    y: y0 + 1.42,
+    z: z + Math.cos(yaw) * 0.46,
+    yaw,
+    sx: 0.96,
+    sy: 0.78,
+    sz: 0.04,
+    color: glow(accentHex, RENDER.neonBrightness * 1.05),
+  });
+}
+
+/**
+ * M7b: Sidewalk bollard 3-pack + concrete/steel utility transformer cabinet (1.5 × 1.6 × 1.0 m).
+ * 0 new draw calls.
+ */
+export function emitUtilityCluster(out: CityBatches, x: number, y0: number, z: number, yaw: number) {
+  const rx = Math.cos(yaw);
+  const rz = -Math.sin(yaw);
+  // Utility transformer cabinet
+  out.containers.push({ x, y: y0 + 0.8, z, yaw, sx: 1.5, sy: 1.6, sz: 1.0, color: UTILITY_GREY });
+  out.dark.push({ x, y: y0 + 1.64, z, yaw, sx: 1.58, sy: 0.1, sz: 1.08 });
+  // 3-pack brushed-steel bollards beside the cabinet
+  const ringCol = glow(0x00e8ff, RENDER.neonBrightness * 1.15);
+  for (let i = 0; i < 3; i++) {
+    const off = 1.25 + i * 0.85;
+    const bx = x + rx * off;
+    const bz = z + rz * off;
+    out.dark.push({ x: bx, y: y0 + 0.5, z: bz, yaw, sx: 0.2, sy: 1.0, sz: 0.2 });
+    out.glow.push({ x: bx, y: y0 + 0.9, z: bz, yaw, sx: 0.22, sy: 0.08, sz: 0.22, color: ringCol });
+  }
+}
+
+/**
+ * M7c: Commercial sidewalk cafe canopy / awning (4.2 × 2.8 × 2.2 m) for wide sidewalks (`setback >= 3 m`).
+ * 0 new draw calls.
+ */
+export function emitSidewalkCanopy(
+  out: CityBatches,
+  x: number,
+  y0: number,
+  z: number,
+  yaw: number,
+  accentHex = 0x00e8ff,
+) {
+  const rx = Math.cos(yaw);
+  const rz = -Math.sin(yaw);
+  // Sunlit canopy roof
+  out.containers.push({ x, y: y0 + 2.75, z, yaw, sx: 4.2, sy: 0.16, sz: 2.2, color: CANOPY_BLUE });
+  // Subtle underside neon trim strip
+  out.glow.push({
+    x,
+    y: y0 + 2.64,
+    z,
+    yaw,
+    sx: 3.8,
+    sy: 0.06,
+    sz: 0.12,
+    color: glow(accentHex, RENDER.neonBrightness * 1.05),
+  });
+  // Four slim support posts
+  for (const sx of [-1.85, 1.85]) {
+    for (const sz of [-0.85, 0.85]) {
+      const px = x + rx * sx + Math.sin(yaw) * sz;
+      const pz = z + rz * sx + Math.cos(yaw) * sz;
+      out.dark.push({ x: px, y: y0 + 1.35, z: pz, yaw, sx: 0.1, sy: 2.7, sz: 0.1 });
+    }
+  }
+}
+
+/**
+ * M7d: Dockside 12 m steel harbour floodlight mast + optional heavy yellow/grey mooring bollards.
+ * 0 new draw calls.
+ */
+export function emitHarbourFloodlight(
+  out: CityBatches,
+  x: number,
+  y0: number,
+  z: number,
+  yaw: number,
+  includeMooringBollards = true,
+) {
+  const H = 12.0;
+  // Tall steel lattice mast
+  out.trusses.push({ x, y: y0 + H * 0.5, z, yaw, sx: 0.65, sy: H, sz: 0.65 });
+  // Floodlight luminaire head + crisp daylight-white flood lamps
+  out.dark.push({ x, y: y0 + H + 0.3, z, yaw, sx: 2.2, sy: 0.55, sz: 0.65 });
+  out.glow.push({
+    x: x + Math.sin(yaw) * 0.34,
+    y: y0 + H + 0.25,
+    z: z + Math.cos(yaw) * 0.34,
+    yaw,
+    sx: 1.9,
+    sy: 0.32,
+    sz: 0.12,
+    color: glow(0xfff4dc, RENDER.neonBrightness * 1.2),
+  });
+
+  if (includeMooringBollards) {
+    const rx = Math.cos(yaw);
+    const rz = -Math.sin(yaw);
+    for (const off of [-2.2, 2.2]) {
+      const bx = x + rx * off;
+      const bz = z + rz * off;
+      out.containers.push({ x: bx, y: y0 + 0.35, z: bz, yaw, sx: 0.55, sy: 0.7, sz: 0.55, color: HARBOUR_YELLOW });
+      out.dark.push({ x: bx, y: y0 + 0.72, z: bz, yaw, sx: 0.68, sy: 0.14, sz: 0.68 });
+    }
+  }
+}
+
+/**
+ * M7e: Single ~60-tri merged low-poly sedan silhouette (`4.2 m` along Z, `1.85 m` along X, `1.45 m` tall,
+ * base at `y = 0`) for instanced kerbside parked cars (`batches.parkedCars`, +1 draw call).
+ */
+export function createParkedCarGeometry() {
+  const parts = [
+    // Lower body chassis (4.2 × 0.72 × 1.85 m, lifted 0.24 m for ground clearance)
+    new THREE.BoxGeometry(1.85, 0.72, 4.2).translate(0, 0.6, 0),
+    // Cabin greenhouse (1.56 × 0.54 × 2.1 m, slightly rearward)
+    new THREE.BoxGeometry(1.56, 0.54, 2.1).translate(0, 1.18, -0.18),
+    // Front & rear axle wheel blocks
+    new THREE.BoxGeometry(1.92, 0.42, 0.62).translate(0, 0.21, 1.25),
+    new THREE.BoxGeometry(1.92, 0.42, 0.62).translate(0, 0.21, -1.25),
+  ];
+  const pos: number[] = [];
+  const norm: number[] = [];
+  for (const g of parts) {
+    const nonIdx = g.toNonIndexed();
+    nonIdx.computeVertexNormals();
+    const p = nonIdx.getAttribute('position');
+    const n = nonIdx.getAttribute('normal');
+    for (let i = 0; i < p.count; i++) {
+      pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      norm.push(n.getX(i), n.getY(i), n.getZ(i));
+    }
+    nonIdx.dispose();
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  return out;
+}
+
+/**
+ * M7e: Emits a static kerbside parked car behind road barriers (`batches.parkedCars`, +1 shared draw call).
+ */
+export function emitParkedCar(
+  out: CityBatches,
+  x: number,
+  y0: number,
+  z: number,
+  yaw: number,
+  colorHex?: number,
+) {
+  const hex =
+    colorHex ??
+    PARKED_CAR_PALETTE[Math.abs(Math.floor(x * 7 + z * 13)) % PARKED_CAR_PALETTE.length];
+  out.parkedCars.push({
+    x,
+    y: y0,
+    z,
+    yaw,
+    sx: 1,
+    sy: 1,
+    sz: 1,
+    color: new THREE.Color(hex),
   });
 }

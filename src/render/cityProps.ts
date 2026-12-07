@@ -6,14 +6,18 @@ import * as THREE from 'three';
 import { RENDER } from './renderConfig';
 import { seeded } from './buildingMaterials';
 
-export type GantryVariant = 0 | 1 | 2 | 3;
+export type GantryVariant = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type PropVariant = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 const GANTRY_QUADS: readonly (readonly [number, number])[] = [
-  [0.0, 0.0],
-  [0.5, 0.0],
-  [0.0, 0.5],
-  [0.5, 0.5],
+  [0.0, 0.0],  // 0: SKYLINE DIST / DOWNTOWN LOOP (legacy/test unchanged)
+  [0.25, 0.0], // 1: HARBOR EXPY / BAYVIEW DR (legacy/test unchanged)
+  [0.5, 0.0],  // 2: MIDTOWN CTR / CIVIC PLAZA (legacy/test unchanged)
+  [0.75, 0.0], // 3: METRO RING / WATERFRONT (legacy/test unchanged)
+  [0.0, 0.5],  // 4: M6 SHARP RIGHT -> AKIBA WEST / CIVIC
+  [0.25, 0.5], // 5: M6 SHARP LEFT -> CIRCUIT / AKIBA NORTH (J2 fork)
+  [0.5, 0.5],  // 6: M6 HIGHWAY ON-RAMP -> SHUTO SKYWAY / BAY TUNNEL
+  [0.75, 0.5], // 7: M6 HAIRPIN / WATERFRONT -> PIER 7 / SHINKAI BLVD
 ] as const;
 
 const HOLO_QUADS: readonly (readonly [number, number])[] = [
@@ -101,7 +105,7 @@ interface GantryCopy {
   line1: string;
   dist1: string;
   line2: string;
-  arrow2: 'up' | 'diag';
+  arrow2: 'up' | 'diag' | 'right' | 'left' | 'hairpin';
 }
 
 const GANTRY_COPY: readonly GantryCopy[] = [
@@ -109,12 +113,19 @@ const GANTRY_COPY: readonly GantryCopy[] = [
   { route: '07', line1: 'HARBOR EXPY', dist1: '2.1 MI', line2: 'BAYVIEW DR', arrow2: 'diag' },
   { route: '42', line1: 'MIDTOWN CTR', dist1: '0.8 MI', line2: 'CIVIC PLAZA', arrow2: 'up' },
   { route: '88', line1: 'METRO RING', dist1: '3.2 MI', line2: 'WATERFRONT', arrow2: 'diag' },
+  { route: 'J1', line1: 'AKIBA WEST', dist1: 'TURN R', line2: 'CIVIC CROSS', arrow2: 'right' },
+  { route: 'J2', line1: 'CIRCUIT NORTH', dist1: 'TURN L', line2: 'MIDTOWN BYPASS', arrow2: 'left' },
+  { route: 'E1', line1: 'SHUTO SKYWAY', dist1: 'RAMP', line2: 'BAY TUNNEL', arrow2: 'diag' },
+  { route: 'P7', line1: 'PIER 7 HAIRPIN', dist1: '180°', line2: 'SHINKAI BLVD', arrow2: 'hairpin' },
 ];
 
-function drawArrow(g: CanvasRenderingContext2D, cx: number, cy: number, size: number, diag: boolean) {
+function drawArrow(g: CanvasRenderingContext2D, cx: number, cy: number, size: number, kind: GantryCopy['arrow2'] | boolean) {
   g.save();
   g.translate(cx, cy);
-  if (diag) g.rotate(Math.PI / 4);
+  if (kind === true || kind === 'diag') g.rotate(Math.PI / 4);
+  else if (kind === 'right') g.rotate(Math.PI / 2);
+  else if (kind === 'left') g.rotate(-Math.PI / 2);
+  else if (kind === 'hairpin') g.rotate(-Math.PI * 0.75);
   g.fillStyle = '#f4f8fc';
   g.beginPath();
   g.moveTo(0, -size);
@@ -163,7 +174,7 @@ function paintGantryTile(g: CanvasRenderingContext2D, ox: number, oy: number, w:
   g.fillStyle = '#d8f4ea';
   g.fillText(copy.dist1, ox + w - 34, oy + 68);
 
-  drawArrow(g, ox + 68, oy + h * 0.77, 22, copy.arrow2 === 'diag');
+  drawArrow(g, ox + 68, oy + h * 0.77, 22, copy.arrow2);
   g.fillStyle = '#f6faff';
   g.font = 'bold 31px sans-serif';
   g.textAlign = 'left';
@@ -176,14 +187,19 @@ function gantrySignAtlasTexture() {
   const tw = 512;
   const th = 256;
   const c = document.createElement('canvas');
-  c.width = tw * 2;
+  c.width = tw * 4;  // 2048×512 (4×2 = 8 variants; 0–3 match legacy 2×2 identically)
   c.height = th * 2;
   const g = c.getContext('2d')!;
 
+  // Bottom row (oy = th) maps to UV v = 0..0.5; top row (oy = 0) maps to UV v = 0.5..1.0
   paintGantryTile(g, 0, th, tw, th, GANTRY_COPY[0]);
   paintGantryTile(g, tw, th, tw, th, GANTRY_COPY[1]);
-  paintGantryTile(g, 0, 0, tw, th, GANTRY_COPY[2]);
-  paintGantryTile(g, tw, 0, tw, th, GANTRY_COPY[3]);
+  paintGantryTile(g, tw * 2, th, tw, th, GANTRY_COPY[2]);
+  paintGantryTile(g, tw * 3, th, tw, th, GANTRY_COPY[3]);
+  paintGantryTile(g, 0, 0, tw, th, GANTRY_COPY[4]);
+  paintGantryTile(g, tw, 0, tw, th, GANTRY_COPY[5]);
+  paintGantryTile(g, tw * 2, 0, tw, th, GANTRY_COPY[6]);
+  paintGantryTile(g, tw * 3, 0, tw, th, GANTRY_COPY[7]);
 
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
@@ -436,7 +452,7 @@ export function createCityPropMaterials() {
       .replace(
         '#include <uv_vertex>',
         `#include <uv_vertex>
-        vSignUv = aVariant + (0.004 + uv * 0.492);
+        vSignUv = aVariant + vec2(0.002, 0.004) + uv * vec2(0.246, 0.492);
         vFrontFace = step(0.5, abs(normal.z));`,
       );
     shader.fragmentShader = shader.fragmentShader

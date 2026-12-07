@@ -57,6 +57,51 @@ const CONTAINER_COLORS = [
   0xdca424, // freight ochre
 ] as const;
 
+export interface NeonTunnelOptions {
+  /** 'architectural' adds M4 sunlit concrete portal headwalls, wing fins, overhead LED lane-status boards & refuge bays. */
+  portalStyle?: 'default' | 'architectural';
+  /** Number of green downward lane-status indicators on each overhead board (default 3). */
+  laneCount?: number;
+}
+
+export interface JumpDressingSpec {
+  /** Paired approach distance marker frames (e.g. 100 m, 50 m, 0 m lip). */
+  approachFrames: readonly RouteFrame[];
+  /** Launch-lip crest frame where angled chevron pylons sit. */
+  launchFrame: RouteFrame;
+  /** Paired landing-zone runway edge strobe frames along the descent ramp. */
+  landingFrames: readonly RouteFrame[];
+  /** Primary accent colour (default electric cyan 0x00e8ff). */
+  accentHex?: number;
+  /** Secondary accent colour (default hot magenta 0xff36c6). */
+  altHex?: number;
+}
+
+export interface SeawallPoint {
+  x: number;
+  z: number;
+  /** Outward unit normal pointing from the promenade/land toward the bay water. */
+  nx: number;
+  nz: number;
+}
+
+export interface WaterfrontBaySpec {
+  /** Centre X of the open-water horizon plane. */
+  waterCenterX: number;
+  /** Centre Z of the open-water horizon plane. */
+  waterCenterZ: number;
+  /** Water plane width along X (default 2400 m). */
+  waterWidth?: number;
+  /** Water plane depth along Z (default 1200 m). */
+  waterDepth?: number;
+  /** Water surface elevation (default -1.8 m). */
+  waterY?: number;
+  /** Promenade top elevation (default 0.0 m). */
+  promenadeY?: number;
+  /** Continuous seawall embankment polyline points (optional). */
+  seawallPoints?: readonly SeawallPoint[];
+}
+
 /**
  * Emits a Reference-2-inspired curved neon-ringed arched highway tunnel over a sequence of route frames.
  * - Outer vault shell is merged into ONE custom mesh (double-sided sunlit precast concrete & steel ribs,
@@ -69,6 +114,7 @@ export function emitNeonTunnel(
   frames: readonly RouteFrame[],
   accentHex = 0x00e8ff,
   altHex = 0xff36c6,
+  options?: NeonTunnelOptions,
 ) {
   if (frames.length < 3) return;
   const archSegs = 12;
@@ -180,6 +226,114 @@ export function emitNeonTunnel(
         sx: halfW * 2 + 2.4,
         sy: 1.5,
         sz: 2.4,
+      });
+
+      // M4: Upgraded architectural portal headwalls, angled wing fins, and overhead LED lane-status boards
+      if (options?.portalStyle === 'architectural') {
+        const concrete = new THREE.Color(0xc8ced8);
+        const headW = Math.max(18.5, halfW * 2 + 4.4);
+        // Sunlit precast concrete headwall crown (y = 9.4..11.2 m)
+        out.containers.push({
+          x: fr.x + fr.rx * mid,
+          y: fr.y + archHeadroom + 1.05,
+          z: fr.z + fr.rz * mid,
+          yaw,
+          sx: headW,
+          sy: 1.85,
+          sz: 4.5,
+          color: concrete,
+        });
+        // Flanking sunlit buttress piers + angled wing-wall fins strictly outside barriers
+        for (const side of [-1, 1] as const) {
+          const lat = side < 0 ? -spanL - 1.15 : spanR + 1.15;
+          out.containers.push({
+            x: fr.x + fr.rx * lat,
+            y: fr.y + 5.6,
+            z: fr.z + fr.rz * lat,
+            yaw,
+            sx: 1.8,
+            sy: 11.2,
+            sz: 4.4,
+            color: concrete,
+          });
+          out.fins.push({
+            x: fr.x + fr.rx * (lat + side * 1.15),
+            y: fr.y + 5.2,
+            z: fr.z + fr.rz * (lat + side * 1.15),
+            yaw: yaw + (side < 0 ? Math.PI : 0),
+            sx: 1.4,
+            sy: 9.8,
+            sz: 3.8,
+          });
+        }
+        // Steel truss fascia beam across portal brow
+        out.trusses.push({
+          x: fr.x + fr.rx * mid,
+          y: fr.y + archHeadroom + 0.2,
+          z: fr.z + fr.rz * mid,
+          yaw,
+          sx: headW * 0.9,
+          sy: 0.95,
+          sz: 1.2,
+        });
+        // Overhead LED lane-status board hung at y0 + 6.4 m (clear of cars and chase camera)
+        const boardW = 7.5;
+        const boardY = fr.y + 6.4;
+        out.dark.push({
+          x: fr.x + fr.rx * mid,
+          y: boardY,
+          z: fr.z + fr.rz * mid,
+          yaw,
+          sx: boardW,
+          sy: 1.1,
+          sz: 0.34,
+        });
+        const lanes = Math.max(1, options.laneCount ?? 3);
+        const greenLed = glow(0x28ff88, RENDER.neonBrightness * 1.35);
+        for (let l = 0; l < lanes; l++) {
+          const lLat = mid + ((l - (lanes - 1) * 0.5) * (boardW * 0.72)) / Math.max(1, lanes - 1 || 1);
+          out.glow.push({
+            x: fr.x + fr.rx * lLat,
+            y: boardY,
+            z: fr.z + fr.rz * lLat,
+            yaw,
+            sx: 0.55,
+            sy: 0.55,
+            sz: 0.42,
+            color: greenLed,
+          });
+        }
+      }
+    }
+  }
+
+  // M4: 4 recessed interior emergency-refuge light bays along the tunnel walls
+  if (options?.portalStyle === 'architectural' && frames.length >= 6) {
+    const amber = glow(0xff9a28, RENDER.neonBrightness * 1.25);
+    for (let k = 1; k <= 4; k++) {
+      const fi = Math.min(frames.length - 2, Math.max(1, Math.round((k / 5) * (frames.length - 1))));
+      const fr = frames[fi];
+      const yaw = Math.atan2(fr.tx, fr.tz);
+      const side = k % 2 === 0 ? 1 : -1;
+      const lat = side < 0 ? -(fr.leftOuter + 0.55) : fr.rightOuter + 0.55;
+      out.dark.push({
+        x: fr.x + fr.rx * lat,
+        y: fr.y + 1.85,
+        z: fr.z + fr.rz * lat,
+        yaw,
+        sx: 0.35,
+        sy: 2.2,
+        sz: 2.6,
+      });
+      out.glow.push({
+        x: fr.x + fr.rx * (lat - side * 0.16),
+        y: fr.y + 2.45,
+        z: fr.z + fr.rz * (lat - side * 0.16),
+        yaw,
+        sx: 0.12,
+        sy: 0.35,
+        sz: 1.8,
+        color: amber,
       });
     }
   }
@@ -356,5 +510,198 @@ export function emitHarbourIndustrialYard(out: CityBatches, plot: HarbourYardPlo
       sz: 0.7,
       color: glow(0xff9a28, RENDER.neonBrightness * 1.3),
     });
+  }
+}
+
+/**
+ * M5: Jump Kicker Framing & Landing-Zone Dressing.
+ * Emits paired approach distance marker boards, angled launch-lip chevron pylons, and
+ * landing-zone runway edge strobes/pylons strictly outside C1a barrier lines. 0 new draw calls.
+ */
+export function emitJumpDressing(out: CityBatches, spec: JumpDressingSpec) {
+  const accentHex = spec.accentHex ?? 0x00e8ff;
+  const altHex = spec.altHex ?? 0xff36c6;
+  const cyanCol = glow(accentHex, RENDER.neonBrightness * 1.35);
+  const magCol = glow(altHex, RENDER.neonBrightness * 1.35);
+  const amberCol = glow(0xff9a28, RENDER.neonBrightness * 1.3);
+
+  // 1. Paired approach distance marker boards (e.g. 100 m, 50 m, JUMP lip)
+  for (let i = 0; i < spec.approachFrames.length; i++) {
+    const fr = spec.approachFrames[i];
+    const yaw = Math.atan2(fr.tx, fr.tz);
+    for (const side of [-1, 1] as const) {
+      const lat = side < 0 ? -(fr.leftOuter + 0.95) : fr.rightOuter + 0.95;
+      const bx = fr.x + fr.rx * lat;
+      const bz = fr.z + fr.rz * lat;
+      // Steel post
+      out.dark.push({ x: bx, y: fr.y + 1.55, z: bz, yaw, sx: 0.18, sy: 3.1, sz: 0.18 });
+      // Marker board backing + holo upward-chevron face (Variant 2)
+      out.dark.push({ x: bx, y: fr.y + 2.6, z: bz, yaw, sx: 1.6, sy: 2.4, sz: 0.16 });
+      out.signs.push({
+        x: bx - fr.tx * 0.12,
+        y: fr.y + 2.6,
+        z: bz - fr.tz * 0.12,
+        yaw: yaw + Math.PI,
+        sx: 1.48,
+        sy: 2.24,
+        sz: 0.08,
+        color: new THREE.Color(i === spec.approachFrames.length - 1 ? altHex : accentHex),
+        variant: 2,
+      });
+      // Top warning beacon bar
+      out.glow.push({
+        x: bx,
+        y: fr.y + 3.9,
+        z: bz,
+        yaw,
+        sx: 1.6,
+        sy: 0.16,
+        sz: 0.22,
+        color: i === spec.approachFrames.length - 1 ? magCol : amberCol,
+      });
+    }
+  }
+
+  // 2. Angled launch-lip chevron pylons framing the crest
+  const lf = spec.launchFrame;
+  const lyaw = Math.atan2(lf.tx, lf.tz);
+  for (const side of [-1, 1] as const) {
+    const lat = side < 0 ? -(lf.leftOuter + 1.05) : lf.rightOuter + 1.05;
+    const px = lf.x + lf.rx * lat;
+    const pz = lf.z + lf.rz * lat;
+    out.fins.push({
+      x: px,
+      y: lf.y + 2.6,
+      z: pz,
+      yaw: lyaw + (side < 0 ? Math.PI : 0),
+      sx: 1.0,
+      sy: 5.2,
+      sz: 2.2,
+    });
+    out.signs.push({
+      x: px - lf.tx * 0.2,
+      y: lf.y + 3.1,
+      z: pz - lf.tz * 0.2,
+      yaw: lyaw + Math.PI,
+      sx: 1.25,
+      sy: 3.4,
+      sz: 0.12,
+      color: new THREE.Color(side < 0 ? accentHex : altHex),
+      variant: 2,
+    });
+    out.glow.push({
+      x: px,
+      y: lf.y + 2.8,
+      z: pz,
+      yaw: lyaw,
+      sx: 0.22,
+      sy: 4.6,
+      sz: 0.28,
+      color: side < 0 ? cyanCol : magCol,
+    });
+  }
+
+  // 3. Landing-zone runway edge strobes / pylons along the descent ramp
+  const concrete = new THREE.Color(0xc8ced8);
+  for (let i = 0; i < spec.landingFrames.length; i++) {
+    const fr = spec.landingFrames[i];
+    const yaw = Math.atan2(fr.tx, fr.tz);
+    const col = i % 2 === 0 ? cyanCol : magCol;
+    for (const side of [-1, 1] as const) {
+      const lat = side < 0 ? -(fr.leftOuter + 0.65) : fr.rightOuter + 0.65;
+      const px = fr.x + fr.rx * lat;
+      const pz = fr.z + fr.rz * lat;
+      out.containers.push({ x: px, y: fr.y + 1.1, z: pz, yaw, sx: 0.56, sy: 2.2, sz: 0.56, color: concrete });
+      out.glow.push({ x: px, y: fr.y + 2.15, z: pz, yaw, sx: 0.62, sy: 0.3, sz: 0.62, color: col });
+    }
+  }
+}
+
+/**
+ * M8: Shinkai Bay Waterfront Seawall & Open-Water Horizon Plane.
+ * Emits 1 static sunlit azure water plane (+1 draw call) and 1 merged stepped concrete seawall
+ * embankment (+1 draw call) into `out.customMeshes` (both with `disposeMaterial = true`), plus
+ * tubular promenade railings into `out.dark`. Visual only.
+ */
+export function emitWaterfrontBay(out: CityBatches, spec: WaterfrontBaySpec) {
+  const waterW = spec.waterWidth ?? 2400;
+  const waterD = spec.waterDepth ?? 1200;
+  const waterY = spec.waterY ?? -1.8;
+  const promY = spec.promenadeY ?? 0.0;
+
+  // 1. Open-water sunlit azure bay plane (reflects sky env map, zero animated shader cost)
+  const waterGeo = new THREE.PlaneGeometry(waterW, waterD);
+  waterGeo.rotateX(-Math.PI / 2);
+  waterGeo.translate(spec.waterCenterX, waterY, spec.waterCenterZ);
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: 0x1c7ec4,
+    roughness: 0.14,
+    metalness: 0.25,
+  });
+  const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+  waterMesh.userData.disposeMaterial = true;
+  out.customMeshes.push(waterMesh);
+
+  // 2. Stepped concrete seawall embankment along the waterfront polyline
+  const pts = spec.seawallPoints;
+  if (!pts || pts.length < 2) return;
+
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const ringVerts = 5;
+  const midY = waterY + (promY - waterY) * 0.45;
+
+  for (const p of pts) {
+    // Profile walking from land-side coping -> seawall outer lip -> mid-step -> water toe
+    const profile: [number, number][] = [
+      [-1.4, promY],
+      [0.0, promY],
+      [0.35, midY],
+      [1.1, midY],
+      [1.7, waterY - 0.3],
+    ];
+    for (const [d, y] of profile) {
+      pos.push(p.x + p.nx * d, y, p.z + p.nz * d);
+    }
+  }
+
+  for (let i = 0; i < pts.length - 1; i++) {
+    const r0 = i * ringVerts;
+    const r1 = (i + 1) * ringVerts;
+    for (let k = 0; k < ringVerts - 1; k++) {
+      const a = r0 + k;
+      const b = r0 + k + 1;
+      const c = r1 + k;
+      const d = r1 + k + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+
+  const wallGeo = new THREE.BufferGeometry();
+  wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  wallGeo.setIndex(idx);
+  wallGeo.computeVertexNormals();
+
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0xc8ced8,
+    roughness: 0.86,
+    metalness: 0.05,
+    side: THREE.DoubleSide,
+  });
+  const wallMesh = new THREE.Mesh(wallGeo, wallMat);
+  wallMesh.userData.disposeMaterial = true;
+  out.customMeshes.push(wallMesh);
+
+  // Tubular promenade railing along the seawall coping (batched into out.dark, 0 extra draw calls)
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+    if (segLen < 0.5) continue;
+    const mx = (a.x + b.x) * 0.5;
+    const mz = (a.z + b.z) * 0.5;
+    const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+    out.dark.push({ x: mx, y: promY + 0.95, z: mz, yaw, sx: 0.08, sy: 0.08, sz: segLen });
+    out.dark.push({ x: a.x, y: promY + 0.48, z: a.z, yaw, sx: 0.09, sy: 0.96, sz: 0.09 });
   }
 }

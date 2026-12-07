@@ -34,8 +34,16 @@ import { RENDER } from './renderConfig';
 import {
   createPalmCrownGeometry,
   createPalmTrunkGeometry,
+  createParkedCarGeometry,
   createStreetTreeCrownGeometry,
 } from './streetscape';
+import {
+  createRoadDecalGeometry,
+  createRoadDecalMaterial,
+  updateRoadDecalMaterial,
+  type RoadDecalMaterial,
+  type RoadDecalVariant,
+} from './junctionMarkings';
 
 export interface BoxInstance {
   x: number;
@@ -60,6 +68,10 @@ export interface VariantBoxInstance extends BoxInstance {
   variant: PropVariant;
 }
 
+export interface RoadDecalInstance extends BoxInstance {
+  variant: RoadDecalVariant;
+}
+
 export interface CityBatches {
   buildings: BuildingBoxInstance[];
   chamfered: BuildingBoxInstance[];
@@ -79,6 +91,10 @@ export interface CityBatches {
   palmCrowns: BoxInstance[];
   treeCrowns: BoxInstance[];
   containers: BoxInstance[];
+  /** M1: Instanced sub-bloom junction crosswalk & lane turn-arrow decals (+1 draw call). */
+  roadDecals: RoadDecalInstance[];
+  /** M7: Instanced static kerbside parked cars (+1 draw call). */
+  parkedCars: BoxInstance[];
   /** Optional custom merged meshes (e.g. curved road-aligned neon tunnel vaults) owned by the assembled group. */
   customMeshes: THREE.Mesh[];
 }
@@ -103,6 +119,8 @@ export function createCityBatches(): CityBatches {
     palmCrowns: [],
     treeCrowns: [],
     containers: [],
+    roadDecals: [],
+    parkedCars: [],
     customMeshes: [],
   };
 }
@@ -110,9 +128,11 @@ export function createCityBatches(): CityBatches {
 export interface CityKitResources {
   materials: BuildingMaterials;
   propMaterials: CityPropMaterials;
+  roadDecalMaterial: RoadDecalMaterial;
   trunkMat: THREE.MeshStandardMaterial;
   foliageMat: THREE.MeshStandardMaterial;
   containerMat: THREE.MeshStandardMaterial;
+  parkedCarMat: THREE.MeshStandardMaterial;
   boxGeo: THREE.BufferGeometry;
   poolGeo: THREE.BufferGeometry;
   trussGeo: THREE.BufferGeometry;
@@ -120,6 +140,7 @@ export interface CityKitResources {
   palmTrunkGeo: THREE.BufferGeometry;
   palmCrownGeo: THREE.BufferGeometry;
   treeCrownGeo: THREE.BufferGeometry;
+  parkedCarGeo: THREE.BufferGeometry;
   sharedGeos: Set<THREE.BufferGeometry>;
   dispose(): void;
 }
@@ -127,6 +148,7 @@ export interface CityKitResources {
 export function createCityKitResources(biome: BiomeThemeId = RENDER.cityBiome): CityKitResources {
   const materials = createBuildingMaterials(biome);
   const propMaterials = createCityPropMaterials();
+  const roadDecalMaterial = createRoadDecalMaterial();
   const pal = BIOME_PALETTES[biome];
 
   const trunkMat = new THREE.MeshStandardMaterial({
@@ -145,6 +167,11 @@ export function createCityKitResources(biome: BiomeThemeId = RENDER.cityBiome): 
     roughness: 0.52,
     metalness: 0.35,
   });
+  const parkedCarMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.26,
+    metalness: 0.68,
+  });
 
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
   const poolGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -153,6 +180,7 @@ export function createCityKitResources(biome: BiomeThemeId = RENDER.cityBiome): 
   const palmTrunkGeo = createPalmTrunkGeometry();
   const palmCrownGeo = createPalmCrownGeometry();
   const treeCrownGeo = createStreetTreeCrownGeometry();
+  const parkedCarGeo = createParkedCarGeometry();
 
   const sharedGeos = new Set<THREE.BufferGeometry>([
     boxGeo,
@@ -162,14 +190,17 @@ export function createCityKitResources(biome: BiomeThemeId = RENDER.cityBiome): 
     palmTrunkGeo,
     palmCrownGeo,
     treeCrownGeo,
+    parkedCarGeo,
   ]);
 
   return {
     materials,
     propMaterials,
+    roadDecalMaterial,
     trunkMat,
     foliageMat,
     containerMat,
+    parkedCarMat,
     boxGeo,
     poolGeo,
     trussGeo,
@@ -177,13 +208,16 @@ export function createCityKitResources(biome: BiomeThemeId = RENDER.cityBiome): 
     palmTrunkGeo,
     palmCrownGeo,
     treeCrownGeo,
+    parkedCarGeo,
     sharedGeos,
     dispose() {
       materials.dispose();
       propMaterials.dispose();
+      roadDecalMaterial.dispose();
       trunkMat.dispose();
       foliageMat.dispose();
       containerMat.dispose();
+      parkedCarMat.dispose();
       for (const g of sharedGeos) g.dispose();
     },
   };
@@ -192,6 +226,7 @@ export function createCityKitResources(biome: BiomeThemeId = RENDER.cityBiome): 
 export function updateCityKitMaterials(res: CityKitResources) {
   updateBuildingMaterials(res.materials);
   updateCityPropMaterials(res.propMaterials);
+  updateRoadDecalMaterial(res.roadDecalMaterial);
   const pal = BIOME_PALETTES[RENDER.cityBiome];
   res.foliageMat.color.setHex(pal.foliageBase);
 }
@@ -254,8 +289,19 @@ export function assembleCityGroup(
     [batches.palmCrowns, res.palmCrownGeo, res.foliageMat],
     [batches.treeCrowns, res.treeCrownGeo, res.foliageMat],
     [batches.containers, res.boxGeo, res.containerMat],
+    [batches.parkedCars, res.parkedCarGeo, res.parkedCarMat],
   ] as const) {
     if (boxes.length) group.add(instanced(geo, mat, boxes));
+  }
+
+  if (batches.roadDecals.length) {
+    const dMesh = instanced(
+      createRoadDecalGeometry(batches.roadDecals.map(b => b.variant)),
+      res.roadDecalMaterial.material,
+      batches.roadDecals,
+    );
+    dMesh.renderOrder = 1;
+    group.add(dMesh);
   }
 
   if (batches.gantrySigns.length) {
@@ -292,6 +338,8 @@ export function assembleCityGroup(
     palms: batches.palmCrowns.length,
     trees: batches.treeCrowns.length,
     containers: batches.containers.length,
+    roadDecals: batches.roadDecals.length,
+    parkedCars: batches.parkedCars.length,
     customMeshes: batches.customMeshes.length,
     ...extraCounts,
   };
