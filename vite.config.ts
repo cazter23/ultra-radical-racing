@@ -1,5 +1,14 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
+import { configDefaults } from 'vitest/config';
+
+/** Long seeded multi-car race simulations: run by `npm run test:full`, not by `npm test`. */
+const SLOW_TESTS = [
+  'test/trafficDecks.test.ts',
+  'test/trafficRacing.test.ts',
+  'test/trafficOncoming.test.ts',
+  'test/shinkaiBay.test.ts',
+];
 
 export default defineConfig({
   server: { port: 5173 },
@@ -14,5 +23,16 @@ export default defineConfig({
   },
   // Keep simultaneous WASM worlds bounded: unconstrained workers can time out the long
   // seeded race hooks on the reference PC. Behavioural thresholds/timeouts stay unchanged.
-  test: { maxWorkers: 2, setupFiles: ['test/setup.ts'], testTimeout: 30_000, hookTimeout: 30_000 },
+  test: {
+    maxWorkers: 2,
+    setupFiles: ['test/setup.ts'],
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
+    // `npm test` runs the fast project only; `npm run test:full` adds the long seeded race
+    // simulations (about 105 of the suite's 137 s). See AGENTS.md lanes for when each is required.
+    projects: [
+      { extends: true, test: { name: 'fast', include: ['test/**/*.test.ts'], exclude: [...configDefaults.exclude, ...SLOW_TESTS] } },
+      { extends: true, test: { name: 'slow', include: SLOW_TESTS } },
+    ],
+  },
 });

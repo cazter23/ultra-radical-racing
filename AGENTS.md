@@ -7,7 +7,8 @@ A 3D browser street racer in **Three.js + Vite + TypeScript**, with **Rapier** p
 ```bash
 npm run dev        # Vite dev server (http://localhost:5173)
 npm run build      # tsc type-check + production build
-npm test           # Vitest, two workers, ~1–1.5 min
+npm test           # fast suite (~25 s): everything except the long seeded race simulations
+npm run test:full  # everything (~80 s): adds the slow race files listed in vite.config.ts (SLOW_TESTS)
 npm run golden:update # regenerate test/flatGolden.json on purpose only; say why in your summary
 node scripts/parity.mjs --base <main-checkout> # exact simulation gate (lane 3, or lane 2 with sim changes)
 ```
@@ -72,8 +73,8 @@ Every task fits one of three lanes. A brief may name the lane; otherwise pick th
 | Lane | What it covers | Checks | Docs | Screenshots |
 |---|---|---|---|---|
 | **1. Tweak** | Numbers, feel, art tweaks, small fixes, copy | `npm run build` + the test file(s) for the code you touched | None | None, unless asked |
-| **2. Feature** | New tracks, assets, systems, UI | Touched test files while working; full `npm test` **once at the end**; parity once at the end **only if** you changed simulation code (`car/`, `physics/`, `traffic/`, `ai/`, fixed-step `game/` systems, track geometry) | One line in ROADMAP | Up to 3, only for visual work |
-| **3. Risky** | Physics, determinism, traffic core, track format, anything parity guards | Full `npm test` + parity once at the end, plus the tests the brief asks for | ROADMAP line; a short decision note only for hard-to-reverse choices | As needed |
+| **2. Feature** | New tracks, assets, systems, UI | Touched test files while working; `npm test` **once at the end**. **Only if** you changed simulation code (`car/`, `physics/`, `traffic/`, `ai/`, fixed-step `game/` systems, track geometry): `npm run test:full` + parity once at the end instead | One line in ROADMAP | Up to 3, only for visual work |
+| **3. Risky** | Physics, determinism, traffic core, track format, anything parity guards | `npm run test:full` + parity once at the end, plus the tests the brief asks for | ROADMAP line; a short decision note only for hard-to-reverse choices | As needed |
 
 Rules for every lane:
 - **Never repeat a full run that already passed on the same code.** Run again only after a fix, or if main moved and you rebased.

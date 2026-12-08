@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run --project fast",
+    "test:full": "vitest run",
     "test:watch": "vitest",
     "golden:update": "node scripts/golden-update.mjs"
   },
