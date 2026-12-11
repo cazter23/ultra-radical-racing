@@ -2,6 +2,7 @@
 // Objects are mutable so the lil-gui panel can tweak them live.
 
 export const NITRO = {
+  refillWhileBoosting: false, // earn between boosts; sensing/events still run during boost
   driftFill: 0.3, // per second at full slip + speed
   wallNearMissFill: 0.35,
   wallNearMissDist: 1.6, // m between car edge and wall

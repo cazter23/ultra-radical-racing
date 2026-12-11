@@ -32,6 +32,7 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ⬜ Decide whether traffic is on by default after a hand-driven playtest.
 
 ## 🟨 Phase 5: Racing structure
+- ✅ Gameplay fixes 1–2: fully funded nitro steps and refill paused while boosting (live toggle); next: traffic queue recovery and controlled Shinkai encounters.
 - ✅ A1–A3, A5: race rules system, race HUD, exact restart and cool-down, checkpoints and wrong-way.
 - ✅ A7, A10: AI rivals with character, overtaking, mistakes, nitro; no rival contact on narrow streets.
 - ⬜ Next ideas: start sequence polish, results screen (overlaps G7).

@@ -73,6 +73,7 @@ export function createDevTools(
   car.add(stats, 'bodyRollMax', 0, 0.15);
   car.add(CAR, 'airPitchFollow', 0, 1);
   const nitro = gui.addFolder('Nitro');
+  nitro.add(NITRO, 'refillWhileBoosting');
   nitro.add(stats, 'drainRate', 0.05, 1);
   nitro.add(NITRO, 'driftFill', 0, 1);
   nitro.add(NITRO, 'wallNearMissFill', 0, 1);

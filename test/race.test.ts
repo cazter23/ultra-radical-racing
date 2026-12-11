@@ -577,20 +577,29 @@ function subscribeAllEvents(bus: EventBus<GameEvents>): string[] {
 }
 
 describe('restartRace and post-finish flow', () => {
-  it('restart equals a fresh start: bit-identical per-step state over 30 s after a 20 s run', () => {
-    // World A: run 20 s (including nitro bursts and bumps), restart, then record 30 s step-by-step.
+  it('restart equals a fresh start: bit-identical per-step state over 30 s after driving and contact', () => {
+    // World A: run 20 s with nitro, stage a bump, restart, then record 30 s step-by-step.
     vi.spyOn(Math, 'random').mockImplementation(seededRandom(42));
     const a = makeGrid(true);
-    let bumpsBefore = 0;
     for (let i = 0; i < seconds(20); i++) {
       // Trigger player nitro mid-run so nitro, boost and gear states diverge heavily before restart.
       a.playerInput.nitro = i > seconds(5) && i < seconds(9);
       stepWorld(a.world, a.systems, DT);
-      bumpsBefore += a.world.contacts.length;
     }
     a.playerInput.nitro = false;
     expect(a.world.time).toBeCloseTo(20, 4);
     expect(a.world.race!.phase).toBe('racing');
+    // Stage contact explicitly: nitro economy changes need not produce incidental grid bumps.
+    const player = a.world.player.phys;
+    player.placeAt(80, 0);
+    player.vx = Math.sin(player.heading) * 70;
+    player.vz = Math.cos(player.heading) * 70;
+    a.world.cars[0].phys.placeAt(86, 0);
+    let bumpsBefore = 0;
+    for (let i = 0; i < seconds(0.25); i++) {
+      stepWorld(a.world, a.systems, DT);
+      bumpsBefore += a.world.contacts.length;
+    }
     expect(bumpsBefore).toBeGreaterThan(0);
 
     restartRace(a.world);
