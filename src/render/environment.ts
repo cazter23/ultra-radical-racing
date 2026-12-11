@@ -281,6 +281,7 @@ export function buildEnvironment(scene: THREE.Scene, track: DrivingRoute) {
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(cx, -0.15, cz);
+  floor.receiveShadow = true;
   scene.add(floor);
 
   env = { scene, cx, cz, hemi, sun, skyUniforms, envTex };
@@ -348,4 +349,67 @@ export function applyLookPreset(
   refreshCarMaterials();
   // Rebuild city when lamp brightness / pool intensity changes significantly so night pools appear cleanly.
   rebuildCity();
+}
+
+// Scratch vectors are allocated once, never in the render loop.
+const shadowDir = new THREE.Vector3();
+const shadowRight = new THREE.Vector3();
+const shadowUp = new THREE.Vector3();
+const shadowCenter = new THREE.Vector3();
+const worldUp = new THREE.Vector3(0, 1, 0);
+
+/** Mark solid geometry only: additive decals, glass and the sky must not cast rectangles. */
+export function prepareSunMeshes(root: THREE.Object3D) {
+  root.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const materials = Array.isArray(o.material) ? o.material : [o.material];
+    if (materials.every(m => !m.transparent && !(m instanceof THREE.ShaderMaterial))) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+}
+
+/** Follow the interpolated car in a fixed sun basis, quantized to whole shadow texels. */
+export function updateSunShadow(renderer: THREE.WebGLRenderer, player: THREE.Object3D) {
+  if (!env) return;
+  const { sun } = env;
+  const enabled = RENDER.shadowEnabled && RENDER.gfxPreset === 'high';
+  renderer.shadowMap.enabled = enabled;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  sun.castShadow = enabled;
+  if (!enabled) return;
+  const size = RENDER.shadowMapSize;
+  if (sun.shadow.mapSize.x !== size) {
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+    sun.shadow.mapSize.set(size, size);
+  }
+  const extent = RENDER.shadowExtent;
+  const camera = sun.shadow.camera;
+  camera.left = camera.bottom = -extent;
+  camera.right = camera.top = extent;
+  camera.near = 1;
+  camera.far = 800;
+  camera.updateProjectionMatrix();
+  sun.shadow.bias = RENDER.shadowBias;
+  sun.shadow.normalBias = RENDER.shadowNormalBias;
+  sun.shadow.radius = RENDER.shadowRadius;
+  sunDirection(shadowDir);
+  shadowRight.crossVectors(worldUp, shadowDir).normalize();
+  shadowUp.crossVectors(shadowDir, shadowRight).normalize();
+  player.getWorldPosition(shadowCenter);
+  const texel = extent * 2 / size;
+  const x = shadowCenter.dot(shadowRight);
+  const y = shadowCenter.dot(shadowUp);
+  shadowCenter.addScaledVector(shadowRight, Math.round(x / texel) * texel - x);
+  shadowCenter.addScaledVector(shadowUp, Math.round(y / texel) * texel - y);
+  sun.target.position.copy(shadowCenter);
+  sun.position.copy(shadowCenter).addScaledVector(shadowDir, 400);
+}
+
+/** The render system owns the sun map's race lifetime. */
+export function disposeEnvironment() {
+  env?.sun.shadow.dispose();
+  env = null;
 }

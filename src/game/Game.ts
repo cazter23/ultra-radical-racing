@@ -200,7 +200,7 @@ export class Game {
       hudSystem(world, dev, autopilot),
       raceHudSystem(world, this.bus),
       overlay.system,
-      renderSystem(fx),
+      renderSystem(fx, scene, world.player.vis.root),
     ];
 
     kb.onPress('KeyO', () => {

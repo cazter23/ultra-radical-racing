@@ -20,28 +20,37 @@ export const RENDER = {
   exposure: 1.02,
 
   // Daylight colour grade (post-tonemap pass in postfx.ts)
-  saturation: 1.17,
-  contrast: 1.09,
-  shadowCool: 0.11, // cool blue-violet lift in shadows
+  saturation: 1.08,
+  contrast: 1.16,
+  shadowCool: 0.025, // cool blue-violet lift in shadows
   highlightWarm: 0.1, // soft warm sunlight kiss in highlights
 
   // Sky dome, sun & atmospheric haze (render/environment.ts)
-  skyTop: '#247ee8',
-  skyMid: '#5ebbff',
-  skyHorizon: '#c8ecff',
+  skyTop: '#518bc1',
+  skyMid: '#a7c9e0',
+  skyHorizon: '#e4e6e2',
   cloudAmount: 0.56, // 0 = clear sky, 1 = dense sunlit cumulus wisps
-  fogColor: '#bae4ff',
-  fogDensity: 0.00095,
+  fogColor: '#d3dce0',
+  fogDensity: 0.00055,
 
   sunAzimuth: 228, // degrees around Y (cross-lights the street canyon)
   sunElevation: 38, // degrees above horizon (mid-afternoon)
   sunColor: '#fff0cf',
   sunIntensity: 2.5,
   sunGlow: 0.55, // atmospheric sun disc + Mie halo on sky dome
-  hemiSkyColor: '#86c8ff',
-  hemiGroundColor: '#525666',
-  hemiIntensity: 1.05,
-  envIntensity: 0.85, // procedural sky reflection strength on glossy cars, glass & satin asphalt
+  hemiSkyColor: '#c4d4df',
+  hemiGroundColor: '#55534e',
+  hemiIntensity: 0.65,
+  envIntensity: 0.5, // procedural sky reflection strength on glossy cars, glass & satin asphalt
+
+  // Player-centred sun map (High only); world metres, light-space texel snapping.
+  shadowEnabled: true,
+  shadowMapSize: 2048,
+  shadowExtent: 90, // half width; 180 m across around the player
+  shadowBias: -0.00015,
+  shadowNormalBias: 0.12,
+  shadowRadius: 2,
+  carUnderglowOpacity: 0.035,
 
   // Daytime city look & placement (render/city.ts). Placement is seeded, so every load looks the same.
   // Layout values take effect on a rebuild (the tuning panel rebuilds on release).
@@ -66,8 +75,8 @@ export const RENDER = {
   skytubes: true, // elevated enclosed transit skytubes spanning straightaways
   monorail: true, // elevated monorail viaduct & streamlined train spanning street canyons
   tunnels: true, // showcase neon-ringed arched highway tunnel section
-  neonBrightness: 1.48, // HDR multiplier for daylight rooftop & facade neon accents
-  signBrightness: 1.82, // HDR brightness for translucent Neo-Tokyo holographic street & blade signage
+  neonBrightness: 0.85, // HDR multiplier for daylight rooftop & facade neon accents
+  signBrightness: 0.8, // HDR brightness for translucent Neo-Tokyo holographic street & blade signage
   gantrySignBrightness: 0.96, // green highway gantry sign brightness (sub-bloom so white text stays crisp)
   lampSpacing: 34, // m between street lamps along each side (staggered)
   lampBrightness: 0.68, // daytime lamp lens brightness (below bloom threshold)
@@ -76,10 +85,10 @@ export const RENDER = {
 
   // Road & car daytime material look (track/trackMesh.ts, car/carMesh.ts)
   roadBrightness: 0.96, // sunlit slate-asphalt lightness multiplier
-  roadRoughness: 0.46, // satin asphalt sheen (lower = slicker reflection, higher = drier matte)
+  roadRoughness: 0.82, // satin asphalt sheen (lower = slicker reflection, higher = drier matte)
   markingBrightness: 0.94, // painted street lines & checker strip (stay below 1.12 bloom threshold)
   barrierBrightness: 0.96, // sunlit precast concrete Jersey barrier & kerb lightness
-  wallNeonGlow: 1.18, // HDR intensity for thin barrier & start-gantry accent lines (0 hides)
+  wallNeonGlow: 0.28, // HDR intensity for thin barrier & start-gantry accent lines (0 hides)
   reflectorBrightness: 1.05, // brightness of 10 m barrier reflector delineators
   carPaintBoost: 0.88, // glossy car paint albedo multiplier
   carShadowOpacity: 0.88, // soft contact blob shadow darkness directly beneath each car

@@ -239,7 +239,12 @@ function buildAsphaltGeometry(route: NetworkRoute): THREE.BufferGeometry {
   // World-space XZ UVs tiled at 12 m (matching roadTexture()) so seams across edges & junction patches never jump.
   const vertCount = totalVertFloats / 3;
   const uvs = new Float32Array(vertCount * 2);
+  const wearUvs = new Float32Array(vertCount * 2);
   for (let i = 0; i < vertCount; i++) {
+    // Project only at build time; geometry and collision vertices stay unchanged.
+    const p = route.project(vertices[i * 3], vertices[i * 3 + 1], vertices[i * 3 + 2]);
+    wearUvs[i * 2] = (p?.lateral ?? 0) / 12;
+    wearUvs[i * 2 + 1] = (p?.s ?? 0) / 48;
     uvs[i * 2] = vertices[i * 3] / 12;
     uvs[i * 2 + 1] = vertices[i * 3 + 2] / 12;
   }
@@ -247,6 +252,7 @@ function buildAsphaltGeometry(route: NetworkRoute): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setAttribute('uv1', new THREE.BufferAttribute(wearUvs, 2));
   geo.setIndex(new THREE.BufferAttribute(indices, 1));
   geo.computeVertexNormals();
   return geo;

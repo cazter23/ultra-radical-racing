@@ -155,32 +155,46 @@ export function createRoadTexture() {
   // Uses only fillRect/beginPath/moveTo/lineTo/stroke for testTrack.test.ts canvas stub compatibility.
   g.fillStyle = '#535359';
   g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 12; i++) {
-    g.fillStyle = i % 2 ? 'rgba(255, 255, 255, 0.032)' : 'rgba(24, 24, 30, 0.065)';
-    g.fillRect(i * 42 + 6, 0, 22, 512);
-  }
   for (let i = 0; i < 18000; i++) {
     const v = 72 + Math.floor(rnd() * 22);
     g.fillStyle = `rgb(${v},${v},${v + 3})`;
     g.fillRect(rnd() * 512, rnd() * 512, 1, 1 + Math.floor(rnd() * 4));
   }
-  for (const y of [2, 258]) {
-    g.strokeStyle = 'rgba(28, 28, 34, 0.32)';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(0, y);
-    g.lineTo(512, y);
-    g.stroke();
-    g.strokeStyle = 'rgba(164, 166, 174, 0.14)';
-    g.lineWidth = 1;
-    g.beginPath();
-    g.moveTo(0, y + 2);
-    g.lineTo(512, y + 2);
-    g.stroke();
+  // Low-contrast resurfacing patches, with feathered borders and wrapped tile edges.
+  for (let i = 0; i < 24; i++) {
+    const x = rnd() * 512, y = rnd() * 512;
+    const w = 24 + rnd() * 140, h = 16 + rnd() * 90;
+    for (let border = 8; border >= 0; border -= 2) {
+      g.fillStyle = i % 3 ? 'rgba(18,18,18,0.014)' : 'rgba(155,150,140,0.018)';
+      for (const dx of [-512, 0, 512]) for (const dy of [-512, 0, 512]) {
+        g.fillRect(x + dx - border, y + dy - border, w + border * 2, h + border * 2);
+      }
+    }
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Separate route-aligned wear: a 12 m cross-road repeat, two tyre pairs per tile.
+ * AO modulates indirect light subtly without making painted black skid marks. */
+function createRoadWearTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, 256, 256);
+  for (const x of [30, 66, 158, 194]) {
+    for (let width = 14; width >= 2; width -= 2) {
+      g.fillStyle = 'rgba(0,0,0,0.025)';
+      g.fillRect(x - width / 2, 0, width, 256);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.channel = 1;
   t.anisotropy = 8;
   return t;
 }
@@ -405,6 +419,8 @@ export function createStreetMaterials(separateWallInner = true) {
   const rb = RENDER.roadBrightness;
   const roadMat = new THREE.MeshStandardMaterial({
     map: createRoadTexture(),
+    aoMap: createRoadWearTexture(),
+    aoMapIntensity: 0.7,
     color: new THREE.Color(rb, rb, rb),
     roughness: RENDER.roadRoughness,
     metalness: 0.1,

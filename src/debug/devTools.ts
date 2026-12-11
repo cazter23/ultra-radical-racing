@@ -342,6 +342,14 @@ export function createDevTools(
   skyF.addColor(RENDER, 'hemiGroundColor').onChange(refreshEnvironment);
   skyF.add(RENDER, 'hemiIntensity', 0, 3).onChange(refreshEnvironment);
   skyF.add(RENDER, 'envIntensity', 0, 2).onChange(refreshEnvironment);
+  const shadows = gui.addFolder('Sun shadows (High only)');
+  shadows.add(RENDER, 'shadowEnabled');
+  shadows.add(RENDER, 'shadowMapSize', [512, 1024, 2048, 4096]);
+  shadows.add(RENDER, 'shadowExtent', 30, 160, 1);
+  shadows.add(RENDER, 'shadowBias', -0.002, 0.002, 0.00001);
+  shadows.add(RENDER, 'shadowNormalBias', 0, 0.5, 0.01);
+  shadows.add(RENDER, 'shadowRadius', 0, 4, 0.1);
+  shadows.add(RENDER, 'carUnderglowOpacity', 0, 0.3, 0.005).onChange(refreshCarMaterials);
   const cityF = gui.addFolder('City (look only, rebuilds on release)');
   cityF.add(RENDER, 'cityBiome', BIOME_THEME_IDS).name('biome theme').onChange((_v: BiomeThemeId) => {
     refreshCityMaterials();

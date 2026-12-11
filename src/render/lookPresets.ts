@@ -46,49 +46,51 @@ export interface LookPreset {
   barrierBrightness: number;
   wallNeonGlow: number;
   reflectorBrightness: number;
+  carUnderglowOpacity: number;
 }
 
 export const LOOK_PRESETS: Readonly<Record<LookPresetId, LookPreset>> = {
-  // Exact mid-afternoon LOOK-SPEC.md default.
+  // Sunny mid-afternoon: warm direct light, neutral fill, restrained emissives.
   daylight: {
     bloomStrength: 0.34,
     bloomRadius: 0.32,
     bloomThreshold: 1.12,
     exposure: 1.02,
-    saturation: 1.17,
-    contrast: 1.09,
-    shadowCool: 0.11,
+    saturation: 1.08,
+    contrast: 1.16,
+    shadowCool: 0.025,
     highlightWarm: 0.1,
-    skyTop: '#247ee8',
-    skyMid: '#5ebbff',
-    skyHorizon: '#c8ecff',
+    skyTop: '#518bc1',
+    skyMid: '#a7c9e0',
+    skyHorizon: '#e4e6e2',
     cloudAmount: 0.56,
-    fogColor: '#bae4ff',
-    fogDensity: 0.00095,
+    fogColor: '#d3dce0',
+    fogDensity: 0.00055,
     sunAzimuth: 228,
     sunElevation: 38,
     sunColor: '#fff0cf',
     sunIntensity: 2.5,
     sunGlow: 0.55,
-    hemiSkyColor: '#86c8ff',
-    hemiGroundColor: '#525666',
-    hemiIntensity: 1.05,
-    envIntensity: 0.85,
+    hemiSkyColor: '#c4d4df',
+    hemiGroundColor: '#55534e',
+    hemiIntensity: 0.65,
+    envIntensity: 0.5,
     windowBrightness: 0.92,
     facadeBrightness: 0.86,
     facadeShade: 0.42,
     nightGlow: 0.0,
-    neonBrightness: 1.48,
-    signBrightness: 1.82,
+    neonBrightness: 0.85,
+    signBrightness: 0.8,
     gantrySignBrightness: 0.96,
     lampBrightness: 0.68,
     lampPoolStrength: 0.0,
     roadBrightness: 0.96,
-    roadRoughness: 0.46,
+    roadRoughness: 0.82,
     markingBrightness: 0.94,
     barrierBrightness: 0.96,
-    wallNeonGlow: 1.18,
+    wallNeonGlow: 0.28,
     reflectorBrightness: 1.05,
+    carUnderglowOpacity: 0.035,
   },
 
   // Warm late-afternoon sun, golden clouds, cobalt-violet shadows, neon accents starting to pop.
@@ -131,6 +133,7 @@ export const LOOK_PRESETS: Readonly<Record<LookPresetId, LookPreset>> = {
     barrierBrightness: 0.88,
     wallNeonGlow: 1.4,
     reflectorBrightness: 1.22,
+    carUnderglowOpacity: 0.16,
   },
 
   // Twilight magenta-cobalt horizon with warm/cyan 3D office interiors glowing across the skyline.
@@ -173,6 +176,7 @@ export const LOOK_PRESETS: Readonly<Record<LookPresetId, LookPreset>> = {
     barrierBrightness: 0.72,
     wallNeonGlow: 1.65,
     reflectorBrightness: 1.45,
+    carUnderglowOpacity: 0.16,
   },
 
   // Deep Neo-Tokyo midnight: illuminated 3D interior rooms, vivid HDR neon, active street-lamp pools.
@@ -215,6 +219,7 @@ export const LOOK_PRESETS: Readonly<Record<LookPresetId, LookPreset>> = {
     barrierBrightness: 0.58,
     wallNeonGlow: 1.85,
     reflectorBrightness: 1.6,
+    carUnderglowOpacity: 0.16,
   },
 };
 

@@ -346,6 +346,13 @@ export function assembleCityGroup(
     ...extraCounts,
   };
 
+  group.traverse(o => {
+    if (o instanceof THREE.Mesh) {
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      o.castShadow = mats.every(m => !m.transparent);
+      o.receiveShadow = o.castShadow;
+    }
+  });
   return group;
 }
 

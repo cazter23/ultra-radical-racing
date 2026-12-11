@@ -82,6 +82,7 @@ export function buildTrackMesh(track: Track): THREE.Group {
     ribbon(track, sampleY, i => wall(-1).points[i].offset, i => wall(1).points[i].offset, 0, 0, 12),
     mats.roadMat,
   );
+  road.geometry.setAttribute('uv1', road.geometry.getAttribute('uv').clone());
   group.add(road);
 
   // 2. Light-concrete urban kerb / gutter apron where the road meets each barrier (1 merged draw call)

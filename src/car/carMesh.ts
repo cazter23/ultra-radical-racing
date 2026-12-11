@@ -16,13 +16,14 @@ export interface CarVisual {
 
 let glowTex: THREE.Texture | null = null;
 let shadowTex: THREE.Texture | null = null;
-const carMaterials: { paint: THREE.MeshStandardMaterial; base: THREE.Color; shadow: THREE.MeshBasicMaterial }[] = [];
+const carMaterials: { paint: THREE.MeshStandardMaterial; base: THREE.Color; shadow: THREE.MeshBasicMaterial; underglow: THREE.MeshBasicMaterial }[] = [];
 
 /** Pushes live daylight car paint & contact-shadow tuning from RENDER. */
 export function refreshCarMaterials() {
   for (const m of carMaterials) {
     m.paint.color.copy(m.base).multiplyScalar(0.72 * RENDER.carPaintBoost);
     m.shadow.opacity = RENDER.carShadowOpacity;
+    m.underglow.opacity = RENDER.carUnderglowOpacity;
   }
 }
 
@@ -197,14 +198,13 @@ export function buildCarMesh(hex: number): CarVisual {
   shadow.position.y = 0.036;
   shadow.renderOrder = 1;
   root.add(shadow);
-  carMaterials.push({ paint, base: color.clone(), shadow: shadowMat });
 
   // Underglow rim pool on the road (subtle in normal cruising so contact shadow stays crisp; flares on nitro)
   const underglowMat = new THREE.MeshBasicMaterial({
     map: radialTexture(),
     color: glow(hex, 0.85),
     transparent: true,
-    opacity: 0.16,
+    opacity: RENDER.carUnderglowOpacity,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -232,6 +232,13 @@ export function buildCarMesh(hex: number): CarVisual {
     flames.push(f);
   }
 
+  carMaterials.push({ paint, base: color.clone(), shadow: shadowMat, underglow: underglowMat });
+  body.traverse(o => {
+    if (o instanceof THREE.Mesh && !Array.isArray(o.material) && !o.material.transparent) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
   root.rotation.order = 'YXZ';
   body.rotation.order = 'YXZ';
   return { root, body, frontPivots, spinners, shellMat, underglowMat, stripMat, flames, color };
