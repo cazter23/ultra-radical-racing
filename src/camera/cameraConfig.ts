@@ -14,6 +14,11 @@ export const CAMERA = {
   speedFov: 14,
   nitroFov: 10,
   velocityBlend: 0.15, // how much drift angle shows in the camera direction
+  // Drift swing (speed-feel, off with F): in a slide the camera swings further toward the direction
+  // of travel, showing more of the car's flank, and rolls slightly into the slide.
+  driftSwing: 0.3, // extra velocity blend at full slip
+  driftRoll: 0.03, // rad of camera roll at full slip
+  driftSwingSharpness: 4, // how fast the swing builds and settles (1/s)
 
   // --- Speed-feel effects (phase 1). All switched off together by the F key. -------------
   // High-speed shake: smooth noise, starts at shakeStartKmh and reaches full at shakeFullKmh.

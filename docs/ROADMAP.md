@@ -37,6 +37,7 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ Gameplay fixes 1–2: fully funded nitro steps and refill paused while boosting (live toggle); next: traffic queue recovery and controlled Shinkai encounters.
 - ✅ A1–A3, A5: race rules system, race HUD, exact restart and cool-down, checkpoints and wrong-way.
 - ✅ A7, A10: AI rivals with character, overtaking, mistakes, nitro; no rival contact on narrow streets.
+- ✅ Driving feedback: tyre smoke, skid marks, wall/car-contact sparks, landing dust, drift lean and squat, camera drift swing (visual only, `render/fx/`); next: hand-driven playtest of amounts, traffic cars don't emit yet.
 - ⬜ Next ideas: start sequence polish, results screen (overlaps G7).
 
 ## 🟨 Phase 6: Game shell ([EXTENSIBILITY.md](EXTENSIBILITY.md))
