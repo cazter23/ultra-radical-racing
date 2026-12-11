@@ -9,6 +9,7 @@ import type { DrivingRoute } from '../track/DrivingRoute';
 import { buildCarMesh, type CarVisual } from './carMesh';
 import { CarPhysics } from './CarPhysics';
 import { LandingSpring } from './landingSpring';
+import { DRIVING_FX } from '../render/fx/drivingFxConfig';
 
 const GROUND_ATTITUDE_RATE = 14;
 const LANDING_ATTITUDE_RATE = 20;
@@ -142,8 +143,14 @@ export class Car implements CarEntity {
     root.rotation.z = this.rootRoll;
 
     const k = 1 - Math.exp(-14 * dt);
-    const targetRoll = THREE.MathUtils.clamp(p.yawRate * p.fwdSpeed * p.stats.bodyRoll, -p.stats.bodyRollMax, p.stats.bodyRollMax);
-    const targetPitch = THREE.MathUtils.clamp(-p.longAccel * 0.0018, -0.05, 0.05);
+    let targetRoll = THREE.MathUtils.clamp(p.yawRate * p.fwdSpeed * p.stats.bodyRoll, -p.stats.bodyRollMax, p.stats.bodyRollMax);
+    if (!p.airborne && (p.drifting || p.handbraking)) {
+      // Lean toward the outside of the slide (positive roll = lean right; positive lateral = sliding right).
+      const slide = Math.min(1, p.slip / Math.max(0.05, p.stats.maxSlip));
+      targetRoll += Math.sign(p.latSpeed) * slide * DRIVING_FX.driftLean;
+    }
+    const pitchMax = DRIVING_FX.pitchMax;
+    const targetPitch = THREE.MathUtils.clamp(-p.longAccel * DRIVING_FX.pitchPerAccel, -pitchMax, pitchMax);
     this.roll += (targetRoll - this.roll) * k;
     this.pitch += (targetPitch - this.pitch) * k;
     body.rotation.z = this.roll;

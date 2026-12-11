@@ -39,6 +39,7 @@ import type { System } from './system';
 import { audioSystem } from './systems/audio';
 import { bloomKickSystem } from './systems/bloomKick';
 import { cameraSystem } from './systems/camera';
+import { drivingFxSystem } from './systems/drivingFx';
 import { hudSystem } from './systems/hud';
 import { raceHudSystem } from './systems/raceHud';
 import { renderSystem } from './systems/render';
@@ -118,7 +119,7 @@ export class Game {
   readonly bus = new EventBus<GameEvents>();
   /** Run at 120 Hz, in this order: traffic → drive → physics (Rapier) → nitro + near-miss → detect events → gears → race. */
   readonly stepSystems: System[];
-  /** Run once per rendered frame, in this order: visuals → traffic visuals → camera → speed lines → bloom kick → audio → rumble → HUD → race HUD → render. */
+  /** Run once per rendered frame, in this order: visuals → traffic visuals → camera → driving FX → speed lines → bloom kick → audio → rumble → HUD → race HUD → render. */
   readonly frameSystems: System[];
 
   private acc = 0;
@@ -193,6 +194,7 @@ export class Game {
       visualsSystem(world, this.bus),
       ...(trafficVis ? [trafficVisualsSystem(trafficVis)] : []),
       cam.system,
+      drivingFxSystem(world, this.bus, scene, camera),
       speedLinesSystem(world, scene, camera),
       bloomKickSystem(world, fx.bloom),
       audioSystem(world, this.bus, kb, input),

@@ -19,6 +19,10 @@ export class ChaseCamera {
   private carYs: number | null = null;
   private grade = 0;
   private tmp = new THREE.Vector3();
+  private target = new THREE.Vector3();
+  private vdir = new THREE.Vector3();
+  /** Smoothed signed slide amount, -1..1 (+ = sliding right). Feeds the drift swing. */
+  private swing = 0;
   private groundHit: GroundHit = { y: 0, nx: 0, ny: 1, nz: 0 };
 
   /**
@@ -62,6 +66,7 @@ export class ChaseCamera {
     this.kickFov = 0;
     this.kickShake = 0;
     this.kickBack = 0;
+    this.swing = 0;
     this.dist = CAMERA.distance;
     this.fov = CAMERA.baseFov;
     this.update(car, 1);
@@ -85,11 +90,16 @@ export class ChaseCamera {
     const fwd = this.tmp.set(Math.sin(h), 0, Math.cos(h));
 
     // Blend heading with velocity direction so drifts show the car's angle.
-    const target = fwd.clone();
+    // In a slide the drift swing adds more of the velocity direction (speed-feel: nothing with FX off).
+    const sliding = !p.airborne && (p.drifting || p.handbraking);
+    const targetSwing = sliding ? Math.sign(p.latSpeed) * Math.min(1, p.slip / Math.max(0.05, p.stats.maxSlip)) : 0;
+    this.swing += (targetSwing - this.swing) * (1 - Math.exp(-CAMERA.driftSwingSharpness * dt));
+    const swingAmt = fxOn ? Math.abs(this.swing) : 0;
+    const target = this.target.copy(fwd);
     const spd = p.speed;
     if (spd > 5 && p.fwdSpeed > 0) {
-      const vdir = new THREE.Vector3(p.vx / spd, 0, p.vz / spd);
-      target.lerp(vdir, CAMERA.velocityBlend).normalize();
+      const vdir = this.vdir.set(p.vx / spd, 0, p.vz / spd);
+      target.lerp(vdir, Math.min(1, CAMERA.velocityBlend + CAMERA.driftSwing * swingAmt)).normalize();
     }
     this.dir.lerp(target, 1 - Math.exp(-CAMERA.posSharpness * dt)).normalize();
     this.lookDir.lerp(fwd, 1 - Math.exp(-CAMERA.lookSharpness * dt)).normalize();
@@ -157,6 +167,8 @@ export class ChaseCamera {
         cam.translateY(smoothNoise(n, 2) * amp);
         cam.rotateZ(smoothNoise(n, 3) * amp * CAMERA.shakeRoll);
       }
+      // Bank into the slide: sliding right happens in a left turn, so roll left (positive Z).
+      if (this.swing !== 0) cam.rotateZ(this.swing * CAMERA.driftRoll);
     }
   }
 }

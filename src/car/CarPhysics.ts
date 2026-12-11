@@ -134,6 +134,11 @@ export class CarPhysics {
     return this.yLocked;
   }
 
+  /** The last wall contact (normal points from the car into the wall). Valid while `touchingWall`. Read-only, for effects. */
+  get wallNormal(): Readonly<WallContact> {
+    return this.tmpWall;
+  }
+
   get speed() {
     return Math.hypot(this.vx, this.vz);
   }
