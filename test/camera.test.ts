@@ -185,10 +185,8 @@ function fakeVisualCar() {
       body,
       frontPivots: [],
       spinners: [],
-      shellMat: { opacity: 0, color: new THREE.Color() },
       underglowMat: { color: new THREE.Color() },
       stripMat: { color: new THREE.Color() },
-      flames: [],
       color: new THREE.Color(0x00f0ff),
     },
   });

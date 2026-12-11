@@ -5,6 +5,11 @@ export interface ParticleLook {
   additive: boolean;
   /** Seconds of motion stretch along the screen-space velocity; 0 for round puffs. */
   stretch: number;
+  /**
+   * Hot-metal colour over each particle's life (white, yellow, orange, dim red). The spawn's `r` is
+   * then the brightness multiplier and `g`, `b` are ignored.
+   */
+  heat?: boolean;
 }
 
 /** One particle's launch values. Reused by callers; the pool copies what it needs. */
@@ -17,7 +22,31 @@ export interface ParticleSpawn {
   r: number; g: number; b: number;
   drag: number; // 1/s velocity damping
   gravity: number; // m/s² downward
+  /** Optional road height: the particle bounces off it `bounce` times its fall speed once, then rests on it. */
+  floorY?: number;
+  bounce?: number;
 }
+
+const NO_FLOOR = -1e9;
+
+/** Spark colour at life fraction t: white, yellow, orange, then dim red. */
+function heatColour(t: number, out: Float32Array, o: number, k: number) {
+  const stops = HEAT;
+  let i = 0;
+  while (i < stops.length - 2 && t > stops[i + 1][0]) i++;
+  const a = stops[i], b = stops[i + 1];
+  const f = Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0])));
+  out[o] = (a[1] + (b[1] - a[1]) * f) * k;
+  out[o + 1] = (a[2] + (b[2] - a[2]) * f) * k;
+  out[o + 2] = (a[3] + (b[3] - a[3]) * f) * k;
+}
+// [t, r, g, b]; the last stop is a dim ember red
+const HEAT: readonly (readonly [number, number, number, number])[] = [
+  [0, 1.0, 0.96, 0.85],
+  [0.18, 1.0, 0.82, 0.32],
+  [0.5, 1.0, 0.42, 0.07],
+  [1, 0.42, 0.06, 0.02],
+];
 
 const VERT = /* glsl */ `
 attribute vec3 iOffset;
@@ -97,6 +126,9 @@ export class ParticlePool {
   private readonly rgb: Float32Array;
   private readonly phys: Float32Array; // drag, gravity
   private readonly rot: Float32Array;
+  private readonly floor: Float32Array;
+  private readonly bounce: Float32Array;
+  private readonly heat: boolean;
   private readonly aOffset: THREE.InstancedBufferAttribute;
   private readonly aVel: THREE.InstancedBufferAttribute;
   private readonly aColor: THREE.InstancedBufferAttribute;
@@ -115,6 +147,9 @@ export class ParticlePool {
     this.rgb = new Float32Array(n * 3);
     this.phys = new Float32Array(n * 2);
     this.rot = new Float32Array(n);
+    this.floor = new Float32Array(n).fill(NO_FLOOR);
+    this.bounce = new Float32Array(n);
+    this.heat = look.heat ?? false;
 
     const geo = (this.geo = new THREE.InstancedBufferGeometry());
     const quad = new THREE.PlaneGeometry(2, 2);
@@ -162,6 +197,8 @@ export class ParticlePool {
     this.rgb[i * 3] = s.r; this.rgb[i * 3 + 1] = s.g; this.rgb[i * 3 + 2] = s.b;
     this.phys[i * 2] = s.drag; this.phys[i * 2 + 1] = s.gravity;
     this.rot[i] = Math.random() * Math.PI * 2;
+    this.floor[i] = s.floorY ?? NO_FLOOR;
+    this.bounce[i] = s.bounce ?? 0;
   }
 
   /** Ages, moves and uploads every live particle. */
@@ -192,13 +229,31 @@ export class ParticlePool {
       this.pos[j] += this.vel[j] * dt;
       this.pos[j + 1] += this.vel[j + 1] * dt;
       this.pos[j + 2] += this.vel[j + 2] * dt;
+      if (this.pos[j + 1] < this.floor[i]) {
+        // Off the road: one bounce that loses most of its speed, then it slides to rest.
+        this.pos[j + 1] = this.floor[i];
+        if (this.bounce[i] > 0) {
+          this.vel[j + 1] = Math.abs(this.vel[j + 1]) * this.bounce[i];
+          this.vel[j] *= 0.7;
+          this.vel[j + 2] *= 0.7;
+          this.bounce[i] = 0;
+        } else {
+          this.vel[j + 1] = 0;
+          this.vel[j] *= 0.85;
+          this.vel[j + 2] *= 0.85;
+        }
+      }
       off[j] = this.pos[j]; off[j + 1] = this.pos[j + 1]; off[j + 2] = this.pos[j + 2];
       vel[j] = this.vel[j]; vel[j + 1] = this.vel[j + 1]; vel[j + 2] = this.vel[j + 2];
       const grow = 1 - (1 - t) * (1 - t);
       sr[i * 2] = this.size[i * 2] + (this.size[i * 2 + 1] - this.size[i * 2]) * grow;
       sr[i * 2 + 1] = this.rot[i] + t * 0.6;
       const fade = Math.min(1, t * 8) * Math.pow(1 - t, 1.4);
-      col[i * 4] = this.rgb[j]; col[i * 4 + 1] = this.rgb[j + 1]; col[i * 4 + 2] = this.rgb[j + 2];
+      if (this.heat) {
+        heatColour(t, col, i * 4, this.rgb[j]);
+      } else {
+        col[i * 4] = this.rgb[j]; col[i * 4 + 1] = this.rgb[j + 1]; col[i * 4 + 2] = this.rgb[j + 2];
+      }
       col[i * 4 + 3] = this.alpha[i] * fade;
       if (this.age[i] < this.life[i]) {
         live++;

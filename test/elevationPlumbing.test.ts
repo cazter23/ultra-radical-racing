@@ -87,8 +87,8 @@ describe('E1 elevation plumbing', () => {
       const car = Object.assign(Object.create(Car.prototype), {
         phys, hex: 0, boostVis: 0, roll: 0, pitch: 0, wheelSpin: 0,
         landingSpring: new LandingSpring(), visualRevision: phys.placementRevision,
-        vis: { root: new THREE.Group(), body: new THREE.Group(), spinners: [], frontPivots: [], flames: [],
-          shellMat: new THREE.MeshBasicMaterial(), underglowMat: new THREE.MeshBasicMaterial(),
+        vis: { root: new THREE.Group(), body: new THREE.Group(), spinners: [], frontPivots: [],
+          underglowMat: new THREE.MeshBasicMaterial(),
           stripMat: new THREE.MeshBasicMaterial() },
       }) as Car;
       const flat = new THREE.PerspectiveCamera();

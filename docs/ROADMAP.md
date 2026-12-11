@@ -38,6 +38,7 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ A1–A3, A5: race rules system, race HUD, exact restart and cool-down, checkpoints and wrong-way.
 - ✅ A7, A10: AI rivals with character, overtaking, mistakes, nitro; no rival contact on narrow streets.
 - ✅ Driving feedback: tyre smoke, skid marks, wall/car-contact sparks, landing dust, drift lean and squat, camera drift swing (visual only, `render/fx/`); next: hand-driven playtest of amounts, traffic cars don't emit yet.
+- ✅ FX polish (visual only, `render/fx/`): per-car FX anchors (`carAnchors.ts`, glTF-ready `fx_*` hook), shader exhaust flames, backfire, light trails, heat-cooling bouncing sparks with contact flashes, wall scuffs, race-long slip-driven skid marks with tread; next: radial blur while boosting (skipped), traffic cars still emit nothing.
 - ⬜ Next ideas: start sequence polish, results screen (overlaps G7).
 
 ## 🟨 Phase 6: Game shell ([EXTENSIBILITY.md](EXTENSIBILITY.md))
