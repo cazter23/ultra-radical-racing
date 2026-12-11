@@ -7,10 +7,8 @@ export interface CarVisual {
   body: THREE.Group; // rolls / pitches
   frontPivots: THREE.Object3D[];
   spinners: THREE.Object3D[];
-  shellMat: THREE.MeshBasicMaterial;
   underglowMat: THREE.MeshBasicMaterial;
   stripMat: THREE.MeshBasicMaterial;
-  flames: THREE.Mesh[];
   color: THREE.Color;
 }
 
@@ -147,20 +145,6 @@ export function buildCarMesh(hex: number): CarVisual {
   strip(2.0, 0.06, 0.45, 0, 1.12, -2.0, paint);
   strip(2.0, 0.04, 0.04, 0, 1.12, -2.23, carbonMat);
 
-  // Nitro halo shell (back faces, additive) — faint idle, bright while boosting
-  const shellMat = new THREE.MeshBasicMaterial({
-    color: glow(hex, 1.5),
-    transparent: true,
-    opacity: 0.1,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.BackSide,
-  });
-  const shell = new THREE.Mesh(hullGeo, shellMat);
-  shell.scale.set(1.12, 1.18, 1.06);
-  shell.position.y = -0.04;
-  body.add(shell);
-
   // Wheels: pivot (steer) → spinner (roll) → tyre + glowing rim
   const tyreGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.32, 18).rotateZ(Math.PI / 2);
   const tyreMat = new THREE.MeshStandardMaterial({ color: 0x1e222a, roughness: 0.85, metalness: 0.05 });
@@ -214,24 +198,6 @@ export function buildCarMesh(hex: number): CarVisual {
   under.renderOrder = 2;
   root.add(under);
 
-  // Exhaust flames (nitro — vivid cyan-core / hot-magenta daylight plumes)
-  const flameGeo = new THREE.ConeGeometry(0.2, 1.6, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.8);
-  const flameMat = new THREE.MeshBasicMaterial({
-    color: glow(0xff2ec8, 1.85).lerp(glow(0x40f4ff, 1.85), 0.36),
-    transparent: true,
-    opacity: 0.88,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const flames: THREE.Mesh[] = [];
-  for (const x of [-0.5, 0.5]) {
-    const f = new THREE.Mesh(flameGeo, flameMat);
-    f.position.set(x, 0.5, -2.25);
-    f.visible = false;
-    body.add(f);
-    flames.push(f);
-  }
-
   carMaterials.push({ paint, base: color.clone(), shadow: shadowMat, underglow: underglowMat });
   body.traverse(o => {
     if (o instanceof THREE.Mesh && !Array.isArray(o.material) && !o.material.transparent) {
@@ -241,5 +207,5 @@ export function buildCarMesh(hex: number): CarVisual {
   });
   root.rotation.order = 'YXZ';
   body.rotation.order = 'YXZ';
-  return { root, body, frontPivots, spinners, shellMat, underglowMat, stripMat, flames, color };
+  return { root, body, frontPivots, spinners, underglowMat, stripMat, color };
 }

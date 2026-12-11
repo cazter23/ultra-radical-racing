@@ -167,14 +167,7 @@ export class Car implements CarEntity {
     this.boostVis += ((p.boosting ? 1 : 0) - this.boostVis) * (1 - Math.exp(-10 * dt));
     const b = this.boostVis;
     const fullPulse = p.nitro >= 0.999 ? 0.5 + 0.5 * Math.sin(time * 8) : 0;
-    this.vis.shellMat.opacity = 0.03 + fullPulse * 0.1 + b * 0.28;
-    this.vis.shellMat.color.setHex(this.hex).multiplyScalar(1.2 + b * 1.3);
     this.vis.underglowMat.color.setHex(this.hex).multiplyScalar(0.55 + b * 0.8 + fullPulse * 0.25);
     this.vis.stripMat.color.setHex(this.hex).multiplyScalar(2.2 + b * 1.6);
-    for (const f of this.vis.flames) {
-      f.visible = b > 0.02;
-      const flick = 0.75 + Math.random() * 0.5;
-      f.scale.set(0.8 + b * 0.5, 0.8 + b * 0.5, b * flick * 1.1);
-    }
   }
 }
