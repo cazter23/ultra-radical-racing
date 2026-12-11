@@ -1,0 +1,191 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { AIDriver } from '../src/ai/AIDriver';
+import { AI, COMPETITIVE_AI } from '../src/ai/aiConfig';
+import { cornerApproachSpeed, yieldsToRacer } from '../src/ai/racing';
+import { CarPhysics, senseCars, stepCars } from '../src/car/CarPhysics';
+import { DEFAULT_CAR } from '../src/car/cars';
+import { EventBus } from '../src/game/events';
+import { buildRaceWorld, defaultRaceSetup } from '../src/game/raceSetup';
+import { restartRace } from '../src/game/restart';
+import { createStepSystems, stepWorld } from '../src/game/stepSystems';
+import { emptyInput } from '../src/input/Keyboard';
+import { PhysicsWorld } from '../src/physics/PhysicsWorld';
+import { NetworkRoute } from '../src/track/NetworkRoute';
+import { SHINKAI_BAY_TRACK } from '../src/track/shinkaiBayDef';
+import { DT } from './harness';
+
+const savedAI = { ...AI };
+const savedCompetitive = { ...COMPETITIVE_AI };
+afterEach(() => { Object.assign(AI, savedAI); Object.assign(COMPETITIVE_AI, savedCompetitive); });
+
+describe('distance-aware corner approach', () => {
+  const bend = { curvatureAt: (s: number) => s >= 60 && s <= 108 ? 0.02 : 0 };
+  const limit = (s: number) => cornerApproachSpeed(bend, s, 120, 60, 55, 55);
+
+  it('keeps speed before a distant bend, then reaches its cornering limit on entry', () => {
+    const onBend = Math.sqrt(55 / 0.02);
+    expect(limit(0)).toBeGreaterThan(60);
+    expect(limit(36)).toBeLessThan(limit(0));
+    expect(limit(60)).toBe(onBend);
+    expect(limit(48)).toBe(onBend); // reaction/buffer distance is already reserved
+  });
+
+  it('plans for left and right bends equally and reads braking margins live', () => {
+    expect(cornerApproachSpeed({ curvatureAt: s => -bend.curvatureAt(s) }, 0, 120, 60, 55, 55)).toBe(limit(0));
+    const before = limit(0);
+    AI.brakeBuffer = 40;
+    expect(limit(0)).toBeLessThan(before);
+    AI.brakeDecelFraction = 0.3;
+    expect(limit(0)).toBeLessThan(before);
+    expect(cornerApproachSpeed(bend, 0, 120, 60, 30, 55)).toBeLessThan(limit(0));
+  });
+});
+
+describe('consistent right of way', () => {
+  const entrants = ['a', 'b', 'c'];
+  it.each([-0.49, 0, 0.49])('breaks near-level ties consistently at gap %s', gap => {
+    expect(yieldsToRacer('a', 'b', entrants, gap)).toBe(false);
+    expect(yieldsToRacer('b', 'a', entrants, -gap)).toBe(true);
+    expect(yieldsToRacer('a', 'c', entrants, gap)).toBe(false);
+    expect(yieldsToRacer('c', 'b', entrants, -gap)).toBe(true);
+  });
+  it('gives a clear leader priority regardless of entrant order, with a live tie distance', () => {
+    expect(yieldsToRacer('a', 'b', entrants, 1)).toBe(true);
+    expect(yieldsToRacer('b', 'a', entrants, -1)).toBe(false);
+    AI.yieldTieDistance = 1.5;
+    expect(yieldsToRacer('a', 'b', entrants, 1)).toBe(false);
+  });
+});
+
+const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+const at = (id: string) => route.occurrences.find(o => o.edgeId === id)!.startS;
+
+describe('competitive profile wiring and replay', () => {
+  it('uses stronger live planning in Shinkai while keeping ordinary physical stats', () => {
+    const world = buildRaceWorld(defaultRaceSetup({ trackId: 'c1-shinkai-bay', seed: 7 }));
+    try {
+      const rival = world.cars[0];
+      rival.phys.placeAt(270, -3);
+      rival.phys.fwdSpeed = 60;
+      const standard = new AIDriver(world.track, -3, rival.driver!.skill, 0, 7);
+      expect(standard.drive(rival.phys, [rival.phys], 0, DT).brake).toBeGreaterThan(0);
+      expect(rival.driver!.drive(rival.phys, [rival.phys], 0, DT).brake).toBe(0);
+      COMPETITIVE_AI.lateralGrip = 10;
+      expect(rival.driver!.drive(rival.phys, [rival.phys], 0, DT).brake).toBeGreaterThan(0);
+      expect(rival.phys.stats).toEqual(DEFAULT_CAR.stats);
+      expect(world.player.phys.stats).toEqual(DEFAULT_CAR.stats);
+    } finally { world.physics.free(); }
+  });
+
+  it('replays the competitive grid exactly after a non-reroll restart', () => {
+    const world = buildRaceWorld(defaultRaceSetup({ trackId: 'c1-shinkai-bay', seed: 7, autopilot: true }));
+    const systems = createStepSystems(world, new EventBus(), emptyInput);
+    const run = () => {
+      const trace: number[][] = [];
+      for (let k = 0; k < 1200; k++) {
+        stepWorld(world, systems, DT);
+        trace.push(world.cars.flatMap(c => [c.phys.x, c.phys.y, c.phys.z, c.phys.heading,
+          c.phys.nitro, Number(c.phys.boosting), world.race!.cars.get(c)!.progress]));
+      }
+      return trace;
+    };
+    try {
+      const first = run();
+      restartRace(world);
+      expect(run()).toEqual(first);
+    } finally { world.physics.free(); }
+  });
+});
+
+function stagedRace(s: number, speed: number, lanes: number[], middleOffset = 0, slowLeader = false, boost = false) {
+  if (boost) COMPETITIVE_AI.nitroInitialDelayMax = 0; // already racing, not an opening-grid fixture
+  const physics = new PhysicsWorld(route);
+  const cars = lanes.map((lane, i) => {
+    const phys = new CarPhysics(route, physics);
+    const driver = new AIDriver(route, lane, 0.94, 0, 71 + i * 123, true);
+    phys.placeAt(s + (i === 1 ? middleOffset : slowLeader && i === 2 ? 16 : 0), lane);
+    const v = slowLeader && i === 2 ? speed * 0.65 : speed;
+    phys.vx = Math.sin(phys.heading) * v;
+    phys.vz = Math.cos(phys.heading) * v;
+    phys.fwdSpeed = v;
+    phys.nitro = boost ? 1 : 0;
+    return { phys, driver };
+  });
+  const physList = cars.map(c => c.phys);
+  const start = cars.map(c => c.phys.s);
+  let resets = 0;
+  for (const c of cars) {
+    const place = c.phys.placeAt.bind(c.phys);
+    c.phys.placeAt = (...args) => { resets++; place(...args); };
+  }
+  return {
+    cars, physics,
+    run(seconds = 8) {
+      let stops = 0, walls = 0, contacts = 0, boostSeconds = 0;
+      for (let k = 0; k < Math.round(seconds / DT); k++) {
+        for (let i = 0; i < cars.length; i++) {
+          const c = cars[i];
+          const input = c.driver.drive(c.phys, physList, k * DT, DT, slowLeader && i === 2 ? 0.65 : 1);
+          if (!boost) input.nitro = false; // most fixtures isolate passing from boost timing
+          c.phys.drive(input, DT);
+          if (c.phys.boosting) boostSeconds += DT;
+        }
+        stepCars(physics, physList, DT);
+        senseCars(physList, DT);
+        if (cars.every(c => c.phys.speed < 5)) stops++;
+        for (const c of cars) {
+          if (c.phys.touchingWall) walls++;
+          contacts += c.phys.touching.size;
+        }
+      }
+      return { stops, walls, contacts, resets, boostSeconds,
+        travel: cars.map((c, i) => (c.phys.s - start[i] + route.length) % route.length) };
+    },
+  };
+}
+
+describe('Shinkai close racing without geometry changes', () => {
+  for (const mirror of [-1, 1]) {
+    it(`brakes cleanly from a two-wide nitro run into Civic, mirror ${mirror}`, () => {
+      const rig = stagedRace(80, 55, [-1.9 * mirror, 1.9 * mirror], 0, false, true);
+      try {
+        const result = rig.run(10);
+        expect(result).toMatchObject({ stops: 0, walls: 0, contacts: 0, resets: 0 });
+        expect(result.boostSeconds).toBeGreaterThan(0.5);
+        for (const distance of result.travel) expect(distance).toBeGreaterThan(450);
+      } finally { rig.physics.free(); }
+    });
+
+    it.each([-1.5, 0, 1.5])(`clears three-wide Civic approach, mirror ${mirror}, stagger %s`, stagger => {
+      const rig = stagedRace(at('civicTurn') - 35, 38, [-3.4, 0, 3.4].map(x => x * mirror), stagger);
+      try {
+        const result = rig.run();
+        expect(result).toMatchObject({ stops: 0, walls: 0, contacts: 0, resets: 0 });
+        for (const distance of result.travel) expect(distance).toBeGreaterThan(250);
+      } finally { rig.physics.free(); }
+    });
+
+    it.each([
+      ['civicTurn', -35, 38], ['j2Turn', -35, 38], ['j3Turn', -35, 38],
+      ['rampApproach', -30, 45], ['skywaySweeper', -30, 55],
+      ['harbourJump', 20, 58], ['pierHairpin', -35, 38], ['j6Turn', -35, 38],
+    ] as const)(`races two-wide through %s, mirror ${mirror}`, (edge, offset, speed) => {
+      const rig = stagedRace(at(edge) + offset, speed, [-1.9 * mirror, 1.9 * mirror]);
+      try {
+        expect(rig.run()).toMatchObject({ stops: 0, walls: 0, contacts: 0, resets: 0 });
+      } finally { rig.physics.free(); }
+    });
+
+    it(`passes a slower racer on the boulevard, mirror ${mirror}`, () => {
+      const rig = stagedRace(80, 55, [-1.9 * mirror, 1.9 * mirror, 0], 0, true);
+      try {
+        const result = rig.run(12);
+        expect(result).toMatchObject({ stops: 0, walls: 0, contacts: 0, resets: 0 });
+        // The leader starts 16 m ahead: compare final order, not just distance each car travelled.
+        // At least one challenger completes the pass; the other may safely tuck behind it.
+        expect(Math.max(result.travel[0], result.travel[1])).toBeGreaterThan(result.travel[2] + 16);
+        expect(Math.min(result.travel[0], result.travel[1])).toBeGreaterThan(250);
+      } finally { rig.physics.free(); }
+    });
+  }
+});

@@ -8,6 +8,7 @@ import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { DrivingRoute } from '../track/DrivingRoute';
 import { buildCarMesh, type CarVisual } from './carMesh';
 import { CarPhysics } from './CarPhysics';
+import { LandingSpring } from './landingSpring';
 
 const GROUND_ATTITUDE_RATE = 14;
 const LANDING_ATTITUDE_RATE = 20;
@@ -54,6 +55,8 @@ export class Car implements CarEntity {
   private wasAirborne = false;
   private landingSettle = 0;
   private wheelSpin = 0;
+  private readonly landingSpring = new LandingSpring();
+  private visualRevision = 0;
   readonly hex: number;
 
   constructor(
@@ -72,6 +75,8 @@ export class Car implements CarEntity {
 
   /** Clears smoothed cosmetic motion (called on race restart before syncing to the grid pose). */
   resetVisual() {
+    this.landingSpring.reset();
+    this.visualRevision = this.phys.placementRevision;
     this.boostVis = 0;
     this.roll = 0;
     this.pitch = 0;
@@ -80,11 +85,24 @@ export class Car implements CarEntity {
     this.wasAirborne = false;
     this.landingSettle = 0;
     this.wheelSpin = 0;
+    this.vis.body.position.y = 0;
+  }
+
+  /** Event-driven touchdown feedback; never changes the physics pose or wheel positions. */
+  landVisual(impact: number) {
+    if (this.visualRevision !== this.phys.placementRevision) this.resetVisual();
+    this.landingSpring.land(impact);
+    this.landingSettle = LANDING_SETTLE_TIME;
+  }
+
+  takeoffVisual() {
+    this.landingSpring.reset();
   }
 
   /** Interpolates between physics steps and drives all the cosmetic motion. */
   syncVisual(alpha: number, dt: number, time: number) {
     const p = this.phys;
+    if (this.visualRevision !== p.placementRevision) this.resetVisual();
     const { root, body } = this.vis;
     root.position.set(
       p.prevX + (p.x - p.prevX) * alpha,
@@ -130,7 +148,9 @@ export class Car implements CarEntity {
     this.pitch += (targetPitch - this.pitch) * k;
     body.rotation.z = this.roll;
     body.rotation.x = this.pitch;
-    body.position.y = Math.sin(time * 30 + this.hex) * 0.006 * Math.min(1, p.speed / 30);
+    this.landingSpring.step(dt);
+    body.position.y = this.landingSpring.offset
+      + Math.sin(time * 30 + this.hex) * 0.006 * Math.min(1, p.speed / 30);
 
     this.wheelSpin += (p.fwdSpeed / 0.38) * dt;
     for (const s of this.vis.spinners) s.rotation.x = this.wheelSpin;

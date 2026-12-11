@@ -11,6 +11,9 @@ export interface CarStats {
   steerResponse: number;
   steerReturn: number;
   yawResponse: number;
+  driftSteerResponse: number;
+  driftSteerReturn: number;
+  driftYawResponse: number;
   grip: number;
   handbrakeGrip: number;
   driftHoldGrip: number;

@@ -1,7 +1,9 @@
-import { AI } from './aiConfig';
+import { AI, COMPETITIVE_AI, CATCHUP, DDA } from './aiConfig';
+import { advancePursuit, cornerApproachSpeed, nitroRunwayTime, yieldsToRacer } from './racing';
+import { advanceDifficulty } from './dda';
 import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, LAND_EPS, LAUNCH_LOOKAHEAD } from '../car/carBody';
 import { CAR } from '../car/carConfig';
-import type { CarPhysics } from '../car/CarPhysics';
+import type { CarPhysics, DriveModifiers } from '../car/CarPhysics';
 import { emptyInput, type DriveInput } from '../input/Keyboard';
 import { createProjection, createSection, type RaceRoute } from '../track/route';
 
@@ -85,10 +87,56 @@ export class AIDriver {
   private mistakeCooldown = 0;
   private mistakeWideSign = 0;
 
-  // Nitro latch, burst timer & cooldown so boosts don't flicker or dump the whole tank on lap 1.
+  // Nitro latch, burst timer & cooldown. Pursuit affects decisions, never car physics.
   private nitroActive = false;
   private nitroBurstT = 0;
   private nitroCooldown = 0;
+  private pursuit = 0;
+  private readonly airborneSection = createSection();
+  private difficulty = 0;
+  private difficultyRevision = -1;
+  get difficultyAdjustment() { return this.difficulty; }
+  /** Planning allowance only: shared by corner targets and nitro braking runway. */
+  get cornerPlanningBudget() {
+    if (!this.competitive) return AI.lateralGrip;
+    const adaptation = DDA.enabled ? Math.max(0, this.difficulty) * Math.max(0, Math.min(1, DDA.strength)) : 0;
+    return Math.min(85, this.pace.lateralGrip + Math.max(0, Math.min(3, DDA.cornerBudgetBonus)) * adaptation);
+  }
+  clearDifficulty() { this.difficulty = 0; this.difficultyRevision = -1; }
+  updateDifficulty(car: CarPhysics, target: number, dt: number, freeze: boolean, inactive = false) {
+    if (this.difficultyRevision !== car.placementRevision) this.clearDifficulty();
+    this.difficultyRevision = car.placementRevision;
+    if (!DDA.enabled || DDA.strength <= 0 || !this.competitive || this.isAutopilot || inactive) {
+      this.clearDifficulty(); return;
+    }
+    this.difficulty = advanceDifficulty(this.difficulty, Math.max(-1, Math.min(1, target)), dt, freeze);
+  }
+  private catchup = 0;
+  private catchupRevision = -1;
+  private readonly modifiers: DriveModifiers = { speed: 1, acceleration: 1 };
+  get catchupPressure() { return this.catchup; }
+  clearCatchup() {
+    this.catchup = 0;
+    this.modifiers.speed = this.modifiers.acceleration = 1;
+  }
+  updateCatchup(car: CarPhysics, gap: number, dt: number) {
+    if (this.catchupRevision !== car.placementRevision) this.clearCatchup();
+    this.catchupRevision = car.placementRevision;
+    this.modifiers.speed = this.modifiers.acceleration = 1;
+    if (!this.competitive || this.isAutopilot || !CATCHUP.enabled || CATCHUP.strength <= 0) {
+      this.clearCatchup(); return;
+    }
+    const raw = Math.max(0, Math.min(1, (gap - CATCHUP.startGap) / Math.max(1, CATCHUP.fullGap - CATCHUP.startGap)));
+    const seconds = raw > this.catchup ? CATCHUP.riseSeconds : CATCHUP.fallSeconds;
+    const step = dt / Math.max(dt, seconds);
+    this.catchup = Math.min(raw, this.catchup + Math.max(-step, Math.min(step, raw - this.catchup)));
+  }
+  driveModifiers(car: CarPhysics): Readonly<DriveModifiers> {
+    if (this.catchupRevision !== car.placementRevision) this.clearCatchup();
+    if (this.difficultyRevision !== -1 && this.difficultyRevision !== car.placementRevision) { this.clearDifficulty(); this.modifiers.speed = this.modifiers.acceleration = 1; }
+    return this.modifiers;
+  }
+
 
   /** Player autopilot (skill >= 1) keeps today's reference behaviour so `?autopilot` tests stay comparable. */
   private readonly isAutopilot: boolean;
@@ -100,6 +148,7 @@ export class AIDriver {
     readonly skill: number,
     phase?: number,
     seed?: number,
+    private readonly competitive = false,
   ) {
     this.isAutopilot = skill >= 1;
     this.hasOncoming = track.edges.some(e => e.profile.lanes.some(l => l.direction === -1));
@@ -113,10 +162,15 @@ export class AIDriver {
     this.initFromSeed();
   }
 
+  private get pace() { return this.competitive ? COMPETITIVE_AI : AI; }
+
   /** Current chosen passing side (-1 left, 0 none, +1 right); read-only diagnostic for tests. */
   get currentPassSide(): -1 | 0 | 1 {
     return this.passSide;
   }
+
+  /** Smoothed chasing intent, for diagnostics; it never changes physical car stats. */
+  get pursuitPressure(): number { return this.pursuit; }
 
   /** True on the step a committed passing side was dropped/switched because that side truly closed. */
   get lastPassSideClosed(): boolean {
@@ -147,7 +201,7 @@ export class AIDriver {
       this.nitroEagerness = this.nextRand(); // [0, 1)
       this.mistakeCooldown = 5 + this.nextRand() * 12;
       // Stagger initial nitro readiness so rivals don't all dump their starting tank on the first straight.
-      this.nitroCooldown = 1.5 + this.nitroEagerness * 28;
+      this.nitroCooldown = Math.min(this.pace.nitroInitialDelayMax, 1.5 + this.nitroEagerness * 28);
     }
   }
 
@@ -183,6 +237,9 @@ export class AIDriver {
     this.nitroActive = false;
     this.nitroBurstT = 0;
     this.nitroCooldown = 0;
+    this.pursuit = 0;
+    this.clearCatchup();
+    this.clearDifficulty();
     this.initFromSeed();
   }
 
@@ -201,6 +258,9 @@ export class AIDriver {
     this.droppedSide = 0;
     this.alongsideCar = null;
     this.alongsideSign = 0;
+    this.pursuit = 0;
+    this.clearCatchup();
+    this.clearDifficulty();
   }
 
   drive(
@@ -210,9 +270,15 @@ export class AIDriver {
     dt: number,
     speedMul = 1,
     traffic?: readonly TrafficObstacle[],
+    gapAhead = 0,
   ): DriveInput {
     if (this.isAutopilot) {
       return this.driveAutopilot(car, others, time, dt, speedMul, traffic);
+    }
+    if (this.competitive) {
+      this.pursuit = advancePursuit(this.pursuit, speedMul < 1 ? 0 : gapAhead, dt);
+      // Count real fixed-step time, including corners and following, rather than eligible boost time.
+      this.nitroCooldown = Math.max(0, this.nitroCooldown - dt);
     }
     return this.driveRival(car, others, time, dt, speedMul, traffic);
   }
@@ -220,7 +286,7 @@ export class AIDriver {
   /** Pursuit follows the road below a flight without confirming race progress in the air. */
   private guidanceS(car: CarPhysics): number {
     if (!this.track.verticalCurvatureAt || car.grounded) return car.s;
-    const road = this.track.sampleAt(car.s + car.airTime * car.speed, this.section);
+    const road = this.track.sampleAt(car.s + car.airTime * car.speed, this.airborneSection);
     return this.track.project(car.x, road.position.y, car.z, car.routeProjection.hint, this.airProjection)?.s ?? car.s;
   }
 
@@ -323,7 +389,7 @@ export class AIDriver {
     o.nitro = false;
     o.handbrake = false;
 
-    if (v < 2) this.stuckT += dt;
+    if (v < 2 && o.throttle > 0 && o.brake === 0) this.stuckT += dt;
     else this.stuckT = 0;
     if (this.stuckT > 3) {
       car.placeAt(s, this.lane);
@@ -838,7 +904,7 @@ export class AIDriver {
     o.nitro = false;
     o.handbrake = false;
 
-    if (v < 2) this.stuckT += dt;
+    if (v < 2 && o.throttle > 0 && o.brake === 0) this.stuckT += dt;
     else this.stuckT = 0;
     if (this.stuckT > 3) {
       car.placeAt(s, this.lane);
@@ -965,23 +1031,37 @@ export class AIDriver {
     // against cornering grip via `archetype` so rivals battle on both straights and bends.
     const speedShare = Math.max(
       0.76,
-      Math.min(1, AI.topSpeedBase - Math.max(0, deficit - 0.04) * AI.topSpeedSpread + this.archetype * AI.speedJitter),
+      Math.min(1, this.pace.topSpeedBase - Math.max(0, deficit - 0.04) * this.pace.topSpeedSpread + this.archetype * AI.speedJitter),
     );
     const cornerShare = Math.max(
       0.74,
-      Math.min(0.99, 1 - deficit * AI.cornerSkillSpread - this.archetype * AI.traitJitter),
+      Math.min(0.99, 1 - deficit * this.pace.cornerSkillSpread - this.archetype * AI.traitJitter),
     );
     const brakeScale = Math.max(
       1.0,
-      Math.min(1.45, 1 + deficit * AI.brakePointSpread + (this.brakeBias + 1) * 0.5 * AI.traitJitter * 1.4),
+      Math.min(1.45, 1 + deficit * this.pace.brakePointSpread + (this.brakeBias + 1) * 0.5 * AI.traitJitter * 1.4),
     );
-    const straightCap = car.stats.maxSpeed * speedShare * speedMul;
+    let straightCap = car.stats.maxSpeed * speedShare * speedMul;
+    const pressure = this.catchupRevision === car.placementRevision && CATCHUP.enabled
+      ? this.catchup * Math.max(0, Math.min(2, CATCHUP.strength)) : 0;
+    const difficulty = DDA.enabled && this.difficultyRevision === car.placementRevision
+      ? this.difficulty * Math.max(0, Math.min(1, DDA.strength)) : 0;
+    const catchupStrength = CATCHUP.enabled ? Math.max(0, Math.min(2, CATCHUP.strength)) : 0;
+    const speedBonus = Math.max(-DDA.speedBonus, Math.min(Math.max(DDA.speedBonus, CATCHUP.speedBonus * catchupStrength),
+      CATCHUP.speedBonus * pressure + DDA.speedBonus * difficulty));
+    const accelBonus = Math.max(-DDA.accelBonus, Math.min(Math.max(DDA.accelBonus, CATCHUP.accelBonus * catchupStrength),
+      CATCHUP.accelBonus * pressure + DDA.accelBonus * difficulty));
+    const assistedCap = straightCap + (car.stats.maxSpeed - straightCap) * Math.min(1, pressure)
+      + car.stats.maxSpeed * speedBonus;
+    const peak = Math.max(v, car.stats.maxSpeed * (1 + speedBonus));
 
     const baseHorizon = (30 + v * 1.1) * brakeScale;
-    const effectiveHorizon =
+    let effectiveHorizon =
       this.mistakeKind === 'earlyBrake' && this.mistakeT > 0
         ? baseHorizon * (1 + 0.4 * AI.mistakeStrength)
         : baseHorizon;
+    if (speedBonus > 0) effectiveHorizon = Math.max(effectiveHorizon,
+      peak * peak / (2 * Math.max(1, car.stats.brake * AI.brakeDecelFraction)) + AI.brakeBuffer + peak * AI.brakeReactionTime);
     let maxC = 0;
     let peakSignedC = 0;
     let nearMaxC = 0;
@@ -1022,8 +1102,10 @@ export class AIDriver {
     // --- 2. Small mistakes (rivals only, during active racing) ---------------
     this.updateMistakes(dt, v, maxC, peakSignedC, coolingDown, deficit);
 
-    const effectiveGrip = AI.lateralGrip * cornerShare;
-    let cornerTarget = Math.sqrt(effectiveGrip / Math.max(maxC, 1e-4));
+    const effectiveGrip = this.cornerPlanningBudget * cornerShare;
+    let cornerTarget = this.competitive
+      ? cornerApproachSpeed(t, s, effectiveHorizon, v, car.stats.brake, effectiveGrip)
+      : Math.sqrt(effectiveGrip / Math.max(maxC, 1e-4));
     if (this.mistakeT > 0) {
       if (this.mistakeKind === 'earlyBrake') {
         cornerTarget *= Math.max(0.88, 1 - 0.06 * AI.mistakeStrength);
@@ -1036,6 +1118,15 @@ export class AIDriver {
 
     const crestCap = t.verticalCurvatureAt ? this.crestSpeed(s, effectiveHorizon) : Infinity;
     if (t.verticalCurvatureAt) cornerTarget = Math.min(cornerTarget, crestCap);
+    let catchupSafe = (pressure > 0 || difficulty !== 0) && car.grounded && !car.airborne && v >= CATCHUP.minSpeed
+      && !car.touchingWall && car.touching.size === 0 && car.slip < 0.12 && !car.drifting
+      && this.mistakeT <= 0 && cornerTarget >= assistedCap;
+    if (catchupSafe) {
+      for (let ahead = 0; ahead <= effectiveHorizon; ahead += 1) {
+        if (t.isJumpAt?.(s + ahead)) { catchupSafe = false; break; }
+      }
+    }
+    if (catchupSafe) straightCap = assistedCap;
     const baseTarget = Math.min(straightCap, cornerTarget);
 
     // --- 3. Overtaking & side-by-side lane selection -------------------------
@@ -1074,8 +1165,9 @@ export class AIDriver {
     for (let i = 0; i < others.length; i++) {
       const other = others[i];
       if (other === car) continue;
-      const ds = wrapDelta(s, other.s, t.length);
+      const ds = wrapDelta(s, this.competitive ? this.guidanceS(other) : other.s, t.length);
       if (ds <= 0 || ds >= AI.passLookAhead) continue;
+      if (this.competitive && ds <= AI.yieldTieDistance && !yieldsToRacer(car, other, others, ds)) continue;
       const oLat = other.proj.lateral;
       const blocksPath = Math.abs(oLat - myLat) < passClear * 0.9 || Math.abs(oLat - desiredLane) < passClear * 0.9;
       if (!blocksPath) continue;
@@ -1287,7 +1379,7 @@ export class AIDriver {
     for (let i = 0; i < others.length; i++) {
       const other = others[i];
       if (other === car) continue;
-      const ds = wrapDelta(s, other.s, t.length);
+      const ds = wrapDelta(s, this.competitive ? this.guidanceS(other) : other.s, t.length);
       if (ds <= -AI.alongsideBehind || ds >= AI.alongsideAhead) continue;
       // Exclude the blocker ahead when our noses haven't overlapped yet (overtaking handles it).
       if (other === blocker && ds > minBodyGap + 0.6) continue;
@@ -1320,7 +1412,7 @@ export class AIDriver {
         const cap = oLat - sideClear - chordShift;
         if (cap < -boundLeft) {
           squeezed = true;
-          if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, other.fwdSpeed - 3);
+          if (this.competitive ? yieldsToRacer(car, other, others, ds) : ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, other.fwdSpeed - 3);
         }
         maxAllowed = Math.min(maxAllowed, cap);
       } else {
@@ -1328,15 +1420,14 @@ export class AIDriver {
         const floor = oLat + sideClear - chordShift;
         if (floor > boundRight) {
           squeezed = true;
-          if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, other.fwdSpeed - 3);
+          if (this.competitive ? yieldsToRacer(car, other, others, ds) : ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, other.fwdSpeed - 3);
         }
         minAllowed = Math.max(minAllowed, floor);
       }
 
       // Narrow road ahead while side-by-side: trailing car yields cleanly before entering the funnel.
-      // On network routes only the car actually behind yields: two level cars would otherwise both
-      // yield to each other's speed - 3.5 and stop for good in a narrow deck corner (T5).
-      if (passLeft + passRight < sideClear + 1.2 && (t.verticalCurvatureAt ? ds > 0 : ds > -0.2)) {
+      // A stable tie-break makes exactly one of two level entrants yield, preventing mutual stops.
+      if (passLeft + passRight < sideClear + 1.2 && (this.competitive ? yieldsToRacer(car, other, others, ds) : (t.verticalCurvatureAt ? ds > 0 : ds > -0.2))) {
         squeezed = true;
         squeezeYieldSpeed = Math.min(squeezeYieldSpeed, other.fwdSpeed - 3.5);
       }
@@ -1419,7 +1510,12 @@ export class AIDriver {
       squeezed = true;
       if (nearestAlongside) {
         desiredLane = nearestAlongsideSign < 0 ? -boundLeft : boundRight;
-        if (wrapDelta(s, nearestAlongside.s, t.length) > -0.4) {
+        const gap = wrapDelta(s, nearestAlongside.s, t.length);
+        // Civilians retain traffic-specific yielding; network entrants share one tie-break rule.
+        const yieldToNeighbour = this.competitive && others.includes(nearestAlongside)
+          ? yieldsToRacer(car, nearestAlongside, others, gap)
+          : gap > -0.4;
+        if (yieldToNeighbour) {
           squeezeYieldSpeed = Math.min(squeezeYieldSpeed, nearestAlongsideSpeed - 4);
         }
       } else {
@@ -1525,13 +1621,18 @@ export class AIDriver {
             traffic,
           );
 
+    this.modifiers.speed = this.modifiers.acceleration = 1;
+    if (catchupSafe && brake === 0 && yieldCap === Infinity && !useNitro) {
+      this.modifiers.speed = 1 + speedBonus;
+      this.modifiers.acceleration = 1 + accelBonus;
+    }
     o.nitro = useNitro;
     o.throttle = useNitro || v < target ? 1 : 0;
     o.brake = brake;
     o.handbrake = false;
 
-    // --- 8. Stuck recovery ---------------------------------------------------
-    if (v < 2) this.stuckT += dt;
+    // --- 8. Stuck recovery: a deliberate traffic stop is not a failed attempt to move. ---
+    if (v < 2 && o.throttle > 0 && o.brake === 0) this.stuckT += dt;
     else this.stuckT = 0;
     if (this.stuckT > 3) {
       car.placeAt(s, this.lane);
@@ -1544,7 +1645,8 @@ export class AIDriver {
     if (this.nitroActive) {
       this.nitroActive = false;
       this.nitroBurstT = 0;
-      this.nitroCooldown = Math.max(this.nitroCooldown, AI.nitroCooldown);
+      const cooldown = this.pace.nitroCooldown * (this.competitive ? 1 - this.pursuit * COMPETITIVE_AI.pursuitCooldownReduction : 1);
+      this.nitroCooldown = Math.max(this.nitroCooldown, cooldown);
     }
     return false;
   }
@@ -1557,7 +1659,7 @@ export class AIDriver {
     coolingDown: boolean,
     deficit: number,
   ) {
-    if (coolingDown || AI.mistakeRate <= 0) {
+    if (coolingDown || this.pace.mistakeRate <= 0) {
       this.mistakeKind = 'none';
       this.mistakeT = 0;
       return;
@@ -1572,7 +1674,7 @@ export class AIDriver {
       return;
     }
 
-    this.mistakeCooldown -= dt;
+    this.mistakeCooldown -= dt * (this.competitive ? 1 - this.pursuit * COMPETITIVE_AI.pursuitMistakeReduction : 1);
     if (this.mistakeCooldown <= 0 && v > 25 && maxC > 0.004) {
       const roll = this.nextRand();
       if (roll < 0.35) {
@@ -1586,7 +1688,7 @@ export class AIDriver {
         this.mistakeT = 1.0 + this.nextRand() * 0.8;
         this.mistakeWideSign = peakSignedC > 0 ? -1 : 1; // outside of the turn
       }
-      const ratePerMin = AI.mistakeRate * (0.75 + deficit * 3.0);
+      const ratePerMin = this.pace.mistakeRate * (0.75 + deficit * 3.0);
       const meanWait = 60 / Math.max(0.1, ratePerMin);
       this.mistakeCooldown = (0.45 + this.nextRand() * 1.1) * meanWait;
     }
@@ -1604,6 +1706,7 @@ export class AIDriver {
     blocked: boolean,
     traffic?: readonly TrafficObstacle[],
   ): boolean {
+    if (this.competitive) return this.updateCompetitiveNitro(car, others, dt, v, s, myLat, cornerTarget, coolingDown, blocked, traffic);
     if (this.nitroCooldown > 0) this.nitroCooldown = Math.max(0, this.nitroCooldown - dt);
 
     if (coolingDown || this.mistakeT > 0 || blocked) {
@@ -1656,13 +1759,13 @@ export class AIDriver {
 
     if (this.nitroActive) {
       this.nitroBurstT += dt;
-      if (!straightOk || !clearAhead || cornerTarget < v + 3 || this.nitroBurstT >= AI.nitroBurstMax) {
+      if (!straightOk || !clearAhead || cornerTarget < v + 3 || this.nitroBurstT >= this.pace.nitroBurstMax) {
         return this.stopNitro();
       }
       return true;
     }
 
-    const startTank = Math.min(0.9, AI.nitroMinTank + this.nitroEagerness * 0.14);
+    const startTank = Math.min(0.9, this.pace.nitroMinTank + this.nitroEagerness * 0.14);
     if (
       this.nitroCooldown <= 0 &&
       car.nitro >= startTank &&
@@ -1671,6 +1774,56 @@ export class AIDriver {
       clearAhead &&
       cornerTarget > v + 8
     ) {
+      this.nitroActive = true;
+      this.nitroBurstT = 0;
+    }
+    return this.nitroActive;
+  }
+
+  /** Plan a useful attack/defence burst with enough runway left to brake; share ordinary fuel rules. */
+  private updateCompetitiveNitro(
+    car: CarPhysics, others: CarPhysics[], dt: number, v: number, s: number, myLat: number,
+    cornerTarget: number, coolingDown: boolean, blocked: boolean, traffic?: readonly TrafficObstacle[],
+  ): boolean {
+    if (coolingDown || this.mistakeT > 0 || blocked || car.nitro < car.stats.drainRate * dt) return this.stopNitro();
+
+    let tactical = this.pursuit;
+    const latCheck = CAR_HALF_WIDTH * 2 + 1;
+    for (const other of others) {
+      if (other === car || Math.abs(other.y - car.y) > 2.5) continue;
+      const ds = wrapDelta(s, this.guidanceS(other), this.track.length);
+      if (ds > 0 && ds < AI.nitroClearAhead &&
+          (Math.abs(other.proj.lateral - myLat) < latCheck || Math.abs(other.proj.lateral - this.lane) < latCheck)) {
+        return this.stopNitro();
+      }
+      if ((ds > 0 && ds < COMPETITIVE_AI.nitroAttackRange) ||
+          (ds < 0 && ds > -COMPETITIVE_AI.nitroDefendRange && other.fwdSpeed > v + 2)) tactical = 1;
+    }
+    if (traffic) {
+      for (const obs of traffic) {
+        if (Math.abs(obs.y - car.y) > 2.5) continue;
+        const ds = wrapDelta(s, obs.s, this.track.length);
+        const clearBase = Math.max(AI.nitroClearAhead, AI.trafficNitroClearAhead);
+        const clearDist = this.hasOncoming && obs.speedAlong < 0 ? Math.max(clearBase, (v - obs.speedAlong) * AI.oncomingReturnTime)
+          : obs.wrecked ? clearBase + 25 : clearBase;
+        const latGap = CAR_HALF_WIDTH + obs.halfWidth + 1.2;
+        if (ds > 0 && ds < clearDist &&
+            (Math.abs(obs.lateral - myLat) < latGap || Math.abs(obs.lateral - this.lane) < latGap)) return this.stopNitro();
+      }
+    }
+
+    const deficit = Math.max(0, 1 - this.skill);
+    const cornerShare = Math.max(0.74, Math.min(0.99, 1 - deficit * COMPETITIVE_AI.cornerSkillSpread - this.archetype * AI.traitJitter));
+    const runway = nitroRunwayTime(this.track, s, v, car.stats, this.cornerPlanningBudget * cornerShare);
+    const burstLimit = COMPETITIVE_AI.nitroBurstMax + tactical * COMPETITIVE_AI.nitroTacticalBurstBonus;
+    if (this.nitroActive) {
+      this.nitroBurstT += dt;
+      if (runway < dt || cornerTarget < v + 3 || this.nitroBurstT >= burstLimit) return this.stopNitro();
+      return true;
+    }
+    const startTank = COMPETITIVE_AI.nitroMinTank + this.nitroEagerness * 0.04 * (1 - tactical * 0.5);
+    if (this.nitroCooldown <= 0 && car.nitro >= startTank && v >= COMPETITIVE_AI.nitroMinSpeed &&
+        runway >= COMPETITIVE_AI.nitroMinWindow && cornerTarget > v + 8) {
       this.nitroActive = true;
       this.nitroBurstT = 0;
     }

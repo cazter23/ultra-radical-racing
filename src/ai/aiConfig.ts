@@ -3,6 +3,9 @@
 export const AI = {
   count: 5,
   lateralGrip: 42, // m/s² — reference cornering grip (autopilot & base for rivals)
+  brakeDecelFraction: 0.6, // conservative share of the car's brake acceleration for bend planning
+  brakeBuffer: 8, // m kept before the sampled corner for braking margin
+  brakeReactionTime: 0.12, // s of extra braking margin at current speed
   lookAheadBase: 14,
   lookAheadPerSpeed: 0.5,
   steerGain: 2.6,
@@ -15,11 +18,11 @@ export const AI = {
   tightCornerChordComp: 0.7, // fraction of tight-corner margin subtracted from neighbour offsets for chord-cut
 
   // Per-driver character (rivals only; player autopilot at skill=1 keeps reference behaviour)
-  topSpeedBase: 0.915, // straight-line speed cap share for the fastest rival (anchors near drag-limited speed)
+  topSpeedBase: 0.915, // straight-line cap share; racers still use ordinary thrust and drag
   topSpeedSpread: 0.95, // straight-line cap loss per unit skill below top rival
   speedJitter: 0.038, // straight-line speed contrast (±fraction of car.stats.maxSpeed, traded against cornering)
   cornerSkillSpread: 1.15, // lateralGrip share loss per unit (1 - skill)
-  brakePointSpread: 2.0, // braking horizon increase per unit (1 - skill); lower skill brakes earlier
+  brakePointSpread: 2.0, // planning horizon increase per unit (1 - skill)
   traitJitter: 0.095, // cornering/braking personality contrast (±fraction, opposite to speedJitter)
 
   // Overtaking, side-by-side clearance & hysteresis
@@ -29,6 +32,7 @@ export const AI = {
   passMinGap: 0.6, // m minimum extra gap beyond 2× CAR_HALF_WIDTH before a committed side counts as closed
   sideClearance: 3.5, // m minimum centre-to-centre separation kept from cars alongside
   sideHysteresis: 0.8, // m lateral crossover required before flipping which side of a neighbour we hold
+  yieldTieDistance: 0.5, // m longitudinal deadband for stable entrant-order right of way
   alongsideBehind: 3.6, // m behind car centre counted as alongside (capsule length = 3.0 m)
   alongsideAhead: 4.4, // m ahead of car centre counted as alongside (excludes blockers further ahead)
   passHysteresis: 2.2, // m extra room required on the other side before switching sides
@@ -57,6 +61,7 @@ export const AI = {
   nitroClearAhead: 26, // m clear ahead in our lane before boosting
   nitroBurstMax: 0.95, // s max continuous boost burst so rivals spread nitro across laps
   nitroCooldown: 3.5, // s minimum gap between rival nitro bursts
+  nitroInitialDelayMax: 30, // s cap on seeded initial readiness delay
 
   // Traffic & wreck avoidance (read only when world.traffic is active; traffic-off path untouched)
   oncomingReturnTime: 1.6, // s reserved to clear an opposing lane before a meeting
@@ -67,4 +72,43 @@ export const AI = {
   trafficTightWallMargin: 2.0, // m fallback wall margin only when normal margin leaves no passing room
   trafficTightPassGap: 0.55, // m minimum extra body-to-body gap in narrow-street squeeze fallback
   trafficFunnelStoppedSpeed: 2, // m/s; on network routes a traffic obstacle this slow (or wrecked) is passed at a crawl, never yielded behind in a narrow funnel (T5)
+};
+
+// Opt-in pace for authored circuits; all values are live planning controls, not physical bonuses.
+export const COMPETITIVE_AI = {
+  lateralGrip: 82,
+  topSpeedBase: 0.96,
+  topSpeedSpread: 0.45,
+  cornerSkillSpread: 0.5,
+  brakePointSpread: 0.8,
+  mistakeRate: 2.0,
+  nitroMinTank: 0.04,
+  nitroMinSpeed: 34,
+  nitroPlanAhead: 340, // m scanned for a usable boost followed by safe braking
+  nitroMinWindow: 0.4, // s of useful boost required to start
+  nitroBurstMax: 2.25,
+  nitroAttackRange: 100,
+  nitroDefendRange: 45,
+  nitroTacticalBurstBonus: 0.75,
+  nitroCooldown: 1,
+  nitroInitialDelayMax: 5,
+  pursuitStartGap: 35, // m to the next unfinished racer ahead, using confirmed race progress
+  pursuitFullGap: 180,
+  pursuitResponseTime: 3, // s to move from zero to full pressure (and back)
+  pursuitMistakeReduction: 0.65, // fewer deliberate mistakes, never extra grip/thrust/fuel
+  pursuitCooldownReduction: 0.5,
+};
+
+/** Bounded, opt-in race catch-up; independent from tactical pursuit. */
+export const CATCHUP = {
+  enabled: true, strength: 1.53, startGap: 60, fullGap: 240,
+  riseSeconds: 4, fallSeconds: 2, speedBonus: 0.08, accelBonus: 0.20,
+  minSpeed: 20,
+};
+
+/** In-race pace learning; shared physical assistance still has a single upper budget. */
+export const DDA = {
+  enabled: true, strength: 1, speedBonus: 0.03, accelBonus: 0.06, cornerBudgetBonus: 3,
+  deadband: 0.02, fullDifference: 0.08, riseRate: 0.05, fallRate: 0.025,
+  closeGap: 60, finishFraction: 0.25, impactThreshold: 3,
 };

@@ -1,5 +1,6 @@
-// The simulated world: track, cars, physics world, player, sim clock. Node-safe: type imports only,
-// so headless tests can build a World from bare physics cars.
+// The simulated world: track, cars, physics world, player, sim clock. Node-safe;
+// headless tests build a World from bare physics cars and plain DDA diagnostics.
+import { newDdaDiagnostics, type DdaDiagnostics } from '../ai/dda';
 import type { AIDriver } from '../ai/AIDriver';
 import type { CarContact, CarPhysics } from '../car/CarPhysics';
 import type { DrivetrainState } from '../car/drivetrain';
@@ -51,6 +52,8 @@ export interface World<C extends CarEntity = CarEntity> {
   race: RaceState | null;
   /** Pooled civilian traffic runtime when enabled on a flat route, else null. */
   traffic: TrafficRuntime | null;
+  /** Read-only telemetry owned by the DDA system. */
+  dda: Readonly<DdaDiagnostics>;
   /** Callbacks invoked by `restartRace(world)` after resetting physics and cars, so systems clear closure state. */
   resetHooks: (() => void)[];
 }
@@ -72,6 +75,7 @@ export function createWorld<C extends CarEntity>(track: DrivingRoute, cars: C[])
     drivetrains: new Map(),
     race: null,
     traffic: null,
+    dda: newDdaDiagnostics(),
     resetHooks: [],
   };
 }

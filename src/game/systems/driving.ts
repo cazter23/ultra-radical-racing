@@ -3,10 +3,24 @@ import type { DriveInput } from '../../input/Keyboard';
 import { gridSlot } from '../grid';
 import { RACE } from '../raceConfig';
 import type { System } from '../system';
-import type { World } from '../world';
+import type { CarEntity, World } from '../world';
 
 const HOLD_BRAKE: DriveInput = { throttle: 0, brake: 1, steer: 0, nitro: false, handbrake: false };
 const HOLD_STILL: DriveInput = { throttle: 0, brake: 0, steer: 0, nitro: false, handbrake: false };
+
+/** Confirmed, unwrapped race progress avoids chasing lapped cars or a car that has already finished. */
+export function gapToNextRacer(world: World, car: CarEntity): number {
+  const own = world.race?.cars.get(car);
+  if (!own || own.finishTime !== null) return 0;
+  let nearest = Infinity;
+  for (const other of world.cars) {
+    const state = world.race!.cars.get(other);
+    if (!state || state.finishTime !== null) continue;
+    const gap = state.progress - own.progress;
+    if (gap > 0) nearest = Math.min(nearest, gap);
+  }
+  return nearest < Infinity ? nearest : 0;
+}
 
 /**
  * Fixed step 1: pick each car's input (AI or player), then run its handling (the car moves in the
@@ -54,14 +68,14 @@ export function drivingSystem(world: World, readPlayerInput: () => DriveInput): 
             }
           } else {
             const d = car.driver;
-            input = d ? d.drive(car.phys, world.physList, world.time, dt, 1, trafficObs) : playerInput;
+            input = d ? d.drive(car.phys, world.physList, world.time, dt, 1, trafficObs, gapToNextRacer(world, car)) : playerInput;
             if (d && car === world.player) {
               input.nitro = playerInput.nitro; // autopilot still lets you test nitro
             }
           }
         }
         world.inputs.set(car, input);
-        car.phys.drive(input, dt);
+        car.phys.drive(input, dt, car.role === 'rival' ? car.driver?.driveModifiers?.(car.phys) : undefined);
       }
       world.traffic?.driveCivilians(dt);
     },

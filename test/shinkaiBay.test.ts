@@ -19,7 +19,7 @@ import { getTrackDef } from '../src/tracks/registry';
 
 const DT = 1 / 120;
 const SEEDS = [1234, 42, 991122] as const;
-const LAPS = 2;
+const LAPS = 3;
 const route = new NetworkRoute(SHINKAI_BAY_TRACK);
 const worlds: PhysicsWorld[] = [];
 const savedRace = { ...RACE };
@@ -71,7 +71,7 @@ describe('C1b: Shinkai Bay route data', () => {
   });
 });
 
-interface CarRun { lapTimes: number[]; wallTouchSteps: number; resets: number; badLaunches: number; jumps: number; landings: number }
+interface CarRun { role: 'player' | 'rival'; lapTimes: number[]; boostSeconds: number[]; wallTouchSteps: number; resets: number; badLaunches: number; jumps: number; landings: number }
 
 /** Runs a seeded race with the game's own world builder and systems, recording per-car telemetry. */
 function runRace(seed: number, entrants?: 1): CarRun[] {
@@ -82,17 +82,19 @@ function runRace(seed: number, entrants?: 1): CarRun[] {
   RACE.finishGraceSeconds = 60;
   const systems = createStepSystems(world, new EventBus(), emptyInput, { laps: LAPS });
   const jumps = (world.track as NetworkRoute).jumpRanges;
-  const runs: CarRun[] = world.cars.map(() => ({ lapTimes: [], wallTouchSteps: 0, resets: 0, badLaunches: 0, jumps: 0, landings: 0 }));
+  const runs: CarRun[] = world.cars.map(c => ({ role: c.role, lapTimes: [], boostSeconds: [0, 0, 0], wallTouchSteps: 0, resets: 0, badLaunches: 0, jumps: 0, landings: 0 }));
   world.cars.forEach((c, k) => {
     const place = c.phys.placeAt.bind(c.phys);
     c.phys.placeAt = (s, lat) => { runs[k].resets++; place(s, lat); };
   });
   const wasAirborne = world.cars.map(() => false);
-  for (let step = 0; step < 150 / DT && world.race!.phase !== 'finished'; step++) {
+  for (let step = 0; step < 210 / DT && world.race!.phase !== 'finished'; step++) {
     const sBefore = world.cars.map(c => c.phys.s);
     stepWorld(world, systems, DT);
     world.cars.forEach((c, k) => {
       const p = c.phys;
+      const state = world.race!.cars.get(c)!;
+      if (p.boosting && state.finishTime === null) runs[k].boostSeconds[Math.min(LAPS - 1, state.lapTimes.length)] += DT;
       if (world.physics.wallContact(p.collider) !== null) runs[k].wallTouchSteps++;
       if (p.airborne && !wasAirborne[k]) {
         if (jumps.some(j => sBefore[k] >= j.startS - 2 && sBefore[k] <= j.endS + 8)) runs[k].jumps++;
@@ -116,10 +118,10 @@ describe('C1b: AI laps of Shinkai Bay', () => {
     expect(solo.wallTouchSteps).toBe(0);
   });
 
-  it.each(SEEDS)('seed %i: six cars finish 2 laps with no resets, clean jumps and <= 2 wall-touch steps per lap', seed => {
+  it.each(SEEDS)('seed %i: six cars finish 3 laps with no resets, clean jumps and <= 2 wall-touch steps per lap', seed => {
     const runs = runRace(seed);
     console.log(`Shinkai seed ${seed}`, JSON.stringify(runs.map(r => ({
-      laps: r.lapTimes.map(t => +t.toFixed(2)), wall: r.wallTouchSteps, resets: r.resets, jumps: r.jumps, landings: r.landings,
+      laps: r.lapTimes.map(t => +t.toFixed(2)), boost: r.boostSeconds.map(t => +t.toFixed(2)), wall: r.wallTouchSteps, resets: r.resets, jumps: r.jumps, landings: r.landings,
     }))));
     for (const r of runs) {
       expect(r.lapTimes).toHaveLength(LAPS);
@@ -128,9 +130,17 @@ describe('C1b: AI laps of Shinkai Bay', () => {
       expect(r.jumps).toBe(LAPS);
       expect(r.landings).toBe(LAPS);
       expect(r.wallTouchSteps).toBeLessThanOrEqual(2 * LAPS);
-      // Pack racing costs up to ~4 s on the solo pace (lap 1 also holds the standing start).
-      expect(r.lapTimes[1]).toBeGreaterThan(50);
-      expect(r.lapTimes[1]).toBeLessThan(57);
+      // The 82 baseline and DDA ceiling of 85 intentionally permit 40–41 s assisted laps.
+      // Reference autopilot retains its old limits; checkpoint/jump/reset guards above still apply.
+      for (const lap of r.lapTimes.slice(1)) {
+        expect(lap).toBeGreaterThan(r.role === 'rival' ? 39.5 : 50);
+        expect(lap).toBeLessThan(r.role === 'rival' ? 50 : 57);
+      }
+    }
+    for (let lap = 1; lap < LAPS; lap++) {
+      const leadingLap = Math.min(...runs.filter(r => r.role === 'rival').map(r => r.lapTimes[lap]));
+      expect(leadingLap).toBeGreaterThan(39.5);
+      expect(leadingLap).toBeLessThan(44.5);
     }
   }, 60000);
 });

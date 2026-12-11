@@ -29,7 +29,11 @@ import { createProjection, createSection, type Hint } from '../track/route';
  * `vx, vz` and `yawRate` belong to handling: they're written to the body before the Rapier step,
  * and after it the velocity takes the contact impulses and the wall response.
  */
+export interface DriveModifiers { speed: number; acceleration: number }
+
 export class CarPhysics {
+  /** Invalidates external driving intent on every teleport, including fall recovery. */
+  placementRevision = 0;
   x = 0;
   z = 0;
   y = 0;
@@ -51,6 +55,7 @@ export class CarPhysics {
   longAccel = 0;
   drifting = false;
   handbraking = false;
+  driftInputActive = false;
 
   nitro: number;
   boosting = false;
@@ -138,6 +143,7 @@ export class CarPhysics {
    * `this.physics` (called after `physics.reset()` during `restartRace`, before `placeAt`).
    */
   reset() {
+    this.placementRevision = 0;
     this.x = this.z = this.heading = 0;
     this.y = this.vy = this.prevY = 0;
     this.grounded = true;
@@ -151,7 +157,7 @@ export class CarPhysics {
     this.vx = this.vz = this.yawRate = this.steer = 0;
     this.prevX = this.prevZ = this.prevHeading = 0;
     this.fwdSpeed = this.latSpeed = this.slip = this.longAccel = 0;
-    this.drifting = this.handbraking = false;
+    this.drifting = this.handbraking = this.driftInputActive = false;
     this.nitro = this.stats.startingNitro;
     this.boosting = this.nearMissWall = this.nearMissCar = false;
     this.wallImpact = 0;
@@ -185,6 +191,7 @@ export class CarPhysics {
    * support is probed at the spawn point, so a spawn on a grade or deck starts on the right surface.
    */
   activateAt(x: number, y: number, z: number, heading: number, speed: number, hint?: Readonly<Hint>) {
+    this.placementRevision++;
     this.x = this.prevX = x;
     this.y = this.prevY = y;
     this.z = this.prevZ = z;
@@ -200,6 +207,7 @@ export class CarPhysics {
     this.longAccel = 0;
     this.drifting = false;
     this.handbraking = false;
+    this.driftInputActive = false;
     this.nitro = 0;
     this.boosting = false;
     this.nearMissWall = false;
@@ -259,7 +267,7 @@ export class CarPhysics {
     this.collider.setEnabled(false);
     this.vx = this.vy = this.vz = 0;
     this.fwdSpeed = this.latSpeed = this.yawRate = this.steer = this.slip = this.longAccel = 0;
-    this.drifting = this.handbraking = this.boosting = false;
+    this.drifting = this.handbraking = this.driftInputActive = this.boosting = false;
     this.nearMissWall = this.nearMissCar = false;
     this.wallImpact = 0;
     this.touchingWall = false;
@@ -288,6 +296,7 @@ export class CarPhysics {
     this.steer = 0;
     this.drifting = false;
     this.handbraking = false;
+    this.driftInputActive = false;
     this.boosting = false;
     this.longAccel = 0;
     if (this.track instanceof NetworkRoute && !this.body.isSleeping()) {
@@ -378,6 +387,7 @@ export class CarPhysics {
 
   /** Teleports the car onto the track, at rest. Also the AI's stuck reset. */
   placeAt(s: number, lateral: number) {
+    this.placementRevision++;
     const p = this.track.sampleAt(s, { x: 0, z: 0, tx: 0, tz: 1 });
     this.y = this.prevY = this.track instanceof NetworkRoute ? p.position.y : 0;
     this.vy = 0;
@@ -395,7 +405,7 @@ export class CarPhysics {
     // Clear per-step motion readouts too, so frames between a reset and the next fixed step see a car
     // at rest (the nitro meter is kept).
     this.fwdSpeed = this.latSpeed = this.slip = this.longAccel = 0;
-    this.drifting = this.handbraking = this.boosting = false;
+    this.drifting = this.handbraking = this.driftInputActive = this.boosting = false;
     this.nearMissWall = this.nearMissCar = false;
     this.wallImpact = 0;
     this.body.setTranslation({ x: this.x, y: this.y, z: this.z }, true);
@@ -413,7 +423,7 @@ export class CarPhysics {
    * The handling half of a fixed step, in this order: steer/yaw → grip → nitro drain →
    * longitudinal. Writes the new heading and velocity to the body; the car moves in `stepCars`.
    */
-  drive(inp: DriveInput, dt: number) {
+  drive(inp: DriveInput, dt: number, modifiers?: Readonly<DriveModifiers>) {
     this.t += dt;
     this.prevX = this.x;
     this.prevY = this.y;
@@ -428,7 +438,9 @@ export class CarPhysics {
     } else {
       const grip = steerAndYaw(this, inp, dt);
       const frame = applyGrip(this, grip, dt, this.bodyFrame);
-      const vmax = drainNitro(this, inp, dt);
+      let vmax = drainNitro(this, inp, dt);
+      const assisted = modifiers && !this.boosting && this.grounded && inp.brake === 0;
+      if (assisted) vmax *= modifiers.speed;
       let gradeAccel = 0;
       if (this.grounded) {
         const n = this.support;
@@ -436,7 +448,7 @@ export class CarPhysics {
         const noCreep = Math.abs(frame.fwd) < 0.5 && inp.throttle === 0 && Math.abs(slopeFwd) < 0.15;
         if (!noCreep) gradeAccel = -CAR.gravity * CAR.gradeFactor * slopeFwd / Math.sqrt(1 + slopeFwd * slopeFwd);
       }
-      longitudinal(this, frame, inp, this.boosting, vmax, dt, gradeAccel);
+      longitudinal(this, frame, inp, this.boosting, vmax, dt, gradeAccel, assisted ? modifiers.acceleration : 1);
     }
     const bodyVy = driveGround(this, this.physics, this.aheadSupport, dt);
     this.syncBody(bodyVy);

@@ -85,7 +85,7 @@ it.each([40, 15])('0011 tests 4/5/11: %s m/s crest, impact, events, rumble and p
   expect(wallHit).not.toHaveBeenCalled(); expect(nearMiss).not.toHaveBeenCalled();
   expect(world.race!.cars.get(world.player)!.progress).toBeCloseTo(initialProgress + car.s - initialS, 6);
   if (speed === 40) {
-    expect(Math.abs(airSteps - 111)).toBeLessThanOrEqual(3);
+    expect(Math.abs(airSteps - 100)).toBeLessThanOrEqual(3);
     expect(launchX).toBeGreaterThanOrEqual(88); expect(launchX).toBeLessThan(90);
     expect(touchdownX).toBeGreaterThanOrEqual(122); expect(touchdownX).toBeLessThanOrEqual(130);
     expect(Math.abs(impact - 6.7)).toBeLessThanOrEqual(0.5);
@@ -100,7 +100,7 @@ it.each([40, 15])('0011 tests 4/5/11: %s m/s crest, impact, events, rumble and p
   }
 });
 
-it('0011 test 4: a 20 m drop has no wall hit or fill and one landing at about 25 m/s', () => {
+it('0011 test 4: a 20 m drop has no wall hit or fill and one landing at about 28 m/s', () => {
   const { car, physics, world, bus, events } = rig(100);
   raise(car, 20);
   const takeoff = vi.fn(), landing = vi.fn(), wall = vi.fn(), near = vi.fn();
@@ -115,7 +115,8 @@ it('0011 test 4: a 20 m drop has no wall hit or fill and one landing at about 25
   }
   expect(car.grounded).toBe(true); expect(takeoff).toHaveBeenCalledTimes(1); expect(landing).toHaveBeenCalledTimes(1);
   expect(wall).not.toHaveBeenCalled(); expect(near).not.toHaveBeenCalled();
-  expect(Math.abs(impact - Math.sqrt(640))).toBeLessThan(CAR.gravity * DT);
+  const gravity = CAR.gravity * CAR.fallGravityMultiplier;
+  expect(Math.abs(impact - Math.sqrt(2 * gravity * 20))).toBeLessThan(gravity * DT);
   console.log('E5 drop impact', impact);
 });
 

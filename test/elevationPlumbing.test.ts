@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Car } from '../src/car/Car';
 import { CarPhysics } from '../src/car/CarPhysics';
+import { LandingSpring } from '../src/car/landingSpring';
 import { ChaseCamera } from '../src/camera/ChaseCamera';
 import { restartRace } from '../src/game/restart';
 import { createWorld } from '../src/game/world';
@@ -85,6 +86,7 @@ describe('E1 elevation plumbing', () => {
       // Reuse the actual visual method with lightweight Three objects; no DOM/texture creation.
       const car = Object.assign(Object.create(Car.prototype), {
         phys, hex: 0, boostVis: 0, roll: 0, pitch: 0, wheelSpin: 0,
+        landingSpring: new LandingSpring(), visualRevision: phys.placementRevision,
         vis: { root: new THREE.Group(), body: new THREE.Group(), spinners: [], frontPivots: [], flames: [],
           shellMat: new THREE.MeshBasicMaterial(), underglowMat: new THREE.MeshBasicMaterial(),
           stripMat: new THREE.MeshBasicMaterial() },

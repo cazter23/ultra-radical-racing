@@ -15,6 +15,7 @@ export interface TrackDef {
   readonly name: string;
   build(): DrivingRoute;
   readonly defaultLaps: number;
+  readonly rivalPace?: 'competitive';
   readonly traffic: {
     readonly allowed: boolean;
     readonly densityMul?: number;
@@ -68,6 +69,7 @@ export const TRACKS: readonly TrackDef[] = [
   {
     id: 'c1-shinkai-bay',
     name: 'Shinkai Bay',
+    rivalPace: 'competitive',
     build: () => new NetworkRoute(SHINKAI_BAY_TRACK),
     defaultLaps: 3,
     traffic: { allowed: false },

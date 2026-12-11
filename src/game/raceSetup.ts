@@ -166,9 +166,9 @@ export function buildRaceWorld(setup: RaceSetup): World<CarEntity> {
     if (aiDriven) {
       if (setup.seed !== undefined) {
         const derived = deriveDriverSeed(setup.seed, k);
-        driver = new AIDriver(track, slot.aiLane, skill, derived.phase, derived.seed);
+        driver = new AIDriver(track, slot.aiLane, skill, derived.phase, derived.seed, trackDef.rivalPace === 'competitive');
       } else {
-        driver = new AIDriver(track, slot.aiLane, skill);
+        driver = new AIDriver(track, slot.aiLane, skill, undefined, undefined, trackDef.rivalPace === 'competitive');
       }
     }
     const phys = new CarPhysics(track, physics, getCar(entrant.carId).stats);

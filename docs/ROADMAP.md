@@ -32,6 +32,8 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ⬜ Decide whether traffic is on by default after a hand-driven playtest.
 
 ## 🟨 Phase 5: Racing structure
+- ✅ Handling feel: snappier deliberate drift controls with more tyre bite, 20% stronger descent after the apex, clearer airborne pitch and landing compression; next: human playtest of sharpness and perceived weight.
+- ✅ Competitive Shinkai rivals: distance-aware braking, stronger sustained pace, braking-aware attack/defence nitro, gradual pursuit intent and stable squeeze priority; next: human playtest of later-lap pressure and banked-nitro passes.
 - ✅ Gameplay fixes 1–2: fully funded nitro steps and refill paused while boosting (live toggle); next: traffic queue recovery and controlled Shinkai encounters.
 - ✅ A1–A3, A5: race rules system, race HUD, exact restart and cool-down, checkpoints and wrong-way.
 - ✅ A7, A10: AI rivals with character, overtaking, mistakes, nitro; no rival contact on narrow streets.
@@ -40,3 +42,9 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 ## 🟨 Phase 6: Game shell ([EXTENSIBILITY.md](EXTENSIBILITY.md))
 - ✅ G1 track registry + `RaceSetup`, G2 per-car stats ([0013](decisions/0013-per-car-stats.md)), G3 `Game.dispose()`.
 - ⬜ G4 car models + paint, G5 modes + time trial + ghosts, G6 profile/saves/unlocks, G7 menus (graphics presets exist as `?gfx`), G8 challenges.
+
+- ✅ Bounded Shinkai rival catch-up with live controls and braking/reset safeguards ([0015](decisions/0015-bounded-rival-catchup.md)); next: human A/B testing of pressure and pack compression.
+
+- ✅ In-race Shinkai/default-car DDA learns clean sector pace with bounded shared assistance; next: human A/B testing of adaptation and close racing.
+
+- ✅ Stronger Shinkai baseline (82), DDA corner planning up to 85, and airborne-rival avoidance; next: human testing against 40–41 s driving.

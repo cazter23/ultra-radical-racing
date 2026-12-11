@@ -7,10 +7,11 @@ The feel targets are what `test/handling.test.ts` enforces. Each **test limit** 
 | CAR setting | Default | Effect |
 | --- | ---: | --- |
 | `gravity` | 16 m/s² | Downward acceleration during flight. Also enters the ballistic look-ahead. |
+| `fallGravityMultiplier` | 1.2 | Multiplies gravity once vertical velocity is non-positive; descent uses 19.2 m/s². Launch prediction and rising gravity stay unchanged. |
 | `crestStick` | 4 m/s² | Additional downward acceleration in the launch prediction. Higher values keep cars on tighter crests. |
 | `coyoteTime` | 0.05 s | Six consecutive unsupported steps at 120 Hz before `airborne` is set. Touchdown clears it immediately. |
 
-All three are inert for driving on the two flat routes. The Car tuning folder exposes gravity and crest stick. With these defaults the radius-20 m crest in decision 0011 stays grounded at 15 m/s and launches for 111 unsupported steps at 40 m/s. An abrupt two-plane join has a different threshold. Its 15 m/s look-ahead spans 0.75 m, where the two tangents can separate by 0.15 m against a 0.03 m launch allowance. The measured 15 and 40 m/s flights on that join last 40 and 114 steps.
+These controls are inert for driving on the two flat routes. The Car tuning folder exposes gravity, fall multiplier and crest stick. The radius-20 m crest in decision 0011 stays grounded at 15 m/s and now launches for 100 unsupported steps at 40 m/s (111 with the fall multiplier set to 1). The abrupt two-plane join's 40 m/s flight now lasts about 103 steps (previously 114); timing assertions retain their original ±3-step tolerance. Launch locations remain identical. The 20 m drop expectation uses sqrt(2 × 19.2 × 20), about 27.7 m/s, with the same one-step gravity tolerance. These are intentional descent targets, not relaxed safety limits.
 
 ## How it's measured
 
@@ -21,7 +22,7 @@ All three are inert for driving on the two flat routes. The Car tuning folder ex
 - **Settle:** time after releasing steering until the path's turn rate drops below 10%.
 - **Tap:** total heading change from a 100 ms key tap. This guards against twitchiness.
 
-## Current values (commit c7dbaf5)
+## Current values (sharp drift and firmer descent)
 
 | Metric | 120 km/h | 200 km/h | 250 km/h | Test limit |
 |---|---|---|---|---|
@@ -36,11 +37,21 @@ All three are inert for driving on the two flat routes. The Car tuning folder ex
 
 | Metric | Measured | Test limit |
 |---|---|---|
-| Slip at 0.8 s | 34° | ≥ 25° |
-| Speed at 1.4 s | 185 km/h | ≥ 170 km/h |
-| Nitro gained | 0.26 | ≥ 0.15 |
-| Straight after release | 0.30 s | ≤ 0.6 s |
+| Slip at 0.8 s | 34.20° | ≥ 25° |
+| Speed at 1.4 s | 183.70 km/h | ≥ 170 km/h |
+| Nitro gained | 0.255 | ≥ 0.15 |
+| Straight after release | 0.275 s | ≤ 0.4 s |
 | Max slip | ≤ cap (35°) | never above `maxSlip` |
+
+Deliberate handbrake drifts use quicker input response (28/s), return/countersteer response (40/s) and yaw response (42/s). `driftInputActive` retains these through recovery until slip falls below the drift threshold; flight and every reset/reuse path clear it. Ordinary steering and collision-induced slides retain their original response. Handbrake grip is 1.5 (previously 1.1) and drag is 0.16 (previously 0.12), giving more tyre bite and a little more speed scrub. Drift hold grip remains 4 and the full ~35° safety cap remains available; there is no progressive yaw resistance. At 200 km/h, yaw after 0.1 s rises from 1.429 to 1.738 rad/s, path rotation after 0.2 s from 0.218 to 0.361 rad/s, and countersteer yaw reversal takes 0.033 s instead of 0.050 s. Tests compare both directions at 120/200/250 km/h against original settings and retain spin/speed/normal-turn safeguards.
+
+Flat handbrake/drift golden hashes are intentionally regenerated; ordinary hold/tap, wall-impact, continuous scrape and both flat AI race traces remain exact. DDA calibration is regenerated for the new car stats and descent; the stock reference totals about 44.05 s.
+
+The descent pass exposed a post-finish elevation traffic queue being counted as a stuck car. All AI profiles now accumulate the existing three-second recovery timer only while applying throttle without braking. Deliberate traffic stops clear the timer; an immobilized car still trying to accelerate retains recovery. The seeded elevation traffic test and stop/resume cases cover both behaviors.
+
+### Jump and landing presentation
+
+`CAR.airPitchFollow = 0.8` (previously 0.5), with the existing ±0.35 rad clamp. Stronger falling gravity shortens a controlled 75 m/s Shinkai jump from 1.50 to 1.36 s (about 110 to 100 m travel); launch geometry and horizontal touchdown velocity are unchanged. The existing `landing` event excites a cosmetic chassis spring relative to stationary wheel pivots: frequency 22 rad/s, damping ratio 0.8, impulse scale 0.35, maximum impulse 4 m/s, minimum impact 3 m/s, compression limited to 0.10 m and rebound to 0.025 m. Exact damped-oscillator integration keeps common-time samples consistent at 30/60/144 FPS; a normal impact settles within 0.5 s. Existing camera shake is retained. Landing feedback remains active with F off, matching existing impact feedback. Takeoff, placement, restart and disposal clear state or event subscriptions. All values are live under Car / Landing suspension.
 
 **AI** (90 s headless race, 6 AI cars, seeded randomness): about 1.8 laps each, minimum 204–211 km/h after the start, with zero wall hits and zero stuck resets. Test limits are ≥ 1.6 laps, ≥ 170 km/h, 0 walls and 0 resets.
 
@@ -50,6 +61,7 @@ All three are inert for driving on the two flat routes. The Car tuning folder ex
 |---|---|
 | `steerResponse` / `steerReturn` | How fast the steering ramps in and recentres. Lower values feel heavier. |
 | `yawResponse` | How fast rotation follows steering. Lower values feel laggy. |
+| `driftSteerResponse` / `driftSteerReturn` / `driftYawResponse` | Faster controls during deliberate handbrake slides and recovery; leave normal steering and crash-slide recovery unchanged. |
 | `grip` | How fast the direction of travel snaps to the nose. Lower values crab and slide. |
 | `steerRateLow` / `steerRateHigh` | Turn rate at low speed and top speed. This is the right knob for wide or tight turns, not the lags. |
 | `handbrakeGrip`, `driftSteerBoost`, `maxSlip` | Shift drift: how loose it gets, extra rotation, and the angle cap (prevents spins). |
@@ -57,6 +69,8 @@ All three are inert for driving on the two flat routes. The Car tuning folder ex
 | `bodyRoll`, `bodyRollMax` | Visual lean only. |
 
 ## AI racing (`AI` in `src/ai/aiConfig.ts`)
+
+Shinkai opts into `COMPETITIVE_AI` for stronger sustained rival planning (target: leading settled laps around 44-46 s), distance-aware braking, braking-runway-aware nitro and attack/defence bursts. Pursuit builds/fades over `pursuitResponseTime` as the confirmed gap to the next unfinished racer grows from `pursuitStartGap` to `pursuitFullGap`; it reduces deliberate mistake frequency and boost cooldown, without adding speed, grip or fuel. Nitro cooldown counts every driving step, including braking. Physical car stats, player nitro and reference autopilot remain unchanged. Tune it under AI / Competitive rivals; shared braking margins and `yieldTieDistance` are in the AI folder. The historical flat-route measurements below describe the standard profile.
 
 `test/aiRacing.test.ts` runs 2-lap all-AI races across three canonical seeds (`1234`, `42`, `991122`) on both the default 3 km loop and the 1.505 km flat test route (`?track=test`) to keep the full test suite around ~5 s. The player autopilot (`skill >= 1`) keeps the reference behaviour so `?autopilot` tests remain comparable; **overtakes and car-to-car contacts below exclude the player slot and measure rivals only**. On 3-lap races over five seeds (`1234`, `42`, `991122`, `7`, `2024`), after the squeezed-side and tight-corner chord-cut fixes: rival-only overtakes after lap 1 are 3–10 (mean 5.0, default) and 2–9 (mean 6.2, test), rival-only contact steps are 0 on every seed on both routes, finish spread is 4.27–9.79 s (default) and 7.32–9.21 s (test), with zero rapid side flips, wall impacts/touches, post-nitro braking or stuck resets.
 

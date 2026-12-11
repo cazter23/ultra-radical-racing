@@ -163,7 +163,7 @@ export class Game {
       const aiDriven = !isPlayer || autopilot;
       const skill = entrant.driver === 'player' ? 1 : entrant.driver.ai.skill;
       const derived = aiDriven && setup.seed !== undefined ? deriveDriverSeed(setup.seed, k) : null;
-      const driver = aiDriven ? new AIDriver(track, slot.aiLane, skill, derived?.phase, derived?.seed) : null;
+      const driver = aiDriven ? new AIDriver(track, slot.aiLane, skill, derived?.phase, derived?.seed, trackDef.rivalPace === 'competitive') : null;
       const car = new Car(track, physics, color, isPlayer ? 'player' : 'rival', driver, getCar(entrant.carId));
       car.phys.placeAt(track.wrapS(slot.s), slot.lane);
       scene.add(car.vis.root);
@@ -184,13 +184,13 @@ export class Game {
       if (hint) hint.innerHTML = connected ? baseHint + padHint : baseHint;
     }));
     const overlay = routeOverlaySystem(world, scene);
-    const dev = (this.dev = createDevTools(kb, renderer, scene, fx.bloom, world.player.phys.stats, overlay));
+    const dev = (this.dev = createDevTools(kb, renderer, scene, fx.bloom, world.player.phys.stats, overlay, world.dda));
 
     // --- Systems ------------------------------------------------------------
     this.stepSystems = createStepSystems(world, this.bus, () => input.read());
     const cam = cameraSystem(world, this.bus, camera);
     this.frameSystems = [
-      visualsSystem(world),
+      visualsSystem(world, this.bus),
       ...(trafficVis ? [trafficVisualsSystem(trafficVis)] : []),
       cam.system,
       speedLinesSystem(world, scene, camera),

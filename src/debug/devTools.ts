@@ -1,8 +1,9 @@
+import type { DdaDiagnostics } from '../ai/dda';
 import type { CarStats } from '../car/carStats';
 import GUI from 'lil-gui';
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import * as THREE from 'three';
-import { AI } from '../ai/aiConfig';
+import { AI, COMPETITIVE_AI, CATCHUP, DDA } from '../ai/aiConfig';
 import { AUDIO, ENGINE_VOICES } from '../audio/audioConfig';
 import { AUDIO_STATUS } from '../audio/audioStatus';
 import { ENGINE_SAMPLE_STATE } from '../audio/engineSamples';
@@ -34,6 +35,7 @@ export function createDevTools(
   bloom: UnrealBloomPass,
   stats: CarStats,
   routeOverlay?: RouteOverlayControl,
+  ddaDiagnostics?: Readonly<DdaDiagnostics>,
 ) {
   const hud = document.getElementById('hud')!;
   hud.innerHTML = `<div id="hud-text"></div><div class="bar"><div class="fill" id="hud-fill"></div></div>`;
@@ -51,6 +53,7 @@ export function createDevTools(
   car.add(stats, 'accel', 10, 80);
   car.add(stats, 'brake', 20, 120);
   car.add(CAR, 'gravity', 1, 40);
+  car.add(CAR, 'fallGravityMultiplier', 1, 1.6);
   car.add(CAR, 'crestStick', 0, 30);
   car.add(CAR, 'gradeFactor', 0, 2);
   car.add(CAR, 'airYawRate', 0, 3);
@@ -61,8 +64,12 @@ export function createDevTools(
   car.add(stats, 'steerResponse', 1, 40);
   car.add(stats, 'steerReturn', 1, 60);
   car.add(stats, 'yawResponse', 2, 60);
+  car.add(stats, 'driftSteerResponse', 1, 60);
+  car.add(stats, 'driftSteerReturn', 1, 60);
+  car.add(stats, 'driftYawResponse', 2, 60);
   car.add(stats, 'grip', 1, 40);
   car.add(stats, 'handbrakeGrip', 0.2, 5);
+  car.add(stats, 'handbrakeDrag', 0, 0.5);
   car.add(stats, 'driftHoldGrip', 0.5, 15);
   car.add(stats, 'driftSteerBoost', 1, 2.5);
   car.add(stats, 'driftDrag', 0, 0.5);
@@ -72,6 +79,14 @@ export function createDevTools(
   car.add(stats, 'bodyRoll', 0, 0.006);
   car.add(stats, 'bodyRollMax', 0, 0.15);
   car.add(CAR, 'airPitchFollow', 0, 1);
+  const suspension = car.addFolder('Landing suspension');
+  suspension.add(CAR, 'landingSpringFrequency', 8, 40);
+  suspension.add(CAR, 'landingSpringDamping', 0.1, 0.99);
+  suspension.add(CAR, 'landingImpulseScale', 0, 0.7);
+  suspension.add(CAR, 'landingImpulseMax', 0, 8);
+  suspension.add(CAR, 'landingImpactMin', 0, 10);
+  suspension.add(CAR, 'landingCompressionMax', 0, 0.15);
+  suspension.add(CAR, 'landingReboundMax', 0, 0.05);
   const nitro = gui.addFolder('Nitro');
   nitro.add(NITRO, 'refillWhileBoosting');
   nitro.add(stats, 'drainRate', 0.05, 1);
@@ -84,6 +99,9 @@ export function createDevTools(
   nitro.add(stats, 'startingNitro', 0, 1);
   const ai = gui.addFolder('AI');
   ai.add(AI, 'lateralGrip', 15, 80);
+  ai.add(AI, 'brakeDecelFraction', 0.2, 1);
+  ai.add(AI, 'brakeBuffer', 0, 25);
+  ai.add(AI, 'brakeReactionTime', 0, 0.5);
   ai.add(AI, 'steerGain', 0.5, 6);
   ai.add(AI, 'wallMargin', 1.5, 5);
   ai.add(AI, 'tightCornerGain', 100, 500);
@@ -100,6 +118,7 @@ export function createDevTools(
   ai.add(AI, 'passClearance', 2.6, 6);
   ai.add(AI, 'sideClearance', 2.4, 5.5);
   ai.add(AI, 'sideHysteresis', 0.1, 2);
+  ai.add(AI, 'yieldTieDistance', 0, 2);
   ai.add(AI, 'passHysteresis', 0.5, 5);
   ai.add(AI, 'passHoldTime', 0.2, 3);
   ai.add(AI, 'passReopenDelay', 0, 2);
@@ -115,6 +134,55 @@ export function createDevTools(
   ai.add(AI, 'nitroClearAhead', 10, 60);
   ai.add(AI, 'nitroBurstMax', 0.3, 3);
   ai.add(AI, 'nitroCooldown', 0.5, 10);
+  ai.add(AI, 'nitroInitialDelayMax', 0, 30);
+  const adaptive = ai.addFolder('Adaptive difficulty');
+  adaptive.add(DDA, 'enabled');
+  adaptive.add(DDA, 'strength', 0, 1);
+  adaptive.add(DDA, 'cornerBudgetBonus', 0, 3);
+  adaptive.add(DDA, 'speedBonus', 0, 0.03);
+  adaptive.add(DDA, 'accelBonus', 0, 0.06);
+  adaptive.add(DDA, 'deadband', 0.005, 0.04);
+  adaptive.add(DDA, 'fullDifference', 0.05, 0.2);
+  adaptive.add(DDA, 'riseRate', 0.01, 0.1);
+  adaptive.add(DDA, 'fallRate', 0.005, 0.05);
+  adaptive.add(DDA, 'closeGap', 30, 100);
+  adaptive.add(DDA, 'finishFraction', 0.1, 0.5);
+  adaptive.add(DDA, 'impactThreshold', 1, 8);
+  if (ddaDiagnostics) for (const key of ['samples', 'paceDifference', 'requested', 'reason'] as const) {
+    adaptive.add(ddaDiagnostics, key).listen().disable();
+  }
+  const catchup = ai.addFolder('Rubber banding');
+  catchup.add(CATCHUP, 'enabled');
+  catchup.add(CATCHUP, 'strength', 0, 2);
+  catchup.add(CATCHUP, 'startGap', 0, 200);
+  catchup.add(CATCHUP, 'fullGap', 100, 500);
+  catchup.add(CATCHUP, 'riseSeconds', 0.1, 10);
+  catchup.add(CATCHUP, 'fallSeconds', 0.1, 10);
+  catchup.add(CATCHUP, 'speedBonus', 0, 0.15);
+  catchup.add(CATCHUP, 'accelBonus', 0, 0.4);
+  catchup.add(CATCHUP, 'minSpeed', 0, 40);
+  const competitive = ai.addFolder('Competitive rivals');
+  competitive.add(COMPETITIVE_AI, 'lateralGrip', 15, 85);
+  competitive.add(COMPETITIVE_AI, 'topSpeedBase', 0.8, 1);
+  competitive.add(COMPETITIVE_AI, 'topSpeedSpread', 0, 2.5);
+  competitive.add(COMPETITIVE_AI, 'cornerSkillSpread', 0, 3);
+  competitive.add(COMPETITIVE_AI, 'brakePointSpread', 0, 4);
+  competitive.add(COMPETITIVE_AI, 'mistakeRate', 0, 10);
+  competitive.add(COMPETITIVE_AI, 'nitroMinTank', 0.01, 0.8);
+  competitive.add(COMPETITIVE_AI, 'nitroMinSpeed', 20, 65);
+  competitive.add(COMPETITIVE_AI, 'nitroPlanAhead', 120, 500);
+  competitive.add(COMPETITIVE_AI, 'nitroMinWindow', 0.1, 1.5);
+  competitive.add(COMPETITIVE_AI, 'nitroBurstMax', 0.3, 4);
+  competitive.add(COMPETITIVE_AI, 'nitroCooldown', 0.5, 10);
+  competitive.add(COMPETITIVE_AI, 'nitroInitialDelayMax', 0, 30);
+  competitive.add(COMPETITIVE_AI, 'nitroAttackRange', 20, 180);
+  competitive.add(COMPETITIVE_AI, 'nitroDefendRange', 10, 100);
+  competitive.add(COMPETITIVE_AI, 'nitroTacticalBurstBonus', 0, 1.5);
+  competitive.add(COMPETITIVE_AI, 'pursuitStartGap', 0, 100);
+  competitive.add(COMPETITIVE_AI, 'pursuitFullGap', 100, 400);
+  competitive.add(COMPETITIVE_AI, 'pursuitResponseTime', 0.5, 10);
+  competitive.add(COMPETITIVE_AI, 'pursuitMistakeReduction', 0, 0.9);
+  competitive.add(COMPETITIVE_AI, 'pursuitCooldownReduction', 0, 0.9);
   const cam = gui.addFolder('Camera');
   cam.add(CAMERA, 'distance', 3, 15);
   cam.add(CAMERA, 'height', 1, 8);

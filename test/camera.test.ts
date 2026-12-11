@@ -7,10 +7,12 @@ import { CAMERA } from '../src/camera/cameraConfig';
 import { ChaseCamera } from '../src/camera/ChaseCamera';
 import { lagOffset, shakeAmplitude, smoothNoise } from '../src/camera/cameraFx';
 import { Car, supportPitchRoll } from '../src/car/Car';
+import { LandingSpring } from '../src/car/landingSpring';
 import { CAR } from '../src/car/carConfig';
 import { EventBus, type GameEvents } from '../src/game/events';
 import { FX } from '../src/game/fx';
 import { cameraSystem } from '../src/game/systems/camera';
+import { visualsSystem } from '../src/game/systems/visuals';
 import { speedLinesSystem } from '../src/game/systems/speedLines';
 import type { CarEntity, World } from '../src/game/world';
 import { PhysicsWorld, type GroundHit } from '../src/physics/PhysicsWorld';
@@ -161,6 +163,7 @@ function fakeVisualCar() {
     yawRate: 0, steer: 0, longAccel: 0,
     nitro: 0.5, boosting: false,
     grounded: true, airborne: false,
+    placementRevision: 0,
     support: { y: 0, nx: 0, ny: 1, nz: 0 },
   };
   const fake = Object.create(Car.prototype) as Car & { phys: typeof phys };
@@ -175,6 +178,8 @@ function fakeVisualCar() {
     wasAirborne: false,
     landingSettle: 0,
     wheelSpin: 0,
+    landingSpring: new LandingSpring(),
+    visualRevision: 0,
     vis: {
       root,
       body,
@@ -189,6 +194,52 @@ function fakeVisualCar() {
   });
   return fake;
 }
+
+describe('landing visual events and lifecycle', () => {
+  it('compresses the chassis relative to fixed wheels without changing physics, even with FX off', () => {
+    const car = fakeVisualCar();
+    const wheel = new THREE.Group(); wheel.position.y = 0.38; car.vis.root.add(wheel);
+    const before = JSON.stringify(car.phys);
+    const world = { cars: [car], resetHooks: [] } as unknown as World<Car>;
+    const bus = new EventBus<GameEvents>();
+    const system = visualsSystem(world, bus);
+    FX.enabled = false;
+    try {
+      bus.emit('landing', { car, impact: 10, airTime: 1 });
+      system.frame!(0.05, 1, 0);
+      expect(car.vis.body.position.y).toBeLessThan(-0.05);
+      expect(car.vis.root.position.y).toBe(0);
+      expect(wheel.position.y).toBe(0.38);
+      expect(JSON.stringify(car.phys)).toBe(before);
+      bus.emit('takeoff', { car });
+      system.frame!(0, 1, 0);
+      expect(Math.abs(car.vis.body.position.y)).toBeLessThanOrEqual(0.006);
+    } finally { system.dispose!(); FX.enabled = true; }
+  });
+
+  it('clears landing state on placement and race reset, and unsubscribes on dispose', () => {
+    const car = fakeVisualCar();
+    const world = { cars: [car], resetHooks: [] } as unknown as World<Car>;
+    const bus = new EventBus<GameEvents>();
+    const system = visualsSystem(world, bus);
+    const base = Math.sin(car.hex) * 0.006;
+    bus.emit('landing', { car, impact: 10, airTime: 1 });
+    system.frame!(0.05, 1, 0);
+    car.phys.placementRevision++;
+    system.frame!(0, 1, 0);
+    expect(car.vis.body.position.y).toBe(base);
+    bus.emit('landing', { car, impact: 10, airTime: 1 });
+    system.frame!(0.05, 1, 0);
+    world.resetHooks.forEach(hook => hook());
+    system.frame!(0, 1, 0);
+    expect(car.vis.body.position.y).toBe(base);
+    system.dispose!();
+    expect(world.resetHooks).toHaveLength(0);
+    bus.emit('landing', { car, impact: 50, airTime: 1 });
+    car.syncVisual(1, 0.05, 0);
+    expect(car.vis.body.position.y).toBe(base);
+  });
+});
 
 describe('E6 car attitude (pitch and roll)', () => {
   const savedCar = { ...CAR };

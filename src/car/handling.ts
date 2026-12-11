@@ -20,21 +20,26 @@ export interface SteerState {
   steer: number;
   slip: number;
   handbraking: boolean;
+  driftInputActive: boolean;
 }
 
 /** Ramps the steering, sets the handbrake flag, turns the car. Returns the grip for this step. */
 export function steerAndYaw(c: SteerState, inp: DriveInput, dt: number): number {
+  const fwd0 = c.vx * Math.sin(c.heading) + c.vz * Math.cos(c.heading);
+  c.handbraking = inp.handbrake && fwd0 > 10;
+  // Retain snappy control through countersteering/recovery, without changing crash slides.
+  c.driftInputActive = c.handbraking || (c.driftInputActive && c.slip > c.stats.driftSlipAngle && fwd0 > 10);
   // Ramp toward the key quickly; return to centre even faster so the car settles.
   const returning = Math.abs(inp.steer) < Math.abs(c.steer) || inp.steer * c.steer < 0;
-  const steerK = returning ? c.stats.steerReturn : c.stats.steerResponse;
+  const steerK = c.driftInputActive
+    ? (returning ? c.stats.driftSteerReturn : c.stats.driftSteerResponse)
+    : (returning ? c.stats.steerReturn : c.stats.steerResponse);
   c.steer += (inp.steer - c.steer) * Math.min(1, steerK * dt);
-  const fwd0 = c.vx * Math.sin(c.heading) + c.vz * Math.cos(c.heading);
   const speedRatio = Math.min(1, Math.abs(fwd0) / c.stats.maxSpeed);
 
   // Sliding only starts from the handbrake; normal turns stay planted (their
   // slip stays under driftSlipAngle). Once a drift is going, grip eases back
   // in as the slip shrinks, so releasing Shift doesn't snap the car straight.
-  c.handbraking = inp.handbrake && fwd0 > 10;
   const holdK = Math.min(1, Math.max(0, (c.slip - c.stats.driftSlipAngle) / 0.15));
   const grip = c.handbraking ? c.stats.handbrakeGrip : c.stats.grip + (c.stats.driftHoldGrip - c.stats.grip) * holdK;
 
@@ -45,7 +50,8 @@ export function steerAndYaw(c: SteerState, inp: DriveInput, dt: number): number 
   rate *= Math.min(1, Math.abs(fwd0) / 8); // no spinning on the spot
   rate *= 1 + (c.stats.driftSteerBoost - 1) * driftAmt;
   const targetYaw = -c.steer * rate * Math.sign(fwd0 || 1);
-  c.yawRate += (targetYaw - c.yawRate) * Math.min(1, c.stats.yawResponse * dt);
+  const yawResponse = c.driftInputActive ? c.stats.driftYawResponse : c.stats.yawResponse;
+  c.yawRate += (targetYaw - c.yawRate) * Math.min(1, yawResponse * dt);
   c.heading += c.yawRate * dt;
   return grip;
 }
@@ -131,6 +137,7 @@ export function longitudinal(
   vmax: number,
   dt: number,
   gradeAccel = 0,
+  accelMultiplier = 1,
 ) {
   const { fx, fz, rx, rz, lat } = frame;
   let fwd = frame.fwd;
@@ -138,7 +145,7 @@ export function longitudinal(
 
   if (inp.throttle > 0 && fwd < vmax) {
     const r = Math.max(0, fwd) / vmax;
-    fwd += c.stats.accel * inp.throttle * (1 - r * r) * dt;
+    fwd += c.stats.accel * accelMultiplier * inp.throttle * (1 - r * r) * dt;
   }
   if (boosting && fwd < vmax) fwd += c.stats.extraAccel * dt;
   if (fwd > vmax) fwd -= (fwd - vmax) * 1.2 * dt; // bleed off after boost ends
@@ -167,6 +174,7 @@ export function longitudinal(
  * Nitro still pushes along the nose, but only up to this step's boosted top speed `vmax`, as on the ground.
  */
 export function steerInAir(c: SteerState & LongitudinalState, inp: DriveInput, boosting: boolean, vmax: number, dt: number) {
+  c.driftInputActive = false;
   const before = c.heading;
   const direction = Math.atan2(c.vx, c.vz);
   c.steer = Math.max(-1, Math.min(1, inp.steer));

@@ -45,7 +45,7 @@ export function driveGround(c: GroundState, physics: PhysicsWorld, hit: GroundHi
     }
     return c.vy;
   }
-  c.vy -= CAR.gravity * dt;
+  c.vy -= CAR.gravity * (c.vy <= 0 ? CAR.fallGravityMultiplier : 1) * dt;
   const dy = c.vy * dt;
   const top = c.y + PROBE_LIFT;
   const range = PROBE_LIFT + Math.max(0, -dy) + LAND_EPS;

@@ -10,12 +10,14 @@ import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { DT, getTrack } from './harness';
 
 const worlds: PhysicsWorld[] = [];
+const carDefaults = { ...CAR };
 function openWorld() {
   const physics = new PhysicsWorld(null);
   worlds.push(physics);
   return physics;
 }
 afterEach(() => {
+  Object.assign(CAR, carDefaults);
   vi.restoreAllMocks();
   for (const physics of worlds.splice(0)) physics.free();
 });
@@ -115,7 +117,7 @@ it('launches at the sharp two-plane crest according to the ballistic look-ahead'
     expect(flights[0].launch).toBeGreaterThanOrEqual(-2);
     expect(flights[0].launch).toBeLessThan(0);
     expect(flights[0].landing).toBeGreaterThan(0);
-    if (speed === 40) expect(Math.abs(flights[0].steps - 111)).toBeLessThanOrEqual(3);
+    if (speed === 40) expect(Math.abs(flights[0].steps - 103)).toBeLessThanOrEqual(3);
   }
 });
 
@@ -126,8 +128,35 @@ it('separates 15 and 40 m/s on the radius-20 crest from decision 0011', () => {
   expect(flights[0].launch).toBeGreaterThanOrEqual(-2);
   expect(flights[0].launch).toBeLessThan(0);
   expect(flights[0].landing).toBeGreaterThan(32);
-  expect(Math.abs(flights[0].steps - 111)).toBeLessThanOrEqual(3);
+  expect(Math.abs(flights[0].steps - 100)).toBeLessThanOrEqual(3);
   expect(Math.abs(flights[0].impact! - 6.7)).toBeLessThan(0.5);
+});
+
+it('keeps the launch point with stronger descent, lands sooner and reads live fall gravity', () => {
+  CAR.fallGravityMultiplier = 1;
+  const original = crest(40, true)[0];
+  CAR.fallGravityMultiplier = 1.2;
+  const weighted = crest(40, true)[0];
+  expect(weighted.launch).toBe(original.launch);
+  expect(original.steps).toBe(111);
+  expect(weighted.steps).toBe(100);
+  expect(weighted.landing!).toBeLessThan(original.landing!);
+  expect(weighted.impact!).toBeGreaterThan(original.impact!);
+});
+
+it('uses normal gravity while rising and stronger gravity while descending without changing XZ motion', () => {
+  const physics = openWorld();
+  const car = spawn(physics, 0, 100, false);
+  car.airborne = true;
+  car.vy = 4;
+  for (let i = 0; i < 90; i++) {
+    const before = car.vy;
+    drive(car, 30);
+    expect(car.vy).toBe(before - CAR.gravity * (before <= 0 ? CAR.fallGravityMultiplier : 1) * DT);
+    expect(car.vx).toBe(0); expect(car.vz).toBe(30);
+    stepCars(physics, [car], DT);
+    expect(car.grounded).toBe(false);
+  }
 });
 
 it('leaves a ramp lip, falls ballistically and lands without changing horizontal speed', () => {
@@ -137,7 +166,7 @@ it('leaves a ramp lip, falls ballistically and lands without changing horizontal
   let departed = false;
   for (let i = 0; i < 300; i++) {
     const wasGrounded = car.grounded;
-    const fallVy = car.vy - CAR.gravity * DT;
+    const fallVy = car.vy - CAR.gravity * (car.vy <= 0 ? CAR.fallGravityMultiplier : 1) * DT;
     drive(car, 30);
     if (departed && car.z > 0 && car.y + fallVy * DT > 0.005) expect(car.vy).toBe(fallVy);
     const vx = car.vx, vz = car.vz;
@@ -164,7 +193,8 @@ it('drops from 20 m onto the floor', () => {
     stepCars(physics, [car], DT);
     expect(car.y).toBeGreaterThanOrEqual(0);
     if (car.grounded) {
-      expect(Math.abs(car.landImpact - Math.sqrt(2 * CAR.gravity * 20))).toBeLessThan(CAR.gravity * DT);
+      const gravity = CAR.gravity * CAR.fallGravityMultiplier;
+      expect(Math.abs(car.landImpact - Math.sqrt(2 * gravity * 20))).toBeLessThan(gravity * DT);
       expect(car.airTime).toBe(0);
       drive(car);
       expect(car.landImpact).toBe(0);

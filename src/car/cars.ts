@@ -26,14 +26,17 @@ export const DEFAULT_CAR: CarDef = {
     steerResponse: 18, // how quickly steering input ramps in (1/s)
     steerReturn: 30, // how quickly steering recentres on release (1/s)
     yawResponse: 30, // how quickly the car's rotation follows the steering (1/s)
+    driftSteerResponse: 28, // quicker turn-in during a deliberate handbrake drift
+    driftSteerReturn: 40, // quicker release and countersteering during that drift
+    driftYawResponse: 42,
     grip: 22, // how fast travel direction snaps to the nose (1/s) — high = planted
-    handbrakeGrip: 1.1, // grip while Shift held (big drift)
+    handbrakeGrip: 1.5, // more tyre bite while Shift is held; still permits a full drift
     driftHoldGrip: 4, // grip while still sliding after Shift is released
     driftSteerBoost: 1.3, // extra yaw authority while drifting
     driftDrag: 0.05, // extra speed loss per second while sliding
     maxSlip: 0.6, // rad (~35°) — drift angle cap, prevents spin-outs
     slideScrub: 0.12, // speed loss per second per radian of slip
-    handbrakeDrag: 0.12,
+    handbrakeDrag: 0.16, // a little more speed scrub gives the slide a firmer bite
     driftSlipAngle: 0.16, // rad of slip before it counts as a drift
     wallBounce: 0.25,
     wallScrub: 0.25, // tangential speed lost on a head-on hit (scaled by impact angle)

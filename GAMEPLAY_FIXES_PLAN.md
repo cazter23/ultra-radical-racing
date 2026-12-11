@@ -1,6 +1,8 @@
 # Gameplay and nitro improvement plan
 
-Status: priorities 1–2 implemented: fully funded boost steps and refill paused during boost by default, with a live comparison toggle. Priorities 3–8 remain planned; the earn-then-spend rule still needs human playtesting. The existing minimum AI finish-spread target also needs review under the new economy; its threshold remains unchanged.
+Status: priorities 1–2 implemented: fully funded boost steps and refill paused during boost by default, with a live comparison toggle. Remaining work in priorities 3–8 is planned; the earn-then-spend rule still needs human playtesting. The existing minimum AI finish-spread target also needs review under the new economy; its threshold remains unchanged.
+
+Competitive-rival batches implemented for Shinkai: distance-aware braking, stronger sustained pace, deterministic yielding, braking-aware attack/defence nitro, and gradual pursuit through fewer mistakes and shorter boost cooldowns. Player nitro and layout remain unchanged. Human feedback on later-lap pressure is next; recharge changes, broader traffic recovery, racing-line changes, AI drifting, and passing feedback remain planned.
 
 ## Goal and scope
 
