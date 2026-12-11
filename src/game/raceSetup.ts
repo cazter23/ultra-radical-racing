@@ -1,6 +1,6 @@
 // Node-safe race setup: the single input describing a race (track, mode, laps, entrants, traffic,
 // optional seed and autopilot flag). URL flags are a dev shortcut that builds a RaceSetup.
-import { AI } from '../ai/aiConfig';
+import { AI, type RaceDifficulty } from '../ai/aiConfig';
 import { AIDriver } from '../ai/AIDriver';
 import { CAR_COLORS } from '../car/carConfig';
 import { CarPhysics } from '../car/CarPhysics';
@@ -33,6 +33,8 @@ export interface RaceTrafficSetup {
 export interface RaceSetup {
   trackId: string;
   mode: RaceMode;
+  /** Competitive circuit planning preset; flat routes retain their original AI. */
+  difficulty?: RaceDifficulty;
   laps: number;
   entrants: RaceEntrant[];
   traffic: RaceTrafficSetup;
@@ -64,6 +66,7 @@ export function defaultRaceSetup(overrides: Partial<RaceSetup> = {}): RaceSetup 
   return {
     trackId,
     mode: overrides.mode ?? 'race',
+    difficulty: overrides.difficulty ?? 'normal',
     laps: overrides.laps ?? RACE.laps,
     entrants,
     traffic: {
@@ -75,7 +78,7 @@ export function defaultRaceSetup(overrides: Partial<RaceSetup> = {}): RaceSetup 
   };
 }
 
-/** Parses URL query parameters (?track, ?laps, ?traffic, ?autopilot, ?seed) into a RaceSetup. */
+/** Parses URL query parameters (?track, ?difficulty, ?laps, ?traffic, ?autopilot, ?seed) into a RaceSetup. */
 export function raceSetupFromSearch(search: string): RaceSetup {
   const params = new URLSearchParams(search);
   const trackParam = params.get('track');
@@ -85,9 +88,12 @@ export function raceSetupFromSearch(search: string): RaceSetup {
   const seedRaw = params.get('seed');
   const seedNum = seedRaw !== null && seedRaw.trim() !== '' ? Number(seedRaw) : NaN;
   const seed = Number.isInteger(seedNum) ? (seedNum >>> 0) : undefined;
+  const difficultyParam = params.get('difficulty');
+  const difficulty = difficultyParam === 'easy' || difficultyParam === 'hard' ? difficultyParam : 'normal';
 
   const setup = defaultRaceSetup({
     trackId: trackDef.id,
+    difficulty,
     laps,
     traffic: {
       enabled: params.has('traffic'),
@@ -166,9 +172,9 @@ export function buildRaceWorld(setup: RaceSetup): World<CarEntity> {
     if (aiDriven) {
       if (setup.seed !== undefined) {
         const derived = deriveDriverSeed(setup.seed, k);
-        driver = new AIDriver(track, slot.aiLane, skill, derived.phase, derived.seed, trackDef.rivalPace === 'competitive');
+        driver = new AIDriver(track, slot.aiLane, skill, derived.phase, derived.seed, trackDef.rivalPace === 'competitive', setup.difficulty);
       } else {
-        driver = new AIDriver(track, slot.aiLane, skill, undefined, undefined, trackDef.rivalPace === 'competitive');
+        driver = new AIDriver(track, slot.aiLane, skill, undefined, undefined, trackDef.rivalPace === 'competitive', setup.difficulty);
       }
     }
     const phys = new CarPhysics(track, physics, getCar(entrant.carId).stats);

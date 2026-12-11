@@ -51,3 +51,4 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ Stronger Shinkai baseline (82), DDA corner planning up to 85, and airborne-rival avoidance; next: human testing against 40–41 s driving.
 
 - ✅ Lane 2 daylight look pass: player-following, texel-snapped High sun shadows, restrained neon/blue fill and procedural asphalt patches/wear; next: driving A/B on the daytime street.
+- ✅ Selectable Easy/Normal/Hard planning pace, competitive unassisted Normal rivals, lighter catch-up and recalibrated DDA; next: human fairness testing against 40–41 s laps.

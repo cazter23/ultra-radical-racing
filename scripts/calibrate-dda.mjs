@@ -14,13 +14,13 @@ try {
   const samples = Array.from({ length: 8 }, () => []);
   let stats, length;
   for (const seed of [42, 1234, 991122]) {
-    const setup = defaultRaceSetup({ trackId: 'c1-shinkai-bay', seed, laps: 3 });
+    const setup = defaultRaceSetup({ trackId: 'c1-shinkai-bay', difficulty: 'normal', seed, laps: 3 });
     setup.entrants = [{ driver: 'player' }];
     const w = buildRaceWorld(setup);
     try {
       stats = { ...w.player.phys.stats }; length = w.track.length;
       const derived = deriveDriverSeed(seed, 0);
-      const driver = new AIDriver(w.track, -3.6, 0.94, derived.phase, derived.seed, true);
+      const driver = new AIDriver(w.track, -3.6, 0.94, derived.phase, derived.seed, true, setup.difficulty);
       const clock = new SectorClock(length);
       const bus = new EventBus();
       bus.on('wallHit', e => { if (e.impact > 3) clock.invalidate(); });

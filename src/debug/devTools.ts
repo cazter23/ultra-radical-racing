@@ -3,7 +3,7 @@ import type { CarStats } from '../car/carStats';
 import GUI from 'lil-gui';
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import * as THREE from 'three';
-import { AI, COMPETITIVE_AI, CATCHUP, DDA } from '../ai/aiConfig';
+import { AI, COMPETITIVE_AI, COMPETITIVE_PACES, CATCHUP, DDA } from '../ai/aiConfig';
 import { AUDIO, ENGINE_VOICES } from '../audio/audioConfig';
 import { AUDIO_STATUS } from '../audio/audioStatus';
 import { ENGINE_SAMPLE_STATE } from '../audio/engineSamples';
@@ -163,7 +163,28 @@ export function createDevTools(
   catchup.add(CATCHUP, 'accelBonus', 0, 0.4);
   catchup.add(CATCHUP, 'minSpeed', 0, 40);
   const competitive = ai.addFolder('Competitive rivals');
-  competitive.add(COMPETITIVE_AI, 'lateralGrip', 15, 85);
+  competitive.add(COMPETITIVE_AI, 'lateralGrip', 15, 150);
+  competitive.add(COMPETITIVE_AI, 'cornerBudgetMax', 15, 153);
+  competitive.add(COMPETITIVE_AI, 'sustainedCornerBudget', 50, 85);
+  competitive.add(COMPETITIVE_AI, 'sustainedTurnAngle', 1.8, 3);
+  competitive.add(COMPETITIVE_AI, 'lookAheadPerSpeed', 0.3, 0.7);
+  competitive.add(COMPETITIVE_AI, 'steerGain', 2, 4);
+  competitive.add(COMPETITIVE_AI, 'wallMargin', 3, 4.5);
+  competitive.add(COMPETITIVE_AI, 'closeRacingRange', 6, 25);
+  competitive.add(COMPETITIVE_AI, 'closeRacingBudget', 65, 82);
+  competitive.add(COMPETITIVE_AI, 'closeSustainedBudget', 60, 82);
+  competitive.add(COMPETITIVE_AI, 'sideClearance', 3.5, 5);
+  competitive.add(COMPETITIVE_AI, 'passClearance', 3.8, 5);
+  competitive.add(COMPETITIVE_AI, 'jumpRacerClearAhead', 60, 160);
+  for (const difficulty of ['easy', 'hard'] as const) {
+    const preset = COMPETITIVE_PACES[difficulty], folder = competitive.addFolder(difficulty);
+    folder.add(preset, 'lateralGrip', 15, 150);
+    folder.add(preset, 'cornerBudgetMax', 15, 153);
+    folder.add(preset, 'mistakeRate', 0, 10);
+    folder.add(preset, 'lookAheadPerSpeed', 0.3, 0.7);
+    folder.add(preset, 'steerGain', 2, 4);
+    folder.add(preset, 'wallMargin', 3, 4.5);
+  }
   competitive.add(COMPETITIVE_AI, 'topSpeedBase', 0.8, 1);
   competitive.add(COMPETITIVE_AI, 'topSpeedSpread', 0, 2.5);
   competitive.add(COMPETITIVE_AI, 'cornerSkillSpread', 0, 3);

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
 import { AI, COMPETITIVE_AI } from '../src/ai/aiConfig';
-import { cornerApproachSpeed, yieldsToRacer } from '../src/ai/racing';
+import { cornerApproachSpeed, nitroRunwayTime, yieldsToRacer } from '../src/ai/racing';
 import { CarPhysics, senseCars, stepCars } from '../src/car/CarPhysics';
 import { DEFAULT_CAR } from '../src/car/cars';
 import { EventBus } from '../src/game/events';
@@ -77,8 +77,8 @@ describe('competitive profile wiring and replay', () => {
     } finally { world.physics.free(); }
   });
 
-  it('replays the competitive grid exactly after a non-reroll restart', () => {
-    const world = buildRaceWorld(defaultRaceSetup({ trackId: 'c1-shinkai-bay', seed: 7, autopilot: true }));
+  it.each(['easy', 'normal', 'hard'] as const)('replays the %s grid exactly after a non-reroll restart', difficulty => {
+    const world = buildRaceWorld(defaultRaceSetup({ trackId: 'c1-shinkai-bay', seed: 7, autopilot: true, difficulty }));
     const systems = createStepSystems(world, new EventBus(), emptyInput);
     const run = () => {
       const trace: number[][] = [];
@@ -95,6 +95,17 @@ describe('competitive profile wiring and replay', () => {
       expect(run()).toEqual(first);
     } finally { world.physics.free(); }
   });
+});
+
+it('reserves ordinary steering authority in sustained bends in both speed and nitro planning', () => {
+  const curve = (angle: number) => ({ curvatureAt: (s: number) => s >= 100 && s <= 100 + angle * 40 ? -1 / 40 : 0 });
+  const hairpin = curve(Math.PI), shortTurn = curve(Math.PI / 2);
+  expect(cornerApproachSpeed(hairpin, 100, 60, 60, 55, 110, 82))
+    .toBe(cornerApproachSpeed(hairpin, 100, 60, 60, 55, 82));
+  expect(cornerApproachSpeed(shortTurn, 100, 60, 60, 55, 110, 82))
+    .toBe(cornerApproachSpeed(shortTurn, 100, 60, 60, 55, 110));
+  expect(nitroRunwayTime(hairpin, 0, 60, DEFAULT_CAR.stats, 110, 82))
+    .toBe(nitroRunwayTime(hairpin, 0, 60, DEFAULT_CAR.stats, 82));
 });
 
 function stagedRace(s: number, speed: number, lanes: number[], middleOffset = 0, slowLeader = false, boost = false) {
