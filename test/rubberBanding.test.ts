@@ -19,7 +19,7 @@ function run(seed: number, enabled: boolean, strength = saved.strength) {
       c.phys.fwdSpeed = 60; c.phys.nitro = 0;
     }
     const systems = createStepSystems(w, new EventBus(), emptyInput, { countdown: false });
-    let contacts = 0, blockedSteps = 0, walls = 0, assistanceSteps = 0;
+    let contacts = 0, blockedSteps = 0, walls = 0, assistanceSteps = 0, maximumSpeedBonus = 0;
     const simulate = () => {
       const trace: number[] = [];
       for (let n = 0; n < 120 * 25; n++) {
@@ -30,6 +30,7 @@ function run(seed: number, enabled: boolean, strength = saved.strength) {
           if (c.phys.touchingWall) walls++;
           if (c.phys.fwdSpeed < 20) blockedSteps++;
           if (c.driver!.driveModifiers(c.phys).speed > 1) assistanceSteps++;
+          maximumSpeedBonus = Math.max(maximumSpeedBonus, c.driver!.driveModifiers(c.phys).speed - 1);
         }
       }
       return trace;
@@ -37,19 +38,23 @@ function run(seed: number, enabled: boolean, strength = saved.strength) {
     simulate();
     const player = w.race!.cars.get(w.player)!.progress;
     const gap = player - Math.max(...w.cars.filter(c => c !== w.player).map(c => w.race!.cars.get(c)!.progress));
-    const metrics = { gap, contacts, blockedSteps, walls, assistanceSteps };
+    const metrics = { gap, contacts, blockedSteps, walls, assistanceSteps, maximumSpeedBonus };
     restartRace(w);
     const first = simulate(); restartRace(w); expect(simulate()).toEqual(first);
     return metrics;
   } finally { w.physics.free(); }
 }
 
-it.each([42, 1234])('seed %i: established lead recovers faster without extra contacts', seed => {
+it.each([42, 1234])('seed %i: light catch-up helps without extra contacts and stays below the 1x bonus', seed => {
   const off = run(seed, false), original = run(seed, true, 1), on = run(seed, true);
   console.log('Catch-up comparison', seed, { off, original, on });
   expect(on.assistanceSteps).toBeGreaterThan(0);
   expect(on.gap).toBeLessThan(off.gap);
-  expect(on.gap).toBeLessThan(original.gap);
+  // The new 0.35 default intentionally replaces the old stronger-than-1x requirement.
+  // Compare the actual applied budget: final gap also depends on passing and ordinary nitro.
+  expect(on.maximumSpeedBonus).toBeGreaterThan(0);
+  expect(on.maximumSpeedBonus).toBeLessThanOrEqual(CATCHUP.speedBonus * saved.strength + 1e-12);
+  expect(on.maximumSpeedBonus).toBeLessThan(original.maximumSpeedBonus);
   expect(on.contacts).toBeLessThanOrEqual(off.contacts);
   expect(on.walls).toBeLessThanOrEqual(off.walls);
 });

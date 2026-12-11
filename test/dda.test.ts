@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { CATCHUP, DDA, COMPETITIVE_AI } from '../src/ai/aiConfig';
+import { CATCHUP, DDA, COMPETITIVE_AI, COMPETITIVE_PACES } from '../src/ai/aiConfig';
 import { AIDriver } from '../src/ai/AIDriver';
 import { advanceDifficulty, newDdaDiagnostics, PaceEstimator, SectorClock } from '../src/ai/dda';
 import reference from '../src/ai/ddaReference.json';
@@ -97,7 +97,7 @@ it('freezes nearby and final-quarter increases, resets all learned state and res
     car.placeAt(80, -3.6); car.fwdSpeed = 60; car.nitro = 0;
     for (let i = 0; i < 25; i++) { solo.updateCatchup(car, 500, 1); solo.updateDifficulty(car, 1, 1, false); }
     solo.drive(car, [car], 0, 1 / 120);
-    expect(solo.driveModifiers(car).speed).toBeCloseTo(1 + CATCHUP.speedBonus * CATCHUP.strength);
+    expect(solo.driveModifiers(car).speed).toBeCloseTo(1 + Math.max(DDA.speedBonus, CATCHUP.speedBonus * CATCHUP.strength));
     CATCHUP.enabled = false;
     solo.updateCatchup(car, 500, 1); solo.drive(car, [car], 0, 1 / 120);
     expect(solo.driveModifiers(car).speed).toBeCloseTo(1.03);
@@ -153,16 +153,17 @@ it('does not ease difficulty for one deliberately slow sector and rejects invali
   expect(state.samples).toBe(5); expect(state.requested).toBe(1);
 });
 
-it('unlocks only the safe corner planning range and clears it on reset or disable', () => {
-  const w = world();
+it.each(['easy', 'normal', 'hard'] as const)('%s unlocks only three planning points and clears them on reset or disable', difficulty => {
+  const w = buildRaceWorld(defaultRaceSetup({ trackId: 'c1-shinkai-bay', seed: 42, difficulty }));
   try {
     const d = w.cars[0].driver!, car = w.cars[0].phys;
-    expect(d.cornerPlanningBudget).toBe(82);
-    d.updateDifficulty(car, 1, 10, false); expect(d.cornerPlanningBudget).toBe(83.5);
-    d.updateDifficulty(car, 1, 10, false); expect(d.cornerPlanningBudget).toBe(85);
-    DDA.strength = 0.5; expect(d.cornerPlanningBudget).toBe(83.5);
-    DDA.enabled = false; expect(d.cornerPlanningBudget).toBe(82);
-    DDA.enabled = true; d.reset(); expect(d.cornerPlanningBudget).toBe(82);
-    d.updateDifficulty(car, -1, 40, false); expect(d.cornerPlanningBudget).toBe(82);
+    const base = COMPETITIVE_PACES[difficulty].lateralGrip;
+    expect(d.cornerPlanningBudget).toBe(base);
+    d.updateDifficulty(car, 1, 10, false); expect(d.cornerPlanningBudget).toBe(base + 1.5);
+    d.updateDifficulty(car, 1, 10, false); expect(d.cornerPlanningBudget).toBe(base + 3);
+    DDA.strength = 0.5; expect(d.cornerPlanningBudget).toBe(base + 1.5);
+    DDA.enabled = false; expect(d.cornerPlanningBudget).toBe(base);
+    DDA.enabled = true; d.reset(); expect(d.cornerPlanningBudget).toBe(base);
+    d.updateDifficulty(car, -1, 40, false); expect(d.cornerPlanningBudget).toBe(base);
   } finally { w.physics.free(); }
 });

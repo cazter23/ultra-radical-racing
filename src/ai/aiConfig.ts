@@ -76,12 +76,24 @@ export const AI = {
 
 // Opt-in pace for authored circuits; all values are live planning controls, not physical bonuses.
 export const COMPETITIVE_AI = {
-  lateralGrip: 82,
+  lateralGrip: 110,
+  cornerBudgetMax: 113, // planning ceiling, including positive DDA
+  sustainedCornerBudget: 82, // long turns must remain within ordinary steering authority
+  sustainedTurnAngle: 2, // radians of continuous same-radius turn
+  lookAheadPerSpeed: 0.55,
+  steerGain: 2.8,
+  wallMargin: 3.6,
+  closeRacingRange: 10, // m: retain the proven lower targets during close encounters
+  closeRacingBudget: 82,
+  closeSustainedBudget: 70, // leave steering room for a neighbour throughout a long turn
+  sideClearance: 4,
+  passClearance: 4.2,
+  jumpRacerClearAhead: 100, // m: do not boost into a landing encounter, even from another lane
   topSpeedBase: 0.96,
   topSpeedSpread: 0.45,
   cornerSkillSpread: 0.5,
   brakePointSpread: 0.8,
-  mistakeRate: 2.0,
+  mistakeRate: 0.6,
   nitroMinTank: 0.04,
   nitroMinSpeed: 34,
   nitroPlanAhead: 340, // m scanned for a usable boost followed by safe braking
@@ -99,9 +111,19 @@ export const COMPETITIVE_AI = {
   pursuitCooldownReduction: 0.5,
 };
 
+export type RaceDifficulty = 'easy' | 'normal' | 'hard';
+type PacePreset = Pick<typeof COMPETITIVE_AI,
+  'lateralGrip' | 'cornerBudgetMax' | 'mistakeRate' | 'lookAheadPerSpeed' | 'steerGain' | 'wallMargin'>;
+/** Per-race selection; keep live references so simultaneous worlds never mutate each other's pace. */
+export const COMPETITIVE_PACES: Record<RaceDifficulty, PacePreset> = {
+  easy: { lateralGrip: 82, cornerBudgetMax: 85, mistakeRate: 2, lookAheadPerSpeed: 0.5, steerGain: 2.6, wallMargin: 3 },
+  normal: COMPETITIVE_AI,
+  hard: { lateralGrip: 125, cornerBudgetMax: 128, mistakeRate: 0.15, lookAheadPerSpeed: 0.55, steerGain: 2.8, wallMargin: 3.6 },
+};
+
 /** Bounded, opt-in race catch-up; independent from tactical pursuit. */
 export const CATCHUP = {
-  enabled: true, strength: 1.53, startGap: 60, fullGap: 240,
+  enabled: true, strength: 0.35, startGap: 60, fullGap: 240,
   riseSeconds: 4, fallSeconds: 2, speedBonus: 0.08, accelBonus: 0.20,
   minSpeed: 20,
 };

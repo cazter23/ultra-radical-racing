@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI } from '../src/ai/aiConfig';
+import { AI, COMPETITIVE_PACES } from '../src/ai/aiConfig';
 import { CAR_COLORS } from '../src/car/carConfig';
 import { DEFAULT_CAR, getCar } from '../src/car/cars';
 import { EventBus, type GameEvents } from '../src/game/events';
@@ -54,6 +54,32 @@ describe('G1 track registry', () => {
 });
 
 describe('G1 RaceSetup & URL parsing', () => {
+  it.each(['easy', 'normal', 'hard'] as const)('selects the %s preset through RaceSetup without altering car stats', difficulty => {
+    const setup = raceSetupFromSearch(`?track=c1-shinkai-bay&difficulty=${difficulty}&seed=42`);
+    expect(setup.difficulty).toBe(difficulty);
+    const world = buildRaceWorld(setup);
+    try {
+      for (const car of world.cars) {
+        expect(car.phys.stats).toEqual(DEFAULT_CAR.stats);
+        if (car.driver) expect(car.driver.cornerPlanningBudget).toBe(COMPETITIVE_PACES[difficulty].lateralGrip);
+      }
+    } finally { world.physics.free(); }
+  });
+
+  it('defaults missing and invalid difficulties to normal, including direct setups', () => {
+    expect(defaultRaceSetup().difficulty).toBe('normal');
+    for (const search of ['', '?difficulty=', '?difficulty=impossible', '?difficulty=HARD']) {
+      expect(raceSetupFromSearch(search).difficulty).toBe('normal');
+    }
+  });
+
+  it.each(['easy', 'normal', 'hard'] as const)('leaves flat-route AI unchanged on %s', difficulty => {
+    const world = buildRaceWorld(defaultRaceSetup({ trackId: 'test', difficulty, seed: 42 }));
+    try {
+      for (const car of world.cars) if (car.driver) expect(car.driver.cornerPlanningBudget).toBe(AI.lateralGrip);
+    } finally { world.physics.free(); }
+  });
+
   it('defaultRaceSetup() reproduces today’s field exactly', () => {
     const setup = defaultRaceSetup();
     const total = AI.count + 1;

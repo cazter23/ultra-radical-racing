@@ -2,6 +2,7 @@
 // placement from route data, seeded 6-AI races, and the strict checkpoint guard on the midtownBranch shortcut.
 import { afterEach, describe, expect, it } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
+import type { RaceDifficulty } from '../src/ai/aiConfig';
 import { EventBus } from '../src/game/events';
 import { gridSlot } from '../src/game/grid';
 import { buildRaceWorld, defaultRaceSetup } from '../src/game/raceSetup';
@@ -71,18 +72,18 @@ describe('C1b: Shinkai Bay route data', () => {
   });
 });
 
-interface CarRun { role: 'player' | 'rival'; lapTimes: number[]; boostSeconds: number[]; wallTouchSteps: number; resets: number; badLaunches: number; jumps: number; landings: number }
+interface CarRun { role: 'player' | 'rival'; lapTimes: number[]; boostSeconds: number[]; wallTouchSteps: number; rivalTouchSteps: number; resets: number; badLaunches: number; jumps: number; landings: number }
 
 /** Runs a seeded race with the game's own world builder and systems, recording per-car telemetry. */
-function runRace(seed: number, entrants?: 1): CarRun[] {
-  const setup = defaultRaceSetup({ trackId: 'c1-shinkai-bay', laps: LAPS, seed, autopilot: true });
+function runRace(seed: number, entrants?: 1, difficulty: RaceDifficulty = 'normal'): CarRun[] {
+  const setup = defaultRaceSetup({ trackId: 'c1-shinkai-bay', laps: LAPS, seed, autopilot: true, difficulty });
   if (entrants === 1) setup.entrants = [{ driver: 'player' }];
   const world = buildRaceWorld(setup);
   worlds.push(world.physics);
   RACE.finishGraceSeconds = 60;
   const systems = createStepSystems(world, new EventBus(), emptyInput, { laps: LAPS });
   const jumps = (world.track as NetworkRoute).jumpRanges;
-  const runs: CarRun[] = world.cars.map(c => ({ role: c.role, lapTimes: [], boostSeconds: [0, 0, 0], wallTouchSteps: 0, resets: 0, badLaunches: 0, jumps: 0, landings: 0 }));
+  const runs: CarRun[] = world.cars.map(c => ({ role: c.role, lapTimes: [], boostSeconds: [0, 0, 0], wallTouchSteps: 0, rivalTouchSteps: 0, resets: 0, badLaunches: 0, jumps: 0, landings: 0 }));
   world.cars.forEach((c, k) => {
     const place = c.phys.placeAt.bind(c.phys);
     c.phys.placeAt = (s, lat) => { runs[k].resets++; place(s, lat); };
@@ -96,6 +97,9 @@ function runRace(seed: number, entrants?: 1): CarRun[] {
       const state = world.race!.cars.get(c)!;
       if (p.boosting && state.finishTime === null) runs[k].boostSeconds[Math.min(LAPS - 1, state.lapTimes.length)] += DT;
       if (world.physics.wallContact(p.collider) !== null) runs[k].wallTouchSteps++;
+      if (c.role === 'rival' && state.finishTime === null) {
+        for (const other of world.cars) if (other.role === 'rival' && p.touching.has(other.phys)) runs[k].rivalTouchSteps++;
+      }
       if (p.airborne && !wasAirborne[k]) {
         if (jumps.some(j => sBefore[k] >= j.startS - 2 && sBefore[k] <= j.endS + 8)) runs[k].jumps++;
         else runs[k].badLaunches++;
@@ -118,10 +122,11 @@ describe('C1b: AI laps of Shinkai Bay', () => {
     expect(solo.wallTouchSteps).toBe(0);
   });
 
-  it.each(SEEDS)('seed %i: six cars finish 3 laps with no resets, clean jumps and <= 2 wall-touch steps per lap', seed => {
-    const runs = runRace(seed);
-    console.log(`Shinkai seed ${seed}`, JSON.stringify(runs.map(r => ({
-      laps: r.lapTimes.map(t => +t.toFixed(2)), boost: r.boostSeconds.map(t => +t.toFixed(2)), wall: r.wallTouchSteps, resets: r.resets, jumps: r.jumps, landings: r.landings,
+  it.each((['easy', 'normal', 'hard'] as const).flatMap(d => SEEDS.map(seed => [d, seed] as const)))(
+    '%s seed %i: six cars finish 3 laps with zero walls, rival contacts or resets and clean jumps', (difficulty, seed) => {
+    const runs = runRace(seed, undefined, difficulty);
+    console.log(`Shinkai ${difficulty} seed ${seed}`, JSON.stringify(runs.map(r => ({
+      laps: r.lapTimes.map(t => +t.toFixed(2)), boost: r.boostSeconds.map(t => +t.toFixed(2)), wall: r.wallTouchSteps, contacts: r.rivalTouchSteps, resets: r.resets, jumps: r.jumps, landings: r.landings,
     }))));
     for (const r of runs) {
       expect(r.lapTimes).toHaveLength(LAPS);
@@ -129,8 +134,9 @@ describe('C1b: AI laps of Shinkai Bay', () => {
       expect(r.badLaunches).toBe(0);
       expect(r.jumps).toBe(LAPS);
       expect(r.landings).toBe(LAPS);
-      expect(r.wallTouchSteps).toBeLessThanOrEqual(2 * LAPS);
-      // The 82 baseline and DDA ceiling of 85 intentionally permit 40–41 s assisted laps.
+      expect(r.wallTouchSteps).toBe(0);
+      expect(r.rivalTouchSteps).toBe(0);
+      // Difficulty changes planning targets, never physical limits or checkpoint safety.
       // Reference autopilot retains its old limits; checkpoint/jump/reset guards above still apply.
       for (const lap of r.lapTimes.slice(1)) {
         expect(lap).toBeGreaterThan(r.role === 'rival' ? 39.5 : 50);

@@ -184,6 +184,14 @@ describe('competitive nitro decisions and reset', () => {
     blocker.placeAt(100, 3.6); blocker.y = 5;
     expect(rig.tick().nitro).toBe(true);
   });
+  it('reserves landing room before boosting towards a jump with a racer ahead in another lane', () => {
+    const rig = decisionRig(); rig.opponent(140, 3.6, 60);
+    const guidance = (rig.driver as unknown as { track: { isJumpAt: (s: number) => boolean } }).track;
+    guidance.isJumpAt = s => s >= 120 && s <= 150;
+    expect(rig.tick().nitro).toBe(false);
+    guidance.isJumpAt = () => false;
+    expect(rig.tick().nitro).toBe(true);
+  });
   it('restarts pursuit, burst and seeded readiness exactly', () => {
     const rig = decisionRig();
     const run = () => Array.from({ length: 400 }, () => {

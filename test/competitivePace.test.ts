@@ -46,8 +46,11 @@ it.each([42, 1234, 991122])('seed %i: solo pace ceiling and synthetic 40.8s pace
       const laps = state().lapTimes;
       console.log('Competitive pace', { seed, mode, laps, finish: state().finishTime, walls, resets, badLaunches });
       expect(laps).toHaveLength(3); expect(walls).toBe(0); expect(resets).toBe(0); expect(badLaunches).toBe(0);
-      if (mode === 'baseline') expect(Math.min(...laps.slice(1))).toBeLessThan(44.5);
-      if (mode === 'maximum') for (const lap of laps.slice(1)) { expect(lap).toBeGreaterThan(40.5); expect(lap).toBeLessThan(41.5); }
+      // Normal now earns its pace without assistance. Full assistance must remain a small,
+      // safe improvement; the previous 40.5–41.5 s assisted target described the old 82 baseline.
+      const cleanMean = laps.slice(1).reduce((a, b) => a + b, 0) / 2;
+      if (mode === 'baseline') { expect(cleanMean).toBeGreaterThan(41); expect(cleanMean).toBeLessThan(43); }
+      if (mode === 'maximum') { expect(cleanMean).toBeGreaterThan(40); expect(cleanMean).toBeLessThan(42); }
       // Continuous 40.8s pace is tougher than the reported race average. Require a rival
       // to remain within five seconds over three laps, rather than guaranteeing a win.
       if (mode === 'synthetic') expect(state().finishTime!).toBeLessThan(3 + 3 * 40.8 + 5);
