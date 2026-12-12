@@ -10,6 +10,7 @@ attribute vec3 aTan;
 attribute vec3 aColor;
 uniform float uTime;
 uniform float uLife;
+uniform float uVapour; // 1: a pale wingtip wisp that spreads as it ages, not a taillight glow
 varying float vFade;
 varying float vSide;
 varying vec3 vColor;
@@ -23,7 +24,7 @@ void main() {
   // colour as the ribbon ages. Reads as tail-light streaks, not as lane paint.
   vec3 hot = vec3(1.0, 0.16, 0.06);
   vec3 cool = mix(vec3(0.55, 0.02, 0.03), aColor, 0.15);
-  vColor = mix(cool, hot, f);
+  vColor = uVapour > 0.5 ? vec3(0.93, 0.96, 1.0) : mix(cool, hot, f);
   // Camera-facing ribbon; where the view runs along the ribbon, fall back to a horizontal one.
   vec3 toCam = normalize(cameraPosition - position);
   vec3 perp = cross(aTan, toCam);
@@ -31,12 +32,14 @@ void main() {
   vec3 horiz = normalize(cross(aTan, vec3(0.0, 1.0, 0.0)) + vec3(1e-5));
   if (dot(horiz, perp) < 0.0) horiz = -horiz;
   vec3 side = normalize(mix(horiz, perp / max(l, 1e-4), smoothstep(0.05, 0.3, l)));
-  vec3 p = position + side * vSide * aWidth * (0.3 + 0.7 * f);
+  float spread = uVapour > 0.5 ? 1.0 + (1.0 - f) * 1.6 : 0.3 + 0.7 * f;
+  vec3 p = position + side * vSide * aWidth * spread;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
 
 const FRAG = /* glsl */ `
 uniform float uBrightness;
+uniform float uVapour;
 varying float vFade;
 varying float vSide;
 varying vec3 vColor;
@@ -44,7 +47,7 @@ void main() {
   float core = 1.0 - smoothstep(0.15, 1.0, abs(vSide));
   float a = vFade * core;
   if (a < 0.003) discard;
-  vec3 col = mix(vColor, vec3(1.0, 0.92, 0.85), core * core * 0.22) * uBrightness;
+  vec3 col = uVapour > 0.5 ? vColor : mix(vColor, vec3(1.0, 0.92, 0.85), core * core * 0.22) * uBrightness;
   gl_FragColor = vec4(col, a);
 }`;
 
@@ -60,7 +63,7 @@ export interface LightTrail {
 export const newLightTrail = (): LightTrail => ({ active: false, x: 0, y: 0, z: 0, birth: 0, alpha: 0, width: 0 });
 
 /**
- * Glowing ribbons behind the taillights while boosting. A ring of independent quads (oldest
+ * Glowing ribbons behind the taillights while boosting (or faint wingtip vapour). A ring of independent quads (oldest
  * overwritten first) that fade by age in the shader, so the CPU only writes new segments.
  */
 export class LightTrails {
@@ -74,7 +77,8 @@ export class LightTrails {
   private readonly colour: THREE.BufferAttribute;
   time = 0;
 
-  constructor(readonly capacity: number) {
+  /** `style` 'vapour' draws pale normal-blended wisps (wingtips); 'light' the glowing taillight ribbon. */
+  constructor(readonly capacity: number, style: 'light' | 'vapour' = 'light') {
     this.ring = new QuadRing(capacity, [['aBirth', 1], ['aAlpha', 1], ['aWidth', 1], ['aTan', 3], ['aColor', 3]]);
     this.birth = this.ring.attr('aBirth');
     this.alphaAttr = this.ring.attr('aAlpha');
@@ -84,15 +88,15 @@ export class LightTrails {
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
-      uniforms: { uTime: { value: 0 }, uLife: { value: 0.7 }, uBrightness: { value: 3 } },
+      uniforms: { uTime: { value: 0 }, uLife: { value: 0.7 }, uBrightness: { value: 3 }, uVapour: { value: style === 'vapour' ? 1 : 0 } },
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: style === 'vapour' ? THREE.NormalBlending : THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
     this.mesh = new THREE.Mesh(this.ring.geo, this.mat);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 5;
+    this.mesh.renderOrder = style === 'vapour' ? 3 : 5;
     this.mesh.visible = false;
   }
 

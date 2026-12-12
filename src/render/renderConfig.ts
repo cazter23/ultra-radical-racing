@@ -94,13 +94,35 @@ export const RENDER = {
   carShadowOpacity: 0.88, // soft contact blob shadow darkness directly beneath each car
 };
 
+// Screen-edge motion blur, nitro punch and heat haze (post-fx pass in postfx.ts, driven by
+// game/systems/screenFx.ts). Off on ?gfx=low and with F. The blur is a radial smear: the centre stays
+// sharp, the edges streak. Node-safe; read at the point of use.
+export const MOTION_BLUR = {
+  enabled: true,
+  startKmh: 150, // wind blur begins
+  fullKmh: 270, // full wind blur, about top speed
+  strength: 0.04, // share of the way to the centre that an edge pixel smears at full speed
+  nitroAdd: 0.35, // extra strength share while boosting (boostVis)
+  punch: 0.6, // extra strength share on nitroStart, decaying over punchTime
+  punchTime: 0.45, // s
+  flash: 0.55, // HDR warm-white add at the screen edges on nitroStart
+  flashTime: 0.2, // s
+  innerRadius: 0.3, // 0..1 of the half-diagonal that stays fully sharp
+  outerRadius: 0.95, // distance where the blur reaches full strength
+  centreY: 0.54, // screen height of the sharp centre (0 bottom, 1 top)
+  samples: 8, // taps along each smear (4..12); each costs a few percent of the pass, the full-screen read and write is most of it
+  hazeStrength: 0.0015, // screen-height share the air behind the exhausts wobbles by
+  hazeRadius: 0.6, // m: half-width of the distorted band around each flame
+  hazeSpeed: 11, // wobble rate
+};
+
 // Speed lines: subtle wind streaks around the car at top speed and on nitro in daylight.
 // Buildings, lamps, kerbs and 10 m barrier delineators carry normal-speed cues; streaks stay
 // a crisp high-speed / boost extra layer. Switched off completely by F.
 export const SPEED_LINES = {
-  startKmh: 195, // quiet through city corners; begins near 200 km/h, clear at top speed (~250 km/h)
-  fullKmh: 295, // full strength into nitro (~300+ km/h)
-  density: 0.72, // readable daylight extra layer (~86 streaks max out of 120)
+  startKmh: 235, // a light top-speed accent: edge blur and wake debris carry the lower speeds
+  fullKmh: 310, // full strength deep into nitro
+  density: 0.24, // about a third of the old layer (~29 streaks max out of 120)
   sideMin: 2.3, // m either side of the car's path that stays clear
   sideMax: 11, // m out to the side at most (also kept inside the walls)
   heightMin: 0.15, // m above the road

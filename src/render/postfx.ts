@@ -6,7 +6,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { GFX_SETTINGS, gfxPixelRatio, type GfxPreset } from './gpuClass';
-import { RENDER } from './renderConfig';
+import { MOTION_BLUR, RENDER } from './renderConfig';
 
 /**
  * One output pass: three's tone mapping, then the sRGB transfer, then the daylight colour grade, in one
@@ -128,6 +128,141 @@ class FxaaPass extends ShaderPass {
   }
 }
 
+/** Up to this many flame bands distort the air at once (every boosting racer on screen). */
+export const MAX_HAZE = 8;
+const MAX_SAMPLES = 12;
+
+function motionBlurShader() {
+  return {
+    name: 'MotionBlurShader',
+    uniforms: {
+      tDiffuse: { value: null as THREE.Texture | null },
+      uStrength: { value: 0 },
+      uFlash: { value: 0 },
+      uCentre: { value: new THREE.Vector2(0.5, 0.5) },
+      uAspect: { value: 1.78 },
+      uRadii: { value: new THREE.Vector4(0.2, 0.95, 8, 0) }, // inner, outer, samples, time
+      uHazeCount: { value: 0 },
+      uHazeStrength: { value: 0.0075 },
+      uHazeSpeed: { value: 11 },
+      uHaze: { value: Array.from({ length: MAX_HAZE }, () => new THREE.Vector4()) }, // flame band a.xy, b.xy (uv)
+      uHazeK: { value: Array.from({ length: MAX_HAZE }, () => new THREE.Vector2()) }, // radius (uv-y), intensity
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tDiffuse;
+      uniform float uStrength;
+      uniform float uFlash;
+      uniform vec2 uCentre;
+      uniform float uAspect;
+      uniform vec4 uRadii;
+      uniform int uHazeCount;
+      uniform float uHazeStrength;
+      uniform float uHazeSpeed;
+      uniform vec4 uHaze[${MAX_HAZE}];
+      uniform vec2 uHazeK[${MAX_HAZE}];
+      varying vec2 vUv;
+      void main() {
+        vec2 asp = vec2(uAspect, 1.0);
+        vec2 uv = vUv;
+        // Heat haze: the air along each flame band wobbles.
+        for (int k = 0; k < ${MAX_HAZE}; k++) {
+          if (k >= uHazeCount) break;
+          vec2 a = uHaze[k].xy * asp;
+          vec2 b = uHaze[k].zw * asp;
+          vec2 p = uv * asp;
+          vec2 ab = b - a;
+          float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+          float m = (1.0 - smoothstep(0.0, uHazeK[k].x, length(p - (a + ab * h)))) * (1.0 - 0.5 * h) * uHazeK[k].y;
+          if (m > 0.0) {
+            float t = uRadii.w * uHazeSpeed;
+            vec2 w = vec2(sin(p.y * 70.0 - t + p.x * 23.0), cos(p.y * 53.0 - t * 0.8 - p.x * 31.0));
+            uv += w * m * uHazeStrength / asp;
+          }
+        }
+        // Edge blur: smear toward the sharp centre, more toward the screen edge.
+        vec2 toC = uCentre - uv;
+        float halfDiag = 0.5 * length(asp);
+        float dist = length(toC * asp) / halfDiag;
+        float edge = smoothstep(uRadii.x, uRadii.y, dist);
+        float amt = uStrength * edge;
+        vec4 tex;
+        if (amt < 0.0004) {
+          tex = texture2D(tDiffuse, uv);
+        } else {
+          int n = int(uRadii.z);
+          vec4 sum = vec4(0.0);
+          for (int i = 0; i < ${MAX_SAMPLES}; i++) {
+            if (i >= n) break;
+            float t = (float(i) + 0.5) / float(n);
+            sum += texture2D(tDiffuse, uv + toC * amt * t);
+          }
+          tex = sum / float(n);
+        }
+        // Nitro punch: a warm flash at the edges (HDR, so it blooms nowhere; the grade tone-maps it).
+        tex.rgb += vec3(1.0, 0.78, 0.45) * uFlash * smoothstep(0.3, 1.0, dist);
+        gl_FragColor = tex;
+      }
+    `,
+  };
+}
+
+/**
+ * Screen-edge motion blur, nitro flash and exhaust heat haze in one cheap pass between bloom and
+ * grade. It disables itself (the composer then skips it) when there is nothing to draw, and always on
+ * the Low preset. `screenFx.ts` feeds it each frame.
+ */
+export class MotionBlurPass extends ShaderPass {
+  /** Set by the preset: false on Low. */
+  allowed = true;
+  strength = 0;
+  flash = 0;
+  private hazeCount = 0;
+
+  constructor() {
+    super(motionBlurShader());
+    this.enabled = false;
+  }
+
+  clearHaze() {
+    this.hazeCount = 0;
+  }
+
+  /** One flame band in screen UV (a to b), `radius` in screen-height units. False when full. */
+  addHaze(ax: number, ay: number, bx: number, by: number, radius: number, intensity: number): boolean {
+    if (this.hazeCount >= MAX_HAZE) return false;
+    (this.uniforms.uHaze.value as THREE.Vector4[])[this.hazeCount].set(ax, ay, bx, by);
+    (this.uniforms.uHazeK.value as THREE.Vector2[])[this.hazeCount].set(radius, intensity);
+    this.hazeCount++;
+    return true;
+  }
+
+  /** Pushes this frame's values; the pass is skipped when it would change nothing. */
+  commit(time: number) {
+    const u = this.uniforms;
+    u.uStrength.value = this.strength;
+    u.uFlash.value = this.flash;
+    u.uHazeCount.value = this.hazeCount;
+    u.uHazeStrength.value = MOTION_BLUR.hazeStrength;
+    u.uHazeSpeed.value = MOTION_BLUR.hazeSpeed;
+    (u.uCentre.value as THREE.Vector2).set(0.5, MOTION_BLUR.centreY);
+    (u.uRadii.value as THREE.Vector4).set(
+      MOTION_BLUR.innerRadius, MOTION_BLUR.outerRadius, Math.min(MAX_SAMPLES, Math.max(2, Math.round(MOTION_BLUR.samples))), time,
+    );
+    this.enabled = this.allowed && (this.strength > 0.0004 || this.flash > 0.002 || this.hazeCount > 0);
+  }
+
+  setSize(w: number, h: number) {
+    this.uniforms.uAspect.value = w / Math.max(h, 1);
+  }
+}
+
 function makeTarget(w: number, h: number, samples: number) {
   return new THREE.WebGLRenderTarget(w, h, {
     type: THREE.HalfFloatType, // keep HDR values > 1 so emissive colours bloom
@@ -147,7 +282,7 @@ interface ActivePostFx {
 let active: ActivePostFx | null = null;
 
 /**
- * Post-fx chain: scene → bloom → grade output (tone map + sRGB + grade) → FXAA (Low only).
+ * Post-fx chain: scene → bloom → motion blur / haze → grade output (tone map + sRGB + grade) → FXAA (Low only).
  * Owns the drawing-buffer pixel ratio too, since it depends on the graphics preset (RENDER.gfxPreset).
  */
 export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
@@ -155,6 +290,8 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), RENDER.bloomStrength, RENDER.bloomRadius, RENDER.bloomThreshold);
   composer.addPass(bloom);
+  const motion = new MotionBlurPass();
+  composer.addPass(motion);
   const grade = new GradeOutputPass();
   composer.addPass(grade);
   const fxaa = new FxaaPass();
@@ -174,6 +311,8 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
       composer.reset(makeTarget(1, 1, s.samples));
     }
     fxaa.enabled = s.fxaa;
+    motion.allowed = preset !== 'low';
+    if (!motion.allowed) motion.enabled = false;
     composer.setPixelRatio(pr);
     composer.setSize(w, h); // sizes both targets and every pass (bloom at the full composer size)
     if (s.halfBloom) bloom.setSize((w * pr) / 2, (h * pr) / 2);
@@ -196,6 +335,7 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   return {
     composer,
     bloom,
+    motion,
     resize(w: number, h: number) {
       sync(w, h);
     },
