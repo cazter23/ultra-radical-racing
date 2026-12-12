@@ -42,9 +42,11 @@ import { cameraSystem } from './systems/camera';
 import { drivingFxSystem } from './systems/drivingFx';
 import { hudSystem } from './systems/hud';
 import { nitroFxSystem } from './systems/nitroFx';
+import { windFxSystem } from './systems/windFx';
 import { raceHudSystem } from './systems/raceHud';
 import { renderSystem } from './systems/render';
 import { rumbleSystem } from './systems/rumble';
+import { screenFxSystem } from './systems/screenFx';
 import { speedLinesSystem } from './systems/speedLines';
 import { trafficVisualsSystem } from './systems/trafficVisuals';
 import { visualsSystem } from './systems/visuals';
@@ -120,7 +122,7 @@ export class Game {
   readonly bus = new EventBus<GameEvents>();
   /** Run at 120 Hz, in this order: traffic → drive → physics (Rapier) → nitro + near-miss → detect events → gears → race. */
   readonly stepSystems: System[];
-  /** Run once per rendered frame, in this order: visuals → traffic visuals → camera → nitro FX → driving FX → speed lines → bloom kick → audio → rumble → HUD → race HUD → render. */
+  /** Run once per rendered frame, in this order: visuals → traffic visuals → camera → nitro FX → wind FX → driving FX → speed lines → screen FX (blur, haze) → bloom kick → audio → rumble → HUD → race HUD → render. */
   readonly frameSystems: System[];
 
   private acc = 0;
@@ -197,8 +199,10 @@ export class Game {
       ...(trafficVis ? [trafficVisualsSystem(trafficVis)] : []),
       cam.system,
       nitroFxSystem(world, this.bus, scene, camera, drivingFx.pools), // before driving FX: it updates the shared pools
+      windFxSystem(world, scene, camera, drivingFx.pools), // before driving FX: it spawns into the shared pools it updates
       drivingFx,
       speedLinesSystem(world, scene, camera),
+      screenFxSystem(world, this.bus, camera, fx.motion),
       bloomKickSystem(world, fx.bloom),
       audioSystem(world, this.bus, kb, input),
       rumbleSystem(world, this.bus, () => input.getActuator()),

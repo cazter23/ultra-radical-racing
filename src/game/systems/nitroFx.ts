@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Car } from '../../car/Car';
-import { anchorsFor, CarFrame, type FxPoint } from '../../render/fx/carAnchors';
+import { anchorsFor, CarFrame, type CarFxAnchors, type FxPoint } from '../../render/fx/carAnchors';
 import { DRIVING_FX } from '../../render/fx/drivingFxConfig';
 import { ExhaustFlames } from '../../render/fx/exhaustFlames';
 import type { FxPools } from '../../render/fx/fxPools';
@@ -19,6 +19,8 @@ interface CarNitro {
   trails: LightTrail[];
   colour: THREE.Color; // car colour in linear space, the ribbon's cool end
   revision: number;
+  boostTime: number; // s of continuous boost, for the ember trickle
+  emberAcc: number;
 }
 
 /**
@@ -37,6 +39,8 @@ export function nitroFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Scen
     trails: anchors[i].taillights.map(newLightTrail),
     colour: new THREE.Color(c.hex),
     revision: c.phys.placementRevision,
+    boostTime: 0,
+    emberAcc: 0,
   }));
 
   const frame = new CarFrame();
@@ -58,6 +62,13 @@ export function nitroFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Scen
     const p = car.phys;
     const root = world.cars[i].vis.root;
     frame.update(root);
+    // The backfire lights the road behind the car for an instant.
+    const sn = p.support;
+    frame.dir(0, 0, 1, dir);
+    const fl = Math.hypot(dir.x, dir.z) || 1;
+    frame.point(0, 0, -2.6, at);
+    pools.glow.pulse(at.x, p.y + 0.02, at.z, sn.nx, sn.ny, sn.nz, dir.x / fl, 0, dir.z / fl, 3.2, 2.0,
+      DRIVING_FX.nitroGlowBrightness * 2.2, DRIVING_FX.nitroGlowBrightness * 0.95, DRIVING_FX.nitroGlowBrightness * 0.28, 0.3);
     for (const e of anchors[i].exhausts) {
       frame.point(e.x, e.y, e.z, at);
       frame.dir(e.dx, e.dy, e.dz, dir);
@@ -136,10 +147,79 @@ export function nitroFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Scen
     flames.clear();
     for (let i = 0; i < state.length; i++) {
       endTrails(state[i]);
+      state[i].boostTime = state[i].emberAcc = 0;
       state[i].revision = world.cars[i].phys.placementRevision;
     }
   };
   world.resetHooks.push(clearAll);
+
+  const side = { x: 0, y: 0, z: 0 };
+  /**
+   * The flame lights the world: an orange glow on the road under and behind the exhausts, a warm tint
+   * on the car's rear, and (after a long boost) a steady trickle of embers from the pipes.
+   * `frame` must already hold this car's pose.
+   */
+  const glowAndEmbers = (car: Car, st: CarNitro, a: CarFxAnchors, b: number, dt: number) => {
+    const p = car.phys;
+    const flick = () => 1 - DRIVING_FX.nitroGlowFlicker * Math.random();
+    const g = DRIVING_FX.nitroGlowBrightness * b;
+    const n = p.support;
+    // Road glow: an ellipse along the car, from under the tail to well behind it.
+    const along = DRIVING_FX.nitroGlowRadius * (0.5 + 0.5 * b);
+    frame.dir(0, 0, 1, dir);
+    const fl = Math.hypot(dir.x, dir.z) || 1;
+    const fx = dir.x / fl, fz = dir.z / fl;
+    const back = 0.8 + along * 0.5;
+    const root = car.vis.root.position;
+    const gx = root.x - fx * back, gz = root.z - fz * back;
+    const gy = root.y + (n.ny > 0.2 ? (n.nx * fx * back + n.nz * fz * back) / n.ny : 0);
+    const k = flick();
+    // Axis in the road plane: forward with its slope removed.
+    let ax = fx, ay = 0, az = fz;
+    const d = ax * n.nx + az * n.nz;
+    ax -= n.nx * d; ay -= n.ny * d; az -= n.nz * d;
+    const al = Math.hypot(ax, ay, az) || 1;
+    pools.glow.add(gx, gy + 0.02, gz, n.nx, n.ny, n.nz, ax / al, ay / al, az / al, along, along * 0.5, g * 1.0 * k, g * 0.42 * k, g * 0.1 * k);
+    // Warm tint over the rear panel, facing back.
+    if (DRIVING_FX.rearTint > 0 && a.taillights.length) {
+      let tx = 0, ty = 0, tz = 0;
+      for (const t of a.taillights) { tx += t.x; ty += t.y; tz += t.z; }
+      const m = 1 / a.taillights.length;
+      frame.point(tx * m, ty * m - 0.06, tz * m, at);
+      frame.dir(0, 0, -1, dir);
+      frame.dir(1, 0, 0, side);
+      const t = DRIVING_FX.rearTint * b * flick();
+      pools.glow.add(at.x, at.y, at.z, dir.x, dir.y, dir.z, side.x, side.y, side.z, a.halfWidth * 0.95, 0.5, t * 0.95, t * 0.4, t * 0.1);
+    }
+    // Embers once the boost has been going a while.
+    st.boostTime = b > 0.5 ? st.boostTime + dt : 0;
+    if (st.boostTime < DRIVING_FX.emberDelay) {
+      st.emberAcc = 0;
+      return;
+    }
+    st.emberAcc += DRIVING_FX.emberRate * dt;
+    const floorY = p.airborne ? -1e9 : p.y;
+    while (st.emberAcc >= 1) {
+      st.emberAcc -= 1;
+      const ex = a.exhausts[(Math.random() * a.exhausts.length) | 0];
+      frame.point(ex.x, ex.y, ex.z, at);
+      frame.dir(ex.dx, ex.dy, ex.dz, dir);
+      const out = rand(2, 7);
+      sp.x = at.x; sp.y = at.y; sp.z = at.z;
+      sp.vx = p.vx * 0.8 + dir.x * out + rand(-1.6, 1.6);
+      sp.vy = dir.y * out + rand(0.3, 2.6);
+      sp.vz = p.vz * 0.8 + dir.z * out + rand(-1.6, 1.6);
+      sp.life = DRIVING_FX.sparkLife * rand(1.2, 2.4);
+      const size = DRIVING_FX.sparkSize * rand(0.5, 0.9);
+      sp.size0 = size; sp.size1 = size * 0.5;
+      sp.alpha = 1;
+      sp.r = DRIVING_FX.sparkBrightness * rand(0.4, 0.8);
+      sp.drag = 1.8; sp.gravity = 9;
+      sp.floorY = floorY;
+      sp.bounce = DRIVING_FX.sparkBounce * 0.7;
+      pools.sparks.spawn(sp);
+    }
+  };
 
   return {
     frame(dt, _alpha, time) {
@@ -171,6 +251,7 @@ export function nitroFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Scen
             seed: i * 1.71 + e * 0.93,
           });
         }
+        glowAndEmbers(car, st, a, b, dt);
         const lit = b > 0.15;
         for (let t = 0; t < a.taillights.length; t++) {
           const trail = st.trails[t];

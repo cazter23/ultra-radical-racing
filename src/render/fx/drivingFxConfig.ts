@@ -43,14 +43,14 @@ export const DRIVING_FX = {
   sparkScrapeRate: 3.2, // sparks per second per m/s of speed while scraping
   sparkCarHitCount: 20, // sparks per carHit at 10 m/s impulse
   sparkLife: 0.45, // s (each spark randomises 0.5x to 1.5x)
-  sparkSize: 0.07, // m half-width (each spark randomises 0.6x to 1.4x)
-  sparkStretch: 0.045, // s of motion stretch (streak length = speed × this)
-  sparkBrightness: 3.2, // HDR multiplier: sparks bloom
+  sparkSize: 0.08, // m half-width (each spark randomises 0.6x to 1.4x)
+  sparkStretch: 0.045, // s of motion stretch (streak length = speed × this; longer for fast sparks); read when the race is built
+  sparkBrightness: 2.6, // HDR multiplier: sparks bloom
   sparkLandingImpact: 11, // m/s landing impact that also throws underbody sparks
   sparkBounce: 0.35, // share of fall speed kept in the one bounce off the road
   sparkEmberShare: 0.08, // share of sparks that are slow, long-lived embers
-  flashBrightness: 6, // HDR multiplier of the contact flash on wallHit / carHit
-  flashSize: 1.7, // m, flash radius at 20 m/s impact
+  flashBrightness: 1.3, // HDR multiplier of the contact flash on wallHit / carHit
+  flashSize: 1.0, // m, flash radius at 20 m/s impact
   flashLife: 0.11, // s
 
   // Wall scuffs: dark scrape marks on the barrier while scraping
@@ -63,7 +63,7 @@ export const DRIVING_FX = {
   // Nitro: exhaust flames, backfire, end-of-boost smoke, light trails
   flameLength: 3.8, // m at full boost
   flameWidth: 0.3, // m half-width of the flame body
-  flameBrightness: 1.5, // HDR multiplier
+  flameBrightness: 1.3, // HDR multiplier
   flameFlicker: 0.18, // 0..1 share of the length that flickers
   backfireFlash: 9, // HDR multiplier of the nitroStart flash
   backfireSparks: 9, // sparks per exhaust on nitroStart
@@ -82,6 +82,64 @@ export const DRIVING_FX = {
   dustLife: 0.9, // s
   dustSize: 3.2, // m end size
   dustOpacity: 0.5,
+
+  // Ground light: orange glow decals on the road and barrier (nitro flame, scraping sparks, hit pulses)
+  glowPool: 64, // decal slots, all cars
+  nitroGlowRadius: 2.6, // m, length of the glow behind the exhausts at full boost
+  nitroGlowBrightness: 0.8, // linear add on the dark road
+  nitroGlowFlicker: 0.3, // 0..1 flicker depth
+  rearTint: 0.5, // 0..1 warm tint on the car's rear while boosting
+  emberDelay: 1.1, // s of boost before the ember trickle starts
+  emberRate: 15, // embers per second per exhaust once going
+  sparkGlowRadius: 2.4, // m, scrape glow on the road and barrier
+  sparkGlowBrightness: 1.1,
+  hitGlowRadius: 4.2, // m at 20 m/s impact
+  hitGlowBrightness: 1.8,
+  hitGlowLife: 0.24, // s
+  crashLightDecay: 0.35, // s: how long a crash light keeps dimming the next ones (pile-ups)
+  crashLightDim: 1.2, // how hard fresh crash light dims new flashes, glows and spark counts
+
+  // Spark motion
+  sparkRicochet: 0.85, // share of the reflected velocity a wall spark carries along the wall
+  sparkFan: 0.4, // 0..1 spread of that along-wall speed (the fan)
+  sparkBottomOut: 16, // sparks in an underbody scrape
+  bottomOutAccel: 40, // m/s² upward acceleration on the road that counts as bottoming out
+  bottomOutMinSpeed: 25, // m/s
+
+  // Wake debris and wingtip vapour (windFx.ts)
+  debrisPool: 260,
+  debrisRate: 34, // bits per second per car at full speed
+  debrisMinSpeed: 30, // m/s where the wake starts to pull debris
+  debrisFullSpeed: 65,
+  debrisWallBoost: 3, // x the rate beside a barrier
+  debrisWallReach: 3.5, // m from the barrier that counts as beside it
+  debrisLife: 1.7, // s
+  debrisSize: 0.06, // m half-width
+  debrisOpacity: 0.9,
+  debrisSwirl: 3.2, // rad/s the bits curl behind the car
+  vapourPool: 320, // ribbon quads, all cars
+  vapourMinSpeed: 56, // m/s (about 200 km/h) where tip vapour starts
+  vapourFullSpeed: 72,
+  vapourCornerAccel: 24, // m/s² of cornering where vapour starts at lower speed
+  vapourWidth: 0.06, // m half-width
+  vapourLife: 0.6, // s
+  vapourOpacity: 0.32,
+  vapourStep: 0.5, // m between ribbon points
+
+  // Skids: slip-driven width, streets that have been raced on, burnouts, lingering drift haze
+  skidSlipWidth: 0.9, // extra stripe width share at the slip cap
+  skidSlipCap: 0.55, // rad of slip angle where the width stops growing
+  streetSkids: true,
+  streetSkidBudget: 2600, // quads in the static old-marks mesh (halved on ?gfx=low)
+  streetSkidOpacity: 0.24,
+  streetSkidSeed: 8675309,
+  burnoutTime: 1.4, // s after the start that wheelspin can leave marks
+  burnoutMaxSpeed: 17, // m/s: marks stop once the car is going this fast
+  burnoutSmoke: 40, // puffs per second per rear wheel
+  driftHazeMin: 1.3, // s of drifting before the corner stays hazy
+  driftHazeLife: 3.6, // s
+  driftHazeOpacity: 0.15,
+  driftHazeSize: 6.5, // m end size
 
   // Body language (Car.ts): extra roll in a slide, squat and dive under throttle and brake
   driftLean: 0.07, // rad of extra roll at full slip, toward the outside of the slide

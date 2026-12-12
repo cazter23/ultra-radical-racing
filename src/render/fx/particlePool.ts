@@ -25,6 +25,8 @@ export interface ParticleSpawn {
   /** Optional road height: the particle bounces off it `bounce` times its fall speed once, then rests on it. */
   floorY?: number;
   bounce?: number;
+  /** Optional rad/s the horizontal velocity turns at: wake debris curling behind a car. */
+  swirl?: number;
 }
 
 const NO_FLOOR = -1e9;
@@ -69,7 +71,10 @@ void main() {
     float len = length(v);
     vec2 dir = len > 1e-4 ? v / len : vec2(0.0, 1.0);
     vec2 perp = vec2(dir.y, -dir.x); // (perp, dir) keeps the quad's winding (x right, y up), so it isn't culled
-    mvPosition.xy += perp * c.x * size + dir * c.y * (size + len * uStretch);
+    // Fast sparks draw as long thin lines, slow ones as short dots.
+    float fast = smoothstep(4.0, 45.0, len);
+    float streak = len * uStretch * (0.5 + 1.1 * fast);
+    mvPosition.xy += perp * c.x * size * (1.0 - 0.25 * fast) + dir * c.y * (size + streak);
     vScreenY = c.y;
   } else {
     float s = sin(iSizeRot.y), co = cos(iSizeRot.y);
@@ -128,6 +133,7 @@ export class ParticlePool {
   private readonly rot: Float32Array;
   private readonly floor: Float32Array;
   private readonly bounce: Float32Array;
+  private readonly swirl: Float32Array;
   private readonly heat: boolean;
   private readonly aOffset: THREE.InstancedBufferAttribute;
   private readonly aVel: THREE.InstancedBufferAttribute;
@@ -149,6 +155,7 @@ export class ParticlePool {
     this.rot = new Float32Array(n);
     this.floor = new Float32Array(n).fill(NO_FLOOR);
     this.bounce = new Float32Array(n);
+    this.swirl = new Float32Array(n);
     this.heat = look.heat ?? false;
 
     const geo = (this.geo = new THREE.InstancedBufferGeometry());
@@ -199,6 +206,7 @@ export class ParticlePool {
     this.rot[i] = Math.random() * Math.PI * 2;
     this.floor[i] = s.floorY ?? NO_FLOOR;
     this.bounce[i] = s.bounce ?? 0;
+    this.swirl[i] = s.swirl ?? 0;
   }
 
   /** Ages, moves and uploads every live particle. */
@@ -226,6 +234,12 @@ export class ParticlePool {
       this.vel[j] *= damp;
       this.vel[j + 1] = this.vel[j + 1] * damp - this.phys[i * 2 + 1] * dt;
       this.vel[j + 2] *= damp;
+      if (this.swirl[i] !== 0) {
+        const a = this.swirl[i] * dt, ca = Math.cos(a), sa = Math.sin(a);
+        const vx = this.vel[j], vz = this.vel[j + 2];
+        this.vel[j] = vx * ca - vz * sa;
+        this.vel[j + 2] = vx * sa + vz * ca;
+      }
       this.pos[j] += this.vel[j] * dt;
       this.pos[j + 1] += this.vel[j + 1] * dt;
       this.pos[j + 2] += this.vel[j + 2] * dt;

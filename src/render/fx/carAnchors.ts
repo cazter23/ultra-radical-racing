@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // Where a car's effects attach, in car-local space with the car facing +Z (x is the left flank,
 // y is up, y = 0 is the road). Effects read these plus the car's world transform and never look at
 // the car mesh itself, so a glTF model can replace today's procedural body: name empty nodes
-// fx_exhaust_*, fx_taillight_* and fx_wheel_RL / RR / FL / FR in the model and `anchorsFromModel`
+// fx_exhaust_*, fx_taillight_*, fx_spoiler_* and fx_wheel_RL / RR / FL / FR in the model and `anchorsFromModel`
 // picks them up. Node-safe: plain numbers, no DOM.
 
 export interface FxPoint {
@@ -18,6 +18,8 @@ export interface FxExhaust extends FxPoint {
 export interface CarFxAnchors {
   exhausts: FxExhaust[];
   taillights: FxPoint[];
+  /** Spoiler end-plate tips, where wingtip vapour starts (left is +x). */
+  spoilerTips: FxPoint[];
   /** Ground contact points, ordered [RL, RR] (left is +x). */
   rearWheels: FxPoint[];
   /** Ground contact points, ordered [FL, FR]. */
@@ -39,6 +41,7 @@ export function defaultAnchors(): CarFxAnchors {
       { x: 0.8, y: 0.66, z: -2.27 },
       { x: -0.8, y: 0.66, z: -2.27 },
     ],
+    spoilerTips: [{ x: 1.0, y: 1.12, z: -2.2 }, { x: -1.0, y: 1.12, z: -2.2 }],
     rearWheels: [{ x: 0.98, y: 0, z: -1.45 }, { x: -0.98, y: 0, z: -1.45 }],
     frontWheels: [{ x: 0.98, y: 0, z: 1.45 }, { x: -0.98, y: 0, z: 1.45 }],
     halfWidth: 1.0,
@@ -59,6 +62,7 @@ export function anchorsFromModel(model: THREE.Object3D | null): CarFxAnchors {
   if (!model) return out;
   const exhausts: FxExhaust[] = [];
   const taillights: FxPoint[] = [];
+  const tips: FxPoint[] = [];
   const wheels: (FxPoint | null)[] = [null, null, null, null];
   let any = false;
   model.updateWorldMatrix(true, true);
@@ -78,6 +82,8 @@ export function anchorsFromModel(model: THREE.Object3D | null): CarFxAnchors {
       exhausts.push({ x: p.x, y: p.y, z: p.z, dx: d.x, dy: d.y, dz: d.z });
     } else if (name.startsWith('fx_taillight')) {
       taillights.push({ x: p.x, y: p.y, z: p.z });
+    } else if (name.startsWith('fx_spoiler')) {
+      tips.push({ x: p.x, y: p.y, z: p.z });
     } else if (name.startsWith('fx_wheel_')) {
       const i = WHEEL_NAMES.indexOf(name.slice(9, 11) as (typeof WHEEL_NAMES)[number]);
       if (i >= 0) wheels[i] = { x: p.x, y: 0, z: p.z };
@@ -89,6 +95,7 @@ export function anchorsFromModel(model: THREE.Object3D | null): CarFxAnchors {
   if (!any) return out;
   if (exhausts.length) out.exhausts = exhausts;
   if (taillights.length) out.taillights = taillights;
+  if (tips.length) out.spoilerTips = tips;
   if (wheels[0] && wheels[1]) out.rearWheels = [wheels[0], wheels[1]];
   if (wheels[2] && wheels[3]) out.frontWheels = [wheels[2], wheels[3]];
   let hw = 0, hl = 0;

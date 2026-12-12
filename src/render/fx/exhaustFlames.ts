@@ -65,9 +65,11 @@ void main() {
   float body = (1.0 - smoothstep(0.55, 1.0, d)) * step(v, tip);
   // Heat: hottest at the nozzle on the axis.
   float heat = clamp((1.0 - v / tip) * (1.0 - d * 0.7), 0.0, 1.0);
-  vec3 orange = vec3(1.0, 0.36, 0.06);
-  vec3 col = mix(orange, vec3(1.0, 0.82, 0.5), smoothstep(0.25, 0.7, heat));
-  col = mix(col, vec3(0.72, 0.88, 1.15), smoothstep(0.72, 0.97, heat));
+  // Saturated orange body, a yellow-orange inner flame and only a small hot blue-white core, so the
+  // flame keeps its colour under bloom instead of washing out to cream.
+  vec3 orange = vec3(1.0, 0.3, 0.04);
+  vec3 col = mix(orange, vec3(1.0, 0.6, 0.16), smoothstep(0.4, 0.8, heat));
+  col = mix(col, vec3(0.75, 0.88, 1.15), smoothstep(0.86, 0.99, heat));
   // Shock diamonds: bright bands in the core that fade with distance from the nozzle.
   float bands = pow(0.5 + 0.5 * cos(v * 6.2831853 * 3.6 + 0.9), 5.0);
   float diamonds = bands * (1.0 - smoothstep(0.12, 0.55, v)) * (1.0 - smoothstep(0.0, 0.7, d));
