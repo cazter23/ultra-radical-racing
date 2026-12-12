@@ -32,7 +32,17 @@ const STOP_BAR_SETBACK = 2.0; // m before junction mouth
 const STOP_BAR_HALF_LEN = 0.325; // 0.65 m longitudinal stop-bar thickness
 const SOUNDWALL_GLASS_H = 1.3; // m above 1.2 m concrete barrier (y = 1.2..2.5 m)
 const SOUNDWALL_POST_SPACING = 4.0; // matches 4 m precast barrier joints
+const CROSSING_KERB_H = 0.45; // low concrete kerb over the boulevard crossing (glass panels extend down to it)
 const BLOCKED_APRON_EXTRA = 2.0; // matches routeGround.ts / C1A-DESIGN §1.3
+
+type CrossingSpan = { z: number; pierX: number };
+
+function barrierHeightAt(x: number, y: number, z: number, H: number, crossing?: CrossingSpan): number {
+  if (crossing && y > 4 && Math.abs(z - crossing.z) < 12 && Math.abs(x) <= crossing.pierX) {
+    return Math.min(H, CROSSING_KERB_H);
+  }
+  return H;
+}
 
 export interface NetworkCityMeshOptions {
   /**
@@ -265,6 +275,7 @@ interface DelineatorSample {
   nx: number;
   nz: number;
   amber: boolean;
+  mountY?: number;
 }
 
 /** Emits kerbs, 1.2 m precast Jersey barriers (with end caps), accent strips, and 10 m delineator samples for every BarrierRun. */
@@ -275,6 +286,7 @@ function appendBarrierRunVisuals(
   barrierBuilder: GeoBuilder,
   accentBuilder: GeoBuilder,
   delineators: DelineatorSample[],
+  crossing?: CrossingSpan,
 ): void {
   const pts = run.points;
   const nPts = pts.length;
@@ -341,47 +353,52 @@ function appendBarrierRunVisuals(
     };
   });
 
-  // 2. 1.2 m precast concrete Jersey barrier: inner face, top coping, sloped outer shell
+  // 2. Precast concrete Jersey barrier (lowered to a kerb over an authored boulevard crossing)
+  const hAt = (p: BarrierRun['points'][number]) => barrierHeightAt(p.x, p.y, p.z, H, crossing);
   emitStrip(barrierBuilder, (k) => {
     const p = pts[k % nPts];
+    const h = hAt(p);
     return {
       ax: p.x, ay: p.y, az: p.z,
-      bx: p.x, by: p.y + H, bz: p.z,
+      bx: p.x, by: p.y + h, bz: p.z,
       nx: -p.nx, ny: 0, nz: -p.nz,
-      uA: 0, uB: 1, v: sRun[k] / 8,
+      uA: 0, uB: h / H, v: sRun[k] / 8,
     };
   });
 
   emitStrip(barrierBuilder, (k) => {
     const p = pts[k % nPts];
+    const h = hAt(p);
     return {
-      ax: p.x, ay: p.y + H, az: p.z,
-      bx: p.x + p.nx * BARRIER_TOP_W, by: p.y + H, bz: p.z + p.nz * BARRIER_TOP_W,
+      ax: p.x, ay: p.y + h, az: p.z,
+      bx: p.x + p.nx * BARRIER_TOP_W, by: p.y + h, bz: p.z + p.nz * BARRIER_TOP_W,
       nx: 0, ny: 1, nz: 0,
       uA: 0.92, uB: 1.0, v: sRun[k] / 8,
     };
   });
 
-  const outerSlopeLen = Math.hypot(H, BARRIER_BASE_W - BARRIER_TOP_W);
-  const outerNOut = H / outerSlopeLen;
-  const outerNUp = (BARRIER_BASE_W - BARRIER_TOP_W) / outerSlopeLen;
   emitStrip(barrierBuilder, (k) => {
     const p = pts[k % nPts];
+    const h = hAt(p);
+    const outerSlopeLen = Math.hypot(h, BARRIER_BASE_W - BARRIER_TOP_W);
+    const outerNOut = h / outerSlopeLen;
+    const outerNUp = (BARRIER_BASE_W - BARRIER_TOP_W) / outerSlopeLen;
     return {
-      ax: p.x + p.nx * BARRIER_TOP_W, ay: p.y + H, az: p.z + p.nz * BARRIER_TOP_W,
+      ax: p.x + p.nx * BARRIER_TOP_W, ay: p.y + h, az: p.z + p.nz * BARRIER_TOP_W,
       bx: p.x + p.nx * BARRIER_BASE_W, by: p.y, bz: p.z + p.nz * BARRIER_BASE_W,
       nx: p.nx * outerNOut, ny: outerNUp, nz: p.nz * outerNOut,
-      uA: 1, uB: 0, v: sRun[k] / 8,
+      uA: h / H, uB: 0, v: sRun[k] / 8,
     };
   });
 
   // Flat concrete end-caps on open runs so barriers close cleanly at junction mouths & flanks.
   if (!run.closed) {
     const addEndCap = (p: BarrierRun['points'][number], dirX: number, dirY: number, dirZ: number) => {
+      const h = hAt(p);
       barrierBuilder.addFlatQuad(
         [p.x, p.y, p.z],
-        [p.x, p.y + H, p.z],
-        [p.x + p.nx * BARRIER_TOP_W, p.y + H, p.z + p.nz * BARRIER_TOP_W],
+        [p.x, p.y + h, p.z],
+        [p.x + p.nx * BARRIER_TOP_W, p.y + h, p.z + p.nz * BARRIER_TOP_W],
         [p.x + p.nx * BARRIER_BASE_W, p.y, p.z + p.nz * BARRIER_BASE_W],
         dirX, dirY, dirZ,
         [0, 0.12], [1, 0.12], [1, 0.18], [0, 0.18],
@@ -397,9 +414,10 @@ function appendBarrierRunVisuals(
   const accentColor = new THREE.Color(run.side === -1 ? CYAN : MAGENTA);
   emitStrip(accentBuilder, (k) => {
     const p = pts[k % nPts];
+    const h = hAt(p);
     return {
-      ax: p.x - p.nx * ACCENT_INSET, ay: p.y + H - 0.16, az: p.z - p.nz * ACCENT_INSET,
-      bx: p.x - p.nx * ACCENT_INSET, by: p.y + H - 0.11, bz: p.z - p.nz * ACCENT_INSET,
+      ax: p.x - p.nx * ACCENT_INSET, ay: p.y + h - 0.16, az: p.z - p.nz * ACCENT_INSET,
+      bx: p.x - p.nx * ACCENT_INSET, by: p.y + h - 0.11, bz: p.z - p.nz * ACCENT_INSET,
       nx: -p.nx, ny: 0, nz: -p.nz,
       uA: 0, uB: 1, v: sRun[k],
     };
@@ -423,13 +441,18 @@ function appendBarrierRunVisuals(
       const nl = Math.hypot(nx, nz) || 1;
       nx /= nl;
       nz /= nl;
+      const dx = a.x + (b.x - a.x) * f;
+      const dy = a.y + (b.y - a.y) * f;
+      const dz = a.z + (b.z - a.z) * f;
+      const dh = barrierHeightAt(dx, dy, dz, H, crossing);
       delineators.push({
-        x: a.x + (b.x - a.x) * f,
-        y: a.y + (b.y - a.y) * f,
-        z: a.z + (b.z - a.z) * f,
+        x: dx,
+        y: dy,
+        z: dz,
         nx,
         nz,
         amber,
+        mountY: Math.min(0.74, dh - 0.14),
       });
     }
   }
@@ -829,6 +852,7 @@ function buildSoundwallGeometries(
   const railH = 0.08;
   const railW = 0.1;
 
+  const crossing = route.definition.startArea?.crossing;
   for (const edge of route.compiledEdges) {
     if (edge.definition.visualBarrierStyle !== 'soundwall') continue;
     const sampleLanes = lanesByEdge.get(edge.id)!;
@@ -866,7 +890,8 @@ function buildSoundwallGeometries(
           const inNz = -rz * side;
           normals.push([inNx, inNz]);
 
-          botIdx.push(glass.addVert(px, s.y + H, pz, inNx, 0, inNz, 0, us[k] / 4));
+          const h = barrierHeightAt(px, s.y, pz, H, crossing);
+          botIdx.push(glass.addVert(px, s.y + h, pz, inNx, 0, inNz, 0, us[k] / 4));
           topIdx.push(glass.addVert(px, s.y + H + SOUNDWALL_GLASS_H, pz, inNx, 0, inNz, 1, us[k] / 4));
 
           const yBot = s.y + H + SOUNDWALL_GLASS_H;
@@ -901,7 +926,9 @@ function buildSoundwallGeometries(
           const px = s.x + rx * lat;
           const pz = s.z + rz * lat;
           const yaw = Math.atan2(s.tx, s.tz);
-          posts.addOrientedBox(px, s.y + H + (SOUNDWALL_GLASS_H + railH) * 0.5, pz, yaw, 0.14, SOUNDWALL_GLASS_H + railH, 0.12);
+          const h = barrierHeightAt(px, s.y, pz, H, crossing);
+          const postH = H + SOUNDWALL_GLASS_H + railH - h;
+          posts.addOrientedBox(px, s.y + h + postH * 0.5, pz, yaw, 0.14, postH, 0.12);
         }
       }
     }
@@ -1060,8 +1087,9 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
   const barrierBuilder = new GeoBuilder(false);
   const accentBuilder = new GeoBuilder(true);
   const delineators: DelineatorSample[] = [];
+  const crossing = route.definition.startArea?.crossing;
   for (const run of route.barriers) {
-    appendBarrierRunVisuals(run, H, kerbBuilder, barrierBuilder, accentBuilder, delineators);
+    appendBarrierRunVisuals(run, H, kerbBuilder, barrierBuilder, accentBuilder, delineators, crossing);
   }
 
   if (!kerbBuilder.empty) {
@@ -1143,7 +1171,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
       const d = delineators[i];
       const yaw = Math.atan2(-d.nz, d.nx);
       q.setFromAxisAngle(up, yaw);
-      const y = d.y + 0.74;
+      const y = d.y + (d.mountY ?? 0.74);
       housings.setMatrixAt(i, m.compose(pos.set(d.x - d.nx * 0.026, y, d.z - d.nz * 0.026), q, scale));
       reflectors.setMatrixAt(i, m.compose(pos.set(d.x - d.nx * 0.044, y, d.z - d.nz * 0.044), q, scale));
       reflectors.setColorAt(i, d.amber ? colAmber : colWhite);

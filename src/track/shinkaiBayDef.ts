@@ -486,6 +486,14 @@ export const SHINKAI_BAY_TRACK: NetworkRouteDefinition = {
   },
   skywayArea: {
     tunnel: 'bayTunnel', name: 'AORA BAY TUNNEL',
+    corridor: {
+      edges: ['shutoRamp', 'bayTunnel', 'shinkaiOverpass'],
+      minDeckY: 5,
+      bands: [
+        { maxDist: 30, floors: [3, 6], maxAboveDeck: 12 },
+        { maxDist: 60, floors: [6, 12] },
+      ],
+    },
     wings: [
       [307, -27.3, 15, 3.3, 4.8, 'VELUNE'], [273, -53, 19, 3.8, 5.3],
       [253, -27.3, 25, 3.4, 6.1, 'SORAVA'], [233, -53, 17, 3.7, 5.6],

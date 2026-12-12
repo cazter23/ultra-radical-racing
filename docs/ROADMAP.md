@@ -56,7 +56,8 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ D2 Shinkai Boulevard and Civic Plaza now host a street meet with a scaffold crowd, catalogue cars, murals and a varied downtown skyline.
 - ✅ D2c extends downtown across the skyline with setback towers, curved façades and distinct crowns. Next up is D3.
 - ✅ D3 adds Kuroshio Docks, Pier 7 and the Waterfront Promenade. D4 covers the station quarter, skyway rooftops and tunnel portal.
-- � D4 completes the district passes with the station quarter, Shuto rooftops and Bay Tunnel portals. Next is a full-lap visual review.
+- � D4 completes the district passes with the station quarter, Shuto rooftops and Bay Tunnel portals. Next is a full-lap visual review.
+- ✅ D4b opens the Shuto Skyway corridor with authored low/mid-rise height bands, rooftop kit and a low-kerb glazed boulevard crossing; next: full-lap visual review.
 
 - ✅ Bounded Shinkai rival catch-up with live controls and braking/reset safeguards ([0015](decisions/0015-bounded-rival-catchup.md)); next: human A/B testing of pressure and pack compression.
 

@@ -349,7 +349,7 @@ const raceColors = [navy, cyan, pink, new Color(0xffda28), ivory];
 type TowerLook = {
   style: 15 | 16 | 17 | 18 | 19;
   mass: 'straight' | 'setback' | 'double' | 'chamfer' | 'round';
-  top: 'step' | 'fin' | 'lattice' | 'garden' | 'pad' | 'spire';
+  top: 'step' | 'fin' | 'lattice' | 'garden' | 'pad' | 'spire' | 'plain';
 };
 
 // Pick two well-separated curved silhouettes in the central cluster. The rest
@@ -373,6 +373,22 @@ export function towerLooks(buildings: PlannedBuilding[], area: StartArea) {
     for (const [other,look] of looks) {
       if (Math.hypot(b.cx-other.cx,b.cz-other.cz)<48) neighbours.push(look);
     }
+    if (b.plainRoof) {
+      const lowMasses = b.h < 9 * FLOOR ? (['straight', 'chamfer'] as const) : (['straight', 'setback', 'chamfer'] as const);
+      let picked: TowerLook | undefined;
+      for (const strict of [true, false]) {
+        for (let i = 0; i < 15 && !picked; i++) {
+          const id = (Math.floor(hashUnit(b.cx, b.cz, 221) * 15) + 7 * i) % 15;
+          const mass = lowMasses[id % lowMasses.length];
+          const style = styles[Math.floor(id / lowMasses.length) % 5];
+          if (strict ? neighbours.some(n => n.style === style) : neighbours.some(n => n.mass === mass && n.style === style)) continue;
+          picked = { mass, style, top: 'plain' };
+        }
+        if (picked) break;
+      }
+      looks.set(b, picked ?? { mass: lowMasses[0], style: styles[Math.floor(b.seed * 5) % 5], top: 'plain' });
+      continue;
+    }
     const crowns = b.row ? ['step','fin','lattice'] as const : ['step','garden','pad'] as const;
     for (let i=0;i<20;i++) {
       const id = (Math.floor(hashUnit(b.cx,b.cz,221)*20)+7*i)%20;
@@ -395,7 +411,8 @@ export function emitTower(out: CityBatches, b: PlannedBuilding, area: StartArea,
   const { mass, top, style } = look;
   const hotel = b.tower === 'hotel';
   const stone = new Color(0xfffdf4).lerp(new Color(0xeacdb0),hashUnit(x,z,222)*0.72);
-  const lobby = (2 + Math.floor(seed*4))*FLOOR;
+  const rawLobby = (2 + Math.floor(seed*4))*FLOOR;
+  const lobby = top === 'plain' ? Math.min(rawLobby, Math.max(FLOOR, Math.floor(h / FLOOR / 3) * FLOOR)) : rawLobby;
   const trim = hotel ? bronze : new Color(0xd6e0e4);
   const { box } = frontage(out, b);
   out.buildings.push({ x, y: lobby/2, z, yaw, sx: d, sy: lobby, sz: w, color: stone, style: hotel ? 16 : 15 });
@@ -416,7 +433,7 @@ export function emitTower(out: CityBatches, b: PlannedBuilding, area: StartArea,
   }
   const round = mass === 'round';
   const batch = round ? out.cylinders : mass === 'chamfer' ? out.chamfered : out.buildings;
-  const cap = top === 'garden' || top === 'pad' ? 1 : 5;
+  const cap = top === 'plain' ? 0.8 : top === 'garden' || top === 'pad' ? 1 : 5;
   const height = h-lobby-cap;
   const tiers = mass === 'double' ? 3 : mass === 'setback' ? 2 : 1;
   const shoulder = 0.5+0.2*hashUnit(x,z,223);
@@ -458,6 +475,8 @@ export function emitTower(out: CityBatches, b: PlannedBuilding, area: StartArea,
       const u = side*sz*0.29;
       emitStreetTree(out,x+b.tx*u,h-cap+0.84,z+b.tz*u,yaw,0.85);
     }
+  } else if (top === 'plain') {
+    // Plain flat roof with parapet coping only; skyway roof kit sits at y = h.
   } else {
     const size = Math.min(sx,sz)*0.78;
     const y = h-cap+0.9;

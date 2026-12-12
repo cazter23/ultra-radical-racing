@@ -80,6 +80,7 @@ export interface PlannedPole {
 
 export interface PlannedBuilding {
   tower?: 'office' | 'hotel';
+  plainRoof?: boolean;
   shop?: ShopType;
   business?: Business;
   corner?: 'billboard' | 'plaza';

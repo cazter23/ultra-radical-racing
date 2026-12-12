@@ -570,18 +570,18 @@ it('rebuilds the boulevard through the final 40 m of Bayview without moving Akib
   const plan = planNetworkCity(route, {
     reserve(grid, roads) { planNetworkDecor(route, grid, roads); },
   });
-  // D2c reference on main, including the original downtown stock and authored crossing.
+  // D4b downtown reference (D2c skyline with skyway corridor height bands).
   const downtown = JSON.stringify([plan.buildings.filter(b => b.tower || b.district === 'downtown'),
     plan.lamps.filter(l => l.banner !== undefined), plan.overheads.filter(o => o.kind === 'skytube')]);
   const before = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(downtown));
   expect(Array.from(new Uint8Array(before), n => n.toString(16).padStart(2, '0')).join(''))
-    .toBe('bb8322d00ac19893a1bae7e61d97937519adba83367ab8a3c788cb81fb56fc3b');
-  // D4 adds station lots, roof equipment and portal frames to the D3 plan.
+    .toBe('e62e6d64fdf8c9ba1741293d849d7abb467174a1acbc33bd634e1fafae967e0a');
+  // D4b opens up the skyway corridor with low/mid-rise height bands and rooftop kit.
   const layout = JSON.stringify(plan, (_, v) => v instanceof Map ? [...v] :
     ArrayBuffer.isView(v) ? Array.from(v as Uint8Array) : v);
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(layout));
   expect(Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join(''))
-    .toBe('1ea7725c9e8384837f550b908c0e726ec5e3541ae44462a47a15068dd5644769');
+    .toBe('cf35df53c657c5a81c374b604d5b45f3aae7626744d16afa20175ca0d113b9e8');
   for (const file of ['cityPlan', 'districtPasses/akiba', 'districtPasses/boulevard', 'districtPasses/docks', 'districtPasses/waterfront', 'districtPasses/station', 'districtPasses/skyway']) {
     expect(fs.readFileSync('src/render/'+file+'.ts', 'utf8'))
       .not.toMatch(/stationSouth|j4Thru|rampApproach|shutoRamp|bayTunnel|shinkaiOverpass|\b(?:325|402|428|451|307|253|273|191|403|108)\b|-(?:206|246|181|117|82|53|27\.3)\b|skywaySweeper|harbourJump|pierHairpin|dockExit|j[56]Turn|waterfrontS|-(?:232|192|152|148|267|255|138)\b|\b(?:451|530|548|352|308|410)\b|shinkaiBlvd|bayviewReturn|civicTurn|lot\(\s*-?\d|-16\.6|-330|-282|\b222\b|\b186\b|-146|9\.725/);
@@ -717,7 +717,7 @@ it('varies the downtown skyline across rows while keeping the spire tallest', ()
   for (const [a,look] of looks) for (const [b,other] of looks) {
     if (a===b || Math.hypot(a.cx-b.cx,a.cz-b.cz)>=48 || look.style!==other.style) continue;
     expect(look.mass).not.toBe(other.mass);
-    expect(look.top).not.toBe(other.top);
+    if (look.top !== 'plain') expect(look.top).not.toBe(other.top);
   }
 });
 
@@ -764,4 +764,49 @@ it('keeps station lots, rooftop kit and both tunnel mouths clear of roads and de
   }
   geometry.dispose();
   expect([...hits].slice(0,20)).toEqual([]);
+});
+
+it('lowers skyway corridor height bands while keeping boulevard lots exempt and the spire tallest', () => {
+  const area = SHINKAI_BAY_TRACK.startArea!;
+  const corridor = SHINKAI_BAY_TRACK.skywayArea!.corridor!;
+  const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+  const plan = planNetworkCity(route, { reserve(g, r) { planNetworkDecor(route, g, r); } });
+  const corridorEdges = corridor.edges.map(id => route.edgeById(id)!);
+  const [frontBand, midBand] = corridor.bands;
+  const frontMax = frontBand.maxAboveDeck!;
+  const midCapH = midBand.floors[1] * FLOOR;
+  let frontCount = 0;
+  let midCount = 0;
+  for (const b of plan.buildings) {
+    if (b.shop || b.midrise || b.kind !== 'building') continue;
+    const exempt = area.lots.some(([u, v]) => b.cx === u && b.cz === v);
+    let dist = Infinity;
+    let deckY = -Infinity;
+    for (const e of corridorEdges) {
+      for (let i = 0; i < e.sampleCount; i++) {
+        if (e.py[i] < corridor.minDeckY) continue;
+        const halfW = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
+        const d = Math.max(0, Math.hypot(e.px[i] - b.cx, e.pz[i] - b.cz) - halfW);
+        if (d < dist) {
+          dist = d;
+          deckY = e.py[i];
+        }
+      }
+    }
+    if (exempt) continue;
+    if (dist <= frontBand.maxDist) {
+      frontCount++;
+      expect(b.h).toBeLessThanOrEqual(deckY + frontMax + 1e-6);
+      expect(b.h).toBeLessThanOrEqual(frontBand.floors[1] * FLOOR + 1e-6);
+    } else if (dist <= midBand.maxDist) {
+      midCount++;
+      expect(b.h).toBeLessThanOrEqual(midCapH + 1e-6);
+    }
+  }
+  expect(frontCount).toBeGreaterThan(20);
+  expect(midCount).toBeGreaterThanOrEqual(20);
+  const looks = towerLooks(plan.buildings, area);
+  const hero = plan.buildings.find(b => b.cx === area.meet.hero[0] && b.cz === area.meet.hero[1])!;
+  expect(looks.get(hero)?.top).toBe('spire');
+  expect([...looks.keys()].every(b => b === hero || b.h < hero.h)).toBe(true);
 });

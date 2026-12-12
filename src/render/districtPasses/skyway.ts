@@ -1,5 +1,5 @@
 import { claim, type Ctx, type RoofKit } from '../cityPlanning';
-import { rebuiltPass } from '../districts';
+import { FLOOR, rebuiltPass } from '../districts';
 
 export function skyway({route,plan,grid}: Ctx) {
   const area = route.definition.skywayArea;
@@ -11,6 +11,48 @@ export function skyway({route,plan,grid}: Ctx) {
       const frame = tunnel.frames[end < 0 ? 0 : tunnel.frames.length-1];
       const u = (frame.x-edge.px[0])*frame.tx + (frame.z-edge.pz[0])*frame.tz;
       return { frame, end, name:area.name, lanes:edge.profileAt(u).lanes.map(l => l.centre) };
+    });
+  }
+
+  const corridor = area.corridor;
+  if (corridor) {
+    const startLots = route.definition.startArea?.lots;
+    const corridorEdges = corridor.edges.map(id => route.edgeById(id)).filter((e): e is NonNullable<typeof e> => !!e);
+    const maxBandDist = corridor.bands[corridor.bands.length - 1]?.maxDist ?? 0;
+    plan.buildings = plan.buildings.map(b => {
+      if (b.shop || b.midrise || b.kind !== 'building') return b;
+      if (startLots?.some(([u, v]) => b.cx === u && b.cz === v)) return b;
+      let dist = Infinity;
+      let deckY = -Infinity;
+      for (const e of corridorEdges) {
+        for (let i = 0; i < e.sampleCount; i++) {
+          if (e.py[i] < corridor.minDeckY) continue;
+          const halfW = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
+          const d = Math.max(0, Math.hypot(e.px[i] - b.cx, e.pz[i] - b.cz) - halfW);
+          if (d < dist) {
+            dist = d;
+            deckY = e.py[i];
+          }
+        }
+      }
+      if (dist > maxBandDist) return b;
+      const band = corridor.bands.find(bd => dist <= bd.maxDist);
+      if (!band) return b;
+      const [minF, maxF] = band.floors;
+      const capF = band.maxAboveDeck !== undefined
+        ? Math.min(maxF, Math.floor((deckY + band.maxAboveDeck) / FLOOR))
+        : maxF;
+      const loF = Math.min(minF, capF);
+      const floors = loF + Math.floor(b.seed * (capF - loF + 1));
+      const h = floors * FLOOR;
+      if (b.h <= h) return b;
+      return {
+        ...b,
+        district: b.district ?? 'downtown',
+        tower: b.tower ?? (b.seed < 0.32 ? 'hotel' : 'office'),
+        plainRoof: true,
+        h,
+      };
     });
   }
 
@@ -38,7 +80,8 @@ export function skyway({route,plan,grid}: Ctx) {
       }
     }
     if (y > elevation+20) continue;
-    roofs.push({x,z,y,w,d,yaw:b.yaw-Math.PI/2});
+    const scale = b.plainRoof ? 0.8 : 1;
+    roofs.push({x,z,y,w:w*scale,d:d*scale,yaw:b.yaw-Math.PI/2});
   }
   plan.roofs = roofs;
 }
