@@ -47,6 +47,7 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ G4 done: three procedural car models, paint/loadout slots and dev showroom; next G7 menus.
 - ✅ Street lineup tuned with distinct handling and car-select ratings. Next up is car selection in G7.
 - ✅ G7 game shell, quick setup, Garage, Settings, pause and results done. Next G6 saves/unlocks, then G5 modes and G8 challenges.
+- ✅ G7a Shinkai Summer menu identity, car previews and results done. Next G6 saves/unlocks.
 
 - ✅ Bounded Shinkai rival catch-up with live controls and braking/reset safeguards ([0015](decisions/0015-bounded-rival-catchup.md)); next: human A/B testing of pressure and pack compression.
 

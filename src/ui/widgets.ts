@@ -38,12 +38,17 @@ export function tabs(...buttons: HTMLButtonElement[]) {
   strip.append(...buttons);
   return strip;
 }
+export function roll(text: string) {
+  const box = el('span', 'roll');
+  box.append(el('span', '', text));
+  return box;
+}
 export function bars(stats: Record<string, number>) {
   const box = el('div', 'bars');
   for (const [name, rating] of Object.entries(stats)) {
     const bar = el('i');
-    bar.style.setProperty('--rating', rating * 10 + '%');
-    box.append(el('span', '', name), bar, el('b', '', String(rating)));
+    for (let i = 0; i < 10; i++) bar.append(el('i', i < rating ? 'filled' : ''));
+    box.append(el('span', '', name), bar, roll(String(rating)));
   }
   return box;
 }
@@ -79,7 +84,8 @@ function footer(back: () => void, picker: boolean) {
     const active = document.activeElement;
     if (active instanceof HTMLButtonElement && !foot.contains(active)) active.click();
   }));
-  if (picker) foot.append(prompt('→', '→', 'Paint', () => document.querySelector<HTMLButtonElement>('#shell .option')?.focus()));
+  if (picker) foot.append(prompt('↑', '↑', 'Paint', () => document.querySelector<HTMLButtonElement>('#shell .option')?.focus()));
+  foot.append(el('span', 'emblem', 'URR'));
   return foot;
 }
 
@@ -96,7 +102,7 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
       root.className = style;
       body = el('article');
       if (title) body.append(el('h1', '', title));
-      root.append(body);
+      root.append(body, el('div', 'wipe'));
       draw(body, ctx);
       if (style !== 'title') root.append(footer(() => back(ctx), style === 'picker'));
       const all = buttons();
@@ -112,11 +118,17 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
       const active = all.find(b => b === document.activeElement) ?? all[0];
       if (!active) return;
       if (action === 'confirm' || action === 'start') return active.click();
-      if (style === 'picker' && action === 'right' && active.closest('.cards')) {
-        return body.querySelector<HTMLButtonElement>('.option')?.focus();
-      }
-      if (style === 'picker' && action === 'up' && active.matches('.option')) {
-        return body.querySelector<HTMLButtonElement>('.cards .chosen')?.focus();
+      if (style === 'picker') {
+        const cards = all.filter(b => b.closest('.cards'));
+        if (cards.includes(active)) {
+          if (action === 'up') return body.querySelector<HTMLButtonElement>('.option:enabled')?.focus();
+          if (action === 'down') return body.querySelector<HTMLButtonElement>('.primary:enabled')?.focus();
+          const index = cards.indexOf(active) + (action === 'left' ? -1 : 1);
+          return cards[(index + cards.length) % cards.length].focus();
+        }
+        if ((action === 'down' && active.matches('.option')) || (action === 'up' && active.matches('.primary'))) {
+          return cards.find(b => b.matches('.chosen'))?.focus();
+        }
       }
       const delta = action === 'up' || action === 'left' ? -1 : 1;
       const cycle = cycles.get(active);

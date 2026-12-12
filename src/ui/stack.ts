@@ -1,4 +1,5 @@
 import type { CarLoadout } from '../car/customization';
+import type { Shot } from '../car/showroom';
 import type { RaceSetup } from '../game/raceSetup';
 import type { Action, Device } from '../input/menu';
 import type { Mode, Options } from '../meta/catalog';
@@ -15,7 +16,7 @@ export interface Context {
   dev: boolean;
   settings: Settings;
   applySettings(): void;
-  preview(loadout: CarLoadout): void;
+  preview(loadout: CarLoadout, shot?: Shot): void;
   start(setup: RaceSetup): void;
   home(setup?: boolean): void;
   resume(): void;

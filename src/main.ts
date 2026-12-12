@@ -33,3 +33,4 @@ if (params.has('showroom') && !params.has('menu')) {
   await initPhysics();
   runApp(renderer, params, gfx.source === 'url');
 }
+document.getElementById('loading')?.remove();

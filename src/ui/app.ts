@@ -3,7 +3,7 @@ import { AUDIO } from '../audio/audioConfig';
 import { CAMERA } from '../camera/cameraConfig';
 import { DEFAULT_CAR } from '../car/cars';
 import { CUSTOM_SLOTS, type CarLoadout } from '../car/customization';
-import { createShowroom } from '../car/showroom';
+import { createShowroom, type Shot } from '../car/showroom';
 import { Game } from '../game/Game';
 import { raceSetupFromSearch, type RaceSetup } from '../game/raceSetup';
 import { menuInput } from '../input/menu';
@@ -55,13 +55,14 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     debug.urr = { renderer };
     renderer.setSize(innerWidth, innerHeight);
   }
-  function preview(loadout: CarLoadout) {
+  function preview(loadout: CarLoadout, shot?: Shot) {
     const key = JSON.stringify(loadout);
     if (!state) {
       const showroom = createShowroom(renderer, loadout);
       state = { kind: 'menu', showroom };
       debug.urr = { renderer, showroom };
     } else if (state.kind === 'menu' && shown !== key) state.showroom.setCar(loadout);
+    if (shot && state.kind === 'menu') state.showroom.setShot(shot);
     shown = key;
   }
   function home(toSetup = false) {

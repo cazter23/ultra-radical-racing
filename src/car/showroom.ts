@@ -8,6 +8,15 @@ import { disposeCityBuild } from '../render/city';
 import { createPostFx } from '../render/postfx';
 import { getTrackDef } from '../tracks/registry';
 
+// Horizontal orbit angle, distance, height above deck and horizontal framing.
+const shots = {
+  title: [0.66, 7.35, 1.15, .155],
+  home: [0.86, 7.75, 1.42, .15],
+  picker: [1.02, 8, 1.55, .15],
+  garage: [0.78, 7.85, 1.32, .15],
+};
+export type Shot = keyof typeof shots;
+
 /** One preview on the app renderer. A URL opens the standalone, centred version. */
 export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | CarLoadout) {
   const params = typeof initial === 'string' ? new URLSearchParams(initial) : null;
@@ -16,12 +25,27 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   const resolved = resolveLoadout(loadout);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 7000);
-  buildEnvironment(scene, getTrackDef('legacy').build());
+  const sky = buildEnvironment(scene, getTrackDef('legacy').build());
+  const deck = params ? .12 : 68;
+  if (!params) {
+    // Reuse the city skyline and cloud shader with a clearer afternoon sky.
+    sky.uMid.value.setRGB(.015, .31, .98);
+    sky.uHorizon.value.setRGB(.46, .84, 1);
+    sky.uCloudAmount.value = .74;
+  }
   let visual = getCarModel(resolved.car.model).build(resolved.paint);
-  visual.root.position.y = 0.12; scene.add(visual.root);
-  const stage = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.6, 0.12, 80),
-    new THREE.MeshStandardMaterial({ color: 0x667582, metalness: 0.35, roughness: 0.6 }));
-  stage.position.y = 0.06; scene.add(stage);
+  function place() {
+    visual.root.position.y = deck;
+    visual.root.rotation.y = params ? 0 : Math.PI;
+    scene.add(visual.root);
+  }
+  place();
+  const stage = new THREE.Mesh(params ? new THREE.CylinderGeometry(3.5, 3.6, .12, 80)
+    : new THREE.BoxGeometry(26, .12, 26),
+    new THREE.MeshStandardMaterial({ color: params ? 0x667582 : 0xfff8e9, roughness: .6 }));
+  stage.position.y = deck - .06;
+  stage.receiveShadow = true;
+  scene.add(stage);
   prepareSunMeshes(scene);
   const fx = createPostFx(renderer, scene, camera);
   const caption = document.createElement('div');
@@ -30,20 +54,25 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   if (params) document.body.append(caption);
   const hint = document.getElementById('hint');
   const oldHint = hint?.innerHTML ?? ''; if (hint) hint.innerHTML = '';
-  const target = new THREE.Vector3(0, 0.65, 0);
+  const target = new THREE.Vector3(0, params ? .65 : deck + .85, 0);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let shot: Shot = 'title';
+  const current = [...shots.title], from = [...current];
+  let move = 0, whip = 0, carId = resolved.car.id;
+  const setShot = (next: Shot) => {
+    if (shot === next) return;
+    shot = next;
+    current.forEach((v, i) => from[i] = v);
+    move = performance.now();
+  };
   // Fit the full car through a complete orbit, using the limiting horizontal/vertical FOV.
   const bounds = new THREE.Box3();
   const size = new THREE.Vector3();
   let distance = 8.2;
   const fit = () => {
+    if (!params) return;
     bounds.setFromObject(visual.root).getSize(size);
     const radius = Math.hypot(size.x, size.z) / 2;
-    if (!params) {
-      camera.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.18, 0, innerWidth, innerHeight);
-      // The bounding box includes wide transparent effects. Frame the shared body footprint.
-      distance = Math.max(6.8, 12 / camera.aspect);
-      return;
-    }
     const vertical = THREE.MathUtils.degToRad(camera.fov) / 2;
     const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
     distance = Math.max(8.2, radius * 1.15 / Math.sin(Math.min(vertical, horizontal)));
@@ -54,8 +83,9 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     scene.remove(visual.root);
     disposeScene(visual.root);
     visual = getCarModel(car.model).build(paint);
-    visual.root.position.y = 0.12;
-    scene.add(visual.root);
+    if (car.id !== carId) whip = performance.now();
+    carId = car.id;
+    place();
     prepareSunMeshes(visual.root);
     caption.textContent = `${getCarModel(car.model).name} · ${paint.finish}`;
     fit();
@@ -63,8 +93,22 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   let angle = 0.88, last = performance.now(), raf = 0, disposed = false;
   const frame = (now: number) => {
     if (disposed) return;
-    angle += Math.min(0.05, (now - last) / 1000) * 0.12; last = now;
-    camera.position.set(Math.sin(angle) * distance, target.y + distance * 0.32, Math.cos(angle) * distance); camera.lookAt(target);
+    if (params) {
+      angle += Math.min(.05, (now - last) / 1000) * .12;
+      last = now;
+      camera.position.set(Math.sin(angle) * distance, target.y + distance * .32, Math.cos(angle) * distance);
+    } else {
+      const t = reduced.matches ? 1 : THREE.MathUtils.clamp((now - move) / 180, 0, 1);
+      for (let i = 0; i < current.length; i++) {
+        current[i] = THREE.MathUtils.lerp(from[i], shots[shot][i], 1 - (1 - t) ** 3);
+      }
+      const swing = whip && !reduced.matches ? .16 * Math.max(0, 1 - (now - whip) / 150) ** 3 : 0;
+      angle = current[0] + swing + (reduced.matches ? 0 : .045 * Math.sin(now / 4100));
+      distance = current[1] * Math.max(1, 16 / 9 / camera.aspect);
+      camera.position.set(-Math.sin(angle) * distance, deck + current[2], -Math.cos(angle) * distance);
+      camera.setViewOffset(innerWidth, innerHeight, -innerWidth * current[3], 0, innerWidth, innerHeight);
+    }
+    camera.lookAt(target);
     updateSunShadow(renderer, visual.root);
     fx.composer.render(); raf = requestAnimationFrame(frame);
   };
@@ -73,7 +117,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     camera.updateProjectionMatrix(); fit(); fx.resize(innerWidth, innerHeight);
   };
   window.addEventListener('resize', resize); raf = requestAnimationFrame(frame);
-  return { scene, get visual() { return visual; }, camera, setCar, dispose() {
+  return { scene, get visual() { return visual; }, camera, setCar, setShot, dispose() {
     if (disposed) return; disposed = true;
     cancelAnimationFrame(raf); window.removeEventListener('resize', resize); caption.remove();
     if (hint) hint.innerHTML = oldHint;

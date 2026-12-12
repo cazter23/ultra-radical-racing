@@ -11,7 +11,6 @@ function track(next: () => void) {
     const tracks = TRACKS.filter(t => t.selectable || ctx.dev);
     body.append(grid(...tracks.map(t => {
       const b = content('track', t.id, button('', () => { ctx.trackId = t.id; next(); }, 'track'));
-      b.style.setProperty('--colour', t.colour);
       b.append(el('strong', '', t.name), el('small', '', t.description));
       b.autofocus = ctx.trackId === t.id;
       return b;
@@ -24,7 +23,8 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
   let group = classes.find(c => c.id === getCar(player.loadout.carId).class) ?? classes[0];
   return screen('picker', mode ? 'Select car' : 'Garage', (body, ctx) => {
     const cards = grid();
-    const caption = el('div', 'caption');
+    const caption = el('div', 'model');
+    const specs = el('section', 'specs');
     const confirm = button(mode ? 'Continue' : 'Done', done, 'primary');
     const paints = CUSTOM_SLOTS.paint.options.map(o => PAINTS.find(p => p.id === o.id)!);
     const available = paints.filter(p => isUnlocked('paint', p.id));
@@ -39,8 +39,10 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         paint.focus();
         paint.select(p.id);
       }));
-      b.title = p.name;
-      b.setAttribute('aria-label', p.name);
+      b.title = p.name + ' / ' + p.spec.finish;
+      b.setAttribute('aria-label', b.title);
+      b.className = p.spec.finish;
+      b.append(el('small', '', p.spec.finish));
       b.style.backgroundColor = '#' + p.spec.base.toString(16).padStart(6, '0');
       b.tabIndex = -1;
       swatches.append(b);
@@ -52,9 +54,11 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       confirm.disabled = !valid || !isUnlocked('paint', slots.paint);
       for (const b of cards.children) b.classList.toggle('chosen', b.id === carId);
       paints.forEach((p, i) => swatches.children[i].classList.toggle('chosen', p.id === slots.paint));
-      caption.replaceChildren(el('small', '', 'P' + (player.index + 1) + '  /  ' + (group?.name ?? '')),
-        el('strong', '', car.name), el('span', '', car.tagline));
-      if (valid) ctx.preview(player.loadout);
+      if (caption.textContent !== car.name) {
+        caption.replaceChildren(el('strong', '', car.name));
+        specs.replaceChildren(bars(carRatings(car)), el('p', '', car.tagline));
+      }
+      if (valid) ctx.preview(player.loadout, mode ? 'picker' : 'garage');
     }
     function showGroup() {
       cards.replaceChildren();
@@ -70,7 +74,9 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         b.id = car.id;
         b.onfocus = choose;
         b.autofocus = player.loadout.carId === car.id;
-        b.append(bars(carRatings(car)));
+        const badge = el('small', '', car.class);
+        badge.append(el('b', '', car.name.split(' ').at(-1)));
+        b.prepend(badge);
         cards.append(b);
       }
       const first = cards.querySelector('button:enabled');
@@ -82,7 +88,8 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       showGroup();
       cards.querySelector<HTMLButtonElement>('button:enabled')?.focus();
     }))));
-    body.append(strip, cards, paint, swatches, confirm, caption);
+    strip.prepend(el('span', '', 'P' + (player.index + 1)));
+    body.append(strip, specs, paint, swatches, cards, confirm, caption);
     showGroup();
   });
 }

@@ -287,6 +287,7 @@ export function buildEnvironment(scene: THREE.Scene, track: DrivingRoute) {
   env = { scene, cx, cz, hemi, sun, skyUniforms, envTex };
   // Flat routes always get the city; a NetworkRoute only with `presentation: 'city'` (C1a-4). 'fixture' stays bare.
   if (!(track instanceof NetworkRoute) || track.definition.presentation === 'city') buildCity(scene, track);
+  return skyUniforms;
 }
 
 /** Pushes live sky, sun, fog, light and reflection edits from RENDER without rebuilding geometry. */
