@@ -6,7 +6,9 @@ import { CAR } from './carConfig';
 import type { DriveInput } from '../input/Keyboard';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { DrivingRoute } from '../track/DrivingRoute';
-import { buildCarMesh, type CarVisual } from './carMesh';
+import type { CarVisual } from './carMesh';
+import { getCarModel } from './models';
+import type { PaintSpec } from './customization';
 import { CarPhysics } from './CarPhysics';
 import { LandingSpring } from './landingSpring';
 import { DRIVING_FX } from '../render/fx/drivingFxConfig';
@@ -67,10 +69,11 @@ export class Car implements CarEntity {
     readonly role: CarRole = 'rival',
     readonly driver: AIDriver | null = null,
     readonly definition: CarDef = DEFAULT_CAR,
+    paint: PaintSpec = { base: hex, finish: 'gloss' },
   ) {
-    this.hex = hex;
+    this.hex = paint.base;
     this.phys = new CarPhysics(track, physics, definition.stats);
-    this.vis = buildCarMesh(hex);
+    this.vis = getCarModel(definition.model).build(paint);
     this.vis.root.rotation.order = 'YXZ';
   }
 

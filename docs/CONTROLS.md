@@ -15,6 +15,8 @@ Reference for playing and testing. AGENTS.md has the short version.
 - **`?laps=N`**: race lap count.
 - **`?seed=N`**: deterministic u32 master seed. AI driver seeds and phases, and the traffic seed, are derived from it.
 - **`?car=<id>`**: player car from `src/car/cars.ts` (`default`, `test-quick`, `test-fast`; unknown ids use default). The test cars are placeholders.
+- **`?paint=<id>`**: player catalogue paint, e.g. `paint:bay-blue` (unknown ids use Sunset Orange). Loadout paint takes precedence over numeric entrant paint, which remains gloss.
+- **`?showroom`**: daytime orbit preview with no race, e.g. `?showroom&car=test-fast&paint=paint:pearl-white&mute`.
 - **`?autopilot`**: the AI drives the player car, for hands-off checks.
 - **`?mute`**: start with all audio muted (M still toggles). Agents always use it: any key or pointer event, even a synthetic one, starts the audio.
 - **`?gfx=low|high`**: forces the graphics preset (`src/render/gpuClass.ts`).

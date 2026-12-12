@@ -59,11 +59,11 @@ export const CARS: Record<string, CarDef> = {
   default: DEFAULT_CAR,
   civilian: CIVILIAN_CAR,
   'test-quick': {
-    ...DEFAULT_CAR, id: 'test-quick', name: 'Test Quick (placeholder)', paints: [...CAR_COLORS],
+    ...DEFAULT_CAR, id: 'test-quick', model: 'bay-muscle', name: 'Test Quick (placeholder)', paints: [...CAR_COLORS],
     stats: { ...DEFAULT_CAR.stats, maxSpeed: 62, accel: 42, steerRateLow: 2.7, steerRateHigh: 1.3 },
   },
   'test-fast': {
-    ...DEFAULT_CAR, id: 'test-fast', name: 'Test Fast (placeholder)', paints: [...CAR_COLORS],
+    ...DEFAULT_CAR, id: 'test-fast', model: 'vector-wedge', name: 'Test Fast (placeholder)', paints: [...CAR_COLORS],
     stats: { ...DEFAULT_CAR.stats, maxSpeed: 80, accel: 28, grip: 19, steerRateLow: 2.1, steerRateHigh: 1.0 },
   },
 };

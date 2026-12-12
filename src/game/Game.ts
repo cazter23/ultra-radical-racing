@@ -26,7 +26,7 @@ import { FX } from './fx';
 import { gridSlot } from './grid';
 import { RACE } from './raceConfig';
 import {
-  defaultEntrantPaint,
+  entrantPaint,
   defaultRaceSetup,
   deriveDriverSeed,
   trafficOptionsFromSetup,
@@ -59,7 +59,7 @@ const STEP = 1 / 120;
  * (`disposeCityBuild()`). Textures tagged `userData.appLifetime` (e.g. carMesh's glowTex/shadowTex)
  * are kept.
  */
-function disposeScene(scene: THREE.Scene) {
+export function disposeScene(scene: THREE.Scene) {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();
@@ -106,7 +106,7 @@ function disposeScene(scene: THREE.Scene) {
   }
 
   for (const im of instancedMeshes) im.dispose();
-  for (const g of geometries) g.dispose();
+  for (const g of geometries) if (!g.userData.appLifetime) g.dispose();
   for (const t of textures) t.dispose();
   for (const m of materials) m.dispose();
 
@@ -163,12 +163,13 @@ export class Game {
       const entrant = setup.entrants[k];
       const slot = gridSlot(k, total, track.startS);
       const isPlayer = entrant.driver === 'player';
-      const color = entrant.paint ?? defaultEntrantPaint(k, isPlayer);
+      const paint = entrantPaint(entrant, k);
+      const color = paint.base;
       const aiDriven = !isPlayer || autopilot;
       const skill = entrant.driver === 'player' ? 1 : entrant.driver.ai.skill;
       const derived = aiDriven && setup.seed !== undefined ? deriveDriverSeed(setup.seed, k) : null;
       const driver = aiDriven ? new AIDriver(track, slot.aiLane, skill, derived?.phase, derived?.seed, trackDef.rivalPace === 'competitive') : null;
-      const car = new Car(track, physics, color, isPlayer ? 'player' : 'rival', driver, getCar(entrant.carId));
+      const car = new Car(track, physics, color, isPlayer ? 'player' : 'rival', driver, getCar(entrant.loadout?.carId ?? entrant.carId), paint);
       car.phys.placeAt(track.wrapS(slot.s), slot.lane);
       scene.add(car.vis.root);
       cars.push(car);
