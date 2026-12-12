@@ -25,8 +25,8 @@ import { createNetworkDecor } from './networkDecor';
 /** Salt so the emitter's styling stream never aliases the planner's plot stream. */
 const EMIT_SALT = 0x5c17a4;
 
-const neon = (rnd: () => number, k = 1) =>
-  cityAccent(NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)], RENDER.neonBrightness * k * (0.85 + rnd() * 0.3));
+const neon = (rnd: () => number, x: number, z: number) =>
+  cityAccent(NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)], RENDER.neonBrightness * 0.9 * (0.85 + rnd() * 0.3), x, z);
 
 export interface NetworkCityOptions extends NetworkCityPlanOptions {
   /**
@@ -64,7 +64,7 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
     const mid = (g.R - g.L) / 2;
     const span = g.L + g.R;
     batches.dark.push({ x: g.x + g.rx * mid, y: H, z: g.z + g.rz * mid, yaw: g.yaw, sx: span + 0.8, sy: 0.9, sz: 0.9 });
-    batches.glow.push({ x: g.x + g.rx * mid, y: H - 0.5, z: g.z + g.rz * mid, yaw: g.yaw, sx: span, sy: 0.12, sz: 0.14, color: neon(rnd, 0.9) });
+    batches.glow.push({ x: g.x + g.rx * mid, y: H - 0.5, z: g.z + g.rz * mid, yaw: g.yaw, sx: span, sy: 0.12, sz: 0.14, color: neon(rnd, g.x, g.z) });
     const panels = span > 32 ? 3 : 2;
     for (let k = 0; k < panels; k++) {
       const lat = -g.L + 2.5 + ((span - 5) * (k + 0.5)) / panels;

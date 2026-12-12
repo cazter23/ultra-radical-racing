@@ -3,7 +3,7 @@
 // city circuits can import and emit the exact same high-detail buildings without rewriting art.
 import * as THREE from 'three';
 import { RENDER } from './renderConfig';
-import { cityAccent, type BuildingStyle } from './buildingMaterials';
+import { cityAccent, hash01, type BuildingStyle } from './buildingMaterials';
 import type { PropVariant } from './cityProps';
 import type {
   BoxInstance,
@@ -66,14 +66,10 @@ export interface SkytubeSpan {
 
 export const NEON_PALETTE = [0x00e8ff, 0xff36c6, 0xff9a28, 0x38b8ff, 0x76ff4a] as const;
 
-/** Deterministic spatial hash in [0, 1) — drives architectural detail without perturbing seeded RNG. */
-export function hash01(x: number, z: number, salt: number) {
-  const s = Math.sin(x * 12.9898 + z * 78.233 + salt * 37.719) * 43758.5453;
-  return s - Math.floor(s);
-}
+export { hash01 };
 
-const neonGlow = (rnd: () => number, k = 1) =>
-  cityAccent(NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)], RENDER.neonBrightness * k * (0.85 + rnd() * 0.3));
+const neonGlow = (rnd: () => number, x: number, z: number) =>
+  cityAccent(NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)], RENDER.neonBrightness * (0.85 + rnd() * 0.3), x, z);
 
 /** Returns yaw where local +X points AWAY from the street (tall wedge back) and -X faces the street. */
 function awayFromStreetYaw(yaw: number, tx: number, tz: number, nx: number, nz: number) {
@@ -206,7 +202,7 @@ function emitMountedBladeSign(
     sx: Math.min(2.15, proj * 1.48),
     sy: height,
     sz: 0.24,
-    color: cityAccent(hex),
+    color: cityAccent(hex, 1, sx, sz),
     variant,
   });
   const bx = wallX - nx * (proj * 0.52);
@@ -224,7 +220,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
   const { cx, y0, cz, yaw, tx, tz, nx, nz, w, d, h, row, rnd } = plot;
   // Keep one seeded draw per plot, regardless of the palette.
   const tints = RENDER.lookPreset === 'daylight' && row < 2 && h < 60
-    ? [0xffefd0, 0xf4d4ab, 0xfffbf1, 0xf7ae92, 0xbcebd8]
+    ? [0xfff5e5, 0xefe0ca, 0xfffbf1, 0xeec3ab, 0xbcebd8]
     : [0xf6f8fc, 0xe6eef8, 0xf4f0e8, 0xeef2f8];
   const tint = new THREE.Color(tints[Math.floor(rnd() * tints.length)]);
   const district: DistrictKind = plot.district ?? 'mixed';
@@ -235,6 +231,12 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
   const hC = hash01(cx, cz, 53);
   const hD = hash01(cx, cz, 79);
   const accentHex = NEON_PALETTE[Math.floor(hC * 3)]; // cyan, hot magenta, or electric amber
+
+  // The diagrid and ribbed atlas styles tint the entire frame, including the window surrounds.
+  const frameHex = RENDER.lookPreset === 'daylight'
+    ? [0xf6f8fa, 0xdce4ee, 0xaad5f5][Math.floor(hD * 3)]
+    : accentHex;
+  if (RENDER.lookPreset === 'daylight' && (style === 3 || style === 4)) tint.setHex(frameHex);
 
   const targetList = (useChamfer: boolean) => (useChamfer ? out.chamfered : out.buildings);
 
@@ -292,7 +294,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
         sx: 0.16,
         sy: 0.16,
         sz: w * 0.94,
-        color: cityAccent(accentHex, RENDER.neonBrightness * 1.15),
+        color: cityAccent(accentHex, RENDER.neonBrightness * 1.15, cx, cz),
       });
     }
     fasciaY = y0 + Math.min(4.1, h * 0.34);
@@ -409,7 +411,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
         sx: 0.24,
         sy: 0.28,
         sz: diamW * 0.44,
-        color: cityAccent(accentHex, RENDER.neonBrightness * 1.15),
+        color: cityAccent(accentHex, RENDER.neonBrightness * 1.15, cx, cz),
       });
       hasRoofGlowCap = true;
     }
@@ -463,7 +465,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       sx: 0.22,
       sy: 0.26,
       sz: crownW * 0.85,
-      color: cityAccent(accentHex, RENDER.neonBrightness * 1.2),
+      color: cityAccent(accentHex, RENDER.neonBrightness * 1.2, cx, cz),
     });
     hasRoofGlowCap = true;
     topW = crownW * 0.8;
@@ -507,7 +509,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
         sx: 0.16,
         sy: Math.max(4, bridgeY - y0 - 1.5),
         sz: 0.16,
-        color: cityAccent(accentHex, RENDER.neonBrightness * 1.12),
+        color: cityAccent(frameHex, RENDER.neonBrightness * 1.12),
       });
     }
 
@@ -534,7 +536,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       sx: 0.18,
       sy: 0.16,
       sz: gapW * 0.96,
-      color: cityAccent(accentHex, RENDER.neonBrightness * 1.2),
+      color: cityAccent(accentHex, RENDER.neonBrightness * 1.2, cx, cz),
     });
     topX = cx - tx * offsetZ;
     topZ = cz - tz * offsetZ;
@@ -635,7 +637,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       sx: 0.22,
       sy: 0.16,
       sz: w * 0.92,
-      color: cityAccent(accentHex, RENDER.neonBrightness * 1.15),
+      color: cityAccent(accentHex, RENDER.neonBrightness * 1.15, cx, cz),
     });
 
     out.chamfered.push({
@@ -696,7 +698,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       sx: 0.16,
       sy: h * 0.78,
       sz: 0.16,
-      color: cityAccent(accentHex, RENDER.neonBrightness * 1.1),
+      color: cityAccent(frameHex, RENDER.neonBrightness * 1.1),
     });
     topW = w * 0.96;
     topD = d * 0.96;
@@ -735,7 +737,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       sx: 0.24,
       sy: h * 0.66,
       sz: 0.24,
-      color: cityAccent(accentHex, RENDER.neonBrightness * 1.15),
+      color: cityAccent(frameHex, RENDER.neonBrightness * 1.15),
     });
 
     topW = cw;
@@ -833,7 +835,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       topY += h2;
     }
   } else if (rnd() < (row === 2 ? 0.25 : 0.3)) {
-    const capCol = neonGlow(rnd); // preserve PRNG draw count
+    const capCol = neonGlow(rnd, topX, topZ); // preserve PRNG draw count
     if (!skipBoxRoofCap) {
       if (row === 2) {
         out.glow.push({
@@ -884,7 +886,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
         sx: 0.24,
         sy: pyH,
         sz: pyW,
-        color: cityAccent(accentHex),
+        color: cityAccent(accentHex, 1, cx, cz),
         variant: (hB > 0.5 ? 2 : 0) as PropVariant,
       });
     }
@@ -912,7 +914,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
           sx: 0.65,
           sy: 0.6,
           sz: 0.65,
-          color: cityAccent(beaconHex, RENDER.neonBrightness * 1.08),
+          color: cityAccent(beaconHex, RENDER.neonBrightness * 1.08, cx, cz),
         });
       }
     }
@@ -957,7 +959,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
         sx: 0.18,
         sy: 1.25,
         sz: sw,
-        color: cityAccent(hex),
+        color: cityAccent(hex, 1, fx, fz),
         variant,
       });
     }
@@ -1018,7 +1020,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       sx: 3.6,
       sy: 3.4,
       sz: 3.6,
-      color: cityAccent(accentHex),
+      color: cityAccent(accentHex, 1, cx, cz),
       variant: 6,
     });
   }
@@ -1038,7 +1040,7 @@ export function emitTransitSkytube(out: CityBatches, span: SkytubeSpan) {
   const tubeH = 3.2;
   const tubeW = 3.4;
 
-  const railColor = cityAccent(accentHex, RENDER.neonBrightness * 1.32);
+  const railColor = cityAccent(accentHex, RENDER.neonBrightness * 1.32, x, z);
   const tx = Math.sin(yaw);
   const tz = Math.cos(yaw);
   for (const lat of [-leftPier, rightPier]) {

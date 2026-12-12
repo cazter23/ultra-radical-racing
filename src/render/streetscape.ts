@@ -259,7 +259,7 @@ export function emitCornerChevron(
     sx: 3.1,
     sy: 1.55,
     sz: 0.12,
-    color: cityAccent(hex),
+    color: cityAccent(hex, 1, x, z),
     variant: 4,
   });
 }
@@ -391,7 +391,7 @@ export function emitDoubleCornerChevron(
       sx: 3.3,
       sy: 1.45,
       sz: 0.12,
-      color: cityAccent(hex),
+      color: cityAccent(hex, 1, x, z),
       variant: 4,
     });
   }
@@ -438,7 +438,7 @@ export function emitVendingKiosk(
     sx: 0.96,
     sy: 0.78,
     sz: 0.04,
-    color: cityAccent(accentHex, RENDER.neonBrightness * 1.05),
+    color: cityAccent(accentHex, RENDER.neonBrightness * 1.05, x, z),
   });
 }
 
@@ -488,7 +488,7 @@ export function emitSidewalkCanopy(
     sx: 3.8,
     sy: 0.06,
     sz: 0.12,
-    color: cityAccent(accentHex, RENDER.neonBrightness * 1.05),
+    color: cityAccent(accentHex, RENDER.neonBrightness * 1.05, x, z),
   });
   // Four slim support posts
   for (const sx of [-1.85, 1.85]) {

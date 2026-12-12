@@ -22,7 +22,7 @@ export const RENDER = {
   // Daylight colour grade (post-tonemap pass in postfx.ts)
   saturation: 1.13,
   contrast: 1.06,
-  shadowCool: 0.045, // cool blue-violet lift in shadows
+  shadowCool: 0.065, // cool blue-violet lift in shadows
   highlightWarm: 0.14, // soft warm sunlight kiss in highlights
 
   // Sky dome, sun & atmospheric haze (render/environment.ts)
@@ -33,15 +33,15 @@ export const RENDER = {
   fogColor: '#abd9fa',
   fogDensity: 0.00028,
 
-  sunAzimuth: 327, // degrees around Y (cross-lights the street canyon)
-  sunElevation: 28, // degrees above horizon (late afternoon)
+  sunAzimuth: 24, // degrees around Y (cross-lights the street canyon)
+  sunElevation: 30, // degrees above horizon (late afternoon)
   sunColor: '#ffebc8',
-  sunIntensity: 3.05,
+  sunIntensity: 3.2,
   sunGlow: 0.46, // atmospheric sun disc + Mie halo on sky dome
   hemiSkyColor: '#fff4e6',
   hemiGroundColor: '#847768',
-  hemiIntensity: 0.56,
-  envIntensity: 0.74, // procedural sky reflection strength on glossy cars, glass & satin asphalt
+  hemiIntensity: 0.48,
+  envIntensity: 0.62, // procedural sky reflection strength on glossy cars, glass & satin asphalt
 
   // Player-centred sun map (High only); world metres, light-space texel snapping.
   shadowEnabled: true,

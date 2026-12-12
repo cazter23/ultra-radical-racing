@@ -246,7 +246,7 @@ export function emitNeonTunnel(
     const halfW = (spanL + spanR) * 0.5;
     const archRise = archHeadroom - wallRise;
     const hex = (Math.floor(f / ringStep) % 2 === 0) ? accentHex : altHex;
-    const ringCol = cityAccent(hex, RENDER.neonBrightness * (isPortal ? 1.45 : 1.25));
+    const ringCol = cityAccent(hex, RENDER.neonBrightness * (isPortal ? 1.45 : 1.25), fr.x, fr.z);
 
     // Segmented glowing light arch tucked just inside the concrete vault roof
     const lightSegs = 7;
@@ -433,7 +433,7 @@ export function emitMonorailViaduct(out: CityBatches, span: SkybridgeSpan) {
     sx: totalSpan,
     sy: 0.14,
     sz: 2.22,
-    color: cityAccent(accentHex, RENDER.neonBrightness * 1.15),
+    color: cityAccent(accentHex, RENDER.neonBrightness * 1.15, x, z),
   });
 
   // Streamlined 3-car futuristic monorail train cruising above the street (pearl-white + cyan stripe!)
@@ -445,7 +445,7 @@ export function emitMonorailViaduct(out: CityBatches, span: SkybridgeSpan) {
   const trainShift = -3.0; // slightly off-centre for dynamic motion feel
   const trainYaw = yaw + Math.PI / 2; // wedges slope cleanly along the viaduct axis!
   const pearl = new THREE.Color(0xf4f8fc);
-  const stripeCol = cityAccent(accentHex, RENDER.neonBrightness * 1.35);
+  const stripeCol = cityAccent(accentHex, RENDER.neonBrightness * 1.35, x, z);
 
   for (let c = -1; c <= 1; c++) {
     const lat = midOff + trainShift + c * (carLen + carGap);
@@ -512,7 +512,7 @@ export function emitPedestrianSkybridge(out: CityBatches, span: SkybridgeSpan) {
     sx: totalSpan - 1.6,
     sy: 0.12,
     sz: bridgeW + 0.18,
-    color: cityAccent(accentHex, RENDER.neonBrightness * 1.05),
+    color: cityAccent(accentHex, RENDER.neonBrightness * 1.05, x, z),
   });
 }
 
@@ -608,7 +608,7 @@ export function emitJumpDressing(out: CityBatches, spec: JumpDressingSpec) {
         sx: 1.48,
         sy: 2.24,
         sz: 0.08,
-        color: cityAccent(i === spec.approachFrames.length - 1 ? altHex : accentHex),
+        color: cityAccent(i === spec.approachFrames.length - 1 ? altHex : accentHex, 1, bx, bz),
         variant: 2,
       });
       // Top warning beacon bar
@@ -649,7 +649,7 @@ export function emitJumpDressing(out: CityBatches, spec: JumpDressingSpec) {
       sx: 1.25,
       sy: 3.4,
       sz: 0.12,
-      color: cityAccent(side < 0 ? accentHex : altHex),
+      color: cityAccent(side < 0 ? accentHex : altHex, 1, px, pz),
       variant: 2,
     });
     out.glow.push({

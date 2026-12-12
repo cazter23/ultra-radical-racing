@@ -9,14 +9,25 @@ import { RENDER } from './renderConfig';
 
 // Map authored neon IDs at batch creation. Signals and hazard lamps use glow() directly.
 const summerPaint = new Map([
-  [0x00e8ff, 0x318ce8], [0xff36c6, 0xff503e], [0xff9a28, 0xffc526],
+  [0x00e8ff, 0x318ce8], [0xff9a28, 0xffc526],
   [0x38b8ff, 0xfffaf0], [0x76ff4a, 0x56d9aa],
 ]);
 
-export function cityAccent(hex: number, intensity = 1) {
+/** Deterministic spatial hash in [0, 1) — drives architectural detail without perturbing seeded RNG. */
+export function hash01(x: number, z: number, salt: number) {
+  const s = Math.sin(x * 12.9898 + z * 78.233 + salt * 37.719) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+const summerAccents = [0xff503e, 0x318ce8, 0xffc526, 0x56d9aa, 0xfffaf0];
+
+export function cityAccent(hex: number, intensity = 1, x = 0, z = 0) {
   const day = RENDER.lookPreset === 'daylight';
-  return new THREE.Color(day ? summerPaint.get(hex) ?? hex : hex)
-    .multiplyScalar(day ? Math.min(1, intensity) : intensity);
+  if (!day) return new THREE.Color(hex).multiplyScalar(intensity);
+  const paint = hex === 0xff36c6
+    ? summerAccents[Math.floor(hash01(x, z, 107) * summerAccents.length)]
+    : summerPaint.get(hex) ?? hex;
+  return new THREE.Color(paint).multiplyScalar(Math.min(1, intensity));
 }
 
 export type BuildingStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
