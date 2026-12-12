@@ -5,6 +5,7 @@
 // Browser-only (canvas textures, Three.js materials).
 import * as THREE from 'three';
 import { BIOME_PALETTES, type BiomeThemeId } from './lookPresets';
+import { bindStreetSky } from '../track/streetStyle';
 import { RENDER } from './renderConfig';
 
 // Map authored neon IDs at batch creation. Signals and hazard lamps use glow() directly.
@@ -1020,6 +1021,8 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
     roughness: 0.86,
     metalness: 0.04,
   });
+
+  pavement.onBeforeRender = bindStreetSky;
 
   return {
     facadeUniforms,

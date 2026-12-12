@@ -15,14 +15,14 @@ export const RENDER = {
   // Bloom & tone mapping (daytime: threshold > 1 so sunlit surfaces never bloom, HDR accents do)
   bloomStrength: 0.34,
   bloomRadius: 0.32,
-  bloomThreshold: 1.12,
+  bloomThreshold: 1.3,
   bloomNitroAdd: 0.28,
-  exposure: 1.02,
+  exposure: 0.98,
 
   // Daylight colour grade (post-tonemap pass in postfx.ts)
   saturation: 1.13,
   contrast: 1.06,
-  shadowCool: 0.065, // cool blue-violet lift in shadows
+  shadowCool: 0.08, // cool blue-violet lift in shadows
   highlightWarm: 0.14, // soft warm sunlight kiss in highlights
 
   // Sky dome, sun & atmospheric haze (render/environment.ts)
@@ -36,12 +36,12 @@ export const RENDER = {
   sunAzimuth: 24, // degrees around Y (cross-lights the street canyon)
   sunElevation: 30, // degrees above horizon (late afternoon)
   sunColor: '#ffebc8',
-  sunIntensity: 3.2,
+  sunIntensity: 4,
   sunGlow: 0.46, // atmospheric sun disc + Mie halo on sky dome
   hemiSkyColor: '#fff4e6',
   hemiGroundColor: '#847768',
   hemiIntensity: 0.48,
-  envIntensity: 0.62, // procedural sky reflection strength on glossy cars, glass & satin asphalt
+  envIntensity: 0.62, // procedural sky reflection strength on glossy cars & glass
 
   // Player-centred sun map (High only); world metres, light-space texel snapping.
   shadowEnabled: true,
@@ -84,7 +84,8 @@ export const RENDER = {
   gantrySpacing: 480, // m, minimum between sign gantries over straights and gentle bends
 
   // Road & car daytime material look (track/trackMesh.ts, car/carMesh.ts)
-  roadBrightness: 1.782, // sunlit asphalt lightness multiplier
+  streetEnvIntensity: 0.68,
+  roadBrightness: 1.2, // sunlit asphalt lightness multiplier
   roadRoughness: 0.82, // satin asphalt sheen (lower = slicker reflection, higher = drier matte)
   markingBrightness: 1, // painted street lines & checker strip (stay below 1.12 bloom threshold)
   barrierBrightness: 1.3, // sunlit precast concrete Jersey barrier & kerb lightness

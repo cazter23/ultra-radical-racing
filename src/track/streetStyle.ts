@@ -4,6 +4,13 @@ import * as THREE from 'three';
 import { RENDER } from '../render/renderConfig';
 import type { Section } from './route';
 
+// Three uses scene.environmentIntensity for inherited maps. Bind the current sky
+// explicitly so street fill stays independent, including after live sky changes.
+export function bindStreetSky(this: THREE.MeshStandardMaterial, _renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
+  this.envMap = scene.environment;
+  this.envMapIntensity = RENDER.streetEnvIntensity;
+}
+
 export const CYAN = 0x00e8ff;
 export const MAGENTA = 0xff36c6;
 export const EDGE_YELLOW = 0xf5c038;
@@ -38,7 +45,7 @@ export function setTrackMaterialRefs(refs: TrackMaterialRefs | null) {
 function asphaltColor() {
   const b = RENDER.roadBrightness;
   return RENDER.lookPreset === 'daylight'
-    ? new THREE.Color(b, b * 100 / 110, b * 79 / 110)
+    ? new THREE.Color(b, b, b * 0.92)
     : new THREE.Color(b, b, b);
 }
 
@@ -46,6 +53,7 @@ function asphaltColor() {
 export function refreshTrackMaterials() {
   if (!trackRefs) return;
   trackRefs.road.color.copy(asphaltColor());
+  trackRefs.road.metalness = RENDER.lookPreset === 'daylight' ? 0 : 0.1;
   trackRefs.road.roughness = RENDER.roadRoughness;
 
   const mb = RENDER.markingBrightness;
@@ -429,7 +437,7 @@ export function createStreetMaterials(separateWallInner = true) {
     aoMapIntensity: 0.7,
     color: asphaltColor(),
     roughness: RENDER.roadRoughness,
-    metalness: 0.1,
+    metalness: RENDER.lookPreset === 'daylight' ? 0 : 0.1,
   });
 
   const bb = RENDER.barrierBrightness;
@@ -488,6 +496,10 @@ export function createStreetMaterials(separateWallInner = true) {
     map: createCheckerTexture(),
     color: new THREE.Color(mb, mb, mb),
   });
+
+  for (const mat of [roadMat, kerbMat, wallBodyMat, wallInnerMat]) {
+    if (mat) mat.onBeforeRender = bindStreetSky;
+  }
 
   return {
     roadMat,

@@ -40,6 +40,7 @@ export interface LookPreset {
   gantrySignBrightness: number;
   lampBrightness: number;
   lampPoolStrength: number;
+  streetEnvIntensity: number;
   roadBrightness: number;
   roadRoughness: number;
   markingBrightness: number;
@@ -54,11 +55,11 @@ export const LOOK_PRESETS: Readonly<Record<LookPresetId, LookPreset>> = {
   daylight: {
     bloomStrength: 0.34,
     bloomRadius: 0.32,
-    bloomThreshold: 1.12,
-    exposure: 1.02,
+    bloomThreshold: 1.3,
+    exposure: 0.98,
     saturation: 1.13,
     contrast: 1.06,
-    shadowCool: 0.065,
+    shadowCool: 0.08,
     highlightWarm: 0.14,
     skyTop: '#0648bd',
     skyMid: '#198df9',
@@ -69,7 +70,7 @@ export const LOOK_PRESETS: Readonly<Record<LookPresetId, LookPreset>> = {
     sunAzimuth: 24,
     sunElevation: 30,
     sunColor: '#ffebc8',
-    sunIntensity: 3.2,
+    sunIntensity: 4,
     sunGlow: 0.46,
     hemiSkyColor: '#fff4e6',
     hemiGroundColor: '#847768',
@@ -84,7 +85,8 @@ export const LOOK_PRESETS: Readonly<Record<LookPresetId, LookPreset>> = {
     gantrySignBrightness: 0.96,
     lampBrightness: 0.68,
     lampPoolStrength: 0.0,
-    roadBrightness: 1.782,
+    streetEnvIntensity: 0.68,
+    roadBrightness: 1.2,
     roadRoughness: 0.82,
     markingBrightness: 1,
     barrierBrightness: 1.3,
@@ -127,6 +129,7 @@ export const LOOK_PRESETS: Readonly<Record<LookPresetId, LookPreset>> = {
     gantrySignBrightness: 0.92,
     lampBrightness: 1.25,
     lampPoolStrength: 0.05,
+    streetEnvIntensity: 0.78,
     roadBrightness: 0.88,
     roadRoughness: 0.4,
     markingBrightness: 0.9,
@@ -170,6 +173,7 @@ export const LOOK_PRESETS: Readonly<Record<LookPresetId, LookPreset>> = {
     gantrySignBrightness: 0.84,
     lampBrightness: 1.75,
     lampPoolStrength: 0.18,
+    streetEnvIntensity: 0.55,
     roadBrightness: 0.72,
     roadRoughness: 0.34,
     markingBrightness: 0.82,
@@ -213,6 +217,7 @@ export const LOOK_PRESETS: Readonly<Record<LookPresetId, LookPreset>> = {
     gantrySignBrightness: 0.76,
     lampBrightness: 2.1,
     lampPoolStrength: 0.3,
+    streetEnvIntensity: 0.35,
     roadBrightness: 0.56,
     roadRoughness: 0.3,
     markingBrightness: 0.74,
