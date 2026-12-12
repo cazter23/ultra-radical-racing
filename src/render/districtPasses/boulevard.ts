@@ -13,13 +13,33 @@ export function rebuiltAt(ctx: Ctx, x: number, z: number, radius: number) {
 
 export function boulevardPlot(ctx: Ctx, b: PlannedBuilding): PlannedBuilding[] {
   const area = ctx.route.definition.startArea;
-  if (!area || b.shop || b.midrise || rebuiltAt(ctx, b.cx, b.cz, 200) !== 'downtown') return [b];
-  if (!b.row) return []; // Re-plat the street wall around the concourse and plaza.
-  if (b.row === 2 && (b.cx > area.skyline.east || b.cz < area.skyline.north)) return [b];
-  const cluster = b.cz < area.skyline.cluster;
-  const seed = hashUnit(b.cx, b.cz, 211);
-  const floors = cluster ? 30 + Math.floor(seed*17) : 21 + Math.floor(seed*12) - Math.round(b.cz/35);
-  return [{ ...b, seed, tower: 'office', h: floors*FLOOR }];
+  if (!area || b.shop || b.midrise || b.kind !== 'building') return [b];
+  const { skyline } = area;
+  const { cx: x, cz: z } = b;
+  const rebuilt = rebuiltAt(ctx,x,z,200) === 'downtown';
+  // Only the original boulevard frontage is re-platted. Elsewhere keep the
+  // whole footprint, even on edges that pass under or above the boulevard.
+  if (rebuilt && !b.row) return [];
+  const seed = hashUnit(x,z,211);
+  if (rebuilt && b.row === 1) {
+    const floors = z < skyline.cluster ? 30 + Math.floor(seed*17) : 21 + Math.floor(seed*12) - Math.round(z/35);
+    return [{ ...b, seed, tower: 'office', h: floors*FLOOR }];
+  }
+  if (x < skyline.west || x > skyline.east || z < skyline.north || z > skyline.south) return [b];
+
+  // Skyline plots are scattered off-road without a district tag. Use the
+  // closest road's zoning, with a search large enough to reach the straight.
+  let district = b.district;
+  if (!district && b.row === 2) {
+    const near = ctx.roads.nearest(x,z,Math.hypot(x,z-area.street.from)+1);
+    if (near) district = ctx.route.compiledEdges[near.edge].definition.district;
+  }
+  if (district !== 'downtown') return [b];
+  // Same hash as pickNeoTokyoStyle. Its first 28% are curtain glass.
+  if (b.row === 2 && hashUnit(x,z,b.row+3) < 0.2) return [b];
+  const floors = b.row === 2 ? 28 + Math.floor(seed*17)
+    : b.row === 1 ? 20 + Math.floor(seed*15) : 10 + Math.floor(seed*12);
+  return [{ ...b, district, seed, tower: seed < 0.32 ? 'hotel' : 'office', h: floors*FLOOR }];
 }
 
 export function boulevard(ctx: Ctx) {
@@ -29,7 +49,7 @@ export function boulevard(ctx: Ctx) {
   const { street } = area;
   plan.boulevard = true;
   const bridge = plan.overheads.find(o => o.kind === 'skytube' && o.authored);
-  if (bridge) bridge.span.clearanceY = 9.725;
+  if (bridge) bridge.span.clearanceY = area.bridgeClearance;
   // Lots along the axis face inwards. Transverse lots close the view beyond J1-N.
   function lot(x: number, z: number, w: number, d: number, floors: number, transverse = false) {
     const tx = transverse ? 1 : 0, tz = transverse ? 0 : 1;

@@ -502,14 +502,16 @@ export const SHINKAI_BAY_TRACK: NetworkRouteDefinition = {
     ],
     stand: [-16.6, 94], portal: [16, 86], square: [-22, -130],
     crossing: { z: -40, pierX: 14 },
-    skyline: { east: 60, north: -330, cluster: -125 },
+    bridgeClearance: 9.725,
+    skyline: { west: -500, east: 330, north: -835, south: 240, cluster: -125 },
     street: { halfWidth: 16, from: -110, to: 240, lampX: 12, treeX: 13, shelters: [34, 194] },
     meet: {
       gridZ: 94, flagger: [12.3, 91], booth: [-15, 55], truck: [-15, 138],
       tents: [[14.2, 69], [14.2, 112], [-14, 159]],
       cars: [[-14, 148], [14, 150], [-14, 131], [14, 134], [14, 119], [14, 96],
         [14, 76], [14, 62], [-14, 47], [14, 49], [-14, 22], [14, 23]],
-      cabinets: [[12.4, 106], [-12.5, 143], [12.4, 55]], muralRange: [20, 165], hero: [-51, -259],
+      cabinets: [[12.4, 106], [-12.5, 143], [12.4, 55]], hero: [-51, -259],
+      murals: [[-31,121,0], [-31,78,0], [-24,34,1], [27,142,0], [27,106,2], [27,65,1], [24,34,0]],
     },
     banners: { 26: 0, 58: 1, 90: 2, 102: 2, 122: 3, 154: 4 },
     rows: [
@@ -517,6 +519,7 @@ export const SHINKAI_BAY_TRACK: NetworkRouteDefinition = {
       { side: 1, lamps: [218, 186, 154, 122, 102, 58, 26, -6, -69, -99], trees: [-94, -78, -62, -14, 2, 50, 66, 114, 130, 146, 162, 178, 210, 226] },
     ],
   },
+  shopVistas: { north: [222, -282], east: [186, -146], halfWidth: 36 },
   shopCorners: [
     { kind: 'billboard', x: 211, z: -124 },
     { kind: 'plaza', x: 200, z: -352 },

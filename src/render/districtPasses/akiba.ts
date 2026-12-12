@@ -155,8 +155,10 @@ export function akibaPlot(ctx: Ctx, b: PlannedBuilding): PlannedBuilding[] {
   // Include the near side of a large plot. Keep the distant continuation of the two
   // sightlines low too, without changing the downtown cluster or authored landmarks.
   const distance = Math.hypot(near.x - b.cx, near.z - b.cz);
-  const inVista = (b.cz < -282 && Math.abs(b.cx - 222) < 36 + distance*0.09) ||
-    (b.cx > 186 && Math.abs(b.cz + 146) < 36 + distance*0.09);
+  const vista = ctx.route.definition.shopVistas;
+  const inVista = vista && (
+    (b.cz < vista.north[1] && Math.abs(b.cx-vista.north[0]) < vista.halfWidth + distance*0.09) ||
+    (b.cx > vista.east[0] && Math.abs(b.cz-vista.east[1]) < vista.halfWidth + distance*0.09));
   if (distance > 70 + Math.max(near.lo, near.ro) + Math.max(b.w, b.d)/2 && !inVista) return [b];
   return [midrise(b)];
 }

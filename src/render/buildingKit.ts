@@ -1,3 +1,4 @@
+import { hashUnit } from './cityPlanning';
 import type { StartArea } from '../track/route';
 // Akiba and boulevard kit. All parts use the city's shared instanced geometry and materials.
 import { Color } from 'three';
@@ -345,38 +346,66 @@ const ivory = new Color(0xfff8e9), bronze = new Color(0xb28658), glass = new Col
 const navy = new Color(0x101b38), cyan = new Color(0x00e5ff), pink = new Color(0xff246a);
 const raceColors = [navy, cyan, pink, new Color(0xffda28), ivory];
 
-// Assign cladding and roof together. Keep the pair unique within a block.
+type TowerLook = {
+  style: 15 | 16 | 17 | 18 | 19;
+  mass: 'straight' | 'setback' | 'double' | 'chamfer' | 'round';
+  top: 'step' | 'fin' | 'lattice' | 'garden' | 'pad' | 'spire';
+};
+
+// Pick two well-separated curved silhouettes in the central cluster. The rest
+// use a coprime walk over the 20 cladding/massing combinations on conflict.
 export function towerLooks(buildings: PlannedBuilding[], area: StartArea) {
-  const looks = new Map<PlannedBuilding, number>();
-  for (const b of buildings) {
-    if (!b.tower) continue;
-    const used = new Set<number>();
-    for (const [other,id] of looks) {
-      if (Math.hypot(b.cx-other.cx,b.cz-other.cz)<48) used.add(id);
+  const towers = buildings.filter(b => b.tower);
+  const hero = (b: PlannedBuilding) => b.cx === area.meet.hero[0] && b.cz === area.meet.hero[1];
+  const round: PlannedBuilding[] = [];
+  const candidates = towers.filter(b => !hero(b) && b.cz < area.skyline.cluster &&
+    area.lots.some(([x,z]) => x===b.cx && z===b.cz) &&
+    Math.min(b.w,b.d) >= 17 && b.h >= 24*FLOOR);
+  for (const b of candidates.sort((a,b) => a.seed-b.seed)) {
+    if (round.every(o => Math.hypot(o.cx-b.cx,o.cz-b.cz)>65)) round.push(b);
+    if (round.length === 2) break;
+  }
+  const looks = new Map<PlannedBuilding,TowerLook>();
+  const masses = ['straight','setback','double','chamfer'] as const;
+  const styles = [15,16,17,18,19] as const;
+  for (const b of towers) {
+    const neighbours: TowerLook[] = [];
+    for (const [other,look] of looks) {
+      if (Math.hypot(b.cx-other.cx,b.cz-other.cz)<48) neighbours.push(look);
     }
-    let id = Math.floor(b.seed*12);
-    for (let i=0;i<12 && used.has(id);i++) id=(id+5)%12;
-    looks.set(b,b.cx===area.meet.hero[0] && b.cz===area.meet.hero[1] ? 12 : id);
+    const crowns = b.row ? ['step','fin','lattice'] as const : ['step','garden','pad'] as const;
+    for (let i=0;i<20;i++) {
+      const id = (Math.floor(hashUnit(b.cx,b.cz,221)*20)+7*i)%20;
+      const mass = round.includes(b) ? 'round' : masses[Math.floor(id/5)];
+      const style = mass === 'round' ? (round[0]===b ? 18 : 19) : styles[id%5];
+      if (neighbours.some(n => n.mass===mass && n.style===style)) continue;
+      const start = Math.floor(b.seed*crowns.length);
+      const top = hero(b) ? 'spire' : [0,1,2].map(k => crowns[(start+k)%3])
+        .find(roof => !neighbours.some(n => n.style===style && n.top===roof));
+      if (!top) continue;
+      looks.set(b,{mass,style,top});
+      break;
+    }
   }
   return looks;
 }
 
-export function emitTower(out: CityBatches, b: PlannedBuilding, area: StartArea, look: number) {
+export function emitTower(out: CityBatches, b: PlannedBuilding, area: StartArea, look: TowerLook) {
   const { cx: x, cz: z, yaw, w, d, h, seed } = b;
-  const style = ([16,17,18,19] as const)[look%4];
-  const top = Math.floor(look/4);
+  const { mass, top, style } = look;
   const hotel = b.tower === 'hotel';
-  const stone = style === 16 ? new Color(0xe8be93) : ivory;
-  const lobby = (2 + Math.floor(seed*3))*FLOOR;
-  const trim = hotel ? bronze : new Color(0xcedde0);
+  const stone = new Color(0xfffdf4).lerp(new Color(0xeacdb0),hashUnit(x,z,222)*0.72);
+  const lobby = (2 + Math.floor(seed*4))*FLOOR;
+  const trim = hotel ? bronze : new Color(0xd6e0e4);
   const { box } = frontage(out, b);
   out.buildings.push({ x, y: lobby/2, z, yaw, sx: d, sy: lobby, sz: w, color: stone, style: hotel ? 16 : 15 });
-  if (!b.row) {
-    const [from,to] = area.meet.muralRange;
-    if (z>=from && z<=to) {
+  // Only the authored lots have a forecourt for projecting canopies and murals.
+  if (!b.row && area.lots.some(([u,v]) => x===u && z===v)) {
+    const mural = area.meet.murals.find(([u,v]) => x===u && z===v);
+    if (mural) {
       const p = frontage(out,b).point(0,(lobby+4.95)/2,0.38);
       out.buildings.push({...p, yaw:b.nx>0 ? -Math.PI/2 : Math.PI/2,
-        sx:w*0.98, sy:lobby-5, sz:0.1, color:ivory, style:([20,21,22] as const)[look%3]});
+        sx:w*0.98, sy:lobby-5, sz:0.1, color:ivory, style:([20,21,22] as const)[mural[2]]});
     }
     box(0, 2.4, 0.09, w*0.94, 4.8, 0.25, glass);
     for (let i = -3; i <= 3; i++) box(i*w*0.156, 2.5, 0.3, 0.42, 5, 0.6, stone);
@@ -385,23 +414,46 @@ export function emitTower(out: CityBatches, b: PlannedBuilding, area: StartArea,
     for (const i of [-1, 1]) box(i*w*0.24, 2.24, 2.7, 0.22, 4.48, 0.22, trim);
     box(0, lobby-0.25, 0.14, w, 0.5, 0.4, trim);
   }
-  const sx = d*0.86, sz = w*(hotel ? 0.91 : 0.8);
-  const cap = top === 0 || top === 3 ? 5 : 1;
+  const round = mass === 'round';
+  const batch = round ? out.cylinders : mass === 'chamfer' ? out.chamfered : out.buildings;
+  const cap = top === 'garden' || top === 'pad' ? 1 : 5;
   const height = h-lobby-cap;
-  const color = new Color(hotel ? 0xfff6de : 0xb5e2fb);
-  out.buildings.push({ x, y: lobby+height/2, z, yaw, sx, sy: height, sz, color, style });
-  for (const side of [-1, 1]) {
-    box(side*sz*0.46, lobby+height/2, (sx-d)/2, 0.7, height, 0.6, stone);
+  const tiers = mass === 'double' ? 3 : mass === 'setback' ? 2 : 1;
+  const shoulder = 0.5+0.2*hashUnit(x,z,223);
+  let sx = round ? Math.min(w,d)*0.75 : d*0.89;
+  let sz = round ? sx : w*(hotel ? 0.91 : 0.85);
+  let base = lobby;
+  for (let i=0;i<tiers;i++) {
+    const end = i===tiers-1 ? h-cap : lobby+height*(i===0 ? shoulder : 0.83);
+    if (i>0) {
+      out.containers.push({x,y:base-0.22,z,yaw,sx:sx+0.3,sy:0.44,sz:sz+0.3,color:trim});
+      sx *= 0.78;
+      sz *= 0.81;
+    }
+    batch.push({x,y:(base+end)/2,z,yaw,sx,sy:end-base,sz,color:stone,style});
+    base = end;
   }
-  // Champagne crown or a stepped, recessed penthouse.
-  out.containers.push({ x, y: h-cap+0.42, z, yaw, sx: sx+0.6, sy: 0.84, sz: sz+0.6, color: trim });
-  if (top === 0 || top === 3) {
-    out.buildings.push({ x, y: h-(cap-0.84)/2, z, yaw, sx: sx*0.77, sy: cap-0.84, sz: sz*0.77, color: stone, style: 15 });
-    if (top === 3) {
+  if (round) {
+    batch.push({x,y:base+0.4,z,yaw,sx,sy:0.8,sz,color:trim,style:15});
+  } else {
+    out.containers.push({x,y:base+0.4,z,yaw,sx:sx+0.35,sy:0.8,sz:sz+0.35,color:trim});
+  }
+  if (top === 'lattice') {
+    out.trusses.push({x,y:base+2.9,z,yaw,sx:sx*0.86,sy:4.2,sz:sz*0.86});
+    out.containers.push({x,y:h,z,yaw,sx:sx*0.9,sy:0.42,sz:sz*0.9,color:ivory});
+  } else if (top === 'fin') {
+    for (const side of [-1,1]) {
+      const u = side*sz*0.31;
+      out.containers.push({x:x+b.tx*u,y:base+2.75,z:z+b.tz*u,yaw,sx:sx*0.68,sy:4.5,sz:0.56,color:trim});
+      out.glow.push({x:x+b.tx*u,y:h,z:z+b.tz*u,yaw,sx:sx*0.69,sy:0.28,sz:0.6,color:ivory});
+    }
+  } else if (top === 'step' || top === 'spire') {
+    batch.push({ x, y: base+2.9, z, yaw, sx: sx*0.74, sy: 4.2, sz: sz*0.74, color: stone, style: 15 });
+    if (top === 'spire') {
       out.containers.push({x,y:h+9,z,yaw,sx:1.1,sy:18,sz:1.1,color:ivory});
       out.containers.push({x,y:h+22,z,yaw,sx:0.45,sy:8,sz:0.45,color:bronze});
     }
-  } else if (top === 1) {
+  } else if (top === 'garden') {
     for (const side of [-1,1]) {
       const u = side*sz*0.29;
       emitStreetTree(out,x+b.tx*u,h-cap+0.84,z+b.tz*u,yaw,0.85);

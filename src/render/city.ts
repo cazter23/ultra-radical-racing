@@ -690,6 +690,11 @@ function pavement(track: Track) {
 
 let current: { scene: THREE.Scene; track: DrivingRoute; group: THREE.Group } | null = null;
 
+// The active build owns this uniform. Rebuilds replace current and disposal clears it.
+export function cityCrowdState(scene: THREE.Scene): THREE.Vector4 | undefined {
+  return current?.scene === scene ? current.group.userData.crowdState : undefined;
+}
+
 /**
  * Builds the city around `track` and adds it to `scene`. Replaces and disposes any previous build.
  * Flat routes run the original flat placer below (unchanged seeded sequence); a NetworkRoute goes

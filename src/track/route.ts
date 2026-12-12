@@ -195,6 +195,8 @@ export interface NetworkRouteDefinition {
   /** Optional hand-placed monorail / skybridge / skytube spans for 'city' presentation (placed before any guessed span). */
   overheads?: readonly AuthoredOverhead[];
   startArea?: StartArea;
+  /** Far ends of the shopping streets and the protected sightline half-width. */
+  shopVistas?: { north: [number, number]; east: [number, number]; halfWidth: number };
   /** Visual shop corners. Position is the building centre, independent of junction geometry. */
   shopCorners?: readonly { kind: 'billboard' | 'plaza'; x: number; z: number }[];
   /** Optional bay water + seawall for 'city' presentation (C1a-5, M8). Visual only. */
@@ -280,13 +282,14 @@ export interface StartArea {
   portal: [number, number];
   square: [number, number];
   crossing: { z: number; pierX: number };
-  skyline: { east: number; north: number; cluster: number };
+  bridgeClearance: number;
+  skyline: { west: number; east: number; north: number; south: number; cluster: number };
   street: { halfWidth: number; from: number; to: number; lampX: number; treeX: number; shelters: number[] };
   rows: { side: number; lamps: number[]; trees: number[] }[];
   meet: {
     gridZ: number; flagger: [number, number]; booth: [number, number]; truck: [number, number];
     tents: [number, number][]; cars: [number, number][]; cabinets: [number, number][];
-    muralRange: [number, number]; hero: [number, number];
+    murals: [x: number, z: number, panel: 0 | 1 | 2][]; hero: [number, number];
   };
   banners: Partial<Record<number, number>>;
 }
