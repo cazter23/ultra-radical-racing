@@ -33,7 +33,7 @@ export function cityAccent(hex: number, intensity = 1, x = 0, z = 0) {
   return new THREE.Color(paint).multiplyScalar(Math.min(1, intensity));
 }
 
-export type BuildingStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | { face: 'blade' | 'board' | 'display'; index: number };
+export type BuildingStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | { face: 'blade' | 'board' | 'display'; index: number };
 
 /** Tile origins in quarter-width and half-height units (normalised in the shader) for each Neo-Tokyo architectural style. */
 export const BUILDING_STYLE_QUADS: readonly (readonly [number, number])[] = [
@@ -47,6 +47,7 @@ export const BUILDING_STYLE_QUADS: readonly (readonly [number, number])[] = [
   [0.75, 0.5], // 7: Windowless cyber-industrial / data-centre ribbed vault + vents
   [0, 1], [0.25, 1], // 8–9: shopfront and residential
   [0.75, 1], [0.75, 2], // 10–11: arcade and corner
+  [0.5, 1], [0.5, 2], [0.5, 3], // 12-14: boulevard lettering
 ] as const;
 
 export const WIN_CELLS = 16; // each style tile holds WIN_CELLS × WIN_CELLS window bays
@@ -584,6 +585,7 @@ function createFacadeAtlases() {
   rect({ ga, gd, ox: 0, oy: 0 }, 0, 0, tile, tile, '#fff', 0.5, 0, 0);
   paintDisplays(ga);
   paintResidential({ ga, gd, ox: tile, oy: 0 }, tile);
+  paintFascias({ ga, gd, ox: tile * 2, oy: 0 }, tile, ['SHINKAI BAY', 'ZANVO', 'RINLU']);
   paintFascias({ ga, gd, ox: tile * 3, oy: 0 }, tile, ['AKIBA ARCADE', 'SUN STREET']);
   ga.translate(0, tile);
   gd.translate(0, tile);
@@ -824,8 +826,9 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
               vec2 pixel = aStyle.x < -1.5 ? vec2(3.0, 82.0) + uv * vec2(210.0, 44.0)
                 : vec2(218.0, 2.0) + uv * vec2(36.0, 124.0);
               vTileUv = (origin + pixel) / 2048.0;
-            } else if (aStyle.x > 0.74) {
-              vTileUv = vec2(0.02 + uv.x*0.96, 1.0 - (word + 0.05 + (1.0-uv.y)*0.90)/2.0);
+            } else if (aStyle.x > 0.49) {
+              float rows = aStyle.x > 0.74 ? 2.0 : 3.0;
+              vTileUv = vec2(0.02 + uv.x*0.96, 1.0 - (word + 0.05 + (1.0-uv.y)*0.90)/rows);
             } else if (aStyle.x == 0.0) {
               vTileUv = (vec2(mod(word, 3.0), 3.0-floor(word/3.0)) + 0.04 + uv*0.92) / vec2(3.0, 4.0);
             }

@@ -1,4 +1,4 @@
-// Akiba shop kit. All parts use the city's shared instanced geometry and materials.
+// Akiba and boulevard kit. All parts use the city's shared instanced geometry and materials.
 import { Color } from 'three';
 import type { CityBatches } from './cityKit';
 import type { PlannedBuilding, PlannedPole, PlannedOverhead } from './cityPlan';
@@ -337,4 +337,128 @@ export function emitPole(out: CityBatches, p: PlannedPole) {
     });
     for (let i = 0; i < 4; i++) rod(out, point(i/4), point((i+1)/4), 0.094, cable);
   }
+}
+
+// Boulevard. The podium follows the lot boundary, with a narrower glazed shaft above.
+const ivory = new Color(0xfff8e9), bronze = new Color(0xb28658), glass = new Color(0x68a6c2);
+const navy = new Color(0x101b38), cyan = new Color(0x00e5ff), pink = new Color(0xff246a);
+const raceColors = [navy, cyan, pink, new Color(0xffda28), ivory];
+
+export function emitTower(out: CityBatches, b: PlannedBuilding) {
+  const { cx: x, cz: z, yaw, w, d, h, seed } = b;
+  const hotel = b.tower === 'hotel';
+  const stone = Math.abs(z) === 180 ? new Color(0xe8be93) : ivory;
+  const lobby = (2 + Math.floor(seed*3))*FLOOR;
+  const trim = hotel ? bronze : new Color(0xcedde0);
+  const { box } = frontage(out, b);
+  out.buildings.push({ x, y: lobby/2, z, yaw, sx: d, sy: lobby, sz: w, color: stone, style: 5 });
+  if (!b.row) {
+    box(0, 2.4, 0.09, w*0.94, 4.8, 0.25, glass);
+    for (let i = -3; i <= 3; i++) box(i*w*0.156, 2.5, 0.3, 0.42, 5, 0.6, stone);
+    box(0, 4.8, 1.5, w*0.56, 0.48, 3.4, trim);
+    box(0, 4.53, 1.5, w*0.55, 0.12, 3.2, navy);
+    for (const i of [-1, 1]) box(i*w*0.24, 2.24, 2.7, 0.22, 4.48, 0.22, trim);
+    box(0, lobby-0.25, 0.14, w, 0.5, 0.4, trim);
+  }
+  const sx = d*0.86, sz = w*(hotel ? 0.91 : 0.8);
+  const cap = seed > 0.5 ? 5 : 2;
+  const height = h-lobby-cap;
+  const color = new Color(hotel ? 0xfff6de : 0xb5e2fb);
+  out.buildings.push({ x, y: lobby+height/2, z, yaw, sx, sy: height, sz, color, style: hotel ? 5 : 0 });
+  for (const side of [-1, 1]) {
+    box(side*sz*0.46, lobby+height/2, (sx-d)/2, 0.7, height, 0.6, stone);
+  }
+  // Champagne crown or a stepped, recessed penthouse.
+  out.containers.push({ x, y: h-cap+0.42, z, yaw, sx: sx+0.6, sy: 0.84, sz: sz+0.6, color: trim });
+  out.buildings.push({ x, y: h-(cap-0.84)/2, z, yaw, sx: sx*0.77, sy: cap-0.84, sz: sz*0.77, color: stone, style: 5 });
+}
+
+function painted(out: CityBatches) {
+  return (x: number, y: number, z: number, sx: number, sy: number, sz: number, color: Color, yaw = 0) =>
+    out.containers.push({ x, y, z, sx, sy, sz, color, yaw });
+}
+
+function emitConcourse(out: CityBatches) {
+  const box = painted(out);
+  // West grandstand, six terraced rows under eight cantilevered roof bays.
+  for (let row = 0; row < 6; row++) {
+    const x = -13.6-row*1.18, h = 0.85+row*0.65;
+    box(x, h/2, 94, 1.18, h, 72, row%2 ? navy : glass);
+    if (RENDER.buildingDetail < 1) continue;
+    for (let seat = 0; seat < 80; seat++) {
+      if (seat%10 === 0 || (seat*17+row*13)%11 === 0) continue;
+      const z = 58 + seat*0.9;
+      const shirt = raceColors[(seat*seat+row*7+Math.floor(seat/3))%5];
+      const size = 0.77 + (seat*11+row*3)%5*0.08;
+      box(x, h+size/2, z, 0.43, size, 0.49, shirt);
+      box(x, h+size+0.15, z, 0.31, 0.32, 0.32, seat%3 ? bronze : navy);
+    }
+  }
+  for (let i = 0; i <= 8; i++) {
+    const z = 58+i*9;
+    box(-20.4, 4, z, 0.5, 8, 0.48, ivory);
+    rod(out, { x: -20.4, y: 5.7, z }, { x: -15, y: 7.8, z }, 0.24, ivory);
+    box(-16.6, 7.8, z, 8.6, 0.32, 0.34, navy);
+    box(-13, 9.6, z, 0.1, 3.2, 0.1, navy);
+    box(-12.3, 10.5, z, 1.4, 1.2, 0.08, raceColors[i%5]);
+    if (i === 8) continue;
+    box(-16.6, 8.1, z+4.5, 8.7, 0.28, 9, ivory);
+    box(-12.2, 7.87, z+4.5, 0.22, 0.82, 9, i%2 ? pink : cyan);
+    out.buildings.push({ x: -12.94, y: 1.23, z: z+4.5, sx: 6.2, sy: 0.82, sz: 0.18,
+      yaw: Math.PI/2, color: navy, style: i%2 ? 14 : 13 });
+  }
+  // Sponsor portal on the opposite pavement, looking into the grid.
+  for (const x of [12.4, 19.6]) {
+    box(x, 3.9, 86, 0.64, 7.8, 0.74, navy);
+    box(x, 4, 86.41, 0.43, 6.2, 0.1, pink);
+  }
+  box(16, 8, 86, 8.6, 2.6, 0.74, cyan);
+  out.buildings.push({ x: 16, y: 8, z: 86.42, yaw: 0, sx: 8.4, sy: 2.25, sz: 0.14, color: navy, style: 13 });
+}
+
+export function emitBoulevard(out: CityBatches) {
+  emitConcourse(out);
+  const box = painted(out);
+  for (const side of [-1, 1]) {
+    for (let z = -106; z < 240; z += 5) box(side*11.65, 0.46, z, 0.18, 0.92, 0.18, navy);
+    // Stone pier courses over the existing 2.2 m hammerhead shafts.
+    for (let i = 0; i < 8; i++) box(side*14, 1.17+i*0.73, -40, 2.46, 0.7, 2.46, ivory);
+  }
+  box(0, 7.65, -40, 34, 0.34, 14, glass);
+  box(0, 8.1, -32.45, 34, 1.75, 0.64, navy);
+  box(0, 7.18, -32.45, 34, 0.14, 0.65, cyan);
+  out.buildings.push({ x: 0, y: 8.1, z: -32.07, yaw: 0, sx: 13, sy: 1.73, sz: 0.15, color: navy, style: 12 });
+
+  // J1 southwest quadrant between the grid and the blocked west arm.
+  box(-22, 0.04, -130, 20, 0.2, 13, ivory);
+  box(-19, 0.49, -130, 8, 0.7, 8, bronze);
+  box(-19, 0.85, -130, 7.6, 0.08, 7.6, cyan);
+  // Three folded sails on the reflecting pool.
+  for (let i = -1; i <= 1; i++) {
+    const x = -19+i*2, z = -130+i;
+    const peak = { x: x+2, y: 12-i*2, z };
+    rod(out, { x, y: 0.85, z }, peak, 1.2, i ? ivory : bronze);
+    rod(out, { x: x-1, y: 6, z }, peak, 0.75, i ? glass : bronze);
+  }
+  for (const x of [-30, -26, -14]) emitStreetTree(out, x, 0.14, -133, 0, 1.3);
+}
+
+export function emitPromenadeBridge(out: CityBatches, o: PlannedOverhead) {
+  const box = painted(out);
+  const { z, leftPier, rightPier } = o.span;
+  const span = leftPier+rightPier+2;
+  for (const x of [-leftPier, rightPier]) box(x, 5, z, 1.3, 10, 3.8, ivory);
+  box(0, 10, z, span, 0.55, 4.6, ivory);
+  box(0, 14, z, span, 0.38, 4.6, ivory);
+  box(0, 12, z, span, 3.6, 3.8, glass);
+  for (let x = -12; x <= 12; x += 6) {
+    rod(out, { x, y: 13.7, z: z+1.92 }, { x: x+1.1, y: 11.6, z: z+1.92 }, 0.12, ivory);
+  }
+  for (let x = -15; x <= 15; x += 3) box(x, 12, z, 0.17, 3.72, 4.15, ivory);
+  for (const x of [-10, -7, -6.4, 1, 4, 4.8, 11]) {
+    box(x, 11.05, z+1.94, 0.45, 1.55, 0.09, navy);
+    box(x, 12, z+1.94, 0.31, 0.35, 0.09, navy);
+  }
+  box(0, 10.86, z+2, span, 1.15, 0.08, new Color(0x99cbd6));
+  box(0, 11.48, z+2, span, 0.09, 0.12, ivory);
 }

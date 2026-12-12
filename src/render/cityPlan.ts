@@ -7,7 +7,7 @@
 //
 // Flat routes never come here: `city.ts` keeps its original flat placer and seeded PRNG sequence.
 // See docs/tracks/city-circuit-1/C1A-DESIGN.md §2.2.
-import { BUSINESSES, SIGN_CAPACITY, shopName, type Business, DISTRICTS, FLOOR, isShoppingStreet, originalRules, type ShopType, type Furniture } from './districts';
+import { BUSINESSES, SIGN_CAPACITY, shopName, type Business, DISTRICTS, FLOOR, rebuiltDistrict, REBUILT_EDGES, isShoppingStreet, originalRules, type ShopType, type Furniture } from './districts';
 import { RENDER } from './renderConfig';
 import { BIOME_PALETTES } from './lookPresets';
 import { CELL, CLEAR, DECK, Occupancy, ROAD, STEP, TAKEN, rectPoints } from './cityGrid';
@@ -96,6 +96,7 @@ export interface PlannedPole {
 }
 
 export interface PlannedBuilding {
+  tower?: 'office' | 'hotel';
   shop?: ShopType;
   business?: Business;
   corner?: 'billboard' | 'plaza';
@@ -133,6 +134,7 @@ export interface PlannedLandmark {
 }
 
 export interface PlannedLamp {
+  banner?: number;
   x: number;
   y0: number;
   z: number;
@@ -226,6 +228,7 @@ export interface PlannedStub {
 }
 
 export interface NetworkCityPlan {
+  boulevard?: boolean;
   bounds: { minX: number; minZ: number; maxX: number; maxZ: number };
   grid: Occupancy;
   roads: RoadLookup;
@@ -1103,6 +1106,88 @@ function midrise(b: PlannedBuilding): PlannedBuilding {
     h: FLOOR * (6 + Math.floor(hashUnit(b.cx, b.cz, 174) * 7)) };
 }
 
+function rebuiltAt(ctx: Ctx, x: number, z: number, radius: number) {
+  if (!RENDER.cityDistricts) return;
+  const near = ctx.roads.nearest(x, z, radius);
+  if (!near) return;
+  const edge = ctx.route.compiledEdges[near.edge];
+  return rebuiltDistrict(edge.id, edge.length - near.u);
+}
+
+function boulevardPlot(ctx: Ctx, b: PlannedBuilding): PlannedBuilding[] {
+  if (b.shop || b.midrise || rebuiltAt(ctx, b.cx, b.cz, 200) !== 'downtown') return [b];
+  if (!b.row) return []; // Re-plat the street wall around the concourse and plaza.
+  if (b.row === 2 && (b.cx > 60 || b.cz < -330)) return [b];
+  const cluster = b.cz < -125;
+  const seed = hashUnit(b.cx, b.cz, 211);
+  const floors = cluster ? 30 + Math.floor(seed*17) : 21 + Math.floor(seed*12) - Math.round(b.cz/35);
+  return [{ ...b, seed, tower: 'office', h: floors*FLOOR }];
+}
+
+function boulevard(ctx: Ctx) {
+  const { plan, grid } = ctx;
+  plan.boulevard = true;
+  const bridge = plan.overheads.find(o => o.kind === 'skytube' && o.authored);
+  if (bridge) bridge.span.clearanceY = 9.725;
+  // Lots along the axis face inwards. Transverse lots close the view beyond J1-N.
+  function lot(x: number, z: number, w: number, d: number, floors: number, transverse = false) {
+    const tx = transverse ? 1 : 0, tz = transverse ? 0 : 1;
+    const nx = transverse ? 0 : Math.sign(x), nz = transverse ? -1 : 0;
+    const seed = hashUnit(x, z, 212);
+    const row = floors > 35 ? 2 : 0;
+    if (row && RENDER.cityLayers < 2) return;
+    if (!rectPoints(x, z, tx, tz, w/2, d/2, (u, v) => !grid.has(u, v, ROAD | DECK | TAKEN))) return;
+    claim(grid, x, z, tx, tz, w/2, d/2);
+    plan.buildings.push({
+      kind: 'building', tower: seed < 0.4 ? 'hotel' : 'office', district: 'downtown',
+      cx: x, cz: z, w, d, h: floors*FLOOR, tx, tz, nx, nz, yaw: Math.atan2(tx, tz), y0: 0, seed, row,
+      footprint: { cx: x, cz: z, ax: tx, az: tz, hu: w/2, hv: d/2 },
+    });
+  }
+  for (const side of [-1, 1]) {
+    lot(side*24, 215, 27, 14, 15);
+    lot(side*26, 180, 30, 18, 18);
+    if (side > 0) {
+      lot(27, 142, 34, 19, 23);
+      lot(27, 106, 30, 20, 30);
+      lot(27, 65, 32, 20, 21);
+    } else {
+      lot(-31, 121, 36, 14, 19);
+      lot(-31, 78, 36, 14, 25);
+    }
+    lot(side*24, 34, 19, 15, 28);
+    lot(side*23, 0, 22, 13, 24);
+    lot(side*24, -87, 28, 14, 32);
+  }
+  lot(-27, -165, 23, 14, 18, true);
+  lot(-22, -188, 20, 18, 31, true);
+  lot(23, -182, 21, 24, 25, true);
+  lot(-10, -246, 34, 31, 46, true);
+  lot(-51, -259, 33, 34, 50, true);
+  lot(-94, -238, 31, 32, 39, true);
+
+  // Reserve the concourse, the sponsor portal and the civic square for subsequent passes.
+  claim(grid, -16.6, 94, 0, 1, 36, 4.4);
+  claim(grid, 16, 86, 1, 0, 4.3, 0.5);
+  claim(grid, -22, -130, 1, 0, 10, 6.5);
+  // Replace the scattered kerb dressing only along the rebuilt straight.
+  const outside = (p: { x: number; z: number }) => Math.abs(p.x) > 16 || p.z < -110 || p.z > 240;
+  plan.props = plan.props.filter(outside);
+  plan.lamps = plan.lamps.filter(outside);
+  for (const side of [-1, 1]) {
+    for (const z of [218, 186, 154, 122, side > 0 ? 102 : 90, 58, 26, -6, -69, -99]) {
+      plan.lamps.push({ banner: z >= 0 && z <= 160 ? Math.floor((z-10)/32) : undefined, x: side*12, z, y0: 0, nx: side, nz: 0, reach: 3, yaw: 0, hex: 0xfff8e9 });
+    }
+    if (!RENDER.streetscape || RENDER.buildingDetail < 1) continue;
+    for (let z = -94; z <= 235; z += 16) {
+      if (Math.abs(z+40) < 12 || Math.abs(z-18) < 7 || (side < 0 && z >= 52 && z <= 136) ||
+          Math.abs(z-86) < 8 || z === 34 || z === 194 || z === 98) continue;
+      plan.props.push({ kind: 'tree', x: side*13, y0: 0, z, yaw: 0, scale: 1.25 });
+    }
+    for (const z of [34, 194]) plan.props.push({ kind: 'shelter', x: side*13, y0: 0, z, tx: 0, tz: side, yaw: 0 });
+  }
+}
+
 function shopCorners(ctx: Ctx) {
   for (const { kind, x: cx, z: cz } of ctx.route.definition.shopCorners ?? []) {
     // The main face looks into the approach. +t is the second shopfront.
@@ -1602,7 +1687,10 @@ function pavement(ctx: Ctx, runs: readonly BarrierRun[]) {
           const q = pts[idx[k - 1]];
           along += Math.hypot(p.x - q.x, p.z - q.z);
         }
-        const out = p.thickness + (shoppingAt(ctx, p.x, p.z) ? shops.setback() : originalRules(districtAt(ctx, p.x, p.z)).setback(p.offset));
+        const district = rebuiltAt(ctx, p.x, p.z, 40);
+        const setback = district === 'downtown' ? 8.5 : district === 'commercial' ? shops.setback()
+          : originalRules(districtAt(ctx, p.x, p.z)).setback(p.offset);
+        const out = p.thickness + setback;
         strip.inner.push(p.x, p.z);
         strip.outer.push(p.x + p.nx * out, p.z + p.nz * out);
         strip.v.push(along / 4);
@@ -1708,31 +1796,52 @@ export function planNetworkCity(route: NetworkRoute, options: NetworkCityPlanOpt
 
   // 4. Buildings, landmarks, skyline.
   // Preserve both the occupancy decisions and the random stream of every other district.
-  const shopping = route.compiledEdges.filter(e => RENDER.cityDistricts && isShoppingStreet(e.id, e.definition.district));
-  const reserved = shopping.length ? grid.bits.slice() : null;
+  const passes = {
+    commercial: {
+      replace: akibaPlot,
+      fill() {
+        shopCorners(ctx);
+        for (const edge of route.compiledEdges) {
+          if (isShoppingStreet(edge.id, edge.definition.district)) shoppingStreet(ctx, edge, options.seed ?? RENDER.citySeed);
+        }
+        assignBusinesses(plan.buildings);
+      },
+    },
+    downtown: { replace: boulevardPlot, fill: () => boulevard(ctx) },
+  };
+  const districts = (Object.keys(REBUILT_EDGES) as (keyof typeof REBUILT_EDGES)[]).filter(d =>
+    RENDER.cityDistricts && route.compiledEdges.some(e => rebuiltDistrict(e.id) === d));
+  const reserved = districts.length ? grid.bits.slice() : null;
   const layers = Math.round(RENDER.cityLayers);
   for (const run of runs) streetRow(ctx, run, 0);
   if (layers >= 2) for (const run of runs) streetRow(ctx, run, 1);
   if (layers >= 2 && detail && RENDER.landmarks && !authoredLm.length) guessedLandmarks(ctx);
   if (layers >= 3) skyline(ctx);
 
-  if (reserved) {
-    grid.bits.set(reserved);
-    plan.originalPlots = plan.buildings;
-    plan.buildings = plan.buildings.flatMap(b => akibaPlot(ctx, b));
-    for (const { footprint: f } of [...plan.buildings, ...plan.landmarks]) {
-      claim(grid, f.cx, f.cz, f.ax, f.az, f.hu, f.hv);
+  function dressStreets() {
+    if (RENDER.streetscape && detail) {
+      chevrons(ctx);
+      streetscape(ctx, runs);
     }
-    shopCorners(ctx);
-    for (const edge of shopping) shoppingStreet(ctx, edge, options.seed ?? RENDER.citySeed);
-    assignBusinesses(plan.buildings);
+  }
+  if (reserved) {
+    plan.originalPlots = plan.buildings;
+    // Each pass sees all earlier districts at their original placement time.
+    // Restore infrastructure, then re-claim surviving plots before filling vacancies.
+    for (const district of districts) {
+      // The legacy street slot counter spans districts. Finish it on the D1 grid.
+      if (district === 'downtown') dressStreets();
+      grid.bits.set(reserved);
+      const { replace, fill } = passes[district];
+      plan.buildings = plan.buildings.flatMap(b => replace(ctx, b));
+      for (const { footprint: f } of [...plan.buildings, ...plan.landmarks]) {
+        claim(grid, f.cx, f.cz, f.ax, f.az, f.hu, f.hv);
+      }
+      fill();
+    }
   }
 
-  // 5. Eye-level streetscape and pavement.
-  if (RENDER.streetscape && detail) {
-    chevrons(ctx);
-    streetscape(ctx, runs);
-  }
+  if (!districts.includes('downtown')) dressStreets();
   pavement(ctx, runs);
   return plan;
 }

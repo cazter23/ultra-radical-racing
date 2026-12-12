@@ -16,6 +16,7 @@ export interface LandmarkSpec {
   yaw: number;
   scale?: number;
   accentHex?: number;
+  daylightSpire?: boolean;
 }
 
 const DEFAULT_ACCENTS: Record<LandmarkKind, number> = {
@@ -41,20 +42,36 @@ export function emitLandmark(out: CityBatches, spec: LandmarkSpec) {
   const tint = new THREE.Color(0xf4f8fc);
 
   if (kind === 'broadcastSpire') {
-    // 1. Tokyo Skytree / Cyber-Broadcast Observation Spire (~165 m * s)
+    // Daylight steelwork on the Shinkai landmark only.
+    const white = new THREE.Color(0xfffaf1);
+    const steel = spec.daylightSpire ? out.containers : out.glow;
+    const rim = spec.daylightSpire ? white : accentCol;
     const baseH = 38 * s;
     const midH = 56 * s;
     const upperH = 32 * s;
     const mastH = 42 * s;
 
     // Wide tripod/quad steel exoskeleton truss plinth + recessed glazed atrium core
-    out.trusses.push({ x, y: y0 + baseH / 2, z, yaw, sx: 26 * s, sy: baseH, sz: 26 * s });
+    if (spec.daylightSpire) {
+      // White box-section columns and X braces use the existing painted batch.
+      for (let i = 0; i < 4; i++) {
+        const a = yaw+i*Math.PI/2;
+        const dx = 12*s*Math.cos(a), dz = -12*s*Math.sin(a);
+        const center = { x: x+dx, z: z+dz, yaw: a, color: white };
+        out.containers.push({ ...center, x: x+dx-dz, z: z+dz+dx, y: y0+baseH/2, sx: 2*s, sy: baseH, sz: 2*s });
+        for (const sign of [-1, 1]) {
+          out.containers.push({ ...center, y: y0+baseH/2+sign*18*s, sx: 2*s, sy: 2*s, sz: 24*s });
+          out.containers.push({ ...center, y: y0+baseH/2, pitch: sign*Math.atan2(36,24),
+            sx: 1.2*s, sy: 1.2*s, sz: Math.hypot(36,24)*s });
+        }
+      }
+    } else out.trusses.push({ x, y: y0 + baseH / 2, z, yaw, sx: 26 * s, sy: baseH, sz: 26 * s });
     out.tapered.push({ x, y: y0 + baseH / 2, z, yaw, sx: 20 * s, sy: baseH, sz: 20 * s, color: tint, style: 4 });
     // Four angled corner structural buttress fins anchoring the tower base
     for (let k = 0; k < 4; k++) {
       const a = yaw + (k * Math.PI) / 2 + Math.PI / 4;
       const dist = 12.5 * s;
-      out.fins.push({
+      if (!spec.daylightSpire) out.fins.push({
         x: x + Math.sin(a) * dist,
         y: y0 + baseH * 0.42,
         z: z + Math.cos(a) * dist,
@@ -68,7 +85,7 @@ export function emitLandmark(out: CityBatches, spec: LandmarkSpec) {
     // Slender tapered diagrid shaft climbing to lower observation deck
     const yMid = y0 + baseH;
     out.tapered.push({ x, y: yMid + midH / 2, z, yaw, sx: 14.5 * s, sy: midH, sz: 14.5 * s, color: tint, style: 4 });
-    out.trusses.push({ x, y: yMid + midH * 0.5, z, yaw, sx: 11.5 * s, sy: midH * 0.92, sz: 11.5 * s });
+    if (!spec.daylightSpire) out.trusses.push({ x, y: yMid + midH * 0.5, z, yaw, sx: 11.5 * s, sy: midH * 0.92, sz: 11.5 * s });
 
     // Lower circular cantilevered observation ring deck + glowing halo
     const yObs1 = yMid + midH;
@@ -77,7 +94,7 @@ export function emitLandmark(out: CityBatches, spec: LandmarkSpec) {
     out.cylinders.push({ x, y: yObs1 + 7.8 * s, z, yaw, sx: 23.2 * s, sy: 1.2 * s, sz: 23.2 * s, color: new THREE.Color(0xc8d4e4), style: 2 });
     for (let k = 0; k < 4; k++) {
       const a = yaw + (k * Math.PI) / 2;
-      out.glow.push({
+      steel.push({
         x: x + Math.sin(a) * 11.5 * s,
         y: yObs1 + 0.2 * s,
         z: z + Math.cos(a) * 11.5 * s,
@@ -85,7 +102,7 @@ export function emitLandmark(out: CityBatches, spec: LandmarkSpec) {
         sx: 12 * s,
         sy: 0.45 * s,
         sz: 0.45 * s,
-        color: accentCol,
+        color: rim,
       });
     }
 
@@ -94,12 +111,19 @@ export function emitLandmark(out: CityBatches, spec: LandmarkSpec) {
     out.cylinders.push({ x, y: yUp + upperH / 2, z, yaw, sx: 8.6 * s, sy: upperH, sz: 8.6 * s, color: tint, style: 5 });
     const yObs2 = yUp + upperH;
     out.cylinders.push({ x, y: yObs2 + 2.8 * s, z, yaw, sx: 14.5 * s, sy: 5.6 * s, sz: 14.5 * s, color: tint, style: 4 });
-    out.glow.push({ x, y: yObs2 + 5.8 * s, z, yaw, sx: 11 * s, sy: 0.55 * s, sz: 11 * s, color: altCol });
+    steel.push({ x, y: yObs2 + 5.8 * s, z, yaw, sx: 11 * s, sy: 0.55 * s, sz: 11 * s, color: spec.daylightSpire ? white : altCol });
 
     // Ultra-tall broadcast antenna needle + glowing aviation beacon tip
     const yMast = yObs2 + 6 * s;
-    out.dark.push({ x, y: yMast + mastH / 2, z, yaw, sx: 1.15 * s, sy: mastH, sz: 1.15 * s });
-    out.trusses.push({ x, y: yMast + mastH * 0.28, z, yaw, sx: 3.4 * s, sy: mastH * 0.56, sz: 3.4 * s });
+    if (spec.daylightSpire) {
+      out.containers.push({ x, y: yMast + mastH / 2, z, yaw, sx: 1.5*s, sy: mastH, sz: 1.5*s, color: white });
+      for (let i = 0; i < 8; i++) {
+        const a = yaw+i*Math.PI/4;
+        out.containers.push({ x: x+Math.sin(a)*7*s, y: yMid+midH/2, z: z+Math.cos(a)*7*s,
+          yaw: a, sx: 0.95*s, sy: midH, sz: 1.1*s, color: white });
+      }
+    } else out.dark.push({ x, y: yMast + mastH / 2, z, yaw, sx: 1.15 * s, sy: mastH, sz: 1.15 * s });
+    if (!spec.daylightSpire) out.trusses.push({ x, y: yMast + mastH * 0.28, z, yaw, sx: 3.4 * s, sy: mastH * 0.56, sz: 3.4 * s });
     out.glow.push({ x, y: yMast + mastH * 0.96, z, yaw, sx: 1.8 * s, sy: 2.2 * s, sz: 1.8 * s, color: accentCol });
   } else if (kind === 'helixTower') {
     // 2. Sculptural Twisted Helix Skyscraper (~115 m * s) — 11 progressively rotated chamfered tiers!

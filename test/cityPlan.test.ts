@@ -19,9 +19,9 @@ import {
 import { SHINKAI_BAY_TRACK } from '../src/track/shinkaiBayDef';
 import { planNetworkDecor } from '../src/render/networkDecor';
 import { createCityBatches } from '../src/render/cityKit';
-import { emitAkibaCrossing, emitShop } from '../src/render/buildingKit';
+import { emitBoulevard, emitPromenadeBridge, emitAkibaCrossing, emitShop } from '../src/render/buildingKit';
 import { rectPoints } from '../src/render/cityGrid';
-import { BLOCKLIST, BUSINESSES, FLOOR, SIGN_CAPACITY, shopName, isShoppingStreet } from '../src/render/districts';
+import { REBUILT_EDGES, rebuiltDistrict, BLOCKLIST, BUSINESSES, FLOOR, SIGN_CAPACITY, shopName, isShoppingStreet } from '../src/render/districts';
 import { ELEVATION_TRACK } from '../src/track/elevationTrackDef';
 import { JUNCTION_TRACK } from '../src/track/junctionTrackDef';
 import { NetworkRoute, type CompiledEdge } from '../src/track/NetworkRoute';
@@ -541,5 +541,42 @@ it('keeps the Akiba set pieces off roads and blocked arms below six metres', () 
     if (b.y - b.sy/2 >= 6) continue;
     expect(rectPoints(b.x, b.z, Math.sin(b.yaw), Math.cos(b.yaw), b.sz/2, b.sx/2,
       (x, z) => plan.roads.clearance(x, z) >= 0.5)).toBe(true);
+  }
+});
+
+it('rebuilds the boulevard through the final 40 m of Bayview without moving Akiba', async () => {
+  expect(Object.keys(REBUILT_EDGES.downtown)).toEqual(['shinkaiBlvd', 'civicTurn', 'bayviewReturn']);
+  expect(rebuiltDistrict('bayviewReturn', 40.01)).toBeUndefined();
+  expect(rebuiltDistrict('bayviewReturn', 40)).toBe('downtown');
+  const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+  const plan = planNetworkCity(route, {
+    reserve(grid, roads) { planNetworkDecor(route, grid, roads); },
+  });
+  expect(plan.boulevard).toBe(true);
+  expect(plan.lamps.filter(l => l.banner !== undefined)).toHaveLength(10);
+  expect(plan.buildings.some(b => b.tower && b.cz < -220 && Math.abs(b.cx) < 20 && b.h >= 40*FLOOR)).toBe(true);
+  // D1b reference dump from main, including shop assignments, footprints and wire spans.
+  const dump = JSON.stringify([plan.buildings.filter(b => b.midrise || b.shop), plan.poles]);
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(dump));
+  expect(Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join(''))
+    .toBe('e9ab126c8cade0d48e58b2991b68072e53e83604c6c86cc4101946a9a75fa698');
+});
+
+it('keeps the stand and arch behind the full barriers and six metres free under both crossings', () => {
+  const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+  const plan = planNetworkCity(route);
+  const out = createCityBatches();
+  emitBoulevard(out);
+  emitPromenadeBridge(out, plan.overheads.find(o => o.kind === 'skytube')!);
+  const profile = SHINKAI_BAY_TRACK.profiles.boulevard4;
+  const edge = profile.rightBarrier!.offset + profile.rightBarrier!.thickness;
+  const parts = [...out.containers, ...out.buildings];
+  expect(parts.some(b => b.x < 0 && b.sz >= 60)).toBe(true);
+  expect(out.buildings.some(b => b.style === 13 && b.x > 0)).toBe(true);
+  for (const b of parts) {
+    if (b.y - b.sy/2 < 6 && b.z >= -110) {
+      const half = (Math.abs(Math.cos(b.yaw))*b.sx + Math.abs(Math.sin(b.yaw))*b.sz)/2;
+      expect(Math.abs(b.x)-half).toBeGreaterThan(edge);
+    }
   }
 });

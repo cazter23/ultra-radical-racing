@@ -48,9 +48,21 @@ export const DISTRICTS = {
 export const originalRules = (district: DistrictKind) => district === 'commercial' ? legacyCommercial : DISTRICTS[district];
 
 // Station South and the off-route branch share the tag but retain their old fill until D4.
-const shoppingEdges = new Set(['akibaWest', 'j2Turn', 'akibaNorth', 'j3Turn', 'metroNorth']);
+// Optional lengths are measured back from the edge end, including its profile taper.
+export const REBUILT_EDGES = {
+  commercial: { akibaWest: Infinity, j2Turn: Infinity, akibaNorth: Infinity, j3Turn: Infinity, metroNorth: Infinity },
+  downtown: { shinkaiBlvd: Infinity, civicTurn: Infinity, bayviewReturn: 40 },
+} as const;
+
+export function rebuiltDistrict(id: string, remaining = 0) {
+  for (const district of Object.keys(REBUILT_EDGES) as (keyof typeof REBUILT_EDGES)[]) {
+    const edges: Record<string, number> = REBUILT_EDGES[district];
+    if (remaining <= edges[id]) return district;
+  }
+}
+
 export function isShoppingStreet(edgeId: string, district?: DistrictKind) {
-  return district === 'commercial' && shoppingEdges.has(edgeId);
+  return district === 'commercial' && rebuiltDistrict(edgeId) === district;
 }
 
 // Board width as a fraction of the frontage, height and projection in metres.

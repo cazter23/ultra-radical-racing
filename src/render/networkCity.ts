@@ -2,7 +2,7 @@
 // (cityPlan.ts) into city-kit batches and one pavement mesh. Visual only: no colliders, nothing the
 // fixed step reads. Flat routes never come here (city.ts keeps its own flat placer).
 import * as THREE from 'three';
-import { emitAkibaCrossing, emitMidrise, emitPole, emitShop } from './buildingKit';
+import { emitBoulevard, emitPromenadeBridge, emitTower, emitAkibaCrossing, emitMidrise, emitPole, emitShop } from './buildingKit';
 import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
 import type { NetworkRoute } from '../track/NetworkRoute';
@@ -53,7 +53,8 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
 
   // Overhead spans.
   for (const o of plan.overheads) {
-    if (o.kind === 'skytube') emitTransitSkytube(batches, o.span);
+    if (plan.boulevard && o.kind === 'skytube' && o.authored) emitPromenadeBridge(batches, o);
+    else if (o.kind === 'skytube') emitTransitSkytube(batches, o.span);
     else if (o.span.akiba) emitAkibaCrossing(batches, o);
     else if (o.kind === 'monorail') emitMonorailViaduct(batches, o.span);
     else emitPedestrianSkybridge(batches, o.span);
@@ -86,6 +87,14 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   // Street lamps.
   for (const l of plan.lamps) {
     const H = 8.5;
+    if (l.banner !== undefined) {
+      const x = l.x + l.nx*0.82, z = l.z;
+      const colors = [0x00e5ff, 0xff246a, 0xffda28, 0x00e5ff, 0xff246a];
+      batches.containers.push({ x, y: 5.7, z, sx: 1.64, sy: 4.8, sz: 0.1, yaw: 0, color: new THREE.Color(colors[l.banner]) });
+      for (const y of [3.4, 7.2, 7.6]) batches.containers.push({
+        x, y, z, sx: 1.67, sy: 0.22, sz: 0.14, yaw: 0, color: new THREE.Color(y === 7.2 ? 0xfff8e9 : 0x101b38),
+      });
+    }
     const arm = l.reach + 1.1;
     batches.dark.push({ x: l.x, y: l.y0 + H / 2, z: l.z, yaw: l.yaw, sx: 0.22, sy: H, sz: 0.22 });
     batches.dark.push({ x: l.x - l.nx * (arm / 2), y: l.y0 + H - 0.1, z: l.z - l.nz * (arm / 2), yaw: l.yaw, sx: arm, sy: 0.15, sz: 0.15 });
@@ -124,13 +133,15 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   }
 
   for (const b of plan.buildings) {
-    if (b.shop) emitShop(batches, b);
+    if (b.tower) emitTower(batches, b);
+    else if (b.shop) emitShop(batches, b);
     else if (b.midrise) emitMidrise(batches, b);
   }
+  if (plan.boulevard) emitBoulevard(batches);
   for (const p of plan.poles) emitPole(batches, p);
 
   // Hero landmarks.
-  for (const lm of plan.landmarks) emitLandmark(batches, { kind: lm.kind, x: lm.x, y0: lm.y0, z: lm.z, yaw: lm.yaw, scale: lm.scale });
+  for (const lm of plan.landmarks) emitLandmark(batches, { daylightSpire: plan.boulevard, kind: lm.kind, x: lm.x, y0: lm.y0, z: lm.z, yaw: lm.yaw, scale: lm.scale });
 
   // Eye-level streetscape.
   for (const p of plan.props) {
@@ -209,6 +220,10 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
   const batches = createCityBatches();
   resources.materials.setShopSigns(plan.buildings.flatMap(b => b.business ? [b.business] : []));
   emitPlan(batches, plan, seeded((seed ^ EMIT_SALT) >>> 0), route);
+  if (plan.boulevard && decor.plan) {
+    // Keep the original M7 reservations, but leave the spectator pavement open.
+    decor.plan.props = decor.plan.props.filter(p => Math.abs(p.x) > 12 || p.z < -110 || p.z > 240);
+  }
   decor.decorate(batches, plan);
   options.decorate?.(batches, plan, route);
   const paveMesh = new THREE.Mesh(pavementGeometry(plan.pavement), resources.materials.pavement);
