@@ -130,7 +130,8 @@ function rearAnchors(anchors: Anchor[], lampX: number, lampY: number, lampZ: num
   ] as const) anchors.push({ name: `fx_${kind}_${side > 0 ? 'L' : 'R'}`, x, y, z });
 }
 function diffuser(p: Parts, width: number) {
-  block(p, 'dark', width, 0.16, 0.24, 0, 0.36, -2.14);
+  // Keep the diffuser face 2 cm proud of the painted rear panel at z = -2.26.
+  block(p, 'dark', width, 0.16, 0.24, 0, 0.36, -2.16);
   for (const x of [-0.6, -0.3, 0, 0.3, 0.6]) block(p, 'dark', 0.025, 0.12, 0.37, x, 0.29, -2.11);
 }
 
