@@ -59,7 +59,8 @@ describe('C1b: Shinkai Bay route data', () => {
   });
 
   it('places every authored landmark, overhead, tunnel, barricade and the bay without a skipped item', () => {
-    const decor = createNetworkDecor(route, 1234);
+    // Decor and planner share one city seed, as buildNetworkCityGroup does; mixing seeds builds a city the game never shows.
+    const decor = createNetworkDecor(route);
     const city = planNetworkCity(route, { reserve: (g, r) => decor.reserve(g, r) });
     expect(city.warnings).toEqual([]);
     expect(decor.plan!.warnings).toEqual([]);

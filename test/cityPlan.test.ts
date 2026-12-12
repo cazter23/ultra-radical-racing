@@ -24,7 +24,7 @@ import {
   type NetworkCityPlan,
 } from '../src/render/cityPlan';
 import { SHINKAI_BAY_TRACK } from '../src/track/shinkaiBayDef';
-import { planNetworkDecor } from '../src/render/networkDecor';
+import { createNetworkDecor, planNetworkDecor } from '../src/render/networkDecor';
 import { createCityBatches } from '../src/render/cityKit';
 import { towerLooks, emitBoulevard, emitPromenadeBridge, emitAkibaCrossing, emitShop } from '../src/render/buildingKit';
 import { rectPoints } from '../src/render/cityGrid';
@@ -531,6 +531,15 @@ it('keeps Akiba back rows and nearby skyline plots at six to twelve storeys', ()
   }
   expect(rows).toContain(1);
   expect(rows).toContain(2);
+});
+
+it('places both Akiba corners without a plan warning when built as the game builds it', () => {
+  const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+  const decor = createNetworkDecor(route);
+  const plan = planNetworkCity(route, { reserve: (g, r) => decor.reserve(g, r) });
+  expect(plan.warnings).toEqual([]);
+  expect(decor.plan!.warnings).toEqual([]);
+  expect(plan.buildings.filter(b => b.corner).map(b => b.corner)).toEqual(['billboard', 'plaza']);
 });
 
 it('keeps the Akiba set pieces off roads and blocked arms below six metres', () => {
