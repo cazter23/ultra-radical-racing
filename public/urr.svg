@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 202 81">
+  <title>URR</title>
+  <g transform="translate(29 4) skewX(-16)" fill-rule="evenodd">
+    <path fill="#00E5FF" d="M0 0H19V41L22 44H30L33 41V0H52V46L38 60H14L0 46V25L-15 22L0 19V11L-23 7L0 5Z"/>
+    <path id="r" fill="#FFF8E9" d="M56 60V0H99L109 10V31L98 41L111 60H89L75 35V60ZM75 15V28H88L91 25V18L88 15Z"/>
+    <use href="#r" x="57"/>
+    <path fill="#FF246A" d="M16 65H187L175 75H68Z"/>
+  </g>
+</svg>

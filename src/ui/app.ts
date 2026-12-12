@@ -142,7 +142,9 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     }
   }
 
+  const wake = () => { if (state?.kind === 'menu') state.showroom.wake(); };
   const stop = menuInput(() => !!nav.top, (action, device) => {
+    wake();
     ctx.device = device;
     document.body.classList.toggle('using-pad', device !== 'keyboard');
     if (nav.top) {
@@ -153,12 +155,14 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       nav.push(pause());
     }
   });
-  const pointer = () => { ctx.device = 'keyboard'; document.body.classList.remove('using-pad'); };
+  const pointer = () => { wake(); ctx.device = 'keyboard'; document.body.classList.remove('using-pad'); };
+  window.addEventListener('pointermove', wake);
   window.addEventListener('pointerdown', pointer);
   window.addEventListener('pagehide', e => {
     if (e.persisted) return;
     pending?.abort();
     stop();
+    window.removeEventListener('pointermove', wake);
     window.removeEventListener('pointerdown', pointer);
     leave();
     nav.dispose();

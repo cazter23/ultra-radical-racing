@@ -7,6 +7,29 @@ import { artwork, circuit } from './circuit';
 import type { Context, Player, Screen } from './stack';
 import { bars, button, content, el, grid, list, option, screen, tabs } from './widgets';
 
+// Fictional marque artwork is presentation-only. Unbranded cars still use the class strip.
+const marques: Record<string, [string, string]> = {
+  'shinkai-rs': ['Aomi', 'M0 30 28 2H46L18 30ZM25 30 48 7 65 30H49L46 24H34Z'],
+  'breaker-gt': ['Redline Works', 'M0 4H63L55 12H36L32 17H51L36 32H22L28 24H13L21 14H9Z'],
+  'vector-s': ['Velora', 'M0 1H19L30 20 45 1H64L36 31H25ZM24 1H40L31 13Z'],
+};
+
+function imprint(id: string, index: number, count: number) {
+  const line = el('div', 'imprint');
+  const make = marques[id];
+  if (make) {
+    const badge = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    badge.setAttribute('viewBox', '0 0 65 34');
+    badge.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(badge.namespaceURI, 'path');
+    path.setAttribute('d', make[1]);
+    badge.append(path);
+    line.append(badge, el('strong', '', make[0]));
+  }
+  line.append(el('span', '', String(index + 1).padStart(2, '0') + ' / ' + String(count).padStart(2, '0')));
+  return line;
+}
+
 function track(next: () => void) {
   return screen('board', 'Select track', (body, ctx) => {
     const tracks = TRACKS.filter(t => t.selectable || ctx.dev);
@@ -26,7 +49,8 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
   let group = classes.find(c => c.id === getCar(player.loadout.carId).class) ?? classes[0];
   return screen('picker', mode ? 'Select car' : 'Garage', (body, ctx) => {
     const cards = grid();
-    const caption = el('div', 'model');
+    const byline = el('div', 'byline');
+    byline.setAttribute('aria-live', 'polite');
     const specs = el('section', 'specs');
     const confirm = button(mode ? 'Continue' : 'Done', done, 'primary');
     const paints = CUSTOM_SLOTS.paint.options.map(o => PAINTS.find(p => p.id === o.id)!);
@@ -59,8 +83,11 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       confirm.disabled = !valid || !isUnlocked('paint', slots.paint);
       for (const b of cards.children) b.classList.toggle('chosen', b.id === carId);
       paints.forEach((p, i) => swatches.children[i].classList.toggle('chosen', p.id === slots.paint));
-      if (caption.textContent !== car.name) {
-        caption.replaceChildren(el('strong', '', car.name));
+      if (byline.dataset.car !== carId) {
+        byline.dataset.car = carId;
+        const index = [...cards.children].findIndex(b => b.id === carId);
+        cards.style.setProperty('--selected', String(index));
+        byline.replaceChildren(imprint(carId, index, cards.childElementCount));
         specs.replaceChildren(bars(carRatings(car)), el('p', '', car.tagline));
       }
       if (valid) ctx.preview(player.loadout, mode ? 'picker' : 'garage');
@@ -79,7 +106,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         b.id = car.id;
         b.onfocus = choose;
         b.autofocus = player.loadout.carId === car.id;
-        b.prepend(el('small', '', car.class));
+        b.prepend(el('small', '', String(cards.childElementCount + 1).padStart(2, '0')));
         cards.append(b);
       }
       const first = cards.querySelector('button:enabled');
@@ -92,7 +119,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       cards.querySelector<HTMLButtonElement>('button:enabled')?.focus();
     }))));
     strip.prepend(el('span', '', 'P' + (player.index + 1)));
-    body.append(strip, specs, paint, swatches, cards, confirm, caption);
+    body.append(strip, byline, specs, paint, swatches, cards, confirm);
     showGroup();
   });
 }

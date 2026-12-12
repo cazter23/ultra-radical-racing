@@ -9,9 +9,7 @@ import { picker, setup } from './setup';
 import { button, content, el, list, option, roll, screen } from './widgets';
 
 function logo() {
-  const mark = el('h1', 'logo');
-  mark.append(el('strong', '', 'Ultra'), el('em', '', 'Radical'), el('span', '', 'Racing'));
-  return mark;
+  return el('h1', 'logo', 'Ultra Radical Racing');
 }
 
 export function title() {
