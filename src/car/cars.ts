@@ -5,14 +5,18 @@ import type { CarStats } from './carStats';
 export interface CarDef {
   id: string;
   name: string;
+  tagline: string;
+  class: string;
   stats: CarStats;
   model: string;
   paints: number[];
 }
 
 export const DEFAULT_CAR: CarDef = {
-  id: 'default',
-  name: 'Arcade Coupe',
+  id: 'shinkai-rs',
+  name: 'Shinkai RS',
+  tagline: 'Balanced pace and predictable slides.',
+  class: 'street',
   model: 'arcade-coupe',
   paints: [...CAR_COLORS],
   stats: {
@@ -50,25 +54,101 @@ export const DEFAULT_CAR: CarDef = {
 };
 
 export const CIVILIAN_CAR: CarDef = {
-  ...DEFAULT_CAR, id: 'civilian', name: 'Civilian',
+  ...DEFAULT_CAR, id: 'civilian', name: 'Civilian', tagline: 'Built for the daily drive.',
   stats: { ...DEFAULT_CAR.stats }, paints: [...CAR_COLORS],
 };
 
-// Temporary test placeholders: the real roster and whether cars have classes are undecided.
+const BREAKER_GT: CarDef = {
+  ...DEFAULT_CAR,
+  id: 'breaker-gt',
+  name: 'Breaker GT',
+  model: 'bay-muscle',
+  tagline: 'Hard launches and long slides.',
+  paints: [...CAR_COLORS],
+  stats: {
+    ...DEFAULT_CAR.stats,
+    maxSpeed: 67.5,
+    accel: 41.5,
+    grip: 19,
+    steerRateLow: 2.78,
+    steerRateHigh: 1.09,
+    handbrakeGrip: 1,
+    driftHoldGrip: 3.1,
+    maxSlip: 0.67,
+    slideScrub: 0.035,
+    bodyRoll: 0.0015,
+    speedMult: 1.4,
+    extraAccel: 32,
+  },
+};
+
+const VECTOR_S: CarDef = {
+  ...DEFAULT_CAR,
+  id: 'vector-s',
+  name: 'Vector S',
+  model: 'vector-wedge',
+  tagline: 'Planted at speed, with room to stretch its legs.',
+  paints: [...CAR_COLORS],
+  stats: {
+    ...DEFAULT_CAR.stats,
+    maxSpeed: 78,
+    accel: 25,
+    drag: 0.13,
+    grip: 22,
+    steerRateLow: 1.95,
+    steerRateHigh: 1.18,
+    handbrakeGrip: 4.2,
+    maxSlip: 0.42,
+    slideScrub: 0.2,
+    driftSlipAngle: 0.22,
+    bodyRoll: 0.0009,
+    speedMult: 1.24,
+    extraAccel: 17,
+  },
+};
+
+export const ROSTER: string[] = [DEFAULT_CAR.id, BREAKER_GT.id, VECTOR_S.id];
+
 export const CARS: Record<string, CarDef> = {
+  [DEFAULT_CAR.id]: DEFAULT_CAR,
+  [BREAKER_GT.id]: BREAKER_GT,
+  [VECTOR_S.id]: VECTOR_S,
+  [CIVILIAN_CAR.id]: CIVILIAN_CAR,
+  // Legacy dev URLs and loadouts.
   default: DEFAULT_CAR,
-  civilian: CIVILIAN_CAR,
-  'test-quick': {
-    ...DEFAULT_CAR, id: 'test-quick', model: 'bay-muscle', name: 'Test Quick (placeholder)', paints: [...CAR_COLORS],
-    stats: { ...DEFAULT_CAR.stats, maxSpeed: 62, accel: 42, steerRateLow: 2.7, steerRateHigh: 1.3 },
-  },
-  'test-fast': {
-    ...DEFAULT_CAR, id: 'test-fast', model: 'vector-wedge', name: 'Test Fast (placeholder)', paints: [...CAR_COLORS],
-    stats: { ...DEFAULT_CAR.stats, maxSpeed: 80, accel: 28, grip: 19, steerRateLow: 2.1, steerRateHigh: 1.0 },
-  },
+  'test-quick': BREAKER_GT,
+  'test-fast': VECTOR_S,
 };
 
 /** Unknown dev ids safely use the default car. */
 export function getCar(id: string | null | undefined): CarDef {
   return id && Object.hasOwn(CARS, id) ? CARS[id] : DEFAULT_CAR;
+}
+
+function rating(value: number, min: number, max: number): number {
+  return 1 + Math.round(9 * Math.max(0, Math.min(1, (value - min) / (max - min))));
+}
+
+/** Estimates from the handling template on a fixed scale for street cars. */
+export function carRatings({ stats }: CarDef) {
+  // Estimate 0–100 time from the net acceleration halfway to 100 km/h.
+  const midpoint = 50 / 3.6;
+  const launchAccel = stats.accel * (1 - (midpoint / stats.maxSpeed) ** 2) - stats.drag * midpoint;
+  const zero100 = (100 / 3.6) / Math.max(0, launchAccel);
+  // High-speed yaw authority gives a tighter turn. Grip keeps the path close to the nose.
+  const cornering = stats.steerRateHigh * stats.grip;
+  // More slip above the drift threshold and less bite make slides easier to start and hold.
+  const drift = (stats.maxSlip - stats.driftSlipAngle) / (stats.handbrakeGrip + 0.25 * stats.driftHoldGrip);
+  // Real no-boost top speed: where thrust (accel·(1-(v/max)²)) equals drag·v, not the nominal cap.
+  let lo = 0, hi = stats.maxSpeed;
+  for (let i = 0; i < 40; i++) {
+    const v = (lo + hi) / 2;
+    if (stats.accel * (1 - (v / stats.maxSpeed) ** 2) > stats.drag * v) lo = v; else hi = v;
+  }
+  return {
+    speed: rating(lo * 3.6, 210, 240),
+    acceleration: rating(-zero100, -1.25, -0.65),
+    handling: rating(cornering, 16, 32),
+    drift: rating(drift, 0, 0.32),
+  };
 }
