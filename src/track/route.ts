@@ -290,11 +290,31 @@ export interface StationArea {
   offices: readonly [x: number, z: number, width: number, depth: number, yaw: number, floors: number][];
 }
 
+export interface SkywayBand {
+  /** Max distance (m) from the deck outer edge. */
+  maxDist: number;
+  /** Floor count range [minFloors, maxFloors]. */
+  floors: readonly [number, number];
+  /** Optional height cap above deck elevation (m). */
+  maxAboveDeck?: number;
+}
+
+export interface SkywayCorridor {
+  /** Edge IDs the corridor follows. */
+  edges: readonly string[];
+  /** Minimum deck elevation (m) where the corridor applies. */
+  minDeckY: number;
+  /** Ordered bands by increasing distance from the deck edge. */
+  bands: readonly SkywayBand[];
+}
+
 export interface SkywayArea {
   tunnel: string;
   name: string;
   /** Low service wings along the highway, with painted boards on selected roofs. */
   wings: readonly [x: number, z: number, width: number, depth: number, height: number, brand?: string][];
+  /** Height bands along the elevated deck so the skyway looks over rooftops to the skyline. */
+  corridor?: SkywayCorridor;
 }
 
 export interface DocksArea {
