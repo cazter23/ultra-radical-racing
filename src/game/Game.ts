@@ -13,7 +13,7 @@ import { routeOverlaySystem } from '../debug/routeOverlay';
 import { Keyboard, type PressSource } from '../input/Keyboard';
 import { PlayerInput } from '../input/PlayerInput';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
-import { disposeCityBuild } from '../render/city';
+import { cityCrowdState, disposeCityBuild } from '../render/city';
 import { buildEnvironment, disposeEnvironment } from '../render/environment';
 import { createPostFx } from '../render/postfx';
 import type { DrivingRoute } from '../track/DrivingRoute';
@@ -247,7 +247,7 @@ export class Game {
     if (!new URLSearchParams(location.search).has('mute')) this.sound = audioSystem(world, this.bus, kb, input);
     this.frameSystems = [
       visualsSystem(world, this.bus),
-      crowdSystem(world, world.player.vis.root, scene),
+      crowdSystem(world, world.player.vis.root, () => cityCrowdState(scene)),
       ...(trafficVis ? [trafficVisualsSystem(trafficVis)] : []),
       cam.system,
       nitroFxSystem(world, this.bus, scene, camera, drivingFx.pools), // before driving FX: it updates the shared pools

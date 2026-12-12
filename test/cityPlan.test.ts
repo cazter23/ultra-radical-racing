@@ -557,13 +557,16 @@ it('rebuilds the boulevard through the final 40 m of Bayview without moving Akib
   const plan = planNetworkCity(route, {
     reserve(grid, roads) { planNetworkDecor(route, grid, roads); },
   });
-  // Whole D2 layout before extracting the district passes, including road lookup and occupancy.
+  // D2c extends downtown to the skyline. Include original plots, occupancy and road lookup.
   const layout = JSON.stringify(plan, (_, v) => v instanceof Map ? [...v] :
     ArrayBuffer.isView(v) ? Array.from(v as Uint8Array) : v);
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(layout));
   expect(Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join(''))
-    .toBe('792c0f34b9f03d78b3c3b7bbc415c479e1dbc251e85510134771bc22b5ad97ed');
-  expect(fs.readFileSync('src/render/cityPlan.ts', 'utf8')).not.toMatch(/shinkaiBlvd|bayviewReturn|civicTurn|lot\(|-16\.6|-330/);
+    .toBe('60a00ed11ecbf202887f78878e18687cbd1f551beb8887af4cec28a3a653a6bc');
+  for (const file of ['cityPlan', 'districtPasses/akiba', 'districtPasses/boulevard']) {
+    expect(fs.readFileSync('src/render/'+file+'.ts', 'utf8'))
+      .not.toMatch(/shinkaiBlvd|bayviewReturn|civicTurn|lot\(\s*-?\d|-16\.6|-330|-282|\b222\b|\b186\b|-146|9\.725/);
+  }
   expect(plan.boulevard).toBe(true);
   expect(plan.lamps.filter(l => l.banner !== undefined)).toHaveLength(10);
   expect(plan.buildings.some(b => b.tower && b.cz < -220 && Math.abs(b.cx) < 20 && b.h >= 40*FLOOR)).toBe(true);
@@ -625,8 +628,36 @@ it('keeps spectators, the flagger and parked models clear of the boulevard barri
     if (mesh instanceof InstancedMesh) mesh.dispose();
   }
   expect(nearest).toBeGreaterThan(outer);
+});
+
+it('varies the downtown skyline across rows while keeping the spire tallest', () => {
+  const area = SHINKAI_BAY_TRACK.startArea!;
+  const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+  const plan = planNetworkCity(route, {
+    reserve(grid, roads) { planNetworkDecor(route, grid, roads); },
+  });
+  const { west, east, north, south } = area.skyline;
+  const skyline = plan.buildings.filter(b => {
+    if (b.cx<west || b.cx>east || b.cz<north || b.cz>south || b.shop || b.midrise) return false;
+    const near = plan.roads.nearest(b.cx,b.cz,1000)!;
+    return (b.district ?? route.compiledEdges[near.edge].definition.district) === 'downtown';
+  });
+  expect(skyline.filter(b => b.row<2 && !b.tower)).toHaveLength(0);
+  const far = skyline.filter(b => b.row===2);
+  const legacyShare = far.filter(b => !b.tower).length/far.length;
+  expect(legacyShare).toBeGreaterThan(0.1);
+  expect(legacyShare).toBeLessThan(0.3);
   const looks = towerLooks(plan.buildings,area);
+  const hero = plan.buildings.find(b => b.cx===area.meet.hero[0] && b.cz===area.meet.hero[1])!;
+  expect(looks.get(hero)?.top).toBe('spire');
+  expect([...looks.keys()].every(b => b===hero || b.h<hero.h)).toBe(true);
+  const masses = [...looks.values()].map(look => look.mass);
+  expect(new Set(masses).size).toBe(5);
+  expect(masses.filter(m => m==='round')).toHaveLength(2);
+  expect(looks.size).toBe(plan.buildings.filter(b => b.tower).length);
   for (const [a,look] of looks) for (const [b,other] of looks) {
-    if (a!==b && Math.hypot(a.cx-b.cx,a.cz-b.cz)<48) expect(look).not.toBe(other);
+    if (a===b || Math.hypot(a.cx-b.cx,a.cz-b.cz)>=48 || look.style!==other.style) continue;
+    expect(look.mass).not.toBe(other.mass);
+    expect(look.top).not.toBe(other.top);
   }
 });

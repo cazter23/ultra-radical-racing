@@ -581,48 +581,80 @@ function paintFascias(p: DualPainter, tile: number, names: string[]) {
 // Sixteen bays per four-storey repeat, followed by three one-off mural panels.
 function downtownAtlas() {
   const c = document.createElement('canvas');
-  c.width = 1024; c.height = 512;
+  c.width = 2048; c.height = 1024;
   const g = c.getContext('2d')!;
   function fill(x: number,y: number,w: number,h: number,color: string) {
     g.fillStyle=color; g.fillRect(x,y,w,h);
   }
   for (let tile=0;tile<8;tile++) {
     g.save();
-    g.translate(tile%4*256,Math.floor(tile/4)*256);
-    g.beginPath(); g.rect(0,0,256,256); g.clip();
+    g.translate(tile%4*512,Math.floor(tile/4)*512);
+    g.beginPath(); g.rect(0,0,512,512); g.clip();
     if (tile<5) {
-      const wall = ['#ece4d6','#e1ad7e','#faf9ec','#abd4e5','#f7e8d6'][tile];
-      fill(0,0,256,256,wall);
+      // Four by four bays. Keep a wide masonry pier between openings so that
+      // the downsampled tower still reads as stone from the opposite shore.
+      const wall = ['#efe8d8','#e8bf97','#fffdf1','#accad4','#f7ebd5'][tile];
+      const shadow = ['#ad9e88','#ad7f5f','#b6b8b3','#516778','#ae9d89'][tile];
+      fill(0,0,512,512,wall);
       for (let j=0;j<4;j++) for (let i=0;i<4;i++) {
-        const x=i*64,y=j*64;
-        const pane = ['#78a6bd','#55859e','#98c2ce','#6293b3'][(i*i+3*j+tile)%4];
+        const x=i*128, y=j*128;
+        const pane = ['#576e76','#405762','#69858d','#4f636a'][(i+3*j+i*j+tile)%4];
         if (tile===3) {
-          fill(x,y,64,64,pane);
-          fill(x,y,64,4,'#537186');
-          for (let u=0;u<64;u+=16) {
-            fill(x+u,y,4,64,'#396687');
-            fill(x+u,y,2,64,'#c0ebff');
+          fill(x,y,128,128,j%2 ? '#79a6bb' : '#86adbf');
+          fill(x,y,128,21,'#405868');
+          fill(x,y+2,128,14,'#7392a5');
+          for (let u=0;u<128;u+=32) {
+            fill(x+u,y,7,128,'#324a56');
+            fill(x+u+1,y,3,128,'#d5eff8');
+            fill(x+u+7,y+21,3,107,'#58788a');
           }
-        } else {
-          const pad = [12,9,5,0,6][tile];
-          fill(x,y,64,2,'#bda891');
-          fill(x,y,1,64,'#bda891');
-          fill(x+pad,y+pad,64-2*pad,62-pad*2,'#37566c');
-          fill(x+pad+2,y+pad+5,60-2*pad,55-2*pad,pane);
-          fill(x+31,y+pad,2,62-2*pad,'#405464');
-          if (tile<2) {
-            fill(x,y+32,pad,1,'#c09067');
-            fill(x+64-pad,y+32,pad,1,'#c09067');
+          continue;
+        }
+        if (tile===2) {
+          // Broad paired ribbon windows behind heavy precast floor slabs.
+          fill(x,y,128,9,'#d6d9d7');
+          fill(x,y+9,128,3,'#fffef5');
+          fill(x,y+37,128,62,'#384b54');
+          fill(x,y+47,128,49,pane);
+          fill(x+62,y+38,5,61,'#a8aca8');
+          fill(x,y+98,128,6,'#a0a5a2');
+          if (i%2===0) {
+            fill(x,y,30,128,'#f9f6eb');
+            fill(x+28,y+32,6,72,'#b4b7b1');
           }
-          if (tile===4) {
-            fill(x,y+38,64,19,'#a0c6cd');
-            fill(x,y+37,64,3,'#705747');
-            fill(x,y+56,64,6,'#fffef2');
-            fill(x+4,y+7,9,31,'#f5dbc2');
-          }
+          continue;
+        }
+        const pad = [30,25,18,0,14][tile];
+        const left = x+pad, lintel = y+(tile===2 ? 24 : 31);
+        const width = 128-2*pad, height = y+110-lintel;
+        // Spandrel with metal drip edge and ashlar joints at the corners.
+        fill(x,y,128,3,shadow);
+        fill(x,y+3,128,3,'#fffbed');
+        fill(x,y+15,128,2,shadow);
+        fill(x,y,2,128,shadow);
+        for (let k=0;k<3;k++) {
+          fill(x,y+40+k*30,pad,1,shadow);
+          fill(x+128-pad,y+40+k*30,pad,1,shadow);
+        }
+        // Bevelled reveals, deep header shadow and bright sill.
+        fill(left-4,lintel-4,width+8,height+9,shadow);
+        fill(left,lintel,width,height,'#243642');
+        fill(left+6,lintel+10,width-9,height-13,pane);
+        fill(left+7,lintel+12,width-12,4,'#93a1a2');
+        fill(x+62,lintel,5,height,'#263c47');
+        fill(x+63,lintel,2,height,'#b6b3a4');
+        fill(left-5,y+110,width+10,5,'#fffbed');
+        fill(left-5,y+115,width+10,3,shadow);
+        if (tile===4) {
+          fill(left+8,lintel+12,12,52,'#efceaa');
+          fill(x,y+78,128,38,'#81999b');
+          for (let u=0;u<128;u+=16) fill(x+u,y+78,3,38,'#495860');
+          fill(x,y+77,128,5,'#513f37');
+          fill(x,y+115,128,11,'#fffaef');
         }
       }
     } else {
+      g.scale(2,2);
       const colors = ['#122046','#00d5ec','#ff2769','#ffdc38','#fff3d5'];
       fill(0,0,256,256,colors[tile-5]);
       g.fillStyle=colors[8-tile];
@@ -1015,7 +1047,7 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
             float grain = ntHash(floor(vTileUv * 8.0)) * 0.08;
             vec3 roofBase = vec3(0.50, 0.54, 0.60) + grain - seam * 0.12;
             diffuseColor.rgb *= roofBase;
-          } else {
+          } else if (vQuad.x < 0.99) {
             vec2 atlasUv = vQuad + ATLAS_INSET + ntTileUv * ATLAS_SPAN;
             ntDdx = clamp(dFdx(vTileUv) * ATLAS_SPAN, vec2(-0.04, -0.08/1.5), vec2(0.04, 0.08/1.5));
             ntDdy = clamp(dFdy(vTileUv) * ATLAS_SPAN, vec2(-0.04, -0.08/1.5), vec2(0.04, 0.08/1.5));
@@ -1045,7 +1077,7 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
         // 2-tap height finite-difference normal perturbation (razor-sharp bevels, diagrids, louvres & mullions)
         vec3 T = roof < 0.5 ? normalize(cross(vec3(0.0, 1.0, 0.0), wn)) : vec3(1.0, 0.0, 0.0);
         vec3 pN = wn;
-        if (roof < 0.5 && uRelief > 0.01) {
+        if (roof < 0.5 && vQuad.x < 0.99 && uRelief > 0.01) {
           const float du = 1.0 / 512.0;
           vec2 uvR = vQuad + ATLAS_INSET + fract(vTileUv + vec2(du, 0.0)) * ATLAS_SPAN;
           vec2 uvU = vQuad + ATLAS_INSET + fract(vTileUv + vec2(0.0, du)) * ATLAS_SPAN;
@@ -1132,12 +1164,21 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
           finalRgb = mix(finalRgb, diffuseColor.rgb * (0.32 + light * 0.62), 0.74);
         }
         if (vQuad.x > 0.99 && roof < 0.5) {
-          vec2 cell = vec2(mod(vQuad.y,4.),1.-floor(vQuad.y/4.));
+          // Perspective interpolation can land just below a row boundary.
+          float tile = floor(vQuad.y+0.5);
+          vec2 cell = vec2(mod(tile,4.),1.-floor(tile/4.));
           vec2 scale = vec2(0.25,0.5);
           vec2 coord = (cell + 0.004 + fract(vTileUv)*0.992)*scale;
           vec3 paint = textureGrad(uDowntown,coord,dFdx(vTileUv)*scale,dFdy(vTileUv)*scale).rgb;
           finalRgb = paint * (0.4 + 0.78*light);
-          if (vQuad.y < 4.5 && paint.b > paint.r) finalRgb = mix(finalRgb,uSkyTint,0.12);
+          if (tile < 4.5) {
+            float pane = smoothstep(0.01,0.08,paint.b-paint.r);
+            float glazing = tile == 3.0 ? 0.42 : tile == 4.0 ? 0.18 : 0.065;
+            vec3 reflected = reflect(-viewVec,wn);
+            vec3 sky = mix(uSkyHorizon,uSkyTint,smoothstep(0.0,0.65,reflected.y));
+            finalRgb *= mix(cityTint,vec3(1.),pane);
+            finalRgb = mix(finalRgb,sky,pane*glazing*uSpecular);
+          }
         } else if (vQuad.y > 0.6 && vQuad.x > 0.49 && roof < 0.5) {
           finalRgb = mix(cityTint, vec3(1.0), brandMask) * light;
         }

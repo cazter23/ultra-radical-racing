@@ -132,10 +132,9 @@ export function crowdMesh(people: Figure[], low: boolean) {
   return mesh;
 }
 
-// Resolve from the current city each frame so a live city rebuild cannot retain a stale uniform.
-export function crowdSystem(world: Pick<World, 'race'>, player: THREE.Object3D, scene: THREE.Scene) {
+export function crowdSystem(world: Pick<World, 'race'>, player: THREE.Object3D, getState: () => THREE.Vector4 | undefined) {
   return { frame(_dt: number, _alpha: number, time: number) {
-    const state = scene.getObjectByName('city')?.userData.crowdState as THREE.Vector4 | undefined;
+    const state = getState();
     const p = player.position;
     state?.set(time,p.x,p.z,FX.enabled ? world.race?.phase === 'countdown' ? 2 : 1 : 0);
   }};
