@@ -1,3 +1,4 @@
+import { PAINTS, resolveLoadout, type CarLoadout, type PaintSpec } from '../car/customization';
 // Node-safe race setup: the single input describing a race (track, mode, laps, entrants, traffic,
 // optional seed and autopilot flag). URL flags are a dev shortcut that builds a RaceSetup.
 import { AI, type RaceDifficulty } from '../ai/aiConfig';
@@ -23,6 +24,7 @@ export interface RaceEntrant {
   carId?: string;
   /** Optional paint hex; defaults to CAR_COLORS grid palette when omitted. */
   paint?: number;
+  loadout?: CarLoadout;
 }
 
 export interface RaceTrafficSetup {
@@ -49,6 +51,12 @@ export function defaultEntrantPaint(k: number, isPlayer: boolean): number {
   return isPlayer ? CAR_COLORS[0] : CAR_COLORS[(k % (CAR_COLORS.length - 1)) + 1];
 }
 
+/** Loadouts take precedence; legacy numeric paints remain gloss with the original grid fallback. */
+export function entrantPaint(entrant: RaceEntrant, index: number): PaintSpec {
+  return entrant.loadout ? resolveLoadout(entrant.loadout).paint
+    : { base: entrant.paint ?? defaultEntrantPaint(index, entrant.driver === 'player'), finish: 'gloss' };
+}
+
 /** Builds today's default field: AI.count rivals + 1 player, skills from gridSlot, RACE.laps, traffic off. */
 export function defaultRaceSetup(overrides: Partial<RaceSetup> = {}): RaceSetup {
   const trackId = overrides.trackId ?? DEFAULT_TRACK_ID;
@@ -60,6 +68,7 @@ export function defaultRaceSetup(overrides: Partial<RaceSetup> = {}): RaceSetup 
         return {
           driver: slot.isPlayer ? 'player' : { ai: { skill: slot.skill } },
           paint: defaultEntrantPaint(k, slot.isPlayer),
+          ...(!slot.isPlayer ? { loadout: { carId: 'default', slots: { paint: PAINTS[(k + 1) % PAINTS.length].id } } } : {}),
         };
       });
 
@@ -106,6 +115,12 @@ export function raceSetupFromSearch(search: string): RaceSetup {
   const carParam = params.get('car');
   if (carParam) {
     for (const e of setup.entrants) if (e.driver === 'player') e.carId = carParam;
+  }
+  const paintParam = params.get('paint');
+  if (paintParam !== null) {
+    for (const e of setup.entrants) if (e.driver === 'player') {
+      e.loadout = { carId: e.carId ?? 'default', slots: { paint: paintParam } };
+    }
   }
   return setup;
 }
@@ -177,7 +192,7 @@ export function buildRaceWorld(setup: RaceSetup): World<CarEntity> {
         driver = new AIDriver(track, slot.aiLane, skill, undefined, undefined, trackDef.rivalPace === 'competitive', setup.difficulty);
       }
     }
-    const phys = new CarPhysics(track, physics, getCar(entrant.carId).stats);
+    const phys = new CarPhysics(track, physics, getCar(entrant.loadout?.carId ?? entrant.carId).stats);
     phys.placeAt(track.wrapS(slot.s), slot.lane);
     cars.push({ phys, role: isPlayer ? 'player' : 'rival', driver });
   }

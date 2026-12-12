@@ -1,3 +1,4 @@
+import { createShowroom } from './car/showroom';
 import * as THREE from 'three';
 import { AUDIO } from './audio/audioConfig';
 import { Game } from './game/Game';
@@ -25,7 +26,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = RENDER.exposure;
 document.body.appendChild(renderer.domElement);
 
-await initPhysics(); // Rapier WASM: compile before the Game builds its physics world
+if (!params.has('showroom')) await initPhysics(); // Preview needs no Rapier world.
 
 let currentSetup: RaceSetup = raceSetupFromSearch(location.search);
 let currentGame: Game | null = null;
@@ -60,4 +61,10 @@ function startRace(setup: RaceSetup): Game {
   return game;
 }
 
-startRace(currentSetup);
+if (params.has('showroom')) {
+  const showroom = createShowroom(renderer, location.search);
+  (window as unknown as { urr: unknown }).urr = { renderer, showroom };
+  window.addEventListener('pagehide', () => showroom.dispose(), { once: true });
+} else {
+  startRace(currentSetup);
+}
