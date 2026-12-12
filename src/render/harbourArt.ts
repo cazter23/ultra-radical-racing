@@ -14,7 +14,7 @@ type Point = [number,number,number];
 
 // One indexed mesh. Tile zero is white for painted steel, concrete and wood.
 // Reuse the same geometry path in Node to check the actual triangles against roads.
-class Harbour {
+export class Harbour {
   readonly tiles = [''];
   private positions: number[] = [];
   private normals: number[] = [];
@@ -147,13 +147,13 @@ function paint(ctx:CanvasRenderingContext2D, label:string) {
   ctx.fillText(label,256,bay?193:158,460);
 }
 
-export function harbourMesh(data:ReturnType<Harbour['finish']>) {
+export function harbourMesh(data:ReturnType<Harbour['finish']>, drawTile=paint) {
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=2048;
   const ctx=canvas.getContext('2d')!;
   data.tiles.forEach((label,i)=>{
     ctx.setTransform(1,0,0,1,i%4*512,Math.floor(i/4)*256);
-    paint(ctx,label);
+    drawTile(ctx,label);
   });
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;

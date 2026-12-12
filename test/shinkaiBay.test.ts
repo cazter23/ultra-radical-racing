@@ -64,7 +64,7 @@ describe('C1b: Shinkai Bay route data', () => {
     expect(city.warnings).toEqual([]);
     expect(decor.plan!.warnings).toEqual([]);
     expect(city.landmarks.filter(l => l.authored).map(l => l.kind))
-      .toEqual(['broadcastSpire', 'transitHub', 'helixTower', 'megaGate', 'expoDome']);
+      .toEqual(['broadcastSpire', 'helixTower', 'expoDome']);
     expect(city.overheads).toHaveLength(3);
     expect(city.tunnels.map(t => [t.edgeId, t.authored])).toEqual([['bayTunnel', true]]);
     expect(decor.plan!.forks.map(f => f.junctionId)).toEqual(['J2']);

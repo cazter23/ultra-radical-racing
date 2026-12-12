@@ -60,7 +60,7 @@ const CONTAINER_COLORS = [
 
 export interface NeonTunnelOptions {
   /** 'architectural' adds M4 sunlit concrete portal headwalls, wing fins, overhead LED lane-status boards & refuge bays. */
-  portalStyle?: 'default' | 'architectural';
+  portalStyle?: 'default' | 'architectural' | 'external';
   /** Number of green downward lane-status indicators on each overhead board (default 3). */
   laneCount?: number;
 }
@@ -236,6 +236,7 @@ export function emitNeonTunnel(
   const ringStep = Math.max(1, Math.floor(frames.length / 8));
   for (let f = 0; f < frames.length; f++) {
     const isPortal = f === 0 || f === frames.length - 1;
+    if (isPortal && options?.portalStyle === 'external') continue;
     const isRing = isPortal || f % ringStep === 0;
     if (!isRing) continue;
     const fr = frames[f];

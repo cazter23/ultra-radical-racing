@@ -1,4 +1,4 @@
-import { DISTRICTS, rebuiltDistrict, REBUILT_EDGES, isShoppingStreet, originalRules } from './districts';
+import { DISTRICTS, rebuiltPass, REBUILT_EDGES, isShoppingStreet, originalRules } from './districts';
 import { RENDER } from './renderConfig';
 import { BIOME_PALETTES } from './lookPresets';
 import { CELL, CLEAR, DECK, Occupancy, ROAD, STEP, TAKEN, rectPoints } from './cityGrid';
@@ -8,6 +8,8 @@ import type { DistrictKind } from './buildingPrefabs';
 import type { LandmarkKind } from './landmarks';
 import { akibaPlot, shoppingAt, shopCorners, shoppingStreet, assignBusinesses } from './districtPasses/akiba';
 import { docksPlot, docks, reserveDocks } from './districtPasses/docks';
+import { stationPlot, station } from './districtPasses/station';
+import { skyway } from './districtPasses/skyway';
 import { waterfrontPlot, waterfront } from './districtPasses/waterfront';
 import { rebuiltAt, boulevard, boulevardPlot, reserveBoulevard } from './districtPasses/boulevard';
 import {
@@ -623,8 +625,8 @@ function pavement(ctx: Ctx, runs: readonly BarrierRun[]) {
           const q = pts[idx[k - 1]];
           along += Math.hypot(p.x - q.x, p.z - q.z);
         }
-        const district = rebuiltAt(ctx, p.x, p.z, 40);
-        const setback = district === 'downtown' ? 8.5 : district === 'commercial' ? DISTRICTS.commercial.setback()
+        const pass = rebuiltAt(ctx, p.x, p.z, 40);
+        const setback = pass === 'boulevard' ? 8.5 : pass === 'akiba' ? DISTRICTS.commercial.setback()
           : originalRules(districtAt(ctx, p.x, p.z)).setback(p.offset);
         const out = p.thickness + setback;
         strip.inner.push(p.x, p.z);
@@ -715,6 +717,9 @@ export function planNetworkCity(route: NetworkRoute, options: NetworkCityPlanOpt
   const authoredLm = route.definition.landmarks ?? [];
   const authoredOh = route.definition.overheads ?? [];
   if (detail && RENDER.landmarks && authoredLm.length) authoredLandmarks(ctx, authoredLm);
+  if (detail && RENDER.landmarks) {
+    for (const [x,z,r] of route.definition.reservedPlots ?? []) claim(grid,x,z,0,1,r,r);
+  }
   if (detail && authoredOh.length) authoredOverheads(ctx, authoredOh);
   const hasAuthoredTunnels = detail && RENDER.tunnels ? authoredTunnels(ctx) : route.compiledEdges.some(e => e.definition.tunnels?.length);
 
@@ -733,7 +738,7 @@ export function planNetworkCity(route: NetworkRoute, options: NetworkCityPlanOpt
   // 4. Buildings, landmarks, skyline.
   // Preserve both the occupancy decisions and the random stream of every other district.
   const passes = {
-    commercial: {
+    akiba: {
       replace: akibaPlot,
       fill() {
         shopCorners(ctx);
@@ -743,13 +748,15 @@ export function planNetworkCity(route: NetworkRoute, options: NetworkCityPlanOpt
         assignBusinesses(plan.buildings);
       },
     },
-    downtown: { replace: boulevardPlot, fill: () => boulevard(ctx) },
-    industrial: { replace: docksPlot, fill: () => docks(ctx) },
+    boulevard: { replace: boulevardPlot, fill: () => boulevard(ctx) },
+    docks: { replace: docksPlot, fill: () => docks(ctx) },
     waterfront: { replace: waterfrontPlot, fill: () => waterfront(ctx) },
+    station: { replace: stationPlot, fill: () => station(ctx) },
+    skyway: { fill: () => skyway(ctx) },
   };
-  const districts = (Object.keys(REBUILT_EDGES) as (keyof typeof REBUILT_EDGES)[]).filter(d =>
-    RENDER.cityDistricts && route.compiledEdges.some(e => rebuiltDistrict(e.id) === d));
-  const reserved = districts.length ? grid.bits.slice() : null;
+  const active = (Object.keys(REBUILT_EDGES) as (keyof typeof REBUILT_EDGES)[]).filter(d =>
+    RENDER.cityDistricts && route.compiledEdges.some(e => rebuiltPass(e.id) === d));
+  const reserved = active.length ? grid.bits.slice() : null;
   const layers = Math.round(RENDER.cityLayers);
   for (const run of runs) streetRow(ctx, run, 0);
   if (layers >= 2) for (const run of runs) streetRow(ctx, run, 1);
@@ -766,22 +773,31 @@ export function planNetworkCity(route: NetworkRoute, options: NetworkCityPlanOpt
     plan.originalPlots = plan.buildings;
     // Each pass sees all earlier districts at their original placement time.
     // Restore infrastructure, then re-claim surviving plots before filling vacancies.
-    for (const district of districts) {
+    for (const pass of active) {
       // The legacy street slot counter spans districts. Finish it on the D1 grid.
-      if (district === 'downtown') dressStreets();
+      if (pass === 'boulevard') dressStreets();
+      const entry = passes[pass];
+      // Additive passes keep the preceding pass's occupancy, including non-building lots.
+      if (!('replace' in entry)) {
+        entry.fill();
+        continue;
+      }
       grid.bits.set(reserved);
-      const { replace, fill } = passes[district];
+      const { replace, fill } = entry;
       plan.buildings = plan.buildings.flatMap(b => replace(ctx, b));
       for (const { footprint: f } of [...plan.buildings, ...plan.landmarks]) {
         claim(grid, f.cx, f.cz, f.ax, f.az, f.hu, f.hv);
       }
       reserveBoulevard(ctx);
       reserveDocks(ctx);
+      if (plan.promenade) {
+        for (const [x,z,w,d,yaw] of plan.promenade.lots) claim(grid,x,z,Math.cos(yaw),-Math.sin(yaw),w/2,d/2);
+      }
       fill();
     }
   }
 
-  if (!districts.includes('downtown')) dressStreets();
+  if (!active.includes('boulevard')) dressStreets();
   pavement(ctx, runs);
   return plan;
 }

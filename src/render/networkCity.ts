@@ -1,5 +1,6 @@
 import { crowdMesh, spectators } from './meetPeople';
 import { meetCars } from './meetCars';
+import { stationMesh } from './stationArt';
 import { harbourGeometry, harbourMesh } from './harbourArt';
 import { meetProps } from './meetProps';
 // Browser-side emitter for the 3D network city (C1a-4): turns a Node-safe `NetworkCityPlan`
@@ -49,6 +50,10 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   for (const t of plan.tunnels) {
     if (!t.authored || !t.edgeId) {
       emitNeonTunnel(batches, t.frames, 0x00e8ff, 0xff36c6);
+      continue;
+    }
+    if (plan.portals && t.edgeId === route.definition.skywayArea?.tunnel) {
+      emitNeonTunnel(batches,t.frames,0xeff6ff,0xfff3d9,{portalStyle:'external'});
       continue;
     }
     const e = route.edgeById(t.edgeId);
@@ -145,6 +150,10 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
     if (b.tower && area && looks) emitTower(batches,b,area,looks.get(b)!);
     else if (b.shop) emitShop(batches, b);
     else if (b.midrise) emitMidrise(batches, b);
+  }
+  if (area && plan.offices) {
+    const officeLooks = towerLooks(plan.offices,area);
+    for (const b of plan.offices) emitTower(batches,b,area,officeLooks.get(b)!);
   }
   if (area) emitBoulevard(batches,area);
   for (const p of plan.poles) emitPole(batches, p);
@@ -254,6 +263,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     skippedUnderDeck: plan.skippedUnderDeck,
   });
   if (harbour) group.add(harbour);
+  if (plan.station || plan.roofs) group.add(stationMesh(plan));
   if (area) {
     const low = RENDER.gfxPreset === 'low';
     const people = crowdMesh(spectators(area,plan.overheads.find(o => o.kind === 'skytube'),low),low);

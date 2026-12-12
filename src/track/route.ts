@@ -195,6 +195,10 @@ export interface NetworkRouteDefinition {
   /** Optional hand-placed monorail / skybridge / skytube spans for 'city' presentation (placed before any guessed span). */
   overheads?: readonly AuthoredOverhead[];
   startArea?: StartArea;
+  stationArea?: StationArea;
+  skywayArea?: SkywayArea;
+  /** Preserve the original scatter sequence around redeveloped landmark plots. */
+  reservedPlots?: readonly [x: number, z: number, radius: number][];
   docksArea?: DocksArea;
   waterfrontArea?: WaterfrontArea;
   /** Far ends of the shopping streets and the protected sightline half-width. */
@@ -278,6 +282,21 @@ export function createProjection(): Projection {
 }
 
 /** Visual lots in metres. Yaw faces the frontage toward local +Z. */
+export interface StationArea {
+  hall: [number, number];
+  terminal: [number, number];
+  plaza: [number, number];
+  store: [number, number];
+  offices: readonly [x: number, z: number, width: number, depth: number, yaw: number, floors: number][];
+}
+
+export interface SkywayArea {
+  tunnel: string;
+  name: string;
+  /** Low service wings along the highway, with painted boards on selected roofs. */
+  wings: readonly [x: number, z: number, width: number, depth: number, height: number, brand?: string][];
+}
+
 export interface DocksArea {
   blocks: [x:number, z:number, rows:number, heights:number[]][];
   cranes: [x:number, z:number, yaw:number, raised:boolean][];

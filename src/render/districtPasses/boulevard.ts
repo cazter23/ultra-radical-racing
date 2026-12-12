@@ -1,4 +1,4 @@
-import { FLOOR, rebuiltDistrict } from '../districts';
+import { FLOOR, rebuiltPass } from '../districts';
 import { RENDER } from '../renderConfig';
 import { DECK, ROAD, TAKEN, rectPoints } from '../cityGrid';
 import { hashUnit, type PlannedBuilding, type Ctx, claim } from '../cityPlanning';
@@ -8,7 +8,7 @@ export function rebuiltAt(ctx: Ctx, x: number, z: number, radius: number) {
   const near = ctx.roads.nearest(x, z, radius);
   if (!near) return;
   const edge = ctx.route.compiledEdges[near.edge];
-  return rebuiltDistrict(edge.id, edge.length - near.u);
+  return rebuiltPass(edge.id, edge.length - near.u);
 }
 
 export function boulevardPlot(ctx: Ctx, b: PlannedBuilding): PlannedBuilding[] {
@@ -16,7 +16,7 @@ export function boulevardPlot(ctx: Ctx, b: PlannedBuilding): PlannedBuilding[] {
   if (!area || b.shop || b.midrise || b.kind !== 'building') return [b];
   const { skyline } = area;
   const { cx: x, cz: z } = b;
-  const rebuilt = rebuiltAt(ctx,x,z,200) === 'downtown';
+  const rebuilt = rebuiltAt(ctx,x,z,200) === 'boulevard';
   // Only the original boulevard frontage is re-platted. Elsewhere keep the
   // whole footprint, even on edges that pass under or above the boulevard.
   if (rebuilt && !b.row) return [];

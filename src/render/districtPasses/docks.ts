@@ -3,7 +3,7 @@ import { rebuiltAt } from './boulevard';
 
 export function docksPlot(ctx: Ctx, b: PlannedBuilding) {
   if (!ctx.route.definition.docksArea || b.tower || b.midrise || b.shop) return [b];
-  return b.district === 'industrial' || rebuiltAt(ctx, b.cx, b.cz, b.row === 2 ? 600 : 100) === 'industrial' ? [] : [b];
+  return b.district === 'industrial' || rebuiltAt(ctx, b.cx, b.cz, b.row === 2 ? 600 : 100) === 'docks' ? [] : [b];
 }
 
 export function docks(ctx: Ctx) {
@@ -12,7 +12,7 @@ export function docks(ctx: Ctx) {
   ctx.plan.docks = area;
   reserveDocks(ctx);
   ctx.plan.props = ctx.plan.props.filter(p => p.kind === 'signal' || p.kind === 'chevron' ||
-    rebuiltAt(ctx, p.x, p.z, 40) !== 'industrial');
+    rebuiltAt(ctx, p.x, p.z, 40) !== 'docks');
 }
 
 export function reserveDocks(ctx: Ctx) {
