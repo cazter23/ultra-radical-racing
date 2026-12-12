@@ -52,6 +52,8 @@ export const originalRules = (district: DistrictKind) => district === 'commercia
 export const REBUILT_EDGES = {
   commercial: { akibaWest: Infinity, j2Turn: Infinity, akibaNorth: Infinity, j3Turn: Infinity, metroNorth: Infinity },
   downtown: { shinkaiBlvd: Infinity, civicTurn: Infinity, bayviewReturn: 40 },
+  industrial: { skywaySweeper: Infinity, harbourJump: Infinity, pierHairpin: Infinity, dockExit: Infinity },
+  waterfront: { j5Turn: Infinity, waterfrontS: Infinity, j6Turn: Infinity, bayviewReturn: Infinity },
 } as const;
 
 export function rebuiltDistrict(id: string, remaining = 0) {

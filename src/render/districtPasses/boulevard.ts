@@ -42,6 +42,15 @@ export function boulevardPlot(ctx: Ctx, b: PlannedBuilding): PlannedBuilding[] {
   return [{ ...b, district, seed, tower: seed < 0.32 ? 'hotel' : 'office', h: floors*FLOOR }];
 }
 
+// Restore these non-building footprints whenever a later pass rebuilds occupancy.
+export function reserveBoulevard({ route, grid, plan }: Ctx) {
+  const area = route.definition.startArea;
+  if (!area || !plan.boulevard) return;
+  claim(grid, ...area.stand, 0, 1, 36, 4.4);
+  claim(grid, ...area.portal, 1, 0, 4.3, 0.5);
+  claim(grid, ...area.square, 1, 0, 10, 6.5);
+}
+
 export function boulevard(ctx: Ctx) {
   const { plan, grid } = ctx;
   const area = ctx.route.definition.startArea;
@@ -66,10 +75,7 @@ export function boulevard(ctx: Ctx) {
     });
   }
   for (const plot of area.lots) lot(...plot);
-  // Reserve the concourse, the sponsor portal and the civic square for subsequent passes.
-  claim(grid, ...area.stand, 0, 1, 36, 4.4);
-  claim(grid, ...area.portal, 1, 0, 4.3, 0.5);
-  claim(grid, ...area.square, 1, 0, 10, 6.5);
+  reserveBoulevard(ctx);
   // Replace the scattered kerb dressing only along the rebuilt straight.
   const outside = (p: { x: number; z: number }) => Math.abs(p.x) > street.halfWidth || p.z < street.from || p.z > street.to;
   plan.props = plan.props.filter(outside);

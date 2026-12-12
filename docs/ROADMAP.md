@@ -55,6 +55,7 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ D1 Akiba shopping canyon, commuter rail gateway, arcade bridge and individually named storefronts across 12 business types done. Next up is D2.
 - ✅ D2 Shinkai Boulevard and Civic Plaza now host a street meet with a scaffold crowd, catalogue cars, murals and a varied downtown skyline.
 - ✅ D2c extends downtown across the skyline with setback towers, curved façades and distinct crowns. Next up is D3.
+- ✅ D3 adds Kuroshio Docks, Pier 7 and the Waterfront Promenade. D4 covers the station quarter, skyway rooftops and tunnel portal.
 
 - ✅ Bounded Shinkai rival catch-up with live controls and braking/reset safeguards ([0015](decisions/0015-bounded-rival-catchup.md)); next: human A/B testing of pressure and pack compression.
 

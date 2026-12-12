@@ -1,4 +1,5 @@
 import { Matrix4, InstancedMesh, Vector3 } from 'three';
+import { harbourGeometry } from '../src/render/harbourArt';
 import { meetCars } from '../src/render/meetCars';
 import { meetProps } from '../src/render/meetProps';
 import { crowdMesh, spectators } from '../src/render/meetPeople';
@@ -43,6 +44,7 @@ afterEach(() => {
 // ---- independent road geometry -------------------------------------------------------------------------
 
 interface Seg {
+  edge: string;
   ax: number;
   az: number;
   bx: number;
@@ -91,6 +93,7 @@ class RoadGeometry {
       }
       const y = Math.max(e.py[i], e.py[i + 1]);
       const seg: Seg = {
+        edge: e.id,
         ax: e.px[i],
         az: e.pz[i],
         bx: e.px[i + 1],
@@ -551,21 +554,27 @@ it('keeps the Akiba set pieces off roads and blocked arms below six metres', () 
 
 it('rebuilds the boulevard through the final 40 m of Bayview without moving Akiba', async () => {
   expect(Object.keys(REBUILT_EDGES.downtown)).toEqual(['shinkaiBlvd', 'civicTurn', 'bayviewReturn']);
-  expect(rebuiltDistrict('bayviewReturn', 40.01)).toBeUndefined();
+  expect(rebuiltDistrict('bayviewReturn', 40.01)).toBe('waterfront');
   expect(rebuiltDistrict('bayviewReturn', 40)).toBe('downtown');
   const route = new NetworkRoute(SHINKAI_BAY_TRACK);
   const plan = planNetworkCity(route, {
     reserve(grid, roads) { planNetworkDecor(route, grid, roads); },
   });
-  // D2c extends downtown to the skyline. Include original plots, occupancy and road lookup.
+  // D2c reference on main, including the original downtown stock and authored crossing.
+  const downtown = JSON.stringify([plan.buildings.filter(b => b.tower || b.district === 'downtown'),
+    plan.lamps.filter(l => l.banner !== undefined), plan.overheads.filter(o => o.kind === 'skytube')]);
+  const before = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(downtown));
+  expect(Array.from(new Uint8Array(before), n => n.toString(16).padStart(2, '0')).join(''))
+    .toBe('bb8322d00ac19893a1bae7e61d97937519adba83367ab8a3c788cb81fb56fc3b');
+  // D3 includes the authored harbour, original plots, occupancy and road lookup.
   const layout = JSON.stringify(plan, (_, v) => v instanceof Map ? [...v] :
     ArrayBuffer.isView(v) ? Array.from(v as Uint8Array) : v);
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(layout));
   expect(Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join(''))
-    .toBe('60a00ed11ecbf202887f78878e18687cbd1f551beb8887af4cec28a3a653a6bc');
-  for (const file of ['cityPlan', 'districtPasses/akiba', 'districtPasses/boulevard']) {
+    .toBe('02be2437fe14fd63cef28995791e906e23de289f3e89563d09c3ee5f6885bc9e');
+  for (const file of ['cityPlan', 'districtPasses/akiba', 'districtPasses/boulevard', 'districtPasses/docks', 'districtPasses/waterfront']) {
     expect(fs.readFileSync('src/render/'+file+'.ts', 'utf8'))
-      .not.toMatch(/shinkaiBlvd|bayviewReturn|civicTurn|lot\(\s*-?\d|-16\.6|-330|-282|\b222\b|\b186\b|-146|9\.725/);
+      .not.toMatch(/skywaySweeper|harbourJump|pierHairpin|dockExit|j[56]Turn|waterfrontS|-(?:232|192|152|148|267|255|138)\b|\b(?:451|530|548|352|308|410)\b|shinkaiBlvd|bayviewReturn|civicTurn|lot\(\s*-?\d|-16\.6|-330|-282|\b222\b|\b186\b|-146|9\.725/);
   }
   expect(plan.boulevard).toBe(true);
   expect(plan.lamps.filter(l => l.banner !== undefined)).toHaveLength(10);
@@ -575,6 +584,46 @@ it('rebuilds the boulevard through the final 40 m of Bayview without moving Akib
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(dump));
   expect(Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join(''))
     .toBe('e9ab126c8cade0d48e58b2991b68072e53e83604c6c86cc4101946a9a75fa698');
+});
+
+it('replaces scattered yards and clears the road, jump envelope and decks with the emitted harbour', () => {
+  const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+  const plan = planNetworkCity(route, {
+    reserve(grid, roads) { planNetworkDecor(route, grid, roads); },
+  });
+  expect(plan.originalPlots?.some(b => b.kind === 'yard')).toBe(true);
+  expect(plan.buildings.filter(b => b.kind === 'yard')).toEqual([]);
+  expect(plan.docks?.cranes).toHaveLength(5);
+  expect(plan.promenade?.wheel).toBeDefined();
+  const [lx,lz] = plan.docks!.lighthouse;
+  const dome = plan.landmarks.find(l => l.kind === 'expoDome')!;
+  expect(Math.hypot(lx-dome.x,lz-dome.z)).toBeGreaterThan(35);
+  expect(lx-5 >= -255 && lx+5 <= -138 && lz+5 <= 548).toBe(true);
+  const geo = new RoadGeometry(route);
+  const { geometry, tiles } = harbourGeometry(createCityBatches(),plan.docks,plan.promenade);
+  expect(tiles.length).toBeLessThanOrEqual(32);
+  const pos = geometry.attributes.position;
+  const bad = new Set<string>();
+  let overhead = false;
+  // Sample triangle edges as well as corners. Long crane beams cross the whole ribbon.
+  const a = new Vector3(), b = new Vector3(), p = new Vector3();
+  const index = geometry.index!;
+  for (let i=0;i<index.count;i++) {
+    a.fromBufferAttribute(pos,index.getX(i));
+    b.fromBufferAttribute(pos,index.getX(i%3===2 ? i-2 : i+1));
+    const count = Math.max(1,Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)));
+    for (let j=0;j<count;j++) {
+      const { x,y,z } = p.lerpVectors(a,b,j/count);
+      geo.forSegmentsAt(x,z,()=>0,s=>{
+        const jump = s.edge === 'harbourJump';
+        if (jump) overhead = true;
+        if (y < Math.max(s.y+6,jump ? 18.52 : 0)) bad.add([x,y,z].map(Math.round).join(','));
+      });
+    }
+  }
+  geometry.dispose();
+  expect([...bad].slice(0,10)).toEqual([]);
+  expect(overhead).toBe(true);
 });
 
 it('keeps the stand and arch behind the full barriers and six metres free under both crossings', () => {

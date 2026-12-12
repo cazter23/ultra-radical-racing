@@ -195,6 +195,8 @@ export interface NetworkRouteDefinition {
   /** Optional hand-placed monorail / skybridge / skytube spans for 'city' presentation (placed before any guessed span). */
   overheads?: readonly AuthoredOverhead[];
   startArea?: StartArea;
+  docksArea?: DocksArea;
+  waterfrontArea?: WaterfrontArea;
   /** Far ends of the shopping streets and the protected sightline half-width. */
   shopVistas?: { north: [number, number]; east: [number, number]; halfWidth: number };
   /** Visual shop corners. Position is the building centre, independent of junction geometry. */
@@ -273,6 +275,26 @@ export function createSection(): Section {
 }
 export function createProjection(): Projection {
   return { hint: { occurrence: 0, edgeId: '', segment: -1 }, s: 0, u: 0, lateral: 0, surfaceY: 0 };
+}
+
+/** Visual lots in metres. Yaw faces the frontage toward local +Z. */
+export interface DocksArea {
+  blocks: [x:number, z:number, rows:number, heights:number[]][];
+  cranes: [x:number, z:number, yaw:number, raised:boolean][];
+  lots: [x:number, z:number, width:number, depth:number, yaw:number, floors:number, use:'warehouse'|'office'|'shed'][];
+  gate: [number,number];
+  lighthouse: [number,number];
+  fences: [x:number,z:number,length:number,yaw:number][];
+  towers: [number,number][];
+  quay: [x:number,z:number,count:number,yaw:number][];
+}
+
+export interface WaterfrontArea {
+  lots: [x:number,z:number,width:number,depth:number,yaw:number,floors:number,use:'hotel'|'cafe'|'apartments'][];
+  runs: [x:number,z:number,count:number,yaw:number][];
+  wheel: [x:number,z:number,yaw:number,radius:number];
+  marina: [x:number,z:number,berths:number];
+  sails: [x:number,z:number,yaw:number][];
 }
 
 /** Visual layout on a northbound start straight. All lengths are in metres. */

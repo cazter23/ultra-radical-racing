@@ -7,7 +7,9 @@ import type { CompiledJunction, NetworkRoute } from '../track/NetworkRoute';
 import type { DistrictKind } from './buildingPrefabs';
 import type { LandmarkKind } from './landmarks';
 import { akibaPlot, shoppingAt, shopCorners, shoppingStreet, assignBusinesses } from './districtPasses/akiba';
-import { rebuiltAt, boulevard, boulevardPlot } from './districtPasses/boulevard';
+import { docksPlot, docks, reserveDocks } from './districtPasses/docks';
+import { waterfrontPlot, waterfront } from './districtPasses/waterfront';
+import { rebuiltAt, boulevard, boulevardPlot, reserveBoulevard } from './districtPasses/boulevard';
 import {
   GROUND_MAX_Y, CLEAR_DECK, LAMP_HEIGHT, GANTRY_HEIGHT, SIGNAL_HEIGHT, SHELTER_HEIGHT,
   GUARDRAIL_HEIGHT, CHEVRON_HEIGHT, TUNNEL_APEX, LAMP_COOL, LAMP_WARM, seededRandom,
@@ -742,6 +744,8 @@ export function planNetworkCity(route: NetworkRoute, options: NetworkCityPlanOpt
       },
     },
     downtown: { replace: boulevardPlot, fill: () => boulevard(ctx) },
+    industrial: { replace: docksPlot, fill: () => docks(ctx) },
+    waterfront: { replace: waterfrontPlot, fill: () => waterfront(ctx) },
   };
   const districts = (Object.keys(REBUILT_EDGES) as (keyof typeof REBUILT_EDGES)[]).filter(d =>
     RENDER.cityDistricts && route.compiledEdges.some(e => rebuiltDistrict(e.id) === d));
@@ -771,6 +775,8 @@ export function planNetworkCity(route: NetworkRoute, options: NetworkCityPlanOpt
       for (const { footprint: f } of [...plan.buildings, ...plan.landmarks]) {
         claim(grid, f.cx, f.cz, f.ax, f.az, f.hu, f.hv);
       }
+      reserveBoulevard(ctx);
+      reserveDocks(ctx);
       fill();
     }
   }
