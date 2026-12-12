@@ -118,7 +118,7 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 |---|---|---|
 | `*/…Config.ts` | Tunables as mutable objects, one file per area, next to the code they tune (see below) | none |
 | `game/Game.ts` | Builds the race from `RaceSetup`, owns bus, system lists, loop and `dispose()`. Browser-only. | everything |
-| `ui/`, `meta/` | Screen stack and menu/race lifecycle, mode and class catalogs, access checks and versioned settings. | Game, showroom, input, raceSetup |
+| `ui/`, `meta/` | Screen stack, circuit posters and staged race entry, mode and class catalogs, access checks and versioned settings. | Game, showroom, input, raceSetup |
 | `game/raceSetup.ts` | `RaceSetup` contract, `defaultRaceSetup()`, `raceSetupFromSearch()`, deterministic seed derivation and Node-safe `buildRaceWorld(setup)`. Node-safe. | tracks/registry, grid, CarPhysics, PhysicsWorld, AIDriver, TrafficRuntime |
 | `tracks/registry.ts` | Single track registry (`TrackDef` for `'legacy'`, `'test'`, `'elevation'`, `'junction'`), `getTrackDef()` / `findTrackDef()`. Node-safe. | Track, FlatRoute, NetworkRoute, track defs |
 | `game/world.ts`, `events.ts`, `system.ts`, `stepSystems.ts`, `systems/` | World, bus, system interface, fixed-step systems and the per-frame ones | CarPhysics, PhysicsWorld, AIDriver, Track |

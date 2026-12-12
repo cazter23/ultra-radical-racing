@@ -3,15 +3,18 @@ import { CUSTOM_SLOTS, PAINTS } from '../car/customization';
 import { isUnlocked } from '../meta/access';
 import { carsFor, classesFor, MODES, type Mode, type Options } from '../meta/catalog';
 import { getTrackDef, TRACKS } from '../tracks/registry';
+import { artwork, circuit } from './circuit';
 import type { Context, Player, Screen } from './stack';
 import { bars, button, content, el, grid, list, option, screen, tabs } from './widgets';
 
 function track(next: () => void) {
   return screen('board', 'Select track', (body, ctx) => {
     const tracks = TRACKS.filter(t => t.selectable || ctx.dev);
+    body.classList.toggle('single', tracks.length === 1);
     body.append(grid(...tracks.map(t => {
       const b = content('track', t.id, button('', () => { ctx.trackId = t.id; next(); }, 'track'));
-      b.append(el('strong', '', t.name), el('small', '', t.description));
+      artwork(b, t);
+      b.append(el('strong', '', t.name), el('small', '', t.description), circuit(t));
       b.autofocus = ctx.trackId === t.id;
       return b;
     })));
@@ -32,7 +35,10 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     const paint = option('Paint', available.map(p => p.id), player.loadout.slots.paint, id => {
       player.loadout.slots.paint = id;
       update();
-    }, id => paints.find(p => p.id === id)?.name ?? 'Locked');
+    }, id => {
+      const paint = paints.find(p => p.id === id);
+      return paint ? paint.name + ' · ' + paint.spec.finish : 'Locked';
+    });
     paint.disabled = !available.length;
     for (const p of paints) {
       const b = content('paint', p.id, button('', () => {
@@ -42,7 +48,6 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       b.title = p.name + ' / ' + p.spec.finish;
       b.setAttribute('aria-label', b.title);
       b.className = p.spec.finish;
-      b.append(el('small', '', p.spec.finish));
       b.style.backgroundColor = '#' + p.spec.base.toString(16).padStart(6, '0');
       b.tabIndex = -1;
       swatches.append(b);
@@ -74,9 +79,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         b.id = car.id;
         b.onfocus = choose;
         b.autofocus = player.loadout.carId === car.id;
-        const badge = el('small', '', car.class);
-        badge.append(el('b', '', car.name.split(' ').at(-1)));
-        b.prepend(badge);
+        b.prepend(el('small', '', car.class));
         cards.append(b);
       }
       const first = cards.querySelector('button:enabled');

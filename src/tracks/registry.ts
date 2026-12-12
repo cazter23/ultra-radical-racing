@@ -16,6 +16,7 @@ export interface TrackDef {
   readonly selectable: boolean;
   readonly description: string;
   readonly colour: string;
+  readonly poster?: { image: string; subtitle: string };
   build(): DrivingRoute;
   readonly defaultLaps: number;
   readonly rivalPace?: 'competitive';
@@ -82,6 +83,7 @@ export const TRACKS: readonly TrackDef[] = [
   {
     id: 'c1-shinkai-bay',
     name: 'Shinkai Bay',
+    poster: { image: '/circuits/shinkai-bay.webp', subtitle: 'Waterfront circuit' },
     selectable: true, colour: '#087e9a',
     description: 'Sweep through the city and across the bay.',
     rivalPace: 'competitive',

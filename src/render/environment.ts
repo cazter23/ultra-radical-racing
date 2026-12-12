@@ -20,7 +20,7 @@ export function sunDirection(out = new THREE.Vector3()) {
 }
 
 /** Sunlit urban concrete/paved ground texture beyond the road and pavements. */
-function groundTexture() {
+export function groundTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 256; // 24 m
   const g = c.getContext('2d')!;

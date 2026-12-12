@@ -3,7 +3,6 @@ import type { World } from '../game/world';
 import type { RaceResult } from '../game/systems/race';
 import { RACE } from '../game/raceConfig';
 import { formatTime, formatUnfinishedGap, ordinal } from '../game/systems/raceHud';
-import { getCar } from '../car/cars';
 import { EVENTS, MODES } from '../meta/catalog';
 import { distances, levels } from '../meta/settings';
 import { picker, setup } from './setup';
@@ -38,9 +37,7 @@ export function mainMenu() {
       career.disabled = true;
       menu.append(career);
     }
-    const caption = el('div', 'caption');
-    caption.append(el('small', '', 'P1'), el('strong', '', getCar(player.loadout.carId).name));
-    body.append(logo(), menu, caption);
+    body.append(logo(), menu);
   }, ctx => ctx.nav.replace(title()));
 }
 

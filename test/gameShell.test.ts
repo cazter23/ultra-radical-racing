@@ -6,10 +6,30 @@ import { carsFor, classesFor, MODES } from '../src/meta/catalog';
 import { isUnlocked, priceOf } from '../src/meta/access';
 import { loadSettings, saveSettings } from '../src/meta/settings';
 import { TRACKS } from '../src/tracks/registry';
+import { outline } from '../src/ui/circuit';
 
 const mode = MODES[0];
 const player = { index: 0, loadout: { carId: 'vector-s', slots: { paint: 'paint:rose' } } };
 const choices = { trackId: 'test', players: [player], options: {} };
+
+it('plots every circuit and fixture from the timing line within the SVG margins', () => {
+  for (const def of TRACKS) {
+    const track = def.build();
+    const { km, path, start } = outline(def);
+    expect(km).toBe((track.length / 1000).toFixed(2));
+    expect(path.startsWith('M' + start.join(','))).toBe(true);
+    expect(path.endsWith('Z')).toBe(true);
+    const values = path.slice(1, -1).split(/[ ,]/).map(Number);
+    expect(Math.min(...values)).toBe(10);
+    expect(Math.max(...values)).toBe(290);
+    const shifted = outline({ ...def, build: () => {
+      const route = def.build();
+      Object.defineProperty(route, 'startS', { value: track.wrapS(track.startS + track.length / 2) });
+      return route;
+    } });
+    expect(shifted.start.join(',')).toBe(path.slice(1, -1).split(' ')[240]);
+  }
+});
 
 it('maps schema defaults and all custom options to an independent grid', () => {
   const defaults = mode.toRaceSetup(choices);

@@ -13,8 +13,9 @@ import { Keyboard, type PressSource } from '../input/Keyboard';
 import { PlayerInput } from '../input/PlayerInput';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { disposeCityBuild } from '../render/city';
-import { buildEnvironment } from '../render/environment';
+import { buildEnvironment, disposeEnvironment } from '../render/environment';
 import { createPostFx } from '../render/postfx';
+import type { DrivingRoute } from '../track/DrivingRoute';
 import { NetworkRoute } from '../track/NetworkRoute';
 import { buildNetworkMesh } from '../track/networkMesh';
 import { buildTrackMesh } from '../track/trackMesh';
@@ -118,6 +119,12 @@ export function disposeScene(scene: THREE.Scene | THREE.Group) {
   scene.clear();
 }
 
+function buildRoad(scene: THREE.Scene, id: string) {
+  const track = getTrackDef(id).build();
+  scene.add(track instanceof NetworkRoute ? buildNetworkMesh(track) : buildTrackMesh(track));
+  return track;
+}
+
 export class Game {
   readonly setup: RaceSetup;
   readonly world: World<Car>;
@@ -131,6 +138,8 @@ export class Game {
   private acc = 0;
   private readonly input: PlayerInput;
   private readonly scene: THREE.Scene;
+  private readonly camera: THREE.PerspectiveCamera;
+  private readonly draw: System;
   private readonly fx: ReturnType<typeof createPostFx>;
   private readonly dev: ReturnType<typeof createDevTools>;
   private readonly onResize: () => void;
@@ -140,7 +149,41 @@ export class Game {
   private rafId: number | null = null;
   private disposed = false;
 
-  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setup: RaceSetup = defaultRaceSetup(), padIndex?: number) {
+  /** Yield between road, city, grid and first draw. Dev tools still construct synchronously. */
+  static async prepare(renderer: THREE.WebGLRenderer, setup: RaceSetup, pad: number | undefined, yieldFrame: () => Promise<void>) {
+    const scene = new THREE.Scene();
+    try {
+      const track = buildRoad(scene, setup.trackId);
+      await yieldFrame();
+      buildEnvironment(scene, track);
+      await yieldFrame();
+      return new Game(renderer, scene, setup, pad, track);
+    } catch (error) {
+      disposeEnvironment();
+      disposeCityBuild();
+      disposeScene(scene);
+      throw error;
+    }
+  }
+
+  /** The constructor has snapped the visuals and camera. Leave the clock and inputs untouched. */
+  drawStill(finish = false) {
+    if (finish) {
+      // Frame the finish from the car's rear quarter, leaving the right side for standings.
+      const car = this.world.player.vis.root;
+      const camera = this.camera;
+      camera.fov = 43;
+      const side = this.world.player.phys.proj.lateral > 0 ? 1 : -1;
+      camera.position.copy(car.localToWorld(new THREE.Vector3(side * 4.1, 2.15, -6.55)));
+      camera.lookAt(car.localToWorld(new THREE.Vector3(0, 1.6, 0)));
+      camera.setViewOffset(innerWidth, innerHeight, innerWidth * .25, 0, innerWidth, innerHeight);
+      this.fx.motion.enabled = false;
+    }
+    this.draw.frame!(0, 1, performance.now() / 1000);
+  }
+
+  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setup: RaceSetup = defaultRaceSetup(),
+    padIndex?: number, prepared?: DrivingRoute) {
     if (setup.entrants.filter(e => e.driver === 'player').length > 1) {
       throw new Error('local multiplayer not supported yet');
     }
@@ -152,12 +195,11 @@ export class Game {
     // race setup and live mid-race edits continue to work in raceSystem and raceHudSystem.
     RACE.laps = setup.laps;
 
-    const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 7000);
+    const camera = this.camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 7000);
 
     const trackDef = getTrackDef(setup.trackId);
-    const track = trackDef.build();
-    scene.add(track instanceof NetworkRoute ? buildNetworkMesh(track) : buildTrackMesh(track));
-    buildEnvironment(scene, track);
+    const track = prepared ?? buildRoad(scene, setup.trackId);
+    if (!prepared) buildEnvironment(scene, track);
     const fx = (this.fx = createPostFx(renderer, scene, camera));
 
     // --- Physics + cars ------------------------------------------------------
@@ -217,7 +259,7 @@ export class Game {
       hudSystem(world, dev, autopilot),
       raceHudSystem(world, this.bus),
       overlay.system,
-      renderSystem(fx, scene, world.player.vis.root),
+      this.draw = renderSystem(fx, scene, world.player.vis.root),
     ];
 
     kb.onPress('KeyO', () => {
@@ -262,6 +304,7 @@ export class Game {
       fx.resize(w, h);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      if (this.rafId === null) this.drawStill(!!camera.view?.enabled);
     };
     window.addEventListener('resize', this.onResize);
 

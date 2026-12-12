@@ -30,10 +30,11 @@
   --item: 4.65vh;
   --menu: 6.6vh;
   --heading: 8.4vh;
+  --mark: 12vh;
   --logo: 15vh;
   --model: 27vh;
-  --place: 49vh;
-  --winner: 62vh;
+  --place: 37vh;
+  --winner: 45vh;
   --type: Teko, "Barlow Condensed";
 }
 body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, .lil-gui) { display: none !important }
@@ -49,10 +50,22 @@ body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, .lil-gui) { display: 
 #loading { display: grid; place-items: center; background: var(--navy) }
 .emblem {
   font: italic 800 var(--item)/.85 var(--type);
-  letter-spacing: -.075em;
+  letter-spacing: -.11em;
   color: var(--white);
   border-bottom: .1em solid var(--magenta);
-  transform: scaleX(1.22);
+  transform: skewX(var(--skew)) scaleX(1.25);
+  padding-right: .1em;
+  position: relative;
+}
+.emblem::before {
+  content: "";
+  position: absolute;
+  top: .25em;
+  right: 98%;
+  width: .6em;
+  height: .22em;
+  background: var(--cyan);
+  clip-path: polygon(0 0,100% 0,100% 100%,30% 100%,30% 70%,88% 60%,0 40%);
 }
 .emblem::first-letter { color: var(--cyan) }
 #loading .emblem { font-size: var(--logo) }
@@ -113,8 +126,8 @@ body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, .lil-gui) { display: 
   display: grid;
   justify-items: start;
   font-size: var(--logo);
-  line-height: .74;
-  letter-spacing: -.055em;
+  line-height: .7;
+  letter-spacing: -.073em;
   transform: rotate(-5deg) scaleX(1.16);
   transform-origin: left;
   margin-bottom: 4vh;
@@ -126,11 +139,11 @@ body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, .lil-gui) { display: 
   paint-order: stroke fill;
   text-shadow: .034em .07em var(--navy);
 }
-.logo strong { margin-left: .2em }
+.logo strong { margin-left: .38em }
 .logo em { color: var(--cyan) }
 .logo span {
   position: relative;
-  margin: .23em 0 0 auto;
+  margin: .17em 0 0 auto;
   width: 86%;
   color: var(--white);
   font-size: var(--menu);
@@ -151,37 +164,44 @@ body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, .lil-gui) { display: 
   inset: 18% 88% 24% -36%;
   clip-path: polygon(0 0,100% 0,100% 100%,12% 100%,12% 65%,70% 52%,0 36%);
 }
-#shell.home .list { width: 24vw; gap: .6vh }
-#shell.home .list button {
-  padding: .9vh 1.8vw 1.4vh;
-  font-size: var(--menu);
-  background: var(--white);
-  color: var(--navy);
+#shell.home .logo { font-size: var(--mark); margin-bottom: 6vh }
+#shell.home .logo span { font-size: var(--item) }
+#shell:is(.home,.pause,.results) .list { gap: .7vh; width: auto }
+#shell:is(.home,.pause,.results) .list button {
+  padding: .7vh 0;
+  width: fit-content;
+  font: 600 var(--item)/1 var(--type);
+  color: var(--white);
+  text-shadow: .05em .055em var(--navy), 0 0 .15em var(--navy);
+  background: none;
+  transition: transform 130ms ease-out;
+  transform-origin: left;
+  outline: none;
 }
-#shell.home .list button:focus {
-  background: var(--cyan);
-  box-shadow: .48vw .55vh var(--navy);
-  z-index: 1;
+#shell:is(.home,.pause,.results) .list button:hover { color: var(--cyan) }
+#shell:is(.home,.pause,.results) .list button:focus {
+  font: italic 800 var(--item)/1 var(--type);
+  transform: translateX(.9vw) scale(1.24);
+  animation: none;
 }
-#shell.home .list button:focus::after { content: "»"; float: right }
-#shell.title .primary { margin: 3vh 0 0 1vw; padding: 2vh 2.5vw; animation: pulse 1.3s infinite ease-out }
-.caption {
+#shell:is(.home,.pause,.results) .list button:focus::after {
+  content: "";
   position: absolute;
-  right: 4vw;
-  bottom: 4vh;
-  display: flex;
-  align-items: center;
-  gap: .7vw;
-  color: var(--navy);
+  inset: auto -26% -.15vh -5%;
+  height: .58vh;
+  background: var(--cyan);
+  transform: skewX(var(--skew));
+  clip-path: polygon(0 0,100% 0,78% 100%,0 100%);
 }
-.caption strong { font: italic 800 var(--item)/1 var(--type) }
-.caption small { background: var(--navy); color: var(--white); padding: .35em .55em }
+#shell.home .list { margin-left: 2vw; gap: 1.4vh }
+#shell.home .list button, #shell.home .list button:focus { font-size: var(--menu) }
+#shell.title .primary { margin: 3vh 0 0 1vw; padding: 1.2vh 2vw; animation: pulse 1.3s infinite ease-out }
 
 /* Shared controls */
 #shell footer {
   position: absolute;
   inset: auto 0 0;
-  height: 8vh;
+  height: 6.8vh;
   padding: 0 4vw;
   background: var(--navy);
   display: flex;
@@ -189,7 +209,7 @@ body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, .lil-gui) { display: 
   gap: 2vw;
 }
 #shell footer button { font: 600 var(--small)/1 var(--type); padding: .3vh }
-footer .emblem { margin-left: auto }
+footer .emblem { margin-left: auto; font-size: var(--value) }
 #shell kbd {
   display: inline-block;
   text-align: center;
@@ -206,12 +226,18 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
   display: grid;
   grid-template-columns: 1fr auto 40% auto;
   align-items: center;
-  font-size: var(--value);
+  font: 600 var(--value)/1 var(--type);
 }
 #shell .option span { padding: 0 .4em; font-size: var(--item); line-height: .85 }
 #shell .option strong { text-align: center; font: 600 var(--value)/1 var(--type) }
 #shell.board { background: var(--white); color: var(--navy) }
 #shell.board article { padding-left: 9vw }
+#shell.board .option:not(:focus) { background: none; color: var(--navy); border-bottom: .2vh solid }
+#shell.board .option b { font-weight: 600 }
+#shell.pause { background: none }
+#shell.pause article { background: var(--navy); width: 36vw; padding-left: 6vw; bottom: 6.8vh }
+#shell.pause h1 { padding: 0; transform: none; box-shadow: none; color: var(--cyan) }
+#shell.pause .list { gap: 2vh }
 #shell.board h1, #shell.picker h1 {
   padding: 0 1.7vw .7vh;
   background: var(--navy);
@@ -233,14 +259,14 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
 #shell.picker h1 { margin: 0 0 .7vh 1vw }
 .model {
   position: absolute;
-  top: 2vh;
+  top: -1vh;
   left: 33vw;
   width: 67vw;
   white-space: nowrap;
   pointer-events: none;
   overflow: hidden;
   text-align: center;
-  opacity: .57;
+  opacity: .75;
 }
 .model strong {
   display: block;
@@ -266,17 +292,17 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
 .bars .filled { background: var(--cyan); opacity: 1 }
 .bars .roll { text-align: right; font-size: var(--value) }
 #shell .specs p { text-transform: none; margin-top: .95vh; font-size: var(--small) }
-#shell.picker .option { grid-template-columns: 1fr auto 54% auto; padding: 1vh 1.1vw }
-#shell.picker .option strong { font-size: var(--body) }
+#shell.picker .option { grid-template-columns: 1fr auto 67% auto; padding: 1vh .75vw; margin-top: -1.3vh; font-size: var(--small) }
+#shell.picker .option strong { font-size: var(--small) }
 #shell.picker .option:focus { background: var(--cyan) }
 .swatches {
   display: grid;
   grid-template-columns: repeat(6,1fr);
-  gap: 1.35vh .35vw;
+  gap: 1.1vh .35vw;
   padding: 1.5vh .75vw;
   margin-top: -1.3vh;
 }
-#shell .swatches button { padding: 0; height: 5.6vh; transition: transform 120ms ease-out }
+#shell .swatches button { padding: 0; height: 4.4vh; transition: transform 120ms ease-out }
 #shell .swatches button.chosen { transform: translateY(-.6vh); outline: .37vh solid var(--cyan) }
 #shell .swatches small {
   position: absolute;
@@ -304,51 +330,60 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
   width: 68vw;
   display: flex;
   gap: .6vw;
-  padding: 1vh .5vw;
+  background: var(--navy);
+  padding: 0;
   overflow: hidden;
 }
 #shell.picker .cards button {
   flex: 0 0 32.6%;
   padding: 1.1vh 1.2vw 1.4vh;
-  font-size: var(--item);
+  font: 600 var(--item)/1 var(--type);
 }
 #shell.picker .cards small { display: flex; justify-content: space-between; margin-bottom: .6vh }
-#shell.picker .cards b { background: var(--white); color: var(--navy); padding: 0 .45em }
-#shell.picker .cards .chosen { box-shadow: 0 -.7vh var(--cyan) }
+
+#shell.picker .cards .chosen { box-shadow: inset 0 .5vh var(--cyan); font-style: italic; font-weight: 800 }
 #shell.picker .cards button:focus { animation: snap 120ms ease-out }
-#shell.picker .primary { position: absolute; right: 4vw; bottom: 4vh; width: 22vw; height: 10vh }
+#shell.picker .primary { position: absolute; right: 4vw; bottom: 3vh; width: 22vw; height: 10vh }
 
 
 /* Finish */
-#shell.results { background: var(--white); color: var(--navy) }
-#shell.results article { padding-left: 39vw; gap: 2.2vh }
+#shell.results { color: var(--white) }
+#shell.results article {
+  inset: 0 0 6.8vh 51vw;
+  padding: 0 3vw;
+  gap: 1.85vh;
+  background: var(--navy);
+}
 #shell.results h2 { line-height: .83 }
 #shell .podium {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: 34vw;
+  inset: 0 100% auto auto;
+  width: 51vw;
+  height: 43vh;
   display: flex;
   justify-content: center;
   align-items: center;
   color: var(--white);
-  background: var(--navy);
   isolation: isolate;
+  text-shadow: .08em .08em var(--navy);
 }
 .podium::before {
   content: "";
   position: absolute;
   inset: 0 0 auto;
-  height: 6vh;
-  background: repeating-conic-gradient(var(--white) 0 25%, var(--navy) 25% 50%) 0 0 / 6vh 6vh;
+  height: 2vh;
+  background: repeating-conic-gradient(var(--white) 0 25%, var(--navy) 25% 50%) 0 0 / 2vh 2vh;
 }
 .podium strong {
   font: 600 var(--place)/1 var(--type);
   transform: skewX(var(--skew)) translateY(.06em);
 }
-.podium sup { position: absolute; left: 78%; top: 40%; font-size: var(--menu) }
+.podium sup { position: absolute; left: 60%; top: 29%; font-size: var(--menu) }
 .podium em {
   position: absolute;
-  bottom: 14vh;
+  bottom: 0;
+  text-shadow: none;
+  font-size: var(--menu);
   padding: 0 2vw .7vh;
   transform: skewX(var(--skew));
   background: var(--cyan);
@@ -357,9 +392,9 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
 .win .podium strong {
   color: var(--yellow);
   font-size: var(--winner);
-  transform: skewX(var(--skew)) translateY(-.02em);
+  transform: skewX(var(--skew)) translateY(-.035em);
 }
-.win .podium sup { left: 68%; top: 32%; color: var(--yellow) }
+.win .podium sup { left: 57%; top: 23%; color: var(--yellow) }
 .win .podium em { background: var(--yellow) }
 .win .podium::after {
   content: "";
@@ -370,8 +405,7 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
   clip-path: polygon(0 12%,45% 40%,28% 0,57% 40%,100% 14%,67% 48%,100% 58%,64% 55%,100% 94%,50% 60%,20% 100%,40% 56%,0 73%,33% 50%);
   animation: burst 180ms ease-out both;
 }
-#shell.win { background: var(--yellow) }
-.results table { width: 100%; text-align: left; border-collapse: collapse; background: var(--white) }
+.results table { color: var(--navy); width: 100%; text-align: left; border-collapse: collapse; background: var(--white) }
 .results :is(td,th) { border-bottom: .22vh solid var(--navy); padding: 1.1vh 1vw }
 .results th { background: var(--navy); color: var(--white); letter-spacing: .07em; font-size: var(--small) }
 .results td { font-size: var(--value) }
@@ -387,15 +421,15 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
   color: var(--white);
   font: italic 800 var(--small)/1 var(--type);
 }
-.reward { width: 100%; display: flex; justify-content: space-between; border: .3vh dashed; padding: 1vh 1vw }
-#shell.results .list { display: flex; width: 100%; gap: 1vw }
-#shell.results .list button { flex: 1; text-align: center }
+.reward { width: 100%; display: flex; justify-content: space-between; border-bottom: .2vh solid; padding: 1vh 0; font-size: var(--small) }
+#shell.results article .list { display: flex; gap: 4vw; margin-top: 1.6vh }
 
 .roll { display: inline-block; overflow: hidden; vertical-align: middle }
 .roll > span { display: block; animation: roll 170ms ease-out }
 .wipe {
   position: absolute;
   inset: 0 -15vw;
+  z-index: 2;
   background: var(--navy);
   border-right: 4vw solid var(--cyan);
   pointer-events: none;
@@ -411,7 +445,95 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
 @keyframes slide { from { transform: translateX(55%) } }
 @keyframes roll { from { transform: translateY(100%) } }
 @keyframes pulse { 0%, 24%, 100% { transform: scale(1) } 12% { transform: scale(1.055) } }
+/* Destination poster */
+#shell.poster article {
+  inset: 0;
+  background: var(--navy) center / cover;
+  background-size: max(112vw, 199vh) auto;
+  justify-content: flex-start;
+  padding: 5vh 6vw;
+}
+#shell.poster article::before {
+  content: "";
+  position: absolute;
+  inset: 0 100% 0 -9vw;
+  background: var(--navy);
+  border-left: 2vw solid var(--cyan);
+}
+.poster .emblem { margin-left: 1vw; text-shadow: .05em .05em var(--navy) }
+#shell.poster h1 {
+  display: grid;
+  font-size: var(--logo);
+  line-height: .8;
+  letter-spacing: -.055em;
+  margin: 4vh 0 1vh;
+  text-shadow: .04em .05em var(--navy);
+  -webkit-text-stroke: .055em var(--navy);
+  paint-order: stroke fill;
+}
+#shell.poster p, #shell.board .track small {
+  background: var(--navy);
+  padding: .5em .85em;
+  color: var(--white);
+  letter-spacing: .08em;
+}
+.poster section {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 3vh 5vw;
+  display: flex;
+  gap: 4vw;
+  font-size: var(--value);
+  background: var(--navy);
+  overflow: hidden;
+}
+.poster section::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 30%;
+  height: .55vh;
+  background: var(--cyan);
+  animation: travel 1.1s linear infinite;
+}
+.poster section strong { margin-left: auto; color: var(--cyan); font-weight: 600 }
+.circuit {
+  position: absolute;
+  top: 6vh;
+  right: 5vw;
+  text-align: center;
+  color: var(--white);
+  text-shadow: .06em .06em var(--navy);
+}
+.circuit svg { display: block; width: 33vh; filter: drop-shadow(.18vh .25vh .15vh var(--navy)) }
+.circuit path { stroke: var(--white); stroke-width: 5; fill: none; stroke-linejoin: round }
+.circuit circle { fill: var(--magenta); stroke: var(--white); stroke-width: 2 }
+.circuit .trace { stroke: var(--cyan); stroke-dasharray: 1; animation: trace 2s linear infinite }
+.circuit .marker { position: absolute; top: 0; left: 0; width: 100%; aspect-ratio: 1; z-index: 1 }
+.circuit .marker::after {
+  content: "";
+  position: absolute;
+  inset: -.7vh auto auto -.7vh;
+  width: 1.4vh;
+  height: 1.4vh;
+  background: var(--cyan);
+  border: .21vh solid var(--white);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+#shell.board .track { background: var(--navy) center / cover; justify-items: start; color: var(--white) }
+#shell.board .track strong { text-shadow: .05em .05em var(--navy) }
+#shell.board .track small { font-size: var(--small); letter-spacing: 0 }
+#shell.board .track:focus { outline: .52vh solid var(--cyan); border-color: var(--cyan) }
+.track .circuit { top: 1vh; right: 1vw; font: 600 var(--small)/1 var(--type) }
+.track svg { width: 10vh }
+#shell.board .single .cards { display: block }
+#shell.board .single .track { width: 100%; min-height: 56vh; padding: 4vh 3vw; font-size: var(--heading) }
+.single .circuit { top: 4vh; right: 3vw; font-size: var(--value) }
+.single svg { width: 30vh }
+@keyframes travel { from { transform: translateX(-100%) } to { transform: translateX(340%) } }
+@keyframes trace { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
 @media (prefers-reduced-motion: reduce) {
   #shell *, #shell *::before, #shell *::after { animation: none !important; transition: none !important }
-  #shell .wipe, #shell .list button:focus::before, .win .podium::after { display: none }
+  #shell .marker, #shell .trace, #shell .wipe, #shell .list button:focus::before, .win .podium::after { display: none }
 }

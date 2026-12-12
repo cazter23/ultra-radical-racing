@@ -4,6 +4,7 @@ import { resolveLoadout, type CarLoadout } from './customization';
 import { clearCarMaterials } from './carMesh';
 import { disposeScene } from '../game/Game';
 import { buildEnvironment, disposeEnvironment, prepareSunMeshes, updateSunShadow } from '../render/environment';
+import { overlook, parkingPier } from '../render/bayOverlook';
 import { disposeCityBuild } from '../render/city';
 import { createPostFx } from '../render/postfx';
 import { getTrackDef } from '../tracks/registry';
@@ -11,8 +12,8 @@ import { getTrackDef } from '../tracks/registry';
 // Horizontal orbit angle, distance, height above deck and horizontal framing.
 const shots = {
   title: [0.66, 7.35, 1.15, .155],
-  home: [0.86, 7.75, 1.42, .15],
-  picker: [1.02, 8, 1.55, .15],
+  home: [0.86, 7.55, 1.41, .15],
+  picker: [1.02, 8.25, 1.64, .15],
   garage: [0.78, 7.85, 1.32, .15],
 };
 export type Shot = keyof typeof shots;
@@ -25,27 +26,30 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   const resolved = resolveLoadout(loadout);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 7000);
-  const sky = buildEnvironment(scene, getTrackDef('legacy').build());
-  const deck = params ? .12 : 68;
+  const sky = buildEnvironment(scene, getTrackDef(params ? 'legacy' : 'c1-shinkai-bay').build());
+  const origin = params ? new THREE.Vector3(0, .12, 0) : overlook;
+  const yaw = -.82;
   if (!params) {
-    // Reuse the city skyline and cloud shader with a clearer afternoon sky.
+    parkingPier(scene);
+    if (scene.fog instanceof THREE.FogExp2) scene.fog.density = .00165;
     sky.uMid.value.setRGB(.015, .31, .98);
     sky.uHorizon.value.setRGB(.46, .84, 1);
     sky.uCloudAmount.value = .74;
   }
   let visual = getCarModel(resolved.car.model).build(resolved.paint);
   function place() {
-    visual.root.position.y = deck;
-    visual.root.rotation.y = params ? 0 : Math.PI;
+    visual.root.position.copy(origin);
+    visual.root.rotation.y = params ? 0 : yaw;
     scene.add(visual.root);
   }
   place();
-  const stage = new THREE.Mesh(params ? new THREE.CylinderGeometry(3.5, 3.6, .12, 80)
-    : new THREE.BoxGeometry(26, .12, 26),
-    new THREE.MeshStandardMaterial({ color: params ? 0x667582 : 0xfff8e9, roughness: .6 }));
-  stage.position.y = deck - .06;
-  stage.receiveShadow = true;
-  scene.add(stage);
+  if (params) {
+    const stage = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.6, .12, 80),
+      new THREE.MeshStandardMaterial({ color: 0x667582, roughness: .6 }));
+    stage.position.y = .06;
+    stage.receiveShadow = true;
+    scene.add(stage);
+  }
   prepareSunMeshes(scene);
   const fx = createPostFx(renderer, scene, camera);
   const caption = document.createElement('div');
@@ -54,7 +58,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   if (params) document.body.append(caption);
   const hint = document.getElementById('hint');
   const oldHint = hint?.innerHTML ?? ''; if (hint) hint.innerHTML = '';
-  const target = new THREE.Vector3(0, params ? .65 : deck + .85, 0);
+  const target = origin.clone().setY(params ? .65 : origin.y + .87);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let shot: Shot = 'title';
   const current = [...shots.title], from = [...current];
@@ -103,9 +107,9 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
         current[i] = THREE.MathUtils.lerp(from[i], shots[shot][i], 1 - (1 - t) ** 3);
       }
       const swing = whip && !reduced.matches ? .16 * Math.max(0, 1 - (now - whip) / 150) ** 3 : 0;
-      angle = current[0] + swing + (reduced.matches ? 0 : .045 * Math.sin(now / 4100));
+      angle = yaw + current[0] + swing + (reduced.matches ? 0 : .045 * Math.sin(now / 4100));
       distance = current[1] * Math.max(1, 16 / 9 / camera.aspect);
-      camera.position.set(-Math.sin(angle) * distance, deck + current[2], -Math.cos(angle) * distance);
+      camera.position.set(origin.x + Math.sin(angle) * distance, origin.y + current[2], origin.z + Math.cos(angle) * distance);
       camera.setViewOffset(innerWidth, innerHeight, -innerWidth * current[3], 0, innerWidth, innerHeight);
     }
     camera.lookAt(target);

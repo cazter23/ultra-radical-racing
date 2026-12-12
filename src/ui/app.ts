@@ -12,6 +12,7 @@ import { loadSettings, saveSettings } from '../meta/settings';
 import { setGfxPreset } from '../render/postfx';
 import { RENDER } from '../render/renderConfig';
 import { getTrackDef, TRACKS } from '../tracks/registry';
+import { loading } from './circuit';
 import { mainMenu, pause, results, title } from './screens';
 import { setup } from './setup';
 import { ScreenStack, type Context } from './stack';
@@ -26,6 +27,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   let state: State | undefined;
   let last: RaceSetup;
   let shown = '';
+  let pending: AbortController | undefined;
   const nav: ScreenStack = new ScreenStack(() => ctx);
   const ctx: Context = {
     nav, settings, device: 'keyboard', dev: params.has('dev'), mode: MODES[0], options: {},
@@ -49,6 +51,9 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   }
   function leave() {
     nav.clear();
+    release();
+  }
+  function release() {
     if (state?.kind === 'race') state.game.dispose();
     else state?.showroom.dispose();
     state = undefined;
@@ -71,13 +76,21 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     nav.push(mainMenu());
     if (toSetup) setup(ctx);
   }
-  function start(config: RaceSetup): Game {
-    leave();
-    last = config;
+  function pad() {
     const device = ctx.players[0].device;
-    const game = new Game(renderer, new THREE.Scene(), config, typeof device === 'number' ? device : undefined);
+    return typeof device === 'number' ? device : undefined;
+  }
+  function direct(config: RaceSetup): Game {
+    leave();
+    const game = new Game(renderer, new THREE.Scene(), config, pad());
+    attach(config, game);
+    game.start();
+    return game;
+  }
+  function attach(config: RaceSetup, game: Game) {
+    last = config;
     state = { kind: 'race', game };
-    debug.urr.newRace = (overrides?: Partial<RaceSetup>) => start({
+    debug.urr.newRace = (overrides?: Partial<RaceSetup>) => direct({
       ...config, ...overrides,
       traffic: { ...config.traffic, ...overrides?.traffic },
       entrants: (overrides?.entrants ?? config.entrants).map(e => ({ ...e })),
@@ -86,10 +99,47 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     game.bus.on('raceFinish', ({ results: order }) => queueMicrotask(() => {
       if (state?.kind !== 'race' || state.game !== game) return;
       game.pause();
+      game.drawStill(true);
       nav.replace(results(game.world, order, getTrackDef(config.trackId).name));
     }));
-    game.start();
-    return game;
+  }
+
+  async function start(config: RaceSetup) {
+    if (pending) return;
+    pending = new AbortController();
+    const { signal } = pending;
+    const frame = async () => {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      signal.throwIfAborted();
+    };
+    try {
+      nav.replace(loading(getTrackDef(config.trackId), config));
+      // Allow layout and a paint before tearing down the outgoing scene.
+      await frame();
+      await frame();
+      release();
+      await frame();
+      const game = await Game.prepare(renderer, config, pad(), frame);
+      attach(config, game);
+      await frame();
+      game.drawStill();
+      await frame();
+      const poster = document.querySelector<HTMLElement>('#shell.poster article')!;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        await poster.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(110%)' }],
+          { duration: 170, easing: 'ease-out', fill: 'forwards' }).finished;
+      }
+      signal.throwIfAborted();
+      nav.clear();
+      game.start();
+    } catch (error) {
+      if (!signal.aborted) {
+        console.error('Unable to load circuit', error);
+        home();
+      }
+    } finally {
+      pending = undefined;
+    }
   }
 
   const stop = menuInput(() => !!nav.top, (action, device) => {
@@ -107,6 +157,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   window.addEventListener('pointerdown', pointer);
   window.addEventListener('pagehide', e => {
     if (e.persisted) return;
+    pending?.abort();
     stop();
     window.removeEventListener('pointerdown', pointer);
     leave();
@@ -114,7 +165,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   });
   apply();
   const flags = ['track', 'car', 'paint', 'laps', 'seed', 'autopilot', 'traffic', 'difficulty'];
-  if (!params.has('menu') && flags.some(f => params.has(f))) start(raceSetupFromSearch(location.search));
+  if (!params.has('menu') && flags.some(f => params.has(f))) direct(raceSetupFromSearch(location.search));
   else {
     preview(ctx.players[0].loadout);
     nav.push(title());
