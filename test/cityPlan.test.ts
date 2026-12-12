@@ -21,7 +21,7 @@ import { planNetworkDecor } from '../src/render/networkDecor';
 import { createCityBatches } from '../src/render/cityKit';
 import { emitAkibaCrossing, emitShop } from '../src/render/buildingKit';
 import { rectPoints } from '../src/render/cityGrid';
-import { FLOOR, isShoppingStreet } from '../src/render/districts';
+import { BLOCKLIST, BUSINESSES, FLOOR, SIGN_CAPACITY, shopName, isShoppingStreet } from '../src/render/districts';
 import { ELEVATION_TRACK } from '../src/track/elevationTrackDef';
 import { JUNCTION_TRACK } from '../src/track/junctionTrackDef';
 import { NetworkRoute, type CompiledEdge } from '../src/track/NetworkRoute';
@@ -463,6 +463,38 @@ it('Akiba has reproducible shop terraces with clear projecting signs and connect
     expect(plan.roads.clearance(p.x, p.z)).toBeGreaterThanOrEqual(1);
     if (p.from) expect(plan.poles.some(q => q.x === p.from!.x && q.z === p.from!.z)).toBe(true);
   }
+});
+
+it('assigns deterministic distinct businesses along each Akiba terrace and across nearby blocks', () => {
+  const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+  const build = () => planNetworkCity(route, {
+    reserve(grid, roads) { planNetworkDecor(route, grid, roads); },
+  }).buildings.filter(b => b.shop);
+  const shops = build();
+  const identities = shops.map(b => b.business!);
+  expect(build().map(b => b.business)).toEqual(identities);
+  expect(new Set(identities.map(a => a.type)).size).toBe(BUSINESSES.length);
+  expect(new Set(identities.map(a => a.slot)).size).toBe(shops.length);
+  expect(shops.length).toBeLessThanOrEqual(SIGN_CAPACITY);
+  for (const [i, a] of shops.entries()) {
+    const { name, type } = identities[i];
+    expect(name).toMatch(/^[A-Z]+$/);
+    expect(BLOCKLIST.some(word => name.includes(word))).toBe(false);
+    if (i) expect(type).not.toBe(identities[i-1].type);
+    for (const b of shops.slice(0, i)) {
+      const distance = Math.hypot(a.cx-b.cx, a.cz-b.cz);
+      if (distance < 150) expect(name).not.toBe(b.business!.name);
+      if (distance < 20) expect(type).not.toBe(b.business!.type);
+    }
+  }
+  // Force collisions throughout an entire atlas, including blocked syllable pairs.
+  const used = new Set<string>();
+  for (let i = 0; i < SIGN_CAPACITY; i++) {
+    const name = shopName(0, used);
+    expect(BLOCKLIST.some(word => name.includes(word))).toBe(false);
+    used.add(name);
+  }
+  expect(used.size).toBe(SIGN_CAPACITY);
 });
 
 it('keeps Akiba back rows and nearby skyline plots at six to twelve storeys', () => {

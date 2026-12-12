@@ -207,6 +207,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     },
   });
   const batches = createCityBatches();
+  resources.materials.setShopSigns(plan.buildings.flatMap(b => b.business ? [b.business] : []));
   emitPlan(batches, plan, seeded((seed ^ EMIT_SALT) >>> 0), route);
   decor.decorate(batches, plan);
   options.decorate?.(batches, plan, route);

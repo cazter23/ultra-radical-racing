@@ -7,7 +7,7 @@
 //
 // Flat routes never come here: `city.ts` keeps its original flat placer and seeded PRNG sequence.
 // See docs/tracks/city-circuit-1/C1A-DESIGN.md §2.2.
-import { DISTRICTS, FLOOR, isShoppingStreet, originalRules, type ShopType, type Furniture } from './districts';
+import { BUSINESSES, SIGN_CAPACITY, shopName, type Business, DISTRICTS, FLOOR, isShoppingStreet, originalRules, type ShopType, type Furniture } from './districts';
 import { RENDER } from './renderConfig';
 import { BIOME_PALETTES } from './lookPresets';
 import { CELL, CLEAR, DECK, Occupancy, ROAD, STEP, TAKEN, rectPoints } from './cityGrid';
@@ -97,6 +97,7 @@ export interface PlannedPole {
 
 export interface PlannedBuilding {
   shop?: ShopType;
+  business?: Business;
   corner?: 'billboard' | 'plaza';
   midrise?: 'flats' | 'office';
   furniture?: Furniture;
@@ -996,6 +997,7 @@ function terrace(ctx: Ctx, a: PlanFrame, b: PlanFrame, side: number, rnd: () => 
         if (RENDER.streetscape && RENDER.buildingDetail >= 1 &&
             rectPoints(fx, fz, tx, tz, 1, 0.5, (u, v) => !ctx.grid.has(u, v, ROAD | DECK | TAKEN)
               && ctx.roads.clearance(u, v) >= CLEAR_GROUND)) {
+          // Preserve the original reservation and RNG draw. The business supplies the actual prop.
           shop.furniture = shops.furniture[Math.floor(rnd() * shops.furniture.length)];
           rectPoints(fx, fz, tx, tz, 1, 0.5, (u, v) => ctx.grid.mark(u, v, TAKEN));
         }
@@ -1005,6 +1007,26 @@ function terrace(ctx: Ctx, a: PlanFrame, b: PlanFrame, side: number, rnd: () => 
       }
     }
     start = s + step;
+  }
+}
+
+// The planner emits each side in street order. Also exclude nearby types across
+// block boundaries and junctions. No draws from either placement stream.
+function assignBusinesses(buildings: PlannedBuilding[]) {
+  const used = new Set<string>();
+  const shops = buildings.filter(b => b.shop);
+  for (const [slot, b] of shops.entries()) {
+    if (slot >= SIGN_CAPACITY) throw new Error('Akiba sign atlas full');
+    const distance = (a: PlannedBuilding) => Math.hypot(a.cx-b.cx, a.cz-b.cz);
+    const nearby = shops.slice(0, slot)
+      .filter(a => distance(a) < 51 || a === shops[slot-1])
+      .sort((a, c) => distance(a) - distance(c))
+      .slice(0, BUSINESSES.length - 1);
+    let type = Math.floor(hashUnit(b.cx, b.cz, 213) * BUSINESSES.length);
+    while (nearby.some(a => a.business!.type === type)) type = (type + 1) % BUSINESSES.length;
+    const name = shopName(hashUnit(b.cx, b.cz, 214), used);
+    used.add(name);
+    b.business = { type, name, slot };
   }
 }
 
@@ -1703,6 +1725,7 @@ export function planNetworkCity(route: NetworkRoute, options: NetworkCityPlanOpt
     }
     shopCorners(ctx);
     for (const edge of shopping) shoppingStreet(ctx, edge, options.seed ?? RENDER.citySeed);
+    assignBusinesses(plan.buildings);
   }
 
   // 5. Eye-level streetscape and pavement.

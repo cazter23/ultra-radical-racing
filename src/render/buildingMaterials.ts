@@ -1,3 +1,5 @@
+import { paintDisplays, paintSigns } from './shopArt';
+import type { Business } from './districts';
 // High-detail procedural Daytime Neo-Tokyo building materials, 12-style (4×3) albedo +
 // linear height/glass/meta atlases, and custom 3D interior-mapping parallax + normal-relief
 // + Fresnel specular shader.
@@ -31,7 +33,7 @@ export function cityAccent(hex: number, intensity = 1, x = 0, z = 0) {
   return new THREE.Color(paint).multiplyScalar(Math.min(1, intensity));
 }
 
-export type BuildingStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19;
+export type BuildingStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | { face: 'blade' | 'board' | 'display'; index: number };
 
 /** Tile origins in quarter-width and half-height units (normalised in the shader) for each Neo-Tokyo architectural style. */
 export const BUILDING_STYLE_QUADS: readonly (readonly [number, number])[] = [
@@ -44,9 +46,7 @@ export const BUILDING_STYLE_QUADS: readonly (readonly [number, number])[] = [
   [0.5, 0.5],  // 6: Terraced ribbon-window concrete + recessed emerald sky-planters
   [0.75, 0.5], // 7: Windowless cyber-industrial / data-centre ribbed vault + vents
   [0, 1], [0.25, 1], // 8–9: shopfront and residential
-  // Shop signs share two tiles. Integral Y beyond 1 selects a word within that tile.
-  [0.5, 1], [0.5, 2], [0.5, 3], [0.5, 4], // blade
-  [0.75, 1], [0.75, 2], [0.75, 3], [0.75, 4], [0.75, 5], [0.75, 6], // fascia, arcade, corner
+  [0.75, 1], [0.75, 2], // 10–11: arcade and corner
 ] as const;
 
 export const WIN_CELLS = 16; // each style tile holds WIN_CELLS × WIN_CELLS window bays
@@ -534,55 +534,20 @@ function paintIndustrialVault(p: DualPainter, tile: number, rnd: () => number) {
 }
 
 /** One 3.3 m floor per cell. Shop glass reaches the pavement, flats have paired sashes. */
-function paintShops(p: DualPainter, tile: number, storefront: boolean) {
+function paintResidential(p: DualPainter, tile: number) {
   const size = tile / WIN_CELLS;
   rect(p, 0, 0, tile, tile, '#fff9eb', 0.82, 0, 0.05);
   for (let y = 0; y < tile; y += size) {
     for (let x = 0; x < tile; x += size) {
-      const left = storefront ? 1 : 5, top = storefront ? 5 : 7;
-      const w = size - left * 2, h = storefront ? 26 : 16;
       rect(p, x, y, size, 1, '#a6afa9', 0.5, 0, 0.1);
       rect(p, x, y, 1, size, '#dee1da', 0.5, 0, 0.1);
-      rect(p, x + left - 1, y + top - 1, w + 2, h + 2, '#354154', 0.35, 0, 0.2);
-      rect(p, x + left, y + top, w, h, storefront ? '#9ad9ea' : '#6594ab', 0.2, 1, 0.1);
-      if (storefront) {
-        const bay = (x/size + 3*y/size) % 5;
-        if (bay === 0) {
-          rect(p, x + 3, y + 10, w - 4, 21, '#45718a', 0.3, 0.6, 0.1);
-          rect(p, x + 4, y + 21, w - 6, 2, '#fdf5df', 0.5, 0, 0.1);
-        }
-        for (const level of bay === 0 ? [] : bay === 1 ? [23, 30] : [15, 23, 30]) {
-          rect(p, x + 2, y + level, w - 2, 1.5, '#fff6d8', 0.5, 0, 0.1);
-          const goods = ['#ffbe42', '#37ad99', '#f85645', '#fff9d4'];
-          for (let i = 0; i < 6; i++) {
-            const height = 2 + (i + bay + level)%4;
-            rect(p, x + 2 + i*4.6, y + level - height, 3.6, height, goods[(level + i*bay) % 4], 0.4, 0, 0.1);
-          }
-        }
-      }
-      rect(p, x + size/2, y + top, 1.5, h, '#f5efe3', 0.7, 0, 0.2);
-      rect(p, x + left, y + top + 4, w, 1, '#485563', 0.6, 0, 0.15);
-      if (!storefront) rect(p, x + 3, y + top + h + 1, w + 4, 2, '#fffefa', 1, 0, 0.1);
+      rect(p, x + 4, y + 6, 24, 18, '#354154', 0.35, 0, 0.2);
+      rect(p, x + 5, y + 7, 22, 16, '#6594ab', 0.2, 1, 0.1);
+      rect(p, x + size/2, y + 7, 1.5, 16, '#f5efe3', 0.7, 0, 0.2);
+      rect(p, x + 5, y + 11, 22, 1, '#485563', 0.6, 0, 0.15);
+      rect(p, x + 3, y + 24, 26, 2, '#fffefa', 1, 0, 0.1);
     }
   }
-}
-
-/** Four vertical wordmark masks per tile, sampled once per sign face. */
-function paintBrands(p: DualPainter, tile: number, names: string[]) {
-  rect(p, 0, 0, tile, tile, '#000', 0.6, 0, 0);
-  const g = p.ga;
-  g.save();
-  g.fillStyle = '#fff';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.font = '900 116px sans-serif';
-  names.forEach((name, i) => {
-    const x = p.ox + (i + 0.5) * tile/4;
-    g.fillRect(x - 44, 20, 88, 9);
-    g.fillRect(x - 44, tile - 29, 88, 9);
-    for (let j = 0; j < name.length; j++) g.fillText(name[j], x, 46 + (j + 0.5) * 108, 96);
-  });
-  g.restore();
 }
 
 function paintFascias(p: DualPainter, tile: number, names: string[]) {
@@ -593,13 +558,10 @@ function paintFascias(p: DualPainter, tile: number, names: string[]) {
   g.fillStyle = '#fff';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = 'italic 900 84px sans-serif';
+  g.font = 'italic 900 164px sans-serif';
   names.forEach((name, i) => {
     const y = (i + 0.5)*tile/names.length;
     g.fillText(name, tile/2, y + 4, tile - 60);
-    if (i < 4) for (const x of [40, 383]) {
-      for (const dy of [-10, 6]) g.fillRect(x, y + dy, 88, 7);
-    }
   });
   g.restore();
 }
@@ -619,11 +581,10 @@ function createFacadeAtlases() {
   const rnd = seeded(7);
 
   // The new row occupies the top third. Translate the original painters down one tile.
-  paintShops({ ga, gd, ox: 0, oy: 0 }, tile, true);
-  paintShops({ ga, gd, ox: tile, oy: 0 }, tile, false);
-  const names = ['VYLU', 'POZU', 'ZIVU', 'MUVY'];
-  paintBrands({ ga, gd, ox: tile * 2, oy: 0 }, tile, names);
-  paintFascias({ ga, gd, ox: tile * 3, oy: 0 }, tile, [...names, 'AKIBA ARCADE', 'SUN STREET']);
+  rect({ ga, gd, ox: 0, oy: 0 }, 0, 0, tile, tile, '#fff', 0.5, 0, 0);
+  paintDisplays(ga);
+  paintResidential({ ga, gd, ox: tile, oy: 0 }, tile);
+  paintFascias({ ga, gd, ox: tile * 3, oy: 0 }, tile, ['AKIBA ARCADE', 'SUN STREET']);
   ga.translate(0, tile);
   gd.translate(0, tile);
   paintTechGlass({ ga, gd, ox: 0, oy: tile }, tile, rnd);                // Style 0: (0.00, 0.0)
@@ -764,7 +725,10 @@ function pavementTexture() {
 export function attachStyleAttribute(geo: THREE.BufferGeometry, styles: BuildingStyle[]) {
   const quadData = new Float32Array(Math.max(1, styles.length) * 2);
   for (let i = 0; i < styles.length; i++) {
-    const q = BUILDING_STYLE_QUADS[styles[i]];
+    const style = styles[i];
+    // Negative X selects the separate board/blade atlas. Y carries slot or display index.
+    const q = typeof style === 'number' ? BUILDING_STYLE_QUADS[style]
+      : [style.face === 'display' ? 0 : style.face === 'blade' ? -1 : -2, style.index + 1];
     quadData[i * 2] = q[0];
     quadData[i * 2 + 1] = q[1];
   }
@@ -786,6 +750,7 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
 
   const facadeUniforms = {
     uDetailMap: { value: detail },
+    uSigns: { value: null as THREE.CanvasTexture | null },
     uWindow: { value: RENDER.windowBrightness },
     uFacade: { value: RENDER.facadeBrightness },
     uShade: { value: RENDER.facadeShade },
@@ -854,8 +819,16 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
           if (aStyle.y > 0.9 && vRoof < 0.5) {
             vTileUv = uv * max(vec2(1.0), floor(face / uCell + 0.5)) / ${WIN_CELLS}.0 + offs;
             float word = aStyle.y - 1.0;
-            if (aStyle.x > 0.74) vTileUv = vec2(0.02 + uv.x*0.96, 1.0 - (word + 0.05 + (1.0-uv.y)*0.90)/6.0);
-            else if (aStyle.x > 0.49) vTileUv = vec2((word + uv.x*0.92 + 0.04)*0.25, 0.02 + uv.y*0.96);
+            if (aStyle.x < 0.0) {
+              vec2 origin = vec2(mod(word, 8.0)*256.0, (15.0-floor(word/8.0))*128.0);
+              vec2 pixel = aStyle.x < -1.5 ? vec2(3.0, 82.0) + uv * vec2(210.0, 44.0)
+                : vec2(218.0, 2.0) + uv * vec2(36.0, 124.0);
+              vTileUv = (origin + pixel) / 2048.0;
+            } else if (aStyle.x > 0.74) {
+              vTileUv = vec2(0.02 + uv.x*0.96, 1.0 - (word + 0.05 + (1.0-uv.y)*0.90)/2.0);
+            } else if (aStyle.x == 0.0) {
+              vTileUv = (vec2(mod(word, 3.0), 3.0-floor(word/3.0)) + 0.04 + uv*0.92) / vec2(3.0, 4.0);
+            }
           }
           cityWp = modelMatrix * instanceMatrix * vec4(position, 1.0);
           mat3 instRot = mat3(instanceMatrix[0].xyz / cs.x, instanceMatrix[1].xyz / cs.y, instanceMatrix[2].xyz / cs.z);
@@ -869,6 +842,7 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
         '#include <common>',
         `#include <common>
         uniform sampler2D uDetailMap;
+        uniform sampler2D uSigns;
         uniform float uWindow;
         uniform float uFacade;
         uniform float uShade;
@@ -1070,7 +1044,9 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
           finalRgb = mix(finalRgb, seamGlow, emissiveSeam);
         }
 
-        if (vQuad.y > 0.6 && vQuad.x < 0.1 && roof < 0.5) {
+        if (vQuad.x < 0.0 && roof < 0.5) {
+          finalRgb = texture2D(uSigns, vTileUv).rgb * (0.42 + light * 0.72);
+        } else if (vQuad.y > 0.6 && vQuad.x < 0.1 && roof < 0.5) {
           finalRgb = mix(finalRgb, diffuseColor.rgb * (0.32 + light * 0.62), 0.74);
         }
         if (vQuad.y > 0.6 && vQuad.x > 0.49 && roof < 0.5) {
@@ -1122,12 +1098,22 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
 
   return {
     facadeUniforms,
+    setShopSigns(shops: Business[]) {
+      facadeUniforms.uSigns.value?.dispose();
+      const signs = shops.length ? new THREE.CanvasTexture(paintSigns(shops)) : null;
+      if (signs) {
+        signs.colorSpace = THREE.SRGBColorSpace;
+        signs.anisotropy = 8;
+      }
+      facadeUniforms.uSigns.value = signs;
+    },
     facade,
     dark,
     glow: glowMat,
     pool,
     pavement,
     dispose() {
+      facadeUniforms.uSigns.value?.dispose();
       albedo.dispose();
       detail.dispose();
       metal.map.dispose();

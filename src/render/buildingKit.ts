@@ -2,7 +2,7 @@
 import { Color } from 'three';
 import type { CityBatches } from './cityKit';
 import type { PlannedBuilding, PlannedPole, PlannedOverhead } from './cityPlan';
-import { DISTRICTS, FLOOR } from './districts';
+import { BUSINESSES, DISTRICTS, FLOOR } from './districts';
 import { RENDER } from './renderConfig';
 import { emitStreetTree, emitVendingKiosk } from './streetscape';
 
@@ -24,42 +24,66 @@ function store(out: CityBatches, b: PlannedBuilding, paint: Color, trim: Color) 
   const { point, box } = frontage(out, b);
   const w = b.w - 0.06;
   for (const side of [-1, 1]) box(side*(w/2 - 0.15), 1.6, 0.05, 0.28, 3.2, 0.22, trim);
-  const depth = 1.6 + b.seed*0.18;
+  const { type, slot } = b.business!;
+  const { layout, board } = BUSINESSES[type];
+  const depth = layout === 'band' ? 0.68 : layout === 'hanging' ? 1.14 : 1.6 + b.seed*0.18;
+  // Leave a recessed door between the display and a projecting return at one end.
+  const side = b.seed < 0.5 ? -1 : 1;
+  const door = side*(w/2 - 1.17);
+  const glass = new Color(0x254659);
+  box(door, 1.32, 0.08, 1.56, 2.64, 0.18, glass);
+  box(door, 1.22, 0.19, 1.48, 0.095, 0.08, trim);
+  if (b.seed < 0.65) {
+    for (const dx of [-0.82, 0.82]) box(door+dx, 1.35, 0.26, 0.14, 2.7, 0.55, trim);
+    box(-side*0.9, 0.19, 0.22, w-2.25, 0.38, 0.51, paint);
+  }
   box(0, 3.1, depth/2, w, 0.18, depth, paint);
   box(0, 2.92, depth - 0.09, w, 0.42, 0.13, paint);
   box(0, 2.72, depth - 0.08, w, 0.055, 0.14, trim);
-  if (b.seed < 0.42) {
+  if (layout === 'cream') {
     for (let i = -3; i <= 3; i++) {
       box(w*i/8, 2.96, depth - 0.02, w/16, 0.32, 0.018, trim);
       box(w*i/8, 3.20, depth/2, w/16, 0.025, depth, trim);
     }
   }
 
-  const word = Math.floor((b.seed*37 % 1)*4);
-  const ink = paint.getHex() === 0xffc526 ? new Color(0x155089) : paint;
-  box(0, 3.94, 0.59, w, 1.5, 1.24, trim);
-  out.buildings.push({ ...point(0, 3.94, 1.24), yaw: b.yaw + Math.PI/2,
-    sx: w - 0.2, sy: 1.32, sz: 0.12, color: ink, style: ([14, 15, 16, 17] as const)[word] });
+  const [scale, height, projection] = board;
+  const width = scale*w;
+  const yBoard = 3.23 + height/2;
+  if (layout === 'hanging') {
+    for (const u of [-width/3, width/3]) box(u, 4.47, projection/2, 0.08, 0.56, projection, glass);
+  }
+  box(0, yBoard, projection/2, width, height, projection, trim);
+  out.buildings.push({ ...point(0, yBoard, projection), yaw: b.yaw + Math.PI/2,
+    sx: width - 0.1, sy: height - 0.1, sz: 0.1, color: paint, style: { face: 'board', index: slot } });
   if (b.corner || b.seed < 0.24) return;
 
   const u = (b.seed < 0.6 ? 1 : -1) * (w/2 - 0.54);
   const h = Math.min(b.h - 5, 6 + (b.seed*11 % 1)*3);
-  const y = 4.8 + h/2;
+  const y = 5 + h/2;
   box(u, y, 0.9, 0.28, h + 0.18, 1.8, trim);
   out.buildings.push({ ...point(u, y, 0.9), yaw: b.yaw, sx: 1.72, sy: h, sz: 0.34,
-    color: ink, style: ([10, 11, 12, 13] as const)[word] });
+    color: paint, style: { face: 'blade', index: slot } });
 }
 
 function middle(out: CityBatches, b: PlannedBuilding, paint: Color, trim: Color) {
   const { box } = frontage(out, b);
   const width = b.w * (b.shop === 'bay' ? 0.54 : 0.62);
   for (let y = b.corner === 'billboard' ? 5*FLOOR : 2*FLOOR; y < b.h - 0.1; y += FLOOR) {
-    if (b.shop === 'bay') {
+    const variant = Math.floor(b.seed*113 + y/FLOOR) % 5;
+    if ((b.shop === 'bay') !== (variant === 0)) {
+      if (variant === 2) box(-width*0.37, y+1.6, 0.39, width*0.19, 1.72, 0.05, trim);
       box(0, y + 1.6, 0.18, width, 1.85, 0.4, new Color(0x53819a));
       box(0, y + 2.57, 0.24, width + 0.16, 0.13, 0.54, trim);
       box(0, y + 0.65, 0.24, width + 0.16, 0.18, 0.54, paint);
       for (const side of [-1, 1]) box(side*width/5, y + 1.6, 0.4, 0.09, 1.73, 0.09, trim);
     } else {
+      if (variant === 1) {
+        box(-width*0.28, y+0.85, 0.39, 0.58, 1.2, 0.5, new Color(0x438455));
+      } else if (variant === 3) {
+        box(width*0.26, y+1.46, 0.23, 1, 0.7, 0.42, trim);
+        box(width*0.26, y+1.46, 0.46, 0.75, 0.44, 0.05, new Color(0x516774));
+      }
       box(0, y + 0.12, 0.43, width, 0.24, 0.92, trim);
       box(0, y + 0.6, 0.82, width, 0.8, 0.12, trim);
       box(0, y + 1.05, 0.82, width, 0.12, 0.14, paint);
@@ -96,14 +120,39 @@ function rod(out: CityBatches, a: Point, b: Point, size: number, color?: Color) 
 
 function furniture(out: CityBatches, b: PlannedBuilding, paint: Color, trim: Color) {
   const { box, point } = frontage(out, b);
-  if (b.furniture === 'vending') {
+  if (!b.furniture) return;
+  const prop = BUSINESSES[b.business!.type].prop;
+  const dark = new Color(0x25394a);
+  if (prop === 'seats') {
+    box(0, 0.38, 1, 0.12, 0.76, 0.12, dark);
+    box(0, 0.76, 1, 0.82, 0.09, 0.76, trim);
+    for (const u of [-0.68, 0.68]) {
+      box(u, 0.24, 1, 0.43, 0.48, 0.5, paint);
+      box(u*1.26, 0.7, 1, 0.08, 0.52, 0.5, paint);
+    }
+  } else if (prop === 'board') {
+    for (const v of [0.7, 1.4]) rod(out, point(0, 0, v), point(0, 1.25, 1.05), 0.1, paint);
+    box(0, 0.76, 1.29, 0.76, 0.92, 0.15, dark);
+    for (const y of [0.61, 0.76, 1]) box(0, y, 1.38, 0.49, 0.05, 0.04, trim);
+  } else if (prop === 'capsules' || prop === 'crates') {
+    for (const u of [-0.35, 0.35]) for (const y of [0.34, 1.02]) {
+      if (prop === 'crates' && u < 0 && y > 1) continue;
+      box(u, y, 1, 0.66, 0.66, 0.65, paint);
+      box(u, y+0.09, 1.34, 0.52, prop === 'crates' ? 0.09 : 0.36, 0.07, trim);
+      if (prop === 'capsules') box(u, y-0.19, 1.34, 0.21, 0.14, 0.08, dark);
+    }
+  } else if (prop === 'vending') {
     const p = point(0, -0.04, 1.05);
     emitVendingKiosk(out, p.x, p.y, p.z, Math.atan2(-b.nx, -b.nz), paint.getHex());
     for (let i = -2; i <= 2; i++) box(i*0.18, 1.38, 1.55, 0.11, 0.34, 0.04, trim);
-  } else if (b.furniture === 'planter') {
-    box(0, 0.23, 1, 1.8, 0.54, 0.8, trim);
-    box(0, 0.65, 1, 1.68, 0.36, 0.72, new Color(0x53924c));
-  } else if (b.furniture === 'bicycle') {
+  } else if (prop === 'buckets') {
+    for (const u of [-0.6, 0, 0.6]) {
+      box(u, 0.26, 1, 0.46, 0.52, 0.5, trim);
+      box(u, 0.63, 1, 0.39, 0.33, 0.42, new Color(0x53924c));
+      box(u, 0.89, 1, 0.55, 0.25, 0.6, u ? paint : new Color(0xffbe35));
+    }
+  } else if (prop === 'bicycle') {
+    box(0, 0.1, 1, 1.9, 0.2, 0.24, dark);
     const at = (u: number, y: number) => point(u, y, 1);
     for (const u of [-0.55, 0.55]) {
       const rim = (a: number) => at(u + Math.cos(a)*0.32, 0.29 + Math.sin(a)*0.32);
@@ -146,7 +195,7 @@ function billboard(out: CityBatches, b: PlannedBuilding, end: PlannedBuilding, p
     const { point, box } = frontage(out, side);
     for (const { y, h, color } of bands) box(0, y, 1.2, side.w, h, 2.44, color);
     out.buildings.push({ ...point(0, 10.6, 2.48), yaw: side.yaw + Math.PI/2,
-      sx: side.w - 0.24, sy: 3.2, sz: 0.18, color: paint, style: 19 });
+      sx: side.w - 0.24, sy: 3.2, sz: 0.18, color: paint, style: 11 });
   }
   const { point } = frontage(out, b);
   const step = Math.PI/16;
@@ -175,7 +224,7 @@ function plaza(out: CityBatches, b: PlannedBuilding, paint: Color, trim: Color) 
     box(i-3, 5.55 - (i-3)**2*0.1, 5, 1, 0.34, 10, i%2 ? trim : paint);
   }
   out.buildings.push({ ...point(0, 4.8, 10.1), yaw: b.yaw + Math.PI/2,
-    sx: 7.4, sy: 1.9, sz: 0.36, color: paint, style: 18 });
+    sx: 7.4, sy: 1.9, sz: 0.36, color: paint, style: 10 });
   for (const [u, v] of [[-6, 4], [-6, 10], [6, 9]]) {
     const p = point(u, 0.13, v);
     emitStreetTree(out, p.x, p.y, p.z, b.yaw, 1.35);
@@ -184,12 +233,12 @@ function plaza(out: CityBatches, b: PlannedBuilding, paint: Color, trim: Color) 
 
 export function emitShop(out: CityBatches, b: PlannedBuilding) {
   const tint = new Color(pick(rules.palette, (b.seed * 13) % 1));
-  const paint = new Color(pick(rules.accents, b.seed * 0.8));
+  const paint = new Color(BUSINESSES[b.business!.type].color);
   const trim = new Color(0xfffaf0);
   for (const base of [true, false]) {
     const sy = base ? FLOOR + 0.04 : b.h - FLOOR;
     out.buildings.push({ x: b.cx, y: b.y0 + (base ? -0.04 : FLOOR) + sy/2, z: b.cz,
-      yaw: b.yaw, sx: b.d, sy, sz: b.w, color: tint, style: base ? 8 : 9 });
+      yaw: b.yaw, sx: b.d, sy, sz: b.w, color: tint, style: base ? { face: 'display', index: b.business!.type } : 9 });
   }
   store(out, b, paint, trim);
   if (RENDER.buildingDetail >= 1) {
@@ -266,7 +315,7 @@ export function emitAkibaCrossing(out: CityBatches, o: PlannedOverhead) {
       for (const dy of [-0.45, 0, 0.45]) box(mid + u, deck + 1.85 + dy, side*2.15, 2 - Math.abs(dy)*2, 0.3, 0.1, cream);
     }
     out.buildings.push({ x: x + rx*mid + rz*side*2.15, y: deck + 1.85, z: z + rz*mid - rx*side*2.15,
-      yaw, sx: 15, sy: 3.25, sz: 0.42, color: blue, style: 18 });
+      yaw, sx: 15, sy: 3.25, sz: 0.42, color: blue, style: 10 });
   }
 }
 
