@@ -65,9 +65,9 @@ export const DRIVING_FX = {
   flameWidth: 0.3, // m half-width of the flame body
   flameBrightness: 1.3, // HDR multiplier
   flameFlicker: 0.18, // 0..1 share of the length that flickers
-  backfireFlash: 9, // HDR multiplier of the nitroStart flash
+  backfireFlash: 1.6, // HDR multiplier of the nitroStart flash
   backfireSparks: 9, // sparks per exhaust on nitroStart
-  backfireSmoke: 3, // smoke puffs per exhaust on nitroStart
+  backfireSmoke: 2, // smoke puffs per exhaust on nitroStart
   endSmoke: 4, // dark puffs per exhaust on nitroEnd
   endSmokeOpacity: 0.55,
   trailPool: 640, // ribbon quads, all cars
@@ -133,9 +133,11 @@ export const DRIVING_FX = {
   streetSkidBudget: 2600, // quads in the static old-marks mesh (halved on ?gfx=low)
   streetSkidOpacity: 0.24,
   streetSkidSeed: 8675309,
-  burnoutTime: 1.4, // s after the start that wheelspin can leave marks
+  burnoutTime: 0.9, // s after the start that wheelspin can leave marks
   burnoutMaxSpeed: 17, // m/s: marks stop once the car is going this fast
-  burnoutSmoke: 40, // puffs per second per rear wheel
+  burnoutSmoke: 12, // puffs per second per rear wheel
+  startPuffs: 2, // smoke puffs per rear wheel on raceStart
+  startPuffOpacity: 0.28,
   driftHazeMin: 1.3, // s of drifting before the corner stays hazy
   driftHazeLife: 3.6, // s
   driftHazeOpacity: 0.15,

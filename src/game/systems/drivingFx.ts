@@ -247,13 +247,14 @@ export function drivingFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Sc
       const h = world.cars[i].vis.root.rotation.y;
       const ch = Math.cos(h), sh = Math.sin(h);
       for (const rw of anchors[i].rearWheels) {
-        for (let k = 0; k < 4; k++) {
+        // A light grey wisp per wheel: the whole grid fires at once, so big pale puffs become a fog wall.
+        for (let k = 0; k < DRIVING_FX.startPuffs; k++) {
           s.x = p.x + rw.x * ch + rw.z * sh + rand(-0.3, 0.3); s.y = p.y + 0.3; s.z = p.z - rw.x * sh + rw.z * ch + rand(-0.3, 0.3);
-          s.vx = rand(-1.2, 1.2) - sh * rand(0.5, 3); s.vy = rand(0.4, 1.4); s.vz = rand(-1.2, 1.2) - ch * rand(0.5, 3);
-          s.life = rand(1.1, 1.7);
-          s.size0 = 0.7; s.size1 = rand(3.2, 4.8);
-          s.alpha = 0.5;
-          const g = rand(0.8, 0.9);
+          s.vx = rand(-1.2, 1.2) - sh * rand(0.5, 3); s.vy = rand(0.3, 1.0); s.vz = rand(-1.2, 1.2) - ch * rand(0.5, 3);
+          s.life = rand(0.7, 1.1);
+          s.size0 = 0.5; s.size1 = rand(1.8, 2.6);
+          s.alpha = DRIVING_FX.startPuffOpacity;
+          const g = rand(0.55, 0.68);
           s.r = g; s.g = g; s.b = g * 1.02;
           s.drag = 1.6; s.gravity = 0;
           smoke.spawn(s);
@@ -358,9 +359,9 @@ export function drivingFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Sc
       if (grounded && p.fwdSpeed < DRIVING_FX.burnoutMaxSpeed && p.longAccel > 3) {
         const spin = 1 - p.fwdSpeed / DRIVING_FX.burnoutMaxSpeed;
         markK = Math.max(markK, 0.55 + 0.4 * spin);
-        smokeK = Math.max(smokeK, 0.7 * spin + 0.3);
+        smokeK = Math.max(smokeK, 0.3 * spin + 0.1); // a light haze: the whole grid spins up at once
         wide = Math.max(wide, 1.3);
-        smokeRate = Math.max(smokeRate, DRIVING_FX.burnoutSmoke);
+        if (slideK <= 0) smokeRate = DRIVING_FX.burnoutSmoke; // its own (lower) rate unless the car is also sliding
       } else if (p.fwdSpeed >= DRIVING_FX.burnoutMaxSpeed) {
         st.burnout = 0;
       }
