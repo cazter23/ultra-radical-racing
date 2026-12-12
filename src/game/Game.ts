@@ -1,3 +1,4 @@
+import { crowdSystem } from '../render/meetPeople';
 // Browser-side game: builds the world from a RaceSetup, owns the event bus and the two ordered
 // system lists, runs the loop, and cleanly disposes every race-lifetime resource on `dispose()`.
 // Not Node-safe (Three.js scene, DOM, requestAnimationFrame); tests use `stepSystems.ts`,
@@ -246,6 +247,7 @@ export class Game {
     if (!new URLSearchParams(location.search).has('mute')) this.sound = audioSystem(world, this.bus, kb, input);
     this.frameSystems = [
       visualsSystem(world, this.bus),
+      crowdSystem(world, world.player.vis.root, scene),
       ...(trafficVis ? [trafficVisualsSystem(trafficVis)] : []),
       cam.system,
       nitroFxSystem(world, this.bus, scene, camera, drivingFx.pools), // before driving FX: it updates the shared pools

@@ -194,6 +194,7 @@ export interface NetworkRouteDefinition {
   landmarks?: readonly AuthoredLandmark[];
   /** Optional hand-placed monorail / skybridge / skytube spans for 'city' presentation (placed before any guessed span). */
   overheads?: readonly AuthoredOverhead[];
+  startArea?: StartArea;
   /** Visual shop corners. Position is the building centre, independent of junction geometry. */
   shopCorners?: readonly { kind: 'billboard' | 'plaza'; x: number; z: number }[];
   /** Optional bay water + seawall for 'city' presentation (C1a-5, M8). Visual only. */
@@ -270,4 +271,22 @@ export function createSection(): Section {
 }
 export function createProjection(): Projection {
   return { hint: { occurrence: 0, edgeId: '', segment: -1 }, s: 0, u: 0, lateral: 0, surfaceY: 0 };
+}
+
+/** Visual layout on a northbound start straight. All lengths are in metres. */
+export interface StartArea {
+  lots: readonly [x: number, z: number, width: number, depth: number, floors: number, transverse?: boolean][];
+  stand: [number, number];
+  portal: [number, number];
+  square: [number, number];
+  crossing: { z: number; pierX: number };
+  skyline: { east: number; north: number; cluster: number };
+  street: { halfWidth: number; from: number; to: number; lampX: number; treeX: number; shelters: number[] };
+  rows: { side: number; lamps: number[]; trees: number[] }[];
+  meet: {
+    gridZ: number; flagger: [number, number]; booth: [number, number]; truck: [number, number];
+    tents: [number, number][]; cars: [number, number][]; cabinets: [number, number][];
+    muralRange: [number, number]; hero: [number, number];
+  };
+  banners: Partial<Record<number, number>>;
 }

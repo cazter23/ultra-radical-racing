@@ -53,7 +53,7 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ S1 Shinkai Summer daylight, painted signage and coastal colours done. Next up is building and street detail.
 - ✅ K1 district rules and modular Akiba shops are in place. Next up is D1’s Akiba landmarks and crossings.
 - ✅ D1 Akiba shopping canyon, commuter rail gateway, arcade bridge and individually named storefronts across 12 business types done. Next up is D2.
-- ✅ D2 Shinkai Boulevard has a race-day grandstand, stone and glass skyline, glazed footbridge, signed overpass and Civic Plaza. Next up is D3.
+- ✅ D2 Shinkai Boulevard and Civic Plaza now host a street meet with a scaffold crowd, catalogue cars, murals and a varied downtown skyline. Next up is D3.
 
 - ✅ Bounded Shinkai rival catch-up with live controls and braking/reset safeguards ([0015](decisions/0015-bounded-rival-catchup.md)); next: human A/B testing of pressure and pack compression.
 

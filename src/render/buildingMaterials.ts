@@ -33,7 +33,7 @@ export function cityAccent(hex: number, intensity = 1, x = 0, z = 0) {
   return new THREE.Color(paint).multiplyScalar(Math.min(1, intensity));
 }
 
-export type BuildingStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | { face: 'blade' | 'board' | 'display'; index: number };
+export type BuildingStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | { face: 'blade' | 'board' | 'display'; index: number };
 
 /** Tile origins in quarter-width and half-height units (normalised in the shader) for each Neo-Tokyo architectural style. */
 export const BUILDING_STYLE_QUADS: readonly (readonly [number, number])[] = [
@@ -48,6 +48,8 @@ export const BUILDING_STYLE_QUADS: readonly (readonly [number, number])[] = [
   [0, 1], [0.25, 1], // 8–9: shopfront and residential
   [0.75, 1], [0.75, 2], // 10–11: arcade and corner
   [0.5, 1], [0.5, 2], [0.5, 3], // 12-14: boulevard lettering
+  [1,0], [1,1], [1,2], [1,3], [1,4], // stone, sandstone, precast, mullions, hotel
+  [1,5], [1,6], [1,7], // painted murals
 ] as const;
 
 export const WIN_CELLS = 16; // each style tile holds WIN_CELLS × WIN_CELLS window bays
@@ -562,9 +564,81 @@ function paintFascias(p: DualPainter, tile: number, names: string[]) {
   g.font = 'italic 900 164px sans-serif';
   names.forEach((name, i) => {
     const y = (i + 0.5)*tile/names.length;
-    g.fillText(name, tile/2, y + 4, tile - 60);
+    if (names.length === 3 && i > 0) {
+      // Drag a dry brush under the crew wordmarks, keeping the civic lettering clean.
+      g.save();
+      g.translate(tile/2,y);
+      g.rotate(i===1 ? -0.035 : 0.035);
+      g.font = 'italic 900 130px sans-serif';
+      g.fillText(name,0,-3,tile-50);
+      for (let j=0;j<7;j++) g.fillRect(-210+9*j,50+j*1.6,420-17*j,1.3);
+      g.restore();
+    } else g.fillText(name, tile/2, y + 4, tile - 60);
   });
   g.restore();
+}
+
+// Sixteen bays per four-storey repeat, followed by three one-off mural panels.
+function downtownAtlas() {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 512;
+  const g = c.getContext('2d')!;
+  function fill(x: number,y: number,w: number,h: number,color: string) {
+    g.fillStyle=color; g.fillRect(x,y,w,h);
+  }
+  for (let tile=0;tile<8;tile++) {
+    g.save();
+    g.translate(tile%4*256,Math.floor(tile/4)*256);
+    g.beginPath(); g.rect(0,0,256,256); g.clip();
+    if (tile<5) {
+      const wall = ['#ece4d6','#e1ad7e','#faf9ec','#abd4e5','#f7e8d6'][tile];
+      fill(0,0,256,256,wall);
+      for (let j=0;j<4;j++) for (let i=0;i<4;i++) {
+        const x=i*64,y=j*64;
+        const pane = ['#78a6bd','#55859e','#98c2ce','#6293b3'][(i*i+3*j+tile)%4];
+        if (tile===3) {
+          fill(x,y,64,64,pane);
+          fill(x,y,64,4,'#537186');
+          for (let u=0;u<64;u+=16) {
+            fill(x+u,y,4,64,'#396687');
+            fill(x+u,y,2,64,'#c0ebff');
+          }
+        } else {
+          const pad = [12,9,5,0,6][tile];
+          fill(x,y,64,2,'#bda891');
+          fill(x,y,1,64,'#bda891');
+          fill(x+pad,y+pad,64-2*pad,62-pad*2,'#37566c');
+          fill(x+pad+2,y+pad+5,60-2*pad,55-2*pad,pane);
+          fill(x+31,y+pad,2,62-2*pad,'#405464');
+          if (tile<2) {
+            fill(x,y+32,pad,1,'#c09067');
+            fill(x+64-pad,y+32,pad,1,'#c09067');
+          }
+          if (tile===4) {
+            fill(x,y+38,64,19,'#a0c6cd');
+            fill(x,y+37,64,3,'#705747');
+            fill(x,y+56,64,6,'#fffef2');
+            fill(x+4,y+7,9,31,'#f5dbc2');
+          }
+        }
+      }
+    } else {
+      const colors = ['#122046','#00d5ec','#ff2769','#ffdc38','#fff3d5'];
+      fill(0,0,256,256,colors[tile-5]);
+      g.fillStyle=colors[8-tile];
+      g.beginPath();g.arc(55+(tile-5)*70,93,64,0,Math.PI*2);g.fill();
+      for (let k=0;k<6;k++) {
+        g.strokeStyle=colors[(k+tile)%5];g.lineWidth=21-k;
+        g.beginPath();g.moveTo(-10,143+k*18);
+        g.bezierCurveTo(72,20+k*18,151,293+k*12,267,65+k*17);g.stroke();
+      }
+    }
+    g.restore();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
 }
 
 function createFacadeAtlases() {
@@ -751,6 +825,7 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
   const pal = BIOME_PALETTES[biome];
 
   const facadeUniforms = {
+    uDowntown: { value: downtownAtlas() },
     uDetailMap: { value: detail },
     uSigns: { value: null as THREE.CanvasTexture | null },
     uWindow: { value: RENDER.windowBrightness },
@@ -818,7 +893,10 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
           vTileUv = vRoof < 0.5 ? uv * face / (uCell * ${WIN_CELLS}.0) + offs : uv * cs.xz * 0.12;
           // Tile coordinates use half-row units for the original two rows.
           vQuad = vec2(aStyle.x, min(aStyle.y, 1.0) * (2.0/3.0));
-          if (aStyle.y > 0.9 && vRoof < 0.5) {
+          if (aStyle.x > 0.99) {
+            vQuad = aStyle;
+            vTileUv = aStyle.y > 4.5 ? uv : uv * max(vec2(1.),floor(face/vec2(3.,3.3)+0.5)) * 0.25;
+          } else if (aStyle.y > 0.9 && vRoof < 0.5) {
             vTileUv = uv * max(vec2(1.0), floor(face / uCell + 0.5)) / ${WIN_CELLS}.0 + offs;
             float word = aStyle.y - 1.0;
             if (aStyle.x < 0.0) {
@@ -845,6 +923,7 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
         '#include <common>',
         `#include <common>
         uniform sampler2D uDetailMap;
+        uniform sampler2D uDowntown;
         uniform sampler2D uSigns;
         uniform float uWindow;
         uniform float uFacade;
@@ -1052,7 +1131,14 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
         } else if (vQuad.y > 0.6 && vQuad.x < 0.1 && roof < 0.5) {
           finalRgb = mix(finalRgb, diffuseColor.rgb * (0.32 + light * 0.62), 0.74);
         }
-        if (vQuad.y > 0.6 && vQuad.x > 0.49 && roof < 0.5) {
+        if (vQuad.x > 0.99 && roof < 0.5) {
+          vec2 cell = vec2(mod(vQuad.y,4.),1.-floor(vQuad.y/4.));
+          vec2 scale = vec2(0.25,0.5);
+          vec2 coord = (cell + 0.004 + fract(vTileUv)*0.992)*scale;
+          vec3 paint = textureGrad(uDowntown,coord,dFdx(vTileUv)*scale,dFdy(vTileUv)*scale).rgb;
+          finalRgb = paint * (0.4 + 0.78*light);
+          if (vQuad.y < 4.5 && paint.b > paint.r) finalRgb = mix(finalRgb,uSkyTint,0.12);
+        } else if (vQuad.y > 0.6 && vQuad.x > 0.49 && roof < 0.5) {
           finalRgb = mix(cityTint, vec3(1.0), brandMask) * light;
         }
         diffuseColor.rgb = finalRgb;`,
@@ -1117,6 +1203,7 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
     pavement,
     dispose() {
       facadeUniforms.uSigns.value?.dispose();
+      facadeUniforms.uDowntown.value.dispose();
       albedo.dispose();
       detail.dispose();
       metal.map.dispose();
