@@ -20,6 +20,8 @@ export type EntrantDriver = 'player' | { ai: { skill: number } };
 
 export interface RaceEntrant {
   driver: EntrantDriver;
+  /** Omitted for legacy single-player setups. */
+  playerIndex?: number;
   /** Car registry id (src/car/cars.ts); omitted or unknown ids use the default car. */
   carId?: string;
   /** Optional paint hex; defaults to CAR_COLORS grid palette when omitted. */
@@ -67,6 +69,7 @@ export function defaultRaceSetup(overrides: Partial<RaceSetup> = {}): RaceSetup 
         const slot = gridSlot(k, total, 0);
         return {
           driver: slot.isPlayer ? 'player' : { ai: { skill: slot.skill } },
+          ...(slot.isPlayer ? { playerIndex: 0 } : {}),
           paint: defaultEntrantPaint(k, slot.isPlayer),
           ...(!slot.isPlayer ? { loadout: { carId: 'default', slots: { paint: PAINTS[(k + 1) % PAINTS.length].id } } } : {}),
         };

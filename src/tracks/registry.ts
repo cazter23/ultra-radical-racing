@@ -13,6 +13,9 @@ import { TWO_WAY_TRACK } from '../track/twoWayTrackDef';
 export interface TrackDef {
   readonly id: string;
   readonly name: string;
+  readonly selectable: boolean;
+  readonly description: string;
+  readonly colour: string;
   build(): DrivingRoute;
   readonly defaultLaps: number;
   readonly rivalPace?: 'competitive';
@@ -29,6 +32,8 @@ export const TRACKS: readonly TrackDef[] = [
   {
     id: 'legacy',
     name: 'Legacy Loop',
+    selectable: false, colour: '#256484',
+    description: 'The original street circuit.',
     build: () => new Track(),
     defaultLaps: 3,
     traffic: { allowed: true },
@@ -37,6 +42,8 @@ export const TRACKS: readonly TrackDef[] = [
   {
     id: 'test',
     name: 'Test Track',
+    selectable: false, colour: '#755892',
+    description: 'A flat handling course.',
     build: () => new FlatRoute(TEST_TRACK),
     defaultLaps: 3,
     traffic: { allowed: true },
@@ -45,6 +52,8 @@ export const TRACKS: readonly TrackDef[] = [
   {
     id: 'elevation',
     name: 'Elevation Figure-8',
+    selectable: false, colour: '#417ca2',
+    description: 'Climb and cross over the lower road.',
     build: () => new NetworkRoute(ELEVATION_TRACK),
     defaultLaps: 3,
     traffic: { allowed: true },
@@ -53,6 +62,8 @@ export const TRACKS: readonly TrackDef[] = [
   {
     id: 'junction',
     name: 'Junction Fork Fixture',
+    selectable: false, colour: '#c04772',
+    description: 'Take the fork and rejoin the main road.',
     build: () => new NetworkRoute(JUNCTION_TRACK),
     defaultLaps: 3,
     traffic: { allowed: true },
@@ -61,6 +72,8 @@ export const TRACKS: readonly TrackDef[] = [
   {
     id: 'two-way',
     name: 'Two-way Street',
+    selectable: false, colour: '#295593',
+    description: 'Watch for oncoming traffic.',
     build: () => new FlatRoute(TWO_WAY_TRACK),
     defaultLaps: 2,
     traffic: { allowed: true },
@@ -69,6 +82,8 @@ export const TRACKS: readonly TrackDef[] = [
   {
     id: 'c1-shinkai-bay',
     name: 'Shinkai Bay',
+    selectable: true, colour: '#087e9a',
+    description: 'Sweep through the city and across the bay.',
     rivalPace: 'competitive',
     build: () => new NetworkRoute(SHINKAI_BAY_TRACK),
     defaultLaps: 3,

@@ -16,13 +16,13 @@ export interface RumbleActuator {
 }
 
 /** Returns the first connected standard-mapping gamepad, or null if none / unsupported. */
-export function findStandardGamepad(): Gamepad | null {
+export function findStandardGamepad(index?: number): Gamepad | null {
   if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return null;
   const pads = navigator.getGamepads();
   if (!pads) return null;
   for (let i = 0; i < pads.length; i++) {
     const p = pads[i];
-    if (p && p.connected && p.mapping === 'standard') return p;
+    if (p && (index === undefined || p.index === index) && p.connected && p.mapping === 'standard') return p;
   }
   return null;
 }
@@ -45,14 +45,14 @@ export class PlayerInput {
   private padHeld = false;
   private onConnectionChange?: (connected: boolean) => void;
   private readonly onGamepadConnected = () => {
-    this.setConnected(findStandardGamepad() !== null);
+    this.setConnected(findStandardGamepad(this.index) !== null);
   };
   private readonly onGamepadDisconnected = () => {
     this.actions.reset();
-    this.setConnected(findStandardGamepad() !== null);
+    this.setConnected(findStandardGamepad(this.index) !== null);
   };
 
-  constructor(kb: Keyboard, onConnectionChange?: (connected: boolean) => void) {
+  constructor(kb: Keyboard, onConnectionChange?: (connected: boolean) => void, private readonly index?: number) {
     this.kb = kb;
     this.onConnectionChange = onConnectionChange;
     this.dispatchPress = (code: string) => this.kb.triggerPress(code);
@@ -80,7 +80,7 @@ export class PlayerInput {
 
   /** Returns the active standard gamepad's vibration actuator, or null if none / unsupported. */
   getActuator(): RumbleActuator | null {
-    return getRumbleActuator(findStandardGamepad());
+    return getRumbleActuator(findStandardGamepad(this.index));
   }
 
   /**
@@ -88,7 +88,7 @@ export class PlayerInput {
    * outside the fixed step, so actions land between steps exactly like a key press does.
    */
   pollActions(): void {
-    const pad = findStandardGamepad();
+    const pad = findStandardGamepad(this.index);
     this.setConnected(pad !== null);
     this.actions.poll(pad, this.dispatchPress);
   }
@@ -98,7 +98,7 @@ export class PlayerInput {
    * system uses it to try to start sound for gamepad-only players. Allocation-free.
    */
   pollPadGesture(): boolean {
-    const pad = findStandardGamepad();
+    const pad = findStandardGamepad(this.index);
     let held = false;
     if (pad) {
       for (let i = 0; i < pad.buttons.length; i++) {
@@ -116,7 +116,7 @@ export class PlayerInput {
   /** Reads keyboard and gamepad and merges per axis. Called from the fixed step; never fires actions. */
   read(): DriveInput {
     const kbInput = this.kb.read();
-    const pad = findStandardGamepad();
+    const pad = findStandardGamepad(this.index);
     if (!pad) return kbInput;
     mapGamepad(pad, this.padOut);
     return mergeDriveInputs(kbInput, this.padOut, this.mergedOut);

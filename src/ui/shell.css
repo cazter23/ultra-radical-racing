@@ -1,0 +1,176 @@
+body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, .lil-gui) { display: none !important }
+#shell {
+  --ink: #071831;
+  --cyan: #47f5ff;
+  --pink: #ff3086;
+  --gap: 1.15vh;
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  color: white;
+  font: 600 clamp(14px, 2.15vh, 28px)/1.2 "Segoe UI", Arial, sans-serif;
+  user-select: none;
+  background: linear-gradient(0deg,#06122fcc,transparent 24%);
+}
+#shell * { box-sizing: border-box }
+#shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, #0d314d, var(--ink) 34%, #10182d 60%);
+  clip-path: polygon(0 0,45% 0,32% 100%,0 100%);
+}
+#shell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(var(--pink) 25%,transparent 25% 26%,var(--cyan) 26%);
+  clip-path: polygon(45.4% 0,45.95% 0,32.95% 100%,32.4% 100%);
+}
+#shell article {
+  position: absolute;
+  inset: 6vh 5vw 10vh;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2vh;
+  animation: arrive 140ms ease-out;
+}
+@keyframes arrive { from { opacity: .5; transform: translateX(-10px) } }
+#shell :is(h1,h2,p) { margin: 0 }
+#shell h1 {
+  font: italic 1000 min(6.6vh,5vw)/1 "Arial Black",Arial,sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -.055em;
+}
+#shell .logo {
+  font-size: min(10vh,7vw);
+  line-height: .81;
+  transform: skew(-5deg);
+  text-shadow: 0 .06em #061326;
+  margin-bottom: 5vh;
+}
+#shell .logo em { display: block; color: var(--cyan) }
+#shell .logo span {
+  display: block;
+  font-size: .45em;
+  letter-spacing: .37em;
+  margin-top: .35em;
+  padding: .18em .3em .25em .48em;
+  background: var(--pink);
+  text-shadow: none;
+}
+#shell button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: none;
+  background: #ffffff15;
+  padding: 1.65vh 1.4vw;
+  text-align: left;
+  transition: background 100ms, color 100ms;
+}
+#shell button:hover:enabled { box-shadow: inset 0 0 0 2px var(--cyan) }
+#shell button:focus { outline: none; color: var(--ink); background: var(--cyan) }
+#shell button:disabled { opacity: .62; cursor: default }
+#shell .primary {
+  background: var(--pink);
+  font-weight: 900;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  text-align: center;
+}
+#shell .primary:focus { background: var(--cyan); box-shadow: .36vw .36vw var(--pink) }
+#shell .list, #shell .cards { display: grid; gap: var(--gap); width: 26vw }
+#shell.home .list button, #shell.pause button:not(footer button) {
+  font: italic 900 3.7vh/1 Arial,sans-serif;
+  text-transform: uppercase;
+  transform: skew(-10deg);
+}
+#shell.home .list button::after { content: '›'; float: right }
+#shell footer {
+  position: absolute;
+  display: flex;
+  gap: 1.6vw;
+  left: 4.6vw;
+  bottom: 3vh;
+}
+#shell footer button { white-space: nowrap; flex: none; background: transparent; padding: .35em; font-size: .9em }
+#shell kbd {
+  display: inline-block;
+  font: bold .9em Arial;
+  margin-right: .6em;
+  padding: .15em .5em;
+  border-radius: .25em;
+  border: 1px solid currentColor;
+}
+body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
+#shell .pad { border-radius: 50%; color: var(--cyan) }
+#shell .caption {
+  position: absolute;
+  right: 0;
+  bottom: -3vh;
+  text-align: right;
+  text-shadow: 0 2px 6px #051631;
+}
+#shell .caption small { text-transform: uppercase; letter-spacing: .2em; color: var(--cyan) }
+#shell .caption strong { display: block; font: italic 900 5.4vh Arial; text-transform: uppercase }
+#shell.picker article { gap: 1.25vh; left: 3.8vw }
+#shell.picker article > :not(.caption) { width: 28vw }
+#shell .tabs { display: flex; gap: 1em }
+#shell .tabs button { padding: .35em 1em; border-bottom: 3px solid var(--pink); text-transform: uppercase }
+#shell.picker .cards button { padding: .85vh 1vw; font: italic 900 2.55vh Arial }
+#shell.picker .cards .chosen { box-shadow: inset .35vw 0 var(--pink) }
+#shell .bars {
+  display: grid;
+  grid-template-columns: 31% 1fr 6%;
+  gap: .15vh .6vw;
+  align-items: center;
+  margin-top: .45vh;
+  font: 600 max(12px,1.65vh)/1.1 "Segoe UI",Arial;
+  text-transform: capitalize;
+}
+#shell .bars i {
+  height: .65vh;
+  background: linear-gradient(to right,currentColor var(--rating),#8295af70 var(--rating));
+  mask: repeating-linear-gradient(90deg,black 0 9%,transparent 9% 10%);
+}
+#shell .option { display: grid; grid-template-columns: 1fr auto 40% auto; align-items: center; text-transform: capitalize }
+#shell .option span { padding: 0 .5em; font-size: 1.45em; line-height: .85 }
+#shell .option strong { text-align: center }
+#shell .swatches { display: flex; justify-content: space-between; padding: .35vh .25vw }
+#shell .swatches button { padding: 0; width: 1.8vw; aspect-ratio: 1; border-radius: 50% }
+#shell .swatches button:disabled { position: relative }
+#shell .swatches .lock { font-size: .7em; background: var(--ink); position: absolute; bottom: 100% }
+#shell .swatches button.chosen { outline: 2px solid white; outline-offset: 2px }
+#shell .lock { display: block; font-size: .8em }
+#shell.board { background: linear-gradient(108deg,#071831fa 18%,#0d2545db 65%,#07355699); backdrop-filter: blur(9px) }
+#shell.board::before { clip-path: polygon(83% 0,100% 0,100% 100%,70% 100%); opacity: .42 }
+#shell.board::after { transform: translateX(38%) }
+#shell.board article { left: 9vw }
+#shell.board .list { width: 34vw }
+#shell.board .cards { grid-template-columns: repeat(3,1fr); width: 66vw; gap: 2vh }
+#shell.board .cards button { min-height: 23vh; display: grid; align-content: end; gap: .4em; font-size: 1.5em }
+#shell.board .cards button:focus { outline: .4vh solid var(--cyan); outline-offset: .4vh }
+#shell.board .cards small { font-size: .62em; font-weight: 500 }
+#shell.board .track {
+  color: white;
+  background: linear-gradient(0deg,#071831ee,transparent),
+    repeating-linear-gradient(115deg,transparent 0 8%,#ffffff1f 8% 12%),var(--colour);
+}
+#shell aside { position: absolute; left: 39vw; width: 32vw }
+#shell aside div { display: grid; grid-template-columns: 1.6fr 1fr 1fr; border-bottom: 1px solid #ffffff40; padding: 1.25vh 0 }
+#shell aside span { color: var(--cyan) }
+#shell.results .list { display: flex; width: 56vw }
+#shell.results button { flex: 1; text-align: center }
+#shell.results table { width: 56vw; text-align: left; border-collapse: collapse; font-variant-numeric: tabular-nums }
+#shell.results :is(td,th) { border-bottom: 1px solid #ffffff30; padding: 1.25vh 1vw }
+#shell.results th, #shell .reward { color: var(--cyan); letter-spacing: .12em; font-size: .82em; text-transform: uppercase }
+#shell .rh-you { background: #156479; font-weight: 900 }
+#shell .rh-num { text-align: right }
+#shell .rh-fastest { color: #ff91cb }
+#shell .rh-swatch { display: inline-block; width: .85em; height: .85em; margin-right: .8em }
+#shell .rh-dnf { opacity: .75 }
+@media (prefers-reduced-motion: reduce) { #shell article { animation: none } }
