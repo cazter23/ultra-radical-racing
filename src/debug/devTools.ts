@@ -308,6 +308,9 @@ export function createDevTools(
   dfx.add(DRIVING_FX, 'debrisSize', 0.02, 0.2);
   dfx.add(DRIVING_FX, 'debrisOpacity', 0, 1);
   dfx.add(DRIVING_FX, 'debrisSwirl', 0, 8);
+  dfx.add(DRIVING_FX, 'debrisPaperShare', 0, 1);
+  dfx.add(DRIVING_FX, 'debrisLeafShare', 0, 1);
+  dfx.add(DRIVING_FX, 'debrisFlutter', 0, 20);
   dfx.add(DRIVING_FX, 'vapourMinSpeed', 20, 80);
   dfx.add(DRIVING_FX, 'vapourCornerAccel', 5, 60);
   dfx.add(DRIVING_FX, 'vapourWidth', 0.01, 0.3);

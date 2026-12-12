@@ -10,7 +10,17 @@ export interface ParticleLook {
    * then the brightness multiplier and `g`, `b` are ignored.
    */
   heat?: boolean;
+  /**
+   * Road debris: hard-edged grit shards, paper flakes and leaves (the spawn's `shape`) that tumble,
+   * flip between a lit and a shaded side, bounce a few times and settle. Normal blend, fogged.
+   */
+  debris?: boolean;
 }
+
+/** Debris shapes (`ParticleSpawn.shape`). */
+export const DEBRIS_GRIT = 0;
+export const DEBRIS_PAPER = 1;
+export const DEBRIS_LEAF = 2;
 
 /** One particle's launch values. Reused by callers; the pool copies what it needs. */
 export interface ParticleSpawn {
@@ -27,9 +37,19 @@ export interface ParticleSpawn {
   bounce?: number;
   /** Optional rad/s the horizontal velocity turns at: wake debris curling behind a car. */
   swirl?: number;
+  /** Debris pools only: DEBRIS_GRIT, DEBRIS_PAPER or DEBRIS_LEAF. */
+  shape?: number;
+  /** Debris pools only: rad/s the bit tumbles (flakes flip edge-on and back). */
+  tumble?: number;
+  /** Debris pools only: m/s² of side-to-side flutter while a flake is in the air. */
+  flutter?: number;
 }
 
 const NO_FLOOR = -1e9;
+const smoothstep01 = (x: number) => {
+  const t = x < 0 ? 0 : x > 1 ? 1 : x;
+  return t * t * (3 - 2 * t);
+};
 
 /** Spark colour at life fraction t: white, yellow, orange, then dim red. */
 function heatColour(t: number, out: Float32Array, o: number, k: number) {
@@ -55,9 +75,11 @@ attribute vec3 iOffset;
 attribute vec3 iVel;
 attribute vec4 iColor; // rgb + alpha
 attribute vec2 iSizeRot; // half-size (m), rotation (rad)
+attribute vec4 iShape; // debris: shape, tumble angle, seed, unused
 uniform float uStretch;
 varying vec2 vUv;
 varying vec4 vColor;
+varying vec4 vShape; // debris: shape, cos(tumble) (which side faces the camera), seed
 varying float vScreenY; // corner height on screen, -1..1, for top-lit shading
 #include <fog_pars_vertex>
 void main() {
@@ -77,8 +99,15 @@ void main() {
     mvPosition.xy += perp * c.x * size * (1.0 - 0.25 * fast) + dir * c.y * (size + streak);
     vScreenY = c.y;
   } else {
+    vec2 cc = c;
+    #ifdef DEBRIS
+      // Tumbling: a flake narrows to a sliver when edge-on; a grit shard only rocks a little.
+      float flip = cos(iShape.y);
+      cc.x *= iShape.x > 0.5 ? max(abs(flip), 0.12) : 0.8 + 0.2 * abs(flip);
+      vShape = vec4(iShape.x, flip, iShape.z, 0.0);
+    #endif
     float s = sin(iSizeRot.y), co = cos(iSizeRot.y);
-    vec2 r = vec2(c.x * co - c.y * s, c.x * s + c.y * co);
+    vec2 r = vec2(cc.x * co - cc.y * s, cc.x * s + cc.y * co);
     mvPosition.xy += r * size;
     vScreenY = r.y;
   }
@@ -90,6 +119,7 @@ const FRAG = /* glsl */ `
 varying vec2 vUv;
 varying vec4 vColor;
 varying float vScreenY;
+varying vec4 vShape;
 #include <fog_pars_fragment>
 void main() {
   vec2 p = vUv * 2.0 - 1.0;
@@ -104,12 +134,43 @@ void main() {
     a = a * a * (3.0 - 2.0 * a);
     // Lit from above: a touch brighter on the top of each puff, shaded below.
     float shade = 0.84 + 0.14 * vScreenY;
+  #elif defined(DEBRIS)
+    float a;
+    float shade;
+    float seed = vShape.z;
+    if (vShape.x < 0.5) {
+      // Grit: an irregular convex shard with straight facets (a squashed polygon, 4 to 6 sides).
+      float k = 4.0 + floor(seed * 3.0);
+      vec2 q = p * vec2(0.75 + 0.5 * fract(seed * 7.13), 1.0);
+      float ang = atan(q.y, q.x) + seed * 6.2831853;
+      float sector = 6.2831853 / k;
+      float edge = cos(0.5 * sector) / cos(mod(ang, sector) - 0.5 * sector) * 0.82;
+      a = 1.0 - smoothstep(edge - 0.08, edge, length(q));
+      // Facets catch the sun differently; the top face is the brightest.
+      float facet = fract(sin(floor(ang / sector) * 12.9898 + seed * 78.233) * 43758.5453);
+      shade = 0.7 + 0.3 * facet + 0.15 * vScreenY;
+    } else if (vShape.x < 1.5) {
+      // Paper: a small rectangle with softened corners.
+      vec2 q = abs(p) - vec2(0.78, 0.56);
+      float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+      a = 1.0 - smoothstep(-0.06, 0.02, sd);
+      shade = 1.0;
+    } else {
+      // Leaf: a pointed oval with a darker midrib.
+      float w = 0.62 * (1.0 - p.y * p.y);
+      a = 1.0 - smoothstep(w - 0.08, w, abs(p.x));
+      shade = 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.07, abs(p.x)));
+    }
+    if (vShape.x > 0.5) {
+      // A flake shows its lit face, then its shaded back as it flips over.
+      shade *= mix(0.55, 1.08, smoothstep(-0.4, 0.4, vShape.y));
+    }
   #else
     float a = 1.0 - smoothstep(0.2, 1.0, d);
     float shade = 1.0;
   #endif
   gl_FragColor = vec4(vColor.rgb * shade, vColor.a * a);
-  #ifdef SOFT
+  #if defined(SOFT) || defined(DEBRIS)
     #include <fog_fragment>
   #endif
 }`;
@@ -135,6 +196,9 @@ export class ParticlePool {
   private readonly bounce: Float32Array;
   private readonly swirl: Float32Array;
   private readonly heat: boolean;
+  private readonly debris: boolean;
+  private readonly shape: Float32Array; // debris: shape, tumble angle, tumble rate, flutter
+  private readonly aShape: THREE.InstancedBufferAttribute;
   private readonly aOffset: THREE.InstancedBufferAttribute;
   private readonly aVel: THREE.InstancedBufferAttribute;
   private readonly aColor: THREE.InstancedBufferAttribute;
@@ -157,6 +221,8 @@ export class ParticlePool {
     this.bounce = new Float32Array(n);
     this.swirl = new Float32Array(n);
     this.heat = look.heat ?? false;
+    this.debris = look.debris ?? false;
+    this.shape = new Float32Array(n * 4);
 
     const geo = (this.geo = new THREE.InstancedBufferGeometry());
     const quad = new THREE.PlaneGeometry(2, 2);
@@ -169,17 +235,19 @@ export class ParticlePool {
     this.aVel = inst(new Float32Array(n * 3), 3);
     this.aColor = inst(new Float32Array(n * 4), 4);
     this.aSizeRot = inst(new Float32Array(n * 2), 2);
+    this.aShape = inst(new Float32Array(n * 4), 4);
     geo.setAttribute('iOffset', this.aOffset);
     geo.setAttribute('iVel', this.aVel);
     geo.setAttribute('iColor', this.aColor);
     geo.setAttribute('iSizeRot', this.aSizeRot);
+    geo.setAttribute('iShape', this.aShape);
     geo.instanceCount = 0;
 
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uStretch: { value: look.stretch } }]),
-      defines: look.additive ? {} : { SOFT: '' },
+      defines: this.debris ? { DEBRIS: '' } : look.additive ? {} : { SOFT: '' },
       transparent: true,
       depthWrite: false,
       fog: !look.additive,
@@ -207,6 +275,14 @@ export class ParticlePool {
     this.floor[i] = s.floorY ?? NO_FLOOR;
     this.bounce[i] = s.bounce ?? 0;
     this.swirl[i] = s.swirl ?? 0;
+    if (this.debris) {
+      const sh = this.shape;
+      sh[i * 4] = s.shape ?? 0;
+      sh[i * 4 + 1] = Math.random() * Math.PI * 2;
+      sh[i * 4 + 2] = (s.tumble ?? 0) * (Math.random() < 0.5 ? -1 : 1);
+      sh[i * 4 + 3] = s.flutter ?? 0;
+      (this.aShape.array as Float32Array)[i * 4 + 2] = Math.random(); // seed: fixed for the bit's life
+    }
   }
 
   /** Ages, moves and uploads every live particle. */
@@ -240,6 +316,13 @@ export class ParticlePool {
         this.vel[j] = vx * ca - vz * sa;
         this.vel[j + 2] = vx * sa + vz * ca;
       }
+      const sh = this.shape;
+      if (this.debris && sh[i * 4 + 3] > 0 && this.pos[j + 1] > this.floor[i] + 0.02) {
+        // A flake flutters side to side as it falls, in step with its own tumble.
+        const ph = sh[i * 4 + 1];
+        this.vel[j] += Math.cos(ph * 0.5) * sh[i * 4 + 3] * dt;
+        this.vel[j + 2] += Math.sin(ph * 0.37) * sh[i * 4 + 3] * dt;
+      }
       this.pos[j] += this.vel[j] * dt;
       this.pos[j + 1] += this.vel[j + 1] * dt;
       this.pos[j + 2] += this.vel[j + 2] * dt;
@@ -250,7 +333,9 @@ export class ParticlePool {
           this.vel[j + 1] = Math.abs(this.vel[j + 1]) * this.bounce[i];
           this.vel[j] *= 0.7;
           this.vel[j + 2] *= 0.7;
-          this.bounce[i] = 0;
+          // Debris skips a few times, each lower; sparks bounce once.
+          this.bounce[i] = this.debris && this.bounce[i] > 0.12 ? this.bounce[i] * 0.5 : 0;
+          if (this.debris) sh[i * 4 + 2] *= 0.6; // the tumble slows with every hit
         } else {
           this.vel[j + 1] = 0;
           this.vel[j] *= 0.85;
@@ -261,8 +346,21 @@ export class ParticlePool {
       vel[j] = this.vel[j]; vel[j + 1] = this.vel[j + 1]; vel[j + 2] = this.vel[j + 2];
       const grow = 1 - (1 - t) * (1 - t);
       sr[i * 2] = this.size[i * 2] + (this.size[i * 2 + 1] - this.size[i * 2]) * grow;
-      sr[i * 2 + 1] = this.rot[i] + t * 0.6;
-      const fade = Math.min(1, t * 8) * Math.pow(1 - t, 1.4);
+      if (this.debris) {
+        const resting = this.pos[j + 1] <= this.floor[i] + 0.001 && Math.abs(this.vel[j + 1]) < 0.05;
+        if (resting) sh[i * 4 + 2] *= Math.exp(-6 * dt); // settles flat on the road
+        sh[i * 4 + 1] += sh[i * 4 + 2] * dt;
+        const as = this.aShape.array as Float32Array;
+        as[i * 4] = sh[i * 4];
+        as[i * 4 + 1] = resting ? 0 : sh[i * 4 + 1]; // flat on the road: lit face up
+        sr[i * 2 + 1] = this.rot[i] + sh[i * 4 + 1] * 0.3;
+      } else {
+        sr[i * 2 + 1] = this.rot[i] + t * 0.6;
+      }
+      // Debris stays solid in flight and fades once it has settled; puffs and sparks fade throughout.
+      const fade = this.debris
+        ? Math.min(1, t * 12) * (1 - smoothstep01((t - 0.6) / 0.4))
+        : Math.min(1, t * 8) * Math.pow(1 - t, 1.4);
       if (this.heat) {
         heatColour(t, col, i * 4, this.rgb[j]);
       } else {
@@ -281,6 +379,7 @@ export class ParticlePool {
     this.aVel.needsUpdate = true;
     this.aColor.needsUpdate = true;
     this.aSizeRot.needsUpdate = true;
+    if (this.debris) this.aShape.needsUpdate = true;
   }
 
   /** Kills every particle (race restart). */

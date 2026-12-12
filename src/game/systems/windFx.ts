@@ -4,7 +4,7 @@ import { anchorsFor, CarFrame, type CarFxAnchors, type FxPoint } from '../../ren
 import { DRIVING_FX } from '../../render/fx/drivingFxConfig';
 import type { FxPools } from '../../render/fx/fxPools';
 import { LightTrails, newLightTrail, type LightTrail } from '../../render/fx/lightTrails';
-import type { ParticleSpawn } from '../../render/fx/particlePool';
+import { DEBRIS_GRIT, DEBRIS_LEAF, DEBRIS_PAPER, type ParticleSpawn } from '../../render/fx/particlePool';
 import { RENDER } from '../../render/renderConfig';
 import { createSection } from '../../track/route';
 import { FX } from '../fx';
@@ -55,20 +55,26 @@ export function windFxSystem(world: World<Car>, scene: THREE.Scene, camera: THRE
   };
   world.resetHooks.push(clearAll);
 
-  /** How much the wake is worth stirring up: more beside a barrier. */
-  const wallFactor = (car: Car) => {
+  /**
+   * How close the car runs to the road's edge, 0 (clean middle) to 1 (beside the barrier). Grit,
+   * litter and leaves collect at the edges, so running wide kicks up far more than the clean line.
+   */
+  const edgeK = (car: Car) => {
     const p = car.phys;
     const sec = world.track.sampleAt(p.proj.s, section);
     const limit = p.proj.lateral < 0 ? sec.leftWidth : sec.rightWidth;
     const gap = limit - Math.abs(p.proj.lateral);
-    return 1 + (DRIVING_FX.debrisWallBoost - 1) * (1 - smooth(1.2, DRIVING_FX.debrisWallReach, gap));
+    return 1 - smooth(1.2, DRIVING_FX.debrisWallReach, gap);
   };
 
-  const bit = (car: Car, wheel: number, a: CarFxAnchors) => {
+  const bit = (car: Car, wheel: number, a: CarFxAnchors, edge: number) => {
     const p = car.phys;
     const rw = a.rearWheels[wheel];
     frame.point(rw.x * 0.9, 0.06, rw.z - 0.5, at);
-    const paper = Math.random() < 0.22;
+    const roll = Math.random();
+    const leaf = roll < DRIVING_FX.debrisLeafShare * edge;
+    const paper = !leaf && roll < DRIVING_FX.debrisLeafShare * edge + DRIVING_FX.debrisPaperShare;
+    const flake = leaf || paper;
     const side = wheel === 0 ? 1 : -1; // left wheel (+x) throws toward the left of travel
     const sp = Math.hypot(p.vx, p.vz) || 1;
     const fx = p.vx / sp, fz = p.vz / sp;
@@ -77,22 +83,32 @@ export function windFxSystem(world: World<Car>, scene: THREE.Scene, camera: THRE
     s.x = at.x + rand(-0.15, 0.15); s.y = at.y; s.z = at.z + rand(-0.15, 0.15);
     s.vx = p.vx * rand(0.35, 0.7) + lx * throwOut;
     s.vz = p.vz * rand(0.35, 0.7) + lz * throwOut;
-    s.vy = paper ? rand(1.6, 4.2) : rand(0.6, 2.4);
-    s.life = DRIVING_FX.debrisLife * rand(0.7, 1.3) * (paper ? 1.2 : 1);
-    const size = DRIVING_FX.debrisSize * (paper ? rand(1.3, 1.9) : rand(0.6, 1.2));
-    s.size0 = size; s.size1 = size * 0.9;
+    s.vy = flake ? rand(1.8, 4.4) : rand(0.8, 2.8);
+    s.life = DRIVING_FX.debrisLife * rand(0.8, 1.3) * (flake ? 1.4 : 1);
+    const size = DRIVING_FX.debrisSize * (flake ? rand(1.5, 2.2) : rand(0.6, 1.25));
+    s.size0 = size; s.size1 = size;
     s.alpha = DRIVING_FX.debrisOpacity;
-    if (paper) {
-      const g = rand(0.62, 0.8);
-      s.r = g; s.g = g * 0.97; s.b = g * 0.9;
+    if (leaf) {
+      // Green to autumn yellow-brown.
+      const t = Math.random();
+      s.r = 0.22 + 0.4 * t; s.g = 0.32 + 0.12 * t; s.b = 0.08 + 0.04 * t;
+      s.shape = DEBRIS_LEAF;
+    } else if (paper) {
+      const g = rand(0.68, 0.86); // off-white litter, slightly yellowed
+      s.r = g; s.g = g * 0.97; s.b = g * 0.88;
+      s.shape = DEBRIS_PAPER;
     } else {
-      const g = rand(0.1, 0.24); // dark grit, a touch warm
-      s.r = g * 1.12; s.g = g; s.b = g * 0.88;
+      // Mostly dark asphalt grit, with the odd paler concrete chip.
+      const g = Math.random() < 0.25 ? rand(0.32, 0.42) : rand(0.12, 0.24);
+      s.r = g * 1.08; s.g = g; s.b = g * 0.92;
+      s.shape = DEBRIS_GRIT;
     }
-    s.drag = 1.1;
-    s.gravity = paper ? 3 : 8;
+    s.drag = flake ? 1.9 : 0.8; // flakes float, grit carries
+    s.gravity = flake ? 2.6 : 9;
     s.floorY = p.y;
-    s.bounce = paper ? 0.2 : 0.3;
+    s.bounce = flake ? 0.12 : 0.38;
+    s.tumble = flake ? rand(5, 11) : rand(6, 16);
+    s.flutter = flake ? DRIVING_FX.debrisFlutter * rand(0.6, 1.3) : 0;
     s.swirl = side * DRIVING_FX.debrisSwirl * rand(0.6, 1.3); // the two wheels curl opposite ways
     pools.debris.spawn(s);
   };
@@ -122,12 +138,13 @@ export function windFxSystem(world: World<Car>, scene: THREE.Scene, camera: THRE
 
         // Wake debris from the rear wheels.
         if (!p.airborne && speed > DRIVING_FX.debrisMinSpeed) {
-          const rate = DRIVING_FX.debrisRate * smooth(DRIVING_FX.debrisMinSpeed, DRIVING_FX.debrisFullSpeed, speed) * wallFactor(car);
+          const edge = edgeK(car);
+          const rate = DRIVING_FX.debrisRate * smooth(DRIVING_FX.debrisMinSpeed, DRIVING_FX.debrisFullSpeed, speed) * (1 + (DRIVING_FX.debrisWallBoost - 1) * edge);
           st.debrisAcc += rate * dt;
           let wheel = 0;
           while (st.debrisAcc >= 1) {
             st.debrisAcc -= 1;
-            bit(car, wheel, anchors[i]);
+            bit(car, wheel, anchors[i], edge);
             wheel ^= 1;
           }
         } else {
