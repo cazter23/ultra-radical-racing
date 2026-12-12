@@ -443,8 +443,8 @@ const LANDMARKS: AuthoredLandmark[] = [
 
 /** Decorative spans D1–D3 (yaw = travel direction of the street underneath). */
 const OVERHEADS: AuthoredOverhead[] = [
-  { kind: 'monorail', x: 112, z: -146, yaw: Math.PI / 2, leftPier: 12, rightPier: 12 },
-  { kind: 'skybridge', x: 222, z: -232, yaw: Math.PI, leftPier: 13, rightPier: 13 },
+  { kind: 'monorail', akiba: true, x: 112, z: -146, yaw: Math.PI / 2, leftPier: 12, rightPier: 12 },
+  { kind: 'skybridge', akiba: true, x: 222, z: -232, yaw: Math.PI, leftPier: 13, rightPier: 13 },
   { kind: 'skytube', x: 0, z: 18, yaw: Math.PI, leftPier: 14, rightPier: 14 },
 ];
 
@@ -476,5 +476,9 @@ export const SHINKAI_BAY_TRACK: NetworkRouteDefinition = {
   junctions: JUNCTIONS,
   landmarks: LANDMARKS,
   overheads: OVERHEADS,
+  shopCorners: [
+    { kind: 'billboard', x: 211, z: -124 },
+    { kind: 'plaza', x: 200, z: -352 },
+  ],
   waterfront: WATERFRONT,
 };
