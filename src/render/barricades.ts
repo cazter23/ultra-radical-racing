@@ -3,6 +3,7 @@
 // Front face of every barricade sits strictly on `(p.x, p.z)` (matching C1a's invisible static wall collider)
 // and extends outward along `(p.dirX, p.dirZ)`. 0 new draw calls (composes into dark, glow, signs, containers).
 import * as THREE from 'three';
+import { cityAccent } from './buildingMaterials';
 import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
 import type { BlockedBarricadePlacement } from '../track/networkCityMesh';
@@ -116,7 +117,7 @@ export function emitBollardsBarricade(out: CityBatches, p: BlockedBarricadePlace
   // 7 illuminated brushed-steel bollards with glowing amber/cyan ring caps
   const bollardCount = Math.min(8, Math.max(6, Math.round(w / 1.8)));
   const bStep = (w - 1.2) / (bollardCount - 1);
-  const cyan = glow(0x00e8ff, RENDER.neonBrightness * 1.25);
+  const cyan = cityAccent(0x00e8ff, RENDER.neonBrightness * 1.25);
   const amber = glow(0xff9a28, RENDER.neonBrightness * 1.3);
   for (let i = 0; i < bollardCount; i++) {
     const lat = -((bollardCount - 1) * 0.5 - i) * bStep;
@@ -145,7 +146,7 @@ export function emitBollardsBarricade(out: CityBatches, p: BlockedBarricadePlace
     sx: 3.4,
     sy: 1.15,
     sz: 0.14,
-    color: new THREE.Color(0xff36c6),
+    color: cityAccent(0xff36c6),
     variant: 4,
   });
 }
@@ -206,7 +207,7 @@ export function emitTruckBarricade(out: CityBatches, p: BlockedBarricadePlacemen
     sz: 0.28,
   });
   // Cyan logistics stripe + amber hazard lights
-  const cyan = glow(0x00e8ff, RENDER.neonBrightness * 1.15);
+  const cyan = cityAccent(0x00e8ff, RENDER.neonBrightness * 1.15);
   const amber = glow(0xff9a28, RENDER.neonBrightness * 1.4);
   out.glow.push({
     x: cx.x,

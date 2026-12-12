@@ -5,7 +5,31 @@
 // Browser-only (canvas textures, Three.js materials).
 import * as THREE from 'three';
 import { BIOME_PALETTES, type BiomeThemeId } from './lookPresets';
+import { bindStreetSky } from '../track/streetStyle';
 import { RENDER } from './renderConfig';
+
+// Map authored neon IDs at batch creation. Signals and hazard lamps use glow() directly.
+const summerPaint = new Map([
+  [0x00e8ff, 0x318ce8], [0xff9a28, 0xffc526],
+  [0x38b8ff, 0xfffaf0], [0x76ff4a, 0x56d9aa],
+]);
+
+/** Deterministic spatial hash in [0, 1) — drives architectural detail without perturbing seeded RNG. */
+export function hash01(x: number, z: number, salt: number) {
+  const s = Math.sin(x * 12.9898 + z * 78.233 + salt * 37.719) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+const summerAccents = [0xff503e, 0x318ce8, 0xffc526, 0x56d9aa, 0xfffaf0];
+
+export function cityAccent(hex: number, intensity = 1, x = 0, z = 0) {
+  const day = RENDER.lookPreset === 'daylight';
+  if (!day) return new THREE.Color(hex).multiplyScalar(intensity);
+  const paint = hex === 0xff36c6
+    ? summerAccents[Math.floor(hash01(x, z, 107) * summerAccents.length)]
+    : summerPaint.get(hex) ?? hex;
+  return new THREE.Color(paint).multiplyScalar(Math.min(1, intensity));
+}
 
 export type BuildingStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
@@ -706,6 +730,7 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
   // - Analytic 3D interior-mapping parallax rooms behind every glass window pane
   // - View-angle Fresnel sky reflections + GGX-style directional sun specular + thin HDR data seams
   const facade = new THREE.MeshBasicMaterial({ map: albedo });
+  facade.defines = { SUMMER_DAY: RENDER.lookPreset === 'daylight' };
   facade.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, facadeUniforms);
     shader.vertexShader = shader.vertexShader
@@ -898,7 +923,13 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
         float ndh = max(0.0, dot(pN, halfV));
         float metalSpec = pow(ndh, mix(18.0, 52.0, metalness)) * (0.14 + 0.52 * metalness) * sunLit * uSpecular;
         float claddingFres = pow(1.0 - max(0.0, dot(pN, viewVec)), 3.0) * metalness * 0.24 * uSpecular;
-        vec3 claddingCol = diffuseColor.rgb * uCladdingShift * cityTint * uFacade * light * ao
+        #ifdef SUMMER_DAY
+          // The atlas is shared with night. Lift graphite toward plaster before applying paint.
+          vec3 panel = mix(diffuseColor.rgb, vec3(0.94, 0.91, 0.85), 0.32);
+        #else
+          vec3 panel = diffuseColor.rgb;
+        #endif
+        vec3 claddingCol = panel * uCladdingShift * cityTint * uFacade * light * ao
           + uSunColor * metalSpec + uSkyTint * claddingFres;
 
         // Glass panes: rich cobalt/aqua daytime glass revealing 3D parallax interiors under Fresnel sky reflection
@@ -909,7 +940,12 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
           vec2 cellId = floor(cellScaled);
           vec3 reflDir = reflect(-viewVec, pN);
           float reflUp = clamp(reflDir.y * 0.5 + 0.5, 0.0, 1.0);
-          vec3 skyRefl = mix(uSkyHorizon, mix(uSkyTint, uSkyTop, smoothstep(0.42, 0.90, reflUp)), smoothstep(0.08, 0.52, reflUp));
+          #ifdef SUMMER_DAY
+            // Vertical panes see mostly the pale horizon, with deeper blue high on the towers.
+            vec3 skyRefl = mix(uSkyHorizon, uSkyTint, smoothstep(0.38, 0.98, reflUp));
+          #else
+            vec3 skyRefl = mix(uSkyHorizon, mix(uSkyTint, uSkyTop, smoothstep(0.42, 0.90, reflUp)), smoothstep(0.08, 0.52, reflUp));
+          #endif
           float skyGrad = smoothstep(0.0, 75.0, vWorldPos.y);
           vec3 deepGlass = mix(diffuseColor.rgb * uGlassShift * 0.78, skyRefl * 0.88, 0.24 + 0.26 * skyGrad) * uWindow;
 
@@ -922,7 +958,11 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
           float nightMask = smoothstep(0.42, 0.82, detailSample.b) * clamp(uNightGlow, 0.0, 1.5);
           vec3 nightRoom = room * (1.0 + nightMask * 2.45) + vec3(0.18, 0.15, 0.11) * nightMask * 0.45;
           vec3 combinedGlass = mix(deepGlass * light * ao, nightRoom * (0.92 + 0.32 * uWindow), max(roomVis, nightMask * 0.72));
-          combinedGlass = mix(combinedGlass, skyRefl * (0.95 * uWindow), fresnel * 0.44 * uSpecular);
+          #ifdef SUMMER_DAY
+            combinedGlass = mix(combinedGlass, skyRefl * (0.82 * uWindow), (0.27 + fresnel * 0.52) * uSpecular);
+          #else
+            combinedGlass = mix(combinedGlass, skyRefl * (0.95 * uWindow), fresnel * 0.44 * uSpecular);
+          #endif
 
           float glassSpec = pow(max(0.0, dot(pN, halfV)), 110.0) * sunLit * 1.15 * uSpecular;
           glassCol = combinedGlass + uSunColor * (glassSpec + sunLit * 0.06 * uSpecular);
@@ -932,7 +972,11 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
 
         // Razor-thin HDR Neo-Tokyo architectural data seams (bloom cleanly without washing out facades)
         if (emissiveSeam > 0.01) {
-          vec3 seamGlow = diffuseColor.rgb * (uNeonBright * 1.15);
+          #ifdef SUMMER_DAY
+            vec3 seamGlow = cityTint * light * 0.72;
+          #else
+            vec3 seamGlow = diffuseColor.rgb * (uNeonBright * 1.15);
+          #endif
           finalRgb = mix(finalRgb, seamGlow, emissiveSeam);
         }
 
@@ -978,6 +1022,8 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
     metalness: 0.04,
   });
 
+  pavement.onBeforeRender = bindStreetSky;
+
   return {
     facadeUniforms,
     facade,
@@ -1005,6 +1051,11 @@ export type BuildingMaterials = ReturnType<typeof createBuildingMaterials>;
 
 /** Pushes live sun, sky, glass, nightGlow, biome palette, relief, specular and lamp-pool values from RENDER. */
 export function updateBuildingMaterials(mats: BuildingMaterials) {
+  const day = RENDER.lookPreset === 'daylight';
+  if (mats.facade.defines?.SUMMER_DAY !== day) {
+    mats.facade.defines = { SUMMER_DAY: day };
+    mats.facade.needsUpdate = true;
+  }
   const u = mats.facadeUniforms;
   const pal = BIOME_PALETTES[RENDER.cityBiome];
   u.uWindow.value = RENDER.windowBrightness;

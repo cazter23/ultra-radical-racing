@@ -66,11 +66,16 @@ function buildSkyEnvTexture() {
   const g = c.getContext('2d')!;
 
   const grad = g.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0.0, RENDER.skyTop);
-  grad.addColorStop(0.32, RENDER.skyMid);
+  // Hazy skylight and reflected concrete soften the blue cast on shaded asphalt.
+  const day = RENDER.lookPreset === 'daylight';
+  const skyLight = (hex: string) => day
+    ? new THREE.Color(hex).lerp(new THREE.Color(0xfff3dd), 0.44).getStyle()
+    : hex;
+  grad.addColorStop(0.0, skyLight(RENDER.skyTop));
+  grad.addColorStop(0.32, skyLight(RENDER.skyMid));
   grad.addColorStop(0.49, RENDER.skyHorizon);
-  grad.addColorStop(0.51, '#98a6bc');
-  grad.addColorStop(0.68, '#667186');
+  grad.addColorStop(0.51, day ? '#c8c4bb' : '#98a6bc');
+  grad.addColorStop(0.68, day ? '#979490' : '#667186');
   grad.addColorStop(1.0, '#495266');
   g.fillStyle = grad;
   g.fillRect(0, 0, w, h);

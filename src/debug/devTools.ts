@@ -521,6 +521,7 @@ export function createDevTools(
   cityF.add(RENDER, 'facadeRelief', 0, 1.5).onChange(refreshCityMaterials);
   cityF.add(RENDER, 'facadeSpecular', 0, 1.5).onChange(refreshCityMaterials);
   const roadCarF = gui.addFolder('Road & cars (look only)');
+  roadCarF.add(RENDER, 'streetEnvIntensity', 0, 1.5, 0.01);
   roadCarF.add(RENDER, 'roadBrightness', 0.4, 1.8).onChange(refreshTrackMaterials);
   roadCarF.add(RENDER, 'roadRoughness', 0.15, 0.95).onChange(refreshTrackMaterials);
   roadCarF.add(RENDER, 'markingBrightness', 0.2, 1.2, 0.02).onChange(refreshTrackMaterials);

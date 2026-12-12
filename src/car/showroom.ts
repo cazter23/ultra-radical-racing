@@ -29,16 +29,10 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   const resolved = resolveLoadout(loadout);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 7000);
-  const sky = buildEnvironment(scene, getTrackDef(params ? 'legacy' : 'c1-shinkai-bay').build());
+  buildEnvironment(scene, getTrackDef(params ? 'legacy' : 'c1-shinkai-bay').build());
   const origin = params ? new THREE.Vector3(0, .12, 0) : overlook;
   const yaw = -.82;
-  if (!params) {
-    parkingPier(scene);
-    if (scene.fog instanceof THREE.FogExp2) scene.fog.density = .00165;
-    sky.uMid.value.setRGB(.015, .31, .98);
-    sky.uHorizon.value.setRGB(.46, .84, 1);
-    sky.uCloudAmount.value = .74;
-  }
+  if (!params) parkingPier(scene);
   let modelName = resolved.car.name;
   let visual = getCarModel(resolved.car.model).build(resolved.paint);
   function place() {

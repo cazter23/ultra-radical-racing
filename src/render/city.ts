@@ -9,7 +9,7 @@ import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
 import type { Track } from '../track/Track';
 import type { BarrierRun } from '../track/route';
-import { seeded } from './buildingMaterials';
+import { cityAccent, seeded } from './buildingMaterials';
 import {
   emitNeoTokyoBuilding,
   emitTransitSkytube,
@@ -119,7 +119,7 @@ interface Ctx {
 }
 
 const neon = (rnd: () => number, k = 1) =>
-  glow(NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)], RENDER.neonBrightness * k * (0.85 + rnd() * 0.3));
+  cityAccent(NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)], RENDER.neonBrightness * k * (0.85 + rnd() * 0.3));
 
 function rasterRoad(ctx: Ctx, clear: number) {
   const { track, grid } = ctx;

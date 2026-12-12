@@ -5,6 +5,7 @@
 //  4) Harbour / industrial yards: colourful shipping container stacks + tall steel gantry cranes
 // Track-agnostic & elevation-ready (`y0` / per-sample 3D route frames) for flat and 3D tracks alike.
 import * as THREE from 'three';
+import { cityAccent } from './buildingMaterials';
 import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
 import type { CityBatches } from './cityKit';
@@ -245,7 +246,7 @@ export function emitNeonTunnel(
     const halfW = (spanL + spanR) * 0.5;
     const archRise = archHeadroom - wallRise;
     const hex = (Math.floor(f / ringStep) % 2 === 0) ? accentHex : altHex;
-    const ringCol = glow(hex, RENDER.neonBrightness * (isPortal ? 1.45 : 1.25));
+    const ringCol = cityAccent(hex, RENDER.neonBrightness * (isPortal ? 1.45 : 1.25), fr.x, fr.z);
 
     // Segmented glowing light arch tucked just inside the concrete vault roof
     const lightSegs = 7;
@@ -432,7 +433,7 @@ export function emitMonorailViaduct(out: CityBatches, span: SkybridgeSpan) {
     sx: totalSpan,
     sy: 0.14,
     sz: 2.22,
-    color: glow(accentHex, RENDER.neonBrightness * 1.15),
+    color: cityAccent(accentHex, RENDER.neonBrightness * 1.15, x, z),
   });
 
   // Streamlined 3-car futuristic monorail train cruising above the street (pearl-white + cyan stripe!)
@@ -444,7 +445,7 @@ export function emitMonorailViaduct(out: CityBatches, span: SkybridgeSpan) {
   const trainShift = -3.0; // slightly off-centre for dynamic motion feel
   const trainYaw = yaw + Math.PI / 2; // wedges slope cleanly along the viaduct axis!
   const pearl = new THREE.Color(0xf4f8fc);
-  const stripeCol = glow(accentHex, RENDER.neonBrightness * 1.35);
+  const stripeCol = cityAccent(accentHex, RENDER.neonBrightness * 1.35, x, z);
 
   for (let c = -1; c <= 1; c++) {
     const lat = midOff + trainShift + c * (carLen + carGap);
@@ -511,7 +512,7 @@ export function emitPedestrianSkybridge(out: CityBatches, span: SkybridgeSpan) {
     sx: totalSpan - 1.6,
     sy: 0.12,
     sz: bridgeW + 0.18,
-    color: glow(accentHex, RENDER.neonBrightness * 1.05),
+    color: cityAccent(accentHex, RENDER.neonBrightness * 1.05, x, z),
   });
 }
 
@@ -583,8 +584,8 @@ export function emitHarbourIndustrialYard(out: CityBatches, plot: HarbourYardPlo
 export function emitJumpDressing(out: CityBatches, spec: JumpDressingSpec) {
   const accentHex = spec.accentHex ?? 0x00e8ff;
   const altHex = spec.altHex ?? 0xff36c6;
-  const cyanCol = glow(accentHex, RENDER.neonBrightness * 1.35);
-  const magCol = glow(altHex, RENDER.neonBrightness * 1.35);
+  const cyanCol = cityAccent(accentHex, RENDER.neonBrightness * 1.35);
+  const magCol = cityAccent(altHex, RENDER.neonBrightness * 1.35);
   const amberCol = glow(0xff9a28, RENDER.neonBrightness * 1.3);
 
   // 1. Paired approach distance marker boards (e.g. 100 m, 50 m, JUMP lip)
@@ -607,7 +608,7 @@ export function emitJumpDressing(out: CityBatches, spec: JumpDressingSpec) {
         sx: 1.48,
         sy: 2.24,
         sz: 0.08,
-        color: new THREE.Color(i === spec.approachFrames.length - 1 ? altHex : accentHex),
+        color: cityAccent(i === spec.approachFrames.length - 1 ? altHex : accentHex, 1, bx, bz),
         variant: 2,
       });
       // Top warning beacon bar
@@ -648,7 +649,7 @@ export function emitJumpDressing(out: CityBatches, spec: JumpDressingSpec) {
       sx: 1.25,
       sy: 3.4,
       sz: 0.12,
-      color: new THREE.Color(side < 0 ? accentHex : altHex),
+      color: cityAccent(side < 0 ? accentHex : altHex, 1, px, pz),
       variant: 2,
     });
     out.glow.push({
@@ -707,9 +708,10 @@ export function emitWaterfrontBay(out: CityBatches, spec: WaterfrontBaySpec) {
   }
   planUVs(waterGeo, 26);
   const normalMap = createWaterNormalTexture();
+  const daylight = RENDER.lookPreset === 'daylight';
   const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x0c4a74,
-    roughness: 0.11,
+    color: daylight ? 0x078aca : 0x0c4a74,
+    roughness: daylight ? 0.16 : 0.11,
     metalness: 0.05,
     normalMap,
     normalScale: new THREE.Vector2(0.42, 0.42),
@@ -734,7 +736,7 @@ export function emitWaterfrontBay(out: CityBatches, spec: WaterfrontBaySpec) {
   const dry = [0.78, 0.81, 0.85];
   const wet = [0.42, 0.47, 0.52];
   const foam = [0.86, 0.92, 0.96];
-  const sea = [0.1, 0.34, 0.5];
+  const sea = daylight ? [0.02, 0.39, 0.78] : [0.1, 0.34, 0.5];
 
   for (const p of pts) {
     // Profile walking from land-side coping -> seawall outer lip -> mid-step -> wet toe -> foam lip on the water

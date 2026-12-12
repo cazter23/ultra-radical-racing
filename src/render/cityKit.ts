@@ -349,8 +349,10 @@ export function assembleCityGroup(
   group.traverse(o => {
     if (o instanceof THREE.Mesh) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
-      o.castShadow = mats.every(m => !m.transparent);
-      o.receiveShadow = o.castShadow;
+      const opaque = mats.every(m => !m.transparent);
+      // Facade shading leaves vertex positions intact for the standard depth pass.
+      o.castShadow = o.material === res.materials.facade || opaque;
+      o.receiveShadow = opaque;
     }
   });
   return group;
