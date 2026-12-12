@@ -20,7 +20,7 @@ export function sunDirection(out = new THREE.Vector3()) {
 }
 
 /** Sunlit urban concrete/paved ground texture beyond the road and pavements. */
-function groundTexture() {
+export function groundTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 256; // 24 m
   const g = c.getContext('2d')!;
@@ -287,6 +287,7 @@ export function buildEnvironment(scene: THREE.Scene, track: DrivingRoute) {
   env = { scene, cx, cz, hemi, sun, skyUniforms, envTex };
   // Flat routes always get the city; a NetworkRoute only with `presentation: 'city'` (C1a-4). 'fixture' stays bare.
   if (!(track instanceof NetworkRoute) || track.definition.presentation === 'city') buildCity(scene, track);
+  return skyUniforms;
 }
 
 /** Pushes live sky, sun, fog, light and reflection edits from RENDER without rebuilding geometry. */

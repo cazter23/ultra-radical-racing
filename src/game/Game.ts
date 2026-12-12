@@ -13,8 +13,9 @@ import { Keyboard, type PressSource } from '../input/Keyboard';
 import { PlayerInput } from '../input/PlayerInput';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { disposeCityBuild } from '../render/city';
-import { buildEnvironment } from '../render/environment';
+import { buildEnvironment, disposeEnvironment } from '../render/environment';
 import { createPostFx } from '../render/postfx';
+import type { DrivingRoute } from '../track/DrivingRoute';
 import { NetworkRoute } from '../track/NetworkRoute';
 import { buildNetworkMesh } from '../track/networkMesh';
 import { buildTrackMesh } from '../track/trackMesh';
@@ -59,7 +60,7 @@ const STEP = 1 / 120;
  * (`disposeCityBuild()`). Textures tagged `userData.appLifetime` (e.g. carMesh's glowTex/shadowTex)
  * are kept.
  */
-export function disposeScene(scene: THREE.Scene) {
+export function disposeScene(scene: THREE.Scene | THREE.Group) {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();
@@ -98,10 +99,10 @@ export function disposeScene(scene: THREE.Scene) {
     }
   });
 
-  if (scene.environment instanceof THREE.Texture && !scene.environment.userData?.appLifetime) {
+  if (scene instanceof THREE.Scene && scene.environment instanceof THREE.Texture && !scene.environment.userData?.appLifetime) {
     textures.add(scene.environment);
   }
-  if (scene.background instanceof THREE.Texture && !scene.background.userData?.appLifetime) {
+  if (scene instanceof THREE.Scene && scene.background instanceof THREE.Texture && !scene.background.userData?.appLifetime) {
     textures.add(scene.background);
   }
 
@@ -110,10 +111,18 @@ export function disposeScene(scene: THREE.Scene) {
   for (const t of textures) t.dispose();
   for (const m of materials) m.dispose();
 
-  scene.environment = null;
-  scene.background = null;
-  scene.fog = null;
+  if (scene instanceof THREE.Scene) {
+    scene.environment = null;
+    scene.background = null;
+    scene.fog = null;
+  }
   scene.clear();
+}
+
+function buildRoad(scene: THREE.Scene, id: string) {
+  const track = getTrackDef(id).build();
+  scene.add(track instanceof NetworkRoute ? buildNetworkMesh(track) : buildTrackMesh(track));
+  return track;
 }
 
 export class Game {
@@ -125,9 +134,12 @@ export class Game {
   /** Run once per rendered frame, in this order: visuals → traffic visuals → camera → nitro FX → wind FX → driving FX → speed lines → screen FX (blur, haze) → bloom kick → audio → rumble → HUD → race HUD → render. */
   readonly frameSystems: System[];
 
+  private readonly sound?: ReturnType<typeof audioSystem>;
   private acc = 0;
   private readonly input: PlayerInput;
   private readonly scene: THREE.Scene;
+  private readonly camera: THREE.PerspectiveCamera;
+  private readonly draw: System;
   private readonly fx: ReturnType<typeof createPostFx>;
   private readonly dev: ReturnType<typeof createDevTools>;
   private readonly onResize: () => void;
@@ -137,7 +149,44 @@ export class Game {
   private rafId: number | null = null;
   private disposed = false;
 
-  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setup: RaceSetup = defaultRaceSetup()) {
+  /** Yield between road, city, grid and first draw. Dev tools still construct synchronously. */
+  static async prepare(renderer: THREE.WebGLRenderer, setup: RaceSetup, pad: number | undefined, yieldFrame: () => Promise<void>) {
+    const scene = new THREE.Scene();
+    try {
+      const track = buildRoad(scene, setup.trackId);
+      await yieldFrame();
+      buildEnvironment(scene, track);
+      await yieldFrame();
+      return new Game(renderer, scene, setup, pad, track);
+    } catch (error) {
+      disposeEnvironment();
+      disposeCityBuild();
+      disposeScene(scene);
+      throw error;
+    }
+  }
+
+  /** The constructor has snapped the visuals and camera. Leave the clock and inputs untouched. */
+  drawStill(finish = false) {
+    if (finish) {
+      // Frame the finish from the car's rear quarter, leaving the right side for standings.
+      const car = this.world.player.vis.root;
+      const camera = this.camera;
+      camera.fov = 43;
+      const side = this.world.player.phys.proj.lateral > 0 ? 1 : -1;
+      camera.position.copy(car.localToWorld(new THREE.Vector3(side * 4.1, 2.15, -6.55)));
+      camera.lookAt(car.localToWorld(new THREE.Vector3(0, 1.6, 0)));
+      camera.setViewOffset(innerWidth, innerHeight, innerWidth * .25, 0, innerWidth, innerHeight);
+      this.fx.motion.enabled = false;
+    }
+    this.draw.frame!(0, 1, performance.now() / 1000);
+  }
+
+  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setup: RaceSetup = defaultRaceSetup(),
+    padIndex?: number, prepared?: DrivingRoute) {
+    if (setup.entrants.filter(e => e.driver === 'player').length > 1) {
+      throw new Error('local multiplayer not supported yet');
+    }
     this.setup = setup;
     this.scene = scene;
     const autopilot = setup.autopilot ?? false;
@@ -146,12 +195,11 @@ export class Game {
     // race setup and live mid-race edits continue to work in raceSystem and raceHudSystem.
     RACE.laps = setup.laps;
 
-    const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 7000);
+    const camera = this.camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 7000);
 
     const trackDef = getTrackDef(setup.trackId);
-    const track = trackDef.build();
-    scene.add(track instanceof NetworkRoute ? buildNetworkMesh(track) : buildTrackMesh(track));
-    buildEnvironment(scene, track);
+    const track = prepared ?? buildRoad(scene, setup.trackId);
+    if (!prepared) buildEnvironment(scene, track);
     const fx = (this.fx = createPostFx(renderer, scene, camera));
 
     // --- Physics + cars ------------------------------------------------------
@@ -168,7 +216,7 @@ export class Game {
       const aiDriven = !isPlayer || autopilot;
       const skill = entrant.driver === 'player' ? 1 : entrant.driver.ai.skill;
       const derived = aiDriven && setup.seed !== undefined ? deriveDriverSeed(setup.seed, k) : null;
-      const driver = aiDriven ? new AIDriver(track, slot.aiLane, skill, derived?.phase, derived?.seed, trackDef.rivalPace === 'competitive') : null;
+      const driver = aiDriven ? new AIDriver(track, slot.aiLane, skill, derived?.phase, derived?.seed, trackDef.rivalPace === 'competitive', setup.difficulty) : null;
       const car = new Car(track, physics, color, isPlayer ? 'player' : 'rival', driver, getCar(entrant.loadout?.carId ?? entrant.carId), paint);
       car.phys.placeAt(track.wrapS(slot.s), slot.lane);
       scene.add(car.vis.root);
@@ -184,10 +232,10 @@ export class Game {
     const kb = new Keyboard();
     const hint = (this.hint = document.getElementById('hint'));
     const baseHint = (this.baseHint = hint?.innerHTML ?? '');
-    const padHint = '<br />Pad: L-stick steer · RT/LT gas/brake · A nitro · B/RB drift · View reset · Start restart · Y FX';
+    const padHint = '<br />Pad: L-stick steer · RT/LT gas/brake · A nitro · B/RB drift · View reset · Start pause · Y FX';
     const input = (this.input = new PlayerInput(kb, (connected) => {
       if (hint) hint.innerHTML = connected ? baseHint + padHint : baseHint;
-    }));
+    }, padIndex));
     const overlay = routeOverlaySystem(world, scene);
     const dev = (this.dev = createDevTools(kb, renderer, scene, fx.bloom, world.player.phys.stats, overlay, world.dda));
 
@@ -195,6 +243,7 @@ export class Game {
     this.stepSystems = createStepSystems(world, this.bus, () => input.read());
     const cam = cameraSystem(world, this.bus, camera);
     const drivingFx = drivingFxSystem(world, this.bus, scene, camera);
+    if (!new URLSearchParams(location.search).has('mute')) this.sound = audioSystem(world, this.bus, kb, input);
     this.frameSystems = [
       visualsSystem(world, this.bus),
       ...(trafficVis ? [trafficVisualsSystem(trafficVis)] : []),
@@ -205,12 +254,12 @@ export class Game {
       speedLinesSystem(world, scene, camera),
       screenFxSystem(world, this.bus, camera, fx.motion),
       bloomKickSystem(world, fx.bloom),
-      audioSystem(world, this.bus, kb, input),
+      ...(this.sound ? [this.sound] : []),
       rumbleSystem(world, this.bus, () => input.getActuator()),
       hudSystem(world, dev, autopilot),
       raceHudSystem(world, this.bus),
       overlay.system,
-      renderSystem(fx, scene, world.player.vis.root),
+      this.draw = renderSystem(fx, scene, world.player.vis.root),
     ];
 
     kb.onPress('KeyO', () => {
@@ -228,10 +277,11 @@ export class Game {
       cam.chase.snap(world.player);
     });
     const handleRestart = (source: PressSource) => {
+      if (source === 'pad') return; // Start belongs to the shell.
       // A keyboard Enter on a focused form field or tuning-panel control belongs to that control (it
-      // toggles a folder or presses a button). The pad's Start button always restarts.
+      // toggles a folder or presses a button).
       const focused = document.activeElement;
-      if (source === 'key' && focused && (/^(INPUT|SELECT|TEXTAREA)$/.test(focused.tagName) || focused.closest('.lil-gui'))) return;
+      if (focused && (/^(INPUT|SELECT|TEXTAREA)$/.test(focused.tagName) || focused.closest('.lil-gui'))) return;
       restartRace(world, { reroll: true });
       this.acc = 0;
       for (const car of world.cars) {
@@ -254,6 +304,7 @@ export class Game {
       fx.resize(w, h);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      if (this.rafId === null) this.drawStill(!!camera.view?.enabled);
     };
     window.addEventListener('resize', this.onResize);
 
@@ -272,8 +323,15 @@ export class Game {
     };
   }
 
+  pause() {
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    this.rafId = null;
+    this.sound?.pause();
+  }
+
   start() {
-    if (this.disposed) return;
+    if (this.disposed || this.rafId !== null) return;
+    this.sound?.resume();
     this.last = performance.now();
     this.rafId = requestAnimationFrame(this.frame);
   }

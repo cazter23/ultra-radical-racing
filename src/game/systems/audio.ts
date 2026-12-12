@@ -25,7 +25,7 @@ export interface PadGestureSource {
   pollPadGesture(): boolean;
 }
 
-export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?: PadGestureSource): System {
+export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?: PadGestureSource): System & { pause(): void; resume(): void } {
   let engine: AudioEngine | null = null;
   const frame = createAudioFrame();
 
@@ -46,7 +46,9 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
     lastShiftUp = true;
   });
 
+  let paused = false;
   const start = () => {
+    if (paused) return;
     if (!engine) {
       try {
         engine = new AudioEngine();
@@ -101,6 +103,8 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
   });
 
   return {
+    pause() { paused = true; void engine?.ctx.suspend().catch(() => {}); },
+    resume() { paused = false; engine?.resume(); },
     frame(dt) {
       if (pad) {
         const running = () => engine !== null && engine.ctx.state === 'running';

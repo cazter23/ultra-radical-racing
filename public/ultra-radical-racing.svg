@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 465 204" fill-rule="evenodd">
+  <title>Ultra Radical Racing</title>
+  <defs>
+    <path id="r" d="M0 60V0H45L55 10V31L44 41L57 60H34L19 35V60ZM19 15V28H33L36 25V18L33 15Z"/>
+    <path id="a" d="M0 60 15 0H51L65 60H44L42 50H22L20 60ZM25 36H39L34 14H30Z"/>
+    <path id="l" d="M0 0H20V43H47V60H0Z"/>
+    <path id="i" d="M0 0H20V60H0Z"/>
+    <path id="c" d="M13 0H55V17H24L20 21V39L24 43H55V60H13L0 47V13Z"/>
+    <g id="ultra">
+      <path d="M0 0H20V41L23 44H33L36 41V0H56V46L42 60H14L0 46Z"/>
+      <path d="M60 0H80V43H100V60H60Z"/>
+      <path d="M84 0H143V17H124V60H104V17H84Z"/>
+      <use href="#r" x="147"/>
+      <use href="#a" x="204"/>
+    </g>
+    <g id="radical">
+      <use href="#r"/>
+      <use href="#a" x="57"/>
+      <path d="M123 0H165L179 14V46L165 60H123ZM143 16V44H154L159 39V21L154 16Z"/>
+      <use href="#i" x="183"/>
+      <use href="#c" x="207"/>
+      <use href="#a" x="262"/>
+      <use href="#l" x="328"/>
+    </g>
+  </defs>
+  <g transform="translate(72 12) skewX(-16)">
+    <g fill="#101B38" stroke="#101B38" stroke-linejoin="round" stroke-width="16">
+      <use href="#ultra" transform="translate(49 3) scale(1.16 1)"/>
+      <use href="#radical" transform="translate(0 68) scale(1 1.14)"/>
+    </g>
+    <use href="#ultra" fill="#FFF8E9" transform="translate(49 0) scale(1.16 1)"/>
+    <use href="#radical" fill="#00E5FF" transform="translate(0 64) scale(1 1.14)"/>
+    <path fill="#101B38" d="M-9 141H421L382 187H60L76 169H-9Z"/>
+    <path fill="#FF246A" d="M-19 141H414L381 179H68L84 162L-15 158L95 153L99 148Z"/>
+    <g fill="#FFF8E9" transform="translate(117 147) scale(.67 .43)">
+      <use href="#r"/><use href="#a" x="65"/><use href="#c" x="140"/><use href="#i" x="210"/>
+      <path d="M246 60V0H266L287 30V0H305V60H285L264 30V60Z"/>
+      <path d="M334 0H382V15H345L341 19V42L344 45H363V37H352V25H382V60H334L321 47V13Z"/>
+    </g>
+    <path fill="#FFDA28" d="M5 7H44V20L-11 17L29 14ZM-19 27H44V36L-32 32Z"/>
+  </g>
+</svg>

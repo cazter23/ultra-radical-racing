@@ -118,6 +118,7 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 |---|---|---|
 | `*/…Config.ts` | Tunables as mutable objects, one file per area, next to the code they tune (see below) | none |
 | `game/Game.ts` | Builds the race from `RaceSetup`, owns bus, system lists, loop and `dispose()`. Browser-only. | everything |
+| `ui/`, `meta/` | Screen stack, circuit posters and staged race entry, mode and class catalogs, access checks and versioned settings. | Game, showroom, input, raceSetup |
 | `game/raceSetup.ts` | `RaceSetup` contract, `defaultRaceSetup()`, `raceSetupFromSearch()`, deterministic seed derivation and Node-safe `buildRaceWorld(setup)`. Node-safe. | tracks/registry, grid, CarPhysics, PhysicsWorld, AIDriver, TrafficRuntime |
 | `tracks/registry.ts` | Single track registry (`TrackDef` for `'legacy'`, `'test'`, `'elevation'`, `'junction'`), `getTrackDef()` / `findTrackDef()`. Node-safe. | Track, FlatRoute, NetworkRoute, track defs |
 | `game/world.ts`, `events.ts`, `system.ts`, `stepSystems.ts`, `systems/` | World, bus, system interface, fixed-step systems and the per-frame ones | CarPhysics, PhysicsWorld, AIDriver, Track |
@@ -150,7 +151,7 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `car/nitro.ts` | Meter, drain, `boosting`/`vmax`, drift + wall near-miss fill, car near-miss fill. Node-safe. | car and nitro config |
 | `car/carBody.ts` | The car footprint and body: capsule size (`CAR_HALF_WIDTH` 1.1, `CAR_HALF_LENGTH` 1.5), car restitution, CCD prediction, `wallLimit(track)`, `createCarBody`. Node-safe after init. | rapier, trackWalls, Track |
 | `car/Car.ts`, `carMesh.ts`, `landingSpring.ts` | Visuals, paint/glass, shadows, interpolation and root slope/airborne attitude; event-driven damped chassis compression relative to wheels, cleared on takeoff/placement/restart. `visualsSystem` owns landing/takeoff subscriptions and disposal; no physics changes. | CarPhysics, CAR, RENDER, bus |
-| `car/models/`, `car/customization.ts`, `car/showroom.ts` | Cached procedural model registry and shared visual kit, extensible loadout slots, standalone preview lifecycle. | Three.js, RENDER |
+| `car/models/`, `car/customization.ts`, `car/showroom.ts`, `render/modelBackdrop.ts` | Procedural models, loadouts, standalone and menu previews, idle cameras and depth-tested model lettering. | Three.js, RENDER |
 | `ai/AIDriver.ts` | Pure-pursuit racing AI: per-driver cornering/braking/speed character, side-by-side overtaking with capsule clearance and hysteresis, wall-safe small mistakes, straight-line nitro, stuck reset, per-driver seeded RNG, and traffic/wreck avoidance (`TrafficObstacle`: closing-speed sight distance, rotated footprints, closing-gap prediction, narrow-street squeeze fallback, kinematic braking for both rivals and `?autopilot`; traffic-off paths stay bit-identical) | Track, CarPhysics (read), carBody |
 | `game/systems/dda.ts`, `ai/dda.ts` | After race progress, measures clean sectors against a calibrated Shinkai/default-car reference; publishes per-race requests and diagnostics for bounded rival assistance. | world, events, AI config |
 | `game/systems/rivalAssistance.ts` | Before driving, sends confirmed player-to-rival race gaps to bounded competitive catch-up; reset hooks clear intent. | world, AIDriver |

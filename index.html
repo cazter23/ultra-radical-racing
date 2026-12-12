@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/ui/shell.css" />
     <title>Ultra Radical Racing</title>
     <style>
       html, body { margin: 0; height: 100%; background: #05020c; overflow: hidden; }
@@ -20,8 +21,9 @@
     </style>
   </head>
   <body>
+    <div id="loading"><span class="emblem">URR</span></div>
     <div id="hud"></div>
-    <div id="hint">WASD / arrows drive · Shift drift · Space nitro<br />F effects on/off · M mute · E engine sound · H toggle readout · ` tuning panel · R reset car · Enter restart</div>
+    <div id="hint">WASD / arrows drive · Shift drift · Space nitro<br />F effects on/off · M mute · E engine sound · H toggle readout · ` tuning panel · R reset car · Enter restart · Esc pause</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

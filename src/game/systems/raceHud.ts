@@ -1,11 +1,10 @@
 // Per-frame, browser-only race HUD: countdown, live position/lap/timers, lap flashes,
-// finish banner and post-race results table. Purely read-only against `world.race` and bus events.
+// finish banner. Purely read-only against `world.race` and bus events.
 import type { Car } from '../../car/Car';
 import type { GameBus } from '../events';
 import { RACE } from '../raceConfig';
 import type { System } from '../system';
-import type { CarEntity, World } from '../world';
-import type { RaceResult } from './race';
+import type { World } from '../world';
 
 const STYLE_ID = 'race-hud-style';
 const ROOT_ID = 'race-hud';
@@ -15,7 +14,7 @@ const GO_FADE = 0.55;
 const LAP_FLASH_DURATION = 2.0;
 const LAP_FLASH_FADE = 0.55;
 
-function ordinal(n: number): string {
+export function ordinal(n: number): string {
   const mod100 = n % 100;
   if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
   switch (n % 10) {
@@ -30,7 +29,7 @@ function ordinal(n: number): string {
   }
 }
 
-function formatTime(seconds: number): string {
+export function formatTime(seconds: number): string {
   const totalCs = Math.max(0, Math.round(seconds * 100));
   const cs = totalCs % 100;
   const totalSec = Math.floor(totalCs / 100);
@@ -39,11 +38,7 @@ function formatTime(seconds: number): string {
   return `${min}:${String(sec).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
 }
 
-function hexToCss(hex: number): string {
-  return `#${hex.toString(16).padStart(6, '0')}`;
-}
-
-function formatUnfinishedGap(progress: number, totalLaps: number, trackLength: number): string {
+export function formatUnfinishedGap(progress: number, totalLaps: number, trackLength: number): string {
   const distShort = Math.max(0, totalLaps * trackLength - progress);
   if (distShort >= trackLength) {
     const lapsBehind = Math.floor(distShort / trackLength);
@@ -271,138 +266,6 @@ const CSS = `
   animation: rh-pop 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
 }
 
-#${ROOT_ID} .rh-results {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: min(560px, calc(100vw - 48px));
-  background: rgba(5, 2, 16, 0.86);
-  border: 1px solid rgba(0, 255, 255, 0.5);
-  border-radius: 10px;
-  padding: 22px 26px 20px;
-  box-shadow:
-    0 12px 44px rgba(0, 0, 0, 0.72),
-    0 0 28px rgba(0, 255, 255, 0.22),
-    0 0 48px rgba(255, 43, 214, 0.14),
-    inset 0 0 20px rgba(0, 255, 255, 0.08);
-  backdrop-filter: blur(10px);
-  display: none;
-}
-
-#${ROOT_ID} .rh-results.rh-open {
-  display: block;
-}
-
-#${ROOT_ID} .rh-res-header {
-  text-align: center;
-  margin-bottom: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(0, 255, 255, 0.25);
-}
-
-#${ROOT_ID} .rh-res-title {
-  font-size: 32px;
-  font-weight: 900;
-  letter-spacing: 0.1em;
-  color: #fff;
-  text-shadow: 0 2px 10px rgba(5, 2, 12, 0.95), 0 0 12px #0ff, 0 0 26px rgba(255, 43, 214, 0.7);
-}
-
-#${ROOT_ID} .rh-res-sub {
-  margin-top: 4px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  color: #a8a3c9;
-  text-transform: uppercase;
-}
-
-#${ROOT_ID} .rh-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 14px;
-}
-
-#${ROOT_ID} .rh-table th {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  color: #a8a3c9;
-  text-transform: uppercase;
-  text-align: left;
-  padding: 0 8px 8px;
-  border-bottom: 1px solid rgba(0, 255, 255, 0.2);
-}
-
-#${ROOT_ID} .rh-table th.rh-num,
-#${ROOT_ID} .rh-table td.rh-num {
-  text-align: right;
-}
-
-#${ROOT_ID} .rh-table td {
-  padding: 9px 8px;
-  border-bottom: 1px solid rgba(168, 163, 201, 0.12);
-  color: #d7f7ff;
-  text-shadow: 0 1px 4px rgba(5, 2, 12, 0.9);
-}
-
-#${ROOT_ID} .rh-table tr:last-child td {
-  border-bottom: none;
-}
-
-#${ROOT_ID} .rh-table tr.rh-you td {
-  background: rgba(0, 240, 255, 0.12);
-  color: #fff;
-  font-weight: 700;
-  text-shadow: 0 1px 4px rgba(5, 2, 12, 0.95), 0 0 8px rgba(0, 255, 255, 0.75);
-}
-
-#${ROOT_ID} .rh-table tr.rh-you td:first-child {
-  box-shadow: inset 3px 0 0 #0ff;
-}
-
-#${ROOT_ID} .rh-racer {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-#${ROOT_ID} .rh-swatch {
-  display: inline-block;
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  flex-shrink: 0;
-}
-
-#${ROOT_ID} .rh-you-tag {
-  color: #0ff;
-  letter-spacing: 0.08em;
-}
-
-#${ROOT_ID} .rh-table td.rh-dnf {
-  color: #a8a3c9;
-}
-
-#${ROOT_ID} .rh-table td.rh-fastest,
-#${ROOT_ID} .rh-table tr.rh-you td.rh-fastest {
-  color: #ff7ae9;
-  text-shadow: 0 1px 4px rgba(5, 2, 12, 0.95), 0 0 8px rgba(255, 43, 214, 0.85);
-}
-
-#${ROOT_ID} .rh-res-footer {
-  margin-top: 14px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(0, 255, 255, 0.2);
-  text-align: center;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  color: #9ff;
-  text-shadow: 0 1px 4px rgba(5, 2, 12, 0.95), 0 0 8px rgba(0, 255, 255, 0.65);
-}
 `;
 
 function ensureStyles() {
@@ -413,7 +276,7 @@ function ensureStyles() {
   document.head.appendChild(style);
 }
 
-/** Frame system: neon race HUD overlay (countdown, position/lap/timers, lap flash, finish & results). */
+/** Frame system: neon race HUD overlay (countdown, position/lap/timers, lap flash, finish). */
 export function raceHudSystem(world: World<Car>, bus: GameBus): System {
   ensureStyles();
 
@@ -451,24 +314,6 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
       <div class="rh-center-main" id="rh-center-main"></div>
       <div class="rh-center-sub" id="rh-center-sub"></div>
     </div>
-    <div class="rh-results" id="rh-results">
-      <div class="rh-res-header">
-        <div class="rh-res-title" id="rh-res-title"></div>
-        <div class="rh-res-sub">RACE RESULTS</div>
-      </div>
-      <table class="rh-table">
-        <thead>
-          <tr>
-            <th>POS</th>
-            <th>RACER</th>
-            <th class="rh-num">TIME</th>
-            <th class="rh-num">BEST LAP</th>
-          </tr>
-        </thead>
-        <tbody id="rh-res-body"></tbody>
-      </table>
-      <div class="rh-res-footer">PRESS ENTER TO RESTART</div>
-    </div>
   `;
   document.body.appendChild(root);
 
@@ -483,28 +328,11 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
   const centerEl = root.querySelector<HTMLElement>('#rh-center')!;
   const centerMainEl = root.querySelector<HTMLElement>('#rh-center-main')!;
   const centerSubEl = root.querySelector<HTMLElement>('#rh-center-sub')!;
-  const resultsEl = root.querySelector<HTMLElement>('#rh-results')!;
-  const resTitleEl = root.querySelector<HTMLElement>('#rh-res-title')!;
-  const resBodyEl = root.querySelector<HTMLElement>('#rh-res-body')!;
-
-  // Stable display names and colours per car entity.
-  const carInfo = new Map<CarEntity, { label: string; hex: number; isPlayer: boolean }>();
-  let rivalIndex = 1;
-  for (const car of world.cars) {
-    const isPlayer = car === world.player;
-    carInfo.set(car, {
-      label: isPlayer ? 'YOU' : `RIVAL ${rivalIndex++}`,
-      hex: car.hex,
-      isPlayer,
-    });
-  }
-
   type BannerMode = 'none' | 'countdown' | 'go' | 'lap' | 'final' | 'finish';
   let bannerMode: BannerMode = 'none';
   let bannerTime = 0;
   let bannerDuration = Infinity;
   let bannerFade = 0;
-  let playerFinishPos: number | null = null;
 
   function showBanner(mode: BannerMode, main: string, sub: string, duration: number, fade: number) {
     bannerMode = mode;
@@ -523,71 +351,6 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
   function hideBanner() {
     bannerMode = 'none';
     centerEl.style.opacity = '0';
-  }
-
-  function renderResults(results: RaceResult[]) {
-    hideBanner();
-    const totalLaps = Math.max(1, Math.round(RACE.laps));
-    const playerResult = results.find((r) => r.car === world.player);
-    const headlinePos = playerFinishPos ?? playerResult?.position ?? null;
-    resTitleEl.textContent = headlinePos !== null ? `FINISHED ${ordinal(headlinePos)}` : 'RACE FINISHED';
-
-    // Overall fastest lap across all cars for purple/magenta highlight.
-    let overallBest = Infinity;
-    for (const r of results) {
-      for (const lt of r.lapTimes) {
-        if (lt < overallBest) overallBest = lt;
-      }
-    }
-
-    resBodyEl.textContent = '';
-    for (const r of results) {
-      const info = carInfo.get(r.car) ?? { label: 'RIVAL', hex: 0x00f0ff, isPlayer: r.car === world.player };
-      const tr = document.createElement('tr');
-      if (info.isPlayer) tr.className = 'rh-you';
-
-      const tdPos = document.createElement('td');
-      tdPos.textContent = ordinal(r.position);
-
-      const tdRacer = document.createElement('td');
-      const racerWrap = document.createElement('div');
-      racerWrap.className = 'rh-racer';
-      const swatch = document.createElement('span');
-      swatch.className = 'rh-swatch';
-      const cssColor = hexToCss(info.hex);
-      swatch.style.background = cssColor;
-      swatch.style.boxShadow = `0 0 8px ${cssColor}`;
-      const nameSpan = document.createElement('span');
-      nameSpan.textContent = info.label;
-      if (info.isPlayer) nameSpan.className = 'rh-you-tag';
-      racerWrap.append(swatch, nameSpan);
-      tdRacer.appendChild(racerWrap);
-
-      const tdTime = document.createElement('td');
-      tdTime.className = 'rh-num';
-      if (r.finishTime !== null) {
-        tdTime.textContent = formatTime(r.finishTime);
-      } else {
-        tdTime.classList.add('rh-dnf');
-        tdTime.textContent = formatUnfinishedGap(r.progress, totalLaps, world.track.length);
-      }
-
-      const tdBest = document.createElement('td');
-      tdBest.className = 'rh-num';
-      if (r.lapTimes.length > 0) {
-        const best = Math.min(...r.lapTimes);
-        tdBest.textContent = formatTime(best);
-        if (Math.abs(best - overallBest) < 1e-6) tdBest.classList.add('rh-fastest');
-      } else {
-        tdBest.classList.add('rh-dnf');
-        tdBest.textContent = '—';
-      }
-
-      tr.append(tdPos, tdRacer, tdTime, tdBest);
-      resBodyEl.appendChild(tr);
-    }
-
-    resultsEl.classList.add('rh-open');
   }
 
   bus.on('wrongWay', ({ car, on }) => {
@@ -615,14 +378,7 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
 
   bus.on('carFinished', ({ car, position, time }) => {
     if (car !== world.player) return;
-    playerFinishPos = position;
-    if (!resultsEl.classList.contains('rh-open')) {
-      showBanner('finish', `FINISHED ${ordinal(position)}`, formatTime(time), Infinity, 0);
-    }
-  });
-
-  bus.on('raceFinish', ({ results }) => {
-    renderResults(results);
+    showBanner('finish', `FINISHED ${ordinal(position)}`, formatTime(time), Infinity, 0);
   });
 
   let lastPos = '';
@@ -633,9 +389,6 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
 
   world.resetHooks.push(() => {
     hideBanner();
-    resultsEl.classList.remove('rh-open');
-    resBodyEl.textContent = '';
-    playerFinishPos = null;
     gapAheadEl.hidden = gapBehindEl.hidden = wrongWayEl.hidden = true;
     lastPos = lastTotal = lastLap = lastLapTime = lastBest = '';
   });

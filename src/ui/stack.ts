@@ -1,0 +1,53 @@
+import type { CarLoadout } from '../car/customization';
+import type { Shot } from '../car/showroom';
+import type { RaceSetup } from '../game/raceSetup';
+import type { Action, Device } from '../input/menu';
+import type { Mode, Options } from '../meta/catalog';
+import type { Settings } from '../meta/settings';
+
+export interface Player { index: number; device: Device; loadout: CarLoadout }
+export interface Context {
+  nav: ScreenStack;
+  players: Player[];
+  device: Device;
+  mode: Mode;
+  trackId: string;
+  options: Partial<Options>;
+  dev: boolean;
+  settings: Settings;
+  applySettings(): void;
+  preview(loadout: CarLoadout, shot?: Shot): void;
+  start(setup: RaceSetup): void;
+  home(setup?: boolean): void;
+  resume(): void;
+  retry(): void;
+}
+export interface Screen {
+  mount(root: HTMLElement, ctx: Context): void;
+  unmount(): void;
+  onInput(action: Action): void;
+}
+
+export class ScreenStack {
+  private screens: Screen[] = [];
+  private root = document.createElement('main');
+  constructor(private context: () => Context) {
+    this.root.id = 'shell';
+    document.body.append(this.root);
+    this.root.hidden = true;
+  }
+  get top() { return this.screens.at(-1); }
+  private change(remove: number, screen?: Screen) {
+    this.top?.unmount();
+    this.root.replaceChildren();
+    this.screens.splice(this.screens.length - remove, remove);
+    if (screen) this.screens.push(screen);
+    this.root.hidden = !this.top;
+    this.top?.mount(this.root, this.context());
+  }
+  push(screen: Screen) { this.change(0, screen); }
+  pop() { if (this.screens.length > 1) this.change(1); }
+  replace(screen: Screen) { this.change(this.top ? 1 : 0, screen); }
+  clear() { this.change(this.screens.length); }
+  dispose() { this.clear(); this.root.remove(); }
+}
