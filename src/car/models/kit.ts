@@ -14,9 +14,9 @@ export function box(w: number, h: number, d: number, x: number, y: number, z: nu
   return new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 }
 /** Extrude a side silhouette in +Z travel coordinates. */
-export function profile(points: [number, number][], width: number, x = 0) {
+export function profile(points: [number, number][], width: number, x = 0, bevel = 0.03) {
   const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y)));
-  return new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false, steps: 1 })
+  return new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, steps: 1 })
     .translate(0, 0, -width / 2).rotateY(-Math.PI / 2).translate(x, 0, 0);
 }
 export function merge(parts: THREE.BufferGeometry[]) {
