@@ -367,6 +367,7 @@ export function disposeCityGroup(group: THREE.Group, res: CityKitResources) {
   group.traverse(o => {
     if (o instanceof THREE.InstancedMesh) {
       if (!res.sharedGeos.has(o.geometry)) o.geometry.dispose();
+      if (o.userData.disposeMaterial && o.material instanceof THREE.Material) o.material.dispose();
       o.dispose();
     } else if (o instanceof THREE.Mesh) {
       if (!res.sharedGeos.has(o.geometry)) o.geometry.dispose();

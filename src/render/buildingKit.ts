@@ -1,4 +1,5 @@
-// Akiba shop kit. All parts use the city's shared instanced geometry and materials.
+import type { StartArea } from '../track/route';
+// Akiba and boulevard kit. All parts use the city's shared instanced geometry and materials.
 import { Color } from 'three';
 import type { CityBatches } from './cityKit';
 import type { PlannedBuilding, PlannedPole, PlannedOverhead } from './cityPlan';
@@ -337,4 +338,186 @@ export function emitPole(out: CityBatches, p: PlannedPole) {
     });
     for (let i = 0; i < 4; i++) rod(out, point(i/4), point((i+1)/4), 0.094, cable);
   }
+}
+
+// Boulevard. The podium follows the lot boundary, with a narrower glazed shaft above.
+const ivory = new Color(0xfff8e9), bronze = new Color(0xb28658), glass = new Color(0x68a6c2);
+const navy = new Color(0x101b38), cyan = new Color(0x00e5ff), pink = new Color(0xff246a);
+const raceColors = [navy, cyan, pink, new Color(0xffda28), ivory];
+
+// Assign cladding and roof together. Keep the pair unique within a block.
+export function towerLooks(buildings: PlannedBuilding[], area: StartArea) {
+  const looks = new Map<PlannedBuilding, number>();
+  for (const b of buildings) {
+    if (!b.tower) continue;
+    const used = new Set<number>();
+    for (const [other,id] of looks) {
+      if (Math.hypot(b.cx-other.cx,b.cz-other.cz)<48) used.add(id);
+    }
+    let id = Math.floor(b.seed*12);
+    for (let i=0;i<12 && used.has(id);i++) id=(id+5)%12;
+    looks.set(b,b.cx===area.meet.hero[0] && b.cz===area.meet.hero[1] ? 12 : id);
+  }
+  return looks;
+}
+
+export function emitTower(out: CityBatches, b: PlannedBuilding, area: StartArea, look: number) {
+  const { cx: x, cz: z, yaw, w, d, h, seed } = b;
+  const style = ([16,17,18,19] as const)[look%4];
+  const top = Math.floor(look/4);
+  const hotel = b.tower === 'hotel';
+  const stone = style === 16 ? new Color(0xe8be93) : ivory;
+  const lobby = (2 + Math.floor(seed*3))*FLOOR;
+  const trim = hotel ? bronze : new Color(0xcedde0);
+  const { box } = frontage(out, b);
+  out.buildings.push({ x, y: lobby/2, z, yaw, sx: d, sy: lobby, sz: w, color: stone, style: hotel ? 16 : 15 });
+  if (!b.row) {
+    const [from,to] = area.meet.muralRange;
+    if (z>=from && z<=to) {
+      const p = frontage(out,b).point(0,(lobby+4.95)/2,0.38);
+      out.buildings.push({...p, yaw:b.nx>0 ? -Math.PI/2 : Math.PI/2,
+        sx:w*0.98, sy:lobby-5, sz:0.1, color:ivory, style:([20,21,22] as const)[look%3]});
+    }
+    box(0, 2.4, 0.09, w*0.94, 4.8, 0.25, glass);
+    for (let i = -3; i <= 3; i++) box(i*w*0.156, 2.5, 0.3, 0.42, 5, 0.6, stone);
+    box(0, 4.8, 1.5, w*0.56, 0.48, 3.4, trim);
+    box(0, 4.53, 1.5, w*0.55, 0.12, 3.2, navy);
+    for (const i of [-1, 1]) box(i*w*0.24, 2.24, 2.7, 0.22, 4.48, 0.22, trim);
+    box(0, lobby-0.25, 0.14, w, 0.5, 0.4, trim);
+  }
+  const sx = d*0.86, sz = w*(hotel ? 0.91 : 0.8);
+  const cap = top === 0 || top === 3 ? 5 : 1;
+  const height = h-lobby-cap;
+  const color = new Color(hotel ? 0xfff6de : 0xb5e2fb);
+  out.buildings.push({ x, y: lobby+height/2, z, yaw, sx, sy: height, sz, color, style });
+  for (const side of [-1, 1]) {
+    box(side*sz*0.46, lobby+height/2, (sx-d)/2, 0.7, height, 0.6, stone);
+  }
+  // Champagne crown or a stepped, recessed penthouse.
+  out.containers.push({ x, y: h-cap+0.42, z, yaw, sx: sx+0.6, sy: 0.84, sz: sz+0.6, color: trim });
+  if (top === 0 || top === 3) {
+    out.buildings.push({ x, y: h-(cap-0.84)/2, z, yaw, sx: sx*0.77, sy: cap-0.84, sz: sz*0.77, color: stone, style: 15 });
+    if (top === 3) {
+      out.containers.push({x,y:h+9,z,yaw,sx:1.1,sy:18,sz:1.1,color:ivory});
+      out.containers.push({x,y:h+22,z,yaw,sx:0.45,sy:8,sz:0.45,color:bronze});
+    }
+  } else if (top === 1) {
+    for (const side of [-1,1]) {
+      const u = side*sz*0.29;
+      emitStreetTree(out,x+b.tx*u,h-cap+0.84,z+b.tz*u,yaw,0.85);
+    }
+  } else {
+    const size = Math.min(sx,sz)*0.78;
+    const y = h-cap+0.9;
+    out.containers.push({x,y,z,yaw,sx:size,sy:0.18,sz:size,color:navy});
+    for (const i of [-1,1]) out.containers.push({x:x+b.tx*i*size*0.2,y:y+0.1,z:z+b.tz*i*size*0.2,
+      yaw,sx:size*0.68,sy:0.04,sz:0.1*size,color:ivory});
+    out.containers.push({x,y:y+0.12,z,yaw,sx:size*0.1,sy:0.04,sz:0.42*size,color:ivory});
+  }
+}
+
+function painted(out: CityBatches) {
+  return (x: number, y: number, z: number, sx: number, sy: number, sz: number, color: Color, yaw = 0) =>
+    out.containers.push({ x, y, z, sx, sy, sz, color, yaw });
+}
+
+function emitConcourse(out: CityBatches, area: StartArea) {
+  const box = painted(out);
+  const [fx,fz] = area.meet.flagger;
+  box(fx,0.46,fz,1.46,0.92,1.65,navy);
+  const [sx,sz] = area.stand;
+  const steel = new Color(0x76869c);
+  for (let row=0;row<3;row++) {
+    const x = sx+3.1-row*1.6, h = 1.35+row*1.72;
+    box(x,h-0.1,sz,1.6,0.2,64.8,bronze);
+    box(x+0.77,h+1,sz,0.075,0.075,64.8,steel);
+    for (let i=0;i<=12;i++) {
+      const z = sz-32.4+i*5.4;
+      box(x+0.77,(h+1)/2,z,0.105,h+1,0.105,steel);
+      if (i===12) continue;
+      rod(out,{x:x+0.75,y:0.15,z},{x:x+0.75,y:h,z:z+5.4},0.09,steel);
+      if (row===0 && i%3!==2) {
+        out.buildings.push({x:x+0.81,y:1.17,z:z+2.7,yaw:Math.PI/2,sx:5.32,sy:1.36,sz:0.06,
+          color: i%2 ? pink : navy, style: i%2 ? 14 : 13});
+      }
+      if (row===2 && i%2===0) {
+        box(x-0.7,4,z,0.12,8,0.12,steel);
+        box(x-0.7,7.35,z+1.22,0.12,1.26,2.45,raceColors[i%5]);
+      }
+    }
+  }
+  const [x,z] = area.portal;
+  out.buildings.push({ x,y:7.5,z:z+0.73,yaw:0,sx:4.6,sy:1.44,sz:0.17,color:navy,style:13 });
+  for (const [u,v] of area.meet.tents) {
+    for (const a of [-1,1]) for (const b of [-1,1]) box(u+a*1.8,1.5,v+b*2.12,0.1,3,0.1,steel);
+    box(u,1,v,1.3,1.8,3.6,navy);
+    out.buildings.push({x:u-Math.sign(u)*1.88,y:2.78,z:v,sx:4.65,sy:0.8,sz:0.1,
+      yaw:-Math.sign(u)*Math.PI/2,style:u<0 ? 14 : 13,color:navy});
+  }
+  const [bx,bz] = area.meet.booth;
+  box(bx-1.1,0.3,bz,1.1,0.6,3.9,steel);
+  for (const side of [-1,1]) box(bx,1.9,bz+side*2.7,1.2,3.8,1.35,navy);
+  box(bx,0.86,bz,1.6,1.6,4,pink);
+  box(bx,1.69,bz,1.8,0.14,4.2,navy);
+  for (const dz of [-1,1]) box(bx,1.8,bz+dz,0.75,0.1,0.75,steel);
+  const [tx,tz] = area.meet.truck;
+  box(tx,2.02,tz-0.8,2.6,2.82,5,ivory);
+  box(tx,1.62,tz+2.38,2.5,2.1,1.58,pink);
+  box(tx,2.16,tz+2.48,2.52,0.83,1.48,glass);
+  box(tx+1.31,2.08,tz-0.8,0.05,1.47,4,navy);
+  box(tx+1.6,1.42,tz-0.8,0.72,0.15,4,bronze);
+  for (let i=0;i<12;i++) box(tx+1.86,2.94,tz-3+i*0.4,1.2,0.22,0.4,i%2 ? pink : ivory);
+  for (const [u,v] of area.meet.cabinets) {
+    box(u,1,v,0.94,1.94,1.36,steel);
+    for (let i=0;i<14;i++) box(u-Math.sign(u)*0.48,0.63+i*0.09,v+Math.sin(i*5)*0.42,0.04,0.12,0.25,raceColors[i%5],i%2 ? 0.1 : -0.1);
+  }
+  for (const [i,variant] of ([6,7,8,9,10,11] as const).entries()) {
+    out.roadDecals.push({ x:i%2 ? 4.5 : -4.5, y:0.022, z:area.meet.gridZ+i*6, yaw:0, sx:3.55, sy:1, sz:5.2, variant });
+  }
+}
+
+export function emitBoulevard(out: CityBatches, area: StartArea) {
+  emitConcourse(out,area);
+  const { street, crossing } = area;
+  const box = painted(out);
+  for (const side of [-1, 1]) {
+    for (let z = street.from+4; z < street.to; z += 5) box(side*(street.lampX-0.35), 0.46, z, 0.18, 0.92, 0.18, navy);
+    // Stone pier courses over the existing 2.2 m hammerhead shafts.
+    for (let i = 0; i < 8; i++) box(side*crossing.pierX, 1.17+i*0.73, crossing.z, 2.46, 0.7, 2.46, ivory);
+  }
+  box(0, 7.65, crossing.z, 34, 0.34, 14, glass);
+  box(0, 8.1, crossing.z+7.55, 34, 1.75, 0.64, navy);
+  box(0, 7.18, crossing.z+7.55, 34, 0.14, 0.65, cyan);
+  out.buildings.push({ x: 0, y: 8.1, z: crossing.z+7.93, yaw: 0, sx: 13, sy: 1.73, sz: 0.15, color: navy, style: 12 });
+
+  // J1 southwest quadrant between the grid and the blocked west arm.
+  const [cx,cz] = area.square;
+  box(cx, 0.04, cz, 20, 0.2, 13, ivory);
+  box(cx+3, 0.49, cz, 8, 0.7, 8, bronze);
+  box(cx+3, 0.85, cz, 7.6, 0.08, 7.6, cyan);
+  // Three folded sails on the reflecting pool.
+  for (let i = -1; i <= 1; i++) {
+    const x = cx+3+i*2, z = cz+i;
+    const peak = { x: x+2, y: 12-i*2, z };
+    rod(out, { x, y: 0.85, z }, peak, 1.2, i ? ivory : bronze);
+    rod(out, { x: x-1, y: 6, z }, peak, 0.75, i ? glass : bronze);
+  }
+  for (const x of [-8, -4, 8]) emitStreetTree(out, cx+x, 0.14, cz-3, 0, 1.3);
+}
+
+export function emitPromenadeBridge(out: CityBatches, o: PlannedOverhead) {
+  const box = painted(out);
+  const { z, leftPier, rightPier } = o.span;
+  const span = leftPier+rightPier+2;
+  for (const x of [-leftPier, rightPier]) box(x, 5, z, 1.3, 10, 3.8, ivory);
+  box(0, 10, z, span, 0.55, 4.6, ivory);
+  box(0, 14, z, span, 0.38, 4.6, ivory);
+  box(0, 12, z-1.8, span, 3.6, 0.18, glass);
+  for (let x = -12; x <= 12; x += 6) {
+    rod(out, { x, y: 13.7, z: z+1.92 }, { x: x+1.1, y: 11.6, z: z+1.92 }, 0.12, ivory);
+  }
+  for (let x = -15; x <= 15; x += 3) box(x, 12, z, 0.17, 3.72, 4.15, ivory);
+
+  box(0, 10.86, z+2, span, 1.15, 0.08, new Color(0x99cbd6));
+  box(0, 11.48, z+2, span, 0.09, 0.12, ivory);
 }

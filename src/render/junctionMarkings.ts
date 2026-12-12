@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { RENDER } from './renderConfig';
 import type { CityBatches } from './cityKit';
 
-export type RoadDecalVariant = 0 | 1 | 2 | 3 | 4 | 5;
+export type RoadDecalVariant = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 export type LaneArrowKind = 'straight' | 'left' | 'right' | 'straightLeft' | 'straightRight';
 
 /** Default vertical lift above road asphalt `y0` to prevent z-fighting. */
@@ -19,6 +19,7 @@ const DECAL_QUADS: readonly (readonly [number, number])[] = [
   [0.75, 0.0], // 3: Right turn arrow
   [0.0, 0.5],  // 4: Straight + left split arrow (J2 fork)
   [0.25, 0.5], // 5: Straight + right split arrow (C1a-5)
+  [0.5, 0.5], [0.75, 0.5], [0, 1], [0.25, 1], [0.5, 1], [0.75, 1],
 ] as const;
 
 const ARROW_VARIANT: Record<LaneArrowKind, RoadDecalVariant> = {
@@ -29,7 +30,7 @@ const ARROW_VARIANT: Record<LaneArrowKind, RoadDecalVariant> = {
   straightRight: 5,
 };
 
-/** Creates a unit XZ plane geometry carrying per-instance `aVariant` (vec2 4×2 decal atlas tile). */
+/** Creates a unit XZ plane geometry carrying per-instance `aVariant` (vec2 4×3 decal atlas tile). */
 export function createRoadDecalGeometry(variants: RoadDecalVariant[]) {
   const geo = new THREE.PlaneGeometry(1, 1);
   geo.rotateX(-Math.PI / 2);
@@ -81,7 +82,15 @@ function paintDecalTile(g: CanvasRenderingContext2D, ox: number, oy: number, s: 
   g.lineCap = 'butt';
   g.lineJoin = 'miter';
 
-  if (variant === 0) {
+  if (variant >= 6) {
+    g.translate(ox,oy);
+    g.lineWidth = 4;
+    g.strokeRect(5,5,s-10,s-10);
+    g.clearRect(13,s-12,s-26,12);
+    g.font = 'italic 900 48px sans-serif';
+    g.fillText(String(variant-5),13,49);
+    for (let i=0;i<600;i++) g.clearRect((i*31)%s,(i*i*23+i*13)%s,1,1);
+  } else if (variant === 0) {
     // Zebra crosswalk: 10 crisp parallel bars across X (0.5 m bar on 1.0 m pitch)
     const bars = 10;
     const step = s / bars;
@@ -105,18 +114,12 @@ function paintDecalTile(g: CanvasRenderingContext2D, ox: number, oy: number, s: 
 function roadDecalAtlasTexture() {
   const tile = 128;
   const c = document.createElement('canvas');
-  c.width = tile * 4;  // 512×256 (4×2 atlas)
-  c.height = tile * 2;
+  c.width = tile * 4;  // 512×384 (4×3 atlas)
+  c.height = tile * 3;
   const g = c.getContext('2d')!;
   g.clearRect(0, 0, c.width, c.height);
 
-  // Canvas Y=0 is top; WebGL flipY=true maps bottom row (oy=tile) to UV v=0..0.5, top row (oy=0) to v=0.5..1.0
-  paintDecalTile(g, 0, tile, tile, 0);
-  paintDecalTile(g, tile, tile, tile, 1);
-  paintDecalTile(g, tile * 2, tile, tile, 2);
-  paintDecalTile(g, tile * 3, tile, tile, 3);
-  paintDecalTile(g, 0, 0, tile, 4);
-  paintDecalTile(g, tile, 0, tile, 5);
+  DECAL_QUADS.forEach(([u,v],i) => paintDecalTile(g,4*u*tile,(2-2*v)*tile,tile,i as RoadDecalVariant));
 
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
@@ -150,7 +153,7 @@ export function createRoadDecalMaterial() {
       .replace(
         '#include <uv_vertex>',
         `#include <uv_vertex>
-        vDecalUv = aVariant + vec2(0.002, 0.004) + uv * vec2(0.246, 0.492);`,
+        vDecalUv = (aVariant + vec2(0.002, 0.004) + uv * vec2(0.246, 0.492)) * vec2(1., 2./3.);`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(

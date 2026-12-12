@@ -1,8 +1,11 @@
+import { crowdMesh, spectators } from './meetPeople';
+import { meetCars } from './meetCars';
+import { meetProps } from './meetProps';
 // Browser-side emitter for the 3D network city (C1a-4): turns a Node-safe `NetworkCityPlan`
 // (cityPlan.ts) into city-kit batches and one pavement mesh. Visual only: no colliders, nothing the
 // fixed step reads. Flat routes never come here (city.ts keeps its own flat placer).
 import * as THREE from 'three';
-import { emitAkibaCrossing, emitMidrise, emitPole, emitShop } from './buildingKit';
+import { emitBoulevard, emitPromenadeBridge, towerLooks, emitTower, emitAkibaCrossing, emitMidrise, emitPole, emitShop } from './buildingKit';
 import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
 import type { NetworkRoute } from '../track/NetworkRoute';
@@ -39,6 +42,7 @@ export interface NetworkCityOptions extends NetworkCityPlanOptions {
 }
 
 function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number, route: NetworkRoute) {
+  const area = plan.boulevard ? route.definition.startArea : undefined;
   // Tunnels (authored edge.tunnels with true 3D frames, or a guessed showcase tunnel). Authored tunnels get
   // the M4 architectural portals and a lane board with one arrow per lane (C1a-5).
   for (const t of plan.tunnels) {
@@ -53,7 +57,8 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
 
   // Overhead spans.
   for (const o of plan.overheads) {
-    if (o.kind === 'skytube') emitTransitSkytube(batches, o.span);
+    if (plan.boulevard && o.kind === 'skytube' && o.authored) emitPromenadeBridge(batches, o);
+    else if (o.kind === 'skytube') emitTransitSkytube(batches, o.span);
     else if (o.span.akiba) emitAkibaCrossing(batches, o);
     else if (o.kind === 'monorail') emitMonorailViaduct(batches, o.span);
     else emitPedestrianSkybridge(batches, o.span);
@@ -86,6 +91,17 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   // Street lamps.
   for (const l of plan.lamps) {
     const H = 8.5;
+    if (l.banner !== undefined) {
+      const colors = [0x00e5ff,0xff246a,0xffda28,0x101b38,0xff246a];
+      // Stagger the cloth strips to give each pennant a cut tail.
+      for (let i=0;i<6;i++) {
+        const sx = 2.3-Math.abs(i-2.5)*0.28;
+        batches.containers.push({x:l.x+l.nx*sx/2,y:7.8-i*0.25,z:l.z,sx,sy:0.26,sz:0.07,yaw:0,
+          color:new THREE.Color(i===4 ? 0xfff8e9 : colors[l.banner])});
+        batches.containers.push({x:l.x,y:1.7+i*0.22,z:l.z,sx:0.25,sy:0.15,sz:0.25,yaw:i,
+          color:new THREE.Color(colors[i%5])});
+      }
+    }
     const arm = l.reach + 1.1;
     batches.dark.push({ x: l.x, y: l.y0 + H / 2, z: l.z, yaw: l.yaw, sx: 0.22, sy: H, sz: 0.22 });
     batches.dark.push({ x: l.x - l.nx * (arm / 2), y: l.y0 + H - 0.1, z: l.z - l.nz * (arm / 2), yaw: l.yaw, sx: arm, sy: 0.15, sz: 0.15 });
@@ -123,17 +139,25 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
     });
   }
 
+  const looks = area && towerLooks(plan.buildings,area);
   for (const b of plan.buildings) {
-    if (b.shop) emitShop(batches, b);
+    if (b.tower && area && looks) emitTower(batches,b,area,looks.get(b)!);
+    else if (b.shop) emitShop(batches, b);
     else if (b.midrise) emitMidrise(batches, b);
   }
+  if (area) emitBoulevard(batches,area);
   for (const p of plan.poles) emitPole(batches, p);
 
   // Hero landmarks.
-  for (const lm of plan.landmarks) emitLandmark(batches, { kind: lm.kind, x: lm.x, y0: lm.y0, z: lm.z, yaw: lm.yaw, scale: lm.scale });
+  for (const lm of plan.landmarks) emitLandmark(batches, { daylightSpire: plan.boulevard, kind: lm.kind, x: lm.x, y0: lm.y0, z: lm.z, yaw: lm.yaw, scale: lm.scale });
 
   // Eye-level streetscape.
+  const occupied = area ? [...area.meet.cars,...area.meet.tents,area.meet.truck,area.meet.booth] : [];
   for (const p of plan.props) {
+    // Preserve the D2 placement stream. Leave vendor and car bays free at emission.
+    if (area && p.kind === 'tree' && Math.abs(p.x) === area.street.treeX &&
+        occupied.some(([x,z]) =>
+          Math.sign(p.x) === Math.sign(x) && Math.abs(p.z-z)<5)) continue;
     switch (p.kind) {
       case 'palm':
         emitPalmTree(batches, p.x, p.y0, p.z, p.yaw, p.scale);
@@ -209,6 +233,11 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
   const batches = createCityBatches();
   resources.materials.setShopSigns(plan.buildings.flatMap(b => b.business ? [b.business] : []));
   emitPlan(batches, plan, seeded((seed ^ EMIT_SALT) >>> 0), route);
+  const area = plan.boulevard ? route.definition.startArea : undefined;
+  if (area && decor.plan) {
+    // Keep the original M7 reservations, but leave the spectator pavement open.
+    decor.plan.props = decor.plan.props.filter(p => Math.abs(p.x) > area.street.lampX || p.z < area.street.from || p.z > area.street.to);
+  }
   decor.decorate(batches, plan);
   options.decorate?.(batches, plan, route);
   const paveMesh = new THREE.Mesh(pavementGeometry(plan.pavement), resources.materials.pavement);
@@ -220,6 +249,12 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     lampsPlanned: plan.lamps.length,
     skippedUnderDeck: plan.skippedUnderDeck,
   });
+  if (area) {
+    const low = RENDER.gfxPreset === 'low';
+    const people = crowdMesh(spectators(area,plan.overheads.find(o => o.kind === 'skytube'),low),low);
+    group.add(people, ...meetCars(area), meetProps(area));
+    group.userData.crowdState = people.userData.crowdState;
+  }
   const kit = decor.plan;
   group.userData.networkPlan = { stubs: plan.stubs, piers: plan.piers, warnings: [...plan.warnings, ...(kit?.warnings ?? [])] };
   group.userData.decor = kit

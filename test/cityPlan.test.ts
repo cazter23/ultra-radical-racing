@@ -1,3 +1,8 @@
+import { Matrix4, InstancedMesh, Vector3 } from 'three';
+import { meetCars } from '../src/render/meetCars';
+import { meetProps } from '../src/render/meetProps';
+import { crowdMesh, spectators } from '../src/render/meetPeople';
+import fs from 'node:fs';
 // C1a-4: headless checks for the 3D network city planner (src/render/cityPlan.ts).
 // Geometry checks below are independent of the planner's occupancy grid: they re-derive roads,
 // junction patches, blocked stubs and deck shadows straight from the compiled NetworkRoute.
@@ -19,9 +24,9 @@ import {
 import { SHINKAI_BAY_TRACK } from '../src/track/shinkaiBayDef';
 import { planNetworkDecor } from '../src/render/networkDecor';
 import { createCityBatches } from '../src/render/cityKit';
-import { emitAkibaCrossing, emitShop } from '../src/render/buildingKit';
+import { towerLooks, emitBoulevard, emitPromenadeBridge, emitAkibaCrossing, emitShop } from '../src/render/buildingKit';
 import { rectPoints } from '../src/render/cityGrid';
-import { BLOCKLIST, BUSINESSES, FLOOR, SIGN_CAPACITY, shopName, isShoppingStreet } from '../src/render/districts';
+import { REBUILT_EDGES, rebuiltDistrict, BLOCKLIST, BUSINESSES, FLOOR, SIGN_CAPACITY, shopName, isShoppingStreet } from '../src/render/districts';
 import { ELEVATION_TRACK } from '../src/track/elevationTrackDef';
 import { JUNCTION_TRACK } from '../src/track/junctionTrackDef';
 import { NetworkRoute, type CompiledEdge } from '../src/track/NetworkRoute';
@@ -541,5 +546,87 @@ it('keeps the Akiba set pieces off roads and blocked arms below six metres', () 
     if (b.y - b.sy/2 >= 6) continue;
     expect(rectPoints(b.x, b.z, Math.sin(b.yaw), Math.cos(b.yaw), b.sz/2, b.sx/2,
       (x, z) => plan.roads.clearance(x, z) >= 0.5)).toBe(true);
+  }
+});
+
+it('rebuilds the boulevard through the final 40 m of Bayview without moving Akiba', async () => {
+  expect(Object.keys(REBUILT_EDGES.downtown)).toEqual(['shinkaiBlvd', 'civicTurn', 'bayviewReturn']);
+  expect(rebuiltDistrict('bayviewReturn', 40.01)).toBeUndefined();
+  expect(rebuiltDistrict('bayviewReturn', 40)).toBe('downtown');
+  const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+  const plan = planNetworkCity(route, {
+    reserve(grid, roads) { planNetworkDecor(route, grid, roads); },
+  });
+  // Whole D2 layout before extracting the district passes, including road lookup and occupancy.
+  const layout = JSON.stringify(plan, (_, v) => v instanceof Map ? [...v] :
+    ArrayBuffer.isView(v) ? Array.from(v as Uint8Array) : v);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(layout));
+  expect(Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join(''))
+    .toBe('792c0f34b9f03d78b3c3b7bbc415c479e1dbc251e85510134771bc22b5ad97ed');
+  expect(fs.readFileSync('src/render/cityPlan.ts', 'utf8')).not.toMatch(/shinkaiBlvd|bayviewReturn|civicTurn|lot\(|-16\.6|-330/);
+  expect(plan.boulevard).toBe(true);
+  expect(plan.lamps.filter(l => l.banner !== undefined)).toHaveLength(10);
+  expect(plan.buildings.some(b => b.tower && b.cz < -220 && Math.abs(b.cx) < 20 && b.h >= 40*FLOOR)).toBe(true);
+  // D1b reference dump from main, including shop assignments, footprints and wire spans.
+  const dump = JSON.stringify([plan.buildings.filter(b => b.midrise || b.shop), plan.poles]);
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(dump));
+  expect(Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join(''))
+    .toBe('e9ab126c8cade0d48e58b2991b68072e53e83604c6c86cc4101946a9a75fa698');
+});
+
+it('keeps the stand and arch behind the full barriers and six metres free under both crossings', () => {
+  const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+  const plan = planNetworkCity(route);
+  const out = createCityBatches();
+  emitBoulevard(out, SHINKAI_BAY_TRACK.startArea!);
+  emitPromenadeBridge(out, plan.overheads.find(o => o.kind === 'skytube')!);
+  const profile = SHINKAI_BAY_TRACK.profiles.boulevard4;
+  const edge = profile.rightBarrier!.offset + profile.rightBarrier!.thickness;
+  const parts = [...out.containers, ...out.buildings];
+  expect(parts.some(b => b.x < 0 && b.sz >= 60)).toBe(true);
+  expect(out.buildings.some(b => b.style === 13 && b.x > 0)).toBe(true);
+  for (const b of parts) {
+    if (b.y - b.sy/2 < 6 && b.z >= -110) {
+      const half = (Math.abs(Math.cos(b.yaw))*b.sx + Math.abs(Math.sin(b.yaw))*b.sz)/2;
+      expect(Math.abs(b.x)-half).toBeGreaterThan(edge);
+    }
+  }
+});
+
+it('keeps spectators, the flagger and parked models clear of the boulevard barriers', () => {
+  const area = SHINKAI_BAY_TRACK.startArea!;
+  const plan = planNetworkCity(new NetworkRoute(SHINKAI_BAY_TRACK));
+  const bridge = plan.overheads.find(o=>o.kind==='skytube');
+  const high = spectators(area,bridge,false), low = spectators(area,bridge,true);
+  expect(high.length).toBeGreaterThanOrEqual(150);
+  expect(high.length).toBeLessThanOrEqual(300);
+  expect(low.length).toBe(Math.ceil(high.length/3));
+  expect(low.some(p=>p.flagger)).toBe(true);
+  const barrier = SHINKAI_BAY_TRACK.profiles.boulevard4.rightBarrier!;
+  const outer = barrier.offset+barrier.thickness;
+  const crowd = crowdMesh(high,false), cars = meetCars(area), props = meetProps(area);
+  expect(cars.reduce((n,m)=>n+m.count,0)).toBe(area.meet.cars.length);
+  const transform = new Matrix4(), point = new Vector3();
+  let nearest = Infinity;
+  for (const mesh of [crowd,...cars,props]) {
+    const positions = mesh.geometry.attributes.position;
+    const count = mesh instanceof InstancedMesh ? mesh.count : 1;
+    for (let i=0;i<count;i++) {
+      if (mesh instanceof InstancedMesh) mesh.getMatrixAt(i,transform);
+      else transform.identity();
+      for (let j=0;j<positions.count;j++) {
+        point.fromBufferAttribute(positions,j).applyMatrix4(transform);
+        // Include maximum sway. The pedestrian bridge is the only elevated crowd.
+        if (point.y<6) nearest = Math.min(nearest,Math.abs(point.x)-(mesh===crowd ? 0.053 : 0));
+      }
+    }
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+    if (mesh instanceof InstancedMesh) mesh.dispose();
+  }
+  expect(nearest).toBeGreaterThan(outer);
+  const looks = towerLooks(plan.buildings,area);
+  for (const [a,look] of looks) for (const [b,other] of looks) {
+    if (a!==b && Math.hypot(a.cx-b.cx,a.cz-b.cz)<48) expect(look).not.toBe(other);
   }
 });
