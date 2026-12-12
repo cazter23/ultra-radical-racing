@@ -18,7 +18,10 @@ import {
 } from '../src/render/cityPlan';
 import { SHINKAI_BAY_TRACK } from '../src/track/shinkaiBayDef';
 import { planNetworkDecor } from '../src/render/networkDecor';
-import { FLOOR, isShoppingStreet } from '../src/render/districts';
+import { createCityBatches } from '../src/render/cityKit';
+import { emitAkibaCrossing, emitShop } from '../src/render/buildingKit';
+import { rectPoints } from '../src/render/cityGrid';
+import { BLOCKLIST, BUSINESSES, FLOOR, SIGN_CAPACITY, shopName, isShoppingStreet } from '../src/render/districts';
 import { ELEVATION_TRACK } from '../src/track/elevationTrackDef';
 import { JUNCTION_TRACK } from '../src/track/junctionTrackDef';
 import { NetworkRoute, type CompiledEdge } from '../src/track/NetworkRoute';
@@ -459,5 +462,84 @@ it('Akiba has reproducible shop terraces with clear projecting signs and connect
   for (const p of plan.poles) {
     expect(plan.roads.clearance(p.x, p.z)).toBeGreaterThanOrEqual(1);
     if (p.from) expect(plan.poles.some(q => q.x === p.from!.x && q.z === p.from!.z)).toBe(true);
+  }
+});
+
+it('assigns deterministic distinct businesses along each Akiba terrace and across nearby blocks', () => {
+  const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+  const build = () => planNetworkCity(route, {
+    reserve(grid, roads) { planNetworkDecor(route, grid, roads); },
+  }).buildings.filter(b => b.shop);
+  const shops = build();
+  const identities = shops.map(b => b.business!);
+  expect(build().map(b => b.business)).toEqual(identities);
+  expect(new Set(identities.map(a => a.type)).size).toBe(BUSINESSES.length);
+  expect(new Set(identities.map(a => a.slot)).size).toBe(shops.length);
+  expect(shops.length).toBeLessThanOrEqual(SIGN_CAPACITY);
+  for (const [i, a] of shops.entries()) {
+    const { name, type } = identities[i];
+    expect(name).toMatch(/^[A-Z]+$/);
+    expect(BLOCKLIST.some(word => name.includes(word))).toBe(false);
+    if (i) expect(type).not.toBe(identities[i-1].type);
+    for (const b of shops.slice(0, i)) {
+      const distance = Math.hypot(a.cx-b.cx, a.cz-b.cz);
+      if (distance < 150) expect(name).not.toBe(b.business!.name);
+      if (distance < 20) expect(type).not.toBe(b.business!.type);
+    }
+  }
+  // Force collisions throughout an entire atlas, including blocked syllable pairs.
+  const used = new Set<string>();
+  for (let i = 0; i < SIGN_CAPACITY; i++) {
+    const name = shopName(0, used);
+    expect(BLOCKLIST.some(word => name.includes(word))).toBe(false);
+    used.add(name);
+  }
+  expect(used.size).toBe(SIGN_CAPACITY);
+});
+
+it('keeps Akiba back rows and nearby skyline plots at six to twelve storeys', () => {
+  const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+  const plan = planNetworkCity(route);
+  const rows = new Set<number>();
+  for (const b of plan.buildings) {
+    if (!b.row) continue;
+    // Project back rows from the facade across their setback to the owning street.
+    // The centre alone can be closer to Civic Turn, a ramp or the off-route branch.
+    const setback = b.row === 1 ? b.d/2 + 36 : 0;
+    const near = plan.roads.nearest(b.cx - b.nx*setback, b.cz - b.nz*setback, 85);
+    if (b.row === 1 && b.district !== 'commercial') expect(b.midrise).toBeUndefined();
+    if (!b.midrise) {
+      if (!near || (b.row === 1 && b.district !== 'commercial')) continue;
+      const edge = route.compiledEdges[near.edge];
+      if (!isShoppingStreet(edge.id, edge.definition.district)) continue;
+      if (Math.hypot(near.x - b.cx, near.z - b.cz) > 70 + Math.max(near.lo, near.ro)) continue;
+    }
+    expect(b.midrise).toBeDefined();
+    expect(b.h / FLOOR).toBeCloseTo(Math.round(b.h / FLOOR));
+    expect(b.h).toBeGreaterThanOrEqual(6 * FLOOR);
+    expect(b.h).toBeLessThanOrEqual(12 * FLOOR);
+    rows.add(b.row);
+  }
+  expect(rows).toContain(1);
+  expect(rows).toContain(2);
+});
+
+it('keeps the Akiba set pieces off roads and blocked arms below six metres', () => {
+  const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+  const plan = planNetworkCity(route, {
+    reserve(grid, roads) { planNetworkDecor(route, grid, roads); },
+  });
+  const corners = plan.buildings.filter(b => b.corner);
+  const spans = plan.overheads.filter(o => o.span.akiba);
+  expect(corners.map(b => b.corner)).toEqual(['billboard', 'plaza']);
+  expect(spans.map(o => o.kind)).toEqual(['monorail', 'skybridge']);
+  const out = createCityBatches();
+  for (const b of corners) emitShop(out, b);
+  for (const o of spans) emitAkibaCrossing(out, o);
+  // Check emitted dimensions, including caps, awnings, signs and the plaza canopy.
+  for (const b of [...out.containers, ...out.buildings, ...out.dark, ...out.palmTrunks, ...out.treeCrowns]) {
+    if (b.y - b.sy/2 >= 6) continue;
+    expect(rectPoints(b.x, b.z, Math.sin(b.yaw), Math.cos(b.yaw), b.sz/2, b.sx/2,
+      (x, z) => plan.roads.clearance(x, z) >= 0.5)).toBe(true);
   }
 });

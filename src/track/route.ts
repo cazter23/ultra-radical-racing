@@ -148,6 +148,8 @@ export interface AuthoredLandmark {
  * along the street's right vector (-cos yaw, sin yaw).
  */
 export interface AuthoredOverhead {
+  /** Use the shopping district's commuter rail or covered gallery treatment. */
+  akiba?: boolean;
   kind: 'monorail' | 'skybridge' | 'skytube';
   x: number;
   z: number;
@@ -192,6 +194,8 @@ export interface NetworkRouteDefinition {
   landmarks?: readonly AuthoredLandmark[];
   /** Optional hand-placed monorail / skybridge / skytube spans for 'city' presentation (placed before any guessed span). */
   overheads?: readonly AuthoredOverhead[];
+  /** Visual shop corners. Position is the building centre, independent of junction geometry. */
+  shopCorners?: readonly { kind: 'billboard' | 'plaza'; x: number; z: number }[];
   /** Optional bay water + seawall for 'city' presentation (C1a-5, M8). Visual only. */
   waterfront?: WaterfrontDefinition;
 }

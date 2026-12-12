@@ -2,7 +2,7 @@
 // (cityPlan.ts) into city-kit batches and one pavement mesh. Visual only: no colliders, nothing the
 // fixed step reads. Flat routes never come here (city.ts keeps its own flat placer).
 import * as THREE from 'three';
-import { emitPole, emitShop } from './buildingKit';
+import { emitAkibaCrossing, emitMidrise, emitPole, emitShop } from './buildingKit';
 import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
 import type { NetworkRoute } from '../track/NetworkRoute';
@@ -54,6 +54,7 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   // Overhead spans.
   for (const o of plan.overheads) {
     if (o.kind === 'skytube') emitTransitSkytube(batches, o.span);
+    else if (o.span.akiba) emitAkibaCrossing(batches, o);
     else if (o.kind === 'monorail') emitMonorailViaduct(batches, o.span);
     else emitPedestrianSkybridge(batches, o.span);
   }
@@ -122,7 +123,10 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
     });
   }
 
-  for (const b of plan.buildings) if (b.shop) emitShop(batches, b);
+  for (const b of plan.buildings) {
+    if (b.shop) emitShop(batches, b);
+    else if (b.midrise) emitMidrise(batches, b);
+  }
   for (const p of plan.poles) emitPole(batches, p);
 
   // Hero landmarks.
@@ -203,6 +207,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     },
   });
   const batches = createCityBatches();
+  resources.materials.setShopSigns(plan.buildings.flatMap(b => b.business ? [b.business] : []));
   emitPlan(batches, plan, seeded((seed ^ EMIT_SALT) >>> 0), route);
   decor.decorate(batches, plan);
   options.decorate?.(batches, plan, route);

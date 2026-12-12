@@ -7,7 +7,7 @@
 //
 // Flat routes never come here: `city.ts` keeps its original flat placer and seeded PRNG sequence.
 // See docs/tracks/city-circuit-1/C1A-DESIGN.md §2.2.
-import { DISTRICTS, FLOOR, isShoppingStreet, originalRules, type ShopType, type Furniture } from './districts';
+import { BUSINESSES, SIGN_CAPACITY, shopName, type Business, DISTRICTS, FLOOR, isShoppingStreet, originalRules, type ShopType, type Furniture } from './districts';
 import { RENDER } from './renderConfig';
 import { BIOME_PALETTES } from './lookPresets';
 import { CELL, CLEAR, DECK, Occupancy, ROAD, STEP, TAKEN, rectPoints } from './cityGrid';
@@ -97,6 +97,9 @@ export interface PlannedPole {
 
 export interface PlannedBuilding {
   shop?: ShopType;
+  business?: Business;
+  corner?: 'billboard' | 'plaza';
+  midrise?: 'flats' | 'office';
   furniture?: Furniture;
   kind: 'building' | 'yard';
   cx: number;
@@ -162,6 +165,7 @@ export interface PlannedGantry {
 }
 
 export interface OverheadSpan {
+  akiba?: boolean;
   x: number;
   y0: number;
   z: number;
@@ -514,6 +518,7 @@ interface Avoid {
 }
 
 interface Ctx {
+  shoppingBackRows: Set<PlannedBuilding>;
   route: NetworkRoute;
   rnd: () => number;
   grid: Occupancy;
@@ -929,6 +934,8 @@ function streetRow(ctx: Ctx, run: BarrierRun, row: 0 | 1) {
       const [tx, tz] = walk.tangent(i);
       const dist = districtAt(ctx, p.x, p.z);
       if (tryBuilding(ctx, ox[i] + p.nx * set, oz[i] + p.nz * set, tx, tz, p.nx, p.nz, ww, dd, h, row, dist)) {
+        // Preserve the originating street. A deep plot can be nearer a parallel road.
+        if (row && shoppingAt(ctx, p.x, p.z)) ctx.shoppingBackRows.add(ctx.plan.buildings[ctx.plan.buildings.length - 1]);
         placed = ww;
         break;
       }
@@ -990,6 +997,7 @@ function terrace(ctx: Ctx, a: PlanFrame, b: PlanFrame, side: number, rnd: () => 
         if (RENDER.streetscape && RENDER.buildingDetail >= 1 &&
             rectPoints(fx, fz, tx, tz, 1, 0.5, (u, v) => !ctx.grid.has(u, v, ROAD | DECK | TAKEN)
               && ctx.roads.clearance(u, v) >= CLEAR_GROUND)) {
+          // Preserve the original reservation and RNG draw. The business supplies the actual prop.
           shop.furniture = shops.furniture[Math.floor(rnd() * shops.furniture.length)];
           rectPoints(fx, fz, tx, tz, 1, 0.5, (u, v) => ctx.grid.mark(u, v, TAKEN));
         }
@@ -999,6 +1007,26 @@ function terrace(ctx: Ctx, a: PlanFrame, b: PlanFrame, side: number, rnd: () => 
       }
     }
     start = s + step;
+  }
+}
+
+// The planner emits each side in street order. Also exclude nearby types across
+// block boundaries and junctions. No draws from either placement stream.
+function assignBusinesses(buildings: PlannedBuilding[]) {
+  const used = new Set<string>();
+  const shops = buildings.filter(b => b.shop);
+  for (const [slot, b] of shops.entries()) {
+    if (slot >= SIGN_CAPACITY) throw new Error('Akiba sign atlas full');
+    const distance = (a: PlannedBuilding) => Math.hypot(a.cx-b.cx, a.cz-b.cz);
+    const nearby = shops.slice(0, slot)
+      .filter(a => distance(a) < 51 || a === shops[slot-1])
+      .sort((a, c) => distance(a) - distance(c))
+      .slice(0, BUSINESSES.length - 1);
+    let type = Math.floor(hashUnit(b.cx, b.cz, 213) * BUSINESSES.length);
+    while (nearby.some(a => a.business!.type === type)) type = (type + 1) % BUSINESSES.length;
+    const name = shopName(hashUnit(b.cx, b.cz, 214), used);
+    used.add(name);
+    b.business = { type, name, slot };
   }
 }
 
@@ -1030,13 +1058,72 @@ function shoppingStreet(ctx: Ctx, e: CompiledEdge, seed: number) {
             Math.abs((x-b.cx)*b.tx + (z-b.cz)*b.tz) < b.w/2 + 0.2 &&
             Math.abs((x-b.cx)*b.nx + (z-b.cz)*b.nz) < b.d/2 + 1.9)) continue;
         const pole: PlannedPole = { x, z, yaw: Math.atan2(p.tx, p.tz) };
-        if (previous && Math.hypot(x - previous.x, z - previous.z) < 34) pole.from = { x: previous.x, z: previous.z, yaw: previous.yaw };
+        if (previous && Math.hypot(x - previous.x, z - previous.z) < 34) {
+          const start = previous;
+          // Break the run before a wire would pass through a pier or gallery.
+          const crosses = ctx.plan.overheads.some(({ span }) => {
+            if (!span.akiba) return false;
+            const along = (p: PlannedPole) => (p.x - span.x)*span.rz - (p.z - span.z)*span.rx;
+            return along(start)*along(pole) <= 0;
+          });
+          if (!crosses) pole.from = { x: start.x, z: start.z, yaw: start.yaw };
+        }
         ctx.plan.poles.push(pole);
         ctx.grid.mark(x, z, TAKEN);
         previous = pole;
         break;
       }
     }
+  }
+}
+
+// Reuse the footprint but never mutate the original plot (the styling replay needs its height).
+function akibaPlot(ctx: Ctx, b: PlannedBuilding): PlannedBuilding[] {
+  if (!b.row) {
+    return b.district === 'commercial' && shoppingAt(ctx, b.cx - b.nx*b.d/2, b.cz - b.nz*b.d/2) ? [] : [b];
+  }
+  if (b.row === 1) return ctx.shoppingBackRows.has(b) ? [midrise(b)] : [b];
+  const near = ctx.roads.nearest(b.cx, b.cz, 650);
+  if (!near) return [b];
+  const e = ctx.route.compiledEdges[near.edge];
+  if (!isShoppingStreet(e.id, e.definition.district)) return [b];
+
+  // Include the near side of a large plot. Keep the distant continuation of the two
+  // sightlines low too, without changing the downtown cluster or authored landmarks.
+  const distance = Math.hypot(near.x - b.cx, near.z - b.cz);
+  const inVista = (b.cz < -282 && Math.abs(b.cx - 222) < 36 + distance*0.09) ||
+    (b.cx > 186 && Math.abs(b.cz + 146) < 36 + distance*0.09);
+  if (distance > 70 + Math.max(near.lo, near.ro) + Math.max(b.w, b.d)/2 && !inVista) return [b];
+  return [midrise(b)];
+}
+
+function midrise(b: PlannedBuilding): PlannedBuilding {
+  const seed = hashUnit(b.cx, b.cz, 173);
+  return { ...b, midrise: seed < 0.55 ? 'flats' : 'office', seed,
+    h: FLOOR * (6 + Math.floor(hashUnit(b.cx, b.cz, 174) * 7)) };
+}
+
+function shopCorners(ctx: Ctx) {
+  for (const { kind, x: cx, z: cz } of ctx.route.definition.shopCorners ?? []) {
+    // The main face looks into the approach. +t is the second shopfront.
+    const plaza = kind === 'plaza';
+    const tx = plaza ? 1 : 0, tz = plaza ? 0 : -1;
+    const nx = -tz, nz = -tx;
+    const reach = plaza ? 13 : 3;
+    const x = cx - nx*reach/2, z = cz - nz*reach/2;
+    const hu = 9, hv = 6 + reach/2;
+    if (!rectPoints(x, z, tx, tz, hu, hv, (u, v) =>
+      !ctx.grid.has(u, v, ROAD | DECK | TAKEN) && ctx.roads.clearance(u, v) >= CLEAR_GROUND)) {
+      ctx.plan.warnings.push('No clear footprint for ' + kind);
+      continue;
+    }
+    claim(ctx.grid, x, z, tx, tz, hu, hv);
+    ctx.plan.buildings.push({
+      kind: 'building', shop: 'corner', corner: kind, cx, cz, tx, tz, nx, nz,
+      yaw: Math.atan2(tx, tz), y0: 0, w: 12, d: 12, h: FLOOR*(plaza ? 6 : 8),
+      row: 0, district: 'commercial', seed: plaza ? 0.32 : 0.09,
+      footprint: { cx: x, cz: z, ax: tx, az: tz, hu, hv },
+    });
   }
 }
 
@@ -1104,6 +1191,7 @@ function authoredOverheads(ctx: Ctx, list: readonly AuthoredOverhead[]) {
     const tx = Math.sin(o.yaw);
     const tz = Math.cos(o.yaw);
     const span: OverheadSpan = {
+      akiba: o.akiba,
       x: o.x,
       y0: o.y0 ?? 0,
       z: o.z,
@@ -1586,7 +1674,7 @@ export function planNetworkCity(route: NetworkRoute, options: NetworkCityPlanOpt
   };
   const edgeRouteS = new Map<string, { startS: number; length: number; direction: 1 | -1 }>();
   for (const o of route.occurrences) if (!edgeRouteS.has(o.edgeId)) edgeRouteS.set(o.edgeId, { startS: o.startS, length: o.length, direction: o.direction });
-  const ctx: Ctx = { route, rnd: seededRandom(options.seed ?? RENDER.citySeed), grid, roads, plan, avoid: [], edgeRouteS };
+  const ctx: Ctx = { shoppingBackRows: new Set(), route, rnd: seededRandom(options.seed ?? RENDER.citySeed), grid, roads, plan, avoid: [], edgeRouteS };
 
   // 1. Occupancy: every edge ribbon, junction patch, barrier band, blocked stub and pier.
   rasterEdges(ctx);
@@ -1631,12 +1719,13 @@ export function planNetworkCity(route: NetworkRoute, options: NetworkCityPlanOpt
   if (reserved) {
     grid.bits.set(reserved);
     plan.originalPlots = plan.buildings;
-    plan.buildings = plan.buildings.filter(b => b.row !== 0 || b.district !== 'commercial' ||
-      !shoppingAt(ctx, b.cx - b.nx * b.d/2, b.cz - b.nz * b.d/2));
+    plan.buildings = plan.buildings.flatMap(b => akibaPlot(ctx, b));
     for (const { footprint: f } of [...plan.buildings, ...plan.landmarks]) {
       claim(grid, f.cx, f.cz, f.ax, f.az, f.hu, f.hv);
     }
+    shopCorners(ctx);
     for (const edge of shopping) shoppingStreet(ctx, edge, options.seed ?? RENDER.citySeed);
+    assignBusinesses(plan.buildings);
   }
 
   // 5. Eye-level streetscape and pavement.

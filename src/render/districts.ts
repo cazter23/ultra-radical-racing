@@ -52,3 +52,38 @@ const shoppingEdges = new Set(['akibaWest', 'j2Turn', 'akibaNorth', 'j3Turn', 'm
 export function isShoppingStreet(edgeId: string, district?: DistrictKind) {
   return district === 'commercial' && shoppingEdges.has(edgeId);
 }
+
+// Board width as a fraction of the frontage, height and projection in metres.
+export const BUSINESSES = [
+  { word: 'CAFE', icon: 'cup', display: 'tables', prop: 'seats', board: [0.76, 1.24, 0.52], layout: 'cream', color: 0x16796c },
+  { word: 'MART', icon: 'bag', display: 'goods', prop: 'crates', board: [1, 1.45, 1.26], layout: 'band', color: 0x00868a },
+  { word: 'NOODLES', icon: 'bowl', display: 'counter', prop: 'board', board: [0.92, 1.62, 0.94], layout: 'solid', color: 0xd53631 },
+  { word: 'BAKERY', icon: 'loaf', display: 'bread', prop: 'board', board: [0.86, 1.34, 0.62], layout: 'cream', color: 0xb45521 },
+  { word: 'BLOOMS', icon: 'flower', display: 'flowers', prop: 'buckets', board: [0.8, 1.45, 0.86], layout: 'solid', color: 0xd73874 },
+  { word: 'BOOKS', icon: 'book', display: 'books', prop: 'board', board: [0.62, 1.06, 0.33], layout: 'hanging', color: 0x284768 },
+  { word: 'PHARMACY', icon: 'cross', display: 'medicine', prop: 'board', board: [1, 1.34, 0.73], layout: 'cream', color: 0x008751 },
+  { word: 'TECH', icon: 'plug', display: 'screens', prop: 'crates', board: [0.98, 1.49, 1.12], layout: 'band', color: 0x1857c8 },
+  { word: 'GAMES', icon: 'pad', display: 'games', prop: 'capsules', board: [1, 1.68, 1.38], layout: 'solid', color: 0x783bb7 },
+  { word: 'WEAR', icon: 'shirt', display: 'racks', prop: 'board', board: [0.7, 1.16, 0.43], layout: 'hanging', color: 0x25304a },
+  { word: 'BIKES', icon: 'bike', display: 'bikes', prop: 'bicycle', board: [0.88, 1.39, 0.92], layout: 'solid', color: 0xe45022 },
+  { word: 'WASH', icon: 'washer', display: 'washers', prop: 'vending', board: [1, 1.22, 0.83], layout: 'band', color: 0x1579b4 },
+] as const;
+
+export interface Business { type: number; name: string; slot: number }
+export const SIGN_CAPACITY = 128;
+export const BLOCKLIST = ['SONY', 'NIKE', 'SEGA', 'VISA', 'PUMA', 'ASUS', 'ZARA', 'LEGO', 'PEPSI',
+  'ROLO', 'TAKI', 'KONI', 'MIFI', 'PONZU', 'DATA', 'PITA', 'PIZA', 'KUM', 'VIVO', 'KIA', 'MILO', 'NIKO', 'MUJI', 'TESLA', 'DICK', 'FUCK', 'SHIT', 'ASS', 'PISS', 'TIT', 'CUNT', 'DONG', 'POO'];
+
+const starts = ['KUN', 'PI', 'ZAN', 'VA', 'MI', 'NE', 'SEN', 'LU', 'TE', 'NO', 'RIN', 'SA', 'YUN', 'DA', 'FE', 'KO', 'TA', 'RO', 'KE', 'PON'];
+const ends = ['BO', 'VA', 'LU', 'ZA', 'KI', 'MO', 'RU', 'TA', 'FI', 'KO', 'RA', 'BE', 'NI', 'SO', 'YU', 'LO', 'DA', 'ZU', 'BI', 'VO'];
+
+export function shopName(hash: number, used: Set<string>) {
+  const count = starts.length * ends.length;
+  // A coprime stride visits every pair even on repeated hash collisions.
+  for (let i = 0; i < count; i++) {
+    const n = (Math.floor(hash * count) + 73*i) % count;
+    const name = starts[Math.floor(n / ends.length)] + ends[n % ends.length];
+    if (!used.has(name) && !BLOCKLIST.some(word => name.includes(word))) return name;
+  }
+  throw new Error('Akiba shop names exhausted');
+}
