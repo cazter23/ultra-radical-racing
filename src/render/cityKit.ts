@@ -50,6 +50,7 @@ export interface BoxInstance {
   y: number;
   z: number;
   yaw: number;
+  pitch?: number;
   sx: number;
   sy: number;
   sz: number;
@@ -238,10 +239,13 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, boxes: BoxIns
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
+  const pitch = new THREE.Quaternion();
+  const right = new THREE.Vector3(1, 0, 0);
   const p = new THREE.Vector3();
   const s = new THREE.Vector3();
   boxes.forEach((b, i) => {
     q.setFromAxisAngle(up, b.yaw);
+    if (b.pitch) q.multiply(pitch.setFromAxisAngle(right, b.pitch));
     mesh.setMatrixAt(i, m.compose(p.set(b.x, b.y, b.z), q, s.set(b.sx, b.sy, b.sz)));
     if (b.color) mesh.setColorAt(i, b.color);
   });

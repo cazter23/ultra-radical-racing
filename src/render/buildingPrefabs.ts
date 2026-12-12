@@ -3,6 +3,7 @@
 // city circuits can import and emit the exact same high-detail buildings without rewriting art.
 import * as THREE from 'three';
 import { RENDER } from './renderConfig';
+import { originalRules } from './districts';
 import { cityAccent, hash01, type BuildingStyle } from './buildingMaterials';
 import type { PropVariant } from './cityProps';
 import type {
@@ -220,7 +221,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
   const { cx, y0, cz, yaw, tx, tz, nx, nz, w, d, h, row, rnd } = plot;
   // Keep one seeded draw per plot, regardless of the palette.
   const tints = RENDER.lookPreset === 'daylight' && row < 2 && h < 60
-    ? [0xfff5e5, 0xefe0ca, 0xfffbf1, 0xeec3ab, 0xbcebd8]
+    ? originalRules(plot.district ?? 'mixed').palette
     : [0xf6f8fc, 0xe6eef8, 0xf4f0e8, 0xeef2f8];
   const tint = new THREE.Color(tints[Math.floor(rnd() * tints.length)]);
   const district: DistrictKind = plot.district ?? 'mixed';
