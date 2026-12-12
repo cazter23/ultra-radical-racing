@@ -432,12 +432,10 @@ const JUNCTIONS: JunctionDefinition[] = [
   },
 ];
 
-/** The five hero landmarks (L1–L5), clear of every road, deck and blocked stub. */
+/** Remaining hero landmarks, clear of roads, decks and blocked stubs. */
 const LANDMARKS: AuthoredLandmark[] = [
   { kind: 'broadcastSpire', x: -78, z: -190 },
-  { kind: 'transitHub', x: 325, z: -206 },
   { kind: 'helixTower', x: 330, z: -380 },
-  { kind: 'megaGate', x: 108, z: -82 },
   { kind: 'expoDome', x: -192, z: 505 },
 ];
 
@@ -476,6 +474,27 @@ export const SHINKAI_BAY_TRACK: NetworkRouteDefinition = {
   junctions: JUNCTIONS,
   landmarks: LANDMARKS,
   overheads: OVERHEADS,
+  reservedPlots: [[325, -206, 26.5], [108, -82, 27.5]],
+  stationArea: {
+    hall: [398, -246], terminal: [402, -181], plaza: [403, -117], store: [451, -246],
+    offices: [
+      [385, -342, 24, 16, Math.PI/2, 8], [416, -331, 23, 16, 1, 10],
+      [441, -307, 21, 15, 0.52, 7], [451, -280, 22, 17, 0, 12],
+      [450, -211, 22, 16, 0, 9], [450, -178, 16, 16, 0, 7],
+      [372, -225, 27, 21, 0, 10], [371, -192, 25, 20, 0, 8],
+    ],
+  },
+  skywayArea: {
+    tunnel: 'bayTunnel', name: 'AORA BAY TUNNEL',
+    wings: [
+      [307, -27.3, 15, 3.3, 4.8, 'VELUNE'], [273, -53, 19, 3.8, 5.3],
+      [253, -27.3, 25, 3.4, 6.1, 'SORAVA'], [233, -53, 17, 3.7, 5.6],
+      [212, -27.3, 21, 3.4, 6.8], [191, -53, 16, 3.6, 7, 'KIRUNO'],
+      [108, -76, 36, 34, 7.5],
+      [-46, -27.3, 17, 3.2, 8.6, 'MAVORA'], [-70, -53, 24, 3.5, 9.3],
+      [-91, -27.3, 21, 3.3, 8.8], [-112, -53, 21, 3.6, 9.1, 'PONDEL'],
+    ],
+  },
   docksArea: {
     // Each column runs along +Z. Gaps between blocks are service aisles.
     blocks: [

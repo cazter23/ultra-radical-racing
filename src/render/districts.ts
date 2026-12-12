@@ -47,24 +47,31 @@ export const DISTRICTS = {
 // The old plots still drive the layout and styling streams for the rest of the city.
 export const originalRules = (district: DistrictKind) => district === 'commercial' ? legacyCommercial : DISTRICTS[district];
 
-// Station South and the off-route branch share the tag but retain their old fill until D4.
+// Pass order also breaks ties where two passes share an edge.
 // Optional lengths are measured back from the edge end, including its profile taper.
 export const REBUILT_EDGES = {
-  commercial: { akibaWest: Infinity, j2Turn: Infinity, akibaNorth: Infinity, j3Turn: Infinity, metroNorth: Infinity },
-  downtown: { shinkaiBlvd: Infinity, civicTurn: Infinity, bayviewReturn: 40 },
-  industrial: { skywaySweeper: Infinity, harbourJump: Infinity, pierHairpin: Infinity, dockExit: Infinity },
-  waterfront: { j5Turn: Infinity, waterfrontS: Infinity, j6Turn: Infinity, bayviewReturn: Infinity },
+  akiba: { district: 'commercial', edges: { akibaWest: Infinity, j2Turn: Infinity, akibaNorth: Infinity, j3Turn: Infinity, metroNorth: Infinity } },
+  boulevard: { district: 'downtown', edges: { shinkaiBlvd: Infinity, civicTurn: Infinity, bayviewReturn: 40 } },
+  docks: { district: 'industrial', edges: { skywaySweeper: Infinity, harbourJump: Infinity, pierHairpin: Infinity, dockExit: Infinity } },
+  waterfront: { district: 'waterfront', edges: { j5Turn: Infinity, waterfrontS: Infinity, j6Turn: Infinity, bayviewReturn: Infinity } },
+  station: { district: 'commercial', edges: { stationSouth: Infinity, j4Thru: Infinity, rampApproach: Infinity } },
+  skyway: { district: 'downtown', edges: { shutoRamp: Infinity, bayTunnel: Infinity, shinkaiOverpass: Infinity } },
 } as const;
 
-export function rebuiltDistrict(id: string, remaining = 0) {
-  for (const district of Object.keys(REBUILT_EDGES) as (keyof typeof REBUILT_EDGES)[]) {
-    const edges: Record<string, number> = REBUILT_EDGES[district];
-    if (remaining <= edges[id]) return district;
+export function rebuiltPass(id: string, remaining = 0) {
+  for (const pass of Object.keys(REBUILT_EDGES) as (keyof typeof REBUILT_EDGES)[]) {
+    const edges: Record<string, number> = REBUILT_EDGES[pass].edges;
+    if (remaining <= edges[id]) return pass;
   }
 }
 
+export function rebuiltDistrict(id: string, remaining = 0) {
+  const pass = rebuiltPass(id, remaining);
+  return pass && REBUILT_EDGES[pass].district;
+}
+
 export function isShoppingStreet(edgeId: string, district?: DistrictKind) {
-  return district === 'commercial' && rebuiltDistrict(edgeId) === district;
+  return district === 'commercial' && rebuiltPass(edgeId) === 'akiba';
 }
 
 // Board width as a fraction of the frontage, height and projection in metres.

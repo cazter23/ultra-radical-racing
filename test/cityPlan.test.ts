@@ -1,4 +1,5 @@
 import { Matrix4, InstancedMesh, Vector3 } from 'three';
+import { stationGeometry } from '../src/render/stationArt';
 import { harbourGeometry } from '../src/render/harbourArt';
 import { meetCars } from '../src/render/meetCars';
 import { meetProps } from '../src/render/meetProps';
@@ -553,7 +554,7 @@ it('keeps the Akiba set pieces off roads and blocked arms below six metres', () 
 });
 
 it('rebuilds the boulevard through the final 40 m of Bayview without moving Akiba', async () => {
-  expect(Object.keys(REBUILT_EDGES.downtown)).toEqual(['shinkaiBlvd', 'civicTurn', 'bayviewReturn']);
+  expect(Object.keys(REBUILT_EDGES.boulevard.edges)).toEqual(['shinkaiBlvd', 'civicTurn', 'bayviewReturn']);
   expect(rebuiltDistrict('bayviewReturn', 40.01)).toBe('waterfront');
   expect(rebuiltDistrict('bayviewReturn', 40)).toBe('downtown');
   const route = new NetworkRoute(SHINKAI_BAY_TRACK);
@@ -566,15 +567,15 @@ it('rebuilds the boulevard through the final 40 m of Bayview without moving Akib
   const before = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(downtown));
   expect(Array.from(new Uint8Array(before), n => n.toString(16).padStart(2, '0')).join(''))
     .toBe('bb8322d00ac19893a1bae7e61d97937519adba83367ab8a3c788cb81fb56fc3b');
-  // D3 includes the authored harbour, original plots, occupancy and road lookup.
+  // D4 adds station lots, roof equipment and portal frames to the D3 plan.
   const layout = JSON.stringify(plan, (_, v) => v instanceof Map ? [...v] :
     ArrayBuffer.isView(v) ? Array.from(v as Uint8Array) : v);
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(layout));
   expect(Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join(''))
-    .toBe('02be2437fe14fd63cef28995791e906e23de289f3e89563d09c3ee5f6885bc9e');
-  for (const file of ['cityPlan', 'districtPasses/akiba', 'districtPasses/boulevard', 'districtPasses/docks', 'districtPasses/waterfront']) {
+    .toBe('1ea7725c9e8384837f550b908c0e726ec5e3541ae44462a47a15068dd5644769');
+  for (const file of ['cityPlan', 'districtPasses/akiba', 'districtPasses/boulevard', 'districtPasses/docks', 'districtPasses/waterfront', 'districtPasses/station', 'districtPasses/skyway']) {
     expect(fs.readFileSync('src/render/'+file+'.ts', 'utf8'))
-      .not.toMatch(/skywaySweeper|harbourJump|pierHairpin|dockExit|j[56]Turn|waterfrontS|-(?:232|192|152|148|267|255|138)\b|\b(?:451|530|548|352|308|410)\b|shinkaiBlvd|bayviewReturn|civicTurn|lot\(\s*-?\d|-16\.6|-330|-282|\b222\b|\b186\b|-146|9\.725/);
+      .not.toMatch(/stationSouth|j4Thru|rampApproach|shutoRamp|bayTunnel|shinkaiOverpass|\b(?:325|402|428|451|307|253|273|191|403|108)\b|-(?:206|246|181|117|82|53|27\.3)\b|skywaySweeper|harbourJump|pierHairpin|dockExit|j[56]Turn|waterfrontS|-(?:232|192|152|148|267|255|138)\b|\b(?:451|530|548|352|308|410)\b|shinkaiBlvd|bayviewReturn|civicTurn|lot\(\s*-?\d|-16\.6|-330|-282|\b222\b|\b186\b|-146|9\.725/);
   }
   expect(plan.boulevard).toBe(true);
   expect(plan.lamps.filter(l => l.banner !== undefined)).toHaveLength(10);
@@ -709,4 +710,49 @@ it('varies the downtown skyline across rows while keeping the spire tallest', ()
     expect(look.mass).not.toBe(other.mass);
     expect(look.top).not.toBe(other.top);
   }
+});
+
+it('keeps station lots, rooftop kit and both tunnel mouths clear of roads and decks', () => {
+  const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+  const plan = planNetworkCity(route, { reserve(g,r) { planNetworkDecor(route,g,r); } });
+  expect(plan.landmarks.map(l => l.kind)).toEqual(['broadcastSpire','helixTower','expoDome']);
+  expect(plan.station).toBeDefined();
+  expect(plan.offices).toHaveLength(8);
+  expect(plan.roofs!.filter(r => r.brand)).toHaveLength(5);
+  expect(plan.roofs!.some(r => !r.wing)).toBe(true);
+  expect(plan.portals).toHaveLength(2);
+  const frames = plan.tunnels[0].frames;
+  for (const {frame,end,lanes} of plan.portals!) {
+    expect(frame).toBe(end < 0 ? frames[0] : frames.at(-1));
+    expect(lanes).toEqual([-4.2,0,4.2]);
+  }
+  const geo = new RoadGeometry(route);
+  const hits = new Set<string>();
+  function check(x:number,y:number,z:number) {
+    geo.forSegmentsAt(x,z,()=>1,s=>{
+      if (y < s.y+6) hits.add([s.edge,Math.round(x),Math.round(z)].join(' '));
+    });
+    if (y < 6 && geo.hit(x,z,5)) hits.add('junction or stub '+Math.round(x)+' '+Math.round(z));
+  }
+  for (const b of plan.offices!) {
+    expect(b.h/FLOOR).toBeGreaterThanOrEqual(6);
+    expect(b.h/FLOOR).toBeLessThanOrEqual(12);
+    rectPoints(b.cx,b.cz,b.tx,b.tz,b.w/2,b.d/2,(x,z)=>check(x,0,z));
+  }
+  const {geometry,tiles} = stationGeometry(plan);
+  expect(tiles.length).toBeLessThanOrEqual(32);
+  const pos=geometry.attributes.position, index=geometry.index!;
+  const a=new Vector3(), b=new Vector3(), v=new Vector3();
+  for(let i=0;i<index.count;i++) {
+    a.fromBufferAttribute(pos,index.getX(i));
+    b.fromBufferAttribute(pos,index.getX(i%3===2 ? i-2 : i+1));
+    const n=Math.max(1,Math.ceil(a.distanceTo(b)));
+    for(let j=0;j<n;j++) {
+      const {x,y,z}=v.lerpVectors(a,b,j/n);
+      check(x,y,z);
+      if (Math.abs(z-frames[0].z)<11 && x<=frames[0].x && x>=frames.at(-1)!.x) hits.add('vault overlap '+[x,y,z].map(Math.round));
+    }
+  }
+  geometry.dispose();
+  expect([...hits].slice(0,20)).toEqual([]);
 });
