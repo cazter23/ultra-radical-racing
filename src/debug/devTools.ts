@@ -318,6 +318,8 @@ export function createDevTools(
   dfx.add(DRIVING_FX, 'streetSkidOpacity', 0, 0.8);
   dfx.add(DRIVING_FX, 'burnoutTime', 0, 3);
   dfx.add(DRIVING_FX, 'burnoutSmoke', 0, 120);
+  dfx.add(DRIVING_FX, 'startPuffs', 0, 8, 1);
+  dfx.add(DRIVING_FX, 'startPuffOpacity', 0, 1);
   dfx.add(DRIVING_FX, 'driftHazeMin', 0.3, 4);
   dfx.add(DRIVING_FX, 'driftHazeLife', 0.5, 8);
   dfx.add(DRIVING_FX, 'driftHazeOpacity', 0, 0.6);

@@ -103,9 +103,9 @@ export const MOTION_BLUR = {
   fullKmh: 270, // full wind blur, about top speed
   strength: 0.04, // share of the way to the centre that an edge pixel smears at full speed
   nitroAdd: 0.35, // extra strength share while boosting (boostVis)
-  punch: 0.6, // extra strength share on nitroStart, decaying over punchTime
+  punch: 0.35, // extra strength share on nitroStart, decaying over punchTime
   punchTime: 0.45, // s
-  flash: 0.55, // HDR warm-white add at the screen edges on nitroStart
+  flash: 0, // HDR warm-white add at the screen edges on nitroStart (off: disorienting; slider kept)
   flashTime: 0.2, // s
   innerRadius: 0.3, // 0..1 of the half-diagonal that stays fully sharp
   outerRadius: 0.95, // distance where the blur reaches full strength

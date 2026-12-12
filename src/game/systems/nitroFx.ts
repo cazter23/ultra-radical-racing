@@ -76,9 +76,10 @@ export function nitroFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Scen
       s.x = at.x; s.y = at.y; s.z = at.z;
       s.vx = p.vx; s.vy = 0; s.vz = p.vz;
       s.life = 0.14;
-      s.size0 = 0.3; s.size1 = 1.5;
+      s.size0 = 0.25; s.size1 = 0.9;
       s.alpha = 1;
-      s.r = DRIVING_FX.backfireFlash * 0.7; s.g = DRIVING_FX.backfireFlash * 0.85; s.b = DRIVING_FX.backfireFlash;
+      // Warm orange pop, not blue-white: right in front of the chase camera a white flash blinds.
+      s.r = DRIVING_FX.backfireFlash; s.g = DRIVING_FX.backfireFlash * 0.5; s.b = DRIVING_FX.backfireFlash * 0.16;
       s.drag = 4; s.gravity = 0;
       pools.flash.spawn(s);
       // A few sparks thrown out of the pipe
@@ -105,9 +106,9 @@ export function nitroFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Scen
         s.vy = rand(0.3, 1.2);
         s.vz = p.vz * 0.4 + dir.z * rand(2, 6) + rand(-0.8, 0.8);
         s.life = rand(0.6, 1.0);
-        s.size0 = 0.3; s.size1 = rand(1.2, 1.9);
-        s.alpha = 0.4;
-        const g = rand(0.5, 0.62);
+        s.size0 = 0.25; s.size1 = rand(0.9, 1.4);
+        s.alpha = 0.25;
+        const g = rand(0.3, 0.4); // a thin dark wisp, not a pale cloud over the car
         s.r = g; s.g = g; s.b = g * 1.04;
         s.drag = 2.2; s.gravity = 0;
         pools.smoke.spawn(s);
