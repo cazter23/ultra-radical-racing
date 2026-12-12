@@ -108,12 +108,15 @@ export const DRIVING_FX = {
 
   // Wake debris and wingtip vapour (windFx.ts)
   debrisPool: 260,
-  debrisRate: 34, // bits per second per car at full speed
-  debrisMinSpeed: 30, // m/s where the wake starts to pull debris
-  debrisFullSpeed: 65,
-  debrisWallBoost: 3, // x the rate beside a barrier
+  debrisRate: 12, // bits per second per car at full speed on the clean middle of the road
+  debrisMinSpeed: 20, // m/s where the wake starts to pull debris
+  debrisFullSpeed: 55,
+  debrisWallBoost: 4.5, // x the rate beside a barrier: dirt collects at the edges
   debrisWallReach: 3.5, // m from the barrier that counts as beside it
-  debrisLife: 1.7, // s
+  debrisLife: 2.0, // s: flight, settling on the road, then a fade
+  debrisPaperShare: 0.14, // share of bits that are paper litter
+  debrisLeafShare: 0.22, // share that are leaves, at the very edge (scaled by closeness to the edge)
+  debrisFlutter: 7, // m/s² side-to-side flutter of paper and leaves
   debrisSize: 0.06, // m half-width
   debrisOpacity: 0.9,
   debrisSwirl: 3.2, // rad/s the bits curl behind the car

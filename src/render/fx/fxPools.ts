@@ -27,7 +27,7 @@ export function createFxPools(scene: THREE.Scene): FxPools {
   const smoke = new ParticlePool(Math.round(DRIVING_FX.smokePool * scale), { additive: false, stretch: 0 });
   const sparks = new ParticlePool(Math.round(DRIVING_FX.sparkPool * scale), { additive: true, stretch: DRIVING_FX.sparkStretch, heat: true });
   const flash = new ParticlePool(Math.round(64 * scale), { additive: true, stretch: 0 });
-  const debris = new ParticlePool(Math.round(DRIVING_FX.debrisPool * scale), { additive: false, stretch: 0 });
+  const debris = new ParticlePool(Math.round(DRIVING_FX.debrisPool * scale), { additive: false, stretch: 0, debris: true });
   const glow = new GroundGlow(Math.round(DRIVING_FX.glowPool * scale));
   scene.add(glow.mesh, smoke.mesh, debris.mesh, sparks.mesh, flash.mesh);
   return {
