@@ -1,5 +1,6 @@
 import { crowdMesh, spectators } from './meetPeople';
 import { meetCars } from './meetCars';
+import { harbourGeometry, harbourMesh } from './harbourArt';
 import { meetProps } from './meetProps';
 // Browser-side emitter for the 3D network city (C1a-4): turns a Node-safe `NetworkCityPlan`
 // (cityPlan.ts) into city-kit batches and one pavement mesh. Visual only: no colliders, nothing the
@@ -118,7 +119,7 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   const scratch = createCityBatches();
   for (const b of plan.originalPlots ?? plan.buildings) {
     if (b.kind === 'yard') {
-      emitHarbourIndustrialYard(batches, { cx: b.cx, y0: b.y0, cz: b.cz, yaw: b.yaw, tx: b.tx, tz: b.tz, nx: b.nx, nz: b.nz, w: b.w, d: b.d, seed: b.seed });
+      if (retained.has(b)) emitHarbourIndustrialYard(batches, { cx: b.cx, y0: b.y0, cz: b.cz, yaw: b.yaw, tx: b.tx, tz: b.tz, nx: b.nx, nz: b.nz, w: b.w, d: b.d, seed: b.seed });
       continue;
     }
     emitNeoTokyoBuilding(retained.has(b) ? batches : scratch, {
@@ -240,6 +241,9 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
   }
   decor.decorate(batches, plan);
   options.decorate?.(batches, plan, route);
+  const harbour = plan.docks || plan.promenade
+    ? harbourMesh(harbourGeometry(batches, plan.docks, plan.promenade, decor.plan?.waterfront?.waterY))
+    : undefined;
   const paveMesh = new THREE.Mesh(pavementGeometry(plan.pavement), resources.materials.pavement);
   const group = assembleCityGroup(batches, resources, [paveMesh], {
     gantries: plan.gantries.length,
@@ -249,6 +253,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     lampsPlanned: plan.lamps.length,
     skippedUnderDeck: plan.skippedUnderDeck,
   });
+  if (harbour) group.add(harbour);
   if (area) {
     const low = RENDER.gfxPreset === 'low';
     const people = crowdMesh(spectators(area,plan.overheads.find(o => o.kind === 'skytube'),low),low);

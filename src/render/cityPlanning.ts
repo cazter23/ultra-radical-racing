@@ -1,7 +1,7 @@
 import { type Business, type ShopType, type Furniture } from './districts';
 import { RENDER } from './renderConfig';
 import { CLEAR, DECK, Occupancy, ROAD, STEP, TAKEN, rectPoints } from './cityGrid';
-import { type BarrierPoint, type BarrierRun, type BlockedSideStreet } from '../track/route';
+import { type BarrierPoint, type BarrierRun, type BlockedSideStreet, type DocksArea, type WaterfrontArea } from '../track/route';
 import type { CompiledEdge, NetworkRoute } from '../track/NetworkRoute';
 import type { DistrictKind } from './buildingPrefabs';
 import type { LandmarkKind } from './landmarks';
@@ -212,6 +212,8 @@ export interface PlannedStub {
 
 export interface NetworkCityPlan {
   boulevard?: boolean;
+  docks?: DocksArea;
+  promenade?: WaterfrontArea;
   bounds: { minX: number; minZ: number; maxX: number; maxZ: number };
   grid: Occupancy;
   roads: RoadLookup;
