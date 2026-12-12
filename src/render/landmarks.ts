@@ -2,8 +2,8 @@
 // Composes directly into existing CityBatches (plus shared `domes` batch) so 5 distinct skyline
 // focal points add at most 1 instanced draw call across an entire city map.
 import * as THREE from 'three';
+import { cityAccent } from './buildingMaterials';
 import { RENDER } from './renderConfig';
-import { glow } from '../track/trackMesh';
 import type { CityBatches } from './cityKit';
 
 export type LandmarkKind = 'broadcastSpire' | 'helixTower' | 'expoDome' | 'megaGate' | 'transitHub';
@@ -31,9 +31,9 @@ export function emitLandmark(out: CityBatches, spec: LandmarkSpec) {
   const { kind, x, y0, z, yaw } = spec;
   const s = spec.scale ?? 1;
   const accentHex = spec.accentHex ?? DEFAULT_ACCENTS[kind];
-  const accentCol = glow(accentHex, RENDER.neonBrightness * 1.28);
+  const accentCol = cityAccent(accentHex, RENDER.neonBrightness * 1.28);
   const altHex = accentHex === 0x00e8ff ? 0xff36c6 : 0x00e8ff;
-  const altCol = glow(altHex, RENDER.neonBrightness * 1.18);
+  const altCol = cityAccent(altHex, RENDER.neonBrightness * 1.18);
   const tx = Math.sin(yaw);
   const tz = Math.cos(yaw);
   const rx = Math.cos(yaw);
@@ -220,7 +220,7 @@ export function emitLandmark(out: CityBatches, spec: LandmarkSpec) {
         sx: 5.5 * s,
         sy: 4.5 * s,
         sz: 5.5 * s,
-        color: new THREE.Color(accentHex),
+        color: cityAccent(accentHex),
         variant: 6,
       });
     }

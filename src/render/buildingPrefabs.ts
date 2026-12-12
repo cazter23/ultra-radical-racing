@@ -3,8 +3,7 @@
 // city circuits can import and emit the exact same high-detail buildings without rewriting art.
 import * as THREE from 'three';
 import { RENDER } from './renderConfig';
-import { glow } from '../track/trackMesh';
-import type { BuildingStyle } from './buildingMaterials';
+import { cityAccent, type BuildingStyle } from './buildingMaterials';
 import type { PropVariant } from './cityProps';
 import type {
   BoxInstance,
@@ -74,7 +73,7 @@ export function hash01(x: number, z: number, salt: number) {
 }
 
 const neonGlow = (rnd: () => number, k = 1) =>
-  glow(NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)], RENDER.neonBrightness * k * (0.85 + rnd() * 0.3));
+  cityAccent(NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)], RENDER.neonBrightness * k * (0.85 + rnd() * 0.3));
 
 /** Returns yaw where local +X points AWAY from the street (tall wedge back) and -X faces the street. */
 function awayFromStreetYaw(yaw: number, tx: number, tz: number, nx: number, nz: number) {
@@ -207,7 +206,7 @@ function emitMountedBladeSign(
     sx: Math.min(2.15, proj * 1.48),
     sy: height,
     sz: 0.24,
-    color: new THREE.Color(hex),
+    color: cityAccent(hex),
     variant,
   });
   const bx = wallX - nx * (proj * 0.52);
@@ -223,13 +222,11 @@ function emitMountedBladeSign(
  */
 export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
   const { cx, y0, cz, yaw, tx, tz, nx, nz, w, d, h, row, rnd } = plot;
-  const tints = [
-    new THREE.Color(0xf6f8fc),
-    new THREE.Color(0xe6eef8),
-    new THREE.Color(0xf4f0e8), // subtle warm ivory tint
-    new THREE.Color(0xeef2f8),
-  ];
-  const tint = tints[Math.floor(rnd() * tints.length)];
+  // Keep one seeded draw per plot, regardless of the palette.
+  const tints = RENDER.lookPreset === 'daylight' && row < 2 && h < 60
+    ? [0xffefd0, 0xf4d4ab, 0xfffbf1, 0xf7ae92, 0xbcebd8]
+    : [0xf6f8fc, 0xe6eef8, 0xf4f0e8, 0xeef2f8];
+  const tint = new THREE.Color(tints[Math.floor(rnd() * tints.length)]);
   const district: DistrictKind = plot.district ?? 'mixed';
   const style = plot.style ?? pickNeoTokyoStyle(cx, cz, h, row, district);
   const detail = RENDER.buildingDetail >= 1;
@@ -295,7 +292,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
         sx: 0.16,
         sy: 0.16,
         sz: w * 0.94,
-        color: glow(accentHex, RENDER.neonBrightness * 1.15),
+        color: cityAccent(accentHex, RENDER.neonBrightness * 1.15),
       });
     }
     fasciaY = y0 + Math.min(4.1, h * 0.34);
@@ -330,7 +327,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       sx: 0.16,
       sy: 0.18,
       sz: w * 0.86,
-      color: glow(hC > 0.5 ? NEON_PALETTE[2] : NEON_PALETTE[0], RENDER.neonBrightness * 1.15),
+      color: cityAccent(hC > 0.5 ? NEON_PALETTE[2] : NEON_PALETTE[0], RENDER.neonBrightness * 1.15),
     });
     // Oversized rooftop 3D steel exhaust shroud cage
     const cageH = 2.8 + hB * 2.2;
@@ -412,7 +409,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
         sx: 0.24,
         sy: 0.28,
         sz: diamW * 0.44,
-        color: glow(accentHex, RENDER.neonBrightness * 1.15),
+        color: cityAccent(accentHex, RENDER.neonBrightness * 1.15),
       });
       hasRoofGlowCap = true;
     }
@@ -466,7 +463,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       sx: 0.22,
       sy: 0.26,
       sz: crownW * 0.85,
-      color: glow(accentHex, RENDER.neonBrightness * 1.2),
+      color: cityAccent(accentHex, RENDER.neonBrightness * 1.2),
     });
     hasRoofGlowCap = true;
     topW = crownW * 0.8;
@@ -510,7 +507,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
         sx: 0.16,
         sy: Math.max(4, bridgeY - y0 - 1.5),
         sz: 0.16,
-        color: glow(accentHex, RENDER.neonBrightness * 1.12),
+        color: cityAccent(accentHex, RENDER.neonBrightness * 1.12),
       });
     }
 
@@ -537,7 +534,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       sx: 0.18,
       sy: 0.16,
       sz: gapW * 0.96,
-      color: glow(accentHex, RENDER.neonBrightness * 1.2),
+      color: cityAccent(accentHex, RENDER.neonBrightness * 1.2),
     });
     topX = cx - tx * offsetZ;
     topZ = cz - tz * offsetZ;
@@ -638,7 +635,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       sx: 0.22,
       sy: 0.16,
       sz: w * 0.92,
-      color: glow(accentHex, RENDER.neonBrightness * 1.15),
+      color: cityAccent(accentHex, RENDER.neonBrightness * 1.15),
     });
 
     out.chamfered.push({
@@ -699,7 +696,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       sx: 0.16,
       sy: h * 0.78,
       sz: 0.16,
-      color: glow(accentHex, RENDER.neonBrightness * 1.1),
+      color: cityAccent(accentHex, RENDER.neonBrightness * 1.1),
     });
     topW = w * 0.96;
     topD = d * 0.96;
@@ -738,7 +735,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       sx: 0.24,
       sy: h * 0.66,
       sz: 0.24,
-      color: glow(accentHex, RENDER.neonBrightness * 1.15),
+      color: cityAccent(accentHex, RENDER.neonBrightness * 1.15),
     });
 
     topW = cw;
@@ -887,7 +884,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
         sx: 0.24,
         sy: pyH,
         sz: pyW,
-        color: new THREE.Color(accentHex),
+        color: cityAccent(accentHex),
         variant: (hB > 0.5 ? 2 : 0) as PropVariant,
       });
     }
@@ -915,7 +912,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
           sx: 0.65,
           sy: 0.6,
           sz: 0.65,
-          color: glow(beaconHex, RENDER.neonBrightness * 1.08),
+          color: cityAccent(beaconHex, RENDER.neonBrightness * 1.08),
         });
       }
     }
@@ -960,7 +957,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
         sx: 0.18,
         sy: 1.25,
         sz: sw,
-        color: new THREE.Color(hex),
+        color: cityAccent(hex),
         variant,
       });
     }
@@ -1021,7 +1018,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       sx: 3.6,
       sy: 3.4,
       sz: 3.6,
-      color: new THREE.Color(accentHex),
+      color: cityAccent(accentHex),
       variant: 6,
     });
   }
@@ -1041,7 +1038,7 @@ export function emitTransitSkytube(out: CityBatches, span: SkytubeSpan) {
   const tubeH = 3.2;
   const tubeW = 3.4;
 
-  const railColor = glow(accentHex, RENDER.neonBrightness * 1.32);
+  const railColor = cityAccent(accentHex, RENDER.neonBrightness * 1.32);
   const tx = Math.sin(yaw);
   const tz = Math.cos(yaw);
   for (const lat of [-leftPier, rightPier]) {

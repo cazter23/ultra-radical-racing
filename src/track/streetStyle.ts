@@ -34,11 +34,18 @@ export function setTrackMaterialRefs(refs: TrackMaterialRefs | null) {
   trackRefs = refs;
 }
 
+// The shared texture stays neutral so live time-of-day changes only need a tint.
+function asphaltColor() {
+  const b = RENDER.roadBrightness;
+  return RENDER.lookPreset === 'daylight'
+    ? new THREE.Color(b, b * 100 / 110, b * 79 / 110)
+    : new THREE.Color(b, b, b);
+}
+
 /** Pushes live daylight road, barrier, marking & accent tuning from RENDER without rebuilding track geometry. */
 export function refreshTrackMaterials() {
   if (!trackRefs) return;
-  const rb = RENDER.roadBrightness;
-  trackRefs.road.color.setRGB(rb, rb, rb);
+  trackRefs.road.color.copy(asphaltColor());
   trackRefs.road.roughness = RENDER.roadRoughness;
 
   const mb = RENDER.markingBrightness;
@@ -416,12 +423,11 @@ export function createStartSignTexture() {
 
 /** Creates the standard set of daytime street-road materials driven by RENDER. */
 export function createStreetMaterials(separateWallInner = true) {
-  const rb = RENDER.roadBrightness;
   const roadMat = new THREE.MeshStandardMaterial({
     map: createRoadTexture(),
     aoMap: createRoadWearTexture(),
     aoMapIntensity: 0.7,
-    color: new THREE.Color(rb, rb, rb),
+    color: asphaltColor(),
     roughness: RENDER.roadRoughness,
     metalness: 0.1,
   });

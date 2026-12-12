@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
 import type { NetworkRoute } from '../track/NetworkRoute';
-import { seeded } from './buildingMaterials';
+import { cityAccent, seeded } from './buildingMaterials';
 import { emitNeoTokyoBuilding, emitTransitSkytube, NEON_PALETTE } from './buildingPrefabs';
 import type { GantryVariant } from './cityProps';
 import { assembleCityGroup, createCityBatches, type CityBatches, type CityKitResources } from './cityKit';
@@ -26,7 +26,7 @@ import { createNetworkDecor } from './networkDecor';
 const EMIT_SALT = 0x5c17a4;
 
 const neon = (rnd: () => number, k = 1) =>
-  glow(NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)], RENDER.neonBrightness * k * (0.85 + rnd() * 0.3));
+  cityAccent(NEON_PALETTE[Math.floor(rnd() * NEON_PALETTE.length)], RENDER.neonBrightness * k * (0.85 + rnd() * 0.3));
 
 export interface NetworkCityOptions extends NetworkCityPlanOptions {
   /**

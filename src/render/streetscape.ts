@@ -2,6 +2,7 @@
 // Track-agnostic & y0-elevation-aware so any flat or 3D city track can emit palms, street trees,
 // traffic signals, transit shelters, sidewalk guardrails and blind-corner chevrons cleanly.
 import * as THREE from 'three';
+import { cityAccent } from './buildingMaterials';
 import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
 import type { CityBatches } from './cityKit';
@@ -216,7 +217,7 @@ export function emitTransitShelter(out: CityBatches, x: number, y0: number, z: n
     sx: depth * 0.72,
     sy: 2.1,
     sz: 0.14,
-    color: new THREE.Color(0x00e8ff),
+    color: cityAccent(0x00e8ff),
     variant: 7,
   });
 }
@@ -258,7 +259,7 @@ export function emitCornerChevron(
     sx: 3.1,
     sy: 1.55,
     sz: 0.12,
-    color: new THREE.Color(hex),
+    color: cityAccent(hex),
     variant: 4,
   });
 }
@@ -390,7 +391,7 @@ export function emitDoubleCornerChevron(
       sx: 3.3,
       sy: 1.45,
       sz: 0.12,
-      color: new THREE.Color(hex),
+      color: cityAccent(hex),
       variant: 4,
     });
   }
@@ -437,7 +438,7 @@ export function emitVendingKiosk(
     sx: 0.96,
     sy: 0.78,
     sz: 0.04,
-    color: glow(accentHex, RENDER.neonBrightness * 1.05),
+    color: cityAccent(accentHex, RENDER.neonBrightness * 1.05),
   });
 }
 
@@ -452,7 +453,7 @@ export function emitUtilityCluster(out: CityBatches, x: number, y0: number, z: n
   out.containers.push({ x, y: y0 + 0.8, z, yaw, sx: 1.5, sy: 1.6, sz: 1.0, color: UTILITY_GREY });
   out.dark.push({ x, y: y0 + 1.64, z, yaw, sx: 1.58, sy: 0.1, sz: 1.08 });
   // 3-pack brushed-steel bollards beside the cabinet
-  const ringCol = glow(0x00e8ff, RENDER.neonBrightness * 1.15);
+  const ringCol = cityAccent(0x00e8ff, RENDER.neonBrightness * 1.15);
   for (let i = 0; i < 3; i++) {
     const off = 1.25 + i * 0.85;
     const bx = x + rx * off;
@@ -487,7 +488,7 @@ export function emitSidewalkCanopy(
     sx: 3.8,
     sy: 0.06,
     sz: 0.12,
-    color: glow(accentHex, RENDER.neonBrightness * 1.05),
+    color: cityAccent(accentHex, RENDER.neonBrightness * 1.05),
   });
   // Four slim support posts
   for (const sx of [-1.85, 1.85]) {
@@ -529,7 +530,7 @@ export function emitHarbourFloodlight(
       sx: 0.4,
       sy: 0.22,
       sz: 0.04,
-      color: glow(0xfff4dc, RENDER.neonBrightness * 1.2),
+      color: cityAccent(0xfff4dc, RENDER.neonBrightness * 1.2),
     });
   }
 

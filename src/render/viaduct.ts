@@ -2,8 +2,8 @@
 // Emits fluted hammerhead T-piers, coffered box-girder deck undersides, stepped concrete retaining walls,
 // and optional translucent acoustic highway sound walls into `CityBatches`.
 import * as THREE from 'three';
+import { cityAccent } from './buildingMaterials';
 import { RENDER } from './renderConfig';
-import { glow } from '../track/trackMesh';
 import type { CityBatches } from './cityKit';
 
 const CONCRETE_LIGHT = new THREE.Color(0xc8ced8);
@@ -134,7 +134,7 @@ export function emitViaductPier(
 
   // Optional subtle vertical neon accent strip on hero piers
   if (options.heroAccentHex !== undefined) {
-    const col = glow(options.heroAccentHex, RENDER.neonBrightness * 1.15);
+    const col = cityAccent(options.heroAccentHex, RENDER.neonBrightness * 1.15);
     out.glow.push({
       x,
       y: shaftY,
