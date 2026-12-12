@@ -119,14 +119,15 @@ Six seeded cars complete two laps in 92.15 s, each jumping twice, with zero wall
 
 ## Per-car G2 targets
 
-`test/carStats.test.ts` uses the same handling harness with each registry template. These are temporary test cars, not a decided roster or class scheme. Default handling assertions remain unchanged. Full-throttle top speed is measured after 60 s without nitro; it is below `maxSpeed` because the existing thrust roll-off and drag stay active. Each measured speed must also match the discrete model's equilibrium within 0.0001 m/s.
+`test/carStats.test.ts` runs each street car through the same handling harness. Full-throttle top speed is measured after 60 s without nitro, including thrust roll-off and drag. The variant speeds must match the discrete model's equilibrium within 0.0001 m/s. Drift slip is the peak absolute slip angle in a 200 km/h handbrake turn.
 
-| Car | `maxSpeed` / accel / grip | Measured no-boost top | 0-100 km/h | Radius at 120 km/h | Targets |
-|---|---|---|---|---|---|
-| `test-quick` | 62 m/s / 42 m/s^2 / 22 | 204.29 km/h | 0.75 s | 16.03 m | Top 200-210 km/h and below default; 0-100 <0.85 s and quicker than default; radius 13-17 m and tighter than default |
-| `test-fast` | 80 m/s / 28 m/s^2 / 19 | 242.79 km/h | 1.12 s | 18.62 m | Top 240-245 km/h and above default; 0-100 1.05-1.20 s and slower than default; radius 18-22 m and wider than default |
+| Car | `maxSpeed` / accel / grip | No-boost top | 0–100 km/h | Radius at 120 km/h | Peak drift slip | Targets |
+|---|---|---|---|---|---|---|
+| Shinkai RS | 70 m/s / 34 m/s² / 22 | 222.76 km/h | 0.92 s | 17.11 m | 34.37° | Balanced reference in `test/handling.test.ts` |
+| Breaker GT | 67.5 m/s / 41.5 m/s² / 19 | 220.42 km/h | 0.75 s | 16.07 m | 38.36° | Top 219–222 km/h, 0–100 under 0.85 s, radius 13–17 m, more drift slip than Shinkai RS |
+| Vector S | 78 m/s / 25 m/s² / 22 | 229.52 km/h | 1.27 s | 18.61 m | 24.09° | Top 228–231 km/h, 0–100 in 1.20–1.35 s, radius 18–22 m, less drift slip than Shinkai RS |
 
-Both retain normal-turn response <=0.35 s, settle <=0.3 s, slip <=6 degrees and no normal-turn drift. Shift drift stays under each car's slip cap (+1 degree numerical headroom), keeps speed >100 km/h and settles below 3 degrees after release. Wall tests verify the car's own bounce and tangential scrub numerically. A seeded mixed six-car field (`1234`, two laps, legacy loop) finishes all entrants in 117.3 s with zero stuck resets; peak speeds stay within each car's boosted cap. Traffic's existing suite remains unchanged in behaviour, and an additional inversion check supplies distinct civilian stats. Live tuning isolation includes two instances of the same definition and restart.
+Breaker GT and Vector S retain normal-turn response ≤0.35 s, settle ≤0.3 s, slip ≤6° and zero normal-turn drift. Shift drift stays within each car's slip cap plus 1° of numerical headroom, keeps speed above 100 km/h and settles below 3° after release. Wall tests verify per-car bounce and tangential scrub. A seeded mixed field (`1234`, two laps, legacy loop) checks that all six entrants finish without stuck resets and stay within their boosted caps. The tests also cover civilian pedal inversion, live tuning isolation and restart.
 
 ## History
 

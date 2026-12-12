@@ -45,6 +45,7 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 ## 🟨 Phase 6: Game shell ([EXTENSIBILITY.md](EXTENSIBILITY.md))
 - ✅ G1 track registry + `RaceSetup`, G2 per-car stats ([0013](decisions/0013-per-car-stats.md)), G3 `Game.dispose()`.
 - ✅ G4 done: three procedural car models, paint/loadout slots and dev showroom; next G7 menus.
+- ✅ Street lineup tuned with distinct handling and car-select ratings. Next up is car selection in G7.
 - ⬜ G5 modes + time trial + ghosts, G6 profile/saves/unlocks, G7 menus (graphics presets exist as `?gfx`), G8 challenges.
 
 - ✅ Bounded Shinkai rival catch-up with live controls and braking/reset safeguards ([0015](decisions/0015-bounded-rival-catchup.md)); next: human A/B testing of pressure and pack compression.

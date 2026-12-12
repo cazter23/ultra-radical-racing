@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
 import { CarPhysics, stepCars } from '../src/car/CarPhysics';
-import { CARS, CIVILIAN_CAR, DEFAULT_CAR, getCar } from '../src/car/cars';
+import { carRatings, CIVILIAN_CAR, DEFAULT_CAR, getCar, ROSTER } from '../src/car/cars';
 import type { CarStats } from '../src/car/carStats';
 import { wallResponse } from '../src/car/collision';
 import { presentationSpeed } from '../src/car/drivetrain';
@@ -36,57 +36,53 @@ function straight(stats: CarStats) {
   } finally { physics.free(); }
 }
 
-const baseline = straight.bind(null, DEFAULT_CAR.stats);
-describe.each(['test-quick', 'test-fast'])('%s per-car handling', id => {
+const variants = [
+  { id: 'breaker-gt', topKmh: [219, 222], zero100: [0, 0.85], radius: [13, 17] },
+  { id: 'vector-s', topKmh: [228, 231], zero100: [1.2, 1.35], radius: [18, 22] },
+];
+
+function handbrakeTurn(stats: CarStats) {
+  return simulate(openTrack(), 200, 2.4,
+    t => ({ steer: t < 1.4 ? 1 : 0, handbrake: t < 0.8 }), stats);
+}
+
+function peakSlip(rows: ReturnType<typeof handbrakeTurn>) {
+  return Math.max(...rows.map(r => Math.abs(r.slipDeg)));
+}
+
+describe.each(variants)('$id per-car handling', ({ id, topKmh, zero100, radius }) => {
   it('has the intended top speed, acceleration and turn radius, with safe normal turns', () => {
-    const stats = CARS[id].stats;
-    const base = baseline(), measured = straight(stats);
+    const stats = getCar(id).stats;
+    const measured = straight(stats);
     const turn = turnResponse(openTrack(), 120, 1.5, stats);
-    const defaultTurn = turnResponse(openTrack(), 120);
     // Exact drag-limited equilibrium of the existing discrete longitudinal model.
     const a = stats.accel / (stats.maxSpeed * stats.maxSpeed);
     const b = stats.drag / (1 - stats.drag * DT);
     const terminal = (-b + Math.sqrt(b * b + 4 * a * stats.accel)) / (2 * a);
     expect(measured.top).toBeCloseTo(terminal, 4);
-    if (id === 'test-quick') {
-      expect(measured.top).toBeLessThan(base.top);
-      expect(measured.zero100).toBeLessThan(base.zero100);
-      expect(turn.radius).toBeLessThan(defaultTurn.radius);
-      expect(measured.top * 3.6).toBeGreaterThan(200);
-      expect(measured.top * 3.6).toBeLessThan(210);
-      expect(measured.zero100).toBeLessThan(0.85);
-      expect(turn.radius).toBeGreaterThan(13);
-      expect(turn.radius).toBeLessThan(17);
-    } else {
-      expect(measured.top).toBeGreaterThan(base.top);
-      expect(measured.zero100).toBeGreaterThan(base.zero100);
-      expect(turn.radius).toBeGreaterThan(defaultTurn.radius);
-      expect(measured.top * 3.6).toBeGreaterThan(240);
-      expect(measured.top * 3.6).toBeLessThan(245);
-      expect(measured.zero100).toBeGreaterThan(1.05);
-      expect(measured.zero100).toBeLessThan(1.2);
-      expect(turn.radius).toBeGreaterThan(18);
-      expect(turn.radius).toBeLessThan(22);
-    }
+    expect(measured.top * 3.6).toBeGreaterThan(topKmh[0]);
+    expect(measured.top * 3.6).toBeLessThan(topKmh[1]);
+    expect(measured.zero100).toBeGreaterThan(zero100[0]);
+    expect(measured.zero100).toBeLessThan(zero100[1]);
+    expect(turn.radius).toBeGreaterThan(radius[0]);
+    expect(turn.radius).toBeLessThan(radius[1]);
     expect(turn.path90).toBeLessThanOrEqual(0.35);
     expect(turn.settle).toBeLessThanOrEqual(0.3);
     expect(turn.steadySlipDeg).toBeLessThanOrEqual(6);
     expect(turn.everDrifting).toBe(false);
-    console.log(id, { ...measured, topKmh: measured.top * 3.6, radius: turn.radius });
   });
 
   it('caps drift without spinning and settles after release', () => {
-    const stats = CARS[id].stats;
-    const rows = simulate(openTrack(), 200, 2.4,
-      t => ({ steer: t < 1.4 ? 1 : 0, handbrake: t < 0.8 }), stats);
-    expect(Math.max(...rows.map(r => Math.abs(r.slipDeg)))).toBeLessThanOrEqual(stats.maxSlip * 180 / Math.PI + 1);
+    const stats = getCar(id).stats;
+    const rows = handbrakeTurn(stats);
+    expect(peakSlip(rows)).toBeLessThanOrEqual(stats.maxSlip * 180 / Math.PI + 1);
     expect(rows.some(r => r.drifting)).toBe(true);
     expect(rows.every(r => Number.isFinite(r.kmh) && r.kmh > 100)).toBe(true);
     expect(Math.abs(rows.at(-1)!.slipDeg)).toBeLessThan(3);
   });
 
   it('bounces away from a wall using its own bounce and scrub', () => {
-    const stats = { ...CARS[id].stats, wallBounce: 0.4, wallScrub: 0.1 };
+    const stats = { ...getCar(id).stats, wallBounce: 0.4, wallScrub: 0.1 };
     const c = { stats, vx: 20, vz: 40, heading: 0, yawRate: 1, wallImpact: 0 };
     const scrub = 1 - stats.wallScrub * 20 / Math.hypot(20, 40);
     wallResponse(c, 1, 0);
@@ -95,6 +91,48 @@ describe.each(['test-quick', 'test-fast'])('%s per-car handling', id => {
     expect(c.wallImpact).toBe(20);
     expect(c.yawRate).toBe(0.5);
   });
+});
+
+it('gives the three cars distinct straight-line, cornering and drift tradeoffs', () => {
+  const [shinkai, breaker, vector] = ROSTER.map(id => {
+    const stats = getCar(id).stats;
+    return {
+      ...straight(stats),
+      radius: turnResponse(openTrack(), 120, 1.5, stats).radius,
+      slip: peakSlip(handbrakeTurn(stats)),
+    };
+  });
+  console.log('lineup', { shinkai, breaker, vector });
+  expect(breaker.top).toBeLessThan(shinkai.top);
+  expect(shinkai.top).toBeLessThan(vector.top);
+  expect(breaker.zero100).toBeLessThan(shinkai.zero100);
+  expect(shinkai.zero100).toBeLessThan(vector.zero100);
+  expect(breaker.radius).toBeLessThan(shinkai.radius);
+  expect(shinkai.radius).toBeLessThan(vector.radius);
+  expect(breaker.slip).toBeGreaterThan(shinkai.slip);
+  expect(shinkai.slip).toBeGreaterThan(vector.slip);
+});
+
+it('provides ordered car-select options and ratings', () => {
+  expect(ROSTER).toEqual(['shinkai-rs', 'breaker-gt', 'vector-s']);
+  const defs = ROSTER.map(getCar);
+  expect(defs.map(def => def.id)).toEqual(ROSTER);
+  expect(defs.map(def => def.class)).toEqual(['street', 'street', 'street']);
+  expect(defs.map(def => def.model)).toEqual(['arcade-coupe', 'bay-muscle', 'vector-wedge']);
+  const [shinkai, breaker, vector] = defs.map(carRatings);
+  for (const value of [shinkai, breaker, vector].flatMap(entry => Object.values(entry))) {
+    expect(Number.isInteger(value)).toBe(true);
+    expect(value).toBeGreaterThanOrEqual(1);
+    expect(value).toBeLessThanOrEqual(10);
+  }
+  expect(breaker.speed).toBeLessThan(shinkai.speed);
+  expect(shinkai.speed).toBeLessThan(vector.speed);
+  expect(vector.acceleration).toBeLessThan(shinkai.acceleration);
+  expect(shinkai.acceleration).toBeLessThan(breaker.acceleration);
+  expect(breaker.handling).toBeLessThan(shinkai.handling);
+  expect(shinkai.handling).toBeLessThan(vector.handling);
+  expect(vector.drift).toBeLessThan(shinkai.drift);
+  expect(shinkai.drift).toBeLessThan(breaker.drift);
 });
 
 it('isolates live edits between cars of the same definition and preserves stats on restart', () => {
@@ -140,8 +178,10 @@ it('inverts the civilian longitudinal model with the supplied live stats', () =>
 
 it('uses the live player reference for presentation and safely resolves dev ids', () => {
   expect(presentationSpeed(50, DEFAULT_CAR.stats)).toBe(50);
-  expect(presentationSpeed(40, CARS['test-fast'].stats)).toBe(35);
-  expect(getCar('test-quick')).toBe(CARS['test-quick']);
+  expect(presentationSpeed(39, getCar('vector-s').stats)).toBe(35);
+  expect(getCar('default')).toBe(DEFAULT_CAR);
+  expect(getCar('test-quick')).toBe(getCar('breaker-gt'));
+  expect(getCar('test-fast')).toBe(getCar('vector-s'));
   expect(getCar('__proto__')).toBe(DEFAULT_CAR);
   expect(getCar('unknown')).toBe(DEFAULT_CAR);
 });
@@ -153,10 +193,10 @@ it('finishes a seeded mixed-car two-lap AI field without stuck resets', () => {
   const track = getTrack(), physics = newPhysics(track);
   try {
     let resets = 0;
-    const ids = ['default', 'test-quick', 'test-fast', 'test-quick', 'test-fast', 'default'];
+    const ids = [...ROSTER, ...ROSTER.slice().reverse()];
     const cars: CarEntity[] = ids.map((id, k) => {
       const slot = gridSlot(k, ids.length, track.startS);
-      const phys = new CarPhysics(track, physics, CARS[id].stats);
+      const phys = new CarPhysics(track, physics, getCar(id).stats);
       phys.placeAt(track.wrapS(slot.s), slot.lane);
       const place = phys.placeAt.bind(phys);
       phys.placeAt = (s, lane) => { resets++; place(s, lane); };

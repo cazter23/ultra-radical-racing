@@ -26,7 +26,7 @@ describe('G4 customization', () => {
   });
   it('resolves car and slot defaults, ignores future slots, and returns independent specs', () => {
     const a = resolveLoadout({ carId: 'future', slots: { paint: 'future', wheels: 'future' } });
-    expect(a.car.id).toBe('default'); expect(a.slots).toEqual({ paint: CUSTOM_SLOTS.paint.default });
+    expect(a.car.id).toBe('shinkai-rs'); expect(a.slots).toEqual({ paint: CUSTOM_SLOTS.paint.default });
     expect(a.paint).toEqual(PAINTS[0].spec);
     a.paint.base = 0; expect(PAINTS[0].spec.base).not.toBe(0);
     expect(resolveLoadout({ carId: 'test-fast', slots: { paint: PAINTS[3].id } }).paint).toEqual(PAINTS[3].spec);
@@ -38,9 +38,9 @@ describe('G4 customization', () => {
   });
   it('preserves numeric paint and selects player URL loadout without changing rivals', () => {
     expect(entrantPaint({ driver: 'player', paint: 0x123456 }, 0)).toEqual({ base: 0x123456, finish: 'gloss' });
-    const base = defaultRaceSetup(), setup = raceSetupFromSearch('?car=test-fast&paint=paint:pearl-white');
+    const base = defaultRaceSetup(), setup = raceSetupFromSearch('?car=vector-s&paint=paint:pearl-white');
     const player = setup.entrants.find(e => e.driver === 'player')!;
-    expect(player.loadout?.carId).toBe('test-fast');
+    expect(player.loadout?.carId).toBe('vector-s');
     expect(entrantPaint(player, 0)).toEqual(PAINTS[2].spec);
     expect(setup.entrants.filter(e => e.driver !== 'player')).toEqual(base.entrants.filter(e => e.driver !== 'player'));
   });
