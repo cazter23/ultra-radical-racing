@@ -162,8 +162,9 @@ export class Car implements CarEntity {
     body.position.y = this.landingSpring.offset
       + Math.sin(time * 30 + this.hex) * 0.006 * Math.min(1, p.speed / 30);
 
-    this.wheelSpin += (p.fwdSpeed / 0.38) * dt;
-    for (const s of this.vis.spinners) s.rotation.x = this.wheelSpin;
+    // Accumulated travel is shared; each axle turns through its own visual tyre radius.
+    this.wheelSpin += p.fwdSpeed * dt;
+    for (const s of this.vis.spinners) s.rotation.x = this.wheelSpin / s.userData.wheelRadius;
     for (const f of this.vis.frontPivots) f.rotation.y = -p.steer * 0.45;
 
     // Nitro visuals
