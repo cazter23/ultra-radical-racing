@@ -1,5 +1,5 @@
-// High-detail procedural Daytime Neo-Tokyo building materials, 8-style (4×2) 2K×1K albedo +
-// 2K×1K linear height/glass/meta atlases, and custom 3D interior-mapping parallax + normal-relief
+// High-detail procedural Daytime Neo-Tokyo building materials, 12-style (4×3) albedo +
+// linear height/glass/meta atlases, and custom 3D interior-mapping parallax + normal-relief
 // + Fresnel specular shader.
 // Track-agnostic & decoupled from city.ts so future 3D elevated city tracks reuse this kit directly.
 // Browser-only (canvas textures, Three.js materials).
@@ -31,9 +31,9 @@ export function cityAccent(hex: number, intensity = 1, x = 0, z = 0) {
   return new THREE.Color(paint).multiplyScalar(Math.min(1, intensity));
 }
 
-export type BuildingStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type BuildingStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 
-/** UV tile origin (u0, v0) inside the 4×2 facade atlas for each Neo-Tokyo architectural style. */
+/** Tile origins in quarter-width and half-height units (normalised in the shader) for each Neo-Tokyo architectural style. */
 export const BUILDING_STYLE_QUADS: readonly (readonly [number, number])[] = [
   [0.0, 0.0],  // 0: Deep technical curtain-glass + brushed titanium ribs
   [0.25, 0.0], // 1: Layered Neo-Tokyo concrete + angled brise-soleil louvres
@@ -43,6 +43,8 @@ export const BUILDING_STYLE_QUADS: readonly (readonly [number, number])[] = [
   [0.25, 0.5], // 5: Sunlit pearl-white / warm-champagne ceramic + bronze ribbon glass
   [0.5, 0.5],  // 6: Terraced ribbon-window concrete + recessed emerald sky-planters
   [0.75, 0.5], // 7: Windowless cyber-industrial / data-centre ribbed vault + vents
+  [0, 1], [0.25, 1], // 8–9: shopfront and residential
+  [0.5, 1], [0.75, 1], // 10–11: painted blade signs
 ] as const;
 
 export const WIN_CELLS = 16; // each style tile holds WIN_CELLS × WIN_CELLS window bays
@@ -69,11 +71,11 @@ function sunDirFromConfig(out = new THREE.Vector3()) {
   return out.set(Math.sin(az) * ce, Math.sin(el), Math.cos(az) * ce).normalize();
 }
 
-// ---- Dual-canvas 1:1 pixel-registered painter (2048×1024 albedo + 2048×1024 linear detail) ------
+// ---- Dual-canvas 1:1 pixel-registered painter (2048×1536 albedo + 2048×1536 linear detail) ------
 
 interface DualPainter {
-  ga: CanvasRenderingContext2D; // 2048×1024 albedo (512×512 per style, 4×2 grid)
-  gd: CanvasRenderingContext2D; // 2048×1024 linear detail (R=height, G=glassMask, B=metal/emissive or roomLit)
+  ga: CanvasRenderingContext2D; // 2048×1536 albedo (512×512 per style, 4×3 grid)
+  gd: CanvasRenderingContext2D; // 2048×1536 linear detail (R=height, G=glassMask, B=metal/emissive or roomLit)
   ox: number; // tile origin X (0, 512, 1024, 1536)
   oy: number; // tile origin Y (0 or 512)
 }
@@ -529,21 +531,64 @@ function paintIndustrialVault(p: DualPainter, tile: number, rnd: () => number) {
   }
 }
 
+/** One 3.3 m floor per cell. Shop glass reaches the pavement, flats have paired sashes. */
+function paintShops(p: DualPainter, tile: number, storefront: boolean) {
+  const size = tile / WIN_CELLS;
+  rect(p, 0, 0, tile, tile, '#fff9eb', 0.82, 0, 0.05);
+  for (let y = 0; y < tile; y += size) {
+    for (let x = 0; x < tile; x += size) {
+      const left = storefront ? 1 : 5, top = storefront ? 5 : 7;
+      const w = size - left * 2, h = storefront ? 26 : 16;
+      rect(p, x, y, size, 1, '#a6afa9', 0.5, 0, 0.1);
+      rect(p, x, y, 1, size, '#dee1da', 0.5, 0, 0.1);
+      rect(p, x + left - 1, y + top - 1, w + 2, h + 2, '#354154', 0.35, 0, 0.2);
+      rect(p, x + left, y + top, w, h, '#6594ab', 0.2, 1, 0.1);
+      rect(p, x + size/2, y + top, 1.5, h, '#f5efe3', 0.7, 0, 0.2);
+      rect(p, x + left, y + top + 4, w, 1, '#485563', 0.6, 0, 0.15);
+      if (!storefront) rect(p, x + 3, y + top + h + 1, w + 4, 2, '#fffefa', 1, 0, 0.1);
+    }
+  }
+}
+
+/** Four vertical wordmark masks per tile, sampled once per sign face. */
+function paintBrands(p: DualPainter, tile: number, names: string[]) {
+  rect(p, 0, 0, tile, tile, '#000', 0.6, 0, 0);
+  const g = p.ga;
+  g.save();
+  g.fillStyle = '#fff';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '900 116px sans-serif';
+  names.forEach((name, i) => {
+    const x = p.ox + (i + 0.5) * tile/4;
+    g.fillRect(x - 44, 20, 88, 9);
+    g.fillRect(x - 44, tile - 29, 88, 9);
+    for (let j = 0; j < name.length; j++) g.fillText(name[j], x, 46 + (j + 0.5) * 108, 96);
+  });
+  g.restore();
+}
+
 function createFacadeAtlases() {
   const tile = 512;
   const ca = document.createElement('canvas');
-  ca.width = tile * 4;  // 2048×1024 albedo (8 styles @ 512×512)
-  ca.height = tile * 2;
+  ca.width = tile * 4;  // 2048×1536 albedo (12 styles @ 512×512)
+  ca.height = tile * 3;
   const ga = ca.getContext('2d')!;
 
   const cd = document.createElement('canvas');
-  cd.width = tile * 4;  // 2048×1024 linear detail (1:1 pixel-registered: R=height, G=glass, B=meta)
-  cd.height = tile * 2;
+  cd.width = tile * 4;  // 2048×1536 linear detail (1:1 pixel-registered: R=height, G=glass, B=meta)
+  cd.height = tile * 3;
   const gd = cd.getContext('2d')!;
 
   const rnd = seeded(7);
 
-  // Canvas Y=0 is top; WebGL flipY=true maps bottom half (oy=512) to UV v=0..0.5, top half (oy=0) to v=0.5..1.0
+  // The new row occupies the top third. Translate the original painters down one tile.
+  paintShops({ ga, gd, ox: 0, oy: 0 }, tile, true);
+  paintShops({ ga, gd, ox: tile, oy: 0 }, tile, false);
+  paintBrands({ ga, gd, ox: tile * 2, oy: 0 }, tile, ['WAVE', 'KITE', 'POPS', 'FIZZ']);
+  paintBrands({ ga, gd, ox: tile * 3, oy: 0 }, tile, ['BYTE', 'MINT', 'TUNE', 'ZOOM']);
+  ga.translate(0, tile);
+  gd.translate(0, tile);
   paintTechGlass({ ga, gd, ox: 0, oy: tile }, tile, rnd);                // Style 0: (0.00, 0.0)
   paintConcreteLouvre({ ga, gd, ox: tile, oy: tile }, tile, rnd);        // Style 1: (0.25, 0.0)
   paintGraphiteMonolith({ ga, gd, ox: tile * 2, oy: tile }, tile, rnd);  // Style 2: (0.50, 0.0)
@@ -678,7 +723,7 @@ function pavementTexture() {
   return t;
 }
 
-/** Attaches the per-instance `aStyle` (vec2 4×2 atlas tile origin) attribute to any facade geometry. */
+/** Attaches the per-instance `aStyle` (vec2 4×3 atlas tile origin) attribute to any facade geometry. */
 export function attachStyleAttribute(geo: THREE.BufferGeometry, styles: BuildingStyle[]) {
   const quadData = new Float32Array(Math.max(1, styles.length) * 2);
   for (let i = 0; i < styles.length; i++) {
@@ -725,7 +770,7 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
 
   // High-detail Daytime Neo-Tokyo facade shader:
   // - Supports Box, Chamfered, Cylinder, Tapered Obelisk & Slanted Wedge geometries via universal tangent sizing
-  // - Seam-free 4×2 textureGrad sampling on 2048×1024 albedo + 2048×1024 height/glass/meta detail atlas
+  // - Seam-free 4×3 textureGrad sampling on 2048×1536 albedo + 2048×1536 height/glass/meta detail atlas
   // - 2-tap height normal perturbation (crisp sunlit bevels, diagrid struts, louvres, mullions)
   // - Analytic 3D interior-mapping parallax rooms behind every glass window pane
   // - View-angle Fresnel sky reflections + GGX-style directional sun specular + thin HDR data seams
@@ -767,7 +812,12 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
           vInstHash = h1;
           vec2 offs = floor(vec2(h1, h2) * ${WIN_CELLS}.0) / ${WIN_CELLS}.0;
           vTileUv = vRoof < 0.5 ? uv * face / (uCell * ${WIN_CELLS}.0) + offs : uv * cs.xz * 0.12;
-          vQuad = aStyle;
+          // Tile coordinates use half-row units for the original two rows.
+          vQuad = aStyle * vec2(1.0, 2.0/3.0);
+          if (aStyle.y > 0.9 && vRoof < 0.5) {
+            vTileUv = uv * max(vec2(1.0), floor(face / uCell + 0.5)) / ${WIN_CELLS}.0 + offs;
+            if (aStyle.x > 0.49) vTileUv = vec2((floor(h1*4.0) + uv.x*0.94 + 0.03)*0.25, uv.y*0.99);
+          }
           cityWp = modelMatrix * instanceMatrix * vec4(position, 1.0);
           mat3 instRot = mat3(instanceMatrix[0].xyz / cs.x, instanceMatrix[1].xyz / cs.y, instanceMatrix[2].xyz / cs.z);
           vWorldNormal = normalize(mat3(modelMatrix) * instRot * normal);
@@ -803,8 +853,8 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
         varying float vRoof;
         varying float vInstHash;
 
-        const vec2 ATLAS_INSET = vec2(0.002, 0.004);
-        const vec2 ATLAS_SPAN  = vec2(0.246, 0.492);
+        const vec2 ATLAS_INSET = vec2(0.002, 0.004/1.5);
+        const vec2 ATLAS_SPAN  = vec2(0.246, 0.492/1.5);
 
         float ntHash(vec2 p) {
           return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -872,8 +922,8 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
             diffuseColor.rgb *= roofBase;
           } else {
             vec2 atlasUv = vQuad + ATLAS_INSET + ntTileUv * ATLAS_SPAN;
-            ntDdx = clamp(dFdx(vTileUv) * ATLAS_SPAN, vec2(-0.04, -0.08), vec2(0.04, 0.08));
-            ntDdy = clamp(dFdy(vTileUv) * ATLAS_SPAN, vec2(-0.04, -0.08), vec2(0.04, 0.08));
+            ntDdx = clamp(dFdx(vTileUv) * ATLAS_SPAN, vec2(-0.04, -0.08/1.5), vec2(0.04, 0.08/1.5));
+            ntDdy = clamp(dFdy(vTileUv) * ATLAS_SPAN, vec2(-0.04, -0.08/1.5), vec2(0.04, 0.08/1.5));
             diffuseColor *= textureGrad(map, atlasUv, ntDdx, ntDdy);
             detailSample = textureGrad(uDetailMap, atlasUv, ntDdx, ntDdy);
           }
@@ -881,7 +931,8 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
       )
       .replace(
         '#include <color_fragment>',
-        `#include <color_fragment>
+        `float brandMask = diffuseColor.r;
+        #include <color_fragment>
         vec3 cityTint = vec3(1.0);
         #ifdef USE_COLOR
           cityTint = vColor.rgb;
@@ -980,6 +1031,9 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
           finalRgb = mix(finalRgb, seamGlow, emissiveSeam);
         }
 
+        if (vQuad.y > 0.6 && vQuad.x > 0.49 && roof < 0.5) {
+          finalRgb = mix(cityTint, vec3(1.0), brandMask) * light;
+        }
         diffuseColor.rgb = finalRgb;`,
       );
   };

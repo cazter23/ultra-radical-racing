@@ -2,6 +2,7 @@
 // (cityPlan.ts) into city-kit batches and one pavement mesh. Visual only: no colliders, nothing the
 // fixed step reads. Flat routes never come here (city.ts keeps its own flat placer).
 import * as THREE from 'three';
+import { emitPole, emitShop } from './buildingKit';
 import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
 import type { NetworkRoute } from '../track/NetworkRoute';
@@ -94,12 +95,16 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   }
 
   // Buildings: street rows, back rows and skyline, in plan order.
-  for (const b of plan.buildings) {
+  // Legacy prefabs consume a variable number of draws. Replay replaced lots into
+  // scratch batches so every subsequent district keeps its exact styling seed.
+  const retained = new Set(plan.buildings);
+  const scratch = createCityBatches();
+  for (const b of plan.originalPlots ?? plan.buildings) {
     if (b.kind === 'yard') {
       emitHarbourIndustrialYard(batches, { cx: b.cx, y0: b.y0, cz: b.cz, yaw: b.yaw, tx: b.tx, tz: b.tz, nx: b.nx, nz: b.nz, w: b.w, d: b.d, seed: b.seed });
       continue;
     }
-    emitNeoTokyoBuilding(batches, {
+    emitNeoTokyoBuilding(retained.has(b) ? batches : scratch, {
       cx: b.cx,
       y0: b.y0,
       cz: b.cz,
@@ -116,6 +121,9 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
       district: b.district,
     });
   }
+
+  for (const b of plan.buildings) if (b.shop) emitShop(batches, b);
+  for (const p of plan.poles) emitPole(batches, p);
 
   // Hero landmarks.
   for (const lm of plan.landmarks) emitLandmark(batches, { kind: lm.kind, x: lm.x, y0: lm.y0, z: lm.z, yaw: lm.yaw, scale: lm.scale });

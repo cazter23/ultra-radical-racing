@@ -16,6 +16,9 @@ import {
   type Footprint,
   type NetworkCityPlan,
 } from '../src/render/cityPlan';
+import { SHINKAI_BAY_TRACK } from '../src/track/shinkaiBayDef';
+import { planNetworkDecor } from '../src/render/networkDecor';
+import { FLOOR, isShoppingStreet } from '../src/render/districts';
 import { ELEVATION_TRACK } from '../src/track/elevationTrackDef';
 import { JUNCTION_TRACK } from '../src/track/junctionTrackDef';
 import { NetworkRoute, type CompiledEdge } from '../src/track/NetworkRoute';
@@ -426,3 +429,35 @@ describe('C1a-4 network city planner', () => {
 });
 
 const GUARDRAIL_SAFE = 0.96;
+
+it('Akiba has reproducible shop terraces with clear projecting signs and connected utility poles', () => {
+  const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+  const build = () => planNetworkCity(route, {
+    reserve(grid, roads) { planNetworkDecor(route, grid, roads); },
+  });
+  const plan = build();
+  const shops = plan.buildings.filter(b => b.shop);
+  const again = build();
+  expect(again.buildings.filter(b => b.shop)).toEqual(shops);
+  expect(again.poles).toEqual(plan.poles);
+  expect(shops.length).toBeGreaterThan(0);
+  expect(new Set(shops.map(b => b.furniture).filter(Boolean))).toEqual(new Set(['vending', 'planter', 'bicycle']));
+  expect(isShoppingStreet('stationSouth', 'commercial')).toBe(false);
+  expect(isShoppingStreet('midtownBranch', 'commercial')).toBe(false);
+  for (const b of shops) {
+    expect(b.district).toBe('commercial');
+    expect(b.w).toBeGreaterThanOrEqual(6);
+    expect(b.w).toBeLessThanOrEqual(12);
+    expect([4, 5, 6, 7, 8].map(n => n * FLOOR).some(h => Math.abs(h - b.h) < 1e-6)).toBe(true);
+    for (const u of [-b.w/2, 0, b.w/2]) {
+      const x = b.cx + b.tx*u - b.nx*(b.d/2 + 1.8);
+      const z = b.cz + b.tz*u - b.nz*(b.d/2 + 1.8);
+      expect(plan.roads.clearance(x, z)).toBeGreaterThanOrEqual(0.5);
+    }
+  }
+  expect(plan.poles.some(p => p.from)).toBe(true);
+  for (const p of plan.poles) {
+    expect(plan.roads.clearance(p.x, p.z)).toBeGreaterThanOrEqual(1);
+    if (p.from) expect(plan.poles.some(q => q.x === p.from!.x && q.z === p.from!.z)).toBe(true);
+  }
+});

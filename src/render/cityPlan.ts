@@ -7,6 +7,7 @@
 //
 // Flat routes never come here: `city.ts` keeps its original flat placer and seeded PRNG sequence.
 // See docs/tracks/city-circuit-1/C1A-DESIGN.md §2.2.
+import { DISTRICTS, FLOOR, isShoppingStreet, originalRules, type ShopType, type Furniture } from './districts';
 import { RENDER } from './renderConfig';
 import { BIOME_PALETTES } from './lookPresets';
 import { CELL, CLEAR, DECK, Occupancy, ROAD, STEP, TAKEN, rectPoints } from './cityGrid';
@@ -87,7 +88,16 @@ export interface Footprint {
   hv: number;
 }
 
+export interface PlannedPole {
+  x: number;
+  z: number;
+  yaw: number;
+  from?: { x: number; z: number; yaw: number };
+}
+
 export interface PlannedBuilding {
+  shop?: ShopType;
+  furniture?: Furniture;
   kind: 'building' | 'yard';
   cx: number;
   cz: number;
@@ -216,6 +226,9 @@ export interface NetworkCityPlan {
   grid: Occupancy;
   roads: RoadLookup;
   buildings: PlannedBuilding[];
+  poles: PlannedPole[];
+  /** Original order for the shared legacy styling stream, including superseded plots. */
+  originalPlots?: PlannedBuilding[];
   landmarks: PlannedLandmark[];
   lamps: PlannedLamp[];
   props: PlannedProp[];
@@ -494,8 +507,6 @@ function innerWalker(run: BarrierRun) {
 
 // ---- planner -------------------------------------------------------------------------------------------
 
-const setbackAt = (p: BarrierPoint) => RENDER.citySetback + RENDER.citySetbackPerWidth * Math.max(0, Math.abs(p.offset) - 0.4 - 7);
-
 interface Avoid {
   x: number;
   z: number;
@@ -762,9 +773,8 @@ function rasterPiers(ctx: Ctx) {
   }
 }
 
-function districtAt(ctx: Ctx, x: number, z: number): DistrictKind {
+function districtAt(ctx: Ctx, x: number, z: number, s = ctx.roads.nearest(x, z, 80)): DistrictKind {
   if (!RENDER.cityDistricts) return 'mixed';
-  const s = ctx.roads.nearest(x, z, 80);
   const e = s ? ctx.route.compiledEdges[s.edge] : null;
   if (e?.definition.district) return e.definition.district;
   if (RENDER.cityBiome === 'coastal') return 'waterfront';
@@ -856,7 +866,7 @@ function tryBuilding(
   claim(grid, cx, cz, tx, tz, w / 2, d / 2);
   const yaw = Math.atan2(tx, tz);
   const seed = hashUnit(cx, cz, 97);
-  const yard = RENDER.buildingDetail >= 1 && row === 0 && district === 'industrial' && h < 19 && w >= 12 && seed < 0.32;
+  const yard = RENDER.buildingDetail >= 1 && row === 0 && h < 19 && w >= 12 && seed < originalRules(district).types.yard;
   ctx.plan.buildings.push({
     kind: yard ? 'yard' : 'building',
     cx,
@@ -891,16 +901,19 @@ function streetRow(ctx: Ctx, run: BarrierRun, row: 0 | 1) {
     oz[i] = pts[i].z + pts[i].nz * pts[i].thickness;
   }
   const walk = new RunWalker(ox, oz, run.closed);
-  const hMin = RENDER.cityHeightMin * (row ? 1.6 : 1);
-  const hMax = RENDER.cityHeightMax * (row ? 1.7 : 1);
   const end = run.closed ? walk.total - 6 : walk.end;
   let cursor = walk.start + rnd() * 8;
   while (cursor < end) {
     const w = row ? 14 + rnd() * 22 : 9 + rnd() * 19;
     const d = row ? 14 + rnd() * 18 : 10 + rnd() * 14;
+    const anchor = pts[walk.at(Math.min(end, cursor + w/2))];
+    const rules = originalRules(districtAt(ctx, anchor.x, anchor.z));
+    const [low, high] = rules.height;
+    const hMin = low * (row ? 1.6 : 1), hMax = high * (row ? 1.7 : 1);
     const h = hMin + (hMax - hMin) * Math.pow(rnd(), row ? 1.3 : 1.7);
-    const gap = 0.8 + rnd() * 4;
-    if (rnd() > RENDER.cityDensity) {
+    const [minGap, maxGap] = rules.gap;
+    const gap = minGap + rnd() * (maxGap - minGap);
+    if (rnd() > rules.density) {
       cursor += w * 0.7 + gap;
       continue;
     }
@@ -912,7 +925,7 @@ function streetRow(ctx: Ctx, run: BarrierRun, row: 0 | 1) {
       const p = pts[i];
       // Beside ramps and raised decks the building stays on the ground, outside the retaining wall / drip-line.
       const extra = p.y > GROUND_MAX_Y ? CLEAR_DECK : 0;
-      const set = setbackAt(p) + extra + back;
+      const set = rules.setback(p.offset) + extra + back;
       const [tx, tz] = walk.tangent(i);
       const dist = districtAt(ctx, p.x, p.z);
       if (tryBuilding(ctx, ox[i] + p.nx * set, oz[i] + p.nz * set, tx, tz, p.nx, p.nz, ww, dd, h, row, dist)) {
@@ -921,6 +934,109 @@ function streetRow(ctx: Ctx, run: BarrierRun, row: 0 | 1) {
       }
     }
     cursor += placed ? placed + gap : 3;
+  }
+}
+
+function shoppingAt(ctx: Ctx, x: number, z: number) {
+  const near = ctx.roads.nearest(x, z, 80);
+  return !!near && isShoppingStreet(ctx.route.compiledEdges[near.edge].id, districtAt(ctx, x, z, near));
+}
+
+const shops = DISTRICTS.commercial;
+
+/** Claim a whole terrace together. The grid's normal one-cell halo belongs around the
+ * block, never between two shops sharing a party wall. Trim around reserved piers etc. */
+function terrace(ctx: Ctx, a: PlanFrame, b: PlanFrame, side: number, rnd: () => number) {
+  const front = (p: PlanFrame) => {
+    const r = side * ((side > 0 ? p.rightOuter : p.leftOuter) + shops.setback());
+    return { x: p.x + p.rx * r, z: p.z + p.rz * r };
+  };
+  const from = front(a), to = front(b);
+  const length = Math.hypot(to.x - from.x, to.z - from.z);
+  const [min, max] = shops.frontage;
+  const [gap] = shops.gap;
+  if (length < min) return;
+  const tx = (to.x - from.x) / length, tz = (to.z - from.z) / length;
+  const nx = -tz * side, nz = tx * side;
+  const d = 9;
+  const x = (s: number, r: number) => from.x + tx * s + nx * r;
+  const z = (s: number, r: number) => from.z + tz * s + nz * r;
+  const count = Math.ceil(length / STEP), step = length / count;
+  let start = 0;
+  for (let i = 0; i <= count; i++) {
+    const s = i * step;
+    // Include the full projection of the blade sign at junctions and blocked stubs.
+    if (i < count && [s, s + step].every(u => ctx.roads.clearance(x(u, -1.8), z(u, -1.8)) >= CLEAR_GROUND)
+        && rectPoints(x(s + step/2, d/2), z(s + step/2, d/2), tx, tz, step/2, d/2,
+      (px, pz) => !ctx.grid.has(px, pz, BUILD_MASK))) continue;
+    let left = s - start;
+    if (left >= min) {
+      claim(ctx.grid, x(start + left/2, d/2), z(start + left/2, d/2), tx, tz, left/2, d/2);
+      while (left >= min) {
+        const w = left <= max ? left : Math.min(left - min - gap, min + rnd() * (max - min));
+        const mid = start + w/2;
+        const cx = x(mid, d/2), cz = z(mid, d/2);
+        const [lo, hi] = shops.height;
+        const h = lo + FLOOR * Math.floor(rnd() * (1 + Math.round((hi - lo) / FLOOR)));
+        const seed = rnd();
+        const type = rnd() * (shops.types.balcony + shops.types.bay) < shops.types.balcony ? 'balcony' : 'bay';
+        const shop: PlannedBuilding = {
+          kind: 'building', shop: type, cx, cz, tx, tz, nx, nz, yaw: Math.atan2(tx, tz),
+          y0: 0, w, d, h, row: 0, district: 'commercial', seed,
+          footprint: { cx, cz, ax: tx, az: tz, hu: w/2, hv: d/2 },
+        };
+        // Only add loose furniture on unoccupied pavement.
+        const fx = x(mid, -1.05), fz = z(mid, -1.05);
+        if (RENDER.streetscape && RENDER.buildingDetail >= 1 &&
+            rectPoints(fx, fz, tx, tz, 1, 0.5, (u, v) => !ctx.grid.has(u, v, ROAD | DECK | TAKEN)
+              && ctx.roads.clearance(u, v) >= CLEAR_GROUND)) {
+          shop.furniture = shops.furniture[Math.floor(rnd() * shops.furniture.length)];
+          rectPoints(fx, fz, tx, tz, 1, 0.5, (u, v) => ctx.grid.mark(u, v, TAKEN));
+        }
+        ctx.plan.buildings.push(shop);
+        start += w + gap;
+        left -= w + gap;
+      }
+    }
+    start = s + step;
+  }
+}
+
+function shoppingStreet(ctx: Ctx, e: CompiledEdge, seed: number) {
+  const tl = edgeThickness(ctx.route, e, -1), tr = edgeThickness(ctx.route, e, 1);
+  const frame = (s: number) => edgeFrame(e, s, tl, tr);
+  const rnd = seededRandom(seed ^ Math.floor(hashUnit(e.px[0], e.pz[0], 39) * 0xffffffff));
+  for (const side of [-1, 1]) {
+    const [min, max] = shops.block;
+    for (let s = OPEN_END_MARGIN; s < e.length - OPEN_END_MARGIN;) {
+      const end = Math.min(e.length - OPEN_END_MARGIN, s + min + rnd() * (max - min) - shops.alley);
+      // Approximate bends with short straight runs so the inner row never cuts the corner.
+      const a = frame(s), b = frame(end);
+      const finish = a.tx * b.tx + a.tz * b.tz < 0.99 ? Math.min(s + 14, end) : end;
+      if (rnd() < shops.density) terrace(ctx, a, frame(finish), side, rnd);
+      s = finish + (finish < end ? 0 : shops.alley);
+    }
+
+    if (!RENDER.streetscape || RENDER.buildingDetail < 1) continue;
+    let previous: PlannedPole | undefined;
+    for (let s = 8; s < e.length - OPEN_END_MARGIN; s += shops.spacing) {
+      for (const delta of [0, 1, -1, 2, -2, 3, -3, 4, -4]) {
+        if (s + delta > e.length - OPEN_END_MARGIN) continue;
+        const p = frame(s + delta);
+        const r = side * ((side > 0 ? p.rightOuter : p.leftOuter) + 1.45);
+        const x = p.x + p.rx * r, z = p.z + p.rz * r;
+        if (ctx.grid.has(x, z, TAKEN | ROAD | POLE | DECK) || ctx.roads.clearance(x, z) < 1.0) continue;
+        if (ctx.plan.buildings.some(b => b.shop &&
+            Math.abs((x-b.cx)*b.tx + (z-b.cz)*b.tz) < b.w/2 + 0.2 &&
+            Math.abs((x-b.cx)*b.nx + (z-b.cz)*b.nz) < b.d/2 + 1.9)) continue;
+        const pole: PlannedPole = { x, z, yaw: Math.atan2(p.tx, p.tz) };
+        if (previous && Math.hypot(x - previous.x, z - previous.z) < 34) pole.from = { x: previous.x, z: previous.z, yaw: previous.yaw };
+        ctx.plan.poles.push(pole);
+        ctx.grid.mark(x, z, TAKEN);
+        previous = pole;
+        break;
+      }
+    }
   }
 }
 
@@ -1318,13 +1434,15 @@ function streetscape(ctx: Ctx, runs: readonly BarrierRun[]) {
     const walk = innerWalker(run);
     const limit = run.closed ? walk.total : walk.end + 1e-9;
     let slot = 0;
-    for (let s = walk.start + (ri % 2 ? 12 : 4); s < limit; s += 26) {
+    for (let s = walk.start + (ri % 2 ? 12 : 4); s < limit; s += DISTRICTS.mixed.spacing) {
       const i = walk.atInside(s);
       const p = run.points[i];
       if (!run.closed && (walk.L[i] < walk.start || walk.L[i] > walk.end)) continue;
       if (p.y > GROUND_MAX_Y) continue;
       if (nearAvoid(ctx, p.x, p.z, 14)) continue;
-      const set = setbackAt(p);
+      const dist = districtAt(ctx, p.x, p.z);
+      const rules = originalRules(dist);
+      const set = rules.setback(p.offset);
       if (set < 1.9) continue;
       const reach = p.thickness + Math.min(2.1, set * 0.55);
       const bx = p.x + p.nx * reach;
@@ -1334,7 +1452,10 @@ function streetscape(ctx: Ctx, runs: readonly BarrierRun[]) {
       const yaw = Math.atan2(tx, tz);
       const near = roads.nearest(p.x, p.z, 40);
       const curv = near ? near.curv : 0;
-      const dist = districtAt(ctx, p.x, p.z);
+      if (dist === 'commercial' && shoppingAt(ctx, p.x, p.z)) {
+        slot++;
+        continue;
+      }
       const h = hashUnit(bx, bz, slot + 19);
       const y0 = p.y;
 
@@ -1346,7 +1467,7 @@ function streetscape(ctx: Ctx, runs: readonly BarrierRun[]) {
         } else {
           plan.skippedUnderDeck++;
         }
-      } else if (slot % 6 === 2 && set >= 3.2 && dist !== 'industrial') {
+      } else if (slot % 6 === 2 && set >= 3.2 && rules.furniture.includes('shelter')) {
         const free = rectPoints(bx, bz, tx, tz, 2.8, 0.9, (x, z) => !grid.has(x, z, ROAD | TAKEN) && roads.fits(x, z, y0, SHELTER_HEIGHT));
         if (free) {
           plan.props.push({ kind: 'shelter', x: bx, y0, z: bz, yaw, tx, tz });
@@ -1364,7 +1485,7 @@ function streetscape(ctx: Ctx, runs: readonly BarrierRun[]) {
         }
       }
 
-      if ((dist === 'commercial' || dist === 'downtown') && slot % 4 === 0 && set >= 2.6 && Math.abs(curv) < 1 / 160) {
+      if (rules.furniture.includes('guardrail') && slot % 4 === 0 && set >= 2.6 && Math.abs(curv) < 1 / 160) {
         const gx = p.x + p.nx * (p.thickness + 0.95);
         const gz = p.z + p.nz * (p.thickness + 0.95);
         if (roads.clearance(gx, gz) >= 0.55 && roads.fits(gx, gz, y0, GUARDRAIL_HEIGHT)) {
@@ -1393,7 +1514,7 @@ function pavement(ctx: Ctx, runs: readonly BarrierRun[]) {
           const q = pts[idx[k - 1]];
           along += Math.hypot(p.x - q.x, p.z - q.z);
         }
-        const out = p.thickness + setbackAt(p);
+        const out = p.thickness + (shoppingAt(ctx, p.x, p.z) ? shops.setback() : originalRules(districtAt(ctx, p.x, p.z)).setback(p.offset));
         strip.inner.push(p.x, p.z);
         strip.outer.push(p.x + p.nx * out, p.z + p.nz * out);
         strip.v.push(along / 4);
@@ -1449,6 +1570,7 @@ export function planNetworkCity(route: NetworkRoute, options: NetworkCityPlanOpt
     grid,
     roads,
     buildings: [],
+    poles: [],
     landmarks: [],
     lamps: [],
     props: [],
@@ -1497,11 +1619,25 @@ export function planNetworkCity(route: NetworkRoute, options: NetworkCityPlanOpt
   lamps(ctx, runs);
 
   // 4. Buildings, landmarks, skyline.
+  // Preserve both the occupancy decisions and the random stream of every other district.
+  const shopping = route.compiledEdges.filter(e => RENDER.cityDistricts && isShoppingStreet(e.id, e.definition.district));
+  const reserved = shopping.length ? grid.bits.slice() : null;
   const layers = Math.round(RENDER.cityLayers);
   for (const run of runs) streetRow(ctx, run, 0);
   if (layers >= 2) for (const run of runs) streetRow(ctx, run, 1);
   if (layers >= 2 && detail && RENDER.landmarks && !authoredLm.length) guessedLandmarks(ctx);
   if (layers >= 3) skyline(ctx);
+
+  if (reserved) {
+    grid.bits.set(reserved);
+    plan.originalPlots = plan.buildings;
+    plan.buildings = plan.buildings.filter(b => b.row !== 0 || b.district !== 'commercial' ||
+      !shoppingAt(ctx, b.cx - b.nx * b.d/2, b.cz - b.nz * b.d/2));
+    for (const { footprint: f } of [...plan.buildings, ...plan.landmarks]) {
+      claim(grid, f.cx, f.cz, f.ax, f.az, f.hu, f.hv);
+    }
+    for (const edge of shopping) shoppingStreet(ctx, edge, options.seed ?? RENDER.citySeed);
+  }
 
   // 5. Eye-level streetscape and pavement.
   if (RENDER.streetscape && detail) {

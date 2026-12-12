@@ -51,6 +51,7 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ G7b–d waterfront menus, circuit loading posters and finish camera done. Next G6 saves/unlocks.
 - ✅ G7e custom URR lettering, idle camera cuts, magazine car selection and shutter transitions done. Next G6 saves/unlocks.
 - ✅ S1 Shinkai Summer daylight, painted signage and coastal colours done. Next up is building and street detail.
+- ✅ K1 district rules and modular Akiba shops are in place. Next up is D1’s Akiba landmarks and crossings.
 
 - ✅ Bounded Shinkai rival catch-up with live controls and braking/reset safeguards ([0015](decisions/0015-bounded-rival-catchup.md)); next: human A/B testing of pressure and pack compression.
 
