@@ -15,6 +15,7 @@ import {
 } from '../meta/economy';
 import { buyCar, buyParts, isCarOwned, isSlotOwned, loadoutFor, slotContentKind } from '../meta/garage';
 import type { LookPresetId } from '../render/lookPresets';
+import type { GarageFocus } from '../car/showroom';
 import { getTrackDef, TRACKS } from '../tracks/registry';
 import { artwork, circuit } from './circuit';
 import type { Context, Player, Screen } from './stack';
@@ -90,15 +91,16 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     const finish = () => {
       player.loadout = loadoutFor(ctx.garage, ctx.garage.activeCarId);
       // Drop unbought previewed parts or cars from the showroom car behind the next screen.
+      ctx.setFocus?.('overview');
       ctx.setLook?.('night');
       ctx.preview(player.loadout);
       done();
     };
 
     let studioLook: LookPresetId = 'night';
-    const lookToggle = button('Light · Night', () => {
+    const lookToggle = button('Bay · Night', () => {
       studioLook = studioLook === 'night' ? 'daylight' : 'night';
-      lookToggle.textContent = studioLook === 'night' ? 'Light · Night' : 'Light · Day';
+      lookToggle.textContent = studioLook === 'night' ? 'Bay · Night' : 'Bay · Day';
       ctx.setLook?.(studioLook);
     }, 'studio-look-toggle');
     lookToggle.tabIndex = -1;
@@ -115,10 +117,16 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     const modTabs = el('nav', 'mod-tabs');
     const modPanel = el('div', 'mod-panel');
     const buyBar = el('div', 'buy-bar');
+    const focusForKey = (key: string): GarageFocus =>
+      key === 'headlights' ? 'headlights'
+      : key === 'underglow' ? 'underglow'
+      : key === 'wing' ? 'body'
+      : activeTab;
     const tabButtons = new Map<ModTab, HTMLButtonElement>();
     for (const tab of MOD_TABS) {
       const b = button(tab.label, () => {
         activeTab = tab.id;
+        ctx.setFocus?.(tab.id);
         renderTab();
         update();
       });
@@ -136,6 +144,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       const row = option(name, listOpts.map(o => o.id), current, id => {
         previewSlots[key] = id;
         lastKey = key;
+        ctx.setFocus?.(focusForKey(key));
         if (isCarOwned(ctx.garage, previewCarId, ctx.freeAll)
           && isSlotOwned(ctx.garage, previewCarId, key, id, ctx.freeAll)) {
           loadoutFor(ctx.garage, previewCarId).slots[key] = id;
@@ -147,6 +156,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         const owned = isSlotOwned(ctx.garage, previewCarId, key, id, ctx.freeAll);
         return owned ? baseName : `${baseName} · ${unlockLabel(slotContentKind(key), id)}`;
       });
+      row.onfocus = () => ctx.setFocus?.(focusForKey(key));
       activeRows.push({ row, key });
       return row;
     }
@@ -161,6 +171,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         const paintRow = option('Paint', paints.map(p => p.id), currentPaint, id => {
           previewSlots.paint = id;
           lastKey = 'paint';
+          ctx.setFocus?.('paint');
           if (isCarOwned(ctx.garage, previewCarId, ctx.freeAll)
             && isSlotOwned(ctx.garage, previewCarId, 'paint', id, ctx.freeAll)) {
             loadoutFor(ctx.garage, previewCarId).slots.paint = id;
@@ -173,6 +184,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
           const tag = owned ? '' : ` · ${unlockLabel('paint', id)}`;
           return `${p.name} · ${p.spec.finish}${tag}`;
         });
+        paintRow.onfocus = () => ctx.setFocus?.('paint');
         activeRows.push({ row: paintRow, key: 'paint' });
         const swatchBox = el('div', 'swatches');
         for (const p of paints) {
@@ -385,10 +397,17 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       return b;
     }));
     strip.prepend(el('span', '', 'P' + (player.index + 1)));
-    body.append(strip, cashPill, lookToggle, byline, specs, modTabs, modPanel, buyBar, cards, confirm);
+    const pickerPanel = el('section', 'picker-panel');
+    const heading = body.querySelector('h1');
+    if (heading) pickerPanel.append(heading);
+    pickerPanel.append(strip, byline, specs, modTabs, modPanel, buyBar);
+    const topbar = el('div', 'garage-topbar');
+    topbar.append(lookToggle, cashPill);
+    body.append(pickerPanel, topbar, cards, confirm);
     showGroup();
   }, backCtx => {
     player.loadout = loadoutFor(backCtx.garage, backCtx.garage.activeCarId);
+    backCtx.setFocus?.('overview');
     backCtx.setLook?.('night');
     backCtx.preview(player.loadout);
     backCtx.nav.pop();

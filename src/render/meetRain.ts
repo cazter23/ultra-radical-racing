@@ -5,14 +5,15 @@ import { canvasMap, type Kit } from './meetKit';
 
 function asphalt(low:boolean) {
   const rand=seeded(7014);
-  return canvasMap(2048,2048,c=>{
-    const image=c.createImageData(2048,2048);
+  return canvasMap(1024,1024,c=>{
+    const image=c.createImageData(1024,1024);
     for(let i=0;i<image.data.length;i+=4) {
-      const a=32+rand()*31;
+      const grit=rand()<.043 ? 11 : 0;
+      const a=Math.max(16,32+rand()*31-grit);
       image.data[i]=a; image.data[i+1]=a+4; image.data[i+2]=a+12; image.data[i+3]=255;
     }
     c.putImageData(image,0,0);
-    c.translate(1024,1472); c.scale(40,40);
+    c.translate(512,736); c.scale(20,20);
     for(let i=0;i<115;i++){
       const x=rand()*38-19,z=rand()*20-16;
       c.fillStyle='rgba(6,12,25,.24)';
@@ -48,10 +49,6 @@ function asphalt(low:boolean) {
     }
     c.restore();
     c.font='900 .9px sans-serif'; c.fillStyle='#d7d4bf'; c.fillText('徐 行',-4,1.45);
-    for(let i=0;i<45000;i++){
-      c.fillStyle='rgba(33,38,44,.42)';
-      c.fillRect(rand()*27-14,rand()*19-14,rand()*.078,rand()*.041);
-    }
     if(low) for(const [x,col] of [[-5,'#72dbff'],[-2,'#ff9e4f'],[4,'#fe644a']] as const){
       c.fillStyle=col; c.globalAlpha=.14;
       for(let i=0;i<540;i++) c.fillRect(x+rand()*1.5-1,rand()*12-9,rand()*.46,.037);
@@ -122,7 +119,7 @@ function puddles(camera:T.Camera) {
   return mirror;
 }
 
-export function rain(kit:Kit,scene:T.Group,camera:T.Camera) {
+export function rain(kit:Kit,_scene:T.Group,camera:T.Camera) {
   const tex=asphalt(kit.low);
   const ground=new T.Mesh(new T.PlaneGeometry(51.2,51.2),new T.MeshStandardMaterial({
     map:tex,roughness:.56,metalness:.21,roughnessMap:tex,
@@ -132,7 +129,7 @@ export function rain(kit:Kit,scene:T.Group,camera:T.Camera) {
   ground.receiveShadow=true;
   ground.userData.noShadowCast=true;
   ground.layers.set(1);
-  scene.add(ground);
+  kit.root.add(ground);
   const mirror=kit.low?null:puddles(camera);
   if(mirror) kit.root.add(mirror);
   const vapor=canvasMap(64,64,c=>{

@@ -96,7 +96,7 @@ function footer(back: () => void, picker: boolean, backLabel = 'Back') {
   if (picker) {
     foot.append(prompt('↑', '↑', 'Customize', () => {
       document.querySelector<HTMLButtonElement>('#shell .mod-tabs button, #shell .option')?.focus();
-    }));
+    }), el('span', 'drag-hint', 'Drag to orbit'));
   }
   foot.append(el('span', 'emblem', 'URR'));
   return foot;

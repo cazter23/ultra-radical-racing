@@ -45,13 +45,13 @@ function expressway(kit:Kit) {
     const dir=i%2?1:-1;
     const car=kit.frame(kit.root,0,9,0,0,true);
     distantCar(car,[steel,red,silver][i%3],i%3===0,ink);
-    const sweep=kit.frame(kit.root,0,0,0,0,true);
-    sweep.box(0,8.87,0,3.95,.047,.08,dir>0?warm:amber,.85);
+    const sweep=kit.frame(kit.root,0,8.87,0,0,true);
+    sweep.box(0,0,0,3.95,.047,.08,dir>0?warm:amber,.85);
     kit.ticks.push(t=>{
       const x=dir*((t*(9+i*.54)+i*21)%126-63);
       car.node.position.set(x,9,roadZ(x)+dir*2);
       car.node.rotation.y=dir*Math.PI/2-Math.atan(.006*x);
-      sweep.node.position.set(x,0,roadZ(x)+4.77);
+      sweep.node.position.set(x,8.87,roadZ(x)+4.77);
       sweep.node.rotation.y=-Math.atan(.006*x);
     });
   }

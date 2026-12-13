@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { AUDIO } from '../audio/audioConfig';
 import { CAMERA } from '../camera/cameraConfig';
 import type { CarLoadout } from '../car/customization';
-import { createShowroom, type Shot } from '../car/showroom';
+import { createShowroom, type GarageFocus, type Shot } from '../car/showroom';
 import { Game } from '../game/Game';
 import { stopRumble } from '../game/systems/rumble';
 import { raceSetupFromSearch, type RaceSetup } from '../game/raceSetup';
@@ -55,7 +55,10 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     nav, settings, garage, device: 'keyboard', dev: params.has('dev'), freeAll, mode: MODES[0], options: {},
     trackId: TRACKS.find(t => t.selectable)!.id,
     players: [{ index: 0, device: 'keyboard', loadout: loadoutFor(garage, garage.activeCarId) }],
-    preview, setLook(look: LookPresetId) { if (state?.kind === 'menu') state.showroom.setLook(look); }, start, home,
+    preview,
+    setFocus(focus: GarageFocus) { if (state?.kind === 'menu') state.showroom.setFocus(focus); },
+    setLook(look: LookPresetId) { if (state?.kind === 'menu') state.showroom.setLook(look); },
+    start, home,
     saveGarage() { saveGarage(garage); },
     applySettings() { apply(); saveSettings(persistedSettings(settings, savedGfx)); },
     retry() { start(last); },

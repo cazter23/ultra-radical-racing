@@ -177,6 +177,7 @@ interface EnvState {
   cz: number;
   hemi: THREE.HemisphereLight;
   sun: THREE.DirectionalLight;
+  sky: THREE.Mesh;
   skyUniforms: {
     uTop: { value: THREE.Color };
     uMid: { value: THREE.Color };
@@ -219,8 +220,8 @@ export function floorGeometry(track: DrivingRoute, cx: number, cz: number) {
 
 export function buildEnvironment(
   scene: THREE.Scene,
-  track: DrivingRoute,
-  options?: { skipCity?: boolean },
+  track: DrivingRoute | null,
+  options?: { skipCity?: boolean; skipGround?: boolean },
 ) {
   const fogColor = new THREE.Color(RENDER.fogColor);
   scene.background = fogColor.clone();
@@ -229,12 +230,14 @@ export function buildEnvironment(
   // Centre of the track, so the sky, sun target and ground sit around it.
   let cx = 0;
   let cz = 0;
-  for (let i = 0; i < track.n; i++) {
-    cx += track.px[i];
-    cz += track.pz[i];
+  if (track) {
+    for (let i = 0; i < track.n; i++) {
+      cx += track.px[i];
+      cz += track.pz[i];
+    }
+    cx /= track.n;
+    cz /= track.n;
   }
-  cx /= track.n;
-  cz /= track.n;
 
   const hemi = new THREE.HemisphereLight(RENDER.hemiSkyColor, RENDER.hemiGroundColor, RENDER.hemiIntensity);
   scene.add(hemi);
@@ -363,31 +366,37 @@ export function buildEnvironment(
   scene.add(sky);
 
   // Daytime paved urban ground beyond the road and pavements.
-  const ground = groundTexture();
-  ground.repeat.set(6000 / 24, 6000 / 24);
-  const floor = new THREE.Mesh(
-    floorGeometry(track, cx, cz),
-    new THREE.MeshStandardMaterial({
-      map: ground,
-      roughness: 0.92,
-      metalness: 0.02,
-      polygonOffset: true,
-      polygonOffsetFactor: 1,
-      polygonOffsetUnits: 1,
-    }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(cx, -0.15, cz);
-  floor.receiveShadow = true;
-  floor.userData.noShadowCast = true;
-  scene.add(floor);
+  if (!options?.skipGround && track) {
+    const ground = groundTexture();
+    ground.repeat.set(6000 / 24, 6000 / 24);
+    const floor = new THREE.Mesh(
+      floorGeometry(track, cx, cz),
+      new THREE.MeshStandardMaterial({
+        map: ground,
+        roughness: 0.92,
+        metalness: 0.02,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+      }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(cx, -0.15, cz);
+    floor.receiveShadow = true;
+    floor.userData.noShadowCast = true;
+    scene.add(floor);
+  }
 
-  env = { scene, cx, cz, hemi, sun, skyUniforms, envTex };
+  env = { scene, cx, cz, hemi, sun, sky, skyUniforms, envTex };
   // Flat routes always get the city; a NetworkRoute only with `presentation: 'city'` (C1a-4). 'fixture' stays bare.
-  if (!options?.skipCity && (!(track instanceof NetworkRoute) || track.definition.presentation === 'city')) {
+  if (!options?.skipCity && track && (!(track instanceof NetworkRoute) || track.definition.presentation === 'city')) {
     buildCity(scene, track);
   }
   return skyUniforms;
+}
+
+export function setEnvironmentSkyVisible(visible: boolean) {
+  if (env) env.sky.visible = visible;
 }
 
 /** Pushes live sky, sun, fog, light and reflection edits from RENDER without rebuilding geometry. */

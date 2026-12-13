@@ -1,5 +1,5 @@
 import type { CarLoadout } from '../car/customization';
-import type { Shot } from '../car/showroom';
+import type { GarageFocus, Shot } from '../car/showroom';
 import type { RaceSetup } from '../game/raceSetup';
 import type { Action, Device } from '../input/menu';
 import type { Mode, Options } from '../meta/catalog';
@@ -22,6 +22,7 @@ export interface Context {
   saveGarage(): void;
   applySettings(): void;
   preview(loadout: CarLoadout, shot?: Shot): void;
+  setFocus?(focus: GarageFocus): void;
   setLook?(look: LookPresetId): void;
   start(setup: RaceSetup): void;
   home(setup?: boolean): void;
