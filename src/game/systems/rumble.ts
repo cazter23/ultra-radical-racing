@@ -9,6 +9,16 @@ import type { World } from '../world';
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
+/** Stops any effect still playing on `act`. Silent when there is no actuator or `reset` is unsupported. */
+export function stopRumble(act: RumbleActuator | null | undefined) {
+  try {
+    const res = act?.reset?.();
+    if (res && typeof (res as Promise<unknown>).catch === 'function') (res as Promise<unknown>).catch(() => {});
+  } catch {
+    // Fail silently where vibration isn't supported.
+  }
+}
+
 /** Continuous rumble refresh interval (s) and effect duration (ms) to overlap slightly without chatter. */
 const CONTINUOUS_INTERVAL = 0.05;
 const CONTINUOUS_DURATION_MS = 75;
@@ -32,6 +42,7 @@ export function rumbleSystem(world: World, bus: GameBus, getActuator: () => Rumb
     boosting = false;
     oneShotRemaining = 0;
     continuousCooldown = 0;
+    stopRumble(getActuator());
   });
 
   const play = (duration: number, strong: number, weak: number, isOneShot: boolean) => {
@@ -116,6 +127,13 @@ export function rumbleSystem(world: World, bus: GameBus, getActuator: () => Rumb
   });
 
   return {
+    dispose() {
+      drifting = false;
+      boosting = false;
+      oneShotRemaining = 0;
+      continuousCooldown = 0;
+      stopRumble(getActuator());
+    },
     frame(dt, _alpha, time) {
       const dt1 = Math.min(dt, 0.1);
       if (oneShotRemaining > 0) oneShotRemaining = Math.max(0, oneShotRemaining - dt1);

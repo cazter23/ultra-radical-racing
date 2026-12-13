@@ -103,7 +103,8 @@ export function mainMenu() {
 export function settings() {
   return screen('board', 'Settings', (body, ctx) => {
     const s = ctx.settings;
-    const volume = (key: 'master' | 'music' | 'sfx') =>
+    // No music exists yet, so there is no Music slider; the stored value is kept for when it does.
+    const volume = (key: 'master' | 'sfx') =>
       option(key, levels, s[key], value => { s[key] = value; ctx.applySettings(); }, v => v + '%');
     const controls = el('aside');
     controls.append(el('h2', '', 'Controls'));
@@ -118,7 +119,7 @@ export function settings() {
     }
     body.append(list(option('Graphics', ['low', 'high'] as const, s.gfx, v => { s.gfx = v; ctx.applySettings(); }),
       option('Camera distance', distances, s.distance, v => { s.distance = v; ctx.applySettings(); }, v => v + ' m'),
-      volume('master'), volume('music'), volume('sfx'),
+      volume('master'), volume('sfx'),
       button('Done', () => ctx.nav.pop(), 'primary')), controls);
   });
 }

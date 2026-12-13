@@ -23,16 +23,17 @@
   --yellow: #FFDA28;
   --white: #FFF8E9;
   --skew: -12deg;
-  --micro: 1.94vh;
-  --small: 2.36vh;
-  --body: 2.8vh;
-  --value: 3.5vh;
-  --item: 4.65vh;
-  --menu: 6.6vh;
-  --heading: 8.4vh;
-  --logo: 15vh;
-  --place: 37vh;
-  --winner: 45vh;
+  /* Height-led type, capped by width (vh x 0.6 in vw) so windows narrower than ~5:3 shrink instead of overflowing. */
+  --micro: min(1.94vh, 1.16vw);
+  --small: min(2.36vh, 1.42vw);
+  --body: min(2.8vh, 1.68vw);
+  --value: min(3.5vh, 2.1vw);
+  --item: min(4.65vh, 2.79vw);
+  --menu: min(6.6vh, 3.96vw);
+  --heading: min(8.4vh, 5.04vw);
+  --logo: min(15vh, 9vw);
+  --place: min(37vh, 22.2vw);
+  --winner: min(45vh, 27vw);
   --type: Teko, "Barlow Condensed";
 }
 body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, .lil-gui) { display: none !important }
@@ -55,6 +56,20 @@ body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, .lil-gui) { display: 
   overflow: hidden;
 }
 #loading .emblem { width: 28vh }
+#loading.error { z-index: 10001; text-align: center; user-select: text }
+#loading.error section { display: grid; justify-items: center; gap: 2.4vh; max-width: min(90vw, 110vh); padding: 4vh }
+#loading.error .emblem { width: 20vh }
+#loading.error h1 { margin: 0; font: 800 italic var(--heading)/1 "Barlow Condensed"; color: var(--yellow) }
+#loading.error p { margin: 0; font-size: var(--value); line-height: 1.2; text-transform: none }
+#loading.error button {
+  font: inherit;
+  color: var(--navy);
+  background: var(--cyan);
+  border: 0;
+  padding: 1.2vh 4vh;
+  cursor: pointer;
+  text-transform: uppercase;
+}
 #shell:is(.picker,.poster,.results,.title,.home)::after {
   content: "";
   position: absolute;

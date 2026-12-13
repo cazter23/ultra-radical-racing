@@ -4,12 +4,15 @@ import { CAMERA } from '../camera/cameraConfig';
 import type { CarLoadout } from '../car/customization';
 import { createShowroom, type Shot } from '../car/showroom';
 import { Game } from '../game/Game';
+import { stopRumble } from '../game/systems/rumble';
 import { raceSetupFromSearch, type RaceSetup } from '../game/raceSetup';
 import { menuInput } from '../input/menu';
+import { findStandardGamepad, getRumbleActuator } from '../input/PlayerInput';
 import { MODES } from '../meta/catalog';
 import { calculateRacePayout, createRaceTelemetry } from '../meta/economy';
 import { loadGarage, loadoutFor, saveGarage } from '../meta/garage';
-import { loadSettings, saveSettings } from '../meta/settings';
+import { loadSettings, saveSettings, type Settings } from '../meta/settings';
+import type { GfxPreset } from '../render/gpuClass';
 import { setGfxPreset } from '../render/postfx';
 import { RENDER } from '../render/renderConfig';
 import { getTrackDef, TRACKS } from '../tracks/registry';
@@ -21,10 +24,25 @@ import { ScreenStack, type Context } from './stack';
 type Showroom = ReturnType<typeof createShowroom>;
 type State = { kind: 'menu'; showroom: Showroom } | { kind: 'race'; game: Game };
 
+/** URL flags that skip the menus and launch a race directly (unless `?menu` is also present). */
+export const RACE_FLAGS = ['track', 'car', 'paint', 'laps', 'seed', 'autopilot', 'traffic', 'difficulty', 'look'] as const;
+export function launchesRace(params: URLSearchParams) {
+  return !params.has('menu') && RACE_FLAGS.some(f => params.has(f));
+}
+
+/**
+ * What to write to storage. While `?gfx=` overrides the preset for this session, the stored
+ * preset (`savedGfx`) is kept so changing another setting never persists the URL's preset.
+ */
+export function persistedSettings(settings: Settings, savedGfx?: GfxPreset): Settings {
+  return savedGfx === undefined ? { ...settings } : { ...settings, gfx: savedGfx };
+}
+
 export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, overrideGfx: boolean) {
   const debug = window as unknown as { urr: Record<string, unknown> };
   const settings = loadSettings(RENDER.gfxPreset);
   const garage = loadGarage();
+  const savedGfx = overrideGfx ? settings.gfx : undefined;
   if (overrideGfx) settings.gfx = RENDER.gfxPreset;
   let state: State | undefined;
   let last: RaceSetup;
@@ -38,7 +56,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     players: [{ index: 0, device: 'keyboard', loadout: loadoutFor(garage, garage.activeCarId) }],
     preview, start, home,
     saveGarage() { saveGarage(garage); },
-    applySettings() { apply(); saveSettings(settings); },
+    applySettings() { apply(); saveSettings(persistedSettings(settings, savedGfx)); },
     retry() { start(last); },
     resume() {
       if (state?.kind !== 'race') return;
@@ -52,13 +70,29 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     return garage.cash;
   };
   function apply() {
-    if (RENDER.gfxPreset !== settings.gfx) setGfxPreset(settings.gfx);
+    if (RENDER.gfxPreset !== settings.gfx) {
+      setGfxPreset(settings.gfx);
+      // A preset switch resizes the canvas, which clears it; redraw the paused race behind the menu.
+      if (state?.kind === 'race' && nav.top) state.game.drawStill(false);
+    }
     CAMERA.distance = settings.distance;
     AUDIO.master = settings.master * settings.sfx / 10000;
   }
   function leave() {
+    pending?.abort();
+    pending = undefined;
     nav.clear();
     release();
+  }
+  /** Stops the race loop and any pad vibration still playing. */
+  function suspend(game: Game) {
+    game.pause();
+    stopRumble(getRumbleActuator(findStandardGamepad(pad())));
+  }
+  function pauseRace() {
+    if (state?.kind !== 'race' || nav.top || pending) return;
+    suspend(state.game);
+    nav.push(pause());
   }
   function release() {
     if (state?.kind === 'race') state.game.dispose();
@@ -114,7 +148,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       garage.totalEarned += payout.total;
       garage.racesFinished += 1;
       saveGarage(garage);
-      game.pause();
+      suspend(game);
       game.drawStill(true);
       nav.replace(results(game.world, order, getTrackDef(config.trackId).name, payout, garage.cash));
     }));
@@ -122,8 +156,9 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
 
   async function start(config: RaceSetup) {
     if (pending) return;
-    pending = new AbortController();
-    const { signal } = pending;
+    const controller = new AbortController();
+    pending = controller;
+    const { signal } = controller;
     const frame = async () => {
       await new Promise(resolve => requestAnimationFrame(resolve));
       signal.throwIfAborted();
@@ -140,8 +175,8 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       await frame();
       game.drawStill();
       await frame();
-      const poster = document.querySelector<HTMLElement>('#shell.poster article')!;
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const poster = document.querySelector<HTMLElement>('#shell.poster article');
+      if (poster && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         await poster.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(110%)' }],
           { duration: 170, easing: 'ease-out', fill: 'forwards' }).finished;
       }
@@ -154,7 +189,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
         home();
       }
     } finally {
-      pending = undefined;
+      if (pending === controller) pending = undefined;
     }
   }
 
@@ -166,11 +201,13 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     if (nav.top) {
       if (action === 'start' && document.getElementById('shell')?.classList.contains('pause')) ctx.resume();
       else nav.top.onInput(action);
-    } else if (state?.kind === 'race') {
-      state.game.pause();
-      nav.push(pause());
-    }
+    } else pauseRace();
   });
+  // A hidden tab suspends rAF but not Web Audio or vibration: pause properly instead.
+  const hidden = () => { if (document.hidden) pauseRace(); };
+  const contextLost = () => pauseRace();
+  document.addEventListener('visibilitychange', hidden);
+  renderer.domElement.addEventListener('webglcontextlost', contextLost);
   const pointer = () => { wake(); ctx.device = 'keyboard'; document.body.classList.remove('using-pad'); };
   window.addEventListener('pointermove', wake);
   window.addEventListener('pointerdown', pointer);
@@ -180,12 +217,13 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     stop();
     window.removeEventListener('pointermove', wake);
     window.removeEventListener('pointerdown', pointer);
+    document.removeEventListener('visibilitychange', hidden);
+    renderer.domElement.removeEventListener('webglcontextlost', contextLost);
     leave();
     nav.dispose();
   });
   apply();
-  const flags = ['track', 'car', 'paint', 'laps', 'seed', 'autopilot', 'traffic', 'difficulty'];
-  if (!params.has('menu') && flags.some(f => params.has(f))) direct(raceSetupFromSearch(location.search));
+  if (launchesRace(params)) direct(raceSetupFromSearch(location.search));
   else {
     preview(ctx.players[0].loadout);
     nav.push(title());
