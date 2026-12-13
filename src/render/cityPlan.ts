@@ -1,4 +1,4 @@
-import { DISTRICTS, rebuiltPass, REBUILT_EDGES, isShoppingStreet, originalRules } from './districts';
+import { DISTRICTS, DISTRICT_PASSES, edgeHasPass, isShoppingStreet, originalRules, withDistrictPasses } from './districts';
 import { RENDER } from './renderConfig';
 import { BIOME_PALETTES } from './lookPresets';
 import { CELL, CLEAR, DECK, Occupancy, ROAD, STEP, TAKEN, rectPoints } from './cityGrid';
@@ -658,6 +658,10 @@ function pavement(ctx: Ctx, runs: readonly BarrierRun[]) {
  * overheads/tunnel → lamps → street rows → guessed landmarks → skyline → streetscape → pavement.
  */
 export function planNetworkCity(route: NetworkRoute, options: NetworkCityPlanOptions = {}): NetworkCityPlan {
+  return withDistrictPasses(route.definition, () => planCity(route, options));
+}
+
+function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): NetworkCityPlan {
   let minX = Infinity;
   let minZ = Infinity;
   let maxX = -Infinity;
@@ -754,8 +758,8 @@ export function planNetworkCity(route: NetworkRoute, options: NetworkCityPlanOpt
     station: { replace: stationPlot, fill: () => station(ctx) },
     skyway: { fill: () => skyway(ctx) },
   };
-  const active = (Object.keys(REBUILT_EDGES) as (keyof typeof REBUILT_EDGES)[]).filter(d =>
-    RENDER.cityDistricts && route.compiledEdges.some(e => rebuiltPass(e.id) === d));
+  const active = DISTRICT_PASSES.filter(pass =>
+    RENDER.cityDistricts && route.compiledEdges.some(edge => edgeHasPass(edge.id, pass)));
   const reserved = active.length ? grid.bits.slice() : null;
   const layers = Math.round(RENDER.cityLayers);
   for (const run of runs) streetRow(ctx, run, 0);

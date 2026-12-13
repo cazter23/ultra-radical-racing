@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Scene, type WebGLRenderer } from 'three';
 import { Game } from '../src/game/Game';
 import { EventBus, type GameEvents } from '../src/game/events';
@@ -6,7 +6,7 @@ import type { RaceSetup } from '../src/game/raceSetup';
 import type { RaceResult } from '../src/game/systems/race';
 import type { CarEntity } from '../src/game/world';
 import { carsFor, classesFor, MODES } from '../src/meta/catalog';
-import { isUnlocked, priceOf } from '../src/meta/access';
+import { isUnlocked, priceOf, unlockKey, unlockRequirement } from '../src/meta/access';
 import {
   calculateRacePayout,
   computeRisk,
@@ -21,9 +21,11 @@ import {
   isSlotOwned,
   loadGarage,
   loadoutFor,
+  recordRaceProgress,
   saveGarage,
 } from '../src/meta/garage';
 import { loadSettings, saveSettings } from '../src/meta/settings';
+import * as tracks from '../src/tracks/registry';
 import { TRACKS } from '../src/tracks/registry';
 import { outline } from '../src/ui/circuit';
 
@@ -65,6 +67,26 @@ it('maps schema defaults and all custom options to an independent grid', () => {
   }
 });
 
+it('uses the selected circuit’s lap, look and traffic settings', () => {
+  const track = tracks.getTrackDef('two-way');
+  expect(mode.toRaceSetup({ ...choices, trackId: track.id }).laps).toBe(2);
+  const custom = {
+    ...track, defaultLaps: 4, defaultLook: 'dusk' as const, biome: 'harbour' as const,
+    traffic: { allowed: false, densityMul: 0.45 },
+  };
+  const lookup = vi.spyOn(tracks, 'getTrackDef').mockReturnValue(custom);
+  try {
+    expect(mode.defaultsFor(custom)).toMatchObject({ laps: 4, look: 'dusk' });
+    expect(mode.toRaceSetup({ ...choices, trackId: track.id, options: { traffic: true } }))
+      .toMatchObject({ laps: 4, look: 'dusk', traffic: { enabled: false, densityMul: 0.45 } });
+    lookup.mockReturnValue({ ...custom, traffic: { ...custom.traffic, allowed: true } });
+    expect(mode.toRaceSetup({ ...choices, trackId: track.id, options: { laps: 6, look: 'night', traffic: true } }))
+      .toMatchObject({ laps: 6, look: 'night', traffic: { enabled: true, densityMul: 0.45 } });
+  } finally {
+    lookup.mockRestore();
+  }
+});
+
 it('filters classes by both mode and event, and matches AI rivals to player class', () => {
   expect(classesFor(mode).map(c => c.id)).toEqual(['street', 'tuner', 'super']);
   expect(classesFor({ allowedClasses: ['street'] }, { allowedClasses: ['sport'] })).toEqual([]);
@@ -100,28 +122,41 @@ it('filters classes by both mode and event, and matches AI rivals to player clas
   expect(hardVsPro.every(r => r.loadout?.slots.engine === 'engine:radical')).toBe(true);
 });
 
-it('prices non-starter cars, paints, parts and tunes while keeping tracks, modes and classes free', () => {
+it('uses the profile for access independently of price and supports the freeAll override', () => {
+  const profile = loadGarage();
+  profile.cash = 100000;
   for (const kind of ['mode', 'track', 'class', 'event'] as const) {
-    expect(isUnlocked(kind, 'anything')).toBe(true);
+    expect(isUnlocked(kind, 'anything', profile)).toBe(true);
     expect(priceOf(kind, 'anything')).toBeNull();
   }
-  expect(isUnlocked('car', 'shinkai-rs')).toBe(true);
+  expect(isUnlocked('car', 'shinkai-rs', profile)).toBe(true);
   expect(priceOf('car', 'shinkai-rs')).toBeNull();
-  expect(isUnlocked('car', 'kanjo-r')).toBe(false);
+  expect(isUnlocked('car', 'kanjo-r', profile)).toBe(false);
   expect(priceOf('car', 'kanjo-r')).toBe(9000);
   expect(priceOf('car', 'breaker-gt')).toBe(18000);
   expect(priceOf('car', 'strada-evo')).toBe(28000);
   expect(priceOf('car', 'vector-s')).toBe(45000);
   expect(priceOf('car', 'solstice-lm')).toBe(75000);
 
-  expect(isUnlocked('paint', 'paint:sunset-orange')).toBe(true);
+  expect(isUnlocked('paint', 'paint:sunset-orange', profile)).toBe(true);
   expect(priceOf('paint', 'paint:cherry')).toBe(1400);
-  expect(isUnlocked('paint', 'paint:cherry')).toBe(false);
+  expect(isUnlocked('paint', 'paint:cherry', profile)).toBe(false);
 
-  expect(isUnlocked('part', 'wheel:stock')).toBe(true);
+  expect(isUnlocked('part', 'wheel:stock', profile)).toBe(true);
   expect(priceOf('part', 'wing:gt')).toBe(3800);
-  expect(isUnlocked('tune', 'engine:stock')).toBe(true);
+  expect(isUnlocked('tune', 'engine:stock', profile)).toBe(true);
   expect(priceOf('tune', 'engine:street')).toBe(2500);
+  expect(isUnlocked('car', 'kanjo-r', profile, true)).toBe(true);
+  expect(isUnlocked('car', 'never-registered', profile)).toBe(false);
+
+  expect(priceOf('paint', 'paint:ice')).toBeNull();
+  expect(unlockRequirement('paint', 'paint:ice')).toBe('Finish a race');
+  expect(isUnlocked('paint', 'paint:ice', profile)).toBe(false);
+  expect(isUnlocked('paint', 'paint:ice', profile, true)).toBe(true);
+  expect(buyParts(profile, 'shinkai-rs', [{ slotKey: 'paint', id: 'paint:ice' }])).toBe(false);
+  expect(profile.cash).toBe(100000);
+  expect(buyCar(profile, 'kanjo-r')).toBe(true);
+  expect(isUnlocked('car', 'kanjo-r', profile)).toBe(true);
 });
 
 it('round trips settings under v1 and handles corrupt, invalid and blocked storage', () => {
@@ -140,7 +175,7 @@ it('round trips settings under v1 and handles corrupt, invalid and blocked stora
   saveSettings(changed, { getItem: blocked, setItem: blocked });
 });
 
-it('persists garage cash, ownership and per-car builds under v1 and recovers cleanly', () => {
+it('persists garage cash, ownership and per-car builds under v2 and recovers cleanly', () => {
   const map = new Map<string, string>();
   const store = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => map.set(k, v) };
   const g = loadGarage(store);
@@ -173,6 +208,7 @@ it('persists garage cash, ownership and per-car builds under v1 and recovers cle
   saveGarage(g, store);
 
   const reloaded = loadGarage(store);
+  expect(JSON.parse(map.get('urr.garage.v2')!).version).toBe(2);
   expect(reloaded.cash).toBe(g.cash);
   expect(reloaded.activeCarId).toBe('breaker-gt');
   expect(isCarOwned(reloaded, 'breaker-gt')).toBe(true);
@@ -180,6 +216,7 @@ it('persists garage cash, ownership and per-car builds under v1 and recovers cle
   expect(loadoutFor(reloaded, 'shinkai-rs').slots.engine).toBe('engine:street');
   expect(loadoutFor(reloaded, 'breaker-gt').slots.paint).toBe('paint:bay-blue');
 
+  map.delete('urr.garage.v2');
   // Legacy saves without `cash` migrate cleanly to starter cash and starter items.
   map.set('urr.garage.v1', '{"activeCarId":"breaker-gt","builds":{"shinkai-rs":{"wing":"wing:gt"}}}');
   const migrated = loadGarage(store);
@@ -204,6 +241,58 @@ it('persists garage cash, ownership and per-car builds under v1 and recovers cle
   const blocked = () => { throw Error(); };
   expect(loadGarage({ getItem: blocked, setItem: blocked }).cash).toBe(STARTING_CASH);
   saveGarage(g, { getItem: blocked, setItem: blocked });
+});
+
+it('migrates v1 without losing cash, ownership, stats, or loadouts', () => {
+  const v1 = JSON.stringify({
+    version: 1, cash: 832, totalEarned: 4032, racesFinished: 9, activeCarId: 'kanjo-r',
+    ownedCars: ['kanjo-r'], ownedParts: ['paint:ice'], ownedTunes: { 'kanjo-r': ['engine:street'] },
+    builds: { 'kanjo-r': { paint: 'paint:ice', engine: 'engine:street' } },
+  });
+  const map = new Map([['urr.garage.v1', v1]]);
+  const store = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => map.set(k, v) };
+  const profile = loadGarage(store);
+  expect(profile).toMatchObject({
+    version: 2, cash: 832, totalEarned: 4032, racesFinished: 9, activeCarId: 'kanjo-r',
+    unlockedIds: [], bestTimes: {},
+  });
+  expect(isUnlocked('paint', 'paint:ice', profile)).toBe(true);
+  expect(loadoutFor(profile, 'kanjo-r').slots).toMatchObject({ paint: 'paint:ice', engine: 'engine:street' });
+  saveGarage(profile, store);
+  expect(map.get('urr.garage.v1')).toBe(v1);
+  expect(loadGarage(store)).toEqual(profile);
+});
+
+it('awards race content once and keeps independent improvements by track, car and lap count', () => {
+  const map = new Map<string, string>();
+  const store = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => map.set(k, v) };
+  const profile = loadGarage(store);
+  const track = tracks.getTrackDef('c1-shinkai-bay');
+  expect(tracks.trackDefForRoute(track.build())?.id).toBe(track.id);
+  const car = 'shinkai-rs';
+  const record = (finishTime: number | null, ...lapTimes: number[]) =>
+    recordRaceProgress(profile, track.id, car, { finishTime, lapTimes });
+
+  expect(record(null, 40)).toEqual({ lapImproved: false, raceImproved: false, unlocked: [] });
+  expect(record(105, 55, 50)).toEqual({ lapImproved: true, raceImproved: true, unlocked: ['Ice paint'] });
+  expect(isSlotOwned(profile, car, 'paint', 'paint:ice')).toBe(true);
+  expect(profile.unlockedIds).toEqual([unlockKey('paint', 'paint:ice')]);
+  expect(profile.cash).toBe(STARTING_CASH);
+  expect(record(105, 55, 50)).toEqual({ lapImproved: false, raceImproved: false, unlocked: [] });
+  expect(record(111, 62, 49)).toMatchObject({ lapImproved: true, raceImproved: false });
+  expect(record(102, 51, 51)).toMatchObject({ lapImproved: false, raceImproved: true });
+  expect(record(63, 63)).toMatchObject({ lapImproved: false, raceImproved: true });
+  recordRaceProgress(profile, track.id, 'kanjo-r', { finishTime: 120, lapTimes: [62, 58] });
+  recordRaceProgress(profile, 'two-way', car, { finishTime: 86, lapTimes: [43, 43] });
+
+  loadoutFor(profile, car).slots.paint = 'paint:ice';
+  saveGarage(profile, store);
+  const reloaded = loadGarage(store);
+  expect(loadoutFor(reloaded, car).slots.paint).toBe('paint:ice');
+  expect(reloaded.bestTimes).toEqual({
+    [track.id]: { [car]: { lap: 49, raceByLaps: { 1: 63, 2: 102 } }, 'kanjo-r': { lap: 58, raceByLaps: { 2: 120 } } },
+    'two-way': { [car]: { lap: 43, raceByLaps: { 2: 86 } } },
+  });
 });
 
 it('computes risk multipliers, race payouts and reset-safe player telemetry', () => {

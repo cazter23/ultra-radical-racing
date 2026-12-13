@@ -1,4 +1,6 @@
 // Data shared by the headless planner and the city emitters. Read live sliders at build time.
+import type { DistrictPass, NetworkRouteDefinition } from '../track/route';
+import { originalCityPasses, originalDistrictPasses } from '../tracks/registry';
 import type { DistrictKind } from './buildingPrefabs';
 import { RENDER } from './renderConfig';
 
@@ -48,30 +50,52 @@ export const DISTRICTS = {
 export const originalRules = (district: DistrictKind) => district === 'commercial' ? legacyCommercial : DISTRICTS[district];
 
 // Pass order also breaks ties where two passes share an edge.
-// Optional lengths are measured back from the edge end, including its profile taper.
-export const REBUILT_EDGES = {
-  akiba: { district: 'commercial', edges: { akibaWest: Infinity, j2Turn: Infinity, akibaNorth: Infinity, j3Turn: Infinity, metroNorth: Infinity } },
-  boulevard: { district: 'downtown', edges: { shinkaiBlvd: Infinity, civicTurn: Infinity, bayviewReturn: 40 } },
-  docks: { district: 'industrial', edges: { skywaySweeper: Infinity, harbourJump: Infinity, pierHairpin: Infinity, dockExit: Infinity } },
-  waterfront: { district: 'waterfront', edges: { j5Turn: Infinity, waterfrontS: Infinity, j6Turn: Infinity, bayviewReturn: Infinity } },
-  station: { district: 'commercial', edges: { stationSouth: Infinity, j4Thru: Infinity, rampApproach: Infinity } },
-  skyway: { district: 'downtown', edges: { shutoRamp: Infinity, bayTunnel: Infinity, shinkaiOverpass: Infinity } },
-} as const;
+const PASS_DISTRICT = {
+  akiba: 'commercial',
+  boulevard: 'downtown',
+  docks: 'industrial',
+  waterfront: 'waterfront',
+  station: 'commercial',
+  skyway: 'downtown',
+} satisfies Record<DistrictPass, DistrictKind>;
+
+export const DISTRICT_PASSES = Object.keys(PASS_DISTRICT) as DistrictPass[];
+export { SHINKAI_DISTRICT_PASSES as REBUILT_EDGES } from '../tracks/registry';
+
+let activePasses = originalDistrictPasses;
+
+/** District pass helpers receive edge IDs. Bind them to the route during synchronous planning. */
+export function withDistrictPasses<T>(definition: NetworkRouteDefinition, plan: () => T): T {
+  const passes = new Map(originalCityPasses(definition));
+  for (const edge of definition.edges) {
+    const tags = edge.districtPass;
+    if (tags) passes.set(edge.id, typeof tags === 'string' ? { [tags]: true } : tags);
+  }
+  const previous = activePasses;
+  activePasses = passes;
+  try {
+    return plan();
+  } finally {
+    activePasses = previous;
+  }
+}
+
+export function edgeHasPass(id: string, pass: DistrictPass, remaining = 0): boolean {
+  const limit = activePasses.get(id)?.[pass];
+  return limit === true || (limit !== undefined && remaining <= limit);
+}
 
 export function rebuiltPass(id: string, remaining = 0) {
-  for (const pass of Object.keys(REBUILT_EDGES) as (keyof typeof REBUILT_EDGES)[]) {
-    const edges: Record<string, number> = REBUILT_EDGES[pass].edges;
-    if (remaining <= edges[id]) return pass;
-  }
+  return DISTRICT_PASSES.find(pass => edgeHasPass(id, pass, remaining));
 }
 
 export function rebuiltDistrict(id: string, remaining = 0) {
   const pass = rebuiltPass(id, remaining);
-  return pass && REBUILT_EDGES[pass].district;
+  return pass && PASS_DISTRICT[pass];
 }
 
 export function isShoppingStreet(edgeId: string, district?: DistrictKind) {
-  return district === 'commercial' && rebuiltPass(edgeId) === 'akiba';
+  return (district === undefined || district === 'commercial') && edgeHasPass(edgeId, 'akiba');
 }
 
 // Board width as a fraction of the frontage, height and projection in metres.

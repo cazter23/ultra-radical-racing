@@ -6,8 +6,9 @@ import { RACE } from '../game/raceConfig';
 import { formatTime, formatUnfinishedGap, ordinal } from '../game/systems/raceHud';
 import { EVENTS, MODES } from '../meta/catalog';
 import { formatCash, formatSignedCash, type RacePayout } from '../meta/economy';
+import { recordRaceProgress, type PersonalBest } from '../meta/garage';
 import { distances, levels } from '../meta/settings';
-import { getTrackDef } from '../tracks/registry';
+import { getTrackDef, trackDefForRoute } from '../tracks/registry';
 import { picker, setup } from './setup';
 import { button, content, el, list, option, roll, screen } from './widgets';
 
@@ -27,6 +28,15 @@ export function title() {
   });
 }
 
+function personalBestLine(best: PersonalBest | undefined, laps: number) {
+  if (!best) return '';
+  const race = best.raceByLaps[laps];
+  return [
+    best.lap !== undefined ? `Best lap ${formatTime(best.lap)}` : '',
+    race !== undefined ? `Best ${laps}-lap race ${formatTime(race)}` : '',
+  ].filter(Boolean).join(' · ');
+}
+
 export function mainMenu() {
   return screen('home', '', (body, ctx) => {
     const player = ctx.players[0];
@@ -34,7 +44,8 @@ export function mainMenu() {
     const resolved = resolveLoadout(player.loadout);
     const paint = PAINTS.find(p => p.id === resolved.slots.paint) ?? PAINTS[0];
     const track = getTrackDef(ctx.trackId);
-    const laps = ctx.options.laps ?? track.defaultLaps;
+    const laps = ctx.options.laps ?? ctx.mode.defaultsFor(track).laps;
+    const best = personalBestLine(ctx.garage.bestTimes[track.id]?.[resolved.car.id], laps);
 
     const items: { button: HTMLButtonElement; hint: string }[] = [];
     const addItem = (btn: HTMLButtonElement, hint: string) => {
@@ -47,7 +58,7 @@ export function mainMenu() {
     };
 
     const play = button(MODES.length === 1 ? MODES[0].name : 'Play', () => setup(ctx));
-    if (MODES.length === 1) content('mode', MODES[0].id, play);
+    if (MODES.length === 1) content('mode', MODES[0].id, play, ctx);
     addItem(play, MODES.length === 1
       ? `${track.name} · ${laps} ${laps === 1 ? 'lap' : 'laps'}`
       : 'Choose a mode and circuit');
@@ -82,6 +93,7 @@ export function mainMenu() {
 
     const nav = el('div', 'home-nav');
     nav.append(menu, hint);
+    if (best) nav.append(el('p', 'home-hint', best));
 
     const bayTag = el('div', 'bay-tag');
     const bayCar = el('div', 'bay-car');
@@ -144,7 +156,11 @@ export function results(
   const rows = table.createTBody();
   const fastest = Math.min(...order.flatMap(r => r.lapTimes));
   const rivals = world.cars.filter(c => c !== world.player);
-  const place = order.find(r => r.car === world.player)!.position;
+  const playerResult = order.find(r => r.car === world.player)!;
+  const place = playerResult.position;
+  const trackId = trackDefForRoute(world.track)?.id;
+  const carId = world.player.definition.id;
+  let progress: ReturnType<typeof recordRaceProgress> | undefined;
   for (const r of order) {
     const row = rows.insertRow();
     const player = r.car === world.player;
@@ -169,6 +185,10 @@ export function results(
     lap.append(roll(isFinite(best) ? formatTime(best) : '—'));
   }
   return screen('results' + (place === 1 ? ' win' : ''), '', (body, ctx) => {
+    if (trackId && payout && !payout.autopilot && !progress) {
+      progress = recordRaceProgress(ctx.garage, trackId, carId, playerResult);
+      if (progress.lapImproved || progress.raceImproved || progress.unlocked.length) ctx.saveGarage();
+    }
     const podium = el('h1', 'podium');
     podium.append(el('strong', '', String(place)), el('sup', '', ordinal(place).replace(/^\d+/, '')),
       el('em', '', place === 1 ? 'Victory' : 'Finish'));
@@ -213,7 +233,13 @@ export function results(
       reward.append(el('span', '', '—'));
       rewardEl = reward;
     }
-    body.append(podium, el('h2', '', 'Results'), el('p', '', track), table, rewardEl,
-      list(button('Retry', ctx.retry), button('Next', () => ctx.home(true)), button('Menu', () => ctx.home())));
+    const best = trackId && personalBestLine(ctx.garage.bestTimes[trackId]?.[carId], playerResult.lapTimes.length);
+    body.append(podium, el('h2', '', 'Results'), el('p', '', track), table);
+    if (best) {
+      const records = progress?.lapImproved || progress?.raceImproved ? 'New personal best · ' : '';
+      body.append(el('p', 'reward', records + best));
+    }
+    for (const reward of progress?.unlocked ?? []) body.append(el('p', 'reward', `Unlocked ${reward}`));
+    body.append(rewardEl, list(button('Retry', ctx.retry), button('Next', () => ctx.home(true)), button('Menu', () => ctx.home())));
   }, ctx => ctx.home());
 }

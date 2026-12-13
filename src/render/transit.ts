@@ -491,6 +491,7 @@ const SHUTO_DEF: TransitLineDef = {
   recycleHold: 26.0 - shutoMotionDur,
 };
 
+// World-space routes for the Shinkai city decorator.
 export const SHINKAI_TRANSIT = {
   naru: compileTransitRoute(NARU_DEF),
   akiba: compileTransitRoute(AKIBA_DEF),

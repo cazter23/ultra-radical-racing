@@ -3,11 +3,11 @@ import { apexLab, tuningGarages } from './tuningGarages';
 import { smartInfrastructure, upgradedUtilityIndices } from './smartInfrastructure';
 import { futureArchitecture, futureSites } from './futureArchitecture';
 import { cityMotion } from './cityMotion';
-import { createSection } from '../track/route';
+import { festivalArt, festivalPose, startFestival } from './startFestival';
 import { crowdMesh, spectators } from './meetPeople';
 import { meetCars } from './meetCars';
 import { stationMesh } from './stationArt';
-import { harbourGeometry, harbourMesh } from './harbourArt';
+import { Harbour, harbourGeometry, harbourMesh } from './harbourArt';
 import { meetProps } from './meetProps';
 // Browser-side emitter for the 3D network city (C1a-4): turns a Node-safe `NetworkCityPlan`
 // (cityPlan.ts) into city-kit batches and one pavement mesh. Visual only: no colliders, nothing the
@@ -17,6 +17,7 @@ import { emitBoulevard, emitPromenadeBridge, towerLooks, emitTower, emitAkibaCro
 import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
 import type { NetworkRoute } from '../track/NetworkRoute';
+import { cityDecoratorFor } from '../tracks/registry';
 import { cityAccent, seeded } from './buildingMaterials';
 import { emitNeoTokyoBuilding, emitTransitSkytube, NEON_PALETTE } from './buildingPrefabs';
 import type { GantryVariant } from './cityProps';
@@ -51,6 +52,7 @@ export interface NetworkCityOptions extends NetworkCityPlanOptions {
 }
 
 function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number, route: NetworkRoute) {
+  const shinkai = cityDecoratorFor(route.definition) === 'shinkai-bay';
   const area = plan.boulevard ? route.definition.startArea : undefined;
   // Tunnels (authored edge.tunnels with true 3D frames, or a guessed showcase tunnel). Authored tunnels get
   // the M4 architectural portals and a lane board with one arrow per lane (C1a-5).
@@ -70,10 +72,10 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
 
   // Overhead spans.
   for (const o of plan.overheads) {
-    if (plan.boulevard && o.kind === 'skytube' && o.authored) emitPromenadeBridge(batches, o);
+    if (shinkai && area && o.kind === 'skytube' && o.authored) emitPromenadeBridge(batches, o);
     else if (o.kind === 'skytube') emitTransitSkytube(batches, o.span);
-    else if (o.span.akiba && o.kind === 'monorail') emitAkibaRailViaduct(batches, o);
-    else if (o.span.akiba) emitAkibaCrossing(batches, o);
+    else if (shinkai && o.span.akiba && o.kind === 'monorail') emitAkibaRailViaduct(batches, o);
+    else if (shinkai && o.span.akiba) emitAkibaCrossing(batches, o);
     else if (o.kind === 'monorail') emitMonorailViaduct(batches, o.span);
     else emitPedestrianSkybridge(batches, o.span);
   }
@@ -128,8 +130,8 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   // Buildings: street rows, back rows and skyline, in plan order.
   // Legacy prefabs consume a variable number of draws. Replay replaced lots into
   // scratch batches so every subsequent district keeps its exact styling seed.
-  const {sites,replaced}=futureSites(plan);
-  const lab = area ? apexLab(plan) : undefined;
+  const { sites, replaced } = shinkai ? futureSites(plan) : { sites: [], replaced: new Set() };
+  const lab = shinkai && area ? apexLab(plan) : undefined;
   const retained = new Set(plan.buildings.filter(b=>!replaced.has(b) && b!==lab));
   const scratch = createCityBatches();
   for (const b of plan.originalPlots ?? plan.buildings) {
@@ -156,7 +158,7 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   }
 
   const looks = area && towerLooks(plan.buildings,area);
-  const garage = area ? pixelShop(plan) : undefined;
+  const garage = shinkai && area ? pixelShop(plan) : undefined;
   for (const b of plan.buildings) {
     if (b===garage || b===lab || replaced.has(b)) continue;
     if (b.tower && area && looks) emitTower(batches,b,area,looks.get(b)!);
@@ -167,7 +169,7 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
     const officeLooks = towerLooks(plan.offices,area);
     for (const b of plan.offices) if(!replaced.has(b)) emitTower(batches,b,area,officeLooks.get(b)!);
   }
-  if (area) emitBoulevard(batches,area);
+  if (shinkai && area) emitBoulevard(batches,area);
   for (const p of plan.poles) emitPole(batches, p);
 
   // Hero landmarks.
@@ -239,9 +241,9 @@ function pavementGeometry(strips: readonly PavementStrip[]) {
 }
 
 /**
- * Plans and assembles the full city group for a NetworkRoute with `presentation: 'city'`. The Shinkai Bay
- * kit (networkDecor.ts, C1a-5) always runs through the planner's hooks: it reserves its footprints before
- * anything else is placed, and emits after the plan. Extra `reserve` / `decorate` hooks run after it.
+ * Plans and assembles the city group for a NetworkRoute with `presentation: 'city'`. Network details
+ * reserve their footprints before city placement and emit after planning. The circuit's decorator
+ * can also opt into assets built for its specific layout.
  */
 export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitResources, options: NetworkCityOptions = {}) {
   const seed = options.seed ?? RENDER.citySeed;
@@ -256,9 +258,11 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
   const batches = createCityBatches();
   resources.materials.setShopSigns(plan.buildings.flatMap(b => b.business ? [b.business] : []));
   const sites=emitPlan(batches, plan, seeded((seed ^ EMIT_SALT) >>> 0), route);
+  const decorator = cityDecoratorFor(route.definition);
+  const shinkai = decorator === 'shinkai-bay';
   const area = plan.boulevard ? route.definition.startArea : undefined;
   let upgradedUtilities: DecorProp[] = [];
-  if (area && decor.plan) {
+  if (shinkai && area && decor.plan) {
     // Keep the original M7 reservations, but leave the spectator pavement open.
     decor.plan.props = decor.plan.props.filter(p => Math.abs(p.x) > area.street.lampX || p.z < area.street.from || p.z > area.street.to);
     const upgradeSet = upgradedUtilityIndices(decor.plan);
@@ -268,7 +272,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
   decor.decorate(batches, plan);
   options.decorate?.(batches, plan, route);
   const low = RENDER.gfxPreset === 'low';
-  const splitDynamic = Boolean(area && !low);
+  const splitDynamic = Boolean(shinkai && !low);
   const harbour = plan.docks || plan.promenade
     ? harbourMesh(harbourGeometry(batches, plan.docks, plan.promenade, decor.plan?.waterfront?.waterY, splitDynamic))
     : undefined;
@@ -284,18 +288,27 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
   if (harbour) group.add(harbour);
   if (plan.station || plan.roofs) group.add(stationMesh({...plan,
     roofs:plan.roofs?.filter(r=>!sites.some(s=>s.tower==='aero' && s.x===r.x && s.z===r.z))}));
-  if (area) {
+  const start = festivalPose(route);
+  const motion = cityMotion(group, plan, low, start, {
+    decorator,
+    area,
+    waterY: decor.plan?.waterfront?.waterY,
+    skywayEdgeId: route.definition.skywayArea?.tunnel,
+  });
+  group.userData.motion = motion;
+  if (sites.length) group.add(futureArchitecture(sites, motion.clock, low));
+  if (shinkai && area) {
     const people = crowdMesh(spectators(area,plan.overheads.find(o => o.kind === 'skytube'),low),low);
-    const startZ = route.sampleAt(route.startS,createSection()).z;
-    const motion = cityMotion(group,plan,low,startZ,area,decor.plan?.waterfront?.waterY ?? -1.8);
-    if(sites.length) group.add(futureArchitecture(sites,motion.clock,low));
-    const culture = streetCulture(plan,area,motion.clock,low,startZ);
+    const culture = streetCulture(plan, area, motion.clock, low, start);
     const garages = tuningGarages(plan,route,motion.clock,low);
     const infra = smartInfrastructure(plan,route,decor.plan,upgradedUtilities,motion.clock,low);
-    group.userData.motion = motion;
     motion.parked=meetCars(area,[...culture.cars,...garages.cars]);
     group.add(people, ...motion.parked, meetProps(area),culture.mesh,garages.group,infra);
     group.userData.crowdState = people.userData.crowdState;
+  } else if (route.definition.startArea) {
+    const festival = new Harbour();
+    startFestival(festival, route.definition.startArea, start);
+    group.add(harbourMesh(festival.finish(), festivalArt));
   }
   const kit = decor.plan;
   group.userData.networkPlan = { stubs: plan.stubs, piers: plan.piers, warnings: [...plan.warnings, ...(kit?.warnings ?? [])] };

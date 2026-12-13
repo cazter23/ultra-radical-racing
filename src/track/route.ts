@@ -100,6 +100,10 @@ export interface JunctionDefinition {
   /** Optional kerb-return fillet radius (m) connecting adjacent approach outer corners (default 4 m). */
   cornerRadius?: number;
 }
+export type DistrictPass = 'akiba' | 'boulevard' | 'docks' | 'waterfront' | 'station' | 'skyway';
+export type DistrictPasses = Partial<Record<DistrictPass, true | number>>;
+export type CityDecorator = 'shinkai-bay';
+
 /** One physical road edge in a multi-edge 3D road network. */
 export interface NetworkEdgeDefinition {
   id: string;
@@ -116,6 +120,8 @@ export interface NetworkEdgeDefinition {
   visualBarrierStyle?: 'jersey' | 'parapet' | 'soundwall' | 'tunnel';
   /** Optional explicit district override for the 3D city placer. */
   district?: 'downtown' | 'commercial' | 'industrial' | 'waterfront';
+  /** Pass opt-ins. A number limits the pass to that many metres back from the edge end. */
+  districtPass?: DistrictPass | DistrictPasses;
   /** Optional covered tunnel interval(s) along the edge (metres u). */
   tunnels?: readonly { startU: number; endU: number }[];
   /** Optional traffic spawn suppression ranges (e.g. jump crest/landing apron). */
@@ -190,6 +196,8 @@ export interface NetworkRouteDefinition {
   visualOnlyStructures?: boolean;
   /** Optional visual presentation mode for NetworkRoute meshes. Defaults to 'fixture'. */
   presentation?: 'fixture' | 'city';
+  /** Opt in to location-specific city assets authored for this circuit. */
+  cityDecorator?: CityDecorator;
   /** Optional hand-placed hero landmarks for 'city' presentation (placed before any guessed landmark). */
   landmarks?: readonly AuthoredLandmark[];
   /** Optional hand-placed monorail / skybridge / skytube spans for 'city' presentation (placed before any guessed span). */
