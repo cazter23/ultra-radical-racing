@@ -32,9 +32,13 @@ export function t4Rig(seed = 1234, trackId = 'two-way', traffic = true, countdow
 }
 
 export function measureRace(seed: number, trackId = 'two-way') {
+  const savedLaps = RACE.laps;
+  const savedFinishGraceSeconds = RACE.finishGraceSeconds;
+  let rig: ReturnType<typeof t4Rig> | undefined;
+  try {
   RACE.laps = 2;
   RACE.finishGraceSeconds = 120;
-  const rig = t4Rig(seed, trackId);
+  rig = t4Rig(seed, trackId);
   const { world, bus } = rig;
   const t = world.traffic!;
   let crashes = 0, crashEpisodes = 0, wrecks = 0, nearMisses = 0, fill = 0, oncomingFill = 0, active = 0;
@@ -58,8 +62,7 @@ export function measureRace(seed: number, trackId = 'two-way') {
     sense(w, dt);
   };
   let ticks = 0;
-  try {
-    for (; ticks < 240 * 120; ticks++) {
+  for (; ticks < 240 * 120; ticks++) {
       rig.step();
       active += t.pool.activeCount;
       currentPairs.clear();
@@ -76,10 +79,14 @@ export function measureRace(seed: number, trackId = 'two-way') {
         if (slot.active && slot.wrecked && !wrecked[i]) { wrecked[i] = 1; wrecks++; }
       }
       if (world.race!.phase === 'finished') { ticks++; break; }
-    }
-    return { seed, trackId, seconds: ticks * DT, resets: rig.resets(), crashes, crashEpisodes, wrecks,
-      nearMissesPerLap: nearMisses / 2, trafficFillPerLap: fill / 2, oncomingFillPerLap: oncomingFill / 2, resetDetails: rig.resetDetails,
-      averageActive: active / ticks,
-      finishTimes: world.cars.map(c => world.race!.cars.get(c)!.finishTime) };
-  } finally { rig.free(); }
+  }
+  return { seed, trackId, seconds: ticks * DT, resets: rig.resets(), crashes, crashEpisodes, wrecks,
+    nearMissesPerLap: nearMisses / 2, trafficFillPerLap: fill / 2, oncomingFillPerLap: oncomingFill / 2, resetDetails: rig.resetDetails,
+    averageActive: active / ticks,
+    finishTimes: world.cars.map(c => world.race!.cars.get(c)!.finishTime) };
+  } finally {
+    rig?.free();
+    RACE.laps = savedLaps;
+    RACE.finishGraceSeconds = savedFinishGraceSeconds;
+  }
 }

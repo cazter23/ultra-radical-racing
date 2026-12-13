@@ -130,8 +130,8 @@ try {
     const row = { mode, track, count, off, on, addedP95ms: on.p95ms - off.p95ms, averageActive: population, averageAwake: awake, averageLaunchProbed: launchProbed };
     console.log(JSON.stringify(row));
     const passed = mode === 'stream' || (on.p95ms <= 1 && row.addedP95ms <= 0.5);
-    const method = { warmup, steps, order: 'off/on/on/off', systems: 7, freshProcessPerCell: true,
-      description: 'All seven fixed-step systems timed per step (traffic, driving, physics incl. support/launch probes, nitro, events, gears, race). Steady/pileup hold 20 civilians round the whole loop; stream is the default 65 m/lane density in the 350/150 m window.' };
+    const method = { warmup, steps, order: 'off/on/on/off', systems: 9, freshProcessPerCell: true,
+      description: 'All nine fixed-step systems timed per step (traffic, rival assistance, driving, physics incl. support/launch probes, nitro, events, gears, race, DDA). Steady/pileup hold 20 civilians round the whole loop; stream is the default 65 m/lane density in the 350/150 m window.' };
     writeFileSync(new URL(`../node_modules/.cache/t5-${mode}-${track}.json`, import.meta.url), JSON.stringify({ machine, method, row, passed }));
     process.exitCode = passed ? 0 : 1;
   }

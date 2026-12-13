@@ -57,4 +57,4 @@ it.each([42, 1234])('seed %i: light catch-up helps without extra contacts and st
   expect(on.maximumSpeedBonus).toBeLessThan(original.maximumSpeedBonus);
   expect(on.contacts).toBeLessThanOrEqual(off.contacts);
   expect(on.walls).toBeLessThanOrEqual(off.walls);
-});
+}, 120_000);

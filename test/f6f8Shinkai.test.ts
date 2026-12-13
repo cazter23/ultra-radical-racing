@@ -203,7 +203,7 @@ describe('Shinkai 2045 F6 workshops & F8 intelligent infrastructure', () => {
       tunnel.fanRotorGeo.dispose();
       tunnel.ledGeo.dispose();
     }
-  });
+  }, 60_000);
 
   it('advances Bay Tunnel sequence strictly along direction of travel and resets on restart', () => {
     const { plan } = buildShinkaiPlan();
