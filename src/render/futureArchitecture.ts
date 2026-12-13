@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Harbour } from './harbourArt';
 import { FLOOR } from './districts';
 import type { NetworkCityPlan, PlannedBuilding } from './cityPlanning';
@@ -163,23 +164,24 @@ export function siteGeometry(site:Site) {
   return {structure:h.finish().geometry,screen};
 }
 
+/** All landmark structure shares one vertex-coloured draw, all screens one atlas draw (13 -> 2). */
 export function futureArchitecture(sites:Site[],clock:THREE.IUniform<number>,low:boolean) {
   const group=new THREE.Group();
-  const structure=new THREE.MeshLambertMaterial({vertexColors:true});
-  const ads=sites.some(s=>s.campaign)?displayMaterial(clock,low):undefined;
-  let owner=true;
+  const structures:THREE.BufferGeometry[]=[], screens:THREE.BufferGeometry[]=[];
   for(const site of sites) {
-    const {structure:geometry,screen}=siteGeometry(site);
-    const mesh=new THREE.Mesh(geometry,structure);
-    mesh.userData.disposeMaterial=group.children.length===0;
-    mesh.name='Shinkai / '+(site.tower??site.campaign);
-    group.add(mesh);
-    if(screen && ads) {
-      const panel=new THREE.Mesh(screen,ads);
-      panel.userData.disposeMaterial=owner;
-      owner=false;
-      group.add(panel);
-    }
+    const {structure,screen}=siteGeometry(site);
+    structures.push(structure);
+    if(screen) screens.push(screen);
   }
+  const add=(parts:THREE.BufferGeometry[],material:THREE.Material,name:string)=>{
+    if(!parts.length) { material.dispose(); return; }
+    const mesh=new THREE.Mesh(parts.length===1?parts[0]:mergeGeometries(parts),material);
+    if(parts.length>1) parts.forEach(g=>g.dispose());
+    mesh.userData.disposeMaterial=true;
+    mesh.name=name;
+    group.add(mesh);
+  };
+  add(structures,new THREE.MeshLambertMaterial({vertexColors:true}),'Shinkai / landmarks');
+  if(screens.length) add(screens,displayMaterial(clock,low),'Shinkai / screens');
   return group;
 }

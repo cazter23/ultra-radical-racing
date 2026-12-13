@@ -349,20 +349,27 @@ export function createKerbTexture() {
 }
 
 export function createCheckerTexture() {
+  // 32 px squares + anisotropic mips keep the grid crisp when seen at a shallow angle from the grid.
+  const cell = 32;
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 32;
+  c.width = 16 * cell;
+  c.height = 4 * cell;
   const g = c.getContext('2d')!;
   for (let x = 0; x < 16; x++)
     for (let y = 0; y < 4; y++) {
       g.fillStyle = (x + y) % 2 ? '#1e232e' : '#f2f5fa';
-      g.fillRect(x * 8, y * 8, 8, 8);
+      g.fillRect(x * cell, y * cell, cell, cell);
     }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.magFilter = THREE.NearestFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
   return t;
 }
+
+/** Painted decals sit millimetres above the asphalt: bias them toward the camera so they never z-fight. */
+const DECAL = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 } as const;
 
 /**
  * Daylight start/finish gantry signboard matching cityProps.ts highway gantries:
@@ -476,10 +483,12 @@ export function createStreetMaterials(separateWallInner = true) {
   const yellowMarkMat = new THREE.MeshBasicMaterial({
     color: glow(EDGE_YELLOW, mb),
     side: THREE.DoubleSide,
+    ...DECAL,
   });
   const whiteMarkMat = new THREE.MeshBasicMaterial({
     color: glow(MARKING_WHITE, mb),
     side: THREE.DoubleSide,
+    ...DECAL,
   });
 
   const concreteTex = createBarrierTexture();
@@ -519,6 +528,7 @@ export function createStreetMaterials(separateWallInner = true) {
   const checkerMat = new THREE.MeshBasicMaterial({
     map: createCheckerTexture(),
     color: new THREE.Color(mb, mb, mb),
+    ...DECAL,
   });
 
   for (const mat of [roadMat, kerbMat, wallBodyMat, wallInnerMat]) {

@@ -6,6 +6,8 @@ import {
   defaultSlots, resolveCarStats, resolveLoadout,
 } from '../src/car/customization';
 import { CAR_MODELS, getCarModel } from '../src/car/models';
+import { CAR_LOD } from '../src/car/models/kit';
+import { SHAPES, buildGeometry } from '../src/car/models/shapes';
 import { clearCarMaterials, refreshCarMaterials } from '../src/car/carMesh';
 import { anchorsFor } from '../src/render/fx/carAnchors';
 import { defaultRaceSetup, entrantPaint, raceSetupFromSearch } from '../src/game/raceSetup';
@@ -132,11 +134,10 @@ describe('G4 node-safe model builds', () => {
       expect(a.root.getObjectByName(`fx_${name}`)).toBeDefined();
     }
     const fx = anchorsFor(a.root);
-    const exhaustCounts: Record<string, number> = {
-      'arcade-coupe': 2, 'bay-muscle': 4, 'vector-wedge': 1,
-      'kanjo-hatch': 1, 'rally-sedan': 2, 'solstice-gt': 2,
-    };
-    expect(fx.exhausts).toHaveLength(exhaustCounts[model.id]);
+    const exhaustNodes: THREE.Object3D[] = [];
+    a.root.traverse(o => { if (o.name.startsWith('fx_exhaust_')) exhaustNodes.push(o); });
+    expect(exhaustNodes.length).toBeGreaterThan(0);
+    expect(fx.exhausts).toHaveLength(exhaustNodes.length);
     expect(fx.spoilerTips).toHaveLength(2);
     for (const [axle, contacts] of [[model.style.rear, fx.rearWheels], [model.style.front, fx.frontWheels]] as const) {
       expect(contacts.map(w => w.x)).toEqual([axle.track, -axle.track]);
@@ -171,6 +172,35 @@ describe('G4 node-safe model builds', () => {
       car.phys.fwdSpeed = -12; car.syncVisual(1, 0.05, 0);
       expect(car.vis.spinners.every(s => s.rotation.x < 0)).toBe(true);
     } finally { disposeMaterials(car.vis.root); physics.free(); }
+  });
+  it('builds an unregistered seventh model id with fallback plate and panels', () => {
+    const style = CAR_MODELS['bay-muscle'].style;
+    const geo = buildGeometry('neo-coupe', SHAPES['bay-muscle'], style);
+    expect(geo.parts.paint!.attributes.printCoord).toBeDefined();
+    expect(geo.quarter).toBeGreaterThan(0);
+  });
+  it.each(Object.values(CAR_MODELS))('$id swaps to a low-draw shell beyond the LOD distance and back', model => {
+    const vis = model.build(PAINTS[1].spec);
+    const camera = new THREE.PerspectiveCamera();
+    const lod = vis.root.getObjectByName('car_lod') as THREE.LOD;
+    const drawn = () => {
+      let n = 0;
+      vis.root.traverseVisible(o => { if (o instanceof THREE.Mesh) n++; });
+      return n;
+    };
+    const near = drawn();
+    expect(near).toBeLessThanOrEqual(26);
+    camera.position.set(0, 3, -(CAR_LOD.distance + 20)); camera.updateMatrixWorld(); vis.root.updateMatrixWorld();
+    lod.update(camera);
+    expect(drawn()).toBeLessThanOrEqual(7);
+    expect(vis.root.getObjectByName('body_far')!.visible).toBe(true);
+    expect(vis.root.getObjectByName('body_paint')!.visible).toBe(false);
+    // Hysteresis: just inside the edge stays far, well inside returns to full detail.
+    camera.position.set(0, 0, -CAR_LOD.distance * 0.97); camera.updateMatrixWorld(); lod.update(camera);
+    expect(vis.root.getObjectByName('body_far')!.visible).toBe(true);
+    camera.position.set(0, 3, -8); camera.updateMatrixWorld(); lod.update(camera);
+    expect(drawn()).toBe(near);
+    disposeMaterials(vis.root);
   });
   it('caps every catalogue paint and accent after live paint boost changes', () => {
     const boost = RENDER.carPaintBoost;

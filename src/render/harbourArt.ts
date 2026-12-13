@@ -11,7 +11,16 @@ const cargo = [rust, teal, yellow, zinc];
 const pastel = [0xffac80, 0x68c6c3, 0xffdb77, 0xfd8381, 0x8bacde];
 export const HARBOUR_PASTELS = pastel;
 const tau = 2*Math.PI;
+/** Height of the open ground beyond roads and pavements (environment.ts floor). Dock structures stand on it. */
+export const GROUND_Y = -0.15;
+const apron = 0x8e9396;
 type Point = [number,number,number];
+
+/** Roughness and metalness per paint colour; anything unlisted is matte painted concrete or wood. */
+const MATTE: readonly [number,number] = [0.86,0.02];
+const FINISHES = new Map<number,readonly [number,number]>([
+  [glass,[0.14,0.4]], [steel,[0.46,0.55]], [zinc,[0.52,0.45]],
+]);
 
 // One indexed mesh. Tile zero is white for painted steel, concrete and wood.
 // Reuse the same geometry path in Node to check the actual triangles against roads.
@@ -21,7 +30,11 @@ export class Harbour {
   private normals: number[] = [];
   private colours: number[] = [];
   private uv: number[] = [];
+  private pbr: number[] = [];
   private indices: number[] = [];
+  /** Index ranges [start,count] of one-sided sheets (signs, fences, sails) that must read from behind. */
+  private sheets: [number,number][] = [];
+  private finishes = new Map(FINISHES);
   private cube = new THREE.BoxGeometry();
   private drum = new THREE.CylinderGeometry(0.5,0.5,1,16);
   private canopy = new THREE.CylinderGeometry(0.06,0.5,1,12);
@@ -31,6 +44,12 @@ export class Harbour {
   private rotation = new THREE.Matrix4();
   private colour = new THREE.Color();
   private point = new THREE.Vector3();
+
+  /** Register a PBR finish for a paint colour used by this builder (e.g. a caller's glass or steel). */
+  surface(hex:number,roughness:number,metalness:number) {
+    this.finishes.set(hex,[roughness,metalness]);
+    return this;
+  }
 
   at(x:number,z:number,yaw=0) {
     this.frame.makeRotationY(yaw).setPosition(x,0,z);
@@ -42,6 +61,7 @@ export class Harbour {
     const {position,normal,uv} = g.attributes;
     const base = this.positions.length/3;
     const color = this.colour.setHex(hex);
+    const [rough,metal] = this.finishes.get(hex) ?? MATTE;
     let tile = this.tiles.indexOf(label);
     if (tile<0) tile = this.tiles.push(label)-1;
     for (let i=0;i<position.count;i++) {
@@ -50,6 +70,7 @@ export class Harbour {
       p.fromBufferAttribute(normal,i).transformDirection(m);
       this.normals.push(p.x,p.y,p.z);
       this.colours.push(color.r,color.g,color.b);
+      this.pbr.push(rough,metal);
       this.uv.push((tile%4+0.01+0.98*uv.getX(i))/4,1-(Math.floor(tile/4)+0.98-0.96*uv.getY(i))/8);
     }
     for (const i of g.index!.array) this.indices.push(base+i);
@@ -62,7 +83,9 @@ export class Harbour {
     this.add(this.drum,x,y,z,w,h,w,c);
   }
   panel(x:number,y:number,z:number,w:number,h:number,label:string,c=0xffffff,yaw=0) {
+    const start = this.indices.length;
     this.add(this.sheet,x,y,z,w,h,1,c,label,0,yaw);
+    this.sheets.push([start,this.indices.length-start]);
   }
   beam([x,y,z]:Point,[u,v,t]:Point,width:number,c:number,depth=width) {
     const run = Math.hypot(u-x,t-z);
@@ -79,6 +102,7 @@ export class Harbour {
     // One triangular sail with a broad, painted stripe across its foot.
     const normal = this.point.set(1,0,0).transformDirection(this.frame);
     const {x,y:ny,z} = normal;
+    const first = this.indices.length;
     for (const [lo,hi,c] of [[0,0.14,white],[0.14,0.24,coral],[0.24,1,white]]) {
       const start = this.positions.length/3;
       const color = this.colour.setHex(c);
@@ -87,11 +111,13 @@ export class Harbour {
         this.positions.push(p.x,p.y,p.z);
         this.normals.push(x,ny,z);
         this.colours.push(color.r,color.g,color.b);
+        this.pbr.push(...MATTE);
         this.uv.push(0.125,0.9375);
       }
       this.indices.push(start,start+1,start+2);
       if (hi<1) this.indices.push(start+2,start+1,start+3);
     }
+    this.sheets.push([first,this.indices.length-first]);
   }
 
   finish() {
@@ -104,8 +130,9 @@ export class Harbour {
     g.setAttribute('normal',new THREE.Float32BufferAttribute(this.normals,3));
     g.setAttribute('color',new THREE.Float32BufferAttribute(this.colours,3));
     g.setAttribute('uv',new THREE.Float32BufferAttribute(this.uv,2));
+    g.setAttribute('pbr',new THREE.Float32BufferAttribute(this.pbr,2));
     g.setIndex(this.indices);
-    return { geometry:g, tiles:this.tiles };
+    return { geometry:g, tiles:this.tiles, sheets:this.sheets };
   }
 }
 
@@ -148,20 +175,96 @@ function paint(ctx:CanvasRenderingContext2D, label:string) {
   ctx.fillText(label,256,bay?193:158,460);
 }
 
-export function harbourMesh(data:ReturnType<Harbour['finish']>, drawTile=paint) {
+/** Give sheets real back faces (flipped normals) so the atlas material can cull back faces everywhere else. */
+function backFaces(g:THREE.BufferGeometry,sheets:[number,number][]) {
+  if (!sheets.length) return;
+  const index=Array.from(g.index!.array);
+  const attrs=Object.entries(g.attributes) as [string,THREE.BufferAttribute][];
+  const data=attrs.map(([,a])=>Array.from(a.array as Float32Array));
+  let next=g.attributes.position.count;
+  const copy=new Map<number,number>();
+  for (const [start,count] of sheets) {
+    copy.clear();
+    const dup=(v:number)=>{
+      let c=copy.get(v);
+      if (c!==undefined) return c;
+      c=next++; copy.set(v,c);
+      attrs.forEach(([name,a],k)=>{
+        for (let j=0;j<a.itemSize;j++) data[k].push((name==='normal'?-1:1)*(a.array[v*a.itemSize+j] as number));
+      });
+      return c;
+    };
+    for (let i=start;i<start+count;i+=3) index.push(dup(index[i]),dup(index[i+2]),dup(index[i+1]));
+  }
+  attrs.forEach(([name,a],k)=>g.setAttribute(name,new THREE.Float32BufferAttribute(data[k],a.itemSize)));
+  g.setIndex(index);
+}
+
+type TileDrawer=(ctx:CanvasRenderingContext2D,label:string)=>void;
+interface Atlas { map:THREE.CanvasTexture; users:number }
+const atlases=new WeakMap<TileDrawer,Map<string,Atlas>>();
+/**
+ * One atlas texture per drawer and tile list, shared by every mesh that paints the same tiles and
+ * released when its last material is disposed. `compact` sizes the canvas to the rows in use (only
+ * for materials whose shaders never assume the full 4x8 grid).
+ */
+function atlasFor(tiles:readonly string[],drawTile:TileDrawer,compact:boolean) {
+  let byTiles=atlases.get(drawTile);
+  if (!byTiles) atlases.set(drawTile,byTiles=new Map());
+  const key=(compact?'c|':'f|')+tiles.join('\u0001');
+  const cached=byTiles.get(key);
+  if (cached) { cached.users++; return {map:cached.map,release:release(byTiles,key)}; }
+  const rows=compact?Math.max(1,Math.ceil(tiles.length/4)):8;
   const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=2048;
+  canvas.width=2048; canvas.height=rows*256;
   const ctx=canvas.getContext('2d')!;
-  data.tiles.forEach((label,i)=>{
+  tiles.forEach((label,i)=>{
     ctx.setTransform(1,0,0,1,i%4*512,Math.floor(i/4)*256);
     drawTile(ctx,label);
   });
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
-  const mesh=new THREE.Mesh(data.geometry,new THREE.MeshStandardMaterial({
-    map,vertexColors:true,alphaTest:0.45,side:THREE.DoubleSide,
-  }));
-  mesh.userData.disposeMaps=mesh.userData.disposeMaterial=true;
+  map.anisotropy=4;
+  // Geometry UVs address a 4x8 grid; squeeze that grid onto the rows actually painted.
+  if (rows<8) { map.repeat.set(1,8/rows); map.offset.set(0,1-8/rows); }
+  byTiles.set(key,{map,users:1});
+  return {map,release:release(byTiles,key)};
+}
+function release(byTiles:Map<string,Atlas>,key:string) {
+  let done=false;
+  return ()=>{
+    const entry=byTiles.get(key);
+    if (done || !entry) return;
+    done=true;
+    if (--entry.users>0) return;
+    entry.map.dispose();
+    byTiles.delete(key);
+  };
+}
+
+export interface HarbourMeshOptions {
+  /** Size the atlas to the rows in use. Leave off when a shader addresses tiles on the full 4x8 grid. */
+  compact?: boolean;
+}
+export function harbourMesh(data:ReturnType<Harbour['finish']>, drawTile:TileDrawer=paint, options:HarbourMeshOptions={}) {
+  const {map,release:releaseAtlas}=atlasFor(data.tiles,drawTile,!!options.compact);
+  backFaces(data.geometry,data.sheets);
+  // Only the chain-link fence tile has see-through pixels; everything else stays depth-friendly.
+  const cutout=data.tiles.includes('mesh');
+  const material=new THREE.MeshStandardMaterial({
+    map,vertexColors:true,alphaTest:cutout?0.45:0,
+  });
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute vec2 pbr; varying vec2 vPbr;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvPbr = pbr;');
+    shader.fragmentShader='varying vec2 vPbr;\n'+shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor = vPbr.x;')
+      .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor = vPbr.y;');
+  };
+  material.addEventListener('dispose',releaseAtlas);
+  const mesh=new THREE.Mesh(data.geometry,material);
+  // The shared atlas is released by the material, never disposed directly by group cleanup.
+  mesh.userData.disposeMaterial=true;
   mesh.name='harbour';
   return mesh;
 }
@@ -171,7 +274,7 @@ function crane(h:Harbour,raised:boolean,omitTrolley=false) {
   for (const side of [-1,1]) {
     const x=side*6;
     for (const z of [-8,8]) {
-      h.box(x,1,z,3,2,5,steel);
+      h.box(x,(2+GROUND_Y)/2,z,3,2-GROUND_Y,5,steel);
       h.beam([x,2,z],[x,26,z*0.6],1.55,orange);
       h.beam([x,11,z*0.8],[x,24,0],0.58,orange);
       h.beam([x,26,z*0.6],[x,45,3],1,orange);
@@ -210,6 +313,9 @@ export function craneTrolleyGeometry() {
 function freight(h:Harbour,a:DocksArea,splitDynamic=false) {
   for (const [x,z,rows,heights] of a.blocks) {
     h.at(x,z);
+    // Concrete stacking pad: containers rest on its top (y = 0.01) instead of hovering over open ground.
+    const padW=2.8*(rows-1)+3.3, padD=12.4*(heights.length-1)+12.8;
+    h.box(1.4*(rows-1),(0.01+GROUND_Y)/2,6.2*(heights.length-1),padW,0.01-GROUND_Y,padD,apron);
     for (let r=0;r<rows;r++) heights.forEach((height,i)=>{
       const u=2.8*r,v=12.4*i;
       for (let j=0;j<height;j++) {
@@ -235,7 +341,7 @@ function freight(h:Harbour,a:DocksArea,splitDynamic=false) {
     if (x===a.lots[1]?.[0] && z===a.lots[1]?.[1]) continue;
     const height=floors*FLOOR, front=d/2;
     h.at(x,z,yaw);
-    h.box(0,height/2,0,w,height,d,use==='office'?white:zinc);
+    h.box(0,(height+GROUND_Y)/2,0,w,height-GROUND_Y,d,use==='office'?white:zinc);
     h.box(0,height,0,w+1,0.55,d+1,steel);
     h.box(0,height-0.8,front,w,1,0.4,teal);
     if (use==='office') {
@@ -264,7 +370,7 @@ function freight(h:Harbour,a:DocksArea,splitDynamic=false) {
     }
   }
   h.at(...a.gate);
-  for (const x of [-8,8]) h.box(x,4,0,1,8,1,steel);
+  for (const x of [-8,8]) h.box(x,(8+GROUND_Y)/2,0,1,8-GROUND_Y,1,steel);
   h.box(0,7.7,0,17,2.7,1,zinc);
   h.panel(0,7.7,0.55,16,2.55,'KUROSHIO   /   07');
   h.box(-6,1,0,1,2,1,yellow);
@@ -274,14 +380,14 @@ function freight(h:Harbour,a:DocksArea,splitDynamic=false) {
     const n=Math.ceil(len/5);
     for (let i=0;i<=n;i++) {
       const u=len*(i/n-0.5);
-      h.box(u,1.45,0,0.1,2.9,0.1,steel);
+      h.box(u,(2.9+GROUND_Y)/2,0,0.1,2.9-GROUND_Y,0.1,steel);
       if (i<n) h.panel(u+len/(2*n),1.36,0,len/n,2.7,'mesh');
     }
     h.box(0,2.7,0,len,0.1,0.1,steel);
   }
   for (const [x,z] of a.towers) {
     h.at(x,z);
-    h.cylinder(0,10,0,0.42,20,steel);
+    h.cylinder(0,(20+GROUND_Y)/2,0,0.42,20-GROUND_Y,steel);
     h.box(0,20,0,5.3,2.6,0.4,steel);
     for (const u of [-1.8,-0.6,0.6,1.8]) for (const y of [19.4,20.6]) h.box(u,y,0,1,1,0.6,white);
   }

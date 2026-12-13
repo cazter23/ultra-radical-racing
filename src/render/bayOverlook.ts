@@ -96,31 +96,54 @@ export function parkingPier(scene: THREE.Scene): THREE.Group {
   const lot = new THREE.Group();
   scene.add(lot);
   lot.position.copy(overlook);
-  const slab = new THREE.BoxGeometry();
   const concrete = new THREE.MeshStandardMaterial({ color: 0xdce0dc });
   const stripe = new THREE.MeshStandardMaterial({ color: 0xfff8e9 });
   const rail = new THREE.MeshStandardMaterial({ color: 0x425672 });
+  // Painted lines sit millimetres above the deck: pull them forward in depth so they never shimmer.
+  const decal = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+  const lines = new THREE.MeshStandardMaterial({ color: 0xfff8e9, ...decal });
+  const paintLines = new THREE.MeshStandardMaterial({ color: 0xffb41c, ...decal });
   const paint = new THREE.MeshStandardMaterial({ color: 0xffb41c });
-  function box(x: number, y: number, z: number, w: number, h: number, d: number, mat: THREE.Material) {
-    const piece = new THREE.Mesh(slab, mat);
-    piece.position.set(x, y, z);
-    piece.scale.set(w, h, d);
-    piece.receiveShadow = true;
-    lot.add(piece);
-    return piece;
+  // Static pieces are baked per material: ~84 deck boxes become a handful of draws.
+  const batches = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const place = new THREE.Object3D();
+  function add(geometry: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, yaw = 0) {
+    place.position.set(x, y, z); place.rotation.set(0, yaw, 0); place.updateMatrix();
+    const g = (geometry.index ? geometry.toNonIndexed() : geometry.clone()).applyMatrix4(place.matrix);
+    if (!batches.has(mat)) batches.set(mat, []);
+    batches.get(mat)!.push(g);
+  }
+  function box(x: number, y: number, z: number, w: number, h: number, d: number, mat: THREE.Material, yaw = 0) {
+    const g = new THREE.BoxGeometry(w, h, d);
+    add(g, mat, x, y, z, yaw);
+    g.dispose();
+  }
+  function flush(parent: THREE.Object3D, shadows: boolean) {
+    for (const [mat, parts] of batches) {
+      const mesh = new THREE.Mesh(mergeGeometries(parts), mat);
+      parts.forEach(g => g.dispose());
+      mesh.receiveShadow = true;
+      mesh.castShadow = shadows && mat !== lines && mat !== paintLines;
+      parent.add(mesh);
+    }
+    batches.clear();
   }
   const map = overlookLotTexture();
   map.repeat.set(3, 1.5);
-  box(0, -3, 6, 64, 6, 32, new THREE.MeshStandardMaterial({ map, roughness: .86 }));
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(64, 6, 32), new THREE.MeshStandardMaterial({ map, roughness: .86 }));
+  deck.position.set(0, -3, 6);
+  deck.receiveShadow = true;
+  lot.add(deck);
   box(0, .12, -9.8, 64, .24, .4, concrete);
   for (let x = -32; x <= 32; x += 2) box(x, .61, -9.8, .09, .92, .09, rail);
   for (const h of [.53, .79, 1.07]) box(0, h, -9.8, 64, .06, .08, stripe);
   for (let x = -28; x <= 28; x += 4) {
-    box(x + 2, .003, 0, .1, .006, 6, stripe).rotation.y = -.72;
-    box(x + 1.96, .09, -2.38, 1.65, .18, .19, concrete).rotation.y = -.72;
+    box(x + 2, .003, 0, .1, .006, 6, lines, -.72);
+    box(x + 1.96, .09, -2.38, 1.65, .18, .19, concrete, -.72);
     box(x, .15, -9.59, 1.3, .14, .025, paint);
   }
-  box(0, .003, 2.65, 60, .006, .1, paint);
+  box(0, .003, 2.65, 60, .006, .1, paintLines);
+  flush(lot, false);
 
   // Car-meet background dressing (toggled off during Garage/Picker backdrop view).
   const meet = new THREE.Group();
@@ -161,36 +184,22 @@ export function parkingPier(scene: THREE.Scene): THREE.Group {
   const coneGeo = new THREE.ConeGeometry(0.18, 0.58, 12);
   const coneBaseGeo = new THREE.BoxGeometry(0.42, 0.04, 0.42);
   const coneCollarGeo = new THREE.CylinderGeometry(0.08, 0.12, 0.12, 12);
+  const roofGeo = new THREE.CylinderGeometry(0.4, 2.5, 1.0, 4).rotateY(Math.PI / 4);
+  const legGeo = new THREE.CylinderGeometry(0.04, 0.04, 2.5, 8);
 
   for (const [sx, sz, count] of [[-5.1, -6.2, 3], [-4.3, -6.5, 2], [6.4, -5.6, 4]] as const) {
-    for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(tyreGeo, tyreMat);
-      m.position.set(sx, 0.13 + i * 0.25, sz);
-      m.castShadow = m.receiveShadow = true;
-      meet.add(m);
-    }
+    for (let i = 0; i < count; i++) add(tyreGeo, tyreMat, sx, 0.13 + i * 0.25, sz);
   }
   for (const [cx, cz] of [[-4.7, -4.4], [-3.8, -5.0], [5.8, -4.4], [6.8, -4.9]] as const) {
-    const cMesh = new THREE.Mesh(coneGeo, coneMat);
-    cMesh.position.set(cx, 0.29, cz);
-    cMesh.castShadow = true;
-    const bMesh = new THREE.Mesh(coneBaseGeo, tyreMat);
-    bMesh.position.set(cx, 0.02, cz);
-    const band = new THREE.Mesh(coneCollarGeo, stripe);
-    band.position.set(cx, 0.34, cz);
-    meet.add(cMesh, bMesh, band);
+    add(coneGeo, coneMat, cx, 0.29, cz);
+    add(coneBaseGeo, tyreMat, cx, 0.02, cz);
+    add(coneCollarGeo, stripe, cx, 0.34, cz);
   }
   // Background crew canopy off to the upper-left bay.
-  const canopyRoof = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 2.5, 1.0, 4).rotateY(Math.PI / 4), tentMat);
-  canopyRoof.position.set(-12.2, 2.95, -5.6);
-  canopyRoof.castShadow = true;
-  meet.add(canopyRoof);
-  for (const dx of [-1.6, 1.6]) for (const dz of [-1.6, 1.6]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.5, 8), tentFrameMat);
-    leg.position.set(-12.2 + dx, 1.25, -5.6 + dz);
-    leg.castShadow = true;
-    meet.add(leg);
-  }
+  add(roofGeo, tentMat, -12.2, 2.95, -5.6);
+  for (const dx of [-1.6, 1.6]) for (const dz of [-1.6, 1.6]) add(legGeo, tentFrameMat, -12.2 + dx, 1.25, -5.6 + dz);
+  for (const g of [tyreGeo, coneGeo, coneBaseGeo, coneCollarGeo, roofGeo, legGeo]) g.dispose();
+  flush(meet, true);
 
   return meet;
 }

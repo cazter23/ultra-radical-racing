@@ -19,7 +19,7 @@ function model(id: string, name: string, style: ModelStyle): CarModelDef {
     },
   };
 }
-export const CAR_MODELS: Record<string, CarModelDef> = {
+export const CAR_MODELS = {
   'arcade-coupe': model('arcade-coupe', 'Shinkai RS', {
     headSegments: 12, lampSegments: 0,
     front: { radius: 0.37, width: 0.31, track: 0.99 }, rear: { radius: 0.38, width: 0.34, track: 1.02 },
@@ -56,7 +56,9 @@ export const CAR_MODELS: Record<string, CarModelDef> = {
     ride: { front: -0.042, rear: -0.032 }, camber: { front: 0.025, rear: 0.04 },
     rim: 'turbine', caliper: 0x00d8f5, neon: true, boostHex: 0x38ffe0,
   }),
-};
+} satisfies Record<string, CarModelDef>;
+export type CarModelId = keyof typeof CAR_MODELS;
+export function isCarModelId(id: string): id is CarModelId { return Object.hasOwn(CAR_MODELS, id); }
 export function getCarModel(id: string): CarModelDef {
-  return Object.hasOwn(CAR_MODELS, id) ? CAR_MODELS[id] : CAR_MODELS['arcade-coupe'];
+  return isCarModelId(id) ? CAR_MODELS[id] : CAR_MODELS['arcade-coupe'];
 }

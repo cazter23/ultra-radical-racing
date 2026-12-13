@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import type { CrewDefinition } from '../crews';
 import type { Parts } from './kit';
+import type { CarModelId } from './index';
+
+type PanelRow = readonly [number,number,number,number,number,number,number];
 
 // Each row gives door centre Z, width, lower edge, height, roof centre Z,
 // roof length and the height of the rear-quarter sponsor on that shell.
-const panels: Record<string, readonly [number,number,number,number,number,number,number]> = {
+const panels: Record<CarModelId, PanelRow> = {
   'arcade-coupe': [-0.02,1.66,0.39,0.38,-0.38,0.86,0.65],
   'bay-muscle': [-0.04,1.63,0.41,0.44,-1.08,0.68,0.71],
   'kanjo-hatch': [0,1.68,0.39,0.39,-0.84,1.45,0.65],
@@ -27,19 +30,30 @@ const glyph: Record<string,string> = {
 
 const cache = new Map<string,THREE.DataTexture>();
 
+const plateCodes: Record<CarModelId,string> = {
+  'arcade-coupe':'RS','bay-muscle':'GT','kanjo-hatch':'R',
+  'rally-sedan':'EVO','vector-wedge':'S','solstice-gt':'LM',
+};
+const known = (id:string): id is CarModelId => Object.hasOwn(panels,id);
+/** An unlisted model gets its initials (e.g. 'neo-coupe' -> 'NC') and the hero coupe's panel layout. */
+function codeFor(id:string) {
+  if(known(id)) return plateCodes[id];
+  return id.split(/[^a-z0-9]+/i).map(w=>w[0]?.toUpperCase() ?? '').filter(c=>glyph[c]).join('').slice(0,3);
+}
+const panelsFor = (id:string): PanelRow => known(id) ? panels[id] : panels['arcade-coupe'];
+
 // Raised lettering on the stock plate shares the carbon draw call. Merge
 // horizontal runs so even the longest model code only needs a few bars.
 export function plateCode(parts:Parts,id:string) {
-  const codes:Record<string,string>={
-    'arcade-coupe':'RS','bay-muscle':'GT','kanjo-hatch':'R',
-    'rally-sedan':'EVO','vector-wedge':'S','solstice-gt':'LM',
-  };
-  const code=codes[id];
-  const plate=parts.chrome.find(g=>g.userData.rearPlate)!;
+  const code=codeFor(id);
+  const plate=parts.chrome.find(g=>g.userData.rearPlate);
+  if(!plate || !code) return;
   plate.computeBoundingBox();
   const center=plate.boundingBox!.getCenter(new THREE.Vector3());
   for(let i=0;i<code.length;i++) for(let j=0;j<7;j++) {
-    const row=parseInt(glyph[code[i]][j],32);
+    const rows=glyph[code[i]];
+    if(!rows) break;
+    const row=parseInt(rows[j],32);
     for(let k=0;k<5;k++){
       if(!(row&(16>>k))) continue;
       const first=k;
@@ -161,7 +175,7 @@ export function crewAtlas(c:CrewDefinition) {
 // Each print uses local XY in [0,1] and an atlas row in Z. Side text reads
 // left to right from either side of the car, whose nose is local +Z.
 export function mapPanels(parts:Parts,id:string) {
-  const [door,width,lower,height,roof,length,quarter]=panels[id];
+  const [door,width,lower,height,roof,length,quarter]=panelsFor(id);
   for(const group of [parts.paint,parts.dark]) for(const g of group) {
     const p=g.attributes.position, uv=g.attributes.uv;
     const coord=new THREE.BufferAttribute(new Float32Array(p.count*3),3);
