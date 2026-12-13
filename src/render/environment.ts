@@ -68,27 +68,30 @@ function buildSkyEnvTexture() {
   const grad = g.createLinearGradient(0, 0, 0, h);
   // Hazy skylight and darker lower asphalt/concrete give crisp horizon contrast on car flanks.
   const day = RENDER.lookPreset === 'daylight';
+  const nightK = Math.min(1, RENDER.nightGlow);
   const skyLight = (hex: string) => day
-    ? new THREE.Color(hex).lerp(new THREE.Color(0xfff3dd), 0.36).getStyle()
+    ? new THREE.Color(hex).lerp(new THREE.Color(0xfff3dd), 0.28).getStyle()
     : hex;
   grad.addColorStop(0.0, skyLight(RENDER.skyTop));
   grad.addColorStop(0.28, skyLight(RENDER.skyMid));
   grad.addColorStop(0.47, RENDER.skyHorizon);
   grad.addColorStop(0.495, day ? '#f7fbff' : RENDER.skyHorizon);
-  grad.addColorStop(0.515, day ? '#636c7d' : '#434b5c');
-  grad.addColorStop(0.68, day ? '#3d4556' : '#2c3342');
-  grad.addColorStop(1.0, day ? '#1d222c' : '#151924');
+  grad.addColorStop(0.515, day ? '#636c7d' : nightK > 0.15 ? '#10202b' : '#434b5c');
+  grad.addColorStop(0.68, day ? '#3d4556' : nightK > 0.15 ? '#0a151e' : '#2c3342');
+  grad.addColorStop(1.0, day ? '#1d222c' : nightK > 0.15 ? '#060d14' : '#151924');
   g.fillStyle = grad;
   g.fillRect(0, 0, w, h);
 
   // Longitudinal upper-hemisphere cloud/sky specular bands for liquid clearcoat highlights.
+  const bandScale = 1 - 0.78 * nightK;
   const bands: [number, number, number][] = [
-    [0.14, 0.045, day ? 0.24 : 0.14],
-    [0.26, 0.032, day ? 0.34 : 0.2],
-    [0.37, 0.022, day ? 0.42 : 0.25],
-    [0.482, 0.018, day ? 0.72 : 0.45],
+    [0.14, 0.045, (day ? 0.24 : 0.14) * bandScale],
+    [0.26, 0.032, (day ? 0.34 : 0.2) * bandScale],
+    [0.37, 0.022, (day ? 0.42 : 0.25) * bandScale],
+    [0.482, 0.018, (day ? 0.72 : 0.45) * bandScale],
   ];
   for (const [cy, bh, alpha] of bands) {
+    if (alpha <= 0.01) continue;
     const y0 = (cy - bh) * h;
     const y1 = (cy + bh) * h;
     const bg = g.createLinearGradient(0, y0, 0, y1);
@@ -106,10 +109,45 @@ function buildSkyEnvTexture() {
   while (x < w) {
     const bw = 6 + Math.floor(rnd() * 14);
     const bh = 5 + Math.floor(rnd() * 20);
-    const tone = day ? 26 + Math.floor(rnd() * 22) : 16 + Math.floor(rnd() * 16);
-    g.fillStyle = `rgb(${tone},${tone + 6},${tone + 18})`;
+    const tone = day ? 26 + Math.floor(rnd() * 22) : 12 + Math.floor(rnd() * 14);
+    g.fillStyle = `rgb(${tone},${tone + 8},${tone + 18})`;
     g.fillRect(x, horizonY - bh, bw - 1, bh + 3);
     x += bw;
+  }
+
+  // Smooth city-neon horizon bands at dusk/night so glossy car paint, glass & puddles sheen cleanly without specular flicker.
+  if (nightK > 0.15) {
+    const neonRnd = seeded(4029);
+    const palette: [number, number, number][] = [
+      [0, 225, 255],   // electric cyan
+      [255, 36, 136],  // hot magenta
+      [255, 165, 64],  // warm sodium amber
+      [48, 124, 255],  // electric blue
+    ];
+    for (let i = 0; i < 18; i++) {
+      const [r, gr, b] = palette[i % palette.length];
+      const sx = neonRnd() * w;
+      const sw = 28 + neonRnd() * 44;
+      const sy = horizonY - 24 + neonRnd() * 26;
+      const haloH = 22 + neonRnd() * 22;
+      for (const ox of [-w, 0, w]) {
+        const halo = g.createLinearGradient(0, sy - haloH * 0.5, 0, sy + haloH * 0.5);
+        halo.addColorStop(0, `rgba(${r},${gr},${b},0)`);
+        halo.addColorStop(0.5, `rgba(${r},${gr},${b},${0.36 * nightK})`);
+        halo.addColorStop(1, `rgba(${r},${gr},${b},0)`);
+        g.fillStyle = halo;
+        g.fillRect(sx + ox, sy - haloH * 0.5, sw, haloH);
+        // Gentle mirrored reflection gradient on lower wet hemisphere
+        const refY = horizonY + 4 + neonRnd() * 24;
+        const refH = 18;
+        const refG = g.createLinearGradient(0, refY, 0, refY + refH);
+        refG.addColorStop(0, `rgba(${r},${gr},${b},0)`);
+        refG.addColorStop(0.35, `rgba(${r},${gr},${b},${0.18 * nightK})`);
+        refG.addColorStop(1, `rgba(${r},${gr},${b},0)`);
+        g.fillStyle = refG;
+        g.fillRect(sx + ox, refY, sw * 0.95, refH);
+      }
+    }
   }
 
   // Warm sun glint disc + crisp specular core (wrapped horizontally for seamless equirectangular U).
@@ -147,6 +185,7 @@ interface EnvState {
     uSunColor: { value: THREE.Color };
     uSunGlow: { value: number };
     uCloudAmount: { value: number };
+    uNightGlow: { value: number };
   };
   envTex: THREE.CanvasTexture;
 }
@@ -178,7 +217,11 @@ export function floorGeometry(track: DrivingRoute, cx: number, cz: number) {
   return geo;
 }
 
-export function buildEnvironment(scene: THREE.Scene, track: DrivingRoute) {
+export function buildEnvironment(
+  scene: THREE.Scene,
+  track: DrivingRoute,
+  options?: { skipCity?: boolean },
+) {
   const fogColor = new THREE.Color(RENDER.fogColor);
   scene.background = fogColor.clone();
   scene.fog = new THREE.FogExp2(fogColor, RENDER.fogDensity);
@@ -216,6 +259,7 @@ export function buildEnvironment(scene: THREE.Scene, track: DrivingRoute) {
     uSunColor: { value: new THREE.Color(RENDER.sunColor) },
     uSunGlow: { value: RENDER.sunGlow },
     uCloudAmount: { value: RENDER.cloudAmount },
+    uNightGlow: { value: RENDER.nightGlow },
   };
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(3000, 32, 16),
@@ -239,6 +283,7 @@ export function buildEnvironment(scene: THREE.Scene, track: DrivingRoute) {
         uniform vec3 uSunColor;
         uniform float uSunGlow;
         uniform float uCloudAmount;
+        uniform float uNightGlow;
         varying vec3 vP;
 
         float hash21(vec2 p) {
@@ -276,13 +321,20 @@ export function buildEnvironment(scene: THREE.Scene, track: DrivingRoute) {
           // Below horizon softly matches fog/haze
           c = mix(uHorizon * 0.92, c, smoothstep(-0.08, 0.02, dir.y));
 
-          // Sun disc + atmospheric Mie glow
+          // Subtle coastal city horizon skyglow at night (teal-cyan + soft magenta bounce)
+          if (uNightGlow > 0.01) {
+            float cityGlow = exp(-max(dir.y, 0.0) * 11.0) * smoothstep(-0.08, 0.02, dir.y) * uNightGlow;
+            float azWave = 0.5 + 0.5 * sin(atan(dir.x, dir.z) * 3.0);
+            c += mix(vec3(0.04, 0.24, 0.30), vec3(0.22, 0.06, 0.18), azWave) * cityGlow * 0.55;
+          }
+
+          // Sun/moon disc + atmospheric Mie glow
           float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
           float halo = pow(sunDot, 5.0) * 0.16 + pow(sunDot, 48.0) * 0.42;
           float disc = smoothstep(0.9982, 0.9995, sunDot) * 1.1;
           c += uSunColor * (halo + disc) * uSunGlow * smoothstep(-0.02, 0.08, dir.y);
 
-          // Procedural sunlit cumulus cloud banks visible across mid-sky above the skyline
+          // Procedural clouds: warm sunlit coastal wisps by day, dark moody silhouettes at night
           if (uCloudAmount > 0.001 && dir.y > 0.02) {
             vec2 uv = dir.xz / (dir.y + 0.16) * 0.72 + vec2(2.4, -1.1);
             float n = fbm(uv) * 0.72 + fbm(uv * 2.15 + vec2(4.2, -2.8)) * 0.28;
@@ -291,9 +343,14 @@ export function buildEnvironment(scene: THREE.Scene, track: DrivingRoute) {
             float cov = smoothstep(threshold, threshold + 0.18, n);
             cov *= smoothstep(0.025, 0.12, dir.y) * smoothstep(0.92, 0.32, dir.y);
             float lit = clamp(0.45 + (n - nSun) * 3.2 + pow(sunDot, 5.0) * 0.4, 0.0, 1.0);
-            vec3 cloudShade = mix(uMid, vec3(0.70, 0.84, 0.98), 0.58);
-            vec3 cloudLit = mix(vec3(0.98, 0.99, 1.0), uSunColor, 0.2);
-            c = mix(c, mix(cloudShade, cloudLit, lit), cov * 0.92);
+            float nightK = clamp(uNightGlow, 0.0, 1.0);
+            vec3 dayShade = mix(uMid, uHorizon, 0.42);
+            vec3 dayLit = mix(vec3(0.98, 0.96, 0.92), uSunColor, 0.28);
+            vec3 nightShade = uTop * 0.95 + vec3(0.01, 0.03, 0.04);
+            vec3 nightLit = mix(uMid * 1.15, uHorizon * 1.12, 0.55);
+            vec3 cloudShade = mix(dayShade, nightShade, nightK);
+            vec3 cloudLit = mix(dayLit, nightLit, nightK);
+            c = mix(c, mix(cloudShade, cloudLit, lit), cov * mix(0.88, 0.52, nightK));
           }
 
           gl_FragColor = vec4(c, 1.0);
@@ -327,7 +384,9 @@ export function buildEnvironment(scene: THREE.Scene, track: DrivingRoute) {
 
   env = { scene, cx, cz, hemi, sun, skyUniforms, envTex };
   // Flat routes always get the city; a NetworkRoute only with `presentation: 'city'` (C1a-4). 'fixture' stays bare.
-  if (!(track instanceof NetworkRoute) || track.definition.presentation === 'city') buildCity(scene, track);
+  if (!options?.skipCity && (!(track instanceof NetworkRoute) || track.definition.presentation === 'city')) {
+    buildCity(scene, track);
+  }
   return skyUniforms;
 }
 
@@ -357,6 +416,7 @@ export function refreshEnvironment() {
   skyUniforms.uSunColor.value.set(RENDER.sunColor);
   skyUniforms.uSunGlow.value = RENDER.sunGlow;
   skyUniforms.uCloudAmount.value = RENDER.cloudAmount;
+  skyUniforms.uNightGlow.value = RENDER.nightGlow;
 
   scene.environmentIntensity = RENDER.envIntensity;
   // Rebuild tiny 256×128 sky reflection map so live sky/preset changes update car & road reflections cleanly.

@@ -1,6 +1,6 @@
 import { gridIdentities, paintBadge } from '../game/racerIdentity';
 import type { Car } from '../car/Car';
-import { PAINTS, resolveLoadout } from '../car/customization';
+import { resolveLoadout } from '../car/customization';
 import type { World } from '../game/world';
 import type { RaceResult } from '../game/systems/race';
 import { RACE } from '../game/raceConfig';
@@ -20,6 +20,7 @@ function logo() {
 export function title() {
   return screen('title', '', (body, ctx) => {
     ctx.preview(ctx.players[0].loadout, 'title');
+    ctx.setLook?.('night');
     const start = button('', () => {
       ctx.players[0].device = ctx.device;
       ctx.nav.replace(mainMenu());
@@ -42,50 +43,37 @@ export function mainMenu() {
   return screen('home', '', (body, ctx) => {
     const player = ctx.players[0];
     ctx.preview(player.loadout, 'home');
+    ctx.setLook?.('night');
     const resolved = resolveLoadout(player.loadout);
-    const paint = PAINTS.find(p => p.id === resolved.slots.paint) ?? PAINTS[0];
     const track = getTrackDef(ctx.trackId);
     const laps = ctx.options.laps ?? ctx.mode.defaultsFor(track).laps;
     const best = personalBestLine(ctx.garage.bestTimes[track.id]?.[resolved.car.id], laps);
 
-    const items: { button: HTMLButtonElement; hint: string }[] = [];
-    const addItem = (btn: HTMLButtonElement, hint: string) => {
+    const items: HTMLButtonElement[] = [];
+    const addItem = (btn: HTMLButtonElement) => {
       const idx = el('small', 'idx', String(items.length + 1).padStart(2, '0'));
       idx.setAttribute('aria-hidden', 'true');
       btn.style.setProperty('--i', String(items.length));
       btn.prepend(idx);
-      items.push({ button: btn, hint });
+      items.push(btn);
       return btn;
     };
 
     const play = button(MODES.length === 1 ? MODES[0].name : 'Play', () => setup(ctx));
     if (MODES.length === 1) content('mode', MODES[0].id, play, ctx);
-    addItem(play, MODES.length === 1
-      ? `${track.name} · ${laps} ${laps === 1 ? 'lap' : 'laps'}`
-      : 'Choose a mode and circuit');
+    addItem(play);
 
-    const garage = addItem(
-      button('Garage', () => ctx.nav.push(picker(player, () => ctx.nav.pop()))),
-      `${resolved.car.name} · ${paint.name} · ${paint.spec.finish}`,
-    );
-    const prefs = addItem(
-      button('Settings', () => ctx.nav.push(settings())),
-      'Graphics · Camera · Audio · Controls',
-    );
+    const garage = addItem(button('Garage', () => ctx.nav.push(picker(player, () => ctx.nav.pop()))));
+    const prefs = addItem(button('Settings', () => ctx.nav.push(settings())));
     const buttons = [play, garage, prefs];
     if (EVENTS.length) {
       const career = button('Career', () => {});
       career.disabled = true;
-      addItem(career, 'Events and progression');
+      addItem(career);
       buttons.push(career);
     }
 
     const menu = list(...buttons);
-    const hint = el('p', 'home-hint', items[0].hint);
-    hint.setAttribute('aria-live', 'polite');
-    for (const item of items) {
-      item.button.addEventListener('focus', () => { hint.textContent = item.hint; });
-    }
     menu.addEventListener('pointermove', e => {
       if (!e.movementX && !e.movementY) return;
       const target = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('button:enabled') : null;
@@ -93,15 +81,8 @@ export function mainMenu() {
     });
 
     const nav = el('div', 'home-nav');
-    nav.append(menu, hint);
+    nav.append(menu);
     if (best) nav.append(el('p', 'home-hint', best));
-
-    const bayTag = el('div', 'bay-tag');
-    const bayCar = el('div', 'bay-car');
-    const swatch = el('span', 'swatch ' + paint.spec.finish);
-    swatch.style.backgroundColor = '#' + paint.spec.base.toString(16).padStart(6, '0');
-    bayCar.append(swatch, el('strong', '', resolved.car.name), el('span', '', paint.name));
-    bayTag.append(el('small', '', 'Shinkai Bay Overlook'), bayCar);
 
     const cashPill = el('div', 'cash-pill');
     cashPill.append(
@@ -109,7 +90,7 @@ export function mainMenu() {
       el('strong', '', ctx.freeAll ? 'Unlocked' : formatCash(ctx.garage.cash)),
     );
 
-    body.append(logo(), nav, cashPill, bayTag);
+    body.append(logo(), nav, cashPill);
   }, ctx => ctx.nav.replace(title()), { backLabel: 'Title' });
 }
 

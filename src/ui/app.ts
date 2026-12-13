@@ -13,6 +13,7 @@ import { calculateRacePayout, createRaceTelemetry } from '../meta/economy';
 import { loadGarage, loadoutFor, saveGarage } from '../meta/garage';
 import { loadSettings, saveSettings, type Settings } from '../meta/settings';
 import type { GfxPreset } from '../render/gpuClass';
+import type { LookPresetId } from '../render/lookPresets';
 import { setGfxPreset } from '../render/postfx';
 import { RENDER } from '../render/renderConfig';
 import { getTrackDef, TRACKS } from '../tracks/registry';
@@ -54,7 +55,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     nav, settings, garage, device: 'keyboard', dev: params.has('dev'), freeAll, mode: MODES[0], options: {},
     trackId: TRACKS.find(t => t.selectable)!.id,
     players: [{ index: 0, device: 'keyboard', loadout: loadoutFor(garage, garage.activeCarId) }],
-    preview, start, home,
+    preview, setLook(look: LookPresetId) { if (state?.kind === 'menu') state.showroom.setLook(look); }, start, home,
     saveGarage() { saveGarage(garage); },
     applySettings() { apply(); saveSettings(persistedSettings(settings, savedGfx)); },
     retry() { start(last); },

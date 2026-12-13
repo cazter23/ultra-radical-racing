@@ -131,6 +131,7 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `meta/catalog.ts`, `meta/settings.ts` | Modes, 3 classes, track/car choices and `urr.settings.v1` graphics/audio/camera preferences. | tracks/registry, car/cars, render |
 | `input/menu.ts` | Keyboard/gamepad screen navigation and pause/back actions. | UI screen stack |
 | `car/models/` | Procedural model registry/builders for the six-car roster. | Three.js, car customization |
+| `render/carMeetStage.ts`, `render/meet*.ts` | Menu parking area, workshop, display cars, animated guests and wet pavement. Showroom owns visibility, quality swaps and release. | Three.js, car models |
 | `render/fx/`, `render/districtPasses/` | Driving effects and authored Shinkai district content. | Three.js, render config |
 | `game/raceSetup.ts` | `RaceSetup` contract, `defaultRaceSetup()`, `raceSetupFromSearch()`, deterministic seed derivation and Node-safe `buildRaceWorld(setup)`. Node-safe. | tracks/registry, grid, CarPhysics, PhysicsWorld, AIDriver, TrafficRuntime |
 | `tracks/registry.ts` | Track registry including `'legacy'`, `'test'`, `'two-way'`, `'elevation'`, `'junction'`, and `'c1-shinkai-bay'`; `getTrackDef()` / `findTrackDef()`. Node-safe. | Track, FlatRoute, NetworkRoute, track defs |

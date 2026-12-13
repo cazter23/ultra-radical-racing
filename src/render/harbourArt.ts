@@ -8,7 +8,7 @@ import { emitPalmTree } from './streetscape';
 const white = 0xfff9e9, steel = 0x354858, glass = 0x36728a, rust = 0xba4531;
 const teal = 0x128585, yellow = 0xfbb738, zinc = 0xb4c2c9, coral = 0xe5634e;
 const cargo = [rust, teal, yellow, zinc];
-const pastel = [0xffac80, 0x68c6c3, 0xffdb77, 0xfd8381, 0x8bacde];
+const pastel = [0xff5e7a, 0x00d4e8, 0xffb830, 0x2de090, 0x5c9eff];
 export const HARBOUR_PASTELS = pastel;
 const tau = 2*Math.PI;
 /** Height of the open ground beyond roads and pavements (environment.ts floor). Dock structures stand on it. */
@@ -517,7 +517,7 @@ function seaside(h:Harbour,a:WaterfrontArea) {
       used.add(shopName((i*.317)%1,used));
       return;
     }
-    h.box(0,height/2,0,w,height,d,[white,0xffdfb0,0xd6e7df,0xffcbaf][i%4]);
+    h.box(0,height/2,0,w,height,d,[0xdce2ea,0xc9c4ba,0xa8b4c2,0xb8c0ca][i%4]);
     h.box(0,height,0,w+1,0.48,d+1,white);
     h.box(0,1.48,front,w-1,2.94,0.18,glass);
     const bays=Math.floor(w/4);
@@ -554,7 +554,7 @@ function seaside(h:Harbour,a:WaterfrontArea) {
 function walk(h:Harbour,out:CityBatches,a:WaterfrontArea) {
   for(const [x,z,count,yaw] of a.runs) {
     h.at(x,z,yaw);
-    h.box(count*6,0,0,count*12,0.4,7,0xd4b991);
+    h.box(count*6,0,0,count*12,0.4,7,0x9e8264);
     h.box(count*6,0.75,3.3,count*12,0.1,0.1,steel);
     h.box(count*6,1.36,3.3,count*12,0.1,0.1,white);
     for(let i=0;i<count;i++) {

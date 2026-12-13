@@ -51,20 +51,31 @@
   letter-spacing: .04em;
   color: #fff;
   text-transform: uppercase;
-  text-shadow: 0 1px 2px #000a, 0 0 14px #0007;
+  text-shadow: 0 1px 3px #000d, 0 2px 14px #000a;
   --edge: 1.5em;
 }
 #race-hud [hidden] { display: none !important }
 #race-hud > div { position: absolute }
-.rh-micro { font: 400 .82em/1 'Barlow Condensed'; letter-spacing: .22em; opacity: .75 }
+.rh-micro { font: 400 .82em/1 'Barlow Condensed'; letter-spacing: .22em; opacity: .88 }
 
 /* Position, gaps and standings */
 .rh-top-left { top: var(--edge); left: var(--edge); width: 18.5em }
+.rh-top-left::before, .rh-top-right::before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+}
+.rh-top-left::before {
+  inset: -2.2em -3em -1.5em -2.4em;
+  background: radial-gradient(ellipse 85% 75% at 22% 18%, #0b0d1258, #0b0d1200 72%);
+}
+.rh-top-right::before {
+  inset: -2.2em -2.4em -2.4em -4.5em;
+  background: radial-gradient(ellipse 85% 80% at 78% 28%, #0b0d1258, #0b0d1200 72%);
+}
 .rh-pos { position: relative; display: flex; align-items: flex-start; width: max-content }
 .rh-pos-num { font: 400 6.6em/.78 var(--num) }
 .rh-pos-side { display: grid; gap: .3em; margin: .3em 0 0 .3em }
 .rh-pos-ord { font-size: 1.25em; letter-spacing: .1em }
-.rh-pos-total { font: 300 2em/.8 var(--num); opacity: .7 }
+.rh-pos-total { font: 300 2em/.8 var(--num); opacity: .84 }
 .rh-pos.rh-pass::after {
   content: attr(data-gain); position: absolute; left: 100%; top: 0; margin-left: .3em;
   color: var(--accent); font: 400 2.4em/1 var(--num); animation: rh-rise .9s both;
@@ -80,13 +91,13 @@
 .rh-gap-behind { opacity: .7 }
 .rh-trow {
   display: grid; grid-template-columns: 1.4em 2.7em 1fr auto; align-items: center; gap: .4em;
-  height: 1.75em; margin-top: .14em; padding: 0 2.2em 0 .45em;
-  background: linear-gradient(90deg, #0b0d12c0, #0b0d1290 72%, #0b0d1200);
+  height: 1.75em; margin-top: .14em; padding: 0 1.6em 0 .45em;
+  background: linear-gradient(90deg, #0b0d12cc, #0b0d12a6 86%, #0b0d1200 100%);
 }
 .rh-tpos { font: 400 1.3em/1 var(--num); text-align: center; padding-top: .12em }
 .rh-tname { letter-spacing: .07em; white-space: nowrap }
 .rh-ttime { font: 300 1.3em/1 var(--num); padding-top: .12em }
-.rh-trow.rh-you { color: var(--accent); box-shadow: inset .2em 0 var(--accent); background: linear-gradient(90deg, #0b0d12d8, #0b0d12a0 72%, #0b0d1200) }
+.rh-trow.rh-you { color: var(--accent); box-shadow: inset .2em 0 var(--accent); background: linear-gradient(90deg, #0b0d12e2, #0b0d12b8 86%, #0b0d1200 100%) }
 .rh-trow.rh-flash { background: linear-gradient(90deg, #ffffff60, #ffffff30 72%, #fff0) }
 .rh-tfl { margin-left: .4em; padding: .05em .25em; font-size: .72em; color: var(--accent); box-shadow: inset 0 0 0 1px currentColor }
 .rh-dim { opacity: .65 }
@@ -117,41 +128,44 @@
   box-shadow: inset 0 0 0 .08em #ffffff50;
 }
 .rh-map-name { order: 2; font-size: .9em; letter-spacing: .24em; opacity: .85 }
-.rh-map-under { fill: none; stroke: #0009; stroke-width: 8 }
-.rh-map-road { fill: none; stroke: #fff; stroke-width: 3.2 }
+.rh-map-under { fill: none; stroke: #000c; stroke-width: 9 }
+.rh-map-road { fill: none; stroke: #fff; stroke-width: 3.4 }
 .rh-map-rival { stroke: #000b; stroke-width: 1.5 }
+.rh-map-cone { fill: url(#rh-cone-grad); stroke: none }
 .rh-map-player { fill: var(--accent); stroke: #000b; stroke-width: 1.5; filter: drop-shadow(0 0 3px var(--accent)) }
 
-/* Round gauge */
-.rh-cluster { right: var(--edge); bottom: calc(var(--edge) * .8); width: 17.5em }
+/* Round gauge + outer left-wing nitro arc */
+.rh-cluster { right: var(--edge); bottom: calc(var(--edge) * .8); width: 19.6em }
 .rh-face { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 1px 2px #000b) }
-.rh-dial-bg { fill: var(--shade); fill-opacity: .42 }
+.rh-dial-bg { fill: var(--shade); fill-opacity: .48; stroke: #4fd8ff30; stroke-width: 1 }
 .rh-dial-track, .rh-dial-red, .rh-dial-lit { fill: none; stroke-width: 4 }
 .rh-dial-track { stroke: #ffffff30 }
-.rh-dial-red { stroke: #ff3b3070 }
-.rh-dial-lit { stroke: #fff; stroke-dasharray: 1; stroke-dashoffset: 1 }
+.rh-dial-red { stroke: #ff3b3088; filter: drop-shadow(0 0 4px #ff3b3066) }
+.rh-dial-lit { stroke: #ebfcff; stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 5px #4fd8ff99) }
+.rh-redline .rh-dial-lit { stroke: var(--red); filter: drop-shadow(0 0 7px var(--red)) }
 .rh-tick { stroke: #ffffffa0; stroke-width: 1.2 }
 .rh-tick.rh-major { stroke: #fff; stroke-width: 2.2 }
 .rh-tick.rh-red { stroke: var(--red) }
 .rh-dial-num { fill: #fff; font: 500 15px 'Barlow Condensed'; text-anchor: middle }
-.rh-dial-num.rh-red { fill: var(--red) }
+.rh-dial-num.rh-red { fill: var(--red); filter: drop-shadow(0 0 4px #ff3b3066) }
 .rh-dial-unit { fill: #ffffffb0; font: 500 9.5px 'Barlow Condensed'; letter-spacing: 1.6px; text-anchor: middle }
-.rh-needle { stroke: var(--accent); stroke-width: 3.2; stroke-linecap: round; filter: drop-shadow(0 0 4px var(--accent)) }
-.rh-speed { fill: #fff; font: 400 64px var(--num); text-anchor: middle }
-.rh-gear-plate { fill: none; stroke: #ffffffb0; stroke-width: 1.5 }
+.rh-needle { stroke: var(--accent); stroke-width: 3.2; stroke-linecap: round; filter: drop-shadow(0 0 6px var(--accent)) drop-shadow(0 0 2px #fff8) }
+.rh-speed { fill: #fff; font: 400 64px var(--num); text-anchor: middle; filter: drop-shadow(0 0 6px #4fd8ff36) }
+.rh-gear-plate { fill: #ffcf3314; stroke: #ffcf33c4; stroke-width: 1.5; filter: drop-shadow(0 0 4px #ffcf3355) }
 #rh-gear { fill: #fff; font: 500 21px 'Barlow Condensed'; text-anchor: middle }
-.rh-redline .rh-needle { stroke: var(--red); filter: drop-shadow(0 0 5px var(--red)) }
-.rh-redline .rh-gear-plate { stroke: var(--red); fill: #ff3b3040 }
+.rh-redline .rh-needle { stroke: var(--red); filter: drop-shadow(0 0 8px var(--red)) drop-shadow(0 0 2px #fff8) }
+.rh-redline .rh-gear-plate { stroke: var(--red); fill: #ff3b3048; filter: drop-shadow(0 0 6px #ff3b3088) }
 .rh-shift-pop { animation: rh-shift 120ms steps(3) }
 @keyframes rh-shift { from { transform: translateY(4px) } }
-.rh-ncell-base, .rh-ncell { fill: none; stroke-width: 6 }
-.rh-ncell-base { stroke: #4fd8ff38 }
-.rh-ncell { stroke: var(--boost); stroke-dasharray: 1; stroke-dashoffset: 1 }
-.rh-nitro-label { fill: var(--boost) }
-#rh-nitro.rh-full .rh-ncell { stroke: #bff1ff; filter: drop-shadow(0 0 3px var(--boost)) }
+.rh-nitro-wing-bg { fill: none; stroke: #0b0d12a6; stroke-width: 17; stroke-linecap: butt }
+.rh-ncell-base, .rh-ncell { fill: none; stroke-width: 10.5 }
+.rh-ncell-base { stroke: #4fd8ff34 }
+.rh-ncell { stroke: var(--boost); stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 4px #4fd8ff99) }
+.rh-nitro-label { fill: var(--boost); font-size: 10.5px; filter: drop-shadow(0 0 4px #4fd8ff80) }
+#rh-nitro.rh-full .rh-ncell { stroke: #c9f4ff; filter: drop-shadow(0 0 6px var(--boost)) }
 #rh-nitro.rh-nitro-gain .rh-ncell { stroke: #b3faff }
 #rh-nitro.rh-boost .rh-ncell { animation: rh-fire .28s var(--delay) ease-out }
-@keyframes rh-fire { from { stroke: #fff; stroke-width: 9 } }
+@keyframes rh-fire { from { stroke: #fff; stroke-width: 14 } }
 
 /* Callouts */
 .rh-feed { right: var(--edge); top: 36%; display: grid; justify-items: end; gap: .4em }

@@ -16,6 +16,7 @@ export interface CarVisual {
   surfaceUniforms?: CarSurfaceUniforms;
   rotorHeatUniform?: RotorHeatUniform;
   boostHex?: number;
+  headlightHex?: number;
   color: THREE.Color;
 }
 

@@ -50,6 +50,7 @@ export function nitroFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Scen
   const dir: FxPoint = { x: 0, y: 0, z: 0 };
   const s: ParticleSpawn = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size0: 1, size1: 1, alpha: 1, r: 1, g: 1, b: 1, drag: 0, gravity: 0 };
   const sp: ParticleSpawn = { ...s, floorY: 0, bounce: 0 };
+  const headCol = new THREE.Color();
 
   const active = (x: number, z: number) => {
     if (!FX.enabled || !DRIVING_FX.enabled) return false;
@@ -242,6 +243,54 @@ export function nitroFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Scen
     }
   };
 
+  /** Projected night headlight cones and crimson taillight spill onto grounded wet asphalt. */
+  const emitNightRoadLights = (car: Car, a: CarFxAnchors, nightK: number, brake: number) => {
+    const p = car.phys;
+    const n = p.support;
+    frame.dir(0, 0, 1, dir);
+    const fl = Math.hypot(dir.x, dir.z) || 1;
+    const fx = dir.x / fl, fz = dir.z / fl;
+    let ax = fx, ay = 0, az = fz;
+    const d = ax * n.nx + az * n.nz;
+    ax -= n.nx * d; ay -= n.ny * d; az -= n.nz * d;
+    const al = Math.hypot(ax, ay, az) || 1;
+    ax /= al; ay /= al; az /= al;
+    const root = car.vis.root.position;
+    const slopeY = (dist: number) => n.ny > 0.2 ? -(n.nx * fx * dist + n.nz * fz * dist) / n.ny : 0;
+
+    const beamB = DRIVING_FX.headlightBeamBrightness * nightK;
+    if (beamB > 0.001) {
+      headCol.setHex(car.vis.headlightHex ?? 0xf2f8ff);
+      frame.dir(1, 0, 0, side);
+      const sl = Math.hypot(side.x, side.z) || 1;
+      const sx = side.x / sl, sz = side.z / sl;
+      const fwdDist = a.halfLength + DRIVING_FX.headlightBeamLength * 0.42;
+      const rx = DRIVING_FX.headlightBeamLength * 0.55;
+      const ry = DRIVING_FX.headlightBeamWidth * 0.55;
+      for (const lat of [-0.55, 0.55]) {
+        const bx = root.x + fx * fwdDist + sx * lat;
+        const bz = root.z + fz * fwdDist + sz * lat;
+        const by = root.y + slopeY(fwdDist);
+        pools.glow.add(
+          bx, by + 0.02, bz, n.nx, n.ny, n.nz, ax, ay, az, rx, ry,
+          headCol.r * beamB, headCol.g * beamB, headCol.b * beamB,
+        );
+      }
+    }
+
+    const tailB = DRIVING_FX.tailRoadGlow * nightK * (0.65 + 0.9 * brake);
+    if (tailB > 0.001) {
+      const backDist = -2.4;
+      const tx = root.x + fx * backDist;
+      const tz = root.z + fz * backDist;
+      const ty = root.y + slopeY(backDist);
+      pools.glow.add(
+        tx, ty + 0.02, tz, n.nx, n.ny, n.nz, ax, ay, az, 2.2, 1.6,
+        tailB * 1.0, tailB * 0.09, tailB * 0.14,
+      );
+    }
+  };
+
   return {
     frame(dt, _alpha, time) {
       if (!FX.enabled || !DRIVING_FX.enabled) {
@@ -250,6 +299,7 @@ export function nitroFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Scen
       }
       flames.begin(time, DRIVING_FX.flameBrightness, DRIVING_FX.flameFlicker);
       const burstDecay = Math.exp(-Math.min(dt, 0.1) / 0.14);
+      const nightK = RENDER.nightGlow;
       for (let i = 0; i < world.cars.length; i++) {
         const car = world.cars[i];
         const st = state[i];
@@ -260,42 +310,71 @@ export function nitroFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Scen
           st.revision = car.phys.placementRevision;
           endTrails(st); // teleported (respawn, reset): never draw a ribbon across the map
         }
-        const b = car.boostVis;
-        if (b < 0.03 || !active(root.position.x, root.position.z)) {
+        if (!active(root.position.x, root.position.z)) {
           endTrails(st);
           st.boostTime = st.emberAcc = 0;
           continue;
         }
+        const p = car.phys;
+        const grounded = !p.airborne;
+        const b = car.boostVis;
+        const kmh = p.speed * 3.6;
+        const brake = grounded ? (world.inputs?.get(car)?.brake ?? 0) : 0;
+        const drifting = grounded && (p.drifting || p.handbraking);
+        const needNightLights = nightK > 0.15 && grounded;
+        const boostLit = b > 0.15;
+        const nightLit = !boostLit && nightK > 0.35 && grounded
+          && (kmh >= DRIVING_FX.nightTrailMinKmh || (brake > 0.15 && kmh > 40) || (drifting && kmh > 55));
+
+        if (b < 0.03 && !needNightLights && !nightLit) {
+          endTrails(st);
+          st.boostTime = st.emberAcc = 0;
+          continue;
+        }
+
         frame.update(root);
         const a = anchors[i];
-        const burstScale = 1 + 0.32 * st.burst;
-        for (let e = 0; e < a.exhausts.length; e++) {
-          const ex = a.exhausts[e];
-          frame.point(ex.x, ex.y, ex.z, at);
-          frame.dir(ex.dx, ex.dy, ex.dz, dir);
-          flames.add({
-            x: at.x, y: at.y, z: at.z, dx: dir.x, dy: dir.y, dz: dir.z,
-            length: DRIVING_FX.flameLength * (0.5 + 0.5 * b) * burstScale,
-            halfWidth: DRIVING_FX.flameWidth * (0.7 + 0.3 * b) * (1 + 0.18 * st.burst),
-            intensity: Math.min(1.2, b * (1 + 0.2 * st.burst)),
-            seed: i * 1.71 + e * 0.93,
-            r: st.colour.r, g: st.colour.g, b: st.colour.b,
-          });
+        if (needNightLights) emitNightRoadLights(car, a, nightK, brake);
+
+        if (b >= 0.03) {
+          const burstScale = 1 + 0.32 * st.burst;
+          for (let e = 0; e < a.exhausts.length; e++) {
+            const ex = a.exhausts[e];
+            frame.point(ex.x, ex.y, ex.z, at);
+            frame.dir(ex.dx, ex.dy, ex.dz, dir);
+            flames.add({
+              x: at.x, y: at.y, z: at.z, dx: dir.x, dy: dir.y, dz: dir.z,
+              length: DRIVING_FX.flameLength * (0.5 + 0.5 * b) * burstScale,
+              halfWidth: DRIVING_FX.flameWidth * (0.7 + 0.3 * b) * (1 + 0.18 * st.burst),
+              intensity: Math.min(1.2, b * (1 + 0.2 * st.burst)),
+              seed: i * 1.71 + e * 0.93,
+              r: st.colour.r, g: st.colour.g, b: st.colour.b,
+            });
+          }
+          glowAndEmbers(car, st, a, b, dt);
+        } else {
+          st.boostTime = st.emberAcc = 0;
         }
-        glowAndEmbers(car, st, a, b, dt);
-        const lit = b > 0.15;
+
+        if (!boostLit && !nightLit) {
+          endTrails(st);
+          continue;
+        }
+        const speedK = Math.min(1, Math.max(0, (kmh - DRIVING_FX.nightTrailMinKmh) / 110));
+        const nAlpha = Math.min(0.75, nightK * (0.28 + 0.34 * speedK + 0.32 * brake + (drifting ? 0.22 : 0)));
+        const tr = boostLit ? st.colour.r : 1.0;
+        const tg = boostLit ? st.colour.g : 0.08;
+        const tb = boostLit ? st.colour.b : 0.14;
+        const tWidth = boostLit ? DRIVING_FX.trailWidth * b : DRIVING_FX.trailWidth * (0.42 + 0.22 * brake);
+        const tAlpha = boostLit ? b : nAlpha;
         for (let t = 0; t < a.taillights.length; t++) {
           const trail = st.trails[t];
           const tl = a.taillights[t];
-          if (!lit) {
-            trail.active = false;
-            continue;
-          }
           frame.point(tl.x, tl.y, tl.z, at);
           const gap = trail.active ? Math.hypot(at.x - trail.x, at.y - trail.y, at.z - trail.z) : Infinity;
           if (trail.active && gap > BREAK_JUMP) trail.active = false;
           if (!trail.active || gap >= DRIVING_FX.trailStep) {
-            ribbons.extend(trail, at.x, at.y, at.z, st.colour.r, st.colour.g, st.colour.b, DRIVING_FX.trailWidth * b, b);
+            ribbons.extend(trail, at.x, at.y, at.z, tr, tg, tb, tWidth, tAlpha);
           }
         }
       }

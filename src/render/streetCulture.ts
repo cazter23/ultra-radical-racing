@@ -6,6 +6,7 @@ import { Harbour, harbourMesh } from './harbourArt';
 import type { DisplayCar } from './meetCars';
 import { festivalArt, startFestival, type StartPose } from './startFestival';
 import { pixelShop } from './tuningGarages';
+import { RENDER } from './renderConfig';
 export { pixelShop };
 
 const signs = [...CREWS,...BRANDS];
@@ -143,12 +144,13 @@ export function streetCulture(plan:NetworkCityPlan,area:StartArea,clock:THREE.IU
   mesh.name='Shinkai street culture';
   if(!low) mesh.material.onBeforeCompile=shader=>{
     shader.uniforms.uClock=clock;
+    shader.uniforms.uNight={value:RENDER.nightGlow};
     shader.uniforms.adA={value:tile(auto.name)};
     shader.uniforms.adB={value:tile(power.name)};
     shader.uniforms.cup={value:tile('BAY CUP')};
     shader.uniforms.gt={value:tile('GT45')};
     shader.uniforms.festivalTiles={value:festivalTiles};
-    shader.fragmentShader='uniform float uClock,festivalTiles; uniform vec2 adA,adB,cup,gt;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='uniform float uClock,uNight,festivalTiles; uniform vec2 adA,adB,cup,gt;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 cell = vMapUv*vec2(4.,8.);
       vec2 p = fract(cell);
@@ -171,6 +173,17 @@ export function streetCulture(plan:NetworkCityPlan,area:StartArea,clock:THREE.IU
           scan = smoothstep(.83,.88,p.x)*ring*ring*ring*ring;
         }
         diffuseColor.rgb *= 1.1 + band*1.6 + scan*1.8;
+      }
+    `).replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      vec2 eCell = floor(vMapUv * vec2(4., 8.));
+      bool isBlank = eCell.x < 0.5 && eCell.y > 6.5;
+      if (!isBlank) {
+        float ePeak = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+        float eMask = smoothstep(0.18, 0.65, ePeak);
+        totalEmissiveRadiance += diffuseColor.rgb * (0.28 + uNight * 0.44) * eMask;
+      } else if (vColor.r > 0.90 && vColor.g > 0.45 && vColor.g < 0.62 && vColor.b > 0.06 && vColor.b < 0.16) {
+        totalEmissiveRadiance += vec3(1.15, 0.72, 0.24) * uNight;
       }
     `);
   };

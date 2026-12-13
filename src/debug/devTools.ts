@@ -285,11 +285,15 @@ export function createDevTools(
   dfx.add(DRIVING_FX, 'trailWidth', 0.02, 0.6);
   dfx.add(DRIVING_FX, 'trailLife', 0.1, 2);
   dfx.add(DRIVING_FX, 'trailBrightness', 0.5, 8);
+  dfx.add(DRIVING_FX, 'nightTrailMinKmh', 60, 260, 5);
   dfx.add(DRIVING_FX, 'dustCount', 0, 60, 1);
   dfx.add(DRIVING_FX, 'dustOpacity', 0, 1);
   dfx.add(DRIVING_FX, 'nitroGlowRadius', 0.5, 8);
   dfx.add(DRIVING_FX, 'nitroGlowBrightness', 0, 3);
   dfx.add(DRIVING_FX, 'nitroGlowFlicker', 0, 0.8);
+  dfx.add(DRIVING_FX, 'headlightBeamLength', 4, 28, 1);
+  dfx.add(DRIVING_FX, 'headlightBeamBrightness', 0, 0.8, 0.02);
+  dfx.add(DRIVING_FX, 'tailRoadGlow', 0, 0.8, 0.02);
   dfx.add(DRIVING_FX, 'rearTint', 0, 1.5);
   dfx.add(DRIVING_FX, 'emberDelay', 0, 6);
   dfx.add(DRIVING_FX, 'emberRate', 0, 60);
@@ -457,6 +461,8 @@ export function createDevTools(
   fx.add(RENDER, 'contrast', 0.7, 1.5).onChange(refreshPostFx);
   fx.add(RENDER, 'shadowCool', 0, 0.5).onChange(refreshPostFx);
   fx.add(RENDER, 'highlightWarm', 0, 0.5).onChange(refreshPostFx);
+  fx.addColor(RENDER, 'shadowTint').onChange(refreshPostFx);
+  fx.add(RENDER, 'vignetteStrength', 0, 0.6, 0.01).onChange(refreshPostFx);
   const skyF = gui.addFolder('Daylight: sky & sun');
   skyF.add(RENDER, 'lookPreset', LOOK_PRESET_IDS).name('time of day').onChange((v: LookPresetId) => {
     applyLookPreset(v, renderer, bloom);
@@ -487,7 +493,7 @@ export function createDevTools(
   shadows.add(RENDER, 'shadowBias', -0.002, 0.002, 0.00001);
   shadows.add(RENDER, 'shadowNormalBias', 0, 0.5, 0.01);
   shadows.add(RENDER, 'shadowRadius', 0, 4, 0.1);
-  shadows.add(RENDER, 'carUnderglowOpacity', 0, 0.3, 0.005).onChange(refreshCarMaterials);
+  shadows.add(RENDER, 'carUnderglowOpacity', 0, 0.6, 0.005).onChange(refreshCarMaterials);
   const cityF = gui.addFolder('City (look only, rebuilds on release)');
   cityF.add(RENDER, 'cityBiome', BIOME_THEME_IDS).name('biome theme').onChange((_v: BiomeThemeId) => {
     refreshCityMaterials();
@@ -512,7 +518,7 @@ export function createDevTools(
     refreshTrackMaterials();
   });
   cityF.add(RENDER, 'lampBrightness', 0, 3).onFinishChange(rebuildCity);
-  cityF.add(RENDER, 'lampPoolStrength', 0, 0.5).onFinishChange(() => {
+  cityF.add(RENDER, 'lampPoolStrength', 0, 0.8).onFinishChange(() => {
     rebuildCity();
     refreshCityMaterials();
   });
@@ -527,6 +533,8 @@ export function createDevTools(
   roadCarF.add(RENDER, 'streetEnvIntensity', 0, 1.5, 0.01);
   roadCarF.add(RENDER, 'roadBrightness', 0.4, 1.8).onChange(refreshTrackMaterials);
   roadCarF.add(RENDER, 'roadRoughness', 0.15, 0.95).onChange(refreshTrackMaterials);
+  roadCarF.add(RENDER, 'roadWetness', 0, 1, 0.02).onChange(refreshTrackMaterials);
+  roadCarF.add(RENDER, 'wetNeonReflection', 0, 2, 0.05).onChange(refreshTrackMaterials);
   roadCarF.add(RENDER, 'markingBrightness', 0.2, 1.2, 0.02).onChange(refreshTrackMaterials);
   roadCarF.add(RENDER, 'barrierBrightness', 0.4, 1.6, 0.02).onChange(refreshTrackMaterials);
   roadCarF.add(RENDER, 'wallNeonGlow', 0, 2.5, 0.05).onChange(refreshTrackMaterials);

@@ -130,7 +130,7 @@ describe('look preset sync', () => {
         expect(pools.visible).toBe(LOOK_PRESETS[id].lampPoolStrength > 0.001);
       }
     } finally {
-      setLook('daylight');
+      setLook('night');
       disposeCityBuild();
     }
   });

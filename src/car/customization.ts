@@ -21,6 +21,10 @@ export const PAINTS: PaintOption[] = [
   { id: 'paint:ice', name: 'Ice', spec: { base: 0x91c8db, finish: 'metallic', accent: 0x243440 } },
   { id: 'paint:sand', name: 'Sand', spec: { base: 0xb99a70, finish: 'matte', accent: 0x272b30 } },
   { id: 'paint:rose', name: 'Rose', spec: { base: 0xe87d9e, finish: 'matte', accent: 0x542638 } },
+  { id: 'paint:skyline-silver', name: 'Bayside Silver', spec: { base: 0xc6d0dc, finish: 'metallic', accent: 0x1668ff } },
+  { id: 'paint:candy-red', name: 'Candy Crimson', spec: { base: 0xd41838, finish: 'pearl', accent: 0x161a24 } },
+  { id: 'paint:gold-rush', name: 'Tuner Gold', spec: { base: 0xdba428, finish: 'metallic', accent: 0x1c202a } },
+  { id: 'paint:midnight-teal', name: 'Heat Teal', spec: { base: 0x0c7c8e, finish: 'pearl', accent: 0xff246a } },
 ];
 
 export type RimStyle = 'five-spoke' | 'deep-dish' | 'turbine';
@@ -61,12 +65,17 @@ export const STANCES: StanceOption[] = [
   { id: 'stance:track', name: 'Track', drop: -0.025, camberAdd: 0.032 },
 ];
 
-export type LiveryPattern = CrewDefinition['id'] | 'clean' | 'stripes' | 'kanjo' | 'carbon-hood';
+export type LiveryPattern = CrewDefinition['id'] | 'clean' | 'stripes' | 'kanjo' | 'carbon-hood'
+  | 'skyline-twin' | 'heat-split' | 'cyber-circuit' | 'midnight-sweep';
 export interface LiveryOption { id: string; name: string; pattern: LiveryPattern }
 export const LIVERIES: LiveryOption[] = [
   { id: 'livery:clean', name: 'Clean', pattern: 'clean' },
   { id: 'livery:stripes', name: 'Twin Stripes', pattern: 'stripes' },
   { id: 'livery:kanjo', name: 'Kanjo Slash', pattern: 'kanjo' },
+  { id: 'livery:skyline-twin', name: 'Bay Twin', pattern: 'skyline-twin' },
+  { id: 'livery:heat-split', name: 'Palm Split', pattern: 'heat-split' },
+  { id: 'livery:cyber-circuit', name: '2045 Circuit', pattern: 'cyber-circuit' },
+  { id: 'livery:midnight-sweep', name: 'Midnight Sweep', pattern: 'midnight-sweep' },
   ...CREWS.map(c => ({ id: 'livery:'+c.id, name:c.name, pattern:c.id })),
   { id: 'livery:carbon-hood', name: 'Carbon Hood', pattern: 'carbon-hood' },
 ];
@@ -89,9 +98,13 @@ export const HEADLIGHTS: HeadlightOption[] = [
 
 export interface UnderglowOption { id: string; name: string; color: number | null; boost: number }
 export const UNDERGLOWS: UnderglowOption[] = [
-  { id: 'glow:stock', name: 'Subtle', color: null, boost: 1 },
+  { id: 'glow:stock', name: 'Subtle', color: null, boost: 1.65 },
+  { id: 'glow:blue', name: 'Cobalt Blue', color: 0x1478ff, boost: 4.5 },
   { id: 'glow:cyan', name: 'Electric Cyan', color: 0x00e5ff, boost: 4.5 },
   { id: 'glow:magenta', name: 'Neon Magenta', color: 0xff246a, boost: 4.5 },
+  { id: 'glow:purple', name: 'Ultraviolet', color: 0x9c28ff, boost: 4.5 },
+  { id: 'glow:lime', name: 'Acid Lime', color: 0x38ff4a, boost: 4.3 },
+  { id: 'glow:amber', name: 'Street Amber', color: 0xff7a14, boost: 4.3 },
   { id: 'glow:yellow', name: 'Signal Yellow', color: 0xffda28, boost: 4.2 },
   { id: 'glow:white', name: 'Ice White', color: 0xeaf6ff, boost: 4.0 },
   { id: 'glow:off', name: 'Off', color: 0x000000, boost: 0 },

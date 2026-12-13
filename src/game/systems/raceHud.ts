@@ -187,7 +187,15 @@ function createMinimap(world: World<Car>) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', `0 0 ${MAP_SIZE} ${MAP_SIZE}`);
   svg.setAttribute('aria-hidden', 'true');
+  const defs = svgEl('defs', '', {});
+  const grad = svgEl('linearGradient', '', { id: 'rh-cone-grad', x1: '0', y1: '1', x2: '0', y2: '0' });
+  grad.append(
+    svgEl('stop', '', { offset: '0%', 'stop-color': '#ffcf33', 'stop-opacity': '0.45' }),
+    svgEl('stop', '', { offset: '100%', 'stop-color': '#ffcf33', 'stop-opacity': '0' }),
+  );
+  defs.append(grad);
   svg.append(
+    defs,
     svgEl('path', 'rh-map-under', { d: outline.d }),
     svgEl('path', 'rh-map-road', { d: outline.d }),
   );
@@ -223,7 +231,10 @@ function createMinimap(world: World<Car>) {
     rivals.push({ car, dot });
   }
   const chevron = svgEl('g', 'rh-map-player', {});
-  chevron.append(svgEl('polygon', '', { points: '0,-10 7.5,7.5 0,3.2 -7.5,7.5' }));
+  chevron.append(
+    svgEl('path', 'rh-map-cone', { d: 'M0 0 L-16 -30 A34 34 0 0 1 16 -30 Z' }),
+    svgEl('polygon', '', { points: '0,-10 7.5,7.5 0,3.2 -7.5,7.5' }),
+  );
   svg.append(chevron);
   const move = svg.createSVGTransform();
   const turn = svg.createSVGTransform();
@@ -461,7 +472,7 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
       <span class="rh-micro">LAP</span>
       <span class="rh-lap-val" id="rh-lap">1 / ${Math.max(1, Math.round(RACE.laps))}</span>
       <span class="rh-lap-clock" id="rh-lap-time">0:00.00</span>
-      <span class="rh-best-wrap rh-best-empty" id="rh-best-wrap"><span class="rh-micro">BEST</span><span class="rh-best-val" id="rh-best-time">--:--.--</span></span>
+      <span class="rh-best-wrap rh-best-empty" id="rh-best-wrap" hidden><span class="rh-micro">BEST</span><span class="rh-best-val" id="rh-best-time">--:--.--</span></span>
     </div>
 
     <div class="rh-cluster" id="rh-cluster"></div>
@@ -636,6 +647,7 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
     setHidden(gapAheadEl, true);
     setHidden(gapBehindEl, true);
     setHidden(wrongWayEl, true);
+    setHidden(bestWrapEl, true);
     boosting = drifting = false;
     driftMetres = 0;
     nearMissCombo = 0;
@@ -726,6 +738,7 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
     if (bestCs !== lastBestCs) {
       lastBestCs = bestCs;
       bestTimeEl.textContent = bestCs < 0 ? '--:--.--' : formatTime(best);
+      setHidden(bestWrapEl, bestCs < 0);
       toggleClass(bestWrapEl, 'rh-best-empty', bestCs < 0);
     }
 

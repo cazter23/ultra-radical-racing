@@ -122,7 +122,7 @@ const trackDefs: readonly TrackDef[] = [
     selectable: true, colour: '#087e9a',
     description: 'Sweep through the city and across the bay.',
     biome: 'neoTokyo',
-    defaultLook: 'daylight',
+    defaultLook: 'night',
     crewLiveries: true,
     rivalPace: 'competitive',
     build: () => new NetworkRoute(SHINKAI_BAY_TRACK),

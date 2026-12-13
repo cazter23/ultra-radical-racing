@@ -222,7 +222,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
   // Keep one seeded draw per plot, regardless of the palette.
   const tints = RENDER.lookPreset === 'daylight' && row < 2 && h < 60
     ? originalRules(plot.district ?? 'mixed').palette
-    : [0xf6f8fc, 0xe6eef8, 0xf4f0e8, 0xeef2f8];
+    : [0xd8e0ea, 0xbec8d6, 0xccd2dc, 0xb0bccb];
   const tint = new THREE.Color(tints[Math.floor(rnd() * tints.length)]);
   const district: DistrictKind = plot.district ?? 'mixed';
   const style = plot.style ?? pickNeoTokyoStyle(cx, cz, h, row, district);
@@ -235,7 +235,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
 
   // The diagrid and ribbed atlas styles tint the entire frame, including the window surrounds.
   const frameHex = RENDER.lookPreset === 'daylight'
-    ? [0xf6f8fa, 0xdce4ee, 0xaad5f5][Math.floor(hD * 3)]
+    ? [0xd4dce6, 0x8f9eb0, 0x5c6d80][Math.floor(hD * 3)]
     : accentHex;
   if (RENDER.lookPreset === 'daylight' && (style === 3 || style === 4)) tint.setHex(frameHex);
 

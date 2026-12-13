@@ -276,4 +276,29 @@ describe('Shinkai 2045',()=>{
       }
     } finally { physics.free(); FX.enabled=original; }
   });
+  it('builds new street paints, underglows and 256px dual-zone tuner liveries within mesh budget', () => {
+    const tunerLiveries = ['livery:skyline-twin', 'livery:heat-split', 'livery:cyber-circuit', 'livery:midnight-sweep'] as const;
+    for (const livery of tunerLiveries) {
+      const { paint, mods } = resolveLoadout({
+        carId: 'shinkai-rs',
+        slots: { paint: 'paint:skyline-silver', livery, underglow: 'glow:blue' },
+      });
+      const vis = getCarModel('arcade-coupe').build(paint, mods);
+      expect(vis.body.children.filter(o => o instanceof THREE.Mesh).length).toBeLessThanOrEqual(10);
+      const paintMat = (vis.body.getObjectByName('body_paint') as THREE.Mesh).material as THREE.MeshPhysicalMaterial;
+      expect(paintMat.map?.userData.appLifetime).toBe(true);
+      expect((paintMat.map as THREE.DataTexture).image.width).toBe(256);
+      expect(vis.underglowMat.userData.customColor).toBe(0x1478ff);
+      expect(vis.headlightHex).toBe(0xf2f8ff);
+      disposeMaterials(vis.root);
+    }
+    for (const paintId of ['paint:skyline-silver', 'paint:candy-red', 'paint:gold-rush', 'paint:midnight-teal']) {
+      const { paint, mods } = resolveLoadout({ carId: 'vector-s', slots: { paint: paintId, underglow: 'glow:purple' } });
+      const vis = getCarModel('vector-wedge').build(paint, mods);
+      const mat = (vis.body.getObjectByName('body_paint') as THREE.Mesh).material as THREE.MeshPhysicalMaterial;
+      expect(Math.max(mat.color.r, mat.color.g, mat.color.b)).toBeLessThanOrEqual(0.800000001);
+      expect(vis.underglowMat.userData.customColor).toBe(0x9c28ff);
+      disposeMaterials(vis.root);
+    }
+  });
 });

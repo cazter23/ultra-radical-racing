@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { getCarModel } from '../car/models';
 import { resolveLoadout } from '../car/customization';
 import { seeded } from './city';
+import { RENDER } from './renderConfig';
 
 // The southern breakwater looks north over the promenade. Batch the steelwork by finish.
 export function bayBridge(scene: THREE.Scene) {
@@ -14,7 +15,7 @@ export function bayBridge(scene: THREE.Scene) {
     if (!batches.has(colour)) batches.set(colour, []);
     batches.get(colour)!.push(geo);
   }
-  const steel = 0xfaf6ec, blue = 0x375273, red = 0xff4639;
+  const steel = 0xc8d2de, blue = 0x375273, red = 0xff4639;
   beam(-135, 10, 920, 10, 2, 394, 12, blue);
   beam(-135, 11.5, 920, 11.5, 1, 394, 13, steel);
   beam(-135, 12, 920, 12, .1, 394, 11, 0x47536a);
@@ -50,19 +51,19 @@ function overlookLotTexture() {
   const g = c.getContext('2d')!;
   const rnd = seeded(7711);
 
-  g.fillStyle = '#6c7382';
+  g.fillStyle = '#3d4554';
   g.fillRect(0, 0, size, size);
   for (let i = 0; i < 6500; i++) {
-    const v = 92 + Math.floor(rnd() * 34);
+    const v = 54 + Math.floor(rnd() * 28);
     g.fillStyle = `rgb(${v - 3},${v},${v + 7})`;
     g.fillRect(rnd() * size, rnd() * size, 1.5, 1.5);
   }
-  // Expansion joints and darker tyre-stain patches.
+  // Expansion joints, cool damp puddle patches and tyre-stain patches.
   for (let i = 0; i < 10; i++) {
-    g.fillStyle = rnd() < 0.55 ? 'rgba(26,30,38,0.12)' : 'rgba(215,220,230,0.06)';
+    g.fillStyle = rnd() < 0.6 ? 'rgba(14, 34, 48, 0.24)' : 'rgba(20, 26, 36, 0.16)';
     g.fillRect(rnd() * size, rnd() * size, 32 + rnd() * 90, 20 + rnd() * 70);
   }
-  g.strokeStyle = 'rgba(34,40,52,0.28)';
+  g.strokeStyle = 'rgba(18, 24, 34, 0.36)';
   g.lineWidth = 2;
   for (const pos of [128, 256, 384]) {
     g.beginPath(); g.moveTo(0, pos); g.lineTo(size, pos); g.stroke();
@@ -76,7 +77,7 @@ function overlookLotTexture() {
     [260, 390, 74, 0.2, 2.6],
   ]) {
     for (const dr of [-13, 13]) {
-      g.strokeStyle = 'rgba(20, 22, 28, 0.28)';
+      g.strokeStyle = 'rgba(10, 14, 20, 0.42)';
       g.lineWidth = 7;
       g.beginPath();
       g.arc(cx, cy, radius + dr, a0, a1);
@@ -91,19 +92,23 @@ function overlookLotTexture() {
   return t;
 }
 
-export function parkingPier(scene: THREE.Scene): THREE.Group {
+export function parkingPier(scene: THREE.Scene): { meet: THREE.Group; refreshLook(): void } {
   bayBridge(scene);
   const lot = new THREE.Group();
   scene.add(lot);
   lot.position.copy(overlook);
-  const concrete = new THREE.MeshStandardMaterial({ color: 0xdce0dc });
-  const stripe = new THREE.MeshStandardMaterial({ color: 0xfff8e9 });
-  const rail = new THREE.MeshStandardMaterial({ color: 0x425672 });
+  const concrete = new THREE.MeshStandardMaterial({ color: 0x6c7582 });
+  const stripe = new THREE.MeshStandardMaterial({ color: 0xcad4e2 });
+  const rail = new THREE.MeshStandardMaterial({ color: 0x263448 });
   // Painted lines sit millimetres above the deck: pull them forward in depth so they never shimmer.
   const decal = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
-  const lines = new THREE.MeshStandardMaterial({ color: 0xfff8e9, ...decal });
+  const lines = new THREE.MeshStandardMaterial({ color: 0xd6e0ec, ...decal });
   const paintLines = new THREE.MeshStandardMaterial({ color: 0xffb41c, ...decal });
   const paint = new THREE.MeshStandardMaterial({ color: 0xffb41c });
+  const nightScale = RENDER.nightGlow > 0.2 ? 1.28 : 0.72;
+  const railCyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x00e5ff).multiplyScalar(nightScale) });
+  const railAmber = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb454).multiplyScalar(nightScale) });
+  const tentSodium = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffbe5c).multiplyScalar(RENDER.nightGlow > 0.2 ? 1.22 : 0.8) });
   // Static pieces are baked per material: ~84 deck boxes become a handful of draws.
   const batches = new Map<THREE.Material, THREE.BufferGeometry[]>();
   const place = new THREE.Object3D();
@@ -130,7 +135,13 @@ export function parkingPier(scene: THREE.Scene): THREE.Group {
   }
   const map = overlookLotTexture();
   map.repeat.set(3, 1.5);
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(64, 6, 32), new THREE.MeshStandardMaterial({ map, roughness: .86 }));
+  const deckMat = new THREE.MeshStandardMaterial({
+    map,
+    roughness: 0.86 - 0.62 * RENDER.roadWetness,
+    metalness: 0.16 * RENDER.roadWetness,
+    envMapIntensity: 0.75 + 0.65 * RENDER.roadWetness,
+  });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(64, 6, 32), deckMat);
   deck.position.set(0, -3, 6);
   deck.receiveShadow = true;
   lot.add(deck);
@@ -141,6 +152,7 @@ export function parkingPier(scene: THREE.Scene): THREE.Group {
     box(x + 2, .003, 0, .1, .006, 6, lines, -.72);
     box(x + 1.96, .09, -2.38, 1.65, .18, .19, concrete, -.72);
     box(x, .15, -9.59, 1.3, .14, .025, paint);
+    box(x, .28, -9.75, 1.4, .07, .07, (Math.abs(x) / 4) % 2 === 0 ? railCyan : railAmber);
   }
   box(0, .003, 2.65, 60, .006, .1, paintLines);
   flush(lot, false);
@@ -153,16 +165,16 @@ export function parkingPier(scene: THREE.Scene): THREE.Group {
     {
       model: 'bay-muscle',
       slots: {
-        paint: 'paint:bay-blue', wheels: 'wheel:dish', rimFinish: 'rim:gold',
-        caliper: 'caliper:cyan', stance: 'stance:lowered', livery: 'livery:stripes', underglow: 'glow:cyan',
+        paint: 'paint:skyline-silver', wheels: 'wheel:dish', rimFinish: 'rim:gold',
+        caliper: 'caliper:cyan', stance: 'stance:lowered', livery: 'livery:skyline-twin', underglow: 'glow:blue',
       },
       x: -7.8, z: -3.5, yaw: -0.74,
     },
     {
       model: 'vector-wedge',
       slots: {
-        paint: 'paint:pearl-white', wheels: 'wheel:turbine', rimFinish: 'rim:gunmetal',
-        caliper: 'caliper:magenta', stance: 'stance:track', livery: 'livery:kanjo', headlights: 'head:yellow', underglow: 'glow:magenta',
+        paint: 'paint:candy-red', wheels: 'wheel:turbine', rimFinish: 'rim:gunmetal',
+        caliper: 'caliper:magenta', stance: 'stance:track', livery: 'livery:heat-split', headlights: 'head:yellow', underglow: 'glow:magenta',
       },
       x: 3.6, z: -6.8, yaw: -0.70,
     },
@@ -198,8 +210,19 @@ export function parkingPier(scene: THREE.Scene): THREE.Group {
   // Background crew canopy off to the upper-left bay.
   add(roofGeo, tentMat, -12.2, 2.95, -5.6);
   for (const dx of [-1.6, 1.6]) for (const dz of [-1.6, 1.6]) add(legGeo, tentFrameMat, -12.2 + dx, 1.25, -5.6 + dz);
+  box(-12.2, 2.42, -5.6, 2.6, 0.08, 0.14, tentSodium);
   for (const g of [tyreGeo, coneGeo, coneBaseGeo, coneCollarGeo, roofGeo, legGeo]) g.dispose();
   flush(meet, true);
 
-  return meet;
+  function refreshLook() {
+    deckMat.roughness = 0.86 - 0.62 * RENDER.roadWetness;
+    deckMat.metalness = 0.16 * RENDER.roadWetness;
+    deckMat.envMapIntensity = 0.75 + 0.65 * RENDER.roadWetness;
+    const ns = RENDER.nightGlow > 0.2 ? 1.28 : 0.72;
+    railCyan.color.setHex(0x00e5ff).multiplyScalar(ns);
+    railAmber.color.setHex(0xffb454).multiplyScalar(ns);
+    tentSodium.color.setHex(0xffbe5c).multiplyScalar(RENDER.nightGlow > 0.2 ? 1.22 : 0.8);
+  }
+
+  return { meet, refreshLook };
 }

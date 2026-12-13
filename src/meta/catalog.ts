@@ -77,7 +77,7 @@ export const MODES: Mode[] = [{
     { key: 'traffic', name: 'Traffic', values: [false, true], default: false, available: t => t.traffic.allowed },
     { key: 'difficulty', name: 'Difficulty', values: ['easy', 'normal', 'hard'], default: 'normal' },
     { key: 'rivals', name: 'Rivals', values: [0, 1, 2, 3, 4, 5], default: 5 },
-    { key: 'look', name: 'Time of day', values: LOOK_PRESET_IDS, default: 'daylight' },
+    { key: 'look', name: 'Time of day', values: LOOK_PRESET_IDS, default: 'night' },
   ],
   defaultsFor(track) {
     const defaults = Object.fromEntries(this.options.map(o => [o.key, o.default])) as unknown as Options;

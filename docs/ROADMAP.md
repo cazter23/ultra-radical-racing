@@ -67,3 +67,10 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ⬜ Next: F11 profiling and a human full-lap review of district readability and visual quality.
 
 ✅ Race HUD: panel-less floating type, round rev/speed gauge with a nitro arc, round minimap, fading standings strips; crew standings and matching results. Next, tune readability from player feedback.
+
+## ✅ Aesthetic Pass: NFS Heat × 2F2F × 2045 Futurism
+- ✅ Pass 1 (atmosphere & wet night asphalt): teal night default, neon reflection envMap, wet puddle/streak asphalt shader, warm sodium lamps, grounded Palm City daylight, rebalanced time-of-day risk bonus.
+- ✅ Pass 2 (cars & tuner culture): wide chassis neon underglow + side tubes, projected night headlight cones, crimson night taillight trails, night rim sheen, crew rival underglow, 4 new paints/underglows and 256 px dual-zone side-flank tuner liveries.
+- ✅ Pass 3 (city materials & Akiba night): de-pastelled district/tower palettes and downtown atlas, nocturnal office/storefront lighting, neon-bordered Akiba signage, coastal palms, darker sidewalks, and warm sodium start-festival tent lighting.
+- ✅ Pass 4 (showroom, Car Meet & panel-less menus): sleek chrome/cyan SVG logos, dedicated Midnight Underground Car Meet venue (`carMeetStage.ts`) with neon speed-shop bays, overpass, crowd & key/rim lighting, dark-neon floating Garage bay with Night/Day studio toggle, panel-less Title/Home, smoked-glass Options with live Time-of-Day 3D preview, and cohesive Pause/Results.
+- ✅ Midnight Meet: Shinkai PA, three workshop bays, crew gatherings, wet reflections and continuous menu camera drift. Next up is player feedback on framing and readability.

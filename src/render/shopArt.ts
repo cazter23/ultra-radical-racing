@@ -2,8 +2,23 @@ import { BUSINESSES, type Business } from './districts';
 
 type Pen = CanvasRenderingContext2D;
 type Shop = typeof BUSINESSES[number];
-const cream = '#fff7dd';
-const navy = '#182e49';
+const cream = '#eef4fa';
+const navy = '#101826';
+const signNeon: Record<Shop['word'], string> = {
+  CAFE: '#00e8ff',
+  MART: '#32ff96',
+  NOODLES: '#ff385c',
+  BAKERY: '#ffb830',
+  BLOOMS: '#ff36a8',
+  BOOKS: '#5cb8ff',
+  PHARMACY: '#2ef2a2',
+  TECH: '#00d8ff',
+  GAMES: '#b85cff',
+  WEAR: '#ff4d8d',
+  BIKES: '#ff7a29',
+  WASH: '#38d6ff',
+};
+const darkBackings = ['#09111f', '#0d1729', '#121528'] as const;
 
 function disc(g: Pen, x: number, y: number, r: number) {
   g.beginPath();
@@ -85,28 +100,50 @@ export function paintSigns(shops: Business[]) {
   g.textBaseline = 'middle';
   for (const { type, name, slot } of shops) {
     const shop = BUSINESSES[type];
-    const color = '#' + shop.color.toString(16).padStart(6, '0');
-    const light = shop.layout === 'cream';
-    const ink = light ? color : cream, paper = light ? cream : color;
+    const neon = signNeon[shop.word];
+    const backing = darkBackings[(slot + type) % darkBackings.length];
     g.save();
     g.translate(slot%8*256, Math.floor(slot/8)*128);
-    g.fillStyle = paper;
+    g.fillStyle = backing;
     g.fillRect(0, 0, 256, 128);
-    g.fillStyle = ink;
+
+    // Subtle dark-navy header stripe or neon base band per shop layout, framed by crisp neon border tubes.
     if (shop.layout === 'band') {
-      g.fillStyle = '#ffca32';
-      g.fillRect(0, 39, 216, 6);
+      g.fillStyle = neon;
+      g.fillRect(4, 39, 208, 5);
+    } else if (shop.layout === 'solid') {
+      g.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      g.fillRect(6, 5, 204, 36);
+      g.fillStyle = neon;
+      g.fillRect(6, 5, 6, 36);
     }
-    g.translate(5, 4);
-    icon(g, shop.icon, ink, paper);
-    g.translate(-5, -4);
-    g.fillStyle = ink;
-    g.font = light ? 'bold 26px serif' : 'italic 900 28px sans-serif';
-    g.fillText(name + ' ' + shop.word, 129, shop.layout === 'band' ? 23 : 26, 158);
+    g.strokeStyle = neon;
+    g.lineWidth = 2.5;
+    g.strokeRect(4.5, 3.5, 207, 41);
+    g.strokeStyle = 'rgba(238, 244, 250, 0.45)';
+    g.lineWidth = 1;
+    g.strokeRect(7.5, 6.5, 201, 35);
+
+    g.translate(6, 4);
+    icon(g, shop.icon, neon, backing);
+    g.translate(-6, -4);
+    g.fillStyle = '#f2f8ff';
+    g.font = 'italic 900 26px sans-serif';
+    g.fillText(name + ' ' + shop.word, 129, shop.layout === 'band' ? 22 : 25, 152);
+
+    // Vertical neon-bordered blade sign on the right 40 × 128 strip.
     g.translate(216, 0);
-    icon(g, shop.icon, ink, paper);
-    g.font = '900 20px sans-serif';
-    for (let i = 0; i < name.length; i++) g.fillText(name[i], 20, 41 + (i+0.5)*82/name.length);
+    g.fillStyle = backing;
+    g.fillRect(0, 0, 40, 128);
+    g.strokeStyle = neon;
+    g.lineWidth = 2.5;
+    g.strokeRect(3.5, 3.5, 33, 121);
+    g.fillStyle = neon;
+    g.fillRect(5, 42, 30, 3);
+    icon(g, shop.icon, neon, backing);
+    g.fillStyle = '#f2f8ff';
+    g.font = '900 19px sans-serif';
+    for (let i = 0; i < name.length; i++) g.fillText(name[i], 20, 48 + (i+0.5)*76/name.length);
     g.restore();
   }
   return canvas;
@@ -121,31 +158,37 @@ export function paintDisplays(g: Pen) {
       g.fillStyle = c;
       g.fillRect(x, y, w, h);
     };
-    const colors = ['#ffbc49', '#f45948', '#64dbc5', cream];
-    box(0, 0, 170, 128, '#437389');
-    box(0, 0, 170, 30, '#b1e7ef');
-    box(0, 29, 170, 5, navy);
+    const colors = ['#ff9e38', '#ff3b6b', '#2ce8e0', '#eef4fa'];
+    const grad = g.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0, '#3a2b1c');
+    grad.addColorStop(0.32, '#2b241d');
+    grad.addColorStop(1, '#161f2b');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 170, 128);
+    box(0, 0, 170, 26, '#ffd482');
+    box(0, 26, 170, 6, '#ff9f40');
+    box(0, 31, 170, 5, navy);
     box(0, 110, 170, 18, navy);
     for (let j = 0; j < 4; j++) {
       const x = 5 + j*40;
       switch (display) {
         case 'tables': case 'counter':
-          box(x+16, 34, 2, 14, navy);
-          box(x+9, 47, 17, 6, '#ffd25a');
-          box(x, 75, 36, 6, cream); box(x+15, 80, 6, 30, navy);
+          box(x+16, 36, 2, 13, navy);
+          box(x+9, 48, 17, 6, '#ffd482');
+          box(x, 75, 36, 6, '#c8d2de'); box(x+15, 80, 6, 30, navy);
           box(x+8, 63, 12, 12, colors[j]);
           box(x, 91, 12, 19, colors[j]);
-          if (display === 'counter') box(x, 35, 39, 21, '#e44c33');
+          if (display === 'counter') box(x, 36, 39, 20, '#ff483b');
           break;
         case 'flowers':
-          box(x+6, 81, 29, 29, cream);
+          box(x+6, 81, 29, 29, '#c8d2de');
           box(x+9, 57, 24, 24, '#258a56');
           for (let k = 0; k < 3; k++) {
             g.fillStyle = colors[j]; disc(g, x+10+k*10, 59-13*(k%2), 9);
           }
           break;
         case 'racks': case 'bikes': case 'washers':
-          box(x, 49, 40, 4, cream);
+          box(x, 49, 40, 4, '#c8d2de');
           g.save();
           g.translate(x, display === 'washers' ? 70 : 51);
           icon(g, display === 'racks' ? 'shirt' : display === 'bikes' ? 'bike' : 'washer',
@@ -159,23 +202,23 @@ export function paintDisplays(g: Pen) {
           break;
         default:
           for (const y of [59, 84, 109]) {
-            box(x, y, 40, 4, cream);
+            box(x, y, 40, 4, '#b8c4d2');
             if (display === 'bread') {
               for (const dx of [10, 29]) {
                 g.fillStyle = (j+y)%2 ? '#f9aa45' : '#d58632';
                 disc(g, x+dx, y-9, 9);
-                box(x+dx-4, y-14, 2, 6, cream);
-                box(x+dx+1, y-14, 2, 6, cream);
+                box(x+dx-4, y-14, 2, 6, '#ffe4b5');
+                box(x+dx+1, y-14, 2, 6, '#ffe4b5');
               }
             } else for (let k = 0; k < 4; k++) {
               const h = display === 'books' ? 21-k%3*3 : 12+k*2;
               box(x+k*10, y-h, display === 'books' ? 9 : 7, h,
-                display === 'medicine' ? (k%2 ? cream : '#62dba4') : colors[(j+k+y)%4]);
+                display === 'medicine' ? (k%2 ? '#eef4fa' : '#32e8a0') : colors[(j+k+y)%4]);
             }
           }
       }
     }
-    for (const x of [0, 55, 111, 166]) box(x, 0, 4, 128, cream);
+    for (const x of [0, 55, 111, 166]) box(x, 0, 4, 128, '#1e2736');
     g.restore();
   });
 }

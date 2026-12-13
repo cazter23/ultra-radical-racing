@@ -14,6 +14,7 @@ import {
   itemPrice,
 } from '../meta/economy';
 import { buyCar, buyParts, isCarOwned, isSlotOwned, loadoutFor, slotContentKind } from '../meta/garage';
+import type { LookPresetId } from '../render/lookPresets';
 import { getTrackDef, TRACKS } from '../tracks/registry';
 import { artwork, circuit } from './circuit';
 import type { Context, Player, Screen } from './stack';
@@ -89,9 +90,19 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     const finish = () => {
       player.loadout = loadoutFor(ctx.garage, ctx.garage.activeCarId);
       // Drop unbought previewed parts or cars from the showroom car behind the next screen.
+      ctx.setLook?.('night');
       ctx.preview(player.loadout);
       done();
     };
+
+    let studioLook: LookPresetId = 'night';
+    const lookToggle = button('Light · Night', () => {
+      studioLook = studioLook === 'night' ? 'daylight' : 'night';
+      lookToggle.textContent = studioLook === 'night' ? 'Light · Night' : 'Light · Day';
+      ctx.setLook?.(studioLook);
+    }, 'studio-look-toggle');
+    lookToggle.tabIndex = -1;
+    lookToggle.onmousedown = e => e.preventDefault();
 
     const cashPill = el('div', 'cash-pill');
     const cashValue = el('strong', '');
@@ -374,10 +385,11 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       return b;
     }));
     strip.prepend(el('span', '', 'P' + (player.index + 1)));
-    body.append(strip, cashPill, byline, specs, modTabs, modPanel, buyBar, cards, confirm);
+    body.append(strip, cashPill, lookToggle, byline, specs, modTabs, modPanel, buyBar, cards, confirm);
     showGroup();
   }, backCtx => {
     player.loadout = loadoutFor(backCtx.garage, backCtx.garage.activeCarId);
+    backCtx.setLook?.('night');
     backCtx.preview(player.loadout);
     backCtx.nav.pop();
   });
@@ -397,6 +409,8 @@ function options(mode: Mode, next: () => void) {
     body.append(el('p', '', route.name + '   /   ' + ctx.players.map(p => `${getCar(p.loadout.carId).name} (${className(p.loadout.carId)})`).join(' + ')));
 
     const defaults = mode.defaultsFor(route);
+    ctx.preview(ctx.players[0].loadout, 'home');
+    ctx.setLook?.((ctx.options.look ?? defaults.look) as LookPresetId);
     const riskCard = el('aside', 'risk-card');
     const renderRisk = () => {
       const merged = { ...defaults, ...ctx.options };
@@ -452,6 +466,7 @@ function options(mode: Mode, next: () => void) {
       const choices = values.includes(defaultValue) ? values : [...values, defaultValue];
       const row = option<Options[keyof Options]>(o.name, choices, ctx.options[o.key] ?? defaultValue, value => {
         ctx.options = { ...ctx.options, [o.key]: value };
+        if (o.key === 'look') ctx.setLook?.(value as LookPresetId);
         renderRisk();
       }, label);
       if (o.available && !o.available(route)) {

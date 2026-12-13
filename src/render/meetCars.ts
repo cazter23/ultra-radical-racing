@@ -46,8 +46,8 @@ export interface DisplayCar {
   wing?: WingStyle;
   groupKey?: string;
 }
-export function meetCars(area: StartArea, extra:DisplayCar[] = []) {
-  const lineup = area.meet.cars.map(([x,z],i)=>({
+export function meetCars(area: StartArea | undefined, extra:DisplayCar[] = []) {
+  const lineup = (area?.meet.cars ?? []).map(([x,z],i)=>({
     x,z,y:0.1,yaw:-Math.sign(x)*(i%2 ? 1.28 : 1.82),crew:gridCrew(i),
   }));
   const models = Object.values(CAR_MODELS);

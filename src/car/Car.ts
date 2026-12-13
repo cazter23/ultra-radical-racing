@@ -212,7 +212,7 @@ export class Car implements CarEntity {
 
     const brakeCurve = brakeDemand > 0 ? Math.pow(brakeDemand, 0.78) : 0;
     if (tailMat) {
-      const tailGain = 2.2 + brakeCurve * 3.4;
+      const tailGain = 2.2 + brakeCurve * 2.2;
       tailMat.color.setRGB(1.0, 0.078 + brakeCurve * 0.082, 0.188 - brakeCurve * 0.068).multiplyScalar(tailGain);
     }
 
@@ -233,6 +233,6 @@ export class Car implements CarEntity {
     const fullPulse = FX.enabled && p.nitro >= 0.999 ? 0.5 + 0.5 * Math.sin(time * 8) : 0;
     const glowHex = (this.vis.underglowMat.userData?.customColor as number | null | undefined) ?? this.hex;
     this.vis.underglowMat.color.setHex(glowHex).multiplyScalar(0.55 + b * 0.8 + fullPulse * 0.25);
-    this.vis.stripMat.color.setHex(glowHex).multiplyScalar(2.2 + b * (1.6 + 0.55 * Math.sin(time * 19)));
+    this.vis.stripMat.color.setHex(glowHex).multiplyScalar((0.55 + 1.25 * RENDER.nightGlow) + b * (1.2 + 0.35 * Math.sin(time * 19)));
   }
 }

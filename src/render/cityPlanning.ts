@@ -36,8 +36,8 @@ export const GUARDRAIL_HEIGHT = 0.96;
 export const CHEVRON_HEIGHT = 3.33;
 export const TUNNEL_APEX = 9.4;
 
-export const LAMP_COOL = 0xd2e4f8;
-export const LAMP_WARM = 0xe8eff8;
+export const LAMP_COOL = 0x8ceeff;
+export const LAMP_WARM = 0xffb454;
 
 // ---- deterministic helpers (copies of buildingMaterials.seeded / buildingPrefabs.hash01, kept Node-safe) --
 

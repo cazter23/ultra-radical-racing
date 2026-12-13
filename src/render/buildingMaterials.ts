@@ -12,8 +12,8 @@ import { RENDER } from './renderConfig';
 
 // Map authored neon IDs at batch creation. Signals and hazard lamps use glow() directly.
 const summerPaint = new Map([
-  [0x00e8ff, 0x318ce8], [0xff9a28, 0xffc526],
-  [0x38b8ff, 0xfffaf0], [0x76ff4a, 0x56d9aa],
+  [0x00e8ff, 0x1e78b4], [0xff9a28, 0xd98a26],
+  [0x38b8ff, 0x4b94c8], [0x76ff4a, 0x2e9e6c],
 ]);
 
 /** Deterministic spatial hash in [0, 1) — drives architectural detail without perturbing seeded RNG. */
@@ -22,7 +22,7 @@ export function hash01(x: number, z: number, salt: number) {
   return s - Math.floor(s);
 }
 
-const summerAccents = [0xff503e, 0x318ce8, 0xffc526, 0x56d9aa, 0xfffaf0];
+const summerAccents = [0xd83b54, 0x1e78b4, 0xd99224, 0x2e9e6c, 0xc8d2de];
 
 export function cityAccent(hex: number, intensity = 1, x = 0, z = 0) {
   const day = RENDER.lookPreset === 'daylight';
@@ -539,16 +539,16 @@ function paintIndustrialVault(p: DualPainter, tile: number, rnd: () => number) {
 /** One 3.3 m floor per cell. Shop glass reaches the pavement, flats have paired sashes. */
 function paintResidential(p: DualPainter, tile: number) {
   const size = tile / WIN_CELLS;
-  rect(p, 0, 0, tile, tile, '#fff9eb', 0.82, 0, 0.05);
+  rect(p, 0, 0, tile, tile, '#d4dae2', 0.82, 0, 0.05);
   for (let y = 0; y < tile; y += size) {
     for (let x = 0; x < tile; x += size) {
-      rect(p, x, y, size, 1, '#a6afa9', 0.5, 0, 0.1);
-      rect(p, x, y, 1, size, '#dee1da', 0.5, 0, 0.1);
-      rect(p, x + 4, y + 6, 24, 18, '#354154', 0.35, 0, 0.2);
-      rect(p, x + 5, y + 7, 22, 16, '#6594ab', 0.2, 1, 0.1);
-      rect(p, x + size/2, y + 7, 1.5, 16, '#f5efe3', 0.7, 0, 0.2);
-      rect(p, x + 5, y + 11, 22, 1, '#485563', 0.6, 0, 0.15);
-      rect(p, x + 3, y + 24, 26, 2, '#fffefa', 1, 0, 0.1);
+      rect(p, x, y, size, 1, '#8b95a4', 0.5, 0, 0.1);
+      rect(p, x, y, 1, size, '#b4beca', 0.5, 0, 0.1);
+      rect(p, x + 4, y + 6, 24, 18, '#243448', 0.35, 0, 0.2);
+      rect(p, x + 5, y + 7, 22, 16, '#28506e', 0.2, 1, 0.1);
+      rect(p, x + size/2, y + 7, 1.5, 16, '#d4dae2', 0.7, 0, 0.2);
+      rect(p, x + 5, y + 11, 22, 1, '#3b4a5c', 0.6, 0, 0.15);
+      rect(p, x + 3, y + 24, 26, 2, '#eef2f6', 1, 0, 0.1);
     }
   }
 }
@@ -593,19 +593,19 @@ function downtownAtlas() {
     if (tile<5) {
       // Four by four bays. Keep a wide masonry pier between openings so that
       // the downsampled tower still reads as stone from the opposite shore.
-      const wall = ['#efe8d8','#e8bf97','#fffdf1','#accad4','#f7ebd5'][tile];
-      const shadow = ['#ad9e88','#ad7f5f','#b6b8b3','#516778','#ae9d89'][tile];
+      const wall = ['#c8cfd8','#5e6978','#b8c1cc','#4c6d86','#c9c3b8'][tile];
+      const shadow = ['#7a8492','#38414e','#76808c','#2c4152','#827c72'][tile];
       fill(0,0,512,512,wall);
       for (let j=0;j<4;j++) for (let i=0;i<4;i++) {
         const x=i*128, y=j*128;
-        const pane = ['#576e76','#405762','#69858d','#4f636a'][(i+3*j+i*j+tile)%4];
+        const pane = ['#223b4e','#1a2f40','#2b4a60','#1e3547'][(i+3*j+i*j+tile)%4];
         if (tile===3) {
-          fill(x,y,128,128,j%2 ? '#79a6bb' : '#86adbf');
+          fill(x,y,128,128,j%2 ? '#3e5c72' : '#47687f');
           fill(x,y,128,21,'#405868');
           fill(x,y+2,128,14,'#7392a5');
           for (let u=0;u<128;u+=32) {
             fill(x+u,y,7,128,'#324a56');
-            fill(x+u+1,y,3,128,'#d5eff8');
+            fill(x+u+1,y,3,128,'#9ec2d8');
             fill(x+u+7,y+21,3,107,'#58788a');
           }
           continue;
@@ -613,13 +613,13 @@ function downtownAtlas() {
         if (tile===2) {
           // Broad paired ribbon windows behind heavy precast floor slabs.
           fill(x,y,128,9,'#d6d9d7');
-          fill(x,y+9,128,3,'#fffef5');
+          fill(x,y+9,128,3,'#e4eaf2');
           fill(x,y+37,128,62,'#384b54');
           fill(x,y+47,128,49,pane);
           fill(x+62,y+38,5,61,'#a8aca8');
           fill(x,y+98,128,6,'#a0a5a2');
           if (i%2===0) {
-            fill(x,y,30,128,'#f9f6eb');
+            fill(x,y,30,128,'#d4dbe4');
             fill(x+28,y+32,6,72,'#b4b7b1');
           }
           continue;
@@ -629,7 +629,7 @@ function downtownAtlas() {
         const width = 128-2*pad, height = y+110-lintel;
         // Spandrel with metal drip edge and ashlar joints at the corners.
         fill(x,y,128,3,shadow);
-        fill(x,y+3,128,3,'#fffbed');
+        fill(x,y+3,128,3,'#dfe5ec');
         fill(x,y+15,128,2,shadow);
         fill(x,y,2,128,shadow);
         for (let k=0;k<3;k++) {
@@ -643,14 +643,14 @@ function downtownAtlas() {
         fill(left+7,lintel+12,width-12,4,'#93a1a2');
         fill(x+62,lintel,5,height,'#263c47');
         fill(x+63,lintel,2,height,'#b6b3a4');
-        fill(left-5,y+110,width+10,5,'#fffbed');
+        fill(left-5,y+110,width+10,5,'#dfe5ec');
         fill(left-5,y+115,width+10,3,shadow);
         if (tile===4) {
-          fill(left+8,lintel+12,12,52,'#efceaa');
+          fill(left+8,lintel+12,12,52,'#5c6f7e');
           fill(x,y+78,128,38,'#81999b');
           for (let u=0;u<128;u+=16) fill(x+u,y+78,3,38,'#495860');
           fill(x,y+77,128,5,'#513f37');
-          fill(x,y+115,128,11,'#fffaef');
+          fill(x,y+115,128,11,'#dfe5ec');
         }
       }
     } else {
@@ -1102,8 +1102,8 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
         float metalSpec = pow(ndh, mix(18.0, 52.0, metalness)) * (0.14 + 0.52 * metalness) * sunLit * uSpecular;
         float claddingFres = pow(1.0 - max(0.0, dot(pN, viewVec)), 3.0) * metalness * 0.24 * uSpecular;
         #ifdef SUMMER_DAY
-          // The atlas is shared with night. Lift graphite toward plaster before applying paint.
-          vec3 panel = mix(diffuseColor.rgb, vec3(0.94, 0.91, 0.85), 0.32);
+          // Subtle neutral lift so shared dark steel/concrete towers stay readable in daylight without pastel wash.
+          vec3 panel = mix(diffuseColor.rgb, vec3(0.86, 0.88, 0.90), 0.08);
         #else
           vec3 panel = diffuseColor.rgb;
         #endif
@@ -1159,9 +1159,14 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
         }
 
         if (vQuad.x < 0.0 && roof < 0.5) {
-          finalRgb = texture2D(uSigns, vTileUv).rgb * (0.42 + light * 0.72);
+          vec3 sCol = texture2D(uSigns, vTileUv).rgb;
+          float sPeak = max(sCol.r, max(sCol.g, sCol.b));
+          float sNeon = smoothstep(0.32, 0.72, sPeak) * clamp(uNightGlow, 0.0, 1.0);
+          finalRgb = sCol * (0.42 + light * 0.72 + sNeon * 0.92);
         } else if (vQuad.y > 0.6 && vQuad.x < 0.1 && roof < 0.5) {
-          finalRgb = mix(finalRgb, diffuseColor.rgb * (0.32 + light * 0.62), 0.74);
+          float dPeak = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+          float dWarm = smoothstep(0.36, 0.78, dPeak) * clamp(uNightGlow, 0.0, 1.0);
+          finalRgb = mix(finalRgb, diffuseColor.rgb * (0.32 + light * 0.62 + dWarm * 0.68), 0.78);
         }
         if (vQuad.x > 0.99 && roof < 0.5) {
           // Perspective interpolation can land just below a row boundary.
@@ -1170,7 +1175,8 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
           vec2 scale = vec2(0.25,0.5);
           vec2 coord = (cell + 0.004 + fract(vTileUv)*0.992)*scale;
           vec3 paint = textureGrad(uDowntown,coord,dFdx(vTileUv)*scale,dFdy(vTileUv)*scale).rgb;
-          finalRgb = paint * (0.4 + 0.78*light);
+          float dtAmb = mix(0.40, 0.18, clamp(uNightGlow, 0.0, 1.0));
+          finalRgb = paint * (dtAmb + 0.78*light);
           if (tile < 4.5) {
             float pane = smoothstep(0.01,0.08,paint.b-paint.r);
             float glazing = tile == 3.0 ? 0.42 : tile == 4.0 ? 0.18 : 0.065;
@@ -1178,6 +1184,10 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
             vec3 sky = mix(uSkyHorizon,uSkyTint,smoothstep(0.0,0.65,reflected.y));
             finalRgb *= mix(cityTint,vec3(1.),pane);
             finalRgb = mix(finalRgb,sky,pane*glazing*uSpecular);
+            float winHash = ntHash(floor(vTileUv * 4.0) + vInstHash * 19.3 + tile * 3.1);
+            float officeLit = pane * smoothstep(0.56, 0.64, winHash) * clamp(uNightGlow, 0.0, 1.0);
+            vec3 officeCol = mix(vec3(0.45, 0.85, 1.0), vec3(1.0, 0.84, 0.55), step(0.35, fract(winHash * 11.7)));
+            finalRgb += officeCol * officeLit * 0.62;
           }
         } else if (vQuad.y > 0.6 && vQuad.x > 0.49 && roof < 0.5) {
           finalRgb = mix(cityTint, vec3(1.0), brandMask) * light;
@@ -1217,10 +1227,12 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
     roughness: 0.36,
   });
   const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const pavementScale = () => 0.74 + 0.44 * (1 - Math.min(1, RENDER.nightGlow));
+  const pavementRoughness = () => 0.86 - 0.36 * Math.min(1, RENDER.roadWetness);
   const pavement = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(pal.pavementBase).multiplyScalar(1.36),
+    color: new THREE.Color(pal.pavementBase).multiplyScalar(pavementScale()),
     map: paveTex,
-    roughness: 0.86,
+    roughness: pavementRoughness(),
     metalness: 0.04,
   });
 
@@ -1287,6 +1299,7 @@ export function updateBuildingMaterials(mats: BuildingMaterials) {
   u.uSkyTop.value.set(RENDER.skyTop);
   u.uSkyHorizon.value.set(RENDER.skyHorizon);
   mats.dark.color.setHex(pal.metalColor);
-  mats.pavement.color.set(pal.pavementBase).multiplyScalar(1.36);
+  mats.pavement.color.set(pal.pavementBase).multiplyScalar(0.74 + 0.44 * (1 - Math.min(1, RENDER.nightGlow)));
+  mats.pavement.roughness = 0.86 - 0.36 * Math.min(1, RENDER.roadWetness);
   mats.pool.visible = RENDER.lampPoolStrength > 0.001;
 }

@@ -7,8 +7,9 @@ const START = -135;
 const SWEEP = 270;
 /** Needle and lit-arc resolution: steps across the full dial. */
 export const RPM_STEPS = 240;
-const NITRO_FROM = 212;
-const NITRO_TO = 148;
+const NITRO_R = R + 27;
+const NITRO_FROM = 216;
+const NITRO_TO = 282;
 const NITRO_CELLS = 8;
 
 export function speedDigits(speed: number) {
@@ -55,12 +56,12 @@ function dial(maxK: number, redFrom: number) {
 }
 
 function nitroCells() {
-  const span = (NITRO_FROM - NITRO_TO) / NITRO_CELLS;
-  let cells = '';
+  const span = (NITRO_TO - NITRO_FROM) / NITRO_CELLS;
+  let cells = `<path class="rh-nitro-wing-bg" d="${arc(NITRO_R, NITRO_FROM - 2, NITRO_TO + 2)}"/>`;
   for (let i = 0; i < NITRO_CELLS; i++) {
-    const a = NITRO_FROM - i * span - 0.9;
-    const b = NITRO_FROM - (i + 1) * span + 0.9;
-    const d = arc(R, a, b);
+    const a = NITRO_FROM + i * span + 0.9;
+    const b = NITRO_FROM + (i + 1) * span - 0.9;
+    const d = arc(NITRO_R, a, b);
     cells += `<path class="rh-ncell-base" d="${d}"/><path class="rh-ncell" d="${d}" pathLength="1" style="--delay:${i * 24}ms"/>`;
   }
   return cells;
@@ -71,8 +72,9 @@ function nitroCells() {
  * where the red zone starts as a fraction of the dial.
  */
 export function instruments(cluster: HTMLElement, maxK: number, redFrom: number) {
+  const [nx, ny] = point(NITRO_R, NITRO_FROM - 11);
   cluster.innerHTML = `
-    <svg viewBox="0 0 240 232" class="rh-face" aria-hidden="true">
+    <svg viewBox="-26 0 266 236" class="rh-face" aria-hidden="true">
       <circle class="rh-dial-bg" cx="${CX}" cy="${CY}" r="${R + 14}"/>
       <path class="rh-dial-track" d="${arc(R + 6, START, START + SWEEP)}"/>
       <path class="rh-dial-red" d="${arc(R + 6, dialAngle(redFrom), START + SWEEP)}"/>
@@ -87,7 +89,7 @@ export function instruments(cluster: HTMLElement, maxK: number, redFrom: number)
         <text id="rh-gear" x="${CX}" y="${CY + 67}">1</text>
       </g>
       <g id="rh-nitro" aria-label="Nitro">${nitroCells()}
-        <text class="rh-dial-unit rh-nitro-label" x="${CX}" y="${CY + R + 15}">N₂O</text>
+        <text class="rh-dial-unit rh-nitro-label" x="${nx}" y="${r1(ny + 4)}">N₂O</text>
       </g>
     </svg>`;
   const svg = cluster.querySelector('svg')!;

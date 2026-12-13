@@ -5,21 +5,22 @@ import { getCarModel } from './models';
 import { resolveLoadout, type CarLoadout } from './customization';
 import { clearCarMaterials } from './carMesh';
 import { disposeScene } from '../game/Game';
-import { disposeEnvironment, buildEnvironment, prepareSunMeshes, updateSunShadow } from '../render/environment';
-import { LOOK_PRESETS } from '../render/lookPresets';
+import { applyLookPreset, disposeEnvironment, buildEnvironment, prepareSunMeshes, updateSunShadow } from '../render/environment';
+import { LOOK_PRESET_IDS, LOOK_PRESETS, type LookPresetId } from '../render/lookPresets';
 import { RENDER } from '../render/renderConfig';
-import { overlook, parkingPier } from '../render/bayOverlook';
+import { carMeetOrigin, carMeetYaw, buildCarMeetStage } from '../render/carMeetStage';
 import { modelBackdrop } from '../render/modelBackdrop';
 import { disposeCityBuild } from '../render/city';
 import { createPostFx } from '../render/postfx';
 import { getTrackDef } from '../tracks/registry';
 
-// Horizontal orbit angle, distance, height above deck and horizontal framing.
+// Horizontal orbit angle, distance, height above deck, horizontal framing, look-at height,
+// and extra look-at lift per unit of narrowness (meet shots pull back on narrow windows and would show mostly floor).
 const shots = {
-  title: [0.66, 7.25, 1.06, .155],
-  home: [0.84, 7.40, 1.28, .15],
-  picker: [1.02, 7.85, 1.36, .16],
-  garage: [0.78, 7.85, 1.32, .15],
+  title: [0.76, 6.94, 1.25, .153, 1.42, 1.3],
+  home: [0.91, 7.08, 1.33, .152, 1.38, 1.3],
+  picker: [1.02, 7.85, 1.36, .16, .87, 0],
+  garage: [0.78, 7.85, 1.32, .15, .87, 0],
 };
 export type Shot = keyof typeof shots;
 
@@ -29,16 +30,24 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   const loadout = typeof initial === 'string'
     ? { carId: params!.get('car') ?? 'default', slots: { paint: params!.get('paint') ?? '' } } : initial;
   const resolved = resolveLoadout(loadout);
-  if (!params) {
-    RENDER.lookPreset = 'daylight';
-    Object.assign(RENDER, LOOK_PRESETS.daylight);
-  }
+  const lookParam = params?.get('look');
+  const look: LookPresetId = lookParam && LOOK_PRESET_IDS.includes(lookParam as LookPresetId)
+    ? (lookParam as LookPresetId)
+    : 'night';
+  RENDER.lookPreset = look;
+  Object.assign(RENDER, LOOK_PRESETS[look]);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 7000);
-  buildEnvironment(scene, getTrackDef(params ? 'legacy' : 'c1-shinkai-bay').build());
-  const origin = params ? new THREE.Vector3(0, .12, 0) : overlook;
-  const yaw = -.82;
-  const meetGroup = params ? null : parkingPier(scene);
+  buildEnvironment(scene, getTrackDef('legacy').build(), { skipCity: true });
+  const origin = params ? new THREE.Vector3(0, .12, 0) : carMeetOrigin;
+  const yaw = carMeetYaw;
+  let stageKit = params ? null : buildCarMeetStage(scene, RENDER.gfxPreset === 'low', camera);
+  function releaseStage() {
+    if (!stageKit) return;
+    stageKit.dispose();
+    disposeScene(stageKit.stage);
+    stageKit = null;
+  }
   let modelName = resolved.car.name;
   let visual = getCarModel(resolved.car.model).build(resolved.paint, resolved.mods);
   function place() {
@@ -47,9 +56,26 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     scene.add(visual.root);
   }
   place();
+  stageKit?.setHero(resolved.car.id,resolved.paint.base,visual);
+  const key = new THREE.DirectionalLight(0xfff0dc, 0);
+  key.position.set(origin.x - 10, origin.y + 8, origin.z + 12);
+  key.target.position.copy(origin);
+  const rim = new THREE.DirectionalLight(0x5ce4ff, 0);
+  rim.position.set(origin.x + 12, origin.y + 5, origin.z - 10);
+  rim.target.position.copy(origin);
+  const fill = new THREE.PointLight(0xd8efff, 0, 14, 1.6);
+  fill.position.set(origin.x - 1.5, origin.y + 4.4, origin.z + 2.5);
+  scene.add(key, key.target, rim, rim.target, fill);
+  function syncLights() {
+    const n = Math.min(1, RENDER.nightGlow);
+    key.intensity = 1.05 * n;
+    rim.intensity = 1.21 * n;
+    fill.intensity = 1.4 * n;
+  }
+  syncLights();
   if (params) {
     const stage = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.6, .12, 80),
-      new THREE.MeshStandardMaterial({ color: 0x667582, roughness: .6 }));
+      new THREE.MeshStandardMaterial({ color: 0x3a4350, roughness: .34, metalness: .14 }));
     stage.position.y = .06;
     stage.receiveShadow = true;
     scene.add(stage);
@@ -65,10 +91,9 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   if (params) document.body.append(caption);
   const hint = document.getElementById('hint');
   const oldHint = hint?.innerHTML ?? ''; if (hint) hint.innerHTML = '';
-  const target = origin.clone().setY(params ? .65 : origin.y + .87);
+  const target = origin.clone().setY(params ? .65 : origin.y + 1.13);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let wheel = visual.frontPivots[0];
-  const detail = new THREE.Vector3();
+  const start = performance.now();
   let idleSince = performance.now();
   let wasIdle = false;
   const setIdle = (next: boolean) => {
@@ -77,30 +102,6 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     onIdle?.(next);
   };
   const wake = () => { idleSince = performance.now(); setIdle(false); };
-  // Local car coordinates, with a short dolly within each cut. The fourth cut returns to the bay.
-  function commercial(elapsed: number) {
-    const cut = Math.floor(elapsed / 4800) % 4;
-    const t = elapsed % 4800 / 4800;
-    if (cut === 0) {
-      detail.copy(wheel.position);
-      camera.position.copy(detail);
-      camera.position.x += 2.14;
-      camera.position.y += .18 + .22 * t;
-      camera.position.z += .96 - .66 * t;
-    } else if (cut === 1) {
-      camera.position.set(3.8 + .8 * t, 1.24, -4.7);
-      detail.set(0, .86, -.48);
-    } else if (cut === 2) {
-      camera.position.set(1.85 - .74 * t, 1.48, 4.05);
-      detail.set(.3, .81, 1.6);
-    } else {
-      camera.position.set(5.35, 1.14 + .62 * t, 5.23);
-      detail.set(0, .83, 0);
-    }
-    visual.root.localToWorld(camera.position);
-    visual.root.localToWorld(detail);
-    camera.setViewOffset(innerWidth, innerHeight, -innerWidth * .16, 0, innerWidth, innerHeight);
-  }
   let shot: Shot = 'title';
   const current = [...shots.title], from = [...current];
   let move = 0, carId = resolved.car.id;
@@ -134,7 +135,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   let selectedAt = 0;
   const setShot = (next: Shot) => {
     wake();
-    if (meetGroup) meetGroup.visible = next === 'title' || next === 'home';
+    stageKit?.setVisible(next === 'title' || next === 'home');
     if (backdrop) {
       backdrop.panel.visible = next === 'picker' || next === 'garage';
       if (backdrop.panel.visible) backdrop.select(modelName);
@@ -171,10 +172,10 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     visual = spares.get(car.id) ?? getCarModel(car.model).build(paint, mods);
     spares.delete(car.id);
     carId = car.id;
+    stageKit?.setHero(carId,paint.base,visual);
     warmNeighbours();
     modelName = car.name;
     if (backdrop?.panel.visible) backdrop.select(modelName);
-    wheel = visual.frontPivots[0];
     place();
     prepareSunMeshes(visual.root);
     caption.textContent = `${getCarModel(car.model).name} · ${paint.finish}`;
@@ -198,26 +199,41 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   let angle = 0.88, last = performance.now(), raf = 0, disposed = false;
   const frame = (now: number) => {
     if (disposed) return;
+    if (stageKit && stageKit.low !== (RENDER.gfxPreset === 'low')) {
+      releaseStage();
+      stageKit = buildCarMeetStage(scene, RENDER.gfxPreset === 'low', camera);
+      prepareSunMeshes(stageKit.stage);
+      stageKit.setHero(carId,currentPaint.base,visual);
+      stageKit.setVisible(shot === 'title' || shot === 'home');
+    }
     const idle = !params && !reduced.matches && (shot === 'home' || shot === 'title') && now - idleSince >= 8000;
     setIdle(idle);
-    if (idle) {
-      commercial(now - idleSince - 8000);
-    } else if (params) {
+    if (params) {
       angle += Math.min(.05, (now - last) / 1000) * .12;
       last = now;
       camera.position.set(Math.sin(angle) * distance, target.y + distance * .32, Math.cos(angle) * distance);
     } else {
-      const t = reduced.matches ? 1 : THREE.MathUtils.clamp((now - move) / 180, 0, 1);
+      const meeting = shot === 'home' || shot === 'title';
+      const t = reduced.matches ? 1 : THREE.MathUtils.clamp((now - move) / (meeting ? 760 : 180), 0, 1);
       for (let i = 0; i < current.length; i++) {
         current[i] = THREE.MathUtils.lerp(from[i], shots[shot][i], 1 - (1 - t) ** 3);
       }
-      angle = yaw + current[0] + (reduced.matches ? 0 : .045 * Math.sin(now / 4100));
-      distance = current[1] * Math.max(1, 16 / 9 / camera.aspect);
-      camera.position.set(origin.x + Math.sin(angle) * distance, origin.y + current[2], origin.z + Math.cos(angle) * distance);
+      const phase = (now - start) * Math.PI / 20000;
+      const drift = meeting && !reduced.matches ? 1 : 0;
+      angle = yaw + current[0] + drift * .088 * Math.sin(phase);
+      distance = (current[1] - drift * .21 * Math.sin(phase * 2)) * Math.max(1, 16 / 9 / camera.aspect);
+      camera.position.set(origin.x + Math.sin(angle) * distance, origin.y + current[2] + drift * .135 * Math.cos(phase), origin.z + Math.cos(angle) * distance);
       camera.setViewOffset(innerWidth, innerHeight, -innerWidth * current[3], 0, innerWidth, innerHeight);
       if (backdrop?.panel.visible) backdrop.frame(current[3]);
     }
-    camera.lookAt(idle ? detail : target);
+    if (!params) {
+      target.y = origin.y + current[4] + current[5] * (Math.max(1, 16 / 9 / camera.aspect) - 1);
+      const boost = visual.underglowMat.userData.boost;
+      visual.underglowMat.opacity = backdrop?.panel.visible
+        ? Math.min(.92, RENDER.carUnderglowOpacity * boost) : Math.min(.34, .14 * boost);
+    }
+    stageKit?.update(reduced.matches ? 0 : (now - start) / 1000);
+    camera.lookAt(target);
     updateSunShadow(renderer, visual.root);
     const animate = !!backdrop?.panel.visible && !reduced.matches;
     if (pending && (!animate || !glide?.blending)) switchCar(pending);
@@ -228,12 +244,18 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     if (pending) switchCar(pending);
     raf = requestAnimationFrame(frame);
   };
+  const setLook = (next: LookPresetId) => {
+    if (RENDER.lookPreset === next) return;
+    applyLookPreset(next, renderer, fx.bloom);
+    syncLights();
+    stageKit?.refreshLook();
+  };
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix(); fit(); fx.resize(innerWidth, innerHeight);
   };
   window.addEventListener('resize', resize); raf = requestAnimationFrame(frame);
-  return { scene, get visual() { return visual; }, camera, setCar, setShot, wake, dispose() {
+  return { scene, get visual() { return visual; }, camera, setCar, setShot, setLook, wake, dispose() {
     if (disposed) return; disposed = true;
     setIdle(false);
     cancelAnimationFrame(raf); window.removeEventListener('resize', resize); caption.remove();
@@ -241,6 +263,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     if (warmup) window.cancelIdleCallback(warmup);
     for (const spare of spares.values()) disposeScene(spare.root);
     spares.clear();
+    releaseStage();
     glide?.dispose();
     backdrop?.dispose();
     fx.dispose(); disposeEnvironment(); disposeCityBuild(); disposeScene(scene); clearCarMaterials();

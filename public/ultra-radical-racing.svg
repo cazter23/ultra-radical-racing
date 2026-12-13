@@ -1,6 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 465 204" fill-rule="evenodd">
   <title>Ultra Radical Racing</title>
   <defs>
+    <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="52%" stop-color="#d6ecff"/>
+      <stop offset="100%" stop-color="#9ec2dd"/>
+    </linearGradient>
+    <linearGradient id="electric" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#a8fbff"/>
+      <stop offset="48%" stop-color="#00e5ff"/>
+      <stop offset="100%" stop-color="#00a2d4"/>
+    </linearGradient>
+    <linearGradient id="laser" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ff246a"/>
+      <stop offset="45%" stop-color="#00e5ff"/>
+      <stop offset="100%" stop-color="#00e5ff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="glow" x="-12%" y="-16%" width="124%" height="136%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#040a14" flood-opacity="0.85"/>
+    </filter>
     <path id="r" d="M0 60V0H45L55 10V31L44 41L57 60H34L19 35V60ZM19 15V28H33L36 25V18L33 15Z"/>
     <path id="a" d="M0 60 15 0H51L65 60H44L42 50H22L20 60ZM25 36H39L34 14H30Z"/>
     <path id="l" d="M0 0H20V43H47V60H0Z"/>
@@ -23,20 +41,17 @@
       <use href="#l" x="328"/>
     </g>
   </defs>
-  <g transform="translate(72 12) skewX(-16)">
-    <g fill="#101B38" stroke="#101B38" stroke-linejoin="round" stroke-width="16">
-      <use href="#ultra" transform="translate(49 3) scale(1.16 1)"/>
-      <use href="#radical" transform="translate(0 68) scale(1 1.14)"/>
-    </g>
-    <use href="#ultra" fill="#FFF8E9" transform="translate(49 0) scale(1.16 1)"/>
-    <use href="#radical" fill="#00E5FF" transform="translate(0 64) scale(1 1.14)"/>
-    <path fill="#101B38" d="M-9 141H421L382 187H60L76 169H-9Z"/>
-    <path fill="#FF246A" d="M-19 141H414L381 179H68L84 162L-15 158L95 153L99 148Z"/>
-    <g fill="#FFF8E9" transform="translate(117 147) scale(.67 .43)">
+  <g transform="translate(64 12) skewX(-14)" filter="url(#glow)">
+    <use href="#ultra" fill="url(#chrome)" transform="translate(46 2) scale(1.16 1)"/>
+    <use href="#radical" fill="url(#electric)" transform="translate(0 65) scale(1 1.12)"/>
+    <path fill="url(#laser)" d="M-8 136H408L405 140H-11Z"/>
+    <path fill="#070e18" fill-opacity="0.88" stroke="#00e5ff" stroke-width="1.5" d="M62 146H396L378 184H48Z"/>
+    <path fill="#ff246a" d="M62 146H74L58 184H48Z"/>
+    <g fill="#f2f6fc" transform="translate(115 152) scale(.67 .43)">
       <use href="#r"/><use href="#a" x="65"/><use href="#c" x="140"/><use href="#i" x="210"/>
       <path d="M246 60V0H266L287 30V0H305V60H285L264 30V60Z"/>
       <path d="M334 0H382V15H345L341 19V42L344 45H363V37H352V25H382V60H334L321 47V13Z"/>
     </g>
-    <path fill="#FFDA28" d="M5 7H44V20L-11 17L29 14ZM-19 27H44V36L-32 32Z"/>
+    <path fill="#00e5ff" fill-opacity="0.65" d="M6 12H36L32 16H2ZM-14 26H31L27 29H-18Z"/>
   </g>
 </svg>

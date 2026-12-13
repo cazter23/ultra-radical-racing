@@ -247,4 +247,53 @@ describe('F10 speed, lighting and finishing pass', () => {
       physics.free();
     }
   });
+
+  it('emits night headlight beams and crimson taillight trails when grounded, clearing on FX off', () => {
+    const track = getTrack();
+    const physics = new PhysicsWorld(track);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(68, 1.78, 0.1, 1000);
+    const prevNight = RENDER.nightGlow;
+    try {
+      RENDER.nightGlow = 1;
+      const { paint, mods } = resolveLoadout({ carId: 'shinkai-rs', slots: { headlights: 'head:ice', underglow: 'glow:blue' } });
+      const player = new Car(track, physics, paint.base, 'player', null, DEFAULT_CAR, paint, mods);
+      player.phys.placeAt(10, 0);
+      player.phys.fwdSpeed = 55; // 198 km/h
+      player.phys.vz = 55;
+      player.syncVisual(1, 0.016, 1);
+      const pos = player.vis.root.position;
+      camera.position.set(pos.x, pos.y + 3, pos.z - 8);
+      camera.lookAt(pos.x, pos.y + 1, pos.z + 10);
+      camera.updateMatrixWorld();
+
+      const world = createWorld(track, [player]);
+      const bus = new EventBus<GameEvents>();
+      const pools = createFxPools(scene);
+      const nitro = nitroFxSystem(world, bus, scene, camera, pools);
+
+      nitro.frame!(0.016, 1, 1);
+      const fwd = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.vis.root.rotation.y);
+      player.vis.root.position.addScaledVector(fwd, 1.5);
+      nitro.frame!(0.016, 1, 1.02);
+      pools.glow.update(0.016);
+
+      const trailMesh = scene.children.find(o => o instanceof THREE.Mesh && o.renderOrder === 5) as THREE.Mesh;
+      expect(pools.glow.mesh.visible).toBe(true);
+      expect(trailMesh.visible).toBe(true);
+
+      FX.enabled = false;
+      nitro.frame!(0.016, 1, 1.04);
+      pools.glow.update(0.016);
+      expect(pools.glow.mesh.visible).toBe(false);
+      expect(trailMesh.visible).toBe(false);
+
+      nitro.dispose?.();
+      pools.dispose();
+      disposeMaterials(player.vis.root);
+    } finally {
+      RENDER.nightGlow = prevNight;
+      physics.free();
+    }
+  });
 });

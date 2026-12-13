@@ -15,10 +15,11 @@ export const STARTER_PARTS = [
   'rim:stock',
   'caliper:stock',
   'stance:stock',
-  'livery:clean', 'livery:apex', 'livery:redshift', 'livery:pixel',
+  'livery:clean', 'livery:apex', 'livery:redshift', 'livery:pixel', 'livery:skyline-twin',
   'wing:stock',
   'head:xenon',
   'glow:stock',
+  'glow:blue',
   'glow:off',
 ] as const;
 
@@ -52,6 +53,10 @@ export const PART_PRICES: Record<string, number> = {
   'paint:midnight': 1400,
   'paint:violet': 1400,
   'paint:ice': 0,
+  'paint:skyline-silver': 1200,
+  'paint:candy-red': 1600,
+  'paint:gold-rush': 1600,
+  'paint:midnight-teal': 1600,
   // Wheels
   'wheel:stock': 0,
   'wheel:te37': 1800,
@@ -80,8 +85,12 @@ export const PART_PRICES: Record<string, number> = {
   // Liveries
   'livery:clean': 0,
   'livery:apex': 0, 'livery:redshift': 0, 'livery:pixel': 0,
+  'livery:skyline-twin': 0,
   'livery:stripes': 1600,
   'livery:carbon-hood': 2200,
+  'livery:midnight-sweep': 2400,
+  'livery:heat-split': 2600,
+  'livery:cyber-circuit': 3000,
   'livery:kanjo': 3500,
   // Wings
   'wing:stock': 0,
@@ -94,11 +103,15 @@ export const PART_PRICES: Record<string, number> = {
   'head:ice': 750,
   // Underglow
   'glow:stock': 0,
+  'glow:blue': 0,
   'glow:off': 0,
   'glow:white': 2200,
   'glow:yellow': 2200,
+  'glow:lime': 2800,
+  'glow:amber': 2800,
   'glow:cyan': 3000,
   'glow:magenta': 3000,
+  'glow:purple': 3000,
 };
 
 const TUNE_TIER_PRICES: Record<string, number> = {
@@ -162,14 +175,14 @@ export function computeRisk(opts: {
   }
 
   if (opts.look === 'goldenHour') {
-    mult += 0.1;
-    tags.push({ label: 'Time', detail: 'Golden Hour', delta: 0.1 });
+    mult += 0.05;
+    tags.push({ label: 'Time', detail: 'Golden Hour', delta: 0.05 });
   } else if (opts.look === 'dusk') {
-    mult += 0.15;
-    tags.push({ label: 'Time', detail: 'Dusk', delta: 0.15 });
+    mult += 0.1;
+    tags.push({ label: 'Time', detail: 'Dusk', delta: 0.1 });
   } else if (opts.look === 'night') {
-    mult += 0.25;
-    tags.push({ label: 'Time', detail: 'Night', delta: 0.25 });
+    mult += 0.15;
+    tags.push({ label: 'Time', detail: 'Night', delta: 0.15 });
   }
 
   if (opts.rivals === 0) {

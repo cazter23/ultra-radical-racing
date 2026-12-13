@@ -51,8 +51,8 @@ import { buildNetworkCityGroup } from './networkCity';
 
 export { seeded };
 
-const LAMP_WARM = 0xe8eff8;
-const LAMP_COOL = 0xd2e4f8;
+const LAMP_WARM = 0xffb454;
+const LAMP_COOL = 0x8ceeff;
 
 // ---- occupancy grid: what's road, what's a building (shared with the network planner, cityGrid.ts) -----
 

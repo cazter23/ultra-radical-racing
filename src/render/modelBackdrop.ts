@@ -14,33 +14,93 @@ export function modelBackdrop(camera: THREE.PerspectiveCamera) {
   let name = '';
   const font = 'italic 800 500px "Barlow Condensed"';
   function print() {
-    const style = getComputedStyle(document.documentElement);
-    const ink = (key: string) => style.getPropertyValue('--' + key).trim();
-    ctx.fillStyle = ink('white');
+    const grad = ctx.createLinearGradient(0, 0, paper.width, paper.height);
+    grad.addColorStop(0, '#050a14');
+    grad.addColorStop(0.55, '#091826');
+    grad.addColorStop(1, '#0d2436');
+    ctx.fillStyle = grad;
     ctx.fillRect(0, 0, paper.width, paper.height);
-    ctx.fillStyle = ink('magenta');
+
+    // Subtle studio rim glow orbs right-of-center behind the car silhouette.
+    const cyanOrb = ctx.createRadialGradient(1680, 440, 20, 1680, 440, 540);
+    cyanOrb.addColorStop(0, 'rgba(0, 229, 255, 0.16)');
+    cyanOrb.addColorStop(0.55, 'rgba(0, 229, 255, 0.05)');
+    cyanOrb.addColorStop(1, 'rgba(0, 229, 255, 0)');
+    ctx.fillStyle = cyanOrb;
+    ctx.fillRect(0, 0, paper.width, paper.height);
+
+    const magentaOrb = ctx.createRadialGradient(1260, 210, 10, 1260, 210, 420);
+    magentaOrb.addColorStop(0, 'rgba(255, 36, 106, 0.11)');
+    magentaOrb.addColorStop(0.6, 'rgba(255, 36, 106, 0.03)');
+    magentaOrb.addColorStop(1, 'rgba(255, 36, 106, 0)');
+    ctx.fillStyle = magentaOrb;
+    ctx.fillRect(0, 0, paper.width, paper.height);
+
+    // Architectural micro-grid (64 px pitch).
+    ctx.strokeStyle = 'rgba(120, 215, 255, 0.045)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(1905, 518, 360, 0, 2 * Math.PI);
-    ctx.fill();
-    ctx.fillStyle = ink('white');
-    for (let y = 0; y < 48; y++) {
-      for (let x = 0; x < 32; x++) {
-        ctx.beginPath();
-        ctx.arc(1570 + 16 * x + y % 2 * 8, y * 16, Math.max(0, 7 - x * .24), 0, Math.PI * 2);
-        ctx.fill();
-      }
+    for (let x = 0; x <= paper.width; x += 64) {
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, paper.height);
     }
+    for (let y = 0; y <= paper.height; y += 64) {
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(paper.width, y + 0.5);
+    }
+    ctx.stroke();
+
+    // Sleek geometric telemetry arcs behind car.
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.24)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(1820, 440, 340, 0, 2 * Math.PI);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 36, 106, 0.18)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(1820, 440, 388, 0.65 * Math.PI, 1.55 * Math.PI);
+    ctx.stroke();
+
     ctx.save();
     ctx.font = font;
     const text = name.toUpperCase();
     const measure = ctx.measureText(text);
     ctx.translate(651, 550);
     ctx.scale(1320 / measure.width, 460 / measure.actualBoundingBoxAscent);
-    ctx.fillStyle = ink('cyan');
-    ctx.fillText(text, -8, 7);
-    ctx.fillStyle = ink('navy');
+    ctx.fillStyle = 'rgba(0, 229, 255, 0.12)';
+    ctx.fillText(text, -6, 5);
+    ctx.fillStyle = 'rgba(220, 240, 255, 0.09)';
     ctx.fillText(text, 0, 0);
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.36)';
+    ctx.lineWidth = 4;
+    ctx.strokeText(text, 0, 0);
     ctx.restore();
+
+    // Sleek diagonal studio reflection band & 2045 corner bracket ticks.
+    const band = ctx.createLinearGradient(880, 0, 1480, paper.height);
+    band.addColorStop(0, 'rgba(0, 229, 255, 0)');
+    band.addColorStop(0.5, 'rgba(0, 229, 255, 0.045)');
+    band.addColorStop(1, 'rgba(0, 229, 255, 0)');
+    ctx.fillStyle = band;
+    ctx.beginPath();
+    ctx.moveTo(980, 0);
+    ctx.lineTo(1320, 0);
+    ctx.lineTo(1060, paper.height);
+    ctx.lineTo(720, paper.height);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.34)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(24, 68); ctx.lineTo(24, 24); ctx.lineTo(68, 24);
+    ctx.moveTo(paper.width - 68, 24); ctx.lineTo(paper.width - 24, 24); ctx.lineTo(paper.width - 24, 68);
+    ctx.stroke();
+
+    // Subtle bottom horizon accent hairline.
+    ctx.fillStyle = 'rgba(0, 229, 255, 0.35)';
+    ctx.fillRect(0, paper.height - 3, paper.width, 3);
     map.needsUpdate = true;
   }
   function select(next: string) {

@@ -5,43 +5,45 @@ import type { BiomeThemeId, LookPresetId } from './lookPresets';
 
 export const RENDER = {
   // Active look preset & swappable biome theme (live-switchable in devTools)
-  lookPreset: 'daylight' as LookPresetId,
+  lookPreset: 'night' as LookPresetId,
   cityBiome: 'neoTokyo' as BiomeThemeId,
 
   // Graphics preset (postfx.ts): main.ts resolves it at startup from ?gfx=, else the GPU class
   // (gpuClass.ts). 'low' = 0.75 render scale, FXAA instead of 4x MSAA, half-res bloom. Live in devTools.
   gfxPreset: 'high' as GfxPreset,
 
-  // Bloom & tone mapping (daytime: threshold > 1 so sunlit surfaces never bloom, HDR accents do)
-  bloomStrength: 0.34,
-  bloomRadius: 0.32,
-  bloomThreshold: 1.3,
+  // Bloom & tone mapping (threshold > 1 by day so sunlit surfaces never bloom; lower at night for neon)
+  bloomStrength: 0.36,
+  bloomRadius: 0.28,
+  bloomThreshold: 1.2,
   bloomNitroAdd: 0.28,
-  exposure: 0.98,
+  exposure: 1.0,
 
-  // Daylight colour grade (post-tonemap pass in postfx.ts)
-  saturation: 1.13,
-  contrast: 1.06,
-  shadowCool: 0.08, // cool blue-violet lift in shadows
-  highlightWarm: 0.14, // soft warm sunlight kiss in highlights
+  // Colour grade & framing (post-tonemap pass in postfx.ts)
+  saturation: 1.24,
+  contrast: 1.18,
+  shadowCool: 0.22, // split-tone shadow lift strength
+  highlightWarm: 0.08, // soft warm sunlight/neon kiss in highlights
+  shadowTint: '#064454', // coastal teal-cyan split-tone tint in shadows
+  vignetteStrength: 0.32, // subtle radial edge framing
 
   // Sky dome, sun & atmospheric haze (render/environment.ts)
-  skyTop: '#0648bd',
-  skyMid: '#198df9',
-  skyHorizon: '#afe3ff',
-  cloudAmount: 0.52, // 0 = clear sky, 1 = dense sunlit cumulus wisps
-  fogColor: '#abd9fa',
-  fogDensity: 0.00028,
+  skyTop: '#03121a',
+  skyMid: '#072a36',
+  skyHorizon: '#144c5c',
+  cloudAmount: 0.32, // 0 = clear sky, 1 = dense clouds
+  fogColor: '#092430',
+  fogDensity: 0.00095,
 
-  sunAzimuth: 24, // degrees around Y (cross-lights the street canyon)
-  sunElevation: 30, // degrees above horizon (late afternoon)
-  sunColor: '#ffebc8',
-  sunIntensity: 4,
-  sunGlow: 0.46, // atmospheric sun disc + Mie halo on sky dome
-  hemiSkyColor: '#fff4e6',
-  hemiGroundColor: '#847768',
-  hemiIntensity: 0.48,
-  envIntensity: 0.62, // procedural sky reflection strength on glossy cars & glass
+  sunAzimuth: 215, // degrees around Y
+  sunElevation: 26, // degrees above horizon
+  sunColor: '#6ad8ff',
+  sunIntensity: 0.55,
+  sunGlow: 0.08, // atmospheric sun/moon disc + Mie halo on sky dome
+  hemiSkyColor: '#1f5a6e',
+  hemiGroundColor: '#0e1620',
+  hemiIntensity: 0.44,
+  envIntensity: 0.72, // procedural sky/neon reflection strength on glossy cars & glass
 
   // Player-centred sun map (High only); world metres, light-space texel snapping.
   shadowEnabled: true,
@@ -50,9 +52,9 @@ export const RENDER = {
   shadowBias: -0.00015,
   shadowNormalBias: 0.12,
   shadowRadius: 2,
-  carUnderglowOpacity: 0.035,
+  carUnderglowOpacity: 0.48,
 
-  // Daytime city look & placement (render/city.ts). Placement is seeded, so every load looks the same.
+  // City look & placement (render/city.ts). Placement is seeded, so every load looks the same.
   // Layout values take effect on a rebuild (the tuning panel rebuilds on release).
   citySeed: 20261206,
   cityDensity: 0.85, // share of street-front plots that get a building; the rest are gaps
@@ -61,13 +63,13 @@ export const RENDER = {
   citySetbackPerWidth: 0.6, // extra setback per metre of half-width above 7 m: wide roads feel more open
   cityHeightMin: 9, // m, street-front buildings (back row and skyline scale up from these)
   cityHeightMax: 55,
-  windowBrightness: 1.14, // reflective sky-glass brightness on building facades
-  facadeBrightness: 1.12, // overall sunlit cladding lightness
-  facadeShade: 0.55, // shaded-face brightness fraction (controls sun-vs-shade speed contrast)
+  windowBrightness: 0.68, // reflective sky-glass brightness on building facades
+  facadeBrightness: 0.52, // overall cladding lightness
+  facadeShade: 0.22, // shaded-face brightness fraction (controls sun-vs-shade speed contrast)
   interiorDepth: 0.85, // 0 = flat glass, 1 = full 3D parallax interior rooms behind windows
   facadeRelief: 0.92, // normal-map relief strength on panel seams, mullions & brise-soleil louvres
   facadeSpecular: 0.88, // Fresnel sky reflection & directional sun specular on glass and brushed metal
-  nightGlow: 0.0, // 0 = daylight shaded rooms, 1 = glowing dusk/night 3D office interiors
+  nightGlow: 1.0, // 0 = daylight shaded rooms, 1 = glowing dusk/night 3D office interiors
   buildingDetail: 1, // 0 = simple boxes, 1 = full Neo-Tokyo sculpted kit (cantilevers, trusses, fins)
   cityDistricts: true, // arc-length district zoning (downtown, commercial, waterfront, industrial)
   landmarks: true, // iconic skyline/mid-row hero landmarks (spire, helix, dome, mega-gate, transit hub)
@@ -75,22 +77,24 @@ export const RENDER = {
   skytubes: true, // elevated enclosed transit skytubes spanning straightaways
   monorail: true, // elevated monorail viaduct & streamlined train spanning street canyons
   tunnels: true, // showcase neon-ringed arched highway tunnel section
-  neonBrightness: 0.85, // architectural accents (daylight paint is capped below bloom)
-  signBrightness: 0.94, // HDR brightness for translucent Neo-Tokyo holographic street & blade signage
-  gantrySignBrightness: 0.96, // green highway gantry sign brightness (sub-bloom so white text stays crisp)
+  neonBrightness: 1.48, // architectural HDR neon accents
+  signBrightness: 1.35, // HDR brightness for translucent Neo-Tokyo holographic street & blade signage
+  gantrySignBrightness: 0.88, // green highway gantry sign brightness (sub-bloom so white text stays crisp)
   lampSpacing: 34, // m between street lamps along each side (staggered)
-  lampBrightness: 0.68, // daytime lamp lens brightness (below bloom threshold)
-  lampPoolStrength: 0.0, // lamp ground pools off in daylight (slider still available)
+  lampBrightness: 1.55, // lamp lens brightness
+  lampPoolStrength: 0.36, // lamp ground pool additive strength
   gantrySpacing: 480, // m, minimum between sign gantries over straights and gentle bends
 
-  // Road & car daytime material look (track/trackMesh.ts, car/carMesh.ts)
-  streetEnvIntensity: 0.68,
-  roadBrightness: 1.2, // sunlit asphalt lightness multiplier
-  roadRoughness: 0.82, // satin asphalt sheen (lower = slicker reflection, higher = drier matte)
-  markingBrightness: 1, // painted street lines & checker strip (stay below 1.12 bloom threshold)
-  barrierBrightness: 1.3, // sunlit precast concrete Jersey barrier & kerb lightness
-  wallNeonGlow: 0, // HDR intensity for thin barrier & start-gantry accent lines (0 hides)
-  reflectorBrightness: 1.05, // brightness of 10 m barrier reflector delineators
+  // Road & car material look (track/trackMesh.ts, track/streetStyle.ts, car/carMesh.ts)
+  streetEnvIntensity: 0.95,
+  roadBrightness: 0.56, // asphalt lightness multiplier
+  roadRoughness: 0.32, // base satin asphalt sheen (lower = slicker reflection, higher = drier matte)
+  roadWetness: 0.95, // 0 = dry asphalt, 1 = rain-slicked puddles & damp sheen
+  wetNeonReflection: 0.85, // intensity of elongated neon/sodium reflections on wet road
+  markingBrightness: 0.86, // painted street lines & checker strip (stay below bloom threshold)
+  barrierBrightness: 0.48, // precast concrete Jersey barrier & kerb lightness
+  wallNeonGlow: 1.4, // HDR intensity for thin barrier & start-gantry accent lines (0 hides)
+  reflectorBrightness: 1.18, // brightness of 10 m barrier reflector delineators
   carPaintBoost: 0.88, // glossy car paint albedo multiplier
   carShadowOpacity: 0.88, // soft contact blob shadow darkness directly beneath each car
 };

@@ -75,6 +75,7 @@ export const DRIVING_FX = {
   trailLife: 0.4, // s a ribbon takes to fade out
   trailBrightness: 2.2, // HDR multiplier
   trailStep: 0.4, // m between ribbon points
+  nightTrailMinKmh: 135, // km/h where sleek night crimson taillight trails begin
 
   // Landing dust
   dustCount: 22, // puffs at 15 m/s impact
@@ -83,11 +84,15 @@ export const DRIVING_FX = {
   dustSize: 3.2, // m end size
   dustOpacity: 0.5,
 
-  // Ground light: orange glow decals on the road and barrier (nitro flame, scraping sparks, hit pulses)
-  glowPool: 64, // decal slots, all cars
+  // Ground light: orange glow decals on the road and barrier (nitro flame, scraping sparks, hit pulses, night beams)
+  glowPool: 128, // decal slots, all cars
   nitroGlowRadius: 2.6, // m, length of the glow behind the exhausts at full boost
   nitroGlowBrightness: 0.8, // linear add on the dark road
   nitroGlowFlicker: 0.3, // 0..1 flicker depth
+  headlightBeamLength: 14, // m ahead of nose at night
+  headlightBeamWidth: 2.8, // m width of projected headlamp beam pair
+  headlightBeamBrightness: 0.24, // linear add on dark wet road
+  tailRoadGlow: 0.26, // crimson wet-asphalt reflection behind rear diffuser
   rearTint: 0.5, // 0..1 warm tint on the car's rear while boosting
   emberDelay: 1.1, // s of boost before the ember trickle starts
   emberRate: 15, // embers per second per exhaust once going

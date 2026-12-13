@@ -22,6 +22,8 @@ const GradeOutputShader = {
     uContrast: { value: RENDER.contrast },
     uShadowCool: { value: RENDER.shadowCool },
     uHighlightWarm: { value: RENDER.highlightWarm },
+    uShadowTint: { value: new THREE.Color(RENDER.shadowTint) },
+    uVignette: { value: RENDER.vignetteStrength },
   },
   vertexShader: /* glsl */ `
     precision highp float;
@@ -42,6 +44,8 @@ const GradeOutputShader = {
     uniform float uContrast;
     uniform float uShadowCool;
     uniform float uHighlightWarm;
+    uniform vec3 uShadowTint;
+    uniform float uVignette;
     #include <tonemapping_pars_fragment>
     #include <colorspace_pars_fragment>
     varying vec2 vUv;
@@ -65,11 +69,15 @@ const GradeOutputShader = {
       float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(luma), c, uSaturation);
       c = (c - 0.5) * uContrast + 0.5;
-      // ...then a subtle cool-shadow / warm-highlight split tone.
+      // ...then a subtle cool-shadow / warm-highlight split tone + cinematic vignette.
       float sh = (1.0 - smoothstep(0.08, 0.55, luma)) * uShadowCool;
       float hi = smoothstep(0.45, 0.95, luma) * uHighlightWarm;
-      c += vec3(-0.04, 0.02, 0.14) * sh;
-      c += vec3(0.09, 0.04, -0.04) * hi;
+      vec3 shOffset = (uShadowTint - vec3(0.18)) * 0.62;
+      c += shOffset * sh;
+      c += vec3(0.08, 0.04, -0.03) * hi;
+      vec2 vOff = vUv - 0.5;
+      float vig = smoothstep(0.32, 0.92, dot(vOff, vOff) * 2.2);
+      c *= 1.0 - vig * uVignette;
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), tex.a);
     }
   `,
@@ -367,6 +375,8 @@ export function refreshPostFx() {
   u.uContrast.value = RENDER.contrast;
   u.uShadowCool.value = RENDER.shadowCool;
   u.uHighlightWarm.value = RENDER.highlightWarm;
+  (u.uShadowTint.value as THREE.Color).set(RENDER.shadowTint);
+  u.uVignette.value = RENDER.vignetteStrength;
 }
 
 /** Switches the graphics preset live (render scale, MSAA vs FXAA, bloom size): no reload, no new composer. */

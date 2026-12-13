@@ -1,9 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 202 81">
   <title>URR</title>
-  <g transform="translate(29 4) skewX(-16)" fill-rule="evenodd">
-    <path fill="#00E5FF" d="M0 0H19V41L22 44H30L33 41V0H52V46L38 60H14L0 46V25L-15 22L0 19V11L-23 7L0 5Z"/>
-    <path id="r" fill="#FFF8E9" d="M56 60V0H99L109 10V31L98 41L111 60H89L75 35V60ZM75 15V28H88L91 25V18L88 15Z"/>
+  <defs>
+    <linearGradient id="u-cyan" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#a8fbff"/>
+      <stop offset="55%" stop-color="#00e5ff"/>
+      <stop offset="100%" stop-color="#009fd0"/>
+    </linearGradient>
+    <linearGradient id="u-chrome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="60%" stop-color="#d6ecff"/>
+      <stop offset="100%" stop-color="#a4c4dd"/>
+    </linearGradient>
+    <linearGradient id="u-slash" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ff246a"/>
+      <stop offset="55%" stop-color="#00e5ff"/>
+      <stop offset="100%" stop-color="#00e5ff" stop-opacity="0.3"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(29 4) skewX(-14)" fill-rule="evenodd">
+    <path fill="url(#u-cyan)" d="M0 0H19V41L22 44H30L33 41V0H52V46L38 60H14L0 46Z"/>
+    <path id="r" fill="url(#u-chrome)" d="M56 60V0H99L109 10V31L98 41L111 60H89L75 35V60ZM75 15V28H88L91 25V18L88 15Z"/>
     <use href="#r" x="57"/>
-    <path fill="#FF246A" d="M16 65H187L175 75H68Z"/>
+    <path fill="url(#u-slash)" d="M0 66H184L177 72H-4Z"/>
   </g>
 </svg>

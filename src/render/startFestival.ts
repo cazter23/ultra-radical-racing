@@ -51,6 +51,7 @@ function portal(h: Harbour, pose: StartPose) {
   }
   for (const side of [-1,1]) {
     box(side*6.9,6.14,0,4.45,0.09,0.63,0xc2ffff);
+    box(side*6.9,6.26,0,4.45,0.09,0.24,0xffbe5c);
     const x=column*side, top=side<0?12.4:10.9;
     for(const offset of [-0.45,0.45]) box(x+offset,top/2,0,0.15,top,0.84,aluminium);
     box(x,top,0,1.32,0.22,1.12,carbon);
@@ -162,6 +163,8 @@ export function startFestival(h: Harbour, area: StartArea | undefined, start: St
     h.box(1.3,2.01,1.1,1.23,0.71,0.14,carbon);
     h.panel(1.3,2.01,1.19,1.16,0.64,'TIMING');
     h.box(0,3.17,2,4.74,0.11,0.21,crew.accent);
+    h.box(0,2.98,1.65,4.1,0.09,0.14,0xffbe5c);
+    for (const s of [-1, 1]) h.box(s * 2.22, 1.65, 1.98, 0.09, 2.9, 0.09, crew.accent);
   });
 }
 

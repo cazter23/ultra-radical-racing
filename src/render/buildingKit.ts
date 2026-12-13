@@ -170,14 +170,14 @@ function furniture(out: CityBatches, b: PlannedBuilding, paint: Color, trim: Col
 }
 
 export function emitMidrise(out: CityBatches, b: PlannedBuilding) {
-  const trim = new Color(0xfff9e7);
+  const trim = new Color(0xd0d8e2);
   const color = new Color(pick(rules.palette, b.seed*13 % 1));
   const { box } = frontage(out, b);
   const office = b.midrise === 'office';
   out.buildings.push({ x: b.cx, y: b.h/2, z: b.cz, yaw: b.yaw, sx: b.d, sy: b.h,
     sz: b.w, color, style: office ? 0 : 9 });
   if (RENDER.buildingDetail < 1) return;
-  const rail = new Color(office ? 0xa5cddd : 0x7faaba);
+  const rail = new Color(office ? 0x6b8ca2 : 0x5c768a);
   for (let y = FLOOR; y < b.h - 0.1; y += FLOOR) {
     box(0, y, 0.32, b.w*0.95, 0.24, 0.75, trim);
     if (!office || y > b.h - 2*FLOOR) box(0, y + 0.55, 0.68, b.w*0.95, 0.9, 0.1, rail);
@@ -187,7 +187,7 @@ export function emitMidrise(out: CityBatches, b: PlannedBuilding) {
 
 // A continuous striped fascia bends through a quarter circle between the two sign faces.
 function billboard(out: CityBatches, b: PlannedBuilding, end: PlannedBuilding, paint: Color) {
-  const cream = new Color(0xfff6d6), blue = new Color(0x135caa), gold = new Color(0xffc526);
+  const cream = new Color(0xd8e0ea), blue = new Color(0x0f2547), gold = new Color(0xffc526);
   const bands = [
     { y: 5.7, h: 0.8, color: blue }, { y: 6.35, h: 0.5, color: gold },
     { y: 10.6, h: 8, color: paint }, { y: 14.85, h: 0.5, color: cream },
@@ -216,7 +216,7 @@ function billboard(out: CityBatches, b: PlannedBuilding, end: PlannedBuilding, p
 
 function plaza(out: CityBatches, b: PlannedBuilding, paint: Color, trim: Color) {
   const { point, box } = frontage(out, b);
-  box(0, 0.04, 6.5, 18, 0.18, 13, new Color(0xe3d6bb));
+  box(0, 0.04, 6.5, 18, 0.18, 13, new Color(0x848e9c));
   for (const side of [-1, 1]) {
     for (const v of [3, 6, 9]) box(side*3.3, 2.3, v, 0.32, 4.5, 0.32, trim);
     box(side*3.3, 4.55, 5, 0.5, 0.58, 10, paint);
@@ -236,7 +236,7 @@ function plaza(out: CityBatches, b: PlannedBuilding, paint: Color, trim: Color) 
 export function emitShop(out: CityBatches, b: PlannedBuilding) {
   const tint = new Color(pick(rules.palette, (b.seed * 13) % 1));
   const paint = new Color(BUSINESSES[b.business!.type].color);
-  const trim = new Color(0xfffaf0);
+  const trim = new Color(0xc8d1dc);
   for (const base of [true, false]) {
     const sy = base ? FLOOR + 0.04 : b.h - FLOOR;
     out.buildings.push({ x: b.cx, y: b.y0 + (base ? -0.04 : FLOOR) + sy/2, z: b.cz,
@@ -267,7 +267,7 @@ export function emitAkibaCrossing(out: CityBatches, o: PlannedOverhead) {
   const mid = (rightPier - leftPier)/2;
   const box = (u: number, y: number, v: number, sx: number, sy: number, sz: number, color: Color) =>
     out.containers.push({ x: x + rx*u + rz*v, y, z: z + rz*u - rx*v, yaw, sx, sy, sz, color });
-  const concrete = new Color(0xdad5c9), cream = new Color(0xfff9e8), steel = new Color(0x445367);
+  const concrete = new Color(0x9ca6b2), cream = new Color(0xd4dce6), steel = new Color(0x445367);
   const blue = new Color(0x1265b8), glass = new Color(0x183e5b), gold = new Color(0xffc225);
   const rail = o.kind === 'monorail';
   for (const u of [-leftPier, rightPier]) {
@@ -342,7 +342,7 @@ export function emitPole(out: CityBatches, p: PlannedPole) {
 }
 
 // Boulevard. The podium follows the lot boundary, with a narrower glazed shaft above.
-const ivory = new Color(0xfff8e9), bronze = new Color(0xb28658), glass = new Color(0x68a6c2);
+const ivory = new Color(0xdce4ee), bronze = new Color(0xb28658), glass = new Color(0x68a6c2);
 const navy = new Color(0x101b38), cyan = new Color(0x00e5ff), pink = new Color(0xff246a);
 const raceColors = [navy, cyan, pink, new Color(0xffda28), ivory];
 
@@ -410,7 +410,7 @@ export function emitTower(out: CityBatches, b: PlannedBuilding, area: StartArea,
   const { cx: x, cz: z, yaw, w, d, h, seed } = b;
   const { mass, top, style } = look;
   const hotel = b.tower === 'hotel';
-  const stone = new Color(0xfffdf4).lerp(new Color(0xeacdb0),hashUnit(x,z,222)*0.72);
+  const stone = new Color(0xe0e6ee).lerp(new Color(0xa6b0be),hashUnit(x,z,222)*0.72);
   const rawLobby = (2 + Math.floor(seed*4))*FLOOR;
   const lobby = top === 'plain' ? Math.min(rawLobby, Math.max(FLOOR, Math.floor(h / FLOOR / 3) * FLOOR)) : rawLobby;
   const trim = hotel ? bronze : new Color(0xd6e0e4);

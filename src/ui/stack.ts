@@ -5,6 +5,7 @@ import type { Action, Device } from '../input/menu';
 import type { Mode, Options } from '../meta/catalog';
 import type { GarageState } from '../meta/garage';
 import type { Settings } from '../meta/settings';
+import type { LookPresetId } from '../render/lookPresets';
 
 export interface Player { index: number; device: Device; loadout: CarLoadout }
 export interface Context {
@@ -21,6 +22,7 @@ export interface Context {
   saveGarage(): void;
   applySettings(): void;
   preview(loadout: CarLoadout, shot?: Shot): void;
+  setLook?(look: LookPresetId): void;
   start(setup: RaceSetup): void;
   home(setup?: boolean): void;
   resume(): void;

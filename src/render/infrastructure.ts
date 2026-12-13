@@ -713,12 +713,12 @@ export function emitWaterfrontBay(out: CityBatches, spec: WaterfrontBaySpec) {
   const normalMap = createWaterNormalTexture();
   const daylight = RENDER.lookPreset === 'daylight';
   const waterMat = new THREE.MeshStandardMaterial({
-    color: daylight ? 0x078aca : 0x0c4a74,
-    roughness: daylight ? 0.16 : 0.11,
-    metalness: 0.05,
+    color: daylight ? 0x1f5f7a : 0x041d28,
+    roughness: daylight ? 0.16 : 0.07,
+    metalness: daylight ? 0.08 : 0.14,
     normalMap,
     normalScale: new THREE.Vector2(0.42, 0.42),
-    envMapIntensity: 0.8,
+    envMapIntensity: daylight ? 0.95 : 1.45,
   });
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
   waterMesh.name = 'bay-water';
@@ -739,7 +739,7 @@ export function emitWaterfrontBay(out: CityBatches, spec: WaterfrontBaySpec) {
   const dry = [0.78, 0.81, 0.85];
   const wet = [0.42, 0.47, 0.52];
   const foam = [0.86, 0.92, 0.96];
-  const sea = daylight ? [0.02, 0.39, 0.78] : [0.1, 0.34, 0.5];
+  const sea = daylight ? [0.11, 0.35, 0.46] : [0.03, 0.14, 0.22];
 
   for (const p of pts) {
     // Profile walking from land-side coping -> seawall outer lip -> mid-step -> wet toe -> foam lip on the water

@@ -148,7 +148,7 @@ export class Game {
   static async prepare(renderer: THREE.WebGLRenderer, setup: RaceSetup, pad: number | undefined, yieldFrame: () => Promise<void>) {
     const scene = new THREE.Scene();
     try {
-      const look = setup.look ?? 'daylight';
+      const look = setup.look ?? 'night';
       RENDER.lookPreset = look;
       Object.assign(RENDER, LOOK_PRESETS[look]);
       const track = buildRoad(scene, setup.trackId);
@@ -198,7 +198,7 @@ export class Game {
 
     const trackDef = getTrackDef(setup.trackId);
     if (!prepared) {
-      const look = setup.look ?? 'daylight';
+      const look = setup.look ?? 'night';
       RENDER.lookPreset = look;
       Object.assign(RENDER, LOOK_PRESETS[look]);
     }

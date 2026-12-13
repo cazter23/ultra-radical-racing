@@ -301,9 +301,9 @@ it('computes risk multipliers, race payouts and reset-safe player telemetry', ()
   expect(std.tags).toEqual([]);
 
   const maxRisk = computeRisk({ difficulty: 'hard', traffic: true, look: 'night', rivals: 5 });
-  expect(maxRisk.multiplier).toBe(2.2);
+  expect(maxRisk.multiplier).toBe(2.1);
   expect(maxRisk.tags.map(t => t.detail)).toEqual(['Hard', 'On', 'Night', 'Full Grid']);
-  expect(estimateFirstPlacePurse({ laps: 3, difficulty: 'hard', traffic: true, look: 'night', rivals: 5 })).toBe(2420);
+  expect(estimateFirstPlacePurse({ laps: 3, difficulty: 'hard', traffic: true, look: 'night', rivals: 5 })).toBe(2310);
 
   const minRisk = computeRisk({ difficulty: 'easy', traffic: false, look: 'daylight', rivals: 0 });
   expect(minRisk.multiplier).toBe(0.5);
@@ -349,10 +349,10 @@ it('computes risk multipliers, race payouts and reset-safe player telemetry', ()
     { car: rivalCar, position: 2, finishTime: 101, progress: 2950, lapTimes: [51, 50] },
   ];
   const payout = calculateRacePayout(setup, order, playerCar, snap);
-  // Base 1100 + fastest 150 + near-miss 85 + drift 45 + clean 120 = 1500; * 2.20 = 3300
+  // Base 1100 + fastest 150 + near-miss 85 + drift 45 + clean 120 = 1500; * 2.10 = 3150
   expect(payout.basePurse).toBe(1100);
   expect(payout.subtotal).toBe(1500);
-  expect(payout.total).toBe(3300);
+  expect(payout.total).toBe(3150);
 
   const autoPayout = calculateRacePayout({ ...setup, autopilot: true }, order, playerCar, snap);
   expect(autoPayout.autopilot).toBe(true);

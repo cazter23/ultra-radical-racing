@@ -36,6 +36,13 @@ export interface TrackMaterialRefs {
 
 let trackRefs: TrackMaterialRefs | null = null;
 
+/** Shared live uniforms for the rain-slicked wet asphalt shader extension on roadMat. */
+const roadWetUniforms = {
+  uRoadWetness: { value: RENDER.roadWetness },
+  uWetNeon: { value: RENDER.wetNeonReflection },
+  uWetSky: { value: new THREE.Color(RENDER.skyHorizon) },
+};
+
 /** Registers (or clears) the active track's live-tunable materials. */
 export function setTrackMaterialRefs(refs: TrackMaterialRefs | null) {
   trackRefs = refs;
@@ -51,9 +58,12 @@ function asphaltColor() {
 
 /** Pushes live daylight road, barrier, marking & accent tuning from RENDER without rebuilding track geometry. */
 export function refreshTrackMaterials() {
+  roadWetUniforms.uRoadWetness.value = RENDER.roadWetness;
+  roadWetUniforms.uWetNeon.value = RENDER.wetNeonReflection;
+  roadWetUniforms.uWetSky.value.set(RENDER.skyHorizon);
   if (!trackRefs) return;
   trackRefs.road.color.copy(asphaltColor());
-  trackRefs.road.metalness = RENDER.lookPreset === 'daylight' ? 0 : 0.1;
+  trackRefs.road.metalness = RENDER.lookPreset === 'daylight' ? 0 : 0.12 + 0.14 * RENDER.roadWetness;
   trackRefs.road.roughness = RENDER.roadRoughness;
 
   const mb = RENDER.markingBrightness;
@@ -460,16 +470,113 @@ export function createStartSignTexture() {
   return t;
 }
 
-/** Creates the standard set of daytime street-road materials driven by RENDER. */
+/** Creates the standard set of street-road materials driven by RENDER (with wet-asphalt night shader). */
 export function createStreetMaterials(separateWallInner = true) {
+  roadWetUniforms.uRoadWetness.value = RENDER.roadWetness;
+  roadWetUniforms.uWetNeon.value = RENDER.wetNeonReflection;
+  roadWetUniforms.uWetSky.value.set(RENDER.skyHorizon);
+
   const roadMat = new THREE.MeshStandardMaterial({
     map: createRoadTexture(),
     aoMap: createRoadWearTexture(),
     aoMapIntensity: 0.7,
     color: asphaltColor(),
     roughness: RENDER.roadRoughness,
-    metalness: RENDER.lookPreset === 'daylight' ? 0 : 0.1,
+    metalness: RENDER.lookPreset === 'daylight' ? 0 : 0.12 + 0.14 * RENDER.roadWetness,
   });
+  roadMat.customProgramCacheKey = () => 'urr-wet-road';
+  roadMat.onBeforeCompile = shader => {
+    shader.uniforms.uRoadWetness = roadWetUniforms.uRoadWetness;
+    shader.uniforms.uWetNeon = roadWetUniforms.uWetNeon;
+    shader.uniforms.uWetSky = roadWetUniforms.uWetSky;
+
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWetWorldPos;')
+      .replace(
+        '#include <project_vertex>',
+        '#include <project_vertex>\nvWetWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uRoadWetness;
+        uniform float uWetNeon;
+        uniform vec3 uWetSky;
+        varying vec3 vWetWorldPos;
+        float wetHash(vec2 p) {
+          p = fract(p * vec2(127.1, 311.7));
+          p += dot(p, p + 34.2);
+          return fract(p.x * p.y);
+        }
+        float wetNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = wetHash(i);
+          float b = wetHash(i + vec2(1.0, 0.0));
+          float c = wetHash(i + vec2(0.0, 1.0));
+          float d = wetHash(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+        float wetFbm(vec2 p) {
+          float s = 0.0;
+          float a = 0.5;
+          mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
+          for (int i = 0; i < 3; i++) {
+            s += a * wetNoise(p);
+            p = m * p * 2.03 + vec2(13.7, 29.3);
+            a *= 0.5;
+          }
+          return s;
+        }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float wetDamp = 0.0;
+        float wetPuddle = 0.0;
+        float wetGrain = 0.0;
+        if (uRoadWetness > 0.001) {
+          float nLarge = wetFbm(vWetWorldPos.xz * 0.045);
+          float nMed = wetFbm(vWetWorldPos.xz * 0.16 + vec2(11.3, -7.1));
+          wetGrain = wetNoise(vWetWorldPos.xz * 1.4);
+          float wetField = nLarge * 0.65 + nMed * 0.35;
+          wetDamp = clamp((0.35 + 0.65 * wetField) * uRoadWetness, 0.0, 1.0);
+          wetPuddle = smoothstep(0.47, 0.72, wetField) * uRoadWetness;
+          diffuseColor.rgb *= mix(1.0, 0.54, wetDamp * 0.8 + wetPuddle * 0.2);
+        }`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        if (uRoadWetness > 0.001) {
+          float dampRough = mix(roughnessFactor, 0.24 + wetGrain * 0.06, wetDamp);
+          roughnessFactor = mix(dampRough, 0.06, wetPuddle);
+        }`,
+      )
+      .replace(
+        '#include <fog_fragment>',
+        `if (uRoadWetness > 0.001 && uWetNeon > 0.001) {
+          vec3 wView = normalize(cameraPosition - vWetWorldPos);
+          float ndv = clamp(wView.y, 0.0, 1.0);
+          float fres = pow(1.0 - ndv, 2.6);
+          // Pure world-space colour pools (100% locked to the road; zero camera-rotation swimming)
+          float bandA = smoothstep(0.48, 0.84, wetFbm(vWetWorldPos.xz * 0.055 + vec2(1.7, 3.1)));
+          float bandB = smoothstep(0.50, 0.86, wetFbm(vWetWorldPos.xz * 0.062 + vec2(14.3, -9.4)));
+          float bandC = smoothstep(0.52, 0.88, wetFbm(vWetWorldPos.xz * 0.048 + vec2(-11.2, 6.8)));
+          float ripple = mix(0.84 + 0.16 * wetGrain, 1.0, wetPuddle);
+          vec3 neonCol =
+            vec3(0.02, 0.72, 0.95) * bandA * 0.42 +
+            vec3(0.95, 0.14, 0.48) * bandB * 0.38 +
+            vec3(0.98, 0.56, 0.16) * bandC * 0.32;
+          float mask = (wetDamp * 0.30 + wetPuddle * 0.78) * (0.18 + 0.82 * fres) * ripple;
+          gl_FragColor.rgb += (neonCol * uWetNeon + uWetSky * 0.14 * wetPuddle * fres) * mask;
+        }
+        #include <fog_fragment>`,
+      );
+  };
 
   const bb = RENDER.barrierBrightness;
   const kerbMat = new THREE.MeshStandardMaterial({

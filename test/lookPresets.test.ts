@@ -5,11 +5,11 @@ import { RENDER } from '../src/render/renderConfig';
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 
 describe('city look presets & biome themes (Node-safe)', () => {
-  it('matches default RENDER values for the daylight preset', () => {
-    const day = LOOK_PRESETS.daylight;
-    expect(RENDER.lookPreset).toBe('daylight');
+  it('matches default RENDER values for the night preset', () => {
+    const night = LOOK_PRESETS.night;
+    expect(RENDER.lookPreset).toBe('night');
     expect(RENDER.cityBiome).toBe('neoTokyo');
-    for (const [k, v] of Object.entries(day)) {
+    for (const [k, v] of Object.entries(night)) {
       expect((RENDER as Record<string, unknown>)[k]).toEqual(v);
     }
   });
@@ -24,10 +24,15 @@ describe('city look presets & biome themes (Node-safe)', () => {
           expect(v, `${id}.${k} must be #rrggbb`).toMatch(HEX_RE);
         }
       }
+      expect(p.roadWetness).toBeGreaterThanOrEqual(0);
+      expect(p.roadWetness).toBeLessThanOrEqual(1);
+      expect(p.vignetteStrength).toBeGreaterThanOrEqual(0);
+      expect(p.vignetteStrength).toBeLessThanOrEqual(1);
       expect(p.markingBrightness, `${id} markings must stay under bloom threshold`).toBeLessThan(p.bloomThreshold);
       expect(p.gantrySignBrightness, `${id} gantry signs must stay under bloom threshold`).toBeLessThan(p.bloomThreshold);
     }
     expect(LOOK_PRESETS.night.nightGlow).toBeGreaterThan(LOOK_PRESETS.daylight.nightGlow);
+    expect(LOOK_PRESETS.night.roadWetness).toBeGreaterThan(LOOK_PRESETS.daylight.roadWetness);
     expect(LOOK_PRESETS.dusk.lampPoolStrength).toBeGreaterThan(LOOK_PRESETS.daylight.lampPoolStrength);
   });
 
