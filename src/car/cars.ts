@@ -68,7 +68,7 @@ const BREAKER_GT: CarDef = {
   paints: [...CAR_COLORS],
   stats: {
     ...DEFAULT_CAR.stats,
-    maxSpeed: 67.5,
+    maxSpeed: 71.2,
     accel: 41.5,
     grip: 19,
     steerRateLow: 2.78,
@@ -78,7 +78,7 @@ const BREAKER_GT: CarDef = {
     maxSlip: 0.67,
     slideScrub: 0.035,
     bodyRoll: 0.0015,
-    speedMult: 1.4,
+    speedMult: 1.36,
     extraAccel: 32,
   },
 };
@@ -93,19 +93,20 @@ const VECTOR_S: CarDef = {
   paints: [...CAR_COLORS],
   stats: {
     ...DEFAULT_CAR.stats,
-    maxSpeed: 78,
-    accel: 25,
-    drag: 0.13,
-    grip: 22,
-    steerRateLow: 1.95,
+    maxSpeed: 78.6,
+    accel: 37,
+    drag: 0.115,
+    grip: 23,
+    steerRateLow: 2.15,
     steerRateHigh: 1.18,
-    handbrakeGrip: 4.2,
-    maxSlip: 0.42,
-    slideScrub: 0.2,
-    driftSlipAngle: 0.22,
+    handbrakeGrip: 2.3,
+    maxSlip: 0.5,
+    slideScrub: 0.14,
+    driftSlipAngle: 0.17,
     bodyRoll: 0.0009,
-    speedMult: 1.24,
-    extraAccel: 17,
+    speedMult: 1.29,
+    extraAccel: 25,
+    drainRate: 0.31,
   },
 };
 
@@ -186,7 +187,7 @@ const SOLSTICE_LM: CarDef = {
     maxSlip: 0.54,
     slideScrub: 0.09,
     bodyRoll: 0.0008,
-    speedMult: 1.34,
+    speedMult: 1.3, // boosted cap 102.7 m/s, clear of the shutoRamp crest launch (~105.75 m/s held)
     extraAccel: 34,
     drainRate: 0.3,
   },
@@ -224,26 +225,40 @@ function rating(value: number, min: number, max: number): number {
   return 1 + Math.round(9 * Math.max(0, Math.min(1, (value - min) / (max - min))));
 }
 
-/** Estimates from the handling template on a fixed scale for street cars. */
-export function carRatings({ stats }: CarDef) {
-  // Estimate 0–100 time from the net acceleration halfway to 100 km/h.
-  const midpoint = 50 / 3.6;
-  const launchAccel = stats.accel * (1 - (midpoint / stats.maxSpeed) ** 2) - stats.drag * midpoint;
-  const zero100 = (100 / 3.6) / Math.max(0, launchAccel);
-  // High-speed yaw authority gives a tighter turn. Grip keeps the path close to the nose.
-  const cornering = stats.steerRateHigh * stats.grip;
-  // More slip above the drift threshold and less bite make slides easier to start and hold.
-  const drift = (stats.maxSlip - stats.driftSlipAngle) / (stats.handbrakeGrip + 0.25 * stats.driftHoldGrip);
-  // Real no-boost top speed: where thrust (accel·(1-(v/max)²)) equals drag·v, not the nominal cap.
+/** Real no-boost top speed (m/s): where thrust (accel·(1-(v/max)²)) equals drag·v, not the nominal cap. */
+function noBoostTop(stats: CarStats): number {
   let lo = 0, hi = stats.maxSpeed;
   for (let i = 0; i < 40; i++) {
     const v = (lo + hi) / 2;
     if (stats.accel * (1 - (v / stats.maxSpeed) ** 2) > stats.drag * v) lo = v; else hi = v;
   }
+  return lo;
+}
+
+/**
+ * 1–10 bars on one fixed scale for every car and upgrade build. The ranges leave room above the
+ * stock roster so Street parts never pin a bar at 10; only full Pro/Radical builds near the top reach it.
+ */
+export function carRatings({ stats }: CarDef) {
+  // Speed: real no-boost top plus a quarter of the boosted cap (km/h), so Engine and boost both count.
+  // One Engine tier adds at least ~10.7 on this index, more than one bar (10).
+  const speedIndex = (noBoostTop(stats) + 0.25 * stats.maxSpeed * stats.speedMult) * 3.6;
+  // Acceleration: net launch thrust halfway to 100 km/h, plus nitro punch (boost thrust × full-tank
+  // seconds, the speed one tank can add). Log scale: every Turbo tier multiplies punch by at least
+  // 1.17 (ln = 0.157, × 6.5 = 1.02 bars), so each tier shows at least one more bar than stock.
+  const midpoint = 50 / 3.6;
+  const launchAccel = stats.accel * (1 - (midpoint / stats.maxSpeed) ** 2) - stats.drag * midpoint;
+  const punch = stats.extraAccel / stats.drainRate;
+  const accelIndex = 7 * Math.log(Math.max(1, launchAccel)) + 6.5 * Math.log(Math.max(1, punch));
+  // Handling: high-speed yaw authority gives a tighter turn; grip keeps the path close to the nose.
+  // Log scale: each Tyre tier (≥ ×1.11) is more than one bar (0.1).
+  const cornering = Math.log(stats.steerRateHigh * stats.grip);
+  // More slip above the drift threshold and less bite make slides easier to start and hold.
+  const drift = (stats.maxSlip - stats.driftSlipAngle) / (stats.handbrakeGrip + 0.25 * stats.driftHoldGrip);
   return {
-    speed: rating(lo * 3.6, 208, 256),
-    acceleration: rating(-zero100, -1.25, -0.65),
-    handling: rating(cornering, 16, 32),
-    drift: rating(drift, 0, 0.32),
+    speed: rating(speedIndex, 285, 375),
+    acceleration: rating(accelIndex, 51.4, 60.4),
+    handling: rating(cornering, Math.log(19), Math.log(19) + 0.9),
+    drift: rating(drift, 0, 0.42),
   };
 }

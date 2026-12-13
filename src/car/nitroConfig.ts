@@ -9,5 +9,6 @@ export const NITRO = {
   carNearMissFill: 0.5,
   carNearMissDist: 4.5,
   carNearMissMaxDy: 2.5, // maximum vertical separation (m)
-  minSpeedForFill: 28,
+  minSpeedForFill: 28, // m/s along the nose for wall and car near-miss fills
+  driftFillMinSpeed: 20, // m/s horizontal road speed for drift fill (hairpin drifts earn too)
 };

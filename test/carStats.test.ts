@@ -3,7 +3,9 @@ import { AIDriver } from '../src/ai/AIDriver';
 import { CarPhysics, stepCars } from '../src/car/CarPhysics';
 import { carRatings, CIVILIAN_CAR, DEFAULT_CAR, getCar, ROSTER } from '../src/car/cars';
 import type { CarStats } from '../src/car/carStats';
+import { CAR_CCD_PREDICTION } from '../src/car/carBody';
 import { wallResponse } from '../src/car/collision';
+import { resolveCarStats, UPGRADE_BOOST_CEILING } from '../src/car/customization';
 import { presentationSpeed } from '../src/car/drivetrain';
 import { drainNitro } from '../src/car/nitro';
 import { EventBus, type GameEvents } from '../src/game/events';
@@ -37,8 +39,8 @@ function straight(stats: CarStats) {
 }
 
 const variants = [
-  { id: 'breaker-gt', topKmh: [219, 222], zero100: [0, 0.85], radius: [13, 17] },
-  { id: 'vector-s', topKmh: [228, 231], zero100: [1.2, 1.35], radius: [18, 22] },
+  { id: 'breaker-gt', topKmh: [230, 233], zero100: [0, 0.85], radius: [13, 17] },
+  { id: 'vector-s', topKmh: [248, 252], zero100: [0.7, 0.9], radius: [16, 20] },
   { id: 'kanjo-r', topKmh: [212, 215], zero100: [0.65, 0.9], radius: [12, 16] },
   { id: 'strada-evo', topKmh: [240, 243], zero100: [0.55, 0.8], radius: [13, 17] },
   { id: 'solstice-lm', topKmh: [253, 256], zero100: [0.6, 0.85], radius: [13, 17] },
@@ -96,6 +98,85 @@ describe.each(variants)('$id per-car handling', ({ id, topKmh, zero100, radius }
   });
 });
 
+const TIERS = ['stock', 'street', 'pro', 'radical'] as const;
+const build = (id: string, slots: Partial<Record<'engine' | 'turbo' | 'tyres' | 'drift', typeof TIERS[number]>>) =>
+  resolveCarStats(getCar(id), Object.fromEntries(Object.entries(slots).map(([k, t]) => [k, `${k}:${t}`])));
+
+describe.each(ROSTER)('%s tap and turn', id => {
+  it.each([120, 200])('stays calm on a 100 ms tap and a full-lock turn at %i km/h', kmh => {
+    const turn = turnResponse(openTrack(), kmh, 1.5, getCar(id).stats);
+    expect(turn.tapHeadingDeg).toBeGreaterThan(0);
+    expect(turn.tapHeadingDeg).toBeLessThanOrEqual(10);
+    expect(turn.path90).toBeLessThanOrEqual(0.35);
+    expect(turn.settle).toBeLessThanOrEqual(0.3);
+    expect(turn.steadySlipDeg).toBeLessThanOrEqual(6);
+    expect(turn.everDrifting).toBe(false);
+    expect(turn.nitroGained).toBe(0);
+  });
+});
+
+it('orders no-boost top speed by class: every Street < every Tuner < every Super', () => {
+  const top = Object.fromEntries(ROSTER.map(id => [id, straight(getCar(id).stats).top * 3.6]));
+  const byClass = (c: string) => ROSTER.filter(id => getCar(id).class === c).map(id => top[id]);
+  console.log('class tops', top);
+  expect(Math.max(...byClass('street'))).toBeLessThan(Math.min(...byClass('tuner')) - 5);
+  expect(Math.max(...byClass('tuner'))).toBeLessThan(Math.min(...byClass('super')) - 5);
+  expect(top['shinkai-rs']).toBeCloseTo(222.76, 1); // stock default unchanged
+});
+
+it('gives Vector S a usable handbrake drift that stays more planted than Shinkai RS', () => {
+  const vector = peakSlip(handbrakeTurn(getCar('vector-s').stats));
+  const shinkai = peakSlip(handbrakeTurn(DEFAULT_CAR.stats));
+  expect(vector).toBeGreaterThan(25);
+  expect(vector).toBeLessThan(shinkai);
+});
+
+describe('upgrade top-speed ceiling', () => {
+  it('keeps every stock car below the ceiling', () => {
+    for (const id of ROSTER) expect(getCar(id).stats.maxSpeed * getCar(id).stats.speedMult).toBeLessThan(UPGRADE_BOOST_CEILING);
+  });
+
+  it.each(ROSTER)('%s: every Engine × Turbo build stays under the ceiling and CCD reach, never below stock', id => {
+    const stock = getCar(id).stats;
+    for (const [i, engine] of TIERS.entries()) {
+      let lastTop = 0;
+      for (const turbo of TIERS) {
+        const s = build(id, { engine, turbo });
+        const top = s.maxSpeed * s.speedMult;
+        expect(top).toBeLessThan(UPGRADE_BOOST_CEILING);
+        expect(top * DT).toBeLessThan(CAR_CCD_PREDICTION);
+        expect(top).toBeGreaterThanOrEqual(stock.maxSpeed * stock.speedMult - 1e-9);
+        expect(top).toBeGreaterThanOrEqual(lastTop);
+        expect(s.speedMult).toBeGreaterThanOrEqual(1.1 - 1e-12);
+        // Engine keeps its own no-boost cap gain; only the boosted cap eases.
+        expect(s.maxSpeed).toBeCloseTo(stock.maxSpeed * [1, 1.04, 1.08, 1.12][i], 9);
+        lastTop = top;
+      }
+    }
+  });
+});
+
+describe('upgrade ratings', () => {
+  it.each(ROSTER)('%s: each Turbo tier adds an Acceleration bar and each Engine tier a Speed bar', id => {
+    const turbo = TIERS.map(t => carRatings({ ...getCar(id), stats: build(id, { turbo: t }) }));
+    const engine = TIERS.map(t => carRatings({ ...getCar(id), stats: build(id, { engine: t }) }));
+    expect(turbo[0]).toEqual(carRatings(getCar(id)));
+    for (let k = 1; k < TIERS.length; k++) {
+      expect(turbo[k].acceleration).toBeGreaterThanOrEqual(turbo[k - 1].acceleration + 1);
+      expect(engine[k].speed).toBeGreaterThanOrEqual(engine[k - 1].speed + 1);
+      expect(turbo[k].handling).toBe(turbo[0].handling);
+      expect(turbo[k].drift).toBe(turbo[0].drift);
+    }
+  });
+
+  it('leaves headroom: no stock car or all-Street build pins any bar at 10', () => {
+    for (const id of ROSTER) {
+      const street = carRatings({ ...getCar(id), stats: build(id, { engine: 'street', turbo: 'street', tyres: 'street', drift: 'street' }) });
+      for (const value of [...Object.values(carRatings(getCar(id))), ...Object.values(street)]) expect(value).toBeLessThan(10);
+    }
+  });
+});
+
 it('gives the three original cars distinct straight-line, cornering and drift tradeoffs', () => {
   const [shinkai, breaker, vector] = ['shinkai-rs', 'breaker-gt', 'vector-s'].map(id => {
     const stats = getCar(id).stats;
@@ -106,10 +187,10 @@ it('gives the three original cars distinct straight-line, cornering and drift tr
     };
   });
   console.log('lineup', { shinkai, breaker, vector });
-  expect(breaker.top).toBeLessThan(shinkai.top);
-  expect(shinkai.top).toBeLessThan(vector.top);
-  expect(breaker.zero100).toBeLessThan(shinkai.zero100);
-  expect(shinkai.zero100).toBeLessThan(vector.zero100);
+  expect(shinkai.top).toBeLessThan(breaker.top);
+  expect(breaker.top).toBeLessThan(vector.top);
+  expect(breaker.zero100).toBeLessThan(vector.zero100);
+  expect(vector.zero100).toBeLessThan(shinkai.zero100);
   expect(breaker.radius).toBeLessThan(shinkai.radius);
   expect(shinkai.radius).toBeLessThan(vector.radius);
   expect(breaker.slip).toBeGreaterThan(shinkai.slip);
@@ -131,13 +212,14 @@ it('provides ordered car-select options and ratings across all three classes', (
     expect(value).toBeLessThanOrEqual(10);
   }
   const { 'shinkai-rs': shinkai, 'kanjo-r': kanjo, 'breaker-gt': breaker, 'strada-evo': strada, 'vector-s': vector, 'solstice-lm': solstice } = byId;
-  expect(breaker.speed).toBeLessThan(shinkai.speed);
-  expect(shinkai.speed).toBeLessThan(vector.speed);
   expect(kanjo.speed).toBeLessThan(shinkai.speed);
-  expect(shinkai.speed).toBeLessThan(strada.speed);
-  expect(strada.speed).toBeLessThan(solstice.speed);
-  expect(vector.acceleration).toBeLessThan(shinkai.acceleration);
-  expect(shinkai.acceleration).toBeLessThan(breaker.acceleration);
+  expect(shinkai.speed).toBeLessThan(breaker.speed);
+  expect(breaker.speed).toBeLessThan(strada.speed);
+  expect(strada.speed).toBeLessThan(vector.speed);
+  expect(vector.speed).toBeLessThanOrEqual(solstice.speed);
+  expect(shinkai.acceleration).toBeLessThan(vector.acceleration);
+  expect(vector.acceleration).toBeLessThan(breaker.acceleration);
+  expect(breaker.acceleration).toBeLessThanOrEqual(strada.acceleration);
   expect(breaker.handling).toBeLessThan(shinkai.handling);
   expect(shinkai.handling).toBeLessThan(vector.handling);
   expect(vector.drift).toBeLessThan(shinkai.drift);
@@ -187,7 +269,7 @@ it('inverts the civilian longitudinal model with the supplied live stats', () =>
 
 it('uses the live player reference for presentation and safely resolves dev ids', () => {
   expect(presentationSpeed(50, DEFAULT_CAR.stats)).toBe(50);
-  expect(presentationSpeed(39, getCar('vector-s').stats)).toBe(35);
+  expect(presentationSpeed(39, getCar('vector-s').stats)).toBeCloseTo(39 * 70 / getCar('vector-s').stats.maxSpeed, 12);
   expect(getCar('default')).toBe(DEFAULT_CAR);
   expect(getCar('test-quick')).toBe(getCar('breaker-gt'));
   expect(getCar('test-fast')).toBe(getCar('vector-s'));

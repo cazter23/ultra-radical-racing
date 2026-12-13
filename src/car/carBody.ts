@@ -25,9 +25,10 @@ export const CAR_HALF_LENGTH = 1.5;
 /** Car-vs-car bounciness (Rapier restitution). Walls use 0 in Rapier and the car's own response instead. */
 export const CAR_RESTITUTION = 0.3;
 /**
- * Soft-CCD prediction distance (m). Larger than a car moves in one step at top speed with nitro
- * (94.5 m/s → 0.79 m), so Rapier catches a contact in the step it happens instead of letting the car
- * sink in first. TrafficRuntime raises only oncoming-route participants to at least 2 m (0012 T4).
+ * Soft-CCD prediction distance (m). Larger than a car moves in one step at top speed with nitro,
+ * so Rapier catches a contact in the step it happens instead of letting the car sink in first.
+ * Every stock car and upgrade build stays below `UPGRADE_BOOST_CEILING` (103 m/s → 0.86 m a step,
+ * test/carStats.test.ts). TrafficRuntime raises only oncoming-route participants to at least 2 m (0012 T4).
  */
 export const CAR_CCD_PREDICTION = 1;
 

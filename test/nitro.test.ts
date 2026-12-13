@@ -21,7 +21,7 @@ afterEach(() => Object.assign(NITRO, defaults));
 function state() {
   return {
     stats: { ...DEFAULT_CAR.stats }, maxSpeedMul: 0.9,
-    nitro: 1, boosting: false, fwdSpeed: 70, drifting: true, slip: 0.5,
+    nitro: 1, boosting: false, fwdSpeed: 70, vx: 0, vz: 70, drifting: true, slip: 0.5,
     nearMissWall: false, nearMissCar: false,
   };
 }
@@ -106,6 +106,48 @@ describe('earn between boosts', () => {
     c.nitro = 0.999;
     fill();
     expect(c.nitro).toBe(1);
+  });
+});
+
+describe('drift fill speed gate', () => {
+  /** A drift at `slip` rad with road speed `speed`: the nose carries only `speed·cos(slip)`. */
+  function drift(speed: number, slip: number) {
+    const c = state();
+    c.nitro = 0;
+    c.slip = slip;
+    c.fwdSpeed = speed * Math.cos(slip);
+    c.vx = speed * Math.sin(slip);
+    c.vz = c.fwdSpeed;
+    fillNitro(c, Infinity, 1, DT);
+    return c.nitro;
+  }
+
+  it('earns on a 35° hairpin drift below 123 km/h, scaled by the nose component', () => {
+    const slip = 35 * Math.PI / 180;
+    // 30 m/s (108 km/h): the nose carries 24.6 m/s, under the 28 m/s near-miss gate.
+    const earned = drift(30, slip);
+    expect(30 * Math.cos(slip)).toBeLessThan(NITRO.minSpeedForFill);
+    expect(earned).toBeCloseTo(NITRO.driftFill * Math.min(1, slip / 0.5) * (30 * Math.cos(slip)) / DEFAULT_CAR.stats.maxSpeed * DT, 15);
+    expect(drift(22, slip)).toBeGreaterThan(0);
+  });
+
+  it('stays dry below the road-speed gate and while airborne', () => {
+    const slip = 0.6;
+    expect(drift(NITRO.driftFillMinSpeed - 0.01, slip)).toBe(0);
+    const c = { ...state(), nitro: 0, airborne: true };
+    fillNitro(c, Infinity, 1, DT);
+    expect(c.nitro).toBe(0);
+  });
+
+  it('keeps wall near-miss on the nose-speed gate', () => {
+    const c = state();
+    c.nitro = 0;
+    c.drifting = false;
+    c.fwdSpeed = NITRO.minSpeedForFill - 1;
+    c.vx = 20; c.vz = c.fwdSpeed;
+    fillNitro(c, 0.1, 1, DT);
+    expect(c.nitro).toBe(0);
+    expect(c.nearMissWall).toBe(false);
   });
 });
 
