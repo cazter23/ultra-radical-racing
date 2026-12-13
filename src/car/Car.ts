@@ -1,3 +1,4 @@
+import { FX } from '../game/fx';
 import { DEFAULT_CAR, type CarDef } from './cars';
 import * as THREE from 'three';
 import type { AIDriver } from '../ai/AIDriver';
@@ -12,6 +13,7 @@ import type { CarMods, PaintSpec } from './customization';
 import { CarPhysics } from './CarPhysics';
 import { LandingSpring } from './landingSpring';
 import { DRIVING_FX } from '../render/fx/drivingFxConfig';
+import { RENDER } from '../render/renderConfig';
 
 const GROUND_ATTITUDE_RATE = 14;
 const LANDING_ATTITUDE_RATE = 20;
@@ -59,6 +61,8 @@ export class Car implements CarEntity {
   private landingSettle = 0;
   private wheelSpin = 0;
   private readonly landingSpring = new LandingSpring();
+  private rotorHeat = 0;
+  private motionPhase = 0;
   private visualRevision = 0;
   readonly hex: number;
 
@@ -82,6 +86,22 @@ export class Car implements CarEntity {
   resetVisual() {
     this.landingSpring.reset();
     this.visualRevision = this.phys.placementRevision;
+    this.rotorHeat = 0;
+    this.motionPhase = 0;
+    if (this.vis.wingPivot) this.vis.wingPivot.rotation.x = 0;
+    this.vis.paintMat?.emissive.setHex(0);
+    this.vis.brakeMat?.emissive.setHex(0);
+    if (this.vis.rotorHeatUniform) this.vis.rotorHeatUniform.value = 0;
+    if (this.vis.surfaceUniforms) {
+      const su = this.vis.surfaceUniforms;
+      su.uMotionPhase.value = 0;
+      su.uSpeedHighlight.value = 0;
+      su.uTunnelLevel.value = 0;
+      su.uTunnelWave.value = 0;
+      su.uTunnelPortal.value = 0;
+      su.uBoostRear.value = 0;
+    }
+    this.vis.tailMat?.color.setHex(0xff1430).multiplyScalar(2.2);
     this.boostVis = 0;
     this.roll = 0;
     this.pitch = 0;
@@ -105,7 +125,7 @@ export class Car implements CarEntity {
   }
 
   /** Interpolates between physics steps and drives all the cosmetic motion. */
-  syncVisual(alpha: number, dt: number, time: number) {
+  syncVisual(alpha: number, dt: number, time: number, brake = 0) {
     const p = this.phys;
     if (this.visualRevision !== p.placementRevision) this.resetVisual();
     const { root, body } = this.vis;
@@ -169,12 +189,47 @@ export class Car implements CarEntity {
     for (const s of this.vis.spinners) s.rotation.x = this.wheelSpin / s.userData.wheelRadius;
     for (const f of this.vis.frontPivots) f.rotation.y = -p.steer * 0.45;
 
+    const kmh = Math.max(0, p.fwdSpeed * 3.6);
+    const brakeDemand = FX.enabled ? THREE.MathUtils.clamp(brake, 0, 1) : 0;
+    const braking = !p.airborne && kmh > 3 ? brakeDemand : 0;
+    const { wingPivot, brakeMat, tailMat, surfaceUniforms, rotorHeatUniform } = this.vis;
+    if (wingPivot) {
+      const cruise = THREE.MathUtils.smoothstep(kmh, 90, 180) * 0.19;
+      const airBrake = kmh > 100 && braking > 0.65 ? 0.35 * braking : 0;
+      wingPivot.rotation.x = FX.enabled
+        ? THREE.MathUtils.damp(wingPivot.rotation.x, cruise + airBrake, 8, dt) : 0;
+    }
+    const heatRate = braking * Math.min(kmh / 135, 1.45) * 0.72;
+    const coolRate = 0.15 + 0.16 * Math.min(1, kmh / 200);
+    this.rotorHeat = FX.enabled ? THREE.MathUtils.clamp(this.rotorHeat + dt * (heatRate - coolRate), 0, 1) : 0;
+    const heat = this.rotorHeat * this.rotorHeat;
+    this.vis.paintMat?.emissive.setHex(0);
+    brakeMat?.emissive.setRGB(2.2 * heat, 0.32 * heat * heat, 0.02 * heat);
+    if (rotorHeatUniform) rotorHeatUniform.value = this.rotorHeat;
+
+    const brakeCurve = brakeDemand > 0 ? Math.pow(brakeDemand, 0.78) : 0;
+    if (tailMat) {
+      const tailGain = 2.2 + brakeCurve * 3.4;
+      tailMat.color.setRGB(1.0, 0.078 + brakeCurve * 0.082, 0.188 - brakeCurve * 0.068).multiplyScalar(tailGain);
+    }
+
+    this.motionPhase += p.fwdSpeed * dt * 0.42;
+    if (surfaceUniforms) {
+      const speedHighlight = FX.enabled ? THREE.MathUtils.smoothstep(kmh, 30, 175) * (RENDER.gfxPreset === 'low' ? 0.35 : 1) : 0;
+      surfaceUniforms.uMotionPhase.value = this.motionPhase;
+      surfaceUniforms.uSpeedHighlight.value = speedHighlight;
+      surfaceUniforms.uTunnelLevel.value = 0;
+      surfaceUniforms.uTunnelWave.value = 0;
+      surfaceUniforms.uTunnelPortal.value = 0;
+      surfaceUniforms.uBoostRear.value = 0;
+    }
+
     // Nitro visuals
     this.boostVis += ((p.boosting ? 1 : 0) - this.boostVis) * (1 - Math.exp(-10 * dt));
-    const b = this.boostVis;
+    const b = FX.enabled ? this.boostVis : 0;
     const fullPulse = p.nitro >= 0.999 ? 0.5 + 0.5 * Math.sin(time * 8) : 0;
     const glowHex = (this.vis.underglowMat.userData?.customColor as number | null | undefined) ?? this.hex;
     this.vis.underglowMat.color.setHex(glowHex).multiplyScalar(0.55 + b * 0.8 + fullPulse * 0.25);
-    this.vis.stripMat.color.setHex(glowHex).multiplyScalar(2.2 + b * 1.6);
+    this.vis.stripMat.color.setHex(glowHex).multiplyScalar(2.2 + b * (1.6 + 0.55 * Math.sin(time * 19)));
   }
 }

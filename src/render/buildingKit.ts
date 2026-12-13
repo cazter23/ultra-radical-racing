@@ -419,7 +419,8 @@ export function emitTower(out: CityBatches, b: PlannedBuilding, area: StartArea,
   // Only the authored lots have a forecourt for projecting canopies and murals.
   if (!b.row && area.lots.some(([u,v]) => x===u && z===v)) {
     const mural = area.meet.murals.find(([u,v]) => x===u && z===v);
-    if (mural) {
+    // The two event displays occupy the whole mural frontage.
+    if (mural && z!==78 && z!==106) {
       const p = frontage(out,b).point(0,(lobby+4.95)/2,0.38);
       out.buildings.push({...p, yaw:b.nx>0 ? -Math.PI/2 : Math.PI/2,
         sx:w*0.98, sy:lobby-5, sz:0.1, color:ivory, style:([20,21,22] as const)[mural[2]]});

@@ -1,24 +1,40 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CarMods, LiveryPattern, PaintSpec } from '../customization';
+import { CREWS } from '../crews';
+import { crewAtlas, applyGraphics } from './crewDecals';
 import type { CarVisual } from '../carMesh';
 import { RENDER } from '../../render/renderConfig';
 import { glow } from '../../track/trackMesh';
 
-export type Part = 'paint' | 'accent' | 'dark' | 'glass' | 'head' | 'tail' | 'strip' | 'chrome' | 'lens' | 'marker';
+export type Part = 'blade' | 'paint' | 'accent' | 'dark' | 'glass' | 'head' | 'tail' | 'strip' | 'chrome' | 'lens' | 'marker';
 export type Parts = Record<Part, THREE.BufferGeometry[]>;
 export interface Anchor { name: string; x: number; y: number; z: number }
 export interface AxleStyle { radius: number; width: number; track: number }
 export interface ModelStyle {
+  headSegments: number;
+  lampSegments: number;
   front: AxleStyle; rear: AxleStyle;
   ride: { front: number; rear: number };
   camber?: { front: number; rear: number };
   rim: 'five-spoke' | 'deep-dish' | 'turbine';
   caliper: number;
   neon: boolean;
+  boostHex: number;
 }
-export interface ModelGeometry { parts: Partial<Record<Part, THREE.BufferGeometry>>; anchors: Anchor[] }
-export const newParts = (): Parts => ({ paint: [], accent: [], dark: [], glass: [], head: [], tail: [], strip: [], chrome: [], lens: [], marker: [] });
+export interface CarSurfaceUniforms {
+  uMotionPhase: { value: number };
+  uSpeedHighlight: { value: number };
+  uTunnelLevel: { value: number };
+  uTunnelWave: { value: number };
+  uTunnelPortal: { value: number };
+  uTunnelColor: { value: THREE.Color };
+  uBoostRear: { value: number };
+  uBoostColor: { value: THREE.Color };
+}
+export interface RotorHeatUniform { value: number }
+export interface ModelGeometry { quarter:number; parts: Partial<Record<Part, THREE.BufferGeometry>>; anchors: Anchor[] }
+export const newParts = (): Parts => ({ blade: [], paint: [], accent: [], dark: [], glass: [], head: [], tail: [], strip: [], chrome: [], lens: [], marker: [] });
 export function box(w: number, h: number, d: number, x: number, y: number, z: number) {
   return new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 }
@@ -51,16 +67,95 @@ function paintColor(base: THREE.Color, out: THREE.Color) {
   if (peak > 0.8) out.multiplyScalar(0.8 / peak);
   return out;
 }
-/** Sun specular can exceed HDR white even with capped albedo. Keep crisp glints just under bloom threshold (1.3). */
-function boundedReflections<T extends THREE.MeshStandardMaterial>(mat: T): T {
-  mat.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-      float carPeak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
-      outgoingLight *= min(1.0, 1.18 / max(carPeak, 0.0001));
-      #include <opaque_fragment>
-    `);
+export type SurfaceKind = 'paint' | 'glass' | 'carbon' | 'chrome' | 'rim';
+
+function createSurfaceUniforms(): CarSurfaceUniforms {
+  return {
+    uMotionPhase: { value: 0 },
+    uSpeedHighlight: { value: 0 },
+    uTunnelLevel: { value: 0 },
+    uTunnelWave: { value: 0 },
+    uTunnelPortal: { value: 0 },
+    uTunnelColor: { value: new THREE.Color(0x20d8ff) },
+    uBoostRear: { value: 0 },
+    uBoostColor: { value: new THREE.Color(0xff6a1a) },
   };
-  mat.customProgramCacheKey = () => 'car-bounded-reflections-v2';
+}
+
+/** Sun specular can exceed HDR white even with capped albedo. Keep crisp glints just under bloom threshold (1.3). */
+function boundedReflections<T extends THREE.MeshStandardMaterial>(
+  mat: T,
+  surface?: CarSurfaceUniforms,
+  kind: SurfaceKind = 'rim',
+  sheenScale = 1,
+): T {
+  const tunnelWeight = kind === 'glass' ? 1.35 : kind === 'chrome' ? 1.2 : kind === 'carbon' ? 0.36 : 0.85 * sheenScale;
+  const boostWeight = kind === 'glass' ? 0.25 : kind === 'carbon' ? 0.42 : kind === 'paint' ? 0.38 : 0.3;
+  mat.onBeforeCompile = shader => {
+    if (surface) {
+      shader.uniforms.uMotionPhase = surface.uMotionPhase;
+      shader.uniforms.uSpeedHighlight = surface.uSpeedHighlight;
+      shader.uniforms.uTunnelLevel = surface.uTunnelLevel;
+      shader.uniforms.uTunnelWave = surface.uTunnelWave;
+      shader.uniforms.uTunnelPortal = surface.uTunnelPortal;
+      shader.uniforms.uTunnelColor = surface.uTunnelColor;
+      shader.uniforms.uBoostRear = surface.uBoostRear;
+      shader.uniforms.uBoostColor = surface.uBoostColor;
+      shader.uniforms.uSheenScale = { value: sheenScale };
+      shader.vertexShader = 'varying vec3 vCarLocalPos, vCarLocalNorm;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', `
+          #include <begin_vertex>
+          vCarLocalPos = position;
+          vCarLocalNorm = normal;
+        `);
+      const speedChunk = kind === 'glass'
+        ? `vec3(0.82, 0.94, 1.0) * (sweepA * 0.26 + sweepB * 0.14) * (0.35 + 0.65 * carFresnel)`
+        : kind === 'carbon'
+          ? `vec3(0.65, 0.72, 0.82) * sweepA * 0.06 * (0.2 + 0.8 * carFresnel)`
+          : kind === 'chrome'
+            ? `vec3(1.0, 0.98, 0.94) * (sweepA * 0.22 + sweepB * 0.12) * (0.3 + 0.7 * carFresnel)`
+            : `vec3(0.95, 0.98, 1.0) * (sweepA * 0.14 + sweepB * 0.08) * angleMask * uSheenScale`;
+      shader.fragmentShader = `
+        uniform float uMotionPhase, uSpeedHighlight, uTunnelLevel, uTunnelWave, uTunnelPortal, uBoostRear, uSheenScale;
+        uniform vec3 uTunnelColor, uBoostColor;
+        varying vec3 vCarLocalPos, vCarLocalNorm;
+      ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
+        float carNdotV = clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
+        float carFresnel = pow(1.0 - carNdotV, 3.0);
+        if (uTunnelLevel > 0.001) {
+          outgoingLight *= mix(1.0, 0.74 + 0.14 * uTunnelPortal, uTunnelLevel);
+          float topMask = smoothstep(0.15, 0.75, vCarLocalNorm.y);
+          float sideMask = smoothstep(0.25, 0.8, abs(vCarLocalNorm.x));
+          float ribBand = 0.45 + 0.55 * (0.5 + 0.5 * sin(vCarLocalPos.z * 2.2 - uMotionPhase * 1.4));
+          float overSweep = topMask * (0.28 + 0.72 * carFresnel) * mix(uTunnelWave, 1.0, 0.35 * uTunnelPortal);
+          float flankSweep = sideMask * (0.22 + 0.78 * carFresnel) * uTunnelWave;
+          outgoingLight += (uTunnelColor * overSweep * 0.24 + vec3(0.08, 0.82, 1.0) * flankSweep * 0.22) * uTunnelLevel * ${tunnelWeight.toFixed(3)};
+          outgoingLight += vec3(1.0, 0.92, 0.76) * uTunnelPortal * uTunnelLevel * (topMask * 0.16 + carFresnel * 0.18) * ribBand * ${tunnelWeight.toFixed(3)};
+        }
+        if (uSpeedHighlight > 0.001) {
+          float sweepA = pow(0.5 + 0.5 * sin(vCarLocalPos.z * 1.85 + uMotionPhase), 6.0);
+          float sweepB = pow(0.5 + 0.5 * sin(vCarLocalPos.z * 3.1 + uMotionPhase * 1.35 + 1.2), 8.0);
+          float angleMask = smoothstep(-0.1, 0.75, vCarLocalNorm.y) * 0.6 + carFresnel * 0.75;
+          outgoingLight += (${speedChunk}) * uSpeedHighlight;
+        }
+        if (uBoostRear > 0.001) {
+          float rearZone = smoothstep(-1.2, -2.3, vCarLocalPos.z) * smoothstep(1.15, 0.15, vCarLocalPos.y);
+          float rearFacing = smoothstep(0.2, -0.85, vCarLocalNorm.z) * 0.65 + carFresnel * 0.45;
+          outgoingLight += uBoostColor * rearZone * rearFacing * uBoostRear * ${boostWeight.toFixed(3)};
+        }
+        float carPeak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+        outgoingLight *= min(1.0, 1.18 / max(carPeak, 0.0001));
+        #include <opaque_fragment>
+      `);
+    } else {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+        float carPeak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+        outgoingLight *= min(1.0, 1.18 / max(carPeak, 0.0001));
+        #include <opaque_fragment>
+      `);
+    }
+  };
+  mat.customProgramCacheKey = () => surface ? `car-surface-${kind}-v3` : 'car-bounded-reflections-v2';
   return mat;
 }
 
@@ -95,6 +190,8 @@ const liveries = new Map<LiveryPattern, THREE.DataTexture | null>();
 function liveryTexture(pattern: LiveryPattern): THREE.DataTexture | null {
   if (pattern === 'clean') return null;
   if (liveries.has(pattern)) return liveries.get(pattern)!;
+  const crew = CREWS.find(c => c.id === pattern);
+  if (crew) return crewAtlas(crew);
   const size = 64;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -134,7 +231,7 @@ function liveryTexture(pattern: LiveryPattern): THREE.DataTexture | null {
   return t;
 }
 
-export function paintMaterial(spec: PaintSpec, livery: LiveryPattern = 'clean') {
+export function paintMaterial(spec: PaintSpec, livery: LiveryPattern = 'clean', surface?: CarSurfaceUniforms) {
   const mat = new THREE.MeshPhysicalMaterial({ ...finishes[spec.finish] });
   const map = liveryTexture(livery);
   if (map) mat.map = map;
@@ -145,7 +242,9 @@ export function paintMaterial(spec: PaintSpec, livery: LiveryPattern = 'clean') 
   mat.clearcoat *= 1 - 0.75 * light;
   mat.clearcoatRoughness = Math.max(mat.clearcoatRoughness, 0.22 + light * 0.16);
   mat.roughness = Math.max(mat.roughness, 0.26 + light * 0.13);
-  return boundedReflections(mat);
+  const sheenScale = spec.finish === 'matte' ? 0.2 : 1 - 0.55 * light;
+  boundedReflections(mat, surface, 'paint', sheenScale);
+  return mat;
 }
 export function refreshCarMaterials() {
   for (const entry of materials) {
@@ -219,7 +318,7 @@ function wheelGeometry(axle: AxleStyle, style: ModelStyle) {
       }
     }
 
-    const spokeCount = style.rim === 'turbine' ? 10 : style.rim === 'five-spoke' ? 6 : 5;
+    const spokeCount = style.rim === 'turbine' ? 10 : 5;
     const innerR = 0.058;
     const outerR = rimR * 0.95;
     const midR = (innerR + outerR) / 2;
@@ -233,11 +332,22 @@ function wheelGeometry(axle: AxleStyle, style: ModelStyle) {
       if (style.rim === 'turbine') spoke.rotateX(0.36);
       // Tilt spoke radially inward toward the hub so the wheel reads genuinely concave.
       spoke.rotateZ(-side * tilt);
+      if(style.rim==='five-spoke'){
+        const fork=box(0.019,spokeLen*0.58,0.018,0,0,0);
+        rim.push(fork.rotateX(0.39).rotateZ(-side*tilt)
+          .translate(xMid+side*0.01,midR+0.034,0.031).rotateX(a));
+      }
       rim.push(spoke.translate(xMid, midR, 0).rotateX(a));
     }
 
     const rotorX = hubX - side * 0.018;
     brake.push(new THREE.CylinderGeometry(rimR * 0.84, rimR * 0.84, 0.014, 32).rotateZ(Math.PI / 2).translate(rotorX, 0, 0));
+    // Exposed friction band, slotted rotor and radial caliper bridge.
+    brake.push(new THREE.RingGeometry(rimR*.69,rimR*.88,32)
+      .rotateY(side*Math.PI/2).translate(rotorX+side*.008,0,0));
+    for(let k=0;k<12;k++) tyre.push(box(.003,.034,.007,0,0,0)
+      .rotateX(.38).translate(rotorX+side*.01,rimR*.75,0).rotateX(k*Math.PI/6));
+    caliper.push(box(.04,.085,.092,rotorX+side*.01,.043,-rimR*.63));
     // Sculpted multi-piston caliper tucked safely behind the spoke cone.
     caliper.push(box(0.044, 0.145, 0.072, rotorX + side * 0.01, 0.035, -rimR * 0.63));
   }
@@ -253,38 +363,78 @@ function poolPlanes() {
   return planes;
 }
 
+function lamp(hex:number,intensity:number,segments:number) {
+  const mat=new THREE.MeshBasicMaterial({color:glow(hex,intensity)});
+  if(!segments) return mat;
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.uLampSegments={value:segments};
+    shader.vertexShader='varying float lampX;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nlampX = position.x;');
+    shader.fragmentShader='uniform float uLampSegments; varying float lampX;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
+      `float phase=abs(lampX)*uLampSegments;
+       float gap=abs(fract(phase)-.5);
+       float mask=mix(.1,1.,smoothstep(.045,.125,gap));
+       outgoingLight *= mix(mask,.86,smoothstep(.15,.5,fwidth(phase)));
+       #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey=()=>'segmented-lamp-v2';
+  return mat;
+}
+
 export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: ModelStyle, mods?: CarMods): CarVisual {
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body); root.rotation.order = body.rotation.order = 'YXZ';
   const color = new THREE.Color(spec.base);
   const glowHex = mods?.underglowColor ?? spec.base;
   const glowBoost = mods?.underglowBoost ?? 1;
-  const paint = paintMaterial(spec, mods?.livery ?? 'clean');
-  const accent = paintMaterial({ ...spec, base: spec.accent ?? spec.base });
+  const surfaceUniforms = createSurfaceUniforms();
+  surfaceUniforms.uBoostColor.value.setHex(style.boostHex);
+  const paint = paintMaterial(spec, mods?.livery ?? 'clean', surfaceUniforms);
+  const crew = CREWS.find(c=>c.id===mods?.livery);
+  const accentHex = crew?.accent ?? spec.accent ?? spec.base;
+  const accent = paintMaterial({ ...spec, base: accentHex }, 'clean', surfaceUniforms);
   const stripMat = new THREE.MeshBasicMaterial({ color: glow(glowHex, 2.2) });
   const customStrip = mods?.underglowColor != null && glowBoost > 1;
+  const tailMat = lamp(0xff1430,2.2,style.lampSegments);
+  let wingPivot: THREE.Object3D | undefined;
   const mats: Record<Part, THREE.Material> = {
-    paint, accent, strip: stripMat,
+    paint, accent, blade:accent, strip: stripMat,
     dark: boundedReflections(new THREE.MeshStandardMaterial({
-      color: 0x11151d, roughness: 0.42, metalness: 0.25,
-      bumpMap: carbonTexture(), bumpScale: 0.008,
-    })),
+      color: 0x141922, roughness: 0.36, metalness: 0.32, envMapIntensity: 0.72,
+      bumpMap: carbonTexture(), bumpScale: 0.011,
+    }), surfaceUniforms, 'carbon'),
     glass: boundedReflections(new THREE.MeshPhysicalMaterial({
-      color: 0x0d1824, roughness: 0.08, metalness: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.05,
-    })),
-    head: new THREE.MeshBasicMaterial({ color: glow(mods?.headlightColor ?? 0xf2f8ff, 1.45) }),
-    tail: new THREE.MeshBasicMaterial({ color: glow(0xff1430, 2.2) }),
-    chrome: boundedReflections(new THREE.MeshStandardMaterial({ color: 0xc2cbd4, roughness: 0.18, metalness: 0.94 })),
+      color: 0x0b1622, roughness: 0.06, metalness: 0.28, clearcoat: 1.0, clearcoatRoughness: 0.03, envMapIntensity: 1.35,
+    }), surfaceUniforms, 'glass'),
+    head: lamp(mods?.headlightColor ?? 0xf2f8ff,1.45,style.headSegments),
+    tail: tailMat,
+    chrome: boundedReflections(new THREE.MeshStandardMaterial({
+      color: 0xc2cbd4, roughness: 0.18, metalness: 0.94,
+    }), surfaceUniforms, 'chrome'),
     lens: boundedReflections(new THREE.MeshPhysicalMaterial({
       color: 0xc8d8e0, roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.22, depthWrite: false, clearcoat: 0.6,
     })),
     marker: new THREE.MeshStandardMaterial({ color: 0xd9481c, roughness: 0.3 }),
   };
+  if (crew) {
+    const alt=crew.numbers.length>1 && mods?.crewNumber===crew.numbers[1];
+    const atlas=crewAtlas(crew);
+    applyGraphics(paint,atlas,alt,geometry.quarter,false);
+    applyGraphics(mats.dark as THREE.MeshStandardMaterial,atlas,alt,geometry.quarter,true);
+  }
   for (const key of Object.keys(geometry.parts) as Part[]) {
     const mesh = new THREE.Mesh(geometry.parts[key], mats[key]);
     mesh.name = `body_${key}`;
     if (key === 'strip') mesh.visible = (style.neon || customStrip) && glowBoost > 0;
-    mesh.castShadow = mesh.receiveShadow = true; body.add(mesh);
+    mesh.castShadow = mesh.receiveShadow = true;
+    if (key === 'blade' && mods?.wing === 'gt') {
+      wingPivot = new THREE.Group();
+      mesh.geometry.computeBoundingBox();
+      mesh.geometry.boundingBox!.getCenter(wingPivot.position);
+      mesh.position.copy(wingPivot.position).negate();
+      wingPivot.add(mesh);
+      body.add(wingPivot);
+    } else body.add(mesh);
   }
   const rideOffset = mods?.stanceDrop ?? 0;
   body.userData.rideOffset = rideOffset;
@@ -296,7 +446,28 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
   const rimHex = mods?.rimColor ?? (wheelStyle.rim === 'turbine' ? 0x596370 : wheelStyle.rim === 'deep-dish' ? 0xcad2da : 0x8c96a2);
   const rimRoughness = mods?.rimRoughness ?? 0.22;
   const rimMat = boundedReflections(new THREE.MeshStandardMaterial({ color: rimHex, roughness: rimRoughness, metalness: rimRoughness > 0.5 ? 0.35 : 0.88 }));
-  const brakeMat = new THREE.MeshStandardMaterial({ color: 0x6f767c, roughness: 0.52, metalness: 0.84 });
+  const brakeMat = new THREE.MeshStandardMaterial({ color: 0xa4acb4, roughness: 0.36, metalness: 0.72 });
+  const rotorHeatUniform: RotorHeatUniform = { value: 0 };
+  brakeMat.onBeforeCompile = shader => {
+    shader.uniforms.uRotorHeat = rotorHeatUniform;
+    shader.vertexShader = 'varying vec3 vRotorPos;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      vRotorPos = position;
+    `);
+    shader.fragmentShader = 'uniform float uRotorHeat; varying vec3 vRotorPos;\n' +
+      shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        float rDist = length(vRotorPos.yz);
+        float ring = smoothstep(0.125, 0.195, rDist) * (1.0 - 0.22 * smoothstep(0.24, 0.29, rDist));
+        float radialHeat = 0.04 + 0.96 * ring;
+        float arcHeat = 0.8 + 0.35 * smoothstep(0.08, -0.22, vRotorPos.z);
+        float localHeat = clamp(uRotorHeat * radialHeat * arcHeat, 0.0, 1.0);
+        totalEmissiveRadiance *= (0.04 + 1.35 * radialHeat * arcHeat);
+        vec3 hotHue = mix(vec3(1.0, 0.22, 0.04), vec3(1.45, 0.62, 0.14), localHeat);
+        totalEmissiveRadiance += hotHue * (uRotorHeat * uRotorHeat) * radialHeat * arcHeat * 0.55;
+      `);
+  };
+  brakeMat.customProgramCacheKey = () => 'brake-rotor-heat-v1';
   const caliperMat = new THREE.MeshStandardMaterial({ color: mods?.caliperColor ?? style.caliper, roughness: 0.34, metalness: 0.42 });
   const camber = style.camber ?? { front: 0.02, rear: 0.038 };
   const camberAdd = mods?.camberAdd ?? 0;
@@ -334,11 +505,14 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
     m.position.y = 0.036 + i * 0.009; m.renderOrder = i + 1; root.add(m);
   }
   // A missing optional group must not leave an undisposed per-car material behind.
-  for (const key of Object.keys(mats) as Part[]) if (!geometry.parts[key]) mats[key].dispose();
+  for (const key of Object.keys(mats) as Part[]) if (!geometry.parts[key] && key !== 'blade' && !(key==='accent' && geometry.parts.blade)) mats[key].dispose();
   const entry = { paints: [{ material: paint, base: color.clone() },
-    { material: accent, base: new THREE.Color(spec.accent ?? spec.base) }], shadow, under: underglowMat };
+    { material: accent, base: new THREE.Color(accentHex) }], shadow, under: underglowMat };
   materials.add(entry);
   paint.addEventListener('dispose', () => materials.delete(entry));
-  return { root, body, frontPivots, spinners, underglowMat, stripMat, color };
+  return {
+    root, body, wingPivot, paintMat: paint, brakeMat, tailMat, frontPivots, spinners, underglowMat, stripMat,
+    surfaceUniforms, rotorHeatUniform, boostHex: style.boostHex, color,
+  };
 }
 

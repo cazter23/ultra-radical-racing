@@ -112,7 +112,7 @@ export const MOTION_BLUR = {
   outerRadius: 0.95, // distance where the blur reaches full strength
   centreY: 0.54, // screen height of the sharp centre (0 bottom, 1 top)
   samples: 8, // taps along each smear (4..12); each costs a few percent of the pass, the full-screen read and write is most of it
-  hazeStrength: 0.0015, // screen-height share the air behind the exhausts wobbles by
+  hazeStrength: 0.0032, // screen-height share the air behind the exhausts wobbles by
   hazeRadius: 0.6, // m: half-width of the distorted band around each flame
   hazeSpeed: 11, // wobble rate
 };

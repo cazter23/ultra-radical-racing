@@ -469,14 +469,23 @@ export function drivingFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Sc
     }
   };
 
+  let wasOn = true;
   const system: DrivingFxSystem = {
     pools,
     frame(dt) {
+      const live = on();
+      if (!live && wasOn) {
+        wasOn = false;
+        glow.clear();
+        flash.clear();
+      } else if (live) {
+        wasOn = true;
+      }
       for (let i = 0; i < world.cars.length; i++) carFx(i, world.cars[i], state[i], dt);
       pools.update(dt);
       skids.update(dt, DRIVING_FX.skidLife, DRIVING_FX.skidOpacity, DRIVING_FX.skidTread);
       scuffs.update(dt, 0, DRIVING_FX.scuffOpacity);
-      street.update(on() ? DRIVING_FX.streetSkidOpacity : 0);
+      street.update(live ? DRIVING_FX.streetSkidOpacity : 0);
     },
     dispose() {
       offWall(); offCarHit(); offLanding(); offStart();

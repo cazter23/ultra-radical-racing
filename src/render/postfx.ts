@@ -171,7 +171,7 @@ function motionBlurShader() {
       void main() {
         vec2 asp = vec2(uAspect, 1.0);
         vec2 uv = vUv;
-        // Heat haze: the air along each flame band wobbles.
+        // Heat haze: the air along each flame band wobbles with a tapered plume and upward shimmer.
         for (int k = 0; k < ${MAX_HAZE}; k++) {
           if (k >= uHazeCount) break;
           vec2 a = uHaze[k].xy * asp;
@@ -179,11 +179,15 @@ function motionBlurShader() {
           vec2 p = uv * asp;
           vec2 ab = b - a;
           float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
-          float m = (1.0 - smoothstep(0.0, uHazeK[k].x, length(p - (a + ab * h)))) * (1.0 - 0.5 * h) * uHazeK[k].y;
-          if (m > 0.0) {
+          float distToAxis = length(p - (a + ab * h));
+          float radial = pow(1.0 - smoothstep(0.0, uHazeK[k].x * (1.0 + 0.35 * h), distToAxis), 1.6);
+          float plume = smoothstep(0.0, 0.14, h) * (1.0 - 0.85 * h);
+          float m = radial * (0.28 + 0.72 * plume) * uHazeK[k].y;
+          if (m > 0.001) {
             float t = uRadii.w * uHazeSpeed;
-            vec2 w = vec2(sin(p.y * 70.0 - t + p.x * 23.0), cos(p.y * 53.0 - t * 0.8 - p.x * 31.0));
-            uv += w * m * uHazeStrength / asp;
+            vec2 w1 = vec2(sin(p.y * 74.0 - t + p.x * 23.0), cos(p.y * 55.0 - t * 0.85 - p.x * 31.0));
+            vec2 w2 = vec2(cos(p.y * 131.0 - t * 1.4 - p.x * 41.0), sin(p.y * 107.0 - t * 1.2 + p.x * 37.0)) * 0.45;
+            uv += (w1 + w2) * m * uHazeStrength / asp;
           }
         }
         // Edge blur: smear toward the sharp centre, more toward the screen edge.

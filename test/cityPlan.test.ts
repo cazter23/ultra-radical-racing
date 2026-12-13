@@ -1,5 +1,6 @@
 import { Matrix4, InstancedMesh, Vector3 } from 'three';
 import { stationGeometry } from '../src/render/stationArt';
+import { futureSites, siteGeometry } from '../src/render/futureArchitecture';
 import { harbourGeometry } from '../src/render/harbourArt';
 import { meetCars } from '../src/render/meetCars';
 import { meetProps } from '../src/render/meetProps';
@@ -764,6 +765,40 @@ it('keeps station lots, rooftop kit and both tunnel mouths clear of roads and de
   }
   geometry.dispose();
   expect([...hits].slice(0,20)).toEqual([]);
+});
+
+it('fits six district screens and the new towers into the Shinkai plan without crossing the road',()=>{
+  const route=new NetworkRoute(SHINKAI_BAY_TRACK);
+  const plan=planNetworkCity(route,{reserve(g,r){planNetworkDecor(route,g,r);}});
+  const {sites,replaced}=futureSites(plan);
+  expect(replaced.size).toBe(5); // The sixth landmark is the existing marina hotel lot.
+  expect(sites.flatMap(s=>s.campaign?[s.campaign]:[]).sort()).toEqual(
+    ['civic','corner','express','lens','luxury','wheel']);
+  const geo=new RoadGeometry(route);
+  const bad=new Set<string>();
+  const a=new Vector3(), b=new Vector3(), p=new Vector3();
+  for(const site of sites) {
+    const {structure,screen}=siteGeometry(site);
+    for(const g of [structure,screen]) {
+      if(!g) continue;
+      g.computeBoundingBox();
+      expect(g.boundingBox!.max.y).toBeLessThanOrEqual(site.height+.01);
+      const pos=g.attributes.position, idx=g.index!;
+      for(let i=0;i<idx.count;i++) {
+        a.fromBufferAttribute(pos,idx.getX(i));
+        b.fromBufferAttribute(pos,idx.getX(i%3===2?i-2:i+1));
+        const n=Math.max(1,Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)));
+        for(let j=0;j<n;j++){
+          p.lerpVectors(a,b,j/n);
+          geo.forSegmentsAt(p.x,p.z,()=>0,s=>{
+            if(p.y<s.y+6) bad.add(site.x+' / '+s.edge);
+          });
+        }
+      }
+      g.dispose();
+    }
+  }
+  expect([...bad]).toEqual([]);
 });
 
 it('lowers skyway corridor height bands while keeping boulevard lots exempt and the spire tallest', () => {

@@ -690,7 +690,11 @@ function pavement(track: Track) {
 
 let current: { scene: THREE.Scene; track: DrivingRoute; group: THREE.Group } | null = null;
 
-// The active build owns this uniform. Rebuilds replace current and disposal clears it.
+// The active build owns its motion and crowd uniforms. Rebuilds replace current and disposal clears it.
+export function cityMotionState(scene: THREE.Scene): import('./cityMotion').CityAnimationState | undefined {
+  return current?.scene === scene ? current.group.userData.motion : undefined;
+}
+
 export function cityCrowdState(scene: THREE.Scene): THREE.Vector4 | undefined {
   return current?.scene === scene ? current.group.userData.crowdState : undefined;
 }

@@ -9,8 +9,10 @@ const VERT = /* glsl */ `
 attribute vec3 iBase;   // nozzle, world space
 attribute vec3 iDir;    // unit direction the flame points
 attribute vec4 iParams; // length (m), half-width (m), intensity, seed
+attribute vec3 iColor;  // vehicle boost accent in linear RGB
 varying vec2 vFlame;    // x across (-1..1), y along (0..1)
 varying vec4 vParams;
+varying vec3 vColor;
 void main() {
   // Work in screen space: the axis from nozzle to tip foreshortens with the view, and a quad
   // that is too short to read as a flame becomes a round glow of about its own width.
@@ -30,6 +32,7 @@ void main() {
   vec2 off = (dir * (position.y * L) + perp * (position.x * wide)) / vec2(aspect, 1.0);
   vFlame = vec2(position.x * 1.5, position.y);
   vParams = iParams;
+  vColor = iColor;
   gl_Position = vec4((nb + off) * cz.w, cz.z, cz.w);
 }`;
 
@@ -39,6 +42,7 @@ uniform float uBrightness;
 uniform float uFlicker;
 varying vec2 vFlame;
 varying vec4 vParams;
+varying vec3 vColor;
 float hash(vec2 p) {
   p = fract(p * vec2(127.1, 311.7));
   p += dot(p, p + 34.23);
@@ -65,15 +69,15 @@ void main() {
   float body = (1.0 - smoothstep(0.55, 1.0, d)) * step(v, tip);
   // Heat: hottest at the nozzle on the axis.
   float heat = clamp((1.0 - v / tip) * (1.0 - d * 0.7), 0.0, 1.0);
-  // Saturated orange body, a yellow-orange inner flame and only a small hot blue-white core, so the
-  // flame keeps its colour under bloom instead of washing out to cream.
-  vec3 orange = vec3(1.0, 0.3, 0.04);
-  vec3 col = mix(orange, vec3(1.0, 0.6, 0.16), smoothstep(0.4, 0.8, heat));
-  col = mix(col, vec3(0.75, 0.88, 1.15), smoothstep(0.86, 0.99, heat));
+  // Blend vehicle-specific boost accent into the flame body and shock diamonds while keeping a hot core.
+  vec3 outerTint = mix(vec3(1.0, 0.34, 0.05), vColor, 0.72);
+  vec3 midTint = mix(vec3(1.0, 0.64, 0.2), mix(vColor, vec3(1.0), 0.35), 0.55);
+  vec3 col = mix(outerTint, midTint, smoothstep(0.35, 0.78, heat));
+  col = mix(col, vec3(0.88, 0.94, 1.15), smoothstep(0.86, 0.99, heat));
   // Shock diamonds: bright bands in the core that fade with distance from the nozzle.
   float bands = pow(0.5 + 0.5 * cos(v * 6.2831853 * 3.6 + 0.9), 5.0);
   float diamonds = bands * (1.0 - smoothstep(0.12, 0.55, v)) * (1.0 - smoothstep(0.0, 0.7, d));
-  col += vec3(0.5, 0.75, 1.0) * diamonds * 0.7;
+  col += mix(vec3(0.5, 0.75, 1.0), vColor, 0.55) * diamonds * 0.72;
   // A soft round glow at the nozzle that survives foreshortening.
   float glow = exp(-dot(vec2(u * 0.9, v * 4.0), vec2(u * 0.9, v * 4.0)) * 1.4);
   float a = clamp(body * (0.55 + 0.45 * n) + glow * 0.3, 0.0, 1.0) * k;
@@ -89,6 +93,9 @@ export interface FlameSpawn {
   halfWidth: number;
   intensity: number; // 0 hides the flame
   seed: number;
+  r?: number;
+  g?: number;
+  b?: number;
 }
 
 export class ExhaustFlames {
@@ -98,6 +105,7 @@ export class ExhaustFlames {
   private readonly aBase: THREE.InstancedBufferAttribute;
   private readonly aDir: THREE.InstancedBufferAttribute;
   private readonly aParams: THREE.InstancedBufferAttribute;
+  private readonly aColor: THREE.InstancedBufferAttribute;
   private used = 0;
 
   constructor(readonly capacity: number) {
@@ -110,9 +118,11 @@ export class ExhaustFlames {
     this.aBase = inst(3);
     this.aDir = inst(3);
     this.aParams = inst(4);
+    this.aColor = inst(3);
     this.geo.setAttribute('iBase', this.aBase);
     this.geo.setAttribute('iDir', this.aDir);
     this.geo.setAttribute('iParams', this.aParams);
+    this.geo.setAttribute('iColor', this.aColor);
     this.geo.instanceCount = 0;
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
@@ -144,6 +154,7 @@ export class ExhaustFlames {
     this.aBase.setXYZ(i, f.x, f.y, f.z);
     this.aDir.setXYZ(i, f.dx, f.dy, f.dz);
     this.aParams.setXYZW(i, f.length, f.halfWidth, f.intensity, f.seed);
+    this.aColor.setXYZ(i, f.r ?? 1.0, f.g ?? 0.35, f.b ?? 0.06);
   }
 
   /** Uploads the batch; hides the mesh when no flame is lit. */
@@ -154,6 +165,7 @@ export class ExhaustFlames {
     this.aBase.needsUpdate = true;
     this.aDir.needsUpdate = true;
     this.aParams.needsUpdate = true;
+    this.aColor.needsUpdate = true;
   }
 
   clear() {
