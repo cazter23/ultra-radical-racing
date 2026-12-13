@@ -1,18 +1,36 @@
-import { DDA } from '../../ai/aiConfig';
-import { PaceEstimator, SectorClock, type DdaDiagnostics } from '../../ai/dda';
+import { DDA, type RaceDifficulty } from '../../ai/aiConfig';
+import {
+  findTrackReference, PaceEstimator, resolveSectorSeconds, SectorClock,
+  type DdaDiagnostics, type DdaReferenceBook,
+} from '../../ai/dda';
 import reference from '../../ai/ddaReference.json';
-import type { CarStats } from '../../car/carStats';
 import { NetworkRoute } from '../../track/NetworkRoute';
-import { SHINKAI_BAY_TRACK } from '../../track/shinkaiBayDef';
 import type { GameBus } from '../events';
 import type { System } from '../system';
 import type { World } from '../world';
+
+const REFERENCE_BOOK = reference as DdaReferenceBook;
+
+function resolveRaceDifficulty(world: World): RaceDifficulty {
+  for (let i = 0; i < world.cars.length; i++) {
+    const car = world.cars[i];
+    if (car.role === 'rival' && car.driver) return car.driver.raceDifficulty;
+  }
+  return 'normal';
+}
 
 /** Runs after race progress; measurements become requests for the next fixed step. */
 export function ddaSystem(world: World, bus: GameBus): System {
   const diagnostics = world.dda as DdaDiagnostics;
   const estimator = new PaceEstimator(diagnostics);
-  const clock = new SectorClock(world.track.length);
+  const trackRef = world.track instanceof NetworkRoute
+    ? findTrackReference(world.track, REFERENCE_BOOK)
+    : null;
+  const difficulty = resolveRaceDifficulty(world);
+  const sectorSeconds = trackRef
+    ? resolveSectorSeconds(trackRef, world.player.phys.stats, difficulty)
+    : null;
+  const clock = new SectorClock(world.track.length, sectorSeconds?.length ?? 8);
   const listeners = [
     bus.on('wallHit', e => { if (e.car === world.player && e.impact > DDA.impactThreshold) clock.invalidate(); }),
     bus.on('carHit', e => {
@@ -26,14 +44,13 @@ export function ddaSystem(world: World, bus: GameBus): System {
   return {
     step() {
       const race = world.race;
-      const stats = world.player.phys.stats;
+      const playerState = race?.cars.get(world.player);
       let reason = 'Learning clean sectors';
       if (!DDA.enabled || DDA.strength <= 0) reason = 'Disabled';
-      else if (!(world.track instanceof NetworkRoute) || world.track.definition !== SHINKAI_BAY_TRACK ||
-        Math.abs(world.track.length - reference.length) > 0.001) reason = 'Uncalibrated track';
+      else if (!trackRef) reason = 'Uncalibrated track';
       else if (world.player.driver) reason = 'Autopilot';
-      else if ((Object.keys(reference.stats) as (keyof CarStats)[]).some(k => stats[k] !== reference.stats[k])) reason = 'Uncalibrated car';
-      else if (!race || race.phase !== 'racing' || race.cars.get(world.player)?.finishTime !== null) reason = 'Waiting for race';
+      else if (!sectorSeconds) reason = 'Uncalibrated car';
+      else if (!race || race.phase !== 'racing' || !playerState || playerState.finishTime !== null) reason = 'Waiting for race';
       if (reason !== 'Learning clean sectors') {
         if (reason !== previousReason) reset();
         diagnostics.eligible = false; diagnostics.requested = 0; diagnostics.reason = previousReason = reason;
@@ -41,8 +58,8 @@ export function ddaSystem(world: World, bus: GameBus): System {
       }
       diagnostics.eligible = true; previousReason = reason; diagnostics.reason = reason;
       if (race!.wrongWay) clock.invalidate();
-      const sample = clock.step(race!.cars.get(world.player)!.progress, race!.elapsed, world.player.phys.placementRevision);
-      if (sample) estimator.add(sample.seconds, reference.seconds[sample.sector]);
+      const sample = clock.step(playerState!.progress, race!.elapsed, world.player.phys.placementRevision);
+      if (sample) estimator.add(sample.seconds, sectorSeconds![sample.sector]);
       if (diagnostics.samples >= 3) diagnostics.reason = 'Adapting';
     },
     dispose() { for (const unsubscribe of listeners) unsubscribe(); },
