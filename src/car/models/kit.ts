@@ -352,7 +352,123 @@ function wheelGeometry(axle: AxleStyle, style: ModelStyle) {
     caliper.push(box(0.044, 0.145, 0.072, rotorX + side * 0.01, 0.035, -rimR * 0.63));
   }
   const built = { tyre: merge(tyre), rim: merge(rim), brake: merge(brake), caliper: merge(caliper) };
+  // Rotor heat reads wheel-local coordinates, so merged rear brakes keep their glow ring.
+  built.brake.setAttribute('rotorLocal', built.brake.attributes.position.clone());
   wheels.set(key, built); return built;
+}
+
+const lodMatrix = new THREE.Matrix4(), lodQuat = new THREE.Quaternion(), lodEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+const lodPos = new THREE.Vector3(), lodScale = new THREE.Vector3(1, 1, 1);
+function wheelMatrix(x: number, y: number, z: number, camberZ: number) {
+  lodEuler.set(0, 0, camberZ);
+  return lodMatrix.compose(lodPos.set(x, y, z), lodQuat.setFromEuler(lodEuler), lodScale).clone();
+}
+/** Bake copies of shared geometry into one app-lifetime geometry (one draw per material). */
+function bake(entries: { geometry: THREE.BufferGeometry; matrix?: THREE.Matrix4; part?: number; hex?: number }[], keep: string[]) {
+  const color = new THREE.Color();
+  const pieces = entries.map(({ geometry, matrix, part, hex }) => {
+    const g = new THREE.BufferGeometry();
+    for (const name of keep) if (geometry.attributes[name]) g.setAttribute(name, geometry.attributes[name].clone());
+    if (matrix) g.applyMatrix4(matrix);
+    if (part != null) {
+      const count = g.attributes.position.count;
+      g.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(count).fill(part), 1));
+      color.set(part > 0 ? 0xffffff : hex ?? 0xffffff);
+      const c = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) { c[i * 3] = color.r; c[i * 3 + 1] = color.g; c[i * 3 + 2] = color.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    }
+    return g;
+  });
+  const result = mergeGeometries(pieces, false)!;
+  for (const g of pieces) g.dispose();
+  result.userData.appLifetime = true;
+  return result;
+}
+
+const rearBrakes = new Map<string, { brake: THREE.BufferGeometry; caliper: THREE.BufferGeometry }>();
+/** Rear brakes never steer, so both corners share one brake and one caliper draw. */
+function rearBrakeGeometry(axle: AxleStyle, style: ModelStyle, camberZ: number) {
+  const key = `${style.rim}:${axle.radius}:${axle.width}:${axle.track}:${camberZ}`;
+  const cached = rearBrakes.get(key); if (cached) return cached;
+  const wheel = wheelGeometry(axle, style);
+  const corners = [1, -1].map(side => wheelMatrix(side * axle.track, axle.radius, -1.45, side * camberZ));
+  const built = {
+    brake: bake(corners.map(matrix => ({ geometry: wheel.brake, matrix })), ['position', 'normal', 'rotorLocal']),
+    caliper: bake(corners.map(matrix => ({ geometry: wheel.caliper, matrix })), ['position', 'normal']),
+  };
+  rearBrakes.set(key, built); return built;
+}
+
+/** Live-tunable distant-car swap (metres from the camera). Chase cameras sit well inside it. */
+export const CAR_LOD = { distance: 80, hysteresis: 0.08 };
+const FAR = { tyre: 0x15181e, dark: 0x141922, glass: 0x0b1622, chrome: 0xc2cbd4, marker: 0xd9481c };
+const farBodies = new WeakMap<ModelGeometry, THREE.BufferGeometry>();
+/** One vertex-coloured shell for paint, accent, wing, carbon, glass and brightwork. Lamps stay separate. */
+function farBodyGeometry(geometry: ModelGeometry) {
+  const cached = farBodies.get(geometry); if (cached) return cached;
+  const entries: Parameters<typeof bake>[0] = [];
+  const codes: [Part, number, number?][] = [
+    ['paint', 1], ['accent', 2], ['blade', 2], ['dark', 0, FAR.dark], ['glass', 0, FAR.glass],
+    ['chrome', 0, FAR.chrome], ['marker', 0, FAR.marker],
+  ];
+  for (const [key, part, hex] of codes) {
+    const g = geometry.parts[key];
+    if (g) entries.push({ geometry: g, part, hex });
+  }
+  const built = bake(entries, ['position', 'normal']);
+  farBodies.set(geometry, built); return built;
+}
+const farWheelSets = new Map<string, THREE.BufferGeometry>();
+function farWheelGeometry(style: ModelStyle, wheelStyle: ModelStyle, camberF: number, camberR: number) {
+  const key = [wheelStyle.rim, style.front.radius, style.front.width, style.front.track,
+    style.rear.radius, style.rear.width, style.rear.track, camberF, camberR].join(':');
+  const cached = farWheelSets.get(key); if (cached) return cached;
+  const entries: Parameters<typeof bake>[0] = [];
+  for (const z of [1.45, -1.45]) for (const side of [1, -1]) {
+    const axle = z > 0 ? style.front : style.rear;
+    const wheel = wheelGeometry(axle, wheelStyle);
+    const matrix = wheelMatrix(side * axle.track, axle.radius, z, side * (z > 0 ? camberF : camberR));
+    entries.push({ geometry: wheel.tyre, matrix, part: 0, hex: FAR.tyre }, { geometry: wheel.rim, matrix, part: 3 });
+  }
+  const built = bake(entries, ['position', 'normal']);
+  farWheelSets.set(key, built); return built;
+}
+function farMaterial(paint: THREE.Color, accent: THREE.Color, rim: THREE.Color) {
+  const mat = boundedReflections(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.3 }));
+  const bound = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    bound.call(mat, shader, renderer);
+    // Live Color references: refreshCarMaterials() edits paint/accent in place and the far shell follows.
+    shader.uniforms.uFarPaint = { value: paint };
+    shader.uniforms.uFarAccent = { value: accent };
+    shader.uniforms.uFarRim = { value: rim };
+    shader.vertexShader = 'attribute float aPart; varying float vFarPart;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFarPart = aPart;');
+    shader.fragmentShader = 'uniform vec3 uFarPaint, uFarAccent, uFarRim; varying float vFarPart;\n' +
+      shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        if (vFarPart > 0.5) diffuseColor.rgb = vFarPart < 1.5 ? uFarPaint : vFarPart < 2.5 ? uFarAccent : uFarRim;`);
+  };
+  mat.customProgramCacheKey = () => 'car-far-lod-v1';
+  return mat;
+}
+const lodA = new THREE.Vector3(), lodB = new THREE.Vector3();
+/** Renderer-driven switch (WebGLRenderer calls update() on every LOD it projects). */
+class CarDetailLod extends THREE.LOD {
+  far = false;
+  near: THREE.Object3D[] = [];
+  distant: THREE.Object3D[] = [];
+  override update(camera: THREE.Camera) {
+    lodA.setFromMatrixPosition(camera.matrixWorld);
+    lodB.setFromMatrixPosition(this.matrixWorld);
+    const zoom = (camera as THREE.PerspectiveCamera).zoom ?? 1;
+    const edge = CAR_LOD.distance * (this.far ? 1 - CAR_LOD.hysteresis : 1);
+    const far = lodA.distanceTo(lodB) / zoom >= edge;
+    if (far === this.far) return;
+    this.far = far;
+    for (const o of this.near) o.visible = !far;
+    for (const o of this.distant) o.visible = far;
+  }
 }
 let planes: THREE.PlaneGeometry[] | undefined;
 function poolPlanes() {
@@ -381,9 +497,15 @@ function lamp(hex:number,intensity:number,segments:number) {
   return mat;
 }
 
+const SHADOWLESS = new Set<Part>(['head', 'tail', 'strip', 'lens', 'marker']);
+/** Body parts drawn at every distance: lamps and neon still read as light far down the road. */
+const LOD_KEEP = new Set<Part>(['head', 'tail', 'strip']);
+
 export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: ModelStyle, mods?: CarMods): CarVisual {
   const root = new THREE.Group(), body = new THREE.Group();
-  root.add(body); root.rotation.order = body.rotation.order = 'YXZ';
+  // The switch is projected before the meshes it toggles, so a swap never lags a frame.
+  const lod = new CarDetailLod(); lod.name = 'car_lod';
+  root.add(lod, body); root.rotation.order = body.rotation.order = 'YXZ';
   const color = new THREE.Color(spec.base);
   const glowHex = mods?.underglowColor ?? spec.base;
   const glowBoost = mods?.underglowBoost ?? 1;
@@ -426,7 +548,9 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
     const mesh = new THREE.Mesh(geometry.parts[key], mats[key]);
     mesh.name = `body_${key}`;
     if (key === 'strip') mesh.visible = (style.neon || customStrip) && glowBoost > 0;
-    mesh.castShadow = mesh.receiveShadow = true;
+    // Lamps, lens covers and markers are too small to read in the shadow map: skip their shadow draws.
+    mesh.castShadow = !SHADOWLESS.has(key);
+    mesh.receiveShadow = true;
     if (key === 'blade' && mods?.wing === 'gt') {
       wingPivot = new THREE.Group();
       mesh.geometry.computeBoundingBox();
@@ -435,7 +559,15 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
       wingPivot.add(mesh);
       body.add(wingPivot);
     } else body.add(mesh);
+    if (!LOD_KEEP.has(key)) lod.near.push(mesh.parent === body ? mesh : wingPivot!);
   }
+  const farRim = new THREE.Color();
+  const farMat = farMaterial(paint.color, accent.color, farRim);
+  // Grouped so body keeps its direct mesh budget; the mesh itself carries visibility for bakers.
+  const farGroup = new THREE.Group(); farGroup.name = 'lod_far';
+  const farBody = new THREE.Mesh(farBodyGeometry(geometry), farMat);
+  farBody.name = 'body_far'; farBody.visible = false; farBody.castShadow = farBody.receiveShadow = true;
+  farGroup.add(farBody); body.add(farGroup); lod.distant.push(farBody);
   const rideOffset = mods?.stanceDrop ?? 0;
   body.userData.rideOffset = rideOffset;
   body.position.y = rideOffset;
@@ -450,9 +582,9 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
   const rotorHeatUniform: RotorHeatUniform = { value: 0 };
   brakeMat.onBeforeCompile = shader => {
     shader.uniforms.uRotorHeat = rotorHeatUniform;
-    shader.vertexShader = 'varying vec3 vRotorPos;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+    shader.vertexShader = 'attribute vec3 rotorLocal; varying vec3 vRotorPos;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
-      vRotorPos = position;
+      vRotorPos = rotorLocal;
     `);
     shader.fragmentShader = 'uniform float uRotorHeat; varying vec3 vRotorPos;\n' +
       shader.fragmentShader.replace('#include <emissivemap_fragment>', `
@@ -467,7 +599,7 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
         totalEmissiveRadiance += hotHue * (uRotorHeat * uRotorHeat) * radialHeat * arcHeat * 0.55;
       `);
   };
-  brakeMat.customProgramCacheKey = () => 'brake-rotor-heat-v1';
+  brakeMat.customProgramCacheKey = () => 'brake-rotor-heat-v2';
   const caliperMat = new THREE.MeshStandardMaterial({ color: mods?.caliperColor ?? style.caliper, roughness: 0.34, metalness: 0.42 });
   const camber = style.camber ?? { front: 0.02, rear: 0.038 };
   const camberAdd = mods?.camberAdd ?? 0;
@@ -480,12 +612,21 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
     pivot.position.set(x, axle.radius, z); pivot.add(spinner); root.add(pivot);
     spinner.userData.wheelRadius = axle.radius;
     spinner.add(new THREE.Mesh(wheel.tyre, tyreMat), new THREE.Mesh(wheel.rim, rimMat));
-    // Brakes steer with the upright but never spin with the rim.
-    pivot.add(new THREE.Mesh(wheel.brake, brakeMat), new THREE.Mesh(wheel.caliper, caliperMat));
+    // Front brakes steer with the upright but never spin with the rim.
+    if (z > 0) pivot.add(new THREE.Mesh(wheel.brake, brakeMat), new THREE.Mesh(wheel.caliper, caliperMat));
     spinners.push(spinner); if (z > 0) frontPivots.push(pivot);
+    lod.near.push(pivot);
     const empty = new THREE.Object3D(); empty.name = `fx_wheel_${z > 0 ? 'F' : 'R'}${x > 0 ? 'L' : 'R'}`;
     empty.position.set(x, 0, z); root.add(empty);
   }
+  // Both rear corners share one brake draw and one caliper draw.
+  const rearCamber = camber.rear + camberAdd;
+  const rear = rearBrakeGeometry(style.rear, wheelStyle, rearCamber);
+  const rearBrake = new THREE.Mesh(rear.brake, brakeMat), rearCaliper = new THREE.Mesh(rear.caliper, caliperMat);
+  root.add(rearBrake, rearCaliper); lod.near.push(rearBrake, rearCaliper);
+  farRim.copy(rimMat.color);
+  const farWheels = new THREE.Mesh(farWheelGeometry(style, wheelStyle, camber.front + camberAdd, rearCamber), farMat);
+  farWheels.name = 'wheels_far'; farWheels.visible = false; root.add(farWheels); lod.distant.push(farWheels);
   for (const a of geometry.anchors) {
     const node = new THREE.Object3D(); node.name = a.name; node.position.set(a.x, a.y, a.z);
     if (a.name.startsWith('fx_exhaust')) node.rotation.y = Math.PI;

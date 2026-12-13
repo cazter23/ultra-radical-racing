@@ -10,10 +10,11 @@ const midSteel = 0x3b4a5e;
 const aluminium = 0xc8d2dc;
 const white = 0xf2f6fa;
 const solarBlue = 0x163864;
-const glassHex = 0x72ccee;
 const cyanHex = 0x00ddff;
 const warmWhiteHex = 0xffeed0;
 const amberHex = 0xffb032;
+/** HDR gain for vertex-coloured LEDs (see ledMat). */
+const LED_HDR = 3;
 
 export const TUNNEL_WAVE_K = 0.28;
 export const TUNNEL_WAVE_OMEGA = 6.5;
@@ -453,29 +454,18 @@ function addStreetLevel(
 
 function addSkywayUpgrades(
   h: Harbour,
-  glassH: Harbour,
   leds: Harbour,
   route: NetworkRoute,
   low: boolean,
 ) {
   h.at(0, 0, 0);
-  // 1. Framed acoustic glass along shinkaiOverpass (x = -126..+30) + skywaySweeper (stopping >= 18 m before jump).
+  // 1. Deck delineators along shinkaiOverpass (x = -126..+30). The road mesh already builds the
+  // acoustic soundwalls here, so no second glass wall is layered behind them.
   const overpass = route.edgeById('shinkaiOverpass');
   if (overpass) {
     const z0 = -40;
     for (const side of [-1, 1]) {
-      const gz = z0 + side * 7.34;
       for (let x = -126; x < 30; x += 6) {
-        const expressWindow = side < 0 && x >= -98 && x <= -10;
-        const gH = expressWindow ? 1.35 : 2.35;
-        const gY = expressWindow ? 10.68 : 11.18;
-        glassH.box(x, gY, gz, 5.9, gH, 0.08, glassHex);
-        h.box(x - 2.95, gY, gz, 0.14, gH + 0.1, 0.16, midSteel);
-        leds.box(x, gY + gH * 0.5 + 0.05, gz, 5.9, 0.07, 0.14, 0x88eeff);
-        if (!expressWindow && side > 0 && Math.abs(x) > 18 && !low) {
-          // Solar-panel barrier cap angled outward on south side away from boulevard crossing
-          h.box(x, 12.62, gz + 0.55, 5.6, 0.08, 1.1, solarBlue);
-        }
         leds.box(x, 9.72, z0 + side * 7.22, 0.34, 0.08, 0.08, 0xeaf7ff);
       }
       // Maintenance galleries outside barriers on shinkaiOverpass (outside +/-16 m boulevard crossing)
@@ -489,7 +479,7 @@ function addSkywayUpgrades(
     }
   }
 
-  // Curved framed acoustic glass & solar barrier tops on skywaySweeper (first 125 m of 157 m curve).
+  // Edge delineators on skywaySweeper (first 125 m of 157 m curve); its soundwalls come from the road mesh.
   const sweeper = route.edgeById('skywaySweeper');
   if (sweeper) {
     const sec = createSection();
@@ -500,14 +490,6 @@ function addSkywayUpgrades(
         route.sampleAt(occ.startS + d, sec);
         const yaw = Math.atan2(sec.tx, sec.tz);
         for (const side of [-1, 1]) {
-          const lat = side * ((side > 0 ? sec.rightWidth : sec.leftWidth) + 0.72);
-          const gx = sec.position.x + sec.right.x * lat;
-          const gz = sec.position.z + sec.right.z * lat;
-          glassH.box(gx, sec.position.y + 2.15, gz, 0.08, 2.2, low ? 15.2 : 7.8, glassHex, yaw);
-          h.box(gx, sec.position.y + 2.15, gz, 0.16, 2.25, 0.14, midSteel, yaw);
-          if (side < 0 && !low) {
-            h.box(gx + sec.right.x * side * 0.45, sec.position.y + 3.35, gz + sec.right.z * side * 0.45, 0.9, 0.08, 7.2, solarBlue, yaw);
-          }
           const dLat = side * ((side > 0 ? sec.rightWidth : sec.leftWidth) + 0.65);
           leds.box(
             sec.position.x + sec.right.x * dLat,
@@ -669,12 +651,14 @@ export function buildSmartInfrastructureData(
   upgradedUtilities: readonly DecorProp[],
   low: boolean,
 ): SmartInfrastructureData {
-  const h = new Harbour();
+  const h = new Harbour()
+    .surface(darkSteel, 0.42, 0.6).surface(midSteel, 0.4, 0.6)
+    .surface(aluminium, 0.3, 0.75).surface(solarBlue, 0.18, 0.45);
   const glassH = new Harbour();
   const leds = new Harbour();
 
   addStreetLevel(h, leds, plan, route, decorPlan, upgradedUtilities, low);
-  addSkywayUpgrades(h, glassH, leds, route, low);
+  addSkywayUpgrades(h, leds, route, low);
   addTunnelSigns(h, plan);
 
   const atlas = h.finish();
@@ -699,16 +683,10 @@ export function smartInfrastructure(
   const group = new THREE.Group();
   group.name = 'Shinkai intelligent infrastructure';
 
-  const structMesh = harbourMesh(data.atlas, drawInfraTile);
+  const structMesh = harbourMesh(data.atlas, drawInfraTile, { compact: true });
   structMesh.name = 'Smart infrastructure fixtures';
   structMesh.castShadow = !low;
   structMesh.receiveShadow = true;
-  const stdMat = structMesh.material as THREE.MeshStandardMaterial;
-  if (stdMat.map) {
-    stdMat.map.generateMipmaps = true;
-    stdMat.map.minFilter = THREE.LinearMipmapLinearFilter;
-    stdMat.map.anisotropy = 4;
-  }
   group.add(structMesh);
 
   if (data.glassGeo.attributes.position.count > 0) {
@@ -724,7 +702,10 @@ export function smartInfrastructure(
   }
 
   if (data.ledGeo.attributes.position.count > 0) {
+    // Vertex colours stop at 1.0, so scale them into HDR: cyan (Rec.709 Y 0.59) and amber (0.52)
+    // clear the 1.3 bloom threshold even at the pulse's 0.88 trough.
     const ledMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    ledMat.color.setScalar(LED_HDR);
     ledMat.customProgramCacheKey = () => (low ? 'smart-led-low' : 'smart-led-high');
     if (!low) {
       ledMat.onBeforeCompile = shader => {

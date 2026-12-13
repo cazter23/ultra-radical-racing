@@ -75,7 +75,8 @@ export function gridLights(z:number) {
     last=signal;
     for(let i=0;i<6;i++) {
       if(signal===0) color.setRGB(0.02,4,0.44);
-      else if(i%3<signal) color.setRGB(4,0.012,0.034);
+      // Rec.709 Y = 0.2126 R + ...: red needs R > 6.1 to clear the 1.3 bloom threshold (4 gave Y 0.86).
+      else if(i%3<signal) color.setRGB(7,0.02,0.06);
       else color.setRGB(0.07,0.09,0.11);
       mesh.setColorAt(i,color);
     }

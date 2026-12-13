@@ -4,7 +4,7 @@ import type { NetworkRoute } from '../track/NetworkRoute';
 import { createSection } from '../track/route';
 import type { NetworkCityPlan, PlannedBuilding } from './cityPlanning';
 import { FLOOR } from './districts';
-import { Harbour, harbourMesh } from './harbourArt';
+import { GROUND_Y, Harbour, harbourMesh } from './harbourArt';
 import type { DisplayCar } from './meetCars';
 
 const [apex, red, pixel] = CREWS;
@@ -204,6 +204,10 @@ function buildRedshiftKuroshio(
   const fx = cx + Math.sin(yaw) * (d / 2);
   const fz = cz + Math.cos(yaw) * (d / 2);
   h.at(fx, fz, yaw);
+
+  // Dock apron slab under the workshop and its forecourt: open ground sits at GROUND_Y, so without
+  // it the burnout marks and lineup cars (y = 0) would hover 15 cm up.
+  h.box(0, GROUND_Y / 2, (6 - d) / 2, w, -GROUND_Y, d + 6, 0x8e9396);
 
   // Rear half + upper mezzanine + bay divider piers (keeping twin bays z = 0..-9.2 open).
   h.box(0, height / 2, -16.5, w, height, 15, charcoal);
@@ -554,7 +558,9 @@ export function buildTuningGaragesData(
   route: NetworkRoute,
   low: boolean,
 ): TuningGaragesData {
-  const h = new Harbour();
+  const h = new Harbour()
+    .surface(charcoal, 0.5, 0.35).surface(steel, 0.42, 0.6)
+    .surface(silver, 0.3, 0.75).surface(glassTint, 0.12, 0.4);
   const glassH = new Harbour();
   const shutterH = new Harbour();
   const signH = new Harbour();
@@ -600,15 +606,9 @@ export function tuningGarages(
   const group = new THREE.Group();
   group.name = 'Shinkai crew workshops';
 
-  const staticMesh = harbourMesh(data.staticAtlas, garageTile);
+  const staticMesh = harbourMesh(data.staticAtlas, garageTile, { compact: true });
   staticMesh.name = 'Crew workshops structure';
   staticMesh.receiveShadow = true;
-  const stdMat = staticMesh.material as THREE.MeshStandardMaterial;
-  if (stdMat.map) {
-    stdMat.map.generateMipmaps = true;
-    stdMat.map.minFilter = THREE.LinearMipmapLinearFilter;
-    stdMat.map.anisotropy = 4;
-  }
   group.add(staticMesh);
 
   if (data.glassGeo.attributes.position.count > 0) {
