@@ -1,5 +1,5 @@
 import { gridIdentities, paintBadge } from '../racerIdentity';
-import { instruments } from './raceInstruments';
+import { instruments, RPM_STEPS } from './raceInstruments';
 import { NetworkRoute } from '../../track/NetworkRoute';
 import type { Car } from '../../car/Car';
 import { presentationSpeed } from '../../car/drivetrain';
@@ -8,6 +8,7 @@ import type { DrivingRoute } from '../../track/DrivingRoute';
 import type { GameBus } from '../events';
 import { FX } from '../fx';
 import { RACE } from '../raceConfig';
+import { trackDefForRoute } from '../../tracks/registry';
 import type { System } from '../system';
 import type { World } from '../world';
 import type { CarRaceState } from './race';
@@ -21,7 +22,8 @@ const LAP_FLASH_DURATION = 2.0;
 const LAP_FLASH_FADE = 0.55;
 
 const MAP_SIZE = 200;
-const MAP_PAD = 16;
+/** Wide enough that the circuit's square fit stays inside the round map. */
+const MAP_PAD = 30;
 const MAP_SAMPLES = 360;
 const TACH_SEGMENTS = 24;
 
@@ -444,39 +446,26 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
   if ('definition' in world.track && world.track.definition.startArea) root.classList.add('rh-festival');
   root.innerHTML = `
     <div class="rh-top-left">
-      <div class="rh-rank-row">
-        <div class="rh-pos" id="rh-pos">
-          <span class="rh-pos-num" id="rh-pos-num">1</span><span class="rh-pos-ord" id="rh-pos-ord">ST</span>
-          <span class="rh-pos-total" id="rh-pos-total">/ ${world.cars.length}</span>
-        </div>
-        <div class="rh-slash" aria-hidden="true"></div>
-        <div class="rh-lap-block">
-          <span class="rh-micro">LAP</span>
-          <span class="rh-lap-val" id="rh-lap">1 / ${Math.max(1, Math.round(RACE.laps))}</span>
-        </div>
+      <div class="rh-pos" id="rh-pos">
+        <span class="rh-pos-num" id="rh-pos-num">1</span>
+        <span class="rh-pos-side"><span class="rh-pos-ord" id="rh-pos-ord">ST</span><span class="rh-pos-total" id="rh-pos-total">/${world.cars.length}</span></span>
       </div>
       <div class="rh-gaps">
         <div class="rh-gap" id="rh-gap-ahead" aria-label="Gap to car ahead" hidden><span id="rh-gap-ahead-t"></span></div>
         <div class="rh-gap rh-gap-behind" id="rh-gap-behind" aria-label="Gap to car behind" hidden><span id="rh-gap-behind-t"></span></div>
       </div>
-    </div>
-
-    <div class="rh-tower" id="rh-tower">
-      <div class="rh-tower-head">
-        <div class="rh-tower-cur">
-          <span class="rh-micro" id="rh-tower-lap-lbl">LAP 1</span>
-          <span class="rh-lap-clock" id="rh-lap-time">0:00.00</span>
-        </div>
-        <div class="rh-best-wrap rh-best-empty" id="rh-best-wrap">
-          <span class="rh-micro">BEST</span>
-          <span class="rh-best-val" id="rh-best-time">--:--.--</span>
-        </div>
-      </div>
       <div class="rh-tower-rows" id="rh-tower-rows" aria-label="Live lap times"></div>
     </div>
 
+    <div class="rh-top-right">
+      <span class="rh-micro">LAP</span>
+      <span class="rh-lap-val" id="rh-lap">1 / ${Math.max(1, Math.round(RACE.laps))}</span>
+      <span class="rh-lap-clock" id="rh-lap-time">0:00.00</span>
+      <span class="rh-best-wrap rh-best-empty" id="rh-best-wrap"><span class="rh-micro">BEST</span><span class="rh-best-val" id="rh-best-time">--:--.--</span></span>
+    </div>
+
     <div class="rh-cluster" id="rh-cluster"></div>
-    <div class="rh-map" id="rh-map"></div>
+    <div class="rh-map" id="rh-map"><span class="rh-map-name">${(trackDefForRoute(world.track)?.name ?? '').toUpperCase()}</span></div>
     <div class="rh-feed" id="rh-feed" role="status">
       <div class="rh-call rh-drift-live" id="rh-drift" hidden><b>DRIFT</b> <span id="rh-drift-n">0</span></div>
     </div>
@@ -499,7 +488,6 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
   const posOrdEl = q('rh-pos-ord');
   const posTotalEl = q('rh-pos-total');
   const lapEl = q('rh-lap');
-  const towerLapLblEl = q('rh-tower-lap-lbl');
   const gapAheadEl = q('rh-gap-ahead');
   const gapAheadTextEl = q('rh-gap-ahead-t');
   const gapBehindEl = q('rh-gap-behind');
@@ -512,7 +500,8 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
   const centerMainEl = q('rh-center-main');
   const centerSubEl = q('rh-center-sub');
   const clusterEl = q('rh-cluster');
-  const cluster = instruments(clusterEl);
+  const cluster = instruments(clusterEl, Math.ceil(DRIVETRAIN.redlineRpm / 1000),
+    DRIVETRAIN.shiftUpRpm / (Math.ceil(DRIVETRAIN.redlineRpm / 1000) * 1000));
   const identities = gridIdentities(world);
   const crew = identities.get(world.player)?.crew;
   if (crew) clusterEl.style.setProperty('--trim', hexColor(crew.accent));
@@ -657,7 +646,7 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
     toggleClass(gearBadgeEl, 'rh-shift-pop', false);
     toggleClass(nitroEl, 'rh-nitro-gain', false);
     toggleClass(clusterEl, 'rh-redline', false);
-    cluster.setLit(0);
+    cluster.setRpm(0);
     nitroEl.classList.remove('rh-boost', 'rh-full');
     posEl.classList.remove('rh-pass', 'rh-wipe');
     previousRank = null;
@@ -709,14 +698,13 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
     }
     if (world.cars.length !== lastTotal) {
       lastTotal = world.cars.length;
-      posTotalEl.textContent = `/${String(lastTotal).padStart(2, '0')}`;
+      posTotalEl.textContent = `/${lastTotal}`;
     }
     const totalLaps = Math.max(1, Math.round(RACE.laps));
     const lapKey = st.lap * 1000 + totalLaps;
     if (lapKey !== lastLap) {
       lastLap = lapKey;
       lapEl.textContent = `${st.lap} / ${totalLaps}`;
-      towerLapLblEl.textContent = `LAP ${st.lap}`;
     }
 
     let completedSum = 0;
@@ -758,8 +746,7 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
       gearEl.textContent = gear;
     }
     const rpm = train ? train.rpm : DRIVETRAIN.idleRpm;
-    const rpmNorm = (rpm - DRIVETRAIN.idleRpm) / (DRIVETRAIN.redlineRpm - DRIVETRAIN.idleRpm);
-    cluster.setLit(tachLitSegments(rpmNorm, TACH_SEGMENTS));
+    cluster.setRpm(tachLitSegments(rpm / (Math.ceil(DRIVETRAIN.redlineRpm / 1000) * 1000), RPM_STEPS));
     toggleClass(clusterEl, 'rh-redline', rpm >= DRIVETRAIN.shiftUpRpm);
 
     if (shiftPopTimer > 0) shiftPopTimer = Math.max(0, shiftPopTimer - dt);

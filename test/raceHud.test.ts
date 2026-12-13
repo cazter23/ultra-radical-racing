@@ -1,6 +1,6 @@
 import { gridGraphics } from '../src/car/crews';
 import { racerIdentity } from '../src/game/racerIdentity';
-import { speedDigits, cellFill } from '../src/game/systems/raceInstruments';
+import { speedDigits, cellFill, dialAngle } from '../src/game/systems/raceInstruments';
 import { describe, expect, it } from 'vitest';
 import {
   barStep,
@@ -127,6 +127,10 @@ describe('R-SPEC readouts', () => {
     expect([0, 9, -42, 123.8, 1000, NaN].map(speedDigits)).toEqual(['  0','  9',' 42','124','999','  0']);
     expect([0,1,2,3].map(i => cellFill(30, i))).toEqual([1,1,.4,0].map(v => expect.closeTo(v)));
     expect(cellFill(100, 7)).toBe(1);
+  });
+
+  it('sweeps the rev dial 270° through the top and clamps out-of-range revs', () => {
+    expect([0, 0.5, 1, -1, 2, NaN].map(dialAngle)).toEqual([-135, 0, 135, -135, 135, -135]);
   });
 
   it('suppresses gains outside racing, after resets and when losing places', () => {

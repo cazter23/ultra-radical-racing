@@ -66,4 +66,4 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ F10: spatial brake heat, progressive tail lamps, model boost accents, Bay Tunnel bodywork sweep, High heat haze and Skyway delineators.
 - ⬜ Next: F11 profiling and a human full-lap review of district readability and visual quality.
 
-✅ VOLTIDE R-SPEC race instruments, crew standings, arcade callouts and matching results. Next, tune readability from player feedback.
+✅ Race HUD: panel-less floating type, round rev/speed gauge with a nitro arc, round minimap, fading standings strips; crew standings and matching results. Next, tune readability from player feedback.
