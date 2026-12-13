@@ -1080,6 +1080,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
   // 1. Road asphalt: exact routeGround vertices + blocked stubs, world-space UVs (1 draw call)
   const roadMesh = new THREE.Mesh(buildAsphaltGeometry(route), mats.roadMat);
   roadMesh.name = 'network-road';
+  roadMesh.userData.noShadowCast = true;
   group.add(roadMesh);
 
   // 2–5. Barriers (1.2 m), kerbs, thin accent line, and 10 m delineators along every BarrierRun
@@ -1095,6 +1096,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
   if (!kerbBuilder.empty) {
     const kerbMesh = new THREE.Mesh(kerbBuilder.build(), mats.kerbMat);
     kerbMesh.name = 'network-kerbs';
+    kerbMesh.userData.noShadowCast = true;
     group.add(kerbMesh);
   } else {
     mats.kerbMat.map?.dispose();
@@ -1178,6 +1180,8 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
     }
     housings.count = delineators.length;
     reflectors.count = delineators.length;
+    housings.computeBoundingSphere();
+    reflectors.computeBoundingSphere();
     group.add(housings);
     group.add(reflectors);
   } else {

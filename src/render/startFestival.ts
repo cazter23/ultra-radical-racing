@@ -68,6 +68,7 @@ export function gridLights(z:number) {
   mesh.userData.disposeMaterial=true;
   const transform=new THREE.Matrix4(), color=new THREE.Color();
   for(let i=0;i<6;i++) mesh.setMatrixAt(i,transform.makeTranslation((i<3?-1:1)*(1.2+i%3*1.1),6.51,z));
+  mesh.computeBoundingSphere();
   let last=NaN;
   function set(signal:number) {
     if(signal===last) return;

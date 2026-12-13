@@ -699,6 +699,18 @@ export function cityCrowdState(scene: THREE.Scene): THREE.Vector4 | undefined {
   return current?.scene === scene ? current.group.userData.crowdState : undefined;
 }
 
+/** Flat paving and the non-casting display cars opt out of the sun pass (see prepareSunMeshes). */
+function tagSunOptOuts(group: THREE.Group, res: CityKitResources) {
+  group.traverse(o => {
+    if (!(o instanceof THREE.Mesh) || o.material !== res.materials.pavement) return;
+    o.userData.noShadowCast = true;
+    o.castShadow = false;
+  });
+  for (const car of (group.userData.motion?.parked ?? []) as THREE.Mesh[]) {
+    if (!car.castShadow) car.userData.noShadowCast = true;
+  }
+}
+
 /**
  * Builds the city around `track` and adds it to `scene`. Replaces and disposes any previous build.
  * Flat routes run the original flat placer below (unchanged seeded sequence); a NetworkRoute goes
@@ -706,6 +718,8 @@ export function cityCrowdState(scene: THREE.Scene): THREE.Vector4 | undefined {
  */
 export function buildCity(scene: THREE.Scene, track: DrivingRoute) {
   resources ??= createCityKitResources(RENDER.cityBiome);
+  // The kit outlives a race (showroom, then a night race), so bring it up to the current look.
+  updateCityKitMaterials(resources);
   if (current) {
     current.scene.remove(current.group);
     disposeCityGroup(current.group, resources);
@@ -713,6 +727,7 @@ export function buildCity(scene: THREE.Scene, track: DrivingRoute) {
 
   if (track instanceof NetworkRoute) {
     const netGroup = buildNetworkCityGroup(track, resources);
+    tagSunOptOuts(netGroup, resources);
     scene.add(netGroup);
     current = { scene, track, group: netGroup };
     return netGroup;
@@ -757,6 +772,7 @@ export function buildCity(scene: THREE.Scene, track: DrivingRoute) {
     landmarks: landmarkCount,
     tunnelS,
   });
+  tagSunOptOuts(group, resources);
   scene.add(group);
   current = { scene, track, group };
   return group;
