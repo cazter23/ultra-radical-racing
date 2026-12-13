@@ -1,10 +1,13 @@
 import type { Car } from '../car/Car';
+import { PAINTS, resolveLoadout } from '../car/customization';
 import type { World } from '../game/world';
 import type { RaceResult } from '../game/systems/race';
 import { RACE } from '../game/raceConfig';
 import { formatTime, formatUnfinishedGap, ordinal } from '../game/systems/raceHud';
 import { EVENTS, MODES } from '../meta/catalog';
+import { formatCash, formatSignedCash, type RacePayout } from '../meta/economy';
 import { distances, levels } from '../meta/settings';
+import { getTrackDef } from '../tracks/registry';
 import { picker, setup } from './setup';
 import { button, content, el, list, option, roll, screen } from './widgets';
 
@@ -15,10 +18,12 @@ function logo() {
 export function title() {
   return screen('title', '', (body, ctx) => {
     ctx.preview(ctx.players[0].loadout, 'title');
-    body.append(logo(), button('Press Start / Enter', () => {
+    const start = button('', () => {
       ctx.players[0].device = ctx.device;
       ctx.nav.replace(mainMenu());
-    }, 'primary'));
+    }, 'primary');
+    start.append('Press ', el('kbd', 'key', 'Enter'), el('kbd', 'pad', 'Start'));
+    body.append(logo(), start);
   });
 }
 
@@ -26,17 +31,73 @@ export function mainMenu() {
   return screen('home', '', (body, ctx) => {
     const player = ctx.players[0];
     ctx.preview(player.loadout, 'home');
+    const resolved = resolveLoadout(player.loadout);
+    const paint = PAINTS.find(p => p.id === resolved.slots.paint) ?? PAINTS[0];
+    const track = getTrackDef(ctx.trackId);
+    const laps = ctx.options.laps ?? track.defaultLaps;
+
+    const items: { button: HTMLButtonElement; hint: string }[] = [];
+    const addItem = (btn: HTMLButtonElement, hint: string) => {
+      const idx = el('small', 'idx', String(items.length + 1).padStart(2, '0'));
+      idx.setAttribute('aria-hidden', 'true');
+      btn.style.setProperty('--i', String(items.length));
+      btn.prepend(idx);
+      items.push({ button: btn, hint });
+      return btn;
+    };
+
     const play = button(MODES.length === 1 ? MODES[0].name : 'Play', () => setup(ctx));
     if (MODES.length === 1) content('mode', MODES[0].id, play);
-    const menu = list(play, button('Garage', () => ctx.nav.push(picker(player, () => ctx.nav.pop()))),
-      button('Settings', () => ctx.nav.push(settings())));
+    addItem(play, MODES.length === 1
+      ? `${track.name} · ${laps} ${laps === 1 ? 'lap' : 'laps'}`
+      : 'Choose a mode and circuit');
+
+    const garage = addItem(
+      button('Garage', () => ctx.nav.push(picker(player, () => ctx.nav.pop()))),
+      `${resolved.car.name} · ${paint.name} · ${paint.spec.finish}`,
+    );
+    const prefs = addItem(
+      button('Settings', () => ctx.nav.push(settings())),
+      'Graphics · Camera · Audio · Controls',
+    );
+    const buttons = [play, garage, prefs];
     if (EVENTS.length) {
       const career = button('Career', () => {});
       career.disabled = true;
-      menu.append(career);
+      addItem(career, 'Events and progression');
+      buttons.push(career);
     }
-    body.append(logo(), menu);
-  }, ctx => ctx.nav.replace(title()));
+
+    const menu = list(...buttons);
+    const hint = el('p', 'home-hint', items[0].hint);
+    hint.setAttribute('aria-live', 'polite');
+    for (const item of items) {
+      item.button.addEventListener('focus', () => { hint.textContent = item.hint; });
+    }
+    menu.addEventListener('pointermove', e => {
+      if (!e.movementX && !e.movementY) return;
+      const target = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('button:enabled') : null;
+      if (target && document.activeElement !== target) target.focus({ preventScroll: true });
+    });
+
+    const nav = el('div', 'home-nav');
+    nav.append(menu, hint);
+
+    const bayTag = el('div', 'bay-tag');
+    const bayCar = el('div', 'bay-car');
+    const swatch = el('span', 'swatch ' + paint.spec.finish);
+    swatch.style.backgroundColor = '#' + paint.spec.base.toString(16).padStart(6, '0');
+    bayCar.append(swatch, el('strong', '', resolved.car.name), el('span', '', paint.name));
+    bayTag.append(el('small', '', 'Shinkai Bay Overlook'), bayCar);
+
+    const cashPill = el('div', 'cash-pill');
+    cashPill.append(
+      el('small', '', ctx.freeAll ? 'Free Play' : 'Cash'),
+      el('strong', '', ctx.freeAll ? 'Unlocked' : formatCash(ctx.garage.cash)),
+    );
+
+    body.append(logo(), nav, cashPill, bayTag);
+  }, ctx => ctx.nav.replace(title()), { backLabel: 'Title' });
 }
 
 export function settings() {
@@ -69,7 +130,13 @@ export function pause() {
   }, ctx => ctx.resume());
 }
 
-export function results(world: World<Car>, order: RaceResult[], track: string) {
+export function results(
+  world: World<Car>,
+  order: RaceResult[],
+  track: string,
+  payout?: RacePayout,
+  balance?: number,
+) {
   const table = el('table');
   const header = table.createTHead().insertRow();
   header.append(el('th', '', 'Pos'), el('th', '', 'Racer'), el('th', 'rh-num', 'Time'), el('th', 'rh-num', 'Best lap'));
@@ -104,9 +171,48 @@ export function results(world: World<Car>, order: RaceResult[], track: string) {
     const podium = el('h1', 'podium');
     podium.append(el('strong', '', String(place)), el('sup', '', ordinal(place).replace(/^\d+/, '')),
       el('em', '', place === 1 ? 'Victory' : 'Finish'));
-    const reward = el('p', 'reward', 'Rewards');
-    reward.append(el('span', '', '—'));
-    body.append(podium, el('h2', '', 'Results'), el('p', '', track), table, reward,
+    let rewardEl: HTMLElement;
+    if (payout) {
+      const box = el('section', 'payout');
+      const head = el('div', 'payout-head');
+      const total = roll(formatSignedCash(payout.total));
+      total.classList.add('payout-total');
+      head.append(
+        el('span', '', payout.autopilot ? 'Autopilot · No Payout' : 'Earnings'),
+        total,
+        el('small', 'payout-bank', 'Bank ' + formatCash(balance ?? 0)),
+      );
+
+      const lines = el('div', 'payout-lines');
+      const lapCount = Math.max(1, Math.round(RACE.laps));
+      const baseLabel = (world.cars.length > 1 ? ordinal(payout.position) + ' Place' : 'Solo Run')
+        + ` · ${lapCount} ${lapCount === 1 ? 'Lap' : 'Laps'}`;
+      const appendLine = (label: string, amount: string) => {
+        const line = el('div', 'payout-line');
+        line.append(el('span', '', label), el('strong', '', amount));
+        lines.append(line);
+      };
+      appendLine(baseLabel, formatCash(payout.basePurse));
+      for (const s of payout.styleLines) appendLine(s.label, formatSignedCash(s.amount));
+
+      const riskBar = el('div', 'payout-risk');
+      riskBar.append(el('b', '', `Risk ×${payout.risk.multiplier.toFixed(2)}`));
+      if (payout.risk.tags.length === 0) {
+        riskBar.append(el('span', '', 'Standard ×1.00'));
+      } else {
+        for (const t of payout.risk.tags) {
+          const pct = Math.round(t.delta * 100);
+          riskBar.append(el('span', t.delta < 0 ? 'neg' : 'pos', `${t.detail} ${pct > 0 ? '+' : ''}${pct}%`));
+        }
+      }
+      box.append(head, lines, riskBar);
+      rewardEl = box;
+    } else {
+      const reward = el('p', 'reward', 'Rewards');
+      reward.append(el('span', '', '—'));
+      rewardEl = reward;
+    }
+    body.append(podium, el('h2', '', 'Results'), el('p', '', track), table, rewardEl,
       list(button('Retry', ctx.retry), button('Next', () => ctx.home(true)), button('Menu', () => ctx.home())));
   }, ctx => ctx.home());
 }

@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { CUSTOM_SLOTS, PAINTS, resolveLoadout } from '../src/car/customization';
+import {
+  CALIPERS, CUSTOM_SLOTS, DRIFT_TIERS, ENGINE_TIERS, HEADLIGHTS, LIVERIES,
+  PAINTS, RIM_FINISHES, STANCES, TURBO_TIERS, TYRE_TIERS, UNDERGLOWS, WHEELS, WINGS,
+  defaultSlots, resolveCarStats, resolveLoadout,
+} from '../src/car/customization';
 import { CAR_MODELS, getCarModel } from '../src/car/models';
 import { clearCarMaterials, refreshCarMaterials } from '../src/car/carMesh';
 import { anchorsFor } from '../src/render/fx/carAnchors';
 import { defaultRaceSetup, entrantPaint, raceSetupFromSearch } from '../src/game/raceSetup';
 import { Car } from '../src/car/Car';
-import { DEFAULT_CAR } from '../src/car/cars';
+import { carRatings, DEFAULT_CAR } from '../src/car/cars';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { RENDER } from '../src/render/renderConfig';
 import { getTrack } from './harness';
@@ -19,22 +23,86 @@ function disposeMaterials(root: THREE.Object3D) {
 
 afterEach(clearCarMaterials);
 describe('G4 customization', () => {
-  it('has unique, namespaced catalogue ids and all four finishes', () => {
-    expect(new Set(PAINTS.map(p => p.id)).size).toBe(PAINTS.length);
-    expect(PAINTS.every(p => p.id.startsWith('paint:'))).toBe(true);
+  it('has unique, namespaced catalogue ids across all visual and performance slots', () => {
+    const groups: [readonly { id: string }[], string][] = [
+      [PAINTS, 'paint:'], [WHEELS, 'wheel:'], [RIM_FINISHES, 'rim:'], [CALIPERS, 'caliper:'],
+      [STANCES, 'stance:'], [LIVERIES, 'livery:'], [WINGS, 'wing:'], [HEADLIGHTS, 'head:'],
+      [UNDERGLOWS, 'glow:'], [ENGINE_TIERS, 'engine:'], [TURBO_TIERS, 'turbo:'],
+      [TYRE_TIERS, 'tyres:'], [DRIFT_TIERS, 'drift:'],
+    ];
+    for (const [opts, prefix] of groups) {
+      expect(new Set(opts.map(o => o.id)).size).toBe(opts.length);
+      expect(opts.every(o => o.id.startsWith(prefix))).toBe(true);
+    }
     expect(new Set(PAINTS.map(p => p.spec.finish)).size).toBe(4);
   });
   it('resolves car and slot defaults, ignores future slots, and returns independent specs', () => {
-    const a = resolveLoadout({ carId: 'future', slots: { paint: 'future', wheels: 'future' } });
-    expect(a.car.id).toBe('shinkai-rs'); expect(a.slots).toEqual({ paint: CUSTOM_SLOTS.paint.default });
+    const a = resolveLoadout({ carId: 'future', slots: { paint: 'future', horn: 'future' } });
+    expect(a.car.id).toBe('shinkai-rs');
+    expect(a.slots).toEqual(defaultSlots());
     expect(a.paint).toEqual(PAINTS[0].spec);
     a.paint.base = 0; expect(PAINTS[0].spec.base).not.toBe(0);
     expect(resolveLoadout({ carId: 'test-fast', slots: { paint: PAINTS[3].id } }).paint).toEqual(PAINTS[3].spec);
   });
   it('automatically resolves a newly registered slot', () => {
-    CUSTOM_SLOTS.wheels = { options: [{ id: 'wheel:stock' }], default: 'wheel:stock' };
-    try { expect(resolveLoadout({ carId: 'default', slots: {} }).slots.wheels).toBe('wheel:stock'); }
-    finally { delete CUSTOM_SLOTS.wheels; }
+    CUSTOM_SLOTS.horn = { options: [{ id: 'horn:stock' }], default: 'horn:stock' };
+    try { expect(resolveLoadout({ carId: 'default', slots: {} }).slots.horn).toBe('horn:stock'); }
+    finally { delete CUSTOM_SLOTS.horn; }
+  });
+  it('builds custom wheels, stance, swappable wings, liveries, lights and underglow within mesh budget', () => {
+    const custom = resolveLoadout({
+      carId: 'shinkai-rs',
+      slots: {
+        paint: 'paint:bay-blue', wheels: 'wheel:dish', rimFinish: 'rim:gold',
+        caliper: 'caliper:cyan', stance: 'stance:slammed', livery: 'livery:kanjo',
+        wing: 'wing:gt', headlights: 'head:yellow', underglow: 'glow:cyan',
+      },
+    });
+    const vis = getCarModel(custom.car.model).build(custom.paint, custom.mods);
+    expect(vis.body.children.filter(o => o instanceof THREE.Mesh).length).toBeLessThanOrEqual(10);
+    const paintMat = (vis.body.getObjectByName('body_paint') as THREE.Mesh).material as THREE.MeshPhysicalMaterial;
+    expect(paintMat.map?.userData.appLifetime).toBe(true);
+    expect(vis.body.position.y).toBeCloseTo(-0.055, 6);
+    expect(vis.underglowMat.userData.customColor).toBe(0x00e5ff);
+    expect(vis.underglowMat.userData.boost).toBeGreaterThan(1);
+    disposeMaterials(vis.root);
+
+    for (const model of Object.values(CAR_MODELS)) {
+      for (const wing of WINGS) {
+        const w = resolveLoadout({ carId: 'shinkai-rs', slots: { wing: wing.id } });
+        const a = model.build(w.paint, w.mods);
+        const b = model.build(w.paint, w.mods);
+        expect(a.body.children.filter(o => o instanceof THREE.Mesh).length).toBeLessThanOrEqual(10);
+        expect(a.root.getObjectByName('fx_spoiler_L')).toBeDefined();
+        expect(a.root.getObjectByName('fx_spoiler_R')).toBeDefined();
+        const pa = a.body.getObjectByName('body_paint') as THREE.Mesh;
+        const pb = b.body.getObjectByName('body_paint') as THREE.Mesh;
+        expect(pa.geometry).toBe(pb.geometry);
+        expect(pa.geometry.userData.appLifetime).toBe(true);
+        disposeMaterials(a.root); disposeMaterials(b.root);
+      }
+    }
+  });
+  it('resolves performance upgrades with bit-exact stock identity and monotonic gains', () => {
+    const stock = resolveCarStats(DEFAULT_CAR, defaultSlots());
+    expect(stock).toEqual(DEFAULT_CAR.stats);
+    expect(stock).not.toBe(DEFAULT_CAR.stats);
+    const upgraded = resolveCarStats(DEFAULT_CAR, {
+      ...defaultSlots(),
+      engine: 'engine:radical', turbo: 'turbo:radical', tyres: 'tyres:radical', drift: 'drift:radical',
+    });
+    expect(upgraded.maxSpeed).toBeGreaterThan(stock.maxSpeed);
+    expect(upgraded.accel).toBeGreaterThan(stock.accel);
+    expect(upgraded.extraAccel).toBeGreaterThan(stock.extraAccel);
+    expect(upgraded.drainRate).toBeLessThan(stock.drainRate);
+    expect(upgraded.grip).toBeGreaterThan(stock.grip);
+    expect(upgraded.maxSlip).toBeGreaterThan(stock.maxSlip);
+    const baseR = carRatings(DEFAULT_CAR);
+    const upR = carRatings({ ...DEFAULT_CAR, stats: upgraded });
+    expect(upR.speed).toBeGreaterThan(baseR.speed);
+    expect(upR.acceleration).toBeGreaterThan(baseR.acceleration);
+    expect(upR.handling).toBeGreaterThan(baseR.handling);
+    expect(upR.drift).toBeGreaterThan(baseR.drift);
   });
   it('preserves numeric paint and selects player URL loadout without changing rivals', () => {
     expect(entrantPaint({ driver: 'player', paint: 0x123456 }, 0)).toEqual({ base: 0x123456, finish: 'gloss' });
@@ -60,7 +128,11 @@ describe('G4 node-safe model builds', () => {
       expect(a.root.getObjectByName(`fx_${name}`)).toBeDefined();
     }
     const fx = anchorsFor(a.root);
-    expect(fx.exhausts).toHaveLength(model.id === 'bay-muscle' ? 4 : model.id === 'vector-wedge' ? 1 : 2);
+    const exhaustCounts: Record<string, number> = {
+      'arcade-coupe': 2, 'bay-muscle': 4, 'vector-wedge': 1,
+      'kanjo-hatch': 1, 'rally-sedan': 2, 'solstice-gt': 2,
+    };
+    expect(fx.exhausts).toHaveLength(exhaustCounts[model.id]);
     expect(fx.spoilerTips).toHaveLength(2);
     for (const [axle, contacts] of [[model.style.rear, fx.rearWheels], [model.style.front, fx.frontWheels]] as const) {
       expect(contacts.map(w => w.x)).toEqual([axle.track, -axle.track]);

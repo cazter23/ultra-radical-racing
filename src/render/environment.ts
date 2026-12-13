@@ -58,39 +58,74 @@ export function groundTexture() {
  * with zero extra draw calls and zero shadow-map overhead.
  */
 function buildSkyEnvTexture() {
-  const w = 256;
-  const h = 128;
+  const w = 512;
+  const h = 256;
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const g = c.getContext('2d')!;
 
   const grad = g.createLinearGradient(0, 0, 0, h);
-  // Hazy skylight and reflected concrete soften the blue cast on shaded asphalt.
+  // Hazy skylight and darker lower asphalt/concrete give crisp horizon contrast on car flanks.
   const day = RENDER.lookPreset === 'daylight';
   const skyLight = (hex: string) => day
-    ? new THREE.Color(hex).lerp(new THREE.Color(0xfff3dd), 0.44).getStyle()
+    ? new THREE.Color(hex).lerp(new THREE.Color(0xfff3dd), 0.36).getStyle()
     : hex;
   grad.addColorStop(0.0, skyLight(RENDER.skyTop));
-  grad.addColorStop(0.32, skyLight(RENDER.skyMid));
-  grad.addColorStop(0.49, RENDER.skyHorizon);
-  grad.addColorStop(0.51, day ? '#c8c4bb' : '#98a6bc');
-  grad.addColorStop(0.68, day ? '#979490' : '#667186');
-  grad.addColorStop(1.0, '#495266');
+  grad.addColorStop(0.28, skyLight(RENDER.skyMid));
+  grad.addColorStop(0.47, RENDER.skyHorizon);
+  grad.addColorStop(0.495, day ? '#f7fbff' : RENDER.skyHorizon);
+  grad.addColorStop(0.515, day ? '#636c7d' : '#434b5c');
+  grad.addColorStop(0.68, day ? '#3d4556' : '#2c3342');
+  grad.addColorStop(1.0, day ? '#1d222c' : '#151924');
   g.fillStyle = grad;
   g.fillRect(0, 0, w, h);
 
-  // Soft sunlit cloud band + warm sun reflection spot
+  // Longitudinal upper-hemisphere cloud/sky specular bands for liquid clearcoat highlights.
+  const bands: [number, number, number][] = [
+    [0.14, 0.045, day ? 0.24 : 0.14],
+    [0.26, 0.032, day ? 0.34 : 0.2],
+    [0.37, 0.022, day ? 0.42 : 0.25],
+    [0.482, 0.018, day ? 0.72 : 0.45],
+  ];
+  for (const [cy, bh, alpha] of bands) {
+    const y0 = (cy - bh) * h;
+    const y1 = (cy + bh) * h;
+    const bg = g.createLinearGradient(0, y0, 0, y1);
+    bg.addColorStop(0, 'rgba(255,253,246,0)');
+    bg.addColorStop(0.5, `rgba(255,253,246,${alpha})`);
+    bg.addColorStop(1, 'rgba(255,253,246,0)');
+    g.fillStyle = bg;
+    g.fillRect(0, y0, w, y1 - y0);
+  }
+
+  // Crisp dark urban skyline silhouette along the horizon to sharpen automotive body creases.
+  const rnd = seeded(917);
+  const horizonY = Math.round(h * 0.515);
+  let x = 0;
+  while (x < w) {
+    const bw = 6 + Math.floor(rnd() * 14);
+    const bh = 5 + Math.floor(rnd() * 20);
+    const tone = day ? 26 + Math.floor(rnd() * 22) : 16 + Math.floor(rnd() * 16);
+    g.fillStyle = `rgb(${tone},${tone + 6},${tone + 18})`;
+    g.fillRect(x, horizonY - bh, bw - 1, bh + 3);
+    x += bw;
+  }
+
+  // Warm sun glint disc + crisp specular core (wrapped horizontally for seamless equirectangular U).
   const sunU = (((RENDER.sunAzimuth % 360) + 360) % 360) / 360;
   const sunV = (90 - RENDER.sunElevation) / 180;
   const sx = sunU * w;
   const sy = sunV * h;
-  const sunGrad = g.createRadialGradient(sx, sy, 2, sx, sy, 34);
-  sunGrad.addColorStop(0, 'rgba(255,252,240,0.95)');
-  sunGrad.addColorStop(0.3, 'rgba(255,244,218,0.45)');
-  sunGrad.addColorStop(1, 'rgba(255,244,218,0)');
-  g.fillStyle = sunGrad;
-  g.fillRect(0, 0, w, h);
+  for (const ox of [-w, 0, w]) {
+    const sunGrad = g.createRadialGradient(sx + ox, sy, 2, sx + ox, sy, 52);
+    sunGrad.addColorStop(0, 'rgba(255,254,248,1)');
+    sunGrad.addColorStop(0.14, 'rgba(255,250,235,0.85)');
+    sunGrad.addColorStop(0.45, 'rgba(255,244,218,0.28)');
+    sunGrad.addColorStop(1, 'rgba(255,244,218,0)');
+    g.fillStyle = sunGrad;
+    g.fillRect(0, 0, w, h);
+  }
 
   const t = new THREE.CanvasTexture(c);
   t.mapping = THREE.EquirectangularReflectionMapping;

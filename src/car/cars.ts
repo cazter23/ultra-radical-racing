@@ -62,6 +62,7 @@ const BREAKER_GT: CarDef = {
   ...DEFAULT_CAR,
   id: 'breaker-gt',
   name: 'Breaker GT',
+  class: 'tuner',
   model: 'bay-muscle',
   tagline: 'Hard launches and long slides.',
   paints: [...CAR_COLORS],
@@ -86,6 +87,7 @@ const VECTOR_S: CarDef = {
   ...DEFAULT_CAR,
   id: 'vector-s',
   name: 'Vector S',
+  class: 'super',
   model: 'vector-wedge',
   tagline: 'Planted at speed, with room to stretch its legs.',
   paints: [...CAR_COLORS],
@@ -107,12 +109,105 @@ const VECTOR_S: CarDef = {
   },
 };
 
-export const ROSTER: string[] = [DEFAULT_CAR.id, BREAKER_GT.id, VECTOR_S.id];
+const KANJO_R: CarDef = {
+  ...DEFAULT_CAR,
+  id: 'kanjo-r',
+  name: 'Kanjo R',
+  class: 'street',
+  model: 'kanjo-hatch',
+  tagline: 'Featherweight hot-hatch with razor turn-in.',
+  paints: [...CAR_COLORS],
+  stats: {
+    ...DEFAULT_CAR.stats,
+    maxSpeed: 66,
+    accel: 37.5,
+    brake: 62,
+    drag: 0.12,
+    grip: 25,
+    steerRateLow: 2.85,
+    steerRateHigh: 1.18,
+    handbrakeGrip: 1.8,
+    driftHoldGrip: 4.4,
+    maxSlip: 0.56,
+    slideScrub: 0.1,
+    bodyRoll: 0.0014,
+    speedMult: 1.34,
+    extraAccel: 28,
+  },
+};
+
+const STRADA_EVO: CarDef = {
+  ...DEFAULT_CAR,
+  id: 'strada-evo',
+  name: 'Strada EVO',
+  class: 'tuner',
+  model: 'rally-sedan',
+  tagline: 'AWD street-rally weapon with ferocious launch and bite.',
+  paints: [...CAR_COLORS],
+  stats: {
+    ...DEFAULT_CAR.stats,
+    maxSpeed: 74,
+    accel: 43.5,
+    brake: 63,
+    drag: 0.115,
+    grip: 24.5,
+    steerRateLow: 2.65,
+    steerRateHigh: 1.17,
+    handbrakeGrip: 1.4,
+    driftHoldGrip: 3.6,
+    maxSlip: 0.62,
+    slideScrub: 0.08,
+    bodyRoll: 0.0013,
+    speedMult: 1.38,
+    extraAccel: 33,
+    drainRate: 0.31,
+  },
+};
+
+const SOLSTICE_LM: CarDef = {
+  ...DEFAULT_CAR,
+  id: 'solstice-lm',
+  name: 'Solstice LM',
+  class: 'super',
+  model: 'solstice-gt',
+  tagline: 'Roof-scoop track hypercar built to shatter lap records.',
+  paints: [...CAR_COLORS],
+  stats: {
+    ...DEFAULT_CAR.stats,
+    maxSpeed: 79,
+    accel: 40.5,
+    brake: 66,
+    drag: 0.115,
+    grip: 25.5,
+    steerRateLow: 2.5,
+    steerRateHigh: 1.21,
+    handbrakeGrip: 2.0,
+    driftHoldGrip: 4.5,
+    maxSlip: 0.54,
+    slideScrub: 0.09,
+    bodyRoll: 0.0008,
+    speedMult: 1.34,
+    extraAccel: 34,
+    drainRate: 0.3,
+  },
+};
+
+export const ROSTER: string[] = [
+  DEFAULT_CAR.id,
+  KANJO_R.id,
+  BREAKER_GT.id,
+  STRADA_EVO.id,
+  VECTOR_S.id,
+  SOLSTICE_LM.id,
+];
 
 export const CARS: Record<string, CarDef> = {
   [DEFAULT_CAR.id]: DEFAULT_CAR,
+  [KANJO_R.id]: KANJO_R,
   [BREAKER_GT.id]: BREAKER_GT,
+  [STRADA_EVO.id]: STRADA_EVO,
   [VECTOR_S.id]: VECTOR_S,
+  [SOLSTICE_LM.id]: SOLSTICE_LM,
   [CIVILIAN_CAR.id]: CIVILIAN_CAR,
   // Legacy dev URLs and loadouts.
   default: DEFAULT_CAR,
@@ -146,7 +241,7 @@ export function carRatings({ stats }: CarDef) {
     if (stats.accel * (1 - (v / stats.maxSpeed) ** 2) > stats.drag * v) lo = v; else hi = v;
   }
   return {
-    speed: rating(lo * 3.6, 210, 240),
+    speed: rating(lo * 3.6, 208, 256),
     acceleration: rating(-zero100, -1.25, -0.65),
     handling: rating(cornering, 16, 32),
     drift: rating(drift, 0, 0.32),

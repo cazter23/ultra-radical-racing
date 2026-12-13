@@ -43,12 +43,18 @@ export function roll(text: string) {
   box.append(el('span', '', text));
   return box;
 }
-export function bars(stats: Record<string, number>) {
+export function bars(stats: Record<string, number>, baseStats?: Record<string, number>) {
   const box = el('div', 'bars');
   for (const [name, rating] of Object.entries(stats)) {
+    const base = baseStats?.[name] ?? rating;
     const bar = el('i');
-    for (let i = 0; i < 10; i++) bar.append(el('i', i < rating ? 'filled' : ''));
-    box.append(el('span', '', name), bar, roll(String(rating)));
+    for (let i = 0; i < 10; i++) {
+      const cls = i < rating ? (i >= base ? 'filled boosted' : 'filled') : '';
+      bar.append(el('i', cls));
+    }
+    const num = roll(String(rating));
+    if (rating > base) num.classList.add('boosted');
+    box.append(el('span', '', name), bar, num);
   }
   return box;
 }
@@ -71,7 +77,7 @@ export function option<T extends Value>(name: string, values: readonly T[], curr
   return Object.assign(row, { select(v: T) { current = v; value.textContent = label(v); change(v); } });
 }
 
-function footer(back: () => void, picker: boolean) {
+function footer(back: () => void, picker: boolean, backLabel = 'Back') {
   const foot = el('footer');
   const prompt = (key: string, pad: string, text: string, click: () => void) => {
     const b = button('', click);
@@ -80,18 +86,22 @@ function footer(back: () => void, picker: boolean) {
     b.append(el('kbd', 'key', key), el('kbd', 'pad', pad), text);
     return b;
   };
-  foot.append(prompt('Esc', 'B', 'Back', back), prompt('Enter', 'A', 'Select', () => {
+  foot.append(prompt('Esc', 'B', backLabel, back), prompt('Enter', 'A', 'Select', () => {
     const active = document.activeElement;
     if (active instanceof HTMLButtonElement && !foot.contains(active)) active.click();
   }));
-  if (picker) foot.append(prompt('↑', '↑', 'Paint', () => document.querySelector<HTMLButtonElement>('#shell .option')?.focus()));
+  if (picker) {
+    foot.append(prompt('↑', '↑', 'Customize', () => {
+      document.querySelector<HTMLButtonElement>('#shell .mod-tabs button, #shell .option')?.focus();
+    }));
+  }
   foot.append(el('span', 'emblem', 'URR'));
   return foot;
 }
 
 /** Each screen owns its focus cursor. Only its mounted DOM holds widget listeners. */
 export function screen(style: string, title: string, draw: (body: HTMLElement, ctx: Context) => void,
-  back: (ctx: Context) => void = ctx => ctx.nav.pop()): Screen {
+  back: (ctx: Context) => void = ctx => ctx.nav.pop(), opts?: { backLabel?: string }): Screen {
   let body: HTMLElement;
   let ctx: Context;
   let cursor = -1;
@@ -99,12 +109,16 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
   return {
     mount(root, context) {
       ctx = context;
+      const prev = root.dataset.screen ?? '';
+      const seamless = (prev === 'title' && style === 'home') || (prev === 'home' && style === 'title');
       root.className = style;
+      root.dataset.screen = style;
       body = el('article');
       if (title) body.append(el('h1', '', title));
-      root.append(body, el('div', 'wipe'));
+      root.append(body);
+      if (!seamless) root.append(el('div', 'wipe'));
       draw(body, ctx);
-      if (style !== 'title') root.append(footer(() => back(ctx), style === 'picker'));
+      if (style !== 'title') root.append(footer(() => back(ctx), style === 'picker', opts?.backLabel));
       const all = buttons();
       (all[cursor] ?? all.find(b => b.hasAttribute('autofocus')) ?? all[0])?.focus();
     },
@@ -120,14 +134,51 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
       if (action === 'confirm' || action === 'start') return active.click();
       if (style === 'picker') {
         const cards = all.filter(b => b.closest('.cards'));
+        const classTabs = all.filter(b => b.closest('.tabs'));
+        const rail = all.filter(b => !!b.closest('.mod-tabs, .mod-panel, .buy-bar'));
+        if (classTabs.includes(active)) {
+          if (action === 'down') {
+            return (body.querySelector<HTMLButtonElement>('.mod-tabs button.active:enabled')
+              ?? body.querySelector<HTMLButtonElement>('.mod-tabs button:enabled')
+              ?? rail[0])?.focus();
+          }
+          if (action === 'left' || action === 'right') {
+            const index = classTabs.indexOf(active) + (action === 'left' ? -1 : 1);
+            return classTabs[(index + classTabs.length) % classTabs.length].focus();
+          }
+        }
         if (cards.includes(active)) {
-          if (action === 'up') return body.querySelector<HTMLButtonElement>('.option:enabled')?.focus();
+          if (action === 'up') {
+            return (body.querySelector<HTMLButtonElement>('.option:enabled')
+              ?? body.querySelector<HTMLButtonElement>('.mod-tabs button:enabled'))?.focus();
+          }
           if (action === 'down') return body.querySelector<HTMLButtonElement>('.primary:enabled')?.focus();
           const index = cards.indexOf(active) + (action === 'left' ? -1 : 1);
           return cards[(index + cards.length) % cards.length].focus();
         }
-        if ((action === 'down' && active.matches('.option')) || (action === 'up' && active.matches('.primary'))) {
+        if (action === 'up' && active.matches('.primary')) {
           return cards.find(b => b.matches('.chosen'))?.focus();
+        }
+        if (rail.includes(active) && (action === 'up' || action === 'down')) {
+          const idx = rail.indexOf(active);
+          if (active.closest('.mod-tabs')) {
+            if (action === 'down') {
+              return (rail.find(b => !b.closest('.mod-tabs'))
+                ?? cards.find(b => b.matches('.chosen')))?.focus();
+            }
+            return (body.querySelector<HTMLButtonElement>('.tabs button.active:enabled')
+              ?? classTabs[0])?.focus();
+          }
+          if (action === 'down') {
+            const next = rail[idx + 1];
+            if (next && !active.closest('.buy-bar')) return next.focus();
+            return cards.find(b => b.matches('.chosen'))?.focus();
+          }
+          const prev = rail[idx - 1];
+          if (prev?.closest('.mod-tabs')) {
+            return (body.querySelector<HTMLButtonElement>('.mod-tabs button.active:enabled') ?? prev).focus();
+          }
+          return (prev ?? body.querySelector<HTMLButtonElement>('.tabs button.active:enabled') ?? classTabs[0])?.focus();
         }
       }
       const delta = action === 'up' || action === 'left' ? -1 : 1;

@@ -113,12 +113,22 @@ export const COMPETITIVE_AI = {
 
 export type RaceDifficulty = 'easy' | 'normal' | 'hard';
 type PacePreset = Pick<typeof COMPETITIVE_AI,
-  'lateralGrip' | 'cornerBudgetMax' | 'mistakeRate' | 'lookAheadPerSpeed' | 'steerGain' | 'wallMargin'>;
+  'lateralGrip' | 'cornerBudgetMax' | 'sustainedCornerBudget' | 'topSpeedBase'
+  | 'topSpeedSpread' | 'cornerSkillSpread' | 'mistakeRate' | 'lookAheadPerSpeed'
+  | 'steerGain' | 'wallMargin'>;
 /** Per-race selection; keep live references so simultaneous worlds never mutate each other's pace. */
 export const COMPETITIVE_PACES: Record<RaceDifficulty, PacePreset> = {
-  easy: { lateralGrip: 82, cornerBudgetMax: 85, mistakeRate: 2, lookAheadPerSpeed: 0.5, steerGain: 2.6, wallMargin: 3 },
+  easy: {
+    lateralGrip: 82, cornerBudgetMax: 85, sustainedCornerBudget: 76,
+    topSpeedBase: 0.92, topSpeedSpread: 0.6, cornerSkillSpread: 0.65,
+    mistakeRate: 2, lookAheadPerSpeed: 0.5, steerGain: 2.6, wallMargin: 3,
+  },
   normal: COMPETITIVE_AI,
-  hard: { lateralGrip: 125, cornerBudgetMax: 128, mistakeRate: 0.15, lookAheadPerSpeed: 0.55, steerGain: 2.8, wallMargin: 3.6 },
+  hard: {
+    lateralGrip: 126, cornerBudgetMax: 129, sustainedCornerBudget: 82,
+    topSpeedBase: 1.0, topSpeedSpread: 0.16, cornerSkillSpread: 0.18,
+    mistakeRate: 0, lookAheadPerSpeed: 0.55, steerGain: 2.8, wallMargin: 4.0,
+  },
 };
 
 /** Bounded, opt-in race catch-up; independent from tactical pursuit. */

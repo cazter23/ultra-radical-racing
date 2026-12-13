@@ -3,9 +3,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
 import type { RaceDifficulty } from '../src/ai/aiConfig';
+import { defaultSlots } from '../src/car/customization';
+import { MODES } from '../src/meta/catalog';
 import { EventBus } from '../src/game/events';
 import { gridSlot } from '../src/game/grid';
-import { buildRaceWorld, defaultRaceSetup } from '../src/game/raceSetup';
+import { buildRaceWorld, defaultRaceSetup, type RaceSetup } from '../src/game/raceSetup';
 import { RACE } from '../src/game/raceConfig';
 import { createStepSystems, stepWorld } from '../src/game/stepSystems';
 import { createWorld, type CarEntity, type World } from '../src/game/world';
@@ -76,9 +78,7 @@ describe('C1b: Shinkai Bay route data', () => {
 interface CarRun { role: 'player' | 'rival'; lapTimes: number[]; boostSeconds: number[]; wallTouchSteps: number; rivalTouchSteps: number; resets: number; badLaunches: number; jumps: number; landings: number }
 
 /** Runs a seeded race with the game's own world builder and systems, recording per-car telemetry. */
-function runRace(seed: number, entrants?: 1, difficulty: RaceDifficulty = 'normal'): CarRun[] {
-  const setup = defaultRaceSetup({ trackId: 'c1-shinkai-bay', laps: LAPS, seed, autopilot: true, difficulty });
-  if (entrants === 1) setup.entrants = [{ driver: 'player' }];
+function runSetup(setup: RaceSetup): CarRun[] {
   const world = buildRaceWorld(setup);
   worlds.push(world.physics);
   RACE.finishGraceSeconds = 60;
@@ -101,16 +101,24 @@ function runRace(seed: number, entrants?: 1, difficulty: RaceDifficulty = 'norma
       if (c.role === 'rival' && state.finishTime === null) {
         for (const other of world.cars) if (other.role === 'rival' && p.touching.has(other.phys)) runs[k].rivalTouchSteps++;
       }
-      if (p.airborne && !wasAirborne[k]) {
-        if (jumps.some(j => sBefore[k] >= j.startS - 2 && sBefore[k] <= j.endS + 8)) runs[k].jumps++;
-        else runs[k].badLaunches++;
+      if (state.finishTime === null) {
+        if (p.airborne && !wasAirborne[k]) {
+          if (jumps.some(j => sBefore[k] >= j.startS - 2 && sBefore[k] <= j.endS + 8)) runs[k].jumps++;
+          else runs[k].badLaunches++;
+        }
+        if (!p.airborne && wasAirborne[k] && p.grounded && p.routeProjection.hint.edgeId === 'harbourJump') runs[k].landings++;
       }
-      if (!p.airborne && wasAirborne[k] && p.grounded && p.routeProjection.hint.edgeId === 'harbourJump') runs[k].landings++;
       wasAirborne[k] = p.airborne;
     });
   }
   world.cars.forEach((c, k) => { runs[k].lapTimes = [...world.race!.cars.get(c)!.lapTimes]; });
   return runs;
+}
+
+function runRace(seed: number, entrants?: 1, difficulty: RaceDifficulty = 'normal'): CarRun[] {
+  const setup = defaultRaceSetup({ trackId: 'c1-shinkai-bay', laps: LAPS, seed, autopilot: true, difficulty });
+  if (entrants === 1) setup.entrants = [{ driver: 'player' }];
+  return runSetup(setup);
 }
 
 describe('C1b: AI laps of Shinkai Bay', () => {
@@ -129,6 +137,7 @@ describe('C1b: AI laps of Shinkai Bay', () => {
     console.log(`Shinkai ${difficulty} seed ${seed}`, JSON.stringify(runs.map(r => ({
       laps: r.lapTimes.map(t => +t.toFixed(2)), boost: r.boostSeconds.map(t => +t.toFixed(2)), wall: r.wallTouchSteps, contacts: r.rivalTouchSteps, resets: r.resets, jumps: r.jumps, landings: r.landings,
     }))));
+    const minRivalLap = difficulty === 'hard' ? 37 : 39.5;
     for (const r of runs) {
       expect(r.lapTimes).toHaveLength(LAPS);
       expect(r.resets).toBe(0);
@@ -140,15 +149,40 @@ describe('C1b: AI laps of Shinkai Bay', () => {
       // Difficulty changes planning targets, never physical limits or checkpoint safety.
       // Reference autopilot retains its old limits; checkpoint/jump/reset guards above still apply.
       for (const lap of r.lapTimes.slice(1)) {
-        expect(lap).toBeGreaterThan(r.role === 'rival' ? 39.5 : 50);
+        expect(lap).toBeGreaterThan(r.role === 'rival' ? minRivalLap : 50);
         expect(lap).toBeLessThan(r.role === 'rival' ? 50 : 57);
       }
     }
     for (let lap = 1; lap < LAPS; lap++) {
       const leadingLap = Math.min(...runs.filter(r => r.role === 'rival').map(r => r.lapTimes[lap]));
-      expect(leadingLap).toBeGreaterThan(39.5);
+      expect(leadingLap).toBeGreaterThan(minRivalLap);
       expect(leadingLap).toBeLessThan(44.5);
     }
+  }, 60000);
+
+  it('runs hard mode with scaled Street/Pro tuned rivals cleanly and faster than normal', () => {
+    const setup = MODES[0].toRaceSetup({
+      trackId: 'c1-shinkai-bay',
+      players: [{ index: 0, loadout: { carId: 'shinkai-rs', slots: defaultSlots() } }],
+      options: { difficulty: 'hard', laps: LAPS },
+    });
+    setup.seed = 42;
+    setup.autopilot = true;
+    const hardTuned = runSetup(setup);
+    const normalStock = runRace(42, undefined, 'normal');
+    for (const r of hardTuned) {
+      expect(r.lapTimes).toHaveLength(LAPS);
+      expect(r.resets).toBe(0);
+      expect(r.badLaunches).toBe(0);
+      expect(r.jumps).toBe(LAPS);
+      expect(r.landings).toBe(LAPS);
+      expect(r.wallTouchSteps).toBe(0);
+      expect(r.rivalTouchSteps).toBe(0);
+    }
+    const hardBest = Math.min(...hardTuned.filter(r => r.role === 'rival').map(r => r.lapTimes[2]));
+    const normalBest = Math.min(...normalStock.filter(r => r.role === 'rival').map(r => r.lapTimes[2]));
+    console.log('Shinkai hard tuned vs normal stock lap 3', { hardBest: +hardBest.toFixed(2), normalBest: +normalBest.toFixed(2) });
+    expect(hardBest).toBeLessThan(normalBest - 1.5);
   }, 60000);
 });
 
