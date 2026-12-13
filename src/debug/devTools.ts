@@ -42,10 +42,13 @@ export function createDevTools(
   hud.innerHTML = `<div id="hud-text"></div><div class="bar"><div class="fill" id="hud-fill"></div></div>`;
   const text = document.getElementById('hud-text')!;
   const fill = document.getElementById('hud-fill')!;
-  let hudOn = true;
+  // The raw telemetry line and the keybind hint are dev-only: hidden in normal play, H shows both.
+  let hudOn = false;
+  const showReadout = () => document.body.classList.toggle('dev-readout', hudOn);
+  showReadout();
   kb.onPress('KeyH', () => {
     hudOn = !hudOn;
-    hud.style.display = hudOn ? '' : 'none';
+    showReadout();
   });
 
   const gui = new GUI({ title: 'Tuning (` to hide)' });
@@ -566,6 +569,7 @@ export function createDevTools(
   return {
     update(player: Car, dt: number, autopilot: boolean) {
       fps += (1 / Math.max(dt, 1e-4) - fps) * 0.05;
+      if (!hudOn) return;
       fill.style.width = `${(player.phys.nitro * 100).toFixed(1)}%`;
       acc += dt;
       if (acc < 0.1) return;
@@ -589,7 +593,7 @@ export function createDevTools(
       disposeShowcase();
       gui.destroy();
       hud.innerHTML = '';
-      hud.style.display = '';
+      document.body.classList.remove('dev-readout');
     },
   };
 }

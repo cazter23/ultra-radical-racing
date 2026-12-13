@@ -8,16 +8,16 @@
     <style>
       html, body { margin: 0; height: 100%; background: #05020c; overflow: hidden; }
       canvas { display: block; }
-      #hud {
-        position: fixed; left: 16px; bottom: 16px; font: 600 13px/1.4 ui-monospace, Consolas, monospace;
-        color: #9ff; text-shadow: 0 0 6px #0ff; pointer-events: none; user-select: none;
+      /* Dev-only readouts: hidden in normal play; H (devTools) adds body.dev-readout to show both. */
+      body:not(.dev-readout) :is(#hud, #hint) { display: none; }
+      #hud, #hint {
+        position: fixed; left: 50%; transform: translateX(-50%); z-index: 11; padding: 4px 10px;
+        background: rgba(16, 27, 56, 0.85); pointer-events: none; user-select: none; text-align: center;
       }
-      #hud .bar { width: 180px; height: 8px; border: 1px solid #0ff6; margin-top: 4px; }
-      #hud .fill { height: 100%; width: 0; background: linear-gradient(90deg, #0ff, #f0f); box-shadow: 0 0 8px #f0f; }
-      #hint {
-        position: fixed; right: 16px; bottom: 16px; font: 12px/1.5 ui-monospace, Consolas, monospace;
-        color: #a8a3c9aa; text-align: right; pointer-events: none;
-      }
+      #hud { top: 12px; font: 600 13px/1.4 ui-monospace, Consolas, monospace; color: #9ff; }
+      #hud .bar { width: 180px; height: 8px; border: 1px solid #0ff6; margin: 4px auto 0; }
+      #hud .fill { height: 100%; width: 0; background: linear-gradient(90deg, #0ff, #f0f); }
+      #hint { bottom: 12px; font: 12px/1.5 ui-monospace, Consolas, monospace; color: #c8c3e9; }
     </style>
   </head>
   <body>
