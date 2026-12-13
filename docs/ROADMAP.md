@@ -74,3 +74,10 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 
 - ✅ Lane 2 daylight look pass: player-following, texel-snapped High sun shadows, restrained neon/blue fill and procedural asphalt patches/wear; next: driving A/B on the daytime street.
 - ✅ Selectable Easy/Normal/Hard planning pace, competitive unassisted Normal rivals, lighter catch-up and recalibrated DDA; next: human fairness testing against 40–41 s laps.
+- ✅ Shinkai 2045 adds three crew liveries, tuning garages, moving transit, digital signs, drones and reactive car details. Next is a human driving review of district readability.
+- ✅ Shinkai 2045 Phase II F1 adds a race-synchronised gantry, crew compounds and wraparound grid displays. Next is F2, the six stock car silhouettes and lighting.
+- ✅ Shinkai 2045 F2–F3 refreshes all six stock cars and adds fitted crew graphics with five grid numbers. Next is F4, district media displays.
+- ✅ Shinkai 2045 F7 and F4 add six district landmarks and complete the eight major displays. F5 elevated transit is next.
+- ✅ Shinkai 2045 F6 and F8 add three crew headquarters, drift-corner rubber, street technology, Shuto Skyway fittings and Bay Tunnel engineering with shader-driven fans and travel-direction light sequencing. Next is F5/F9 integration and F10.
+- ✅ Shinkai 2045 F5 and F9 add three elevated rail lines (Naru Central Express with synchronised doors/signals, Akiba Commuter viaduct, Shuto AORA Airport Express), upgraded 4-drone silhouettes/routes, downtown flags/cameras and separated harbour motion (High full, Low simplified transit). Next is F10 speed and lighting.
+- ✅ Shinkai 2045 F10 completes the speed, lighting and finishing pass (spatial brake heat, progressive tail lamps, model boost accents, smooth Bay Tunnel bodywork sweep, High heat haze, Skyway rhythm/delineators). Next is F11 profiling.

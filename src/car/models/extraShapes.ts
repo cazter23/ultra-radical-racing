@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { WingStyle } from '../customization';
 import {
   block,
@@ -26,14 +27,14 @@ export function kanjoHatch(p: Parts, anchors: Anchor[], wing: WingStyle) {
   ]));
   const cabin: Cabin[] = [
     [-2.14, 0.67, 0.90, 0.95],
-    [-1.88, 0.73, 0.92, 1.38],
-    [-1.20, 0.75, 0.91, 1.42],
+    [-1.98, 0.76, 0.92, 1.39],
+    [-1.20, 0.77, 0.91, 1.455],
     [-0.35, 0.75, 0.90, 1.42],
     [0.24, 0.73, 0.89, 1.38],
     [0.94, 0.63, 0.83, 0.86],
   ];
   canopy(p, cabin, cabin.slice(1, 5), 2);
-  fittings(p, 0.42, 0.91, 1.00, 1.01);
+  fittings(p, 0.42, 0.91, 1.00, 1.01,true);
 
   // Sloped boxy JDM front lamps + amber corner markers cleanly ahead of front fender contour.
   const lampPts: [number, number][] = [[1.96, 0.67], [2.19, 0.565], [2.20, 0.62], [1.97, 0.725]];
@@ -41,7 +42,7 @@ export function kanjoHatch(p: Parts, anchors: Anchor[], wing: WingStyle) {
   for (const side of [-1, 1]) {
     p.dark.push(profile(lampPts, 0.34, side * 0.56, 0.005));
     p.lens.push(profile(lensPts, 0.31, side * 0.56, 0.004));
-    block(p, 'head', 0.24, 0.036, 0.018, side * 0.54, 0.618, 2.185);
+    for(let i=0;i<4;i++) block(p,'head',.057,.03,.035,side*(.433+i*.074),.649,2.174);
     block(p, 'marker', 0.075, 0.048, 0.02, side * 0.74, 0.605, 2.195);
     block(p, 'dark', 0.16, 0.095, 0.025, side * 0.66, 0.365, 2.242);
     block(p, 'head', 0.085, 0.055, 0.012, side * 0.66, 0.365, 2.256);
@@ -59,21 +60,27 @@ export function kanjoHatch(p: Parts, anchors: Anchor[], wing: WingStyle) {
   // Upright hatch tail cluster + compact rear diffuser + angled single cannon pipe.
   block(p, 'dark', 1.72, 0.15, 0.035, 0, 0.74, -2.285);
   for (const side of [-1, 1]) {
-    block(p, 'tail', 0.44, 0.048, 0.014, side * 0.56, 0.76, -2.308);
-    block(p, 'tail', 0.40, 0.028, 0.014, side * 0.54, 0.705, -2.308);
+    for(let i=0;i<5;i++) for(let row=0;row<2;row++){
+      if(i===0 && row===1) continue;
+      block(p,'tail',.061,.042,.014,side*(.38+i*.078),.764-row*.058,-2.308);
+    }
+    block(p,'dark',.23,.155,.093,side*.759,.447,-2.29);
+    block(p,'accent',.177,.028,.018,side*.759,.45,-2.34);
     block(p, 'marker', 0.12, 0.048, 0.014, side * 0.80, 0.76, -2.308);
   }
   block(p, 'lens', 1.66, 0.12, 0.01, 0, 0.74, -2.322);
 
   let wingAnchor: [number, number, number] = [0.72, 1.43, -2.14];
   if (wing === 'stock') {
-    p.accent.push(profile([[-2.15, 1.38], [-1.84, 1.39], [-1.90, 1.44], [-2.16, 1.44]], 1.44));
+    p.accent.push(profile([[-2.24,1.42],[-1.81,1.403],[-1.82,1.46],[-2.24,1.519]],1.57,0,.01));
+    for(const s of [-1,1])
+      p.dark.push(profile([[-2.18,1.338],[-1.9,1.32],[-1.85,1.44],[-2.22,1.485]],.052,s*.707,.004));
   } else if (wing === 'ducktail') {
     for (const side of [-1, 1]) block(p, 'dark', 0.04, 0.14, 0.24, side * 0.68, 1.47, -2.12);
     p.accent.push(profile([[-2.25, 1.44], [-1.88, 1.40], [-1.96, 1.56], [-2.28, 1.58]], 1.52));
     wingAnchor = [0.75, 1.57, -2.27];
   } else {
-    wingAnchor = customWing(p, wing, 0.92, 1.88);
+    wingAnchor = customWing(p, wing, wing==='gt'?1.13:0.92, 1.88);
   }
 
   details(
@@ -100,9 +107,9 @@ export function rallySedan(p: Parts, anchors: Anchor[], wing: WingStyle) {
   ]));
   const cabin: Cabin[] = [
     [-1.70, 0.68, 0.95, 0.98],
-    [-1.24, 0.74, 0.97, 1.43],
+    [-1.34, 0.76, 0.97, 1.395],
     [-0.55, 0.75, 0.95, 1.45],
-    [0.22, 0.74, 0.93, 1.41],
+    [0.28, 0.74, 0.93, 1.385],
     [0.92, 0.64, 0.86, 0.88],
   ];
   canopy(p, cabin, cabin.slice(1, 4), 2);
@@ -121,7 +128,8 @@ export function rallySedan(p: Parts, anchors: Anchor[], wing: WingStyle) {
   for (const side of [-1, 1]) {
     p.dark.push(profile(lampPts, 0.34, side * 0.63, 0.005));
     p.lens.push(profile(lensPts, 0.31, side * 0.63, 0.004));
-    block(p, 'head', 0.24, 0.03, 0.018, side * 0.62, 0.71, 2.215);
+    block(p,'head',.291,.024,.032,side*.623,.745,2.194);
+    p.head.push(box(.03,.022,.168,0,0,0).rotateX(.34).translate(side*.755,.775,2.11));
     block(p, 'marker', 0.07, 0.045, 0.02, side * 0.83, 0.695, 2.225);
     roundLamp(p, side * 0.68, 0.43, 2.275);
     block(p, 'dark', 0.022, 0.08, 0.24, side * 0.95, 0.30, 2.18);
@@ -137,8 +145,13 @@ export function rallySedan(p: Parts, anchors: Anchor[], wing: WingStyle) {
   // Sedan rear tail bars + boxed WRC bi-plane wing + twin titanium exhausts.
   for (const side of [-1, 1]) {
     block(p, 'dark', 0.56, 0.155, 0.035, side * 0.58, 0.81, -2.285);
-    block(p, 'tail', 0.48, 0.038, 0.014, side * 0.58, 0.835, -2.308);
-    block(p, 'tail', 0.44, 0.026, 0.014, side * 0.58, 0.785, -2.308);
+    block(p,'tail',.48,.028,.014,side*.58,.861,-2.308);
+    p.tail.push(box(.16,.032,.014,0,0,0).rotateZ(side*.74).translate(side*.75,.811,-2.308));
+    block(p,'tail',.17,.022,.014,side*.609,.755,-2.308);
+    for(let j=0;j<3;j++){
+      p.dark.push(box(.12,.044,.16,0,0,0).rotateX(.32).translate(side*.47,.945-.012*j,1.02+.17*j));
+      p.dark.push(profile([[-1.115,1.40],[-.98,1.40],[-1.095,1.54]],.023,side*(.16+j*.126),.003));
+    }
     block(p, 'lens', 0.52, 0.13, 0.01, side * 0.58, 0.81, -2.322);
   }
 
@@ -171,13 +184,13 @@ export function rallySedan(p: Parts, anchors: Anchor[], wing: WingStyle) {
 /** Track-bred roof-scoop hyper-coupe: overhead air snorkel, flying buttresses, center exhausts. */
 export function solsticeGt(p: Parts, anchors: Anchor[], wing: WingStyle) {
   p.paint.push(shell([
-    [-2.26, 0.94, 0.88, 0.87], [-1.96, 1.07, 0.96, 0.91], [-1.45, 1.12, 0.99, 0.92],
+    [-2.26, 0.94, 0.88, 0.87], [-1.96, 1.07, 0.96, 0.91], [-1.45, 1.137, 1.066, 0.94],
     [-0.70, 0.98, 0.87, 0.86], [0.15, 0.96, 0.82, 0.82], [1.45, 1.04, 0.88, 0.62],
     [1.94, 0.90, 0.61, 0.50], [2.28, 0.76, 0.39, 0.38],
   ]));
   const cabin: Cabin[] = [
     [-0.96, 0.60, 0.89, 0.94],
-    [-0.45, 0.68, 0.87, 1.16],
+    [-0.57, 0.66, 0.87, 1.135],
     [0.06, 0.71, 0.85, 1.25],
     [0.55, 0.68, 0.81, 1.24],
     [0.98, 0.61, 0.74, 1.06],
@@ -192,7 +205,7 @@ export function solsticeGt(p: Parts, anchors: Anchor[], wing: WingStyle) {
   for (const side of [-1, 1]) {
     p.paint.push(planarUv(profile([[-1.94, 0.92], [-0.82, 0.92], [-0.78, 1.12], [-1.82, 0.97]], 0.14, side * 0.56)));
     // Deep rear-quarter intake scoops with neon accent blade.
-    p.dark.push(profile([[-1.12, 0.44], [-0.42, 0.46], [-0.34, 0.78], [-0.94, 0.80]], 0.06, side * 1.01));
+    p.dark.push(profile([[-0.94, 0.44], [-0.42, 0.46], [-0.34, 0.78], [-0.94, 0.80]], 0.06, side * 1.01));
     block(p, 'strip', 0.014, 0.012, 0.46, side * 1.055, 0.62, -0.70);
     // Nose aero dive planes & vertical front splitter canards.
     block(p, 'dark', 0.022, 0.095, 0.32, side * 0.98, 0.295, 2.16);
@@ -204,7 +217,8 @@ export function solsticeGt(p: Parts, anchors: Anchor[], wing: WingStyle) {
   for (const side of [-1, 1]) {
     p.dark.push(profile(slitLamp, 0.34, side * 0.55, 0.005));
     p.lens.push(profile(slitLens, 0.31, side * 0.55, 0.004));
-    p.head.push(box(0.22, 0.022, 0.024, side * 0.55, 0.465, 2.15));
+    for(const x of [.485,.612]) p.head.push(box(.035,.02,.238,0,0,0)
+      .rotateX(.384).translate(side*x,.527,2.108));
   }
 
   // Razor full-width carbon splitter + dual front brake/aero ducts.
@@ -218,8 +232,15 @@ export function solsticeGt(p: Parts, anchors: Anchor[], wing: WingStyle) {
   }
   block(p, 'dark', 1.78, 0.145, 0.035, 0, 0.78, -2.29);
   for (const side of [-1, 1]) {
-    block(p, 'tail', 0.56, 0.022, 0.014, side * 0.58, 0.80, -2.312);
-    block(p, 'tail', 0.48, 0.018, 0.014, side * 0.56, 0.755, -2.312);
+    // Lit outer rings and deep venturi strakes frame the paired centre pipes.
+    for(const x of [.46,.744]){
+      p.tail.push(new THREE.TorusGeometry(.054,.012,6,20).scale(1.79,1,1).translate(side*x,.78,-2.312));
+    }
+    for(const x of [.34,.55,.78]){
+      p.dark.push(profile([[-2.34,.192],[-1.96,.218],[-2.1,.35],[-2.34,.46]],.036,side*x,.004));
+      block(p,'accent',.035,.13,.013,side*x,.308,-2.35);
+    }
+    p.dark.push(profile([[-2.14,.948],[-.61,1.07],[-.6,1.18],[-1.37,1.153]],.039,side*.548,.004));
   }
   block(p, 'lens', 1.72, 0.115, 0.01, 0, 0.78, -2.326);
 

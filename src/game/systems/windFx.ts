@@ -113,9 +113,22 @@ export function windFxSystem(world: World<Car>, scene: THREE.Scene, camera: THRE
     pools.debris.spawn(s);
   };
 
+  let wasLive = true;
   return {
     frame(dt) {
       const live = FX.enabled && DRIVING_FX.enabled;
+      if (!live) {
+        if (wasLive) {
+          wasLive = false;
+          ribbons.clear();
+          for (let i = 0; i < state.length; i++) {
+            for (const t of state[i].tips) t.active = false;
+            state[i].debrisAcc = 0;
+          }
+        }
+        return;
+      }
+      wasLive = true;
       const r = DRIVING_FX.spawnRange;
       const cam = camera.position;
       for (let i = 0; i < world.cars.length; i++) {

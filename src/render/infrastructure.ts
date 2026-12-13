@@ -372,7 +372,7 @@ export function emitNeonTunnel(
   }
 
   // M4: 4 recessed interior emergency-refuge light bays along the tunnel walls
-  if (options?.portalStyle === 'architectural' && frames.length >= 6) {
+  if ((options?.portalStyle === 'architectural' || options?.portalStyle === 'external') && frames.length >= 6) {
     const amber = glow(0xff9a28, RENDER.neonBrightness * 1.25);
     for (let k = 1; k <= 4; k++) {
       const fi = Math.min(frames.length - 2, Math.max(1, Math.round((k / 5) * (frames.length - 1))));
@@ -407,7 +407,7 @@ export function emitNeonTunnel(
  * Emits a Reference-1 elevated monorail concrete guideway viaduct + T-piers spanning high across a
  * street canyon, complete with a sleek articulated 3-car futuristic monorail train!
  */
-export function emitMonorailViaduct(out: CityBatches, span: SkybridgeSpan) {
+export function emitMonorailViaduct(out: CityBatches, span: SkybridgeSpan, options?: { includeTrain?: boolean }) {
   const { x, y0, z, yaw, rx, rz, leftPier, rightPier, clearanceY, accentHex } = span;
   const totalSpan = leftPier + rightPier + 34; // extends nicely into flanking city blocks!
   const midOff = (rightPier - leftPier) * 0.5;
@@ -436,6 +436,8 @@ export function emitMonorailViaduct(out: CityBatches, span: SkybridgeSpan) {
     sz: 2.22,
     color: cityAccent(accentHex, RENDER.neonBrightness * 1.15, x, z),
   });
+
+  if (options?.includeTrain === false) return;
 
   // Streamlined 3-car futuristic monorail train cruising above the street (pearl-white + cyan stripe!)
   const carLen = 11.2;

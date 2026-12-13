@@ -3,7 +3,7 @@ import type { Car } from '../../car/Car';
 import { anchorsFor, CarFrame, type FxPoint } from '../../render/fx/carAnchors';
 import { DRIVING_FX } from '../../render/fx/drivingFxConfig';
 import type { MotionBlurPass } from '../../render/postfx';
-import { MOTION_BLUR } from '../../render/renderConfig';
+import { RENDER, MOTION_BLUR } from '../../render/renderConfig';
 import type { GameBus } from '../events';
 import { FX } from '../fx';
 import type { System } from '../system';
@@ -81,7 +81,7 @@ export function screenFxSystem(world: World<Car>, bus: GameBus, camera: THREE.Pe
       motion.flash = MOTION_BLUR.flash * flash;
 
       // Heat haze behind the exhausts of every boosting racer in view.
-      if (DRIVING_FX.enabled && MOTION_BLUR.hazeStrength > 0) {
+      if (RENDER.gfxPreset !== 'low' && DRIVING_FX.enabled && MOTION_BLUR.hazeStrength > 0) {
         camera.updateMatrixWorld();
         const cam = camera.position;
         const tanHalf = Math.tan((camera.fov * Math.PI) / 360);
@@ -98,7 +98,9 @@ export function screenFxSystem(world: World<Car>, bus: GameBus, camera: THREE.Pe
             const len = DRIVING_FX.flameLength * (0.5 + 0.5 * k) * 0.9;
             if (!toScreen(at.x, at.y, at.z, a) || !toScreen(at.x + dir.x * len, at.y + dir.y * len, at.z + dir.z * len, b)) continue;
             const radius = Math.max(0.008, MOTION_BLUR.hazeRadius / (2 * a.d * tanHalf));
-            if (!motion.addHaze(a.u, a.v, b.u, b.v, radius, Math.min(1, (k - 0.2) * 1.4))) return motion.commit(time);
+            const closeFade = car === player ? 1 : Math.min(1, Math.max(0, (a.d - 4.0) / 3.5));
+            const intensity = Math.min(1, (k - 0.2) * 1.4) * closeFade;
+            if (intensity > 0.02 && !motion.addHaze(a.u, a.v, b.u, b.v, radius, intensity)) return motion.commit(time);
           }
         }
       }

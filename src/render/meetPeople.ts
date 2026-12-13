@@ -13,6 +13,9 @@ export function spectators(area: StartArea, bridge: PlannedOverhead | undefined,
   const people: Figure[] = [];
   const [fx, fz] = area.meet.flagger;
   people.push({ x: fx, z: fz, y: 0.92, yaw: -0.7, pose: 'cheer', flagger: true });
+  for(const [x,z] of area.meet.tents) people.push({
+    x:x-Math.sign(x)*1.4,z:z-2.65,y:0.75,yaw:-Math.sign(x)*Math.PI/2,pose:'film',
+  });
   const [sx, sz] = area.stand;
   for (let row = 0; row < 3; row++) {
     for (let i = 0; i < 54; i++) {

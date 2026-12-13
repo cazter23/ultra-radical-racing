@@ -7,6 +7,7 @@ import { getCar } from '../car/cars';
 import * as THREE from 'three';
 import { AIDriver } from '../ai/AIDriver';
 import { Car } from '../car/Car';
+import { gridGraphics } from '../car/crews';
 import { resolveLoadout } from '../car/customization';
 import { clearCarMaterials } from '../car/carMesh';
 import { createDevTools } from '../debug/devTools';
@@ -14,7 +15,8 @@ import { routeOverlaySystem } from '../debug/routeOverlay';
 import { Keyboard, type PressSource } from '../input/Keyboard';
 import { PlayerInput } from '../input/PlayerInput';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
-import { cityCrowdState, disposeCityBuild } from '../render/city';
+import { cityMotionSystem } from '../render/cityMotion';
+import { cityMotionState, cityCrowdState, disposeCityBuild } from '../render/city';
 import { buildEnvironment, disposeEnvironment } from '../render/environment';
 import { LOOK_PRESETS } from '../render/lookPresets';
 import { createPostFx } from '../render/postfx';
@@ -219,6 +221,7 @@ export class Game {
     const physics = new PhysicsWorld(track);
     const total = setup.entrants.length;
     const cars: Car[] = [];
+    let rivalIndex = 0;
     for (let k = 0; k < total; k++) {
       const entrant = setup.entrants[k];
       const slot = gridSlot(k, total, track.startS);
@@ -231,7 +234,15 @@ export class Game {
       const skill = entrant.driver === 'player' ? 1 : entrant.driver.ai.skill;
       const derived = aiDriven && setup.seed !== undefined ? deriveDriverSeed(setup.seed, k) : null;
       const driver = aiDriven ? new AIDriver(track, slot.aiLane, skill, derived?.phase, derived?.seed, trackDef.rivalPace === 'competitive', setup.difficulty) : null;
-      const car = new Car(track, physics, color, isPlayer ? 'player' : 'rival', driver, def, paint, resolved?.mods);
+      let mods = resolved?.mods;
+      if (!isPlayer && trackDef.crewLiveries) {
+        const graphics = gridGraphics(rivalIndex++);
+        if (!entrant.loadout?.slots.livery) {
+          const base = mods ?? resolveLoadout({ carId: def.id, slots: {} }).mods;
+          mods = { ...base, ...graphics };
+        }
+      }
+      const car = new Car(track, physics, color, isPlayer ? 'player' : 'rival', driver, def, paint, mods);
       car.phys.placeAt(track.wrapS(slot.s), slot.lane);
       scene.add(car.vis.root);
       cars.push(car);
@@ -260,6 +271,7 @@ export class Game {
     if (!new URLSearchParams(location.search).has('mute')) this.sound = audioSystem(world, this.bus, kb, input);
     this.frameSystems = [
       visualsSystem(world, this.bus),
+      cityMotionSystem(world, this.bus, () => cityMotionState(scene)),
       crowdSystem(world, world.player.vis.root, () => cityCrowdState(scene)),
       ...(trafficVis ? [trafficVisualsSystem(trafficVis)] : []),
       cam.system,

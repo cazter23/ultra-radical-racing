@@ -1,3 +1,9 @@
+import { streetCulture, pixelShop } from './streetCulture';
+import { apexLab, tuningGarages } from './tuningGarages';
+import { smartInfrastructure, upgradedUtilityIndices } from './smartInfrastructure';
+import { futureArchitecture, futureSites } from './futureArchitecture';
+import { cityMotion } from './cityMotion';
+import { createSection } from '../track/route';
 import { crowdMesh, spectators } from './meetPeople';
 import { meetCars } from './meetCars';
 import { stationMesh } from './stationArt';
@@ -25,8 +31,9 @@ import {
   emitTransitShelter,
 } from './streetscape';
 import { emitHarbourIndustrialYard, emitMonorailViaduct, emitNeonTunnel, emitPedestrianSkybridge } from './infrastructure';
+import { emitAkibaRailViaduct } from './transitArt';
 import { planNetworkCity, type NetworkCityPlan, type NetworkCityPlanOptions, type PavementStrip } from './cityPlan';
-import { createNetworkDecor } from './networkDecor';
+import { createNetworkDecor, type DecorProp } from './networkDecor';
 
 /** Salt so the emitter's styling stream never aliases the planner's plot stream. */
 const EMIT_SALT = 0x5c17a4;
@@ -53,7 +60,7 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
       continue;
     }
     if (plan.portals && t.edgeId === route.definition.skywayArea?.tunnel) {
-      emitNeonTunnel(batches,t.frames,0xeff6ff,0xfff3d9,{portalStyle:'external'});
+      emitNeonTunnel(batches,t.frames,0x64eaff,0xfff3d9,{portalStyle:'external'});
       continue;
     }
     const e = route.edgeById(t.edgeId);
@@ -65,6 +72,7 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   for (const o of plan.overheads) {
     if (plan.boulevard && o.kind === 'skytube' && o.authored) emitPromenadeBridge(batches, o);
     else if (o.kind === 'skytube') emitTransitSkytube(batches, o.span);
+    else if (o.span.akiba && o.kind === 'monorail') emitAkibaRailViaduct(batches, o);
     else if (o.span.akiba) emitAkibaCrossing(batches, o);
     else if (o.kind === 'monorail') emitMonorailViaduct(batches, o.span);
     else emitPedestrianSkybridge(batches, o.span);
@@ -120,7 +128,9 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   // Buildings: street rows, back rows and skyline, in plan order.
   // Legacy prefabs consume a variable number of draws. Replay replaced lots into
   // scratch batches so every subsequent district keeps its exact styling seed.
-  const retained = new Set(plan.buildings);
+  const {sites,replaced}=futureSites(plan);
+  const lab = area ? apexLab(plan) : undefined;
+  const retained = new Set(plan.buildings.filter(b=>!replaced.has(b) && b!==lab));
   const scratch = createCityBatches();
   for (const b of plan.originalPlots ?? plan.buildings) {
     if (b.kind === 'yard') {
@@ -146,14 +156,16 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   }
 
   const looks = area && towerLooks(plan.buildings,area);
+  const garage = area ? pixelShop(plan) : undefined;
   for (const b of plan.buildings) {
+    if (b===garage || b===lab || replaced.has(b)) continue;
     if (b.tower && area && looks) emitTower(batches,b,area,looks.get(b)!);
     else if (b.shop) emitShop(batches, b);
     else if (b.midrise) emitMidrise(batches, b);
   }
   if (area && plan.offices) {
     const officeLooks = towerLooks(plan.offices,area);
-    for (const b of plan.offices) emitTower(batches,b,area,officeLooks.get(b)!);
+    for (const b of plan.offices) if(!replaced.has(b)) emitTower(batches,b,area,officeLooks.get(b)!);
   }
   if (area) emitBoulevard(batches,area);
   for (const p of plan.poles) emitPole(batches, p);
@@ -179,7 +191,7 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
         emitTrafficSignal(batches, p.x, p.y0, p.z, p.yaw, p.inX, p.inZ, p.arm);
         break;
       case 'shelter':
-        emitTransitShelter(batches, p.x, p.y0, p.z, p.yaw, p.tx, p.tz);
+        if (!area) emitTransitShelter(batches, p.x, p.y0, p.z, p.yaw, p.tx, p.tz);
         break;
       case 'guardrail':
         emitSidewalkGuardrail(batches, p.x, p.y0, p.z, p.yaw, p.tx, p.tz, p.len);
@@ -189,6 +201,7 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
         break;
     }
   }
+  return sites;
 }
 
 /** One merged, upward-facing pavement mesh (y = -0.04, like the flat placer) from the plan's strips. */
@@ -242,16 +255,22 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
   });
   const batches = createCityBatches();
   resources.materials.setShopSigns(plan.buildings.flatMap(b => b.business ? [b.business] : []));
-  emitPlan(batches, plan, seeded((seed ^ EMIT_SALT) >>> 0), route);
+  const sites=emitPlan(batches, plan, seeded((seed ^ EMIT_SALT) >>> 0), route);
   const area = plan.boulevard ? route.definition.startArea : undefined;
+  let upgradedUtilities: DecorProp[] = [];
   if (area && decor.plan) {
     // Keep the original M7 reservations, but leave the spectator pavement open.
     decor.plan.props = decor.plan.props.filter(p => Math.abs(p.x) > area.street.lampX || p.z < area.street.from || p.z > area.street.to);
+    const upgradeSet = upgradedUtilityIndices(decor.plan);
+    upgradedUtilities = decor.plan.props.filter((_, i) => upgradeSet.has(i));
+    decor.plan.props = decor.plan.props.filter((_, i) => !upgradeSet.has(i));
   }
   decor.decorate(batches, plan);
   options.decorate?.(batches, plan, route);
+  const low = RENDER.gfxPreset === 'low';
+  const splitDynamic = Boolean(area && !low);
   const harbour = plan.docks || plan.promenade
-    ? harbourMesh(harbourGeometry(batches, plan.docks, plan.promenade, decor.plan?.waterfront?.waterY))
+    ? harbourMesh(harbourGeometry(batches, plan.docks, plan.promenade, decor.plan?.waterfront?.waterY, splitDynamic))
     : undefined;
   const paveMesh = new THREE.Mesh(pavementGeometry(plan.pavement), resources.materials.pavement);
   const group = assembleCityGroup(batches, resources, [paveMesh], {
@@ -263,11 +282,19 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     skippedUnderDeck: plan.skippedUnderDeck,
   });
   if (harbour) group.add(harbour);
-  if (plan.station || plan.roofs) group.add(stationMesh(plan));
+  if (plan.station || plan.roofs) group.add(stationMesh({...plan,
+    roofs:plan.roofs?.filter(r=>!sites.some(s=>s.tower==='aero' && s.x===r.x && s.z===r.z))}));
   if (area) {
-    const low = RENDER.gfxPreset === 'low';
     const people = crowdMesh(spectators(area,plan.overheads.find(o => o.kind === 'skytube'),low),low);
-    group.add(people, ...meetCars(area), meetProps(area));
+    const startZ = route.sampleAt(route.startS,createSection()).z;
+    const motion = cityMotion(group,plan,low,startZ,area,decor.plan?.waterfront?.waterY ?? -1.8);
+    if(sites.length) group.add(futureArchitecture(sites,motion.clock,low));
+    const culture = streetCulture(plan,area,motion.clock,low,startZ);
+    const garages = tuningGarages(plan,route,motion.clock,low);
+    const infra = smartInfrastructure(plan,route,decor.plan,upgradedUtilities,motion.clock,low);
+    group.userData.motion = motion;
+    motion.parked=meetCars(area,[...culture.cars,...garages.cars]);
+    group.add(people, ...motion.parked, meetProps(area),culture.mesh,garages.group,infra);
     group.userData.crowdState = people.userData.crowdState;
   }
   const kit = decor.plan;

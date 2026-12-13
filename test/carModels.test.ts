@@ -13,6 +13,10 @@ import { Car } from '../src/car/Car';
 import { carRatings, DEFAULT_CAR } from '../src/car/cars';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { RENDER } from '../src/render/renderConfig';
+import { CREWS, gridCrew } from '../src/car/crews';
+import { isSlotOwned, loadGarage } from '../src/meta/garage';
+import { SHINKAI_TRANSIT, sampleTransit } from '../src/render/transit';
+import { FX } from '../src/game/fx';
 import { getTrack } from './harness';
 
 function disposeMaterials(root: THREE.Object3D) {
@@ -184,5 +188,62 @@ describe('G4 node-safe model builds', () => {
         disposeMaterials(vis.root);
       }
     } finally { RENDER.carPaintBoost = boost; refreshCarMaterials(); }
+  });
+});
+
+describe('Shinkai 2045',()=>{
+  it('keeps cash and purchases while adding all crew designs to older garages',()=>{
+    const state=loadGarage({getItem:()=>JSON.stringify({cash:712,ownedParts:['wing:gt']}),setItem:()=>{}});
+    expect(state.cash).toBe(712);
+    expect(state.ownedParts).toContain('wing:gt');
+    for(const c of CREWS) {
+      expect(isSlotOwned(state,DEFAULT_CAR.id,'livery','livery:'+c.id)).toBe(true);
+      expect(state.ownedParts).toContain('livery:'+c.id);
+    }
+    expect([0,1,2,3,4].map(i=>gridCrew(i).id)).toEqual(['apex','redshift','pixel','redshift','apex']);
+  });
+  it('wraps the train only beyond both covered ends and repeats on restart',()=>{
+    const naru=SHINKAI_TRANSIT.naru;
+    const dwellMid=naru.leg1EndTime+naru.def.dwellDuration*0.5-naru.def.phaseOffset;
+    const dwell=sampleTransit(naru,dwellMid);
+    expect(dwell.phase).toBe('dwell');
+    expect(dwell.centerS).toBe(naru.def.stopS);
+    expect(dwell.doorOpen).toBeCloseTo(1,4);
+    const wrapBefore=sampleTransit(naru,naru.period-naru.def.phaseOffset-0.01);
+    const wrapAfter=sampleTransit(naru,-naru.def.phaseOffset);
+    expect(wrapBefore.carriages.every(c=>!c.visible && c.inCover)).toBe(true);
+    expect(wrapAfter.carriages.every(c=>!c.visible && c.inCover)).toBe(true);
+    expect(sampleTransit(naru,naru.period)).toEqual(sampleTransit(naru,0));
+  });
+  it.each(Object.values(CAR_MODELS))('$id supports crew paint, braking and GT wing reset',model=>{
+    const physics=new PhysicsWorld(null);
+    const original=FX.enabled;
+    try {
+      FX.enabled=true;
+      for(const c of CREWS) {
+        const {paint,mods,stats}=resolveLoadout({carId:DEFAULT_CAR.id,slots:{livery:'livery:'+c.id,wing:'wing:gt'}});
+        expect(stats).toEqual(DEFAULT_CAR.stats);
+        const car=new Car(getTrack(),physics,paint.base,'player',null,{...DEFAULT_CAR,model:model.id},paint,mods);
+        const {root,wingPivot,brakeMat}=car.vis;
+        const mesh=root.getObjectByName('body_paint') as THREE.Mesh<THREE.BufferGeometry,THREE.MeshPhysicalMaterial>;
+        expect((mesh.material.map as THREE.DataTexture).image.width).toBe(1024);
+        car.phys.placeAt(30,0);
+        car.phys.fwdSpeed=50;
+        car.syncVisual(1,0.5,1,1);
+        expect(wingPivot!.rotation.x).toBeGreaterThan(0.19);
+        expect(brakeMat!.emissive.r).toBeGreaterThan(0);
+        car.phys.placeAt(35,0);
+        car.syncVisual(1,0,0);
+        expect(wingPivot!.rotation.x).toBe(0);
+        expect(brakeMat!.emissive.r).toBe(0);
+        FX.enabled=false;
+        car.phys.fwdSpeed=50;
+        car.syncVisual(1,0.5,1,1);
+        expect(wingPivot!.rotation.x).toBe(0);
+        expect(brakeMat!.emissive.r).toBe(0);
+        FX.enabled=true;
+        disposeMaterials(root);
+      }
+    } finally { physics.free(); FX.enabled=original; }
   });
 });

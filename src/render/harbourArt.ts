@@ -9,6 +9,7 @@ const white = 0xfff9e9, steel = 0x354858, glass = 0x36728a, rust = 0xba4531;
 const teal = 0x128585, yellow = 0xfbb738, zinc = 0xb4c2c9, coral = 0xe5634e;
 const cargo = [rust, teal, yellow, zinc];
 const pastel = [0xffac80, 0x68c6c3, 0xffdb77, 0xfd8381, 0x8bacde];
+export const HARBOUR_PASTELS = pastel;
 const tau = 2*Math.PI;
 type Point = [number,number,number];
 
@@ -165,7 +166,7 @@ export function harbourMesh(data:ReturnType<Harbour['finish']>, drawTile=paint) 
   return mesh;
 }
 
-function crane(h:Harbour,raised:boolean) {
+function crane(h:Harbour,raised:boolean,omitTrolley=false) {
   const orange=0xd94a27, tip=raised?32:55, lift=raised?37:0;
   for (const side of [-1,1]) {
     const x=side*6;
@@ -188,12 +189,25 @@ function crane(h:Harbour,raised:boolean) {
   h.box(0,26+lift,tip,14,1.6,1.5,orange);
   h.box(0,26,7,14,2,3,orange);
   h.box(0,23.8,7,4,2.5,3.5,glass);
-  h.box(0,25,-2,13,2,4,yellow);
-  for (const x of [-4,4]) h.box(x,21,-2,0.14,7,0.14,steel);
-  h.box(0,17.5,-2,11,0.8,2.6,yellow);
+  if (!omitTrolley || raised) {
+    h.box(0,25,-2,13,2,4,yellow);
+    for (const x of [-4,4]) h.box(x,21,-2,0.14,7,0.14,steel);
+    h.box(0,17.5,-2,11,0.8,2.6,yellow);
+  }
 }
 
-function freight(h:Harbour,a:DocksArea) {
+export function craneTrolleyGeometry() {
+  const h=new Harbour();
+  h.box(0,0,0,13,2,4,yellow);
+  for (const x of [-4,4]) h.box(x,-4,0,0.14,7,0.14,steel);
+  h.box(0,-7.5,0,11,0.8,2.6,yellow);
+  // Suspended ISO shipping container load locked beneath the spreader
+  h.box(0,-9.2,0,11.6,2.58,2.48,teal);
+  for (const x of [-5.2,5.2]) h.box(x,-9.2,0,0.2,2.62,2.52,steel);
+  return h.finish().geometry;
+}
+
+function freight(h:Harbour,a:DocksArea,splitDynamic=false) {
   for (const [x,z,rows,heights] of a.blocks) {
     h.at(x,z);
     for (let r=0;r<rows;r++) heights.forEach((height,i)=>{
@@ -214,9 +228,11 @@ function freight(h:Harbour,a:DocksArea) {
   }
   for (const [x,z,yaw,raised] of a.cranes) {
     h.at(x,z,yaw);
-    crane(h,raised);
+    crane(h,raised,splitDynamic);
   }
   for (const [x,z,w,d,yaw,floors,use] of a.lots) {
+    // The second warehouse is the open workshop emitted by streetCulture.
+    if (x===a.lots[1]?.[0] && z===a.lots[1]?.[1]) continue;
     const height=floors*FLOOR, front=d/2;
     h.at(x,z,yaw);
     h.box(0,height/2,0,w,height,d,use==='office'?white:zinc);
@@ -230,6 +246,16 @@ function freight(h:Harbour,a:DocksArea) {
     const bays=Math.floor(w/10);
     for (let i=0;i<bays;i++) {
       const u=w*((i+0.5)/bays-0.5);
+      if(use==='warehouse' && floors>=3 && i%2===0) {
+        // Retractable cargo handlers on an overhead rail, inside the loading apron.
+        h.box(u,6.7,front+.36,9,.48,.8,rust);
+        h.box(u-1,6.4,front+.81,1.2,.62,.72,steel);
+        h.beam([u-1,6.3,front+1],[u+1.3,5.93,front+1.12],.46,0xff741c);
+        h.beam([u+1.3,5.93,front+1.12],[u+.5,4.44,front+1.24],.34,0xff741c);
+        h.cylinder(u+.5,4.36,front+1.24,.62,.41,steel);
+        h.box(u+.5,4.05,front+1.24,2.7,.23,.52,rust);
+        for(const side of [-1,1]) h.box(u+.5+side*1.26,3.81,front+1.24,.18,.52,.48,yellow);
+      }
       h.panel(u,2.5,front+0.05,6,5,'shutter',0x8a969e);
       h.panel(u+4,3.6,front+0.06,2,2,String(i+1).padStart(2,'0'));
       h.box(u,5.1,front+0.45,6.5,0.22,1,steel);
@@ -297,7 +323,7 @@ function pier(h:Harbour,out:CityBatches,a:DocksArea) {
   }
 }
 
-function wheel(h:Harbour,[x,z,yaw,r]:WaterfrontArea['wheel']) {
+function wheel(h:Harbour,[x,z,yaw,r]:WaterfrontArea['wheel'],omitRotor=false) {
   const y=r+7;
   h.at(x,z);
   h.box(0,-0.5,-14,44,1.3,38,zinc);
@@ -309,6 +335,7 @@ function wheel(h:Harbour,[x,z,yaw,r]:WaterfrontArea['wheel']) {
     h.box(0,y,side*3,6,6,2,teal);
   }
   h.box(0,y,0,4,4,10,white);
+  if (omitRotor) return;
   const point=(i:number,radius:number,v:number):Point=>[radius*Math.cos(i*tau/40),y+radius*Math.sin(i*tau/40),v];
   for (let i=0;i<40;i++) {
     for (const v of [-1.6,1.6]) {
@@ -328,11 +355,62 @@ function wheel(h:Harbour,[x,z,yaw,r]:WaterfrontArea['wheel']) {
   }
 }
 
+export function wheelDynamicGeometries(r:number) {
+  const rotorH=new Harbour();
+  const pt=(i:number,radius:number,v:number):Point=>[radius*Math.cos(i*tau/40),radius*Math.sin(i*tau/40),v];
+  for (let i=0;i<40;i++) {
+    for (const v of [-1.6,1.6]) {
+      rotorH.beam(pt(i,r,v),pt(i+1,r,v),0.85,white);
+      rotorH.beam(pt(i,r-3,v),pt(i+1,r-3,v),0.46,coral);
+      rotorH.beam(pt(i,r,v),pt(i+1,r-3,v),0.38,white);
+      if (i%2===0) rotorH.beam([0,0,v],pt(i,r,v),0.3,white);
+    }
+    if (i%2===0) {
+      const [u,b]=pt(i,r,0);
+      rotorH.box(u,b,0,0.7,0.7,4.8,steel);
+    }
+  }
+  const frameH=new Harbour();
+  frameH.box(0,-0.8,0,0.5,1.6,0.5,steel);
+  frameH.box(0,-2.8,0,3.7,1.8,4,glass);
+  for(const dx of [-1.6,1.6]) frameH.box(dx,-2.8,0,0.22,2,4.1,white);
+  const shellH=new Harbour();
+  shellH.box(0,-1.6,0,4.1,0.7,4.3,0xffffff);
+  shellH.box(0,-4,0,4,1.3,4.2,0xffffff);
+  return {
+    rotor: rotorH.finish().geometry,
+    gondolaFrame: frameH.finish().geometry,
+    gondolaShell: shellH.finish().geometry,
+  };
+}
+
+function marinaHotel(h:Harbour,w:number,d:number,floors:number) {
+  const gold=0xeab453;
+  for(let i=0;i<floors;i++) {
+    const y=i*FLOOR, width=w-1-i*1.7, depth=d-1.6-i*.92;
+    h.box(0,y+FLOOR/2,-.6,width,FLOOR,depth,0x197e88);
+    for(const side of [-1,1]){
+      const x=side*(width/2-.5);
+      h.cylinder(x,y+FLOOR/2,depth/2-1,1.84,FLOOR,0x51bac4);
+      for(let j=0;j<4;j++) h.box(x,y+1.54,-depth*.35+j*2.6,1.16,3,.12,gold);
+    }
+    h.box(0,y+FLOOR-.21,-.54,width+.79,.41,depth+.9,white);
+    h.box(0,y+FLOOR-.14,depth/2-.05,width+.8,.13,.14,gold);
+    for(let j=-3;j<=3;j++) h.box(j*width/8,y+1.51,depth/2-.57,.14,3,.12,gold);
+  }
+  h.box(0,2.96,d/2-.9,w-.21,.29,1.54,gold);
+}
+
 function seaside(h:Harbour,a:WaterfrontArea) {
   const used=new Set<string>();
   a.lots.forEach(([x,z,w,d,yaw,floors,use],i)=>{
     const height=floors*FLOOR, front=d/2, accent=[teal,coral,0x32739a,0xeaaa3c][i%4];
     h.at(x,z,yaw);
+    if(x===-50 && use==='hotel') {
+      marinaHotel(h,w,d,floors);
+      used.add(shopName((i*.317)%1,used));
+      return;
+    }
     h.box(0,height/2,0,w,height,d,[white,0xffdfb0,0xd6e7df,0xffcbaf][i%4]);
     h.box(0,height,0,w+1,0.48,d+1,white);
     h.box(0,1.48,front,w-1,2.94,0.18,glass);
@@ -394,19 +472,28 @@ function walk(h:Harbour,out:CityBatches,a:WaterfrontArea) {
   }
 }
 
-function marina(h:Harbour,a:WaterfrontArea,y:number) {
-  function boat(x:number,z:number,yaw:number,sail:boolean) {
-    h.at(x,z,yaw);
-    h.box(0,y+0.15,0,3.1,1.25,8,white);
-    h.box(0,y+0.15,4.05,2.2,1.24,2.2,white,Math.PI/4);
-    h.box(0,y+0.26,0,3.15,0.26,7.98,teal);
-    h.box(0,y+1.06,0,2.6,0.68,4.2,white);
-    h.box(0,y+1.76,0,2.4,0.75,3.5,glass);
-    h.box(0,y+2.2,0,2.7,0.18,3.9,white);
-    if(!sail) return;
-    h.cylinder(0,y+8,0,0.14,12,steel);
-    h.sail(y);
-  }
+function addBoat(h:Harbour,x:number,z:number,yaw:number,y:number,sail:boolean) {
+  h.at(x,z,yaw);
+  h.box(0,y+0.15,0,3.1,1.25,8,white);
+  h.box(0,y+0.15,4.05,2.2,1.24,2.2,white,Math.PI/4);
+  h.box(0,y+0.26,0,3.15,0.26,7.98,teal);
+  h.box(0,y+1.06,0,2.6,0.68,4.2,white);
+  h.box(0,y+1.76,0,2.4,0.75,3.5,glass);
+  h.box(0,y+2.2,0,2.7,0.18,3.9,white);
+  if(!sail) return;
+  h.cylinder(0,y+8,0,0.14,12,steel);
+  h.sail(y);
+}
+
+export function boatGeometries() {
+  const motorH=new Harbour();
+  addBoat(motorH,0,0,0,0,false);
+  const sailH=new Harbour();
+  addBoat(sailH,0,0,0,0,true);
+  return { motor: motorH.finish().geometry, sail: sailH.finish().geometry };
+}
+
+function marina(h:Harbour,a:WaterfrontArea,y:number,omitBoats=false) {
   const [x,z,n]=a.marina;
   h.at(x,z);
   h.box(0,y+0.6,0,16*n,0.55,2,0xb78e69);
@@ -415,22 +502,24 @@ function marina(h:Harbour,a:WaterfrontArea,y:number) {
     const u=x+16*(i-(n-1)/2);
     h.at(u,z);
     h.box(0,y+0.6,6,1.6,0.55,11,0xb78e69);
-    for(const side of [-1,1]) boat(u+side*3,z+6,Math.PI,i%2===0 && side===1);
+    if (!omitBoats) {
+      for(const side of [-1,1]) addBoat(h,u+side*3,z+6,Math.PI,y,i%2===0 && side===1);
+    }
   }
-  for(const [u,v,yaw] of a.sails) boat(u,v,yaw,true);
+  if (!omitBoats) for(const [u,v,yaw] of a.sails) addBoat(h,u,v,yaw,y,true);
 }
 
-export function harbourGeometry(out:CityBatches,docks?:DocksArea,waterfront?:WaterfrontArea,waterY=-1.8) {
+export function harbourGeometry(out:CityBatches,docks?:DocksArea,waterfront?:WaterfrontArea,waterY=-1.8,splitDynamic=false) {
   const h=new Harbour();
   if (docks) {
-    freight(h,docks);
+    freight(h,docks,splitDynamic);
     pier(h,out,docks);
   }
   if (waterfront) {
-    wheel(h,waterfront.wheel);
+    wheel(h,waterfront.wheel,splitDynamic);
     seaside(h,waterfront);
     walk(h,out,waterfront);
-    marina(h,waterfront,waterY);
+    marina(h,waterfront,waterY,splitDynamic);
   }
   return h.finish();
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { StartArea } from '../track/route';
+import { CREWS } from '../car/crews';
 
 // Curved silhouettes share one static mesh and one material, including the vinyl arch.
 export function meetProps(area: StartArea) {
@@ -24,8 +25,8 @@ export function meetProps(area: StartArea) {
     add(new THREE.CylinderGeometry(0.97,1.1,1.4,12),navy,u,0.7,z);
     for (const y of [1.6,2,3.8]) add(new THREE.CylinderGeometry(0.9,0.91,0.21,12),cyan,u,y,z);
   }
-  for (const [u,v] of area.meet.tents) {
-    add(new THREE.CylinderGeometry(0.5,3.3,1.35,4).rotateY(Math.PI/4).scale(0.84,1,1),u<0 ? pink : cyan,u,3.53,v);
+  for (const [i,[u,v]] of area.meet.tents.entries()) {
+    add(new THREE.CylinderGeometry(0.5,3.3,1.35,4).rotateY(Math.PI/4).scale(0.84,1,1),CREWS[i%3].accent,u,3.53,v);
     for (let i=0;i<4;i++) add(new THREE.TorusGeometry(0.37,0.155,6,14).rotateX(Math.PI/2),0x222331,u-1.45*Math.sign(u),0.26+i*0.31,v+1);
   }
   for (const [u,v] of area.meet.cars) {

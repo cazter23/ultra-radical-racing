@@ -20,10 +20,9 @@ void main() {
   // would sweep across the bottom of the screen.
   vFade = aAlpha * f * f * 0.85 * smoothstep(3.0, 8.0, distance(cameraPosition, position));
   vSide = aEdge * 2.0 - 1.0;
-  // Taillight red: hot red-orange at the lights, deepening to a dark red with a hint of the car's
-  // colour as the ribbon ages. Reads as tail-light streaks, not as lane paint.
-  vec3 hot = vec3(1.0, 0.16, 0.06);
-  vec3 cool = mix(vec3(0.55, 0.02, 0.03), aColor, 0.15);
+  // Hot taillight core transitioning cleanly into the car model's boost accent.
+  vec3 hot = mix(vec3(1.0, 0.22, 0.12), aColor, 0.5);
+  vec3 cool = aColor * 0.78;
   vColor = uVapour > 0.5 ? vec3(0.93, 0.96, 1.0) : mix(cool, hot, f);
   // Camera-facing ribbon; where the view runs along the ribbon, fall back to a horizontal one.
   vec3 toCam = normalize(cameraPosition - position);

@@ -1,5 +1,6 @@
 import { getCar, type CarDef } from './cars';
 import type { CarStats } from './carStats';
+import { CREWS, type CrewDefinition } from './crews';
 
 export interface PaintSpec {
   base: number;
@@ -60,12 +61,13 @@ export const STANCES: StanceOption[] = [
   { id: 'stance:track', name: 'Track', drop: -0.025, camberAdd: 0.032 },
 ];
 
-export type LiveryPattern = 'clean' | 'stripes' | 'kanjo' | 'carbon-hood';
+export type LiveryPattern = CrewDefinition['id'] | 'clean' | 'stripes' | 'kanjo' | 'carbon-hood';
 export interface LiveryOption { id: string; name: string; pattern: LiveryPattern }
 export const LIVERIES: LiveryOption[] = [
   { id: 'livery:clean', name: 'Clean', pattern: 'clean' },
   { id: 'livery:stripes', name: 'Twin Stripes', pattern: 'stripes' },
   { id: 'livery:kanjo', name: 'Kanjo Slash', pattern: 'kanjo' },
+  ...CREWS.map(c => ({ id: 'livery:'+c.id, name:c.name, pattern:c.id })),
   { id: 'livery:carbon-hood', name: 'Carbon Hood', pattern: 'carbon-hood' },
 ];
 
@@ -118,6 +120,7 @@ export interface CarMods {
   stanceDrop: number;
   camberAdd: number;
   livery: LiveryPattern;
+  crewNumber?: string;
   wing: WingStyle;
   headlightColor: number;
   underglowColor: number | null;

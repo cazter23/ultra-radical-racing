@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { getCarModel } from './models';
+import type { CarSurfaceUniforms, RotorHeatUniform } from './models/kit';
 // Compatibility exports for rendering/tuning callers. Models own construction.
 export interface CarVisual {
   root: THREE.Group; // positioned/yawed each frame
@@ -7,7 +8,14 @@ export interface CarVisual {
   frontPivots: THREE.Object3D[];
   spinners: THREE.Object3D[];
   underglowMat: THREE.MeshBasicMaterial;
+  wingPivot?: THREE.Object3D;
+  paintMat?: THREE.MeshPhysicalMaterial;
+  brakeMat?: THREE.MeshStandardMaterial;
+  tailMat?: THREE.MeshBasicMaterial;
   stripMat: THREE.MeshBasicMaterial;
+  surfaceUniforms?: CarSurfaceUniforms;
+  rotorHeatUniform?: RotorHeatUniform;
+  boostHex?: number;
   color: THREE.Color;
 }
 

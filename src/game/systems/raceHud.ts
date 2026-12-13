@@ -209,6 +209,12 @@ const CSS = `
   text-shadow: 0 2px 8px rgba(5, 2, 12, 0.98), 0 0 10px rgba(0, 255, 255, 0.8);
 }
 
+#${ROOT_ID}.rh-festival .rh-center:is(.rh-mode-countdown,.rh-mode-go) {
+  top: 15%;
+}
+#${ROOT_ID}.rh-festival .rh-center:is(.rh-mode-countdown,.rh-mode-go) .rh-center-main {
+  font-size: min(112px, 14vh);
+}
 #${ROOT_ID} .rh-mode-countdown .rh-center-main {
   font-size: 112px;
   color: #eff;
@@ -283,6 +289,7 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
   document.getElementById(ROOT_ID)?.remove();
   const root = document.createElement('div');
   root.id = ROOT_ID;
+  if ('definition' in world.track && world.track.definition.startArea) root.classList.add('rh-festival');
   root.innerHTML = `
     <div class="rh-panel rh-left">
       <div>

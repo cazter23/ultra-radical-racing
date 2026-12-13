@@ -20,7 +20,7 @@ export function visualsSystem(world: World<Car>, bus: GameBus): System {
       if (index >= 0) world.resetHooks.splice(index, 1);
     },
     frame(dt, alpha, time) {
-      for (const c of world.cars) c.syncVisual(alpha, dt, time);
+      for (const c of world.cars) c.syncVisual(alpha, dt, time, world.inputs?.get(c)?.brake ?? 0);
     },
   };
 }

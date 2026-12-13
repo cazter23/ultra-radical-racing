@@ -34,24 +34,76 @@ function concourse(h:Harbour,a:StationArea) {
   h.box(0,13.55,0,81,0.48,16,silver);
   h.box(0,13.63,8.06,81,0.32,0.2,teal);
   for(const z of [1.2,2.8]) h.box(0,7.69,z,81,0.28,0.13,steel);
-  // Four coupled commuter cars, with paired sliding doors and rooftop condensers.
-  for(const x of [-28.5,-9.5,9.5,28.5]) {
-    h.box(x,8.25,2,18.4,0.87,2.6,ink);
-    h.box(x,10.14,2,18.6,3.24,3.2,silver);
-    h.box(x,10.66,3.62,18.5,1.31,0.1,ink);
-    h.box(x,9.61,3.63,18.6,0.49,0.12,teal);
-    for(const dx of [-6,0,6]) {
-      h.box(x+dx,10.63,3.69,1.65,2.05,0.08,stone);
-      for(const side of [-1,1]) h.box(x+dx+side*0.38,10.75,3.75,0.61,1.16,0.06,glass);
-      h.box(x+dx,9.08,3.65,0.06,1,0.08,steel);
-      h.box(x+dx+3,10.67,3.7,0.17,1.35,0.1,silver);
-    }
-    for(const side of [-1,1]) {
-      h.box(x+side*4.7,12.04,2,3,0.56,2,stone);
-      h.box(x+side*9.32,10.56,2,0.08,1.64,2.96,ink);
-      h.box(x+side*9.32,9.5,2,0.1,0.5,3.1,teal);
-    }
+  // Open architectural portal collars framing the rail corridor at both station ends.
+  for (const side of [-1,1]) {
+    h.box(side*39.5,10.52,4.35,2.2,5.6,0.55,ink);
+    h.box(side*39.5,10.52,-0.35,2.2,5.6,0.55,ink);
+    h.box(side*39.5,12.75,2,2.2,1.2,5.2,steel);
+    for(let i=0;i<3;i++) h.box(side*(36.5+i*1.35),10.5,4.66,0.35,5.65,0.18,silver);
   }
+  // Platform-edge destination & platform boards visible along the concourse fascia.
+  for (const [x,label] of [[-13,'P2 BAY EXPRESS'],[18,'SHINKAI BAY']] as const) {
+    h.box(x,9.75,8.25,11.2,1.35,0.26,ink);
+    h.panel(x,9.75,8.4,10.9,1.22,label);
+  }
+  // Platform screen door framing posts & glazed bulkheads (openings align with 4-car 18.5 m pitch).
+  const doorCenters:number[]=[];
+  for(const carX of [-27.75,-9.25,9.25,27.75]) for(const dx of [-5.8,0,5.8]) doorCenters.push(carX+dx);
+  h.box(0,9.86,4.08,78,0.22,0.3,steel);
+  h.box(0,9.86,4.24,78,0.08,0.08,teal);
+  let cursor=-38.5;
+  for(const dc of doorCenters) {
+    const segW=dc-0.95-cursor;
+    if(segW>0.2) {
+      const cx=(cursor+dc-0.95)*0.5;
+      h.box(cx,8.7,4.08,segW,2.1,0.1,glass);
+      h.box(cx,7.9,4.08,segW,0.55,0.14,silver);
+    }
+    for(const side of [-1,1]) h.box(dc+side*0.92,8.7,4.08,0.1,2.2,0.18,steel);
+    cursor=dc+0.95;
+  }
+  if(38.5-cursor>0.2) {
+    const cx=(cursor+38.5)*0.5;
+    h.box(cx,8.7,4.08,38.5-cursor,2.1,0.1,glass);
+    h.box(cx,7.9,4.08,38.5-cursor,0.55,0.14,silver);
+  }
+  // Extended viaduct approaches + covered portal housings into neighbouring city blocks.
+  const railSpan=(x0:number,x1:number)=>{
+    const len=Math.abs(x1-x0), cx=(x0+x1)*0.5;
+    h.box(cx,7.05,2,len,1.0,4.6,stone);
+    h.box(cx,6.52,2,len,0.22,3.4,steel);
+    for(const rz of [0.1,3.9]) {
+      h.box(cx,7.92,rz,len,0.75,0.34,silver);
+      h.box(cx,8.32,rz,len,0.1,0.38,teal);
+    }
+    for(const rz of [1.2,2.8]) h.box(cx,7.69,rz,len,0.28,0.13,steel);
+  };
+  const pierAt=(px:number)=>{
+    h.box(px,3.27,2,1.6,6.54,1.9,stone);
+    h.box(px,6.18,2,1.9,0.72,4.4,silver);
+  };
+  const coverBox=(x0:number,x1:number,capAt:number)=>{
+    const len=Math.abs(x1-x0), cx=(x0+x1)*0.5;
+    h.box(cx,10.2,4.2,len,5.2,0.45,ink);
+    h.box(cx,10.2,-0.2,len,5.2,0.45,ink);
+    h.box(cx,12.6,2,len,0.9,4.9,stone);
+    h.box(cx,12.8,4.45,len,0.2,0.18,teal);
+    h.box(capAt,10.2,2,0.6,4.8,4.2,ink);
+  };
+  // North approach over stationSouth curve into north station block (z = -286.5..-355)
+  railSpan(40.5,109);
+  for(const px of [49,89,107]) pierAt(px);
+  coverBox(90,109,108.7);
+  h.box(90,10.4,4.2,1.0,5.2,0.6,steel);
+  h.box(90,10.4,-0.2,1.0,5.2,0.6,steel);
+  h.box(90,12.65,2,1.1,0.95,5.1,steel);
+  // South approach over terminal & midtownBranch into downtown block (z = -205.5..-82)
+  railSpan(-40.5,-164);
+  for(const px of [-85,-116,-144,-162]) pierAt(px);
+  coverBox(-144,-164,-163.7);
+  h.box(-144,10.4,4.2,1.0,5.2,0.6,steel);
+  h.box(-144,10.4,-0.2,1.0,5.2,0.6,steel);
+  h.box(-144,12.65,2,1.1,0.95,5.1,steel);
 }
 
 function forecourt(h:Harbour,a:StationArea) {
@@ -180,6 +232,15 @@ export function stationMesh(plan:NetworkCityPlan) {
       c.beginPath();
       c.moveTo(220,32); c.lineTo(292,32); c.lineTo(292,124); c.lineTo(385,98);
       c.lineTo(256,233); c.lineTo(127,98); c.lineTo(220,124); c.fill();
+      return;
+    }
+    if(label==='P2 BAY EXPRESS' || label==='SHINKAI BAY') {
+      c.fillStyle='#08263a'; c.fillRect(0,0,512,256);
+      c.fillStyle='#00d9be'; c.fillRect(0,220,512,18);
+      c.fillStyle='#ffe17a'; c.font='900 54px monospace'; c.textAlign='left';
+      c.fillText(label==='P2 BAY EXPRESS'?'P2  //  BAY EXPRESS':'NEXT  //  SHINKAI BAY',24,90,464);
+      c.fillStyle='#fffdf6'; c.font='italic 900 78px Arial';
+      c.fillText(label==='P2 BAY EXPRESS'?'NARU CENTRAL':'PLATFORM 2  •  LOCAL',24,186,464);
       return;
     }
     const station=label==='NARU CENTRAL';

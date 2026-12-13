@@ -19,6 +19,7 @@ export interface TrackDef {
   readonly poster?: { image: string; subtitle: string };
   build(): DrivingRoute;
   readonly defaultLaps: number;
+  readonly crewLiveries?: boolean;
   readonly rivalPace?: 'competitive';
   readonly traffic: {
     readonly allowed: boolean;
@@ -86,6 +87,7 @@ export const TRACKS: readonly TrackDef[] = [
     poster: { image: '/circuits/shinkai-bay.webp', subtitle: 'Waterfront circuit' },
     selectable: true, colour: '#087e9a',
     description: 'Sweep through the city and across the bay.',
+    crewLiveries: true,
     rivalPace: 'competitive',
     build: () => new NetworkRoute(SHINKAI_BAY_TRACK),
     defaultLaps: 3,

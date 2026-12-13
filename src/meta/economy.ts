@@ -15,7 +15,7 @@ export const STARTER_PARTS = [
   'rim:stock',
   'caliper:stock',
   'stance:stock',
-  'livery:clean',
+  'livery:clean', 'livery:apex', 'livery:redshift', 'livery:pixel',
   'wing:stock',
   'head:xenon',
   'glow:stock',
@@ -77,6 +77,7 @@ export const PART_PRICES: Record<string, number> = {
   'stance:slammed': 2400,
   // Liveries
   'livery:clean': 0,
+  'livery:apex': 0, 'livery:redshift': 0, 'livery:pixel': 0,
   'livery:stripes': 1600,
   'livery:carbon-hood': 2200,
   'livery:kanjo': 3500,
