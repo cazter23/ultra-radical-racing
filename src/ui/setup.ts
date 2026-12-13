@@ -85,6 +85,8 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
 
     const finish = () => {
       player.loadout = loadoutFor(ctx.garage, ctx.garage.activeCarId);
+      // Drop unbought previewed parts or cars from the showroom car behind the next screen.
+      ctx.preview(player.loadout);
       done();
     };
 
@@ -111,10 +113,15 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     }
 
     let activeRows: { row: HTMLButtonElement; key: string }[] = [];
+    let lastKey = '';
+    /** After the panel is rebuilt, focus the row last changed, else the first row, else the tab. */
+    const refocus = () => (activeRows.find(r => r.key === lastKey)?.row
+      ?? activeRows[0]?.row ?? tabButtons.get(activeTab))?.focus();
     function slotRow(name: string, key: string, listOpts: readonly { id: string; name: string }[]) {
       const current = previewSlots[key] ?? CUSTOM_SLOTS[key].default;
       const row = option(name, listOpts.map(o => o.id), current, id => {
         previewSlots[key] = id;
+        lastKey = key;
         if (isCarOwned(ctx.garage, previewCarId, ctx.freeAll)
           && isSlotOwned(ctx.garage, previewCarId, key, id, ctx.freeAll)) {
           loadoutFor(ctx.garage, previewCarId).slots[key] = id;
@@ -140,6 +147,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         const currentPaint = previewSlots.paint ?? CUSTOM_SLOTS.paint.default;
         const paintRow = option('Paint', paints.map(p => p.id), currentPaint, id => {
           previewSlots.paint = id;
+          lastKey = 'paint';
           if (isCarOwned(ctx.garage, previewCarId, ctx.freeAll)
             && isSlotOwned(ctx.garage, previewCarId, 'paint', id, ctx.freeAll)) {
             loadoutFor(ctx.garage, previewCarId).slots.paint = id;
@@ -276,12 +284,14 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
             updateCash();
             renderTab();
             update();
+            refocus();
           }, 'buy-btn');
           buyBtn.disabled = !canAfford;
           const revertBtn = button('Revert', () => {
             previewSlots = { ...loadoutFor(ctx.garage, carId).slots };
             renderTab();
             update();
+            refocus();
           }, 'revert-btn');
           buyBar.replaceChildren(buyBtn, revertBtn);
         } else {
@@ -327,10 +337,13 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         const b = button(car.name, () => {});
         b.onclick = event => {
           selectCar(car.id);
-          // A pointer picks for preview. Enter and gamepad confirm also advance on owned cars.
+          // A pointer picks for preview. Enter and gamepad confirm advance on owned cars when picking
+          // for a race; in the standalone Garage they move on to customization instead of leaving.
           if (!event.detail) {
-            if (isCarOwned(ctx.garage, car.id, ctx.freeAll)) finish();
-            else if (!confirm.disabled) confirm.focus();
+            if (!isCarOwned(ctx.garage, car.id, ctx.freeAll)) {
+              if (!confirm.disabled) confirm.focus();
+            } else if (mode) finish();
+            else refocus();
           }
         };
         b.id = car.id;
@@ -361,6 +374,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     showGroup();
   }, backCtx => {
     player.loadout = loadoutFor(backCtx.garage, backCtx.garage.activeCarId);
+    backCtx.preview(player.loadout);
     backCtx.nav.pop();
   });
 }

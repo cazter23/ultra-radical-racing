@@ -59,6 +59,11 @@ export function bars(stats: Record<string, number>, baseStats?: Record<string, n
   return box;
 }
 
+/** Wraps `index` into `[0, length)`, for cyclic focus rows. */
+export function wrap(index: number, length: number) {
+  return ((index % length) + length) % length;
+}
+
 type Value = string | number | boolean;
 const cycles = new WeakMap<HTMLButtonElement, (delta: number) => void>();
 export function option<T extends Value>(name: string, values: readonly T[], current: T,
@@ -152,9 +157,18 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
             return (body.querySelector<HTMLButtonElement>('.option:enabled')
               ?? body.querySelector<HTMLButtonElement>('.mod-tabs button:enabled'))?.focus();
           }
-          if (action === 'down') return body.querySelector<HTMLButtonElement>('.primary:enabled')?.focus();
+          const primary = body.querySelector<HTMLButtonElement>('.primary:enabled');
+          if (action === 'down') return primary?.focus();
           const index = cards.indexOf(active) + (action === 'left' ? -1 : 1);
-          return cards[(index + cards.length) % cards.length].focus();
+          if (action === 'right' && index === cards.length && primary) return primary.focus();
+          return cards[wrap(index, cards.length)].focus();
+        }
+        if (action === 'left' && active.matches('.primary') && cards.length) {
+          return (cards.find(b => b.matches('.chosen')) ?? cards.at(-1))?.focus();
+        }
+        if (active.closest('.mod-tabs') && (action === 'left' || action === 'right')) {
+          const modTabs = rail.filter(b => b.closest('.mod-tabs'));
+          return modTabs[wrap(modTabs.indexOf(active) + (action === 'left' ? -1 : 1), modTabs.length)].focus();
         }
         if (action === 'up' && active.matches('.primary')) {
           return cards.find(b => b.matches('.chosen'))?.focus();
