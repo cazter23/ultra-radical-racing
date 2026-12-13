@@ -153,6 +153,25 @@ export function defaultSlots(): Record<string, string> {
   return out;
 }
 
+/**
+ * Boosted top speed (`maxSpeed × speedMult`) that Engine and Turbo upgrades approach but never reach, m/s.
+ * A car holding speed over the unflagged shutoRamp crest on Shinkai Bay launches from about 105.75 m/s,
+ * below the validator's 109.54 m/s estimate, so this leaves about 2.7 m/s of margin. At 120 Hz,
+ * 103 m/s moves 0.86 m a step, inside `CAR_CCD_PREDICTION` (1 m).
+ */
+export const UPGRADE_BOOST_CEILING = 103;
+/** Upgraded boosted tops pass through unchanged up to this knee, then ease toward the ceiling (m/s). */
+export const UPGRADE_BOOST_KNEE = 95;
+/** Nitro always keeps at least this much headroom over the upgraded no-boost cap. */
+const MIN_BOOST_MULT = 1.1;
+
+/** Diminishing returns above the knee; never below the stock boosted top, never at the ceiling. */
+export function boundedBoostTop(raw: number, stock: number): number {
+  const span = UPGRADE_BOOST_CEILING - UPGRADE_BOOST_KNEE;
+  const eased = raw <= UPGRADE_BOOST_KNEE ? raw : UPGRADE_BOOST_KNEE + span * (1 - Math.exp(-(raw - UPGRADE_BOOST_KNEE) / span));
+  return Math.max(stock, eased);
+}
+
 const ENGINE_SPEED = [1, 1.04, 1.08, 1.12] as const;
 const ENGINE_ACCEL = [1, 1.06, 1.12, 1.19] as const;
 const TURBO_ACCEL = [1, 1.1, 1.22, 1.35] as const;
@@ -185,6 +204,12 @@ export function resolveCarStats(car: CarDef, slots: Record<string, string>): Car
     s.extraAccel *= TURBO_ACCEL[tb];
     s.speedMult += TURBO_SPEED_ADD[tb];
     s.drainRate *= TURBO_DRAIN[tb];
+  }
+  if (e > 0 || tb > 0) {
+    // Engine keeps its no-boost cap gain; the boosted cap eases toward UPGRADE_BOOST_CEILING.
+    const top = boundedBoostTop(s.maxSpeed * s.speedMult, car.stats.maxSpeed * car.stats.speedMult);
+    s.maxSpeed = Math.min(s.maxSpeed, top / MIN_BOOST_MULT);
+    s.speedMult = top / s.maxSpeed;
   }
   if (ty > 0) {
     s.grip *= TYRE_GRIP[ty];

@@ -32,6 +32,8 @@ export interface NitroFillState {
   nitro: number;
   boosting: boolean;
   fwdSpeed: number;
+  vx: number;
+  vz: number;
   drifting: boolean;
   slip: number;
   nearMissWall: boolean;
@@ -46,9 +48,12 @@ export interface NitroFillState {
 export function fillNitro(c: NitroFillState, wallGap: number, sinceWallTouch: number, dt: number) {
   const fwd = c.fwdSpeed;
   const canFill = !c.boosting || NITRO.refillWhileBoosting;
+  // Drift gates on road speed, not speed along the nose: at a 35° slip the nose component is only
+  // 82% of it, which starved tight hairpin drifts. The fill amount still scales with the nose component.
+  if (canFill && c.drifting && !c.airborne && Math.hypot(c.vx, c.vz) > NITRO.driftFillMinSpeed) {
+    c.nitro += NITRO.driftFill * Math.min(1, c.slip / 0.5) * Math.min(1, fwd / c.stats.maxSpeed) * dt;
+  }
   if (fwd > NITRO.minSpeedForFill) {
-    const speedK = Math.min(1, fwd / c.stats.maxSpeed);
-    if (canFill && c.drifting && !c.airborne) c.nitro += NITRO.driftFill * Math.min(1, c.slip / 0.5) * speedK * dt;
     if (wallGap < NITRO.wallNearMissDist && sinceWallTouch > 0.4) {
       if (canFill) c.nitro += NITRO.wallNearMissFill * (1 - wallGap / NITRO.wallNearMissDist) * dt;
       c.nearMissWall = true;

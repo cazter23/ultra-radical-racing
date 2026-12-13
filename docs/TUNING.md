@@ -124,13 +124,31 @@ Six seeded cars complete two laps in 92.15 s, each jumping twice, with zero wall
 | Car | `maxSpeed` / accel / grip | No-boost top | 0–100 km/h | Radius at 120 km/h | Peak drift slip | Targets |
 |---|---|---|---|---|---|---|
 | Shinkai RS | 70 m/s / 34 m/s² / 22 | 222.76 km/h | 0.92 s | 17.11 m | 34.37° | Balanced reference in `test/handling.test.ts` |
-| Breaker GT | 67.5 m/s / 41.5 m/s² / 19 | 220.42 km/h | 0.75 s | 16.07 m | 38.36° | Top 219–222 km/h, 0–100 under 0.85 s, radius 13–17 m, more drift slip than Shinkai RS |
-| Vector S | 78 m/s / 25 m/s² / 22 | 229.52 km/h | 1.27 s | 18.61 m | 24.09° | Top 228–231 km/h, 0–100 in 1.20–1.35 s, radius 18–22 m, less drift slip than Shinkai RS |
+| Breaker GT | 71.2 m/s / 41.5 m/s² / 19 | 231.27 km/h | 0.74 s | 15.75 m | 38.36° | Top 230–233 km/h, 0–100 under 0.85 s, radius 13–17 m, more drift slip than Shinkai RS |
+| Vector S | 78.6 m/s / 37 m/s² / 23 | 250.47 km/h | 0.83 s | 17.98 m | 28.66° | Top 248–252 km/h, 0–100 in 0.70–0.90 s, radius 16–20 m, drift slip above 25° but below Shinkai RS |
 | Kanjo R | 66 m/s / 37.5 m/s² / 25 | test bound 212–215 km/h | test bound 0.65–0.90 s | test bound 12–16 m | cap 32.1° | `test/carStats.test.ts` checks response/settle/normal slip, drift cap, wall response and mixed-field completion |
 | Strada EVO | 74 m/s / 43.5 m/s² / 24.5 | test bound 240–243 km/h | test bound 0.55–0.80 s | test bound 13–17 m | cap 35.5° | Same per-car response, drift, wall and mixed-field checks |
 | Solstice LM | 79 m/s / 40.5 m/s² / 25.5 | test bound 253–256 km/h | test bound 0.60–0.85 s | test bound 13–17 m | cap 30.9° | Same per-car response, drift, wall and mixed-field checks |
 
+No-boost top speed is ordered by class with at least 5 km/h between classes: Street (Kanjo R 213.8, Shinkai RS 222.8) < Tuner (Breaker GT 231.3, Strada EVO 241.6) < Super (Vector S 250.5, Solstice LM 254.3). Every car is also checked for a 100 ms tap of at most 10° and a calm full-lock turn at 120 and 200 km/h, with no drift or nitro.
+
 All six cars retain normal-turn response ≤0.35 s, settle ≤0.3 s, slip ≤6° and zero normal-turn drift. Shift drift stays within each car's slip cap plus 1° of numerical headroom, keeps speed above 100 km/h and settles below 3° after release. Wall tests verify per-car bounce and tangential scrub. A seeded mixed field (`1234`, two laps, legacy loop) checks that all six entrants finish without stuck resets and stay within their boosted caps. The tests also cover civilian pedal inversion, live tuning isolation and restart.
+
+### Upgrade top-speed ceiling and ratings
+
+A car holding speed over Shinkai Bay's unflagged shutoRamp crest launches from about **105.75 m/s** in every lane. The validator's 109.54 m/s figure assumes 24 m/s² launch acceleration. Engine and Turbo upgrades therefore ease the boosted cap (`maxSpeed × speedMult`) toward `UPGRADE_BOOST_CEILING = 103 m/s` above a 95 m/s knee (`customization.ts`), and never drop below the stock cap. Engine keeps its full no-boost cap gain, and nitro keeps at least ×1.1. Radical builds top out at 101–102.8 m/s boosted, down from 127.4 m/s on Solstice LM. At 120 Hz that is at most 0.86 m a step, inside `CAR_CCD_PREDICTION` (1 m). Solstice LM's stock `speedMult` drops 1.34 → 1.30 (105.86 → 102.7 m/s) so it also stays below the crest. `test/shinkaiRoster.test.ts` holds every stock and Radical build at its boosted cap over the crest in two lanes (no launch; 107 m/s does launch). It also races all six cars stock and Radical (zero resets or bad launches, every jump landed). Wall touches there are logged, not asserted, because competitive AI plans corners around the reference grip.
+
+`carRatings` bars share one scale for every build:
+- **Speed:** real no-boost top plus a quarter of the boosted cap.
+- **Acceleration:** launch thrust plus nitro punch (`extraAccel / drainRate`), on a log scale, so every Turbo tier adds at least one bar.
+- **Handling:** log scale, so every Tyre tier adds one bar.
+- **Drift:** range widened to 0–0.42.
+
+No stock car or all-Street build reaches 10.
+
+### Drift nitro speed gate
+
+Drift fill gates on horizontal road speed `> NITRO.driftFillMinSpeed` (20 m/s), not on speed along the nose. At 35° slip the nose carries only 82% of road speed, so the old 28 m/s nose gate earned nothing below 123 km/h in hairpins. The fill amount still scales with the nose component. Wall and car near-misses keep the 28 m/s nose gate. Flat parity is unchanged.
 
 ## Competitive AI pace and assistance
 
