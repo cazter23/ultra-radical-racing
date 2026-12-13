@@ -1,7 +1,7 @@
 // Headless checks on the game's wiring: the same fixed-step systems and event subscribers that
 // Game.ts uses, without a renderer.
 import * as THREE from 'three';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
 import { AI } from '../src/ai/aiConfig';
 import type { Car } from '../src/car/Car';
@@ -12,13 +12,20 @@ import { createStepSystems, stepWorld } from '../src/game/stepSystems';
 import { cameraSystem } from '../src/game/systems/camera';
 import { createWorld, type CarEntity, type World } from '../src/game/world';
 import { emptyInput } from '../src/input/Keyboard';
-import { DT, eventRig, getTrack, newPhysics, seededRandom } from './harness';
+import { DT, eventRig, freeEventRigs, getTrack, newPhysics, seededRandom } from './harness';
+
+const physicsWorlds: ReturnType<typeof newPhysics>[] = [];
+afterEach(() => {
+  freeEventRigs();
+  for (const physics of physicsWorlds.splice(0)) physics.free();
+});
 
 /** A grid of 6 AI cars; the player-role car is AI-driven too, as under `?autopilot`. */
 function autopilotWorld() {
   const track = getTrack();
   const total = AI.count + 1;
   const physics = newPhysics(track);
+  physicsWorlds.push(physics);
   const cars: CarEntity[] = [];
   for (let k = 0; k < total; k++) {
     const slot = gridSlot(k, total, track.startS);

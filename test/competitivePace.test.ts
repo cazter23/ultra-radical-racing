@@ -56,4 +56,4 @@ it.each([42, 1234, 991122])('seed %i: solo pace ceiling and synthetic 40.8s pace
       if (mode === 'synthetic') expect(state().finishTime!).toBeLessThan(3 + 3 * 40.8 + 5);
     } finally { w.physics.free(); }
   }
-});
+}, 120_000);

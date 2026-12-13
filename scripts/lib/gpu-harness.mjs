@@ -30,7 +30,7 @@ export async function withGame({ root, port, mode = 'igpu' }, body) {
     '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl-draft-extensions', '--enable-privileged-webgl-extensions',
   ];
   if (mode === 'igpu') flags.push(`--use-adapter-luid=${IGPU_LUID}`);
-  const chrome = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', [...flags, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
+  const chrome = spawn(process.env.CHROME_BIN ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', [...flags, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
   let ws;
   const errors = [];
   try {

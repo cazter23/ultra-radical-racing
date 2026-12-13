@@ -14,6 +14,12 @@ export const DT = 1 / 120;
 const DEG = 180 / Math.PI;
 
 let shared: Track | null = null;
+const eventRigDisposers = new Set<() => void>();
+export function freeEventRigs() {
+  for (const dispose of eventRigDisposers) dispose();
+  eventRigDisposers.clear();
+}
+
 export function getTrack(): Track {
   return (shared ??= new Track());
 }
@@ -55,6 +61,7 @@ export interface Sample {
  */
 export function simulate(track: Track, kmh: number, seconds: number, inputAt: (t: number) => Partial<DriveInput>, stats?: CarStats) {
   const physics = newPhysics(track);
+  try {
   const car = new CarPhysics(track, physics, stats);
   car.placeAt(60, 0);
   const v = kmh / 3.6;
@@ -84,6 +91,9 @@ export function simulate(track: Track, kmh: number, seconds: number, inputAt: (t
     });
   }
   return rows;
+  } finally {
+    physics.free();
+  }
 }
 
 /** First time `key` reaches `frac` of `ref`. */
@@ -137,10 +147,21 @@ export function eventRig(track: Track, kmh: number, opts: { s?: number; lane?: n
   const systems = createStepSystems(world, bus, () => input, { countdown: false });
 
   const events: { type: keyof GameEvents; t: number; payload: unknown }[] = [];
-  for (const type of ['wallHit', 'nearMiss', 'driftStart', 'driftEnd', 'nitroStart', 'nitroEnd', 'carHit'] as const) {
+  for (const type of [
+    'wallHit', 'nearMiss', 'takeoff', 'landing', 'driftStart', 'driftEnd', 'nitroStart', 'nitroEnd',
+    'carHit', 'gearShift', 'wrongWay', 'countdown', 'raceStart', 'lapComplete', 'carFinished', 'raceFinish',
+  ] as const) {
     bus.on(type, (payload) => events.push({ type, t: world.time, payload }));
   }
   const step = () => stepWorld(world, systems, DT);
   const count = (type: keyof GameEvents) => events.filter((e) => e.type === type).length;
-  return { world, car, phys, bus, input, events, step, count };
+  let freed = false;
+  const free = () => {
+    if (freed) return;
+    freed = true;
+    eventRigDisposers.delete(free);
+    world.physics.free();
+  };
+  eventRigDisposers.add(free);
+  return { world, car, phys, bus, input, events, step, count, free };
 }

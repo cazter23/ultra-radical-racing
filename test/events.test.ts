@@ -1,14 +1,19 @@
 // Headless checks that the fixed-step systems turn physics state into events: once per
 // transition, never once per step.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { CarPhysics } from '../src/car/CarPhysics';
 import { EventBus, type GameEvents } from '../src/game/events';
 import { createStepSystems, stepWorld } from '../src/game/stepSystems';
 import { createWorld } from '../src/game/world';
 import { emptyInput } from '../src/input/Keyboard';
-import { DT, eventRig, getTrack, newPhysics, openTrack } from './harness';
+import { DT, eventRig, freeEventRigs, getTrack, newPhysics, openTrack } from './harness';
 
 const seconds = (s: number) => Math.round(s / DT);
+const physicsWorlds: ReturnType<typeof newPhysics>[] = [];
+afterEach(() => {
+  freeEventRigs();
+  for (const physics of physicsWorlds.splice(0)) physics.free();
+});
 
 describe('wallHit', () => {
   it('fires once per impact, not every step of a scrape', () => {
@@ -49,7 +54,8 @@ describe('drift events', () => {
     }
     expect(r.count('driftStart')).toBe(1);
     expect(r.count('driftEnd')).toBe(1);
-    expect(r.events.map((e) => e.type)).toEqual(['driftStart', 'driftEnd']);
+    expect(r.events.filter(e => e.type === 'driftStart' || e.type === 'driftEnd').map(e => e.type))
+      .toEqual(['driftStart', 'driftEnd']);
   });
 
   it('a normal full-lock turn at 200 km/h emits no drift events', () => {
@@ -71,7 +77,8 @@ describe('nitro events', () => {
       r.input.nitro = t > 0.3 && t < 1;
       r.step();
     }
-    expect(r.events.map((e) => e.type)).toEqual(['nitroStart', 'nitroEnd']);
+    expect(r.events.filter(e => e.type === 'nitroStart' || e.type === 'nitroEnd').map(e => e.type))
+      .toEqual(['nitroStart', 'nitroEnd']);
   });
 });
 
@@ -79,6 +86,7 @@ describe('carHit and nearMiss', () => {
   it('a rear-end bump emits one carHit and one car nearMiss each, not one per step', () => {
     const track = getTrack();
     const physics = newPhysics(track);
+    physicsWorlds.push(physics);
     const a = new CarPhysics(track, physics);
     const b = new CarPhysics(track, physics);
     a.placeAt(60, 0);

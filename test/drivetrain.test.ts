@@ -1,14 +1,19 @@
 // The cosmetic gearbox: derived only from speed and throttle, one gearShift per shift, never
 // outside its rpm range.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { CarPhysics } from '../src/car/CarPhysics';
 import { createDrivetrain, gearCount, stepDrivetrain } from '../src/car/drivetrain';
 import { DRIVETRAIN } from '../src/car/drivetrainConfig';
 import type { GameEvents } from '../src/game/events';
 import { emptyInput } from '../src/input/Keyboard';
-import { DT, eventRig, newPhysics, openTrack, stepBare } from './harness';
+import { DT, eventRig, freeEventRigs, newPhysics, openTrack, stepBare } from './harness';
 
 const seconds = (s: number) => Math.round(s / DT);
+const physicsWorlds: ReturnType<typeof newPhysics>[] = [];
+afterEach(() => {
+  freeEventRigs();
+  for (const physics of physicsWorlds.splice(0)) physics.free();
+});
 
 describe('drivetrain on a real run', () => {
   it('accelerating from a standstill goes through gears 1 → 6 in order, one event per upshift', () => {
@@ -78,6 +83,7 @@ describe('drivetrain on a real run', () => {
     const rig = eventRig(openTrack(), 0);
     const open = openTrack();
     const physics = newPhysics(open);
+    physicsWorlds.push(physics);
     const bare = new CarPhysics(open, physics);
     bare.placeAt(60, 0);
     const input = { ...emptyInput(), throttle: 1 };

@@ -36,8 +36,8 @@ try {
     TRAFFIC.maxActive=20;TRAFFIC.laneMetresPerCar=1;TRAFFIC.windowAhead=TRAFFIC.windowBehind=2000;
     const r=t4Rig(1234,'two-way',true,false), t=r.world.traffic;
     for(let i=0;t.pool.activeCount<20;i++)t.activateAtLane(t.laneIds[i%t.laneIds.length],350+Math.floor(i/t.laneIds.length)*32,18);
-    const names=['traffic','driving','physics','nitro','events','gears','race'];
-    const sums=Array(7).fill(0), rows=Array.from({length:7},()=>[]);
+    const names=['traffic','rivalAssistance','driving','physics','nitro','events','gears','race','dda'];
+    const sums=Array(r.systems.length).fill(0), rows=Array.from({length:r.systems.length},()=>[]);
     for(let i=0;i<8400;i++) {
       for(let k=0;k<r.systems.length;k++){
         const start=performance.now();r.systems[k].step?.(1/120);const elapsed=performance.now()-start;
@@ -45,7 +45,7 @@ try {
       }
       r.world.time+=1/120;
     }
-    report.profile=names.map((name,k)=>{rows[k].sort((a,b)=>a-b);return {name,mean:sums[k]/6000,p95:rows[k][5699]};});console.log(report.profile);
+    report.profile=r.systems.map((_,k)=>{rows[k].sort((a,b)=>a-b);return {name:names[k] ?? `system${k}`,mean:sums[k]/6000,p95:rows[k][5699]};});console.log(report.profile);
     r.free();
   }
   if (process.argv.includes('--races')) {
@@ -58,7 +58,7 @@ try {
     const percentile = a => { a.sort((x,y) => x-y); return { p50ms: a[Math.ceil(a.length*.5)-1], p95ms: a[Math.ceil(a.length*.95)-1] }; };
     report.cost = [];
     const warmup = 2400, steps = 5000;
-    // Matched full population stress fixture, with recycling/spawning and all seven systems live.
+    // Matched full population stress fixture, with recycling/spawning and all nine systems live.
     // The cap and density are frozen before setup. Seed missing slots around the entire loop
     // using legal lane centres; this measures 20/40/80 bodies, not a mostly-empty 80-slot pool.
     for (const mode of ['steady', 'pileup', 'stream']) for (const track of ['legacy', 'two-way']) for (const count of [20,40,80]) {
@@ -115,7 +115,7 @@ try {
       const row={mode,track,count,off,on,addedP95ms:on.p95ms-off.p95ms,averageActive:population,averageAwake:awake};
       report.cost.push(row); console.log(JSON.stringify(row));
     }
-    report.costMethod = {warmup,steps,order:'off/on/on/off',systems:7,freshProcessPerCell:true,description:'Full-loop population retained to measure exact body counts. Pileup restaged every 240 ticks outside timed region; all seven systems timed including contacts, events, braking and respawn checks.'};
+    report.costMethod = {warmup,steps,order:'off/on/on/off',systems:9,freshProcessPerCell:true,description:'Full-loop population retained to measure exact body counts. Pileup restaged every 240 ticks outside timed region; all nine systems timed including contacts, events, braking and respawn checks.'};
     report.passed = report.cost.filter(r=>r.count===20).every(r=>r.on.p95ms<=1 && r.addedP95ms<=.5);
     if (!report.passed) process.exitCode=1;
   }
