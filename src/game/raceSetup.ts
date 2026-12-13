@@ -1,4 +1,4 @@
-import { PAINTS, resolveLoadout, type CarLoadout, type PaintSpec } from '../car/customization';
+import { PAINTS, resolveLoadout, type CarLoadout, type CarMods, type PaintSpec } from '../car/customization';
 import { LOOK_PRESET_IDS, type LookPresetId } from '../render/lookPresets';
 // Node-safe race setup: the single input describing a race (track, mode, laps, entrants, traffic,
 // optional seed and autopilot flag). URL flags are a dev shortcut that builds a RaceSetup.
@@ -6,14 +6,15 @@ import { AI, type RaceDifficulty } from '../ai/aiConfig';
 import { AIDriver } from '../ai/AIDriver';
 import { CAR_COLORS } from '../car/carConfig';
 import { CarPhysics } from '../car/CarPhysics';
-import { getCar } from '../car/cars';
+import { getCar, type CarDef } from '../car/cars';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
+import type { DrivingRoute } from '../track/DrivingRoute';
 import { DEFAULT_TRACK_ID, findTrackDef, getTrackDef, type TrackDef } from '../tracks/registry';
 import { attachTraffic, type TrafficRuntimeOptions } from '../traffic/TrafficRuntime';
 import { TRAFFIC } from '../traffic/trafficConfig';
 import { gridSlot } from './grid';
 import { RACE } from './raceConfig';
-import { createWorld, type CarEntity, type World } from './world';
+import { createWorld, type CarEntity, type CarRole, type World } from './world';
 
 export type RaceMode = 'race';
 
@@ -175,13 +176,28 @@ export function trafficOptionsFromSetup(setup: RaceSetup, trackDef: TrackDef): T
   return opts;
 }
 
-/**
- * Node-safe world construction from a `RaceSetup`: builds the track from the registry, creates the
- * `PhysicsWorld`, spawns every entrant on its grid slot, and attaches traffic when enabled & allowed.
- */
-export function buildRaceWorld(setup: RaceSetup): World<CarEntity> {
+interface EntrantBuild {
+  entrant: RaceEntrant;
+  track: DrivingRoute;
+  physics: PhysicsWorld;
+  role: CarRole;
+  driver: AIDriver | null;
+  definition: CarDef;
+  paint: PaintSpec;
+  mods?: CarMods;
+}
+
+interface RaceWorldOptions<C extends CarEntity> {
+  track: DrivingRoute;
+  createCar: (build: EntrantBuild) => C;
+}
+
+/** Builds a world from a race setup. The browser can supply a prepared track and visual car factory. */
+export function buildRaceWorld(setup: RaceSetup): World;
+export function buildRaceWorld<C extends CarEntity>(setup: RaceSetup, options: RaceWorldOptions<C>): World<C>;
+export function buildRaceWorld(setup: RaceSetup, options?: RaceWorldOptions<CarEntity>): World {
   const trackDef = getTrackDef(setup.trackId);
-  const track = trackDef.build();
+  const track = options?.track ?? trackDef.build();
   const physics = new PhysicsWorld(track);
   const total = setup.entrants.length;
   const autopilot = setup.autopilot ?? false;
@@ -193,19 +209,22 @@ export function buildRaceWorld(setup: RaceSetup): World<CarEntity> {
     const isPlayer = entrant.driver === 'player';
     const aiDriven = !isPlayer || autopilot;
     const skill = entrant.driver === 'player' ? 1 : entrant.driver.ai.skill;
-    let driver: AIDriver | null = null;
-    if (aiDriven) {
-      if (setup.seed !== undefined) {
-        const derived = deriveDriverSeed(setup.seed, k);
-        driver = new AIDriver(track, slot.aiLane, skill, derived.phase, derived.seed, trackDef.rivalPace === 'competitive', setup.difficulty);
-      } else {
-        driver = new AIDriver(track, slot.aiLane, skill, undefined, undefined, trackDef.rivalPace === 'competitive', setup.difficulty);
-      }
-    }
-    const stats = entrant.loadout ? resolveLoadout(entrant.loadout).stats : getCar(entrant.carId).stats;
-    const phys = new CarPhysics(track, physics, stats);
-    phys.placeAt(track.wrapS(slot.s), slot.lane);
-    cars.push({ phys, role: isPlayer ? 'player' : 'rival', driver });
+    const derived = aiDriven && setup.seed !== undefined ? deriveDriverSeed(setup.seed, k) : undefined;
+    const driver = aiDriven
+      ? new AIDriver(track, slot.aiLane, skill, derived?.phase, derived?.seed, trackDef.rivalPace === 'competitive', setup.difficulty)
+      : null;
+    const role = isPlayer ? 'player' : 'rival';
+    const resolved = entrant.loadout ? resolveLoadout(entrant.loadout) : null;
+    const definition = resolved ? { ...resolved.car, stats: resolved.stats } : getCar(entrant.carId);
+    const car: CarEntity = options
+      ? options.createCar({
+          entrant, track, physics, role, driver, definition,
+          paint: resolved?.paint ?? entrantPaint(entrant, k),
+          mods: resolved?.mods,
+        })
+      : { phys: new CarPhysics(track, physics, definition.stats), role, driver };
+    car.phys.placeAt(track.wrapS(slot.s), slot.lane);
+    cars.push(car);
   }
 
   const world = createWorld(track, cars);

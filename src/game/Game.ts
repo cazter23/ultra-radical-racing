@@ -3,9 +3,7 @@ import { crowdSystem } from '../render/meetPeople';
 // system lists, runs the loop, and cleanly disposes every race-lifetime resource on `dispose()`.
 // Not Node-safe (Three.js scene, DOM, requestAnimationFrame); tests use `stepSystems.ts`,
 // `raceSetup.ts` and `world.ts` instead.
-import { getCar } from '../car/cars';
 import * as THREE from 'three';
-import { AIDriver } from '../ai/AIDriver';
 import { Car } from '../car/Car';
 import { gridGraphics } from '../car/crews';
 import { resolveLoadout } from '../car/customization';
@@ -14,7 +12,6 @@ import { createDevTools } from '../debug/devTools';
 import { routeOverlaySystem } from '../debug/routeOverlay';
 import { Keyboard, type PressSource } from '../input/Keyboard';
 import { PlayerInput } from '../input/PlayerInput';
-import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { cityMotionSystem } from '../render/cityMotion';
 import { cityMotionState, cityCrowdState, disposeCityBuild } from '../render/city';
 import { buildEnvironment, disposeEnvironment } from '../render/environment';
@@ -25,20 +22,13 @@ import type { DrivingRoute } from '../track/DrivingRoute';
 import { NetworkRoute } from '../track/NetworkRoute';
 import { buildNetworkMesh } from '../track/networkMesh';
 import { buildTrackMesh } from '../track/trackMesh';
+import { setTrackMaterialRefs } from '../track/streetStyle';
 import { getTrackDef } from '../tracks/registry';
-import { attachTraffic } from '../traffic/TrafficRuntime';
 import { TrafficVisuals } from '../traffic/trafficVisuals';
 import { EventBus, type GameEvents } from './events';
 import { FX } from './fx';
-import { gridSlot } from './grid';
 import { RACE } from './raceConfig';
-import {
-  entrantPaint,
-  defaultRaceSetup,
-  deriveDriverSeed,
-  trafficOptionsFromSetup,
-  type RaceSetup,
-} from './raceSetup';
+import { buildRaceWorld, defaultRaceSetup, type RaceSetup } from './raceSetup';
 import { resetLateral } from './resetSpot';
 import { restartRace } from './restart';
 import { createStepSystems, stepWorld } from './stepSystems';
@@ -57,21 +47,19 @@ import { screenFxSystem } from './systems/screenFx';
 import { speedLinesSystem } from './systems/speedLines';
 import { trafficVisualsSystem } from './systems/trafficVisuals';
 import { visualsSystem } from './systems/visuals';
-import { createWorld, type World } from './world';
+import type { World } from './world';
 
 const STEP = 1 / 120;
 
 /**
  * Disposes all race-lifetime GPU resources left in `scene` after the city has removed itself
- * (`disposeCityBuild()`). Textures tagged `userData.appLifetime` (e.g. carMesh's glowTex/shadowTex)
- * are kept.
+ * (`disposeCityBuild()`). Resources tagged `userData.appLifetime` are kept for future races.
  */
 export function disposeScene(scene: THREE.Scene | THREE.Group) {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();
   const instancedMeshes: THREE.InstancedMesh[] = [];
-
 
   const collectMaterial = (mat: THREE.Material) => {
     if (materials.has(mat)) return;
@@ -115,7 +103,7 @@ export function disposeScene(scene: THREE.Scene | THREE.Group) {
   for (const im of instancedMeshes) im.dispose();
   for (const g of geometries) if (!g.userData.appLifetime) g.dispose();
   for (const t of textures) t.dispose();
-  for (const m of materials) m.dispose();
+  for (const m of materials) if (!m.userData.appLifetime) m.dispose();
 
   if (scene instanceof THREE.Scene) {
     scene.environment = null;
@@ -168,6 +156,7 @@ export class Game {
       await yieldFrame();
       return new Game(renderer, scene, setup, pad, track);
     } catch (error) {
+      setTrackMaterialRefs(null);
       disposeEnvironment();
       disposeCityBuild();
       disposeScene(scene);
@@ -218,39 +207,23 @@ export class Game {
 
     // --- Physics + cars ------------------------------------------------------
     // Rapier's WASM is already compiled: main.ts awaits initPhysics() first.
-    const physics = new PhysicsWorld(track);
-    const total = setup.entrants.length;
-    const cars: Car[] = [];
     let rivalIndex = 0;
-    for (let k = 0; k < total; k++) {
-      const entrant = setup.entrants[k];
-      const slot = gridSlot(k, total, track.startS);
-      const isPlayer = entrant.driver === 'player';
-      const paint = entrantPaint(entrant, k);
-      const resolved = entrant.loadout ? resolveLoadout(entrant.loadout) : null;
-      const def = resolved ? { ...resolved.car, stats: resolved.stats } : getCar(entrant.carId);
-      const color = paint.base;
-      const aiDriven = !isPlayer || autopilot;
-      const skill = entrant.driver === 'player' ? 1 : entrant.driver.ai.skill;
-      const derived = aiDriven && setup.seed !== undefined ? deriveDriverSeed(setup.seed, k) : null;
-      const driver = aiDriven ? new AIDriver(track, slot.aiLane, skill, derived?.phase, derived?.seed, trackDef.rivalPace === 'competitive', setup.difficulty) : null;
-      let mods = resolved?.mods;
-      if (!isPlayer && trackDef.crewLiveries) {
-        const graphics = gridGraphics(rivalIndex++);
-        if (!entrant.loadout?.slots.livery) {
-          const base = mods ?? resolveLoadout({ carId: def.id, slots: {} }).mods;
-          mods = { ...base, ...graphics };
+    const world = this.world = buildRaceWorld(setup, {
+      track,
+      createCar({ entrant, track, physics, role, driver, definition, paint, mods }) {
+        if (role === 'rival' && trackDef.crewLiveries) {
+          const graphics = gridGraphics(rivalIndex++);
+          if (!entrant.loadout?.slots.livery) {
+            const base = mods ?? resolveLoadout({ carId: definition.id, slots: {} }).mods;
+            mods = { ...base, ...graphics };
+          }
         }
-      }
-      const car = new Car(track, physics, color, isPlayer ? 'player' : 'rival', driver, def, paint, mods);
-      car.phys.placeAt(track.wrapS(slot.s), slot.lane);
-      scene.add(car.vis.root);
-      cars.push(car);
-    }
-    const world = createWorld(track, cars);
-    this.world = world;
-    const trafficOpts = trafficOptionsFromSetup(setup, trackDef);
-    const traffic = trafficOpts ? attachTraffic(world, trafficOpts) : null;
+        const car = new Car(track, physics, paint.base, role, driver, definition, paint, mods);
+        scene.add(car.vis.root);
+        return car;
+      },
+    });
+    const { cars, physics, traffic } = world;
     const trafficVis = traffic ? new TrafficVisuals(traffic, scene) : null;
 
     // --- Input / tools ------------------------------------------------------
@@ -388,6 +361,7 @@ export class Game {
 
     this.fx.dispose();
     disposeCityBuild(); // the city owns its cleanup; its shared kit stays alive for the next race
+    setTrackMaterialRefs(null);
     disposeScene(this.scene);
     clearCarMaterials();
   }

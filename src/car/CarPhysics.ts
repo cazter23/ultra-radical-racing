@@ -149,6 +149,7 @@ export class CarPhysics {
    */
   reset() {
     this.placementRevision = 0;
+    this.maxSpeedMul = 1;
     this.x = this.z = this.heading = 0;
     this.y = this.vy = this.prevY = 0;
     this.grounded = true;
@@ -413,6 +414,8 @@ export class CarPhysics {
     this.drifting = this.handbraking = this.driftInputActive = this.boosting = false;
     this.nearMissWall = this.nearMissCar = false;
     this.wallImpact = 0;
+    this.touchingWall = false;
+    this.touching.clear();
     this.body.setTranslation({ x: this.x, y: this.y, z: this.z }, true);
     if (this.track instanceof NetworkRoute) {
       this.physics.groundBelow(this.x, this.y + 0.1, this.z, 0.2, this.support);
@@ -420,8 +423,22 @@ export class CarPhysics {
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.syncBody();
     this.proj.index = -1;
-    if (this.track instanceof NetworkRoute) this.projectNetwork(false);
-    else this.track.project(this.x, this.z, -1, this.proj);
+    if (this.track instanceof NetworkRoute) {
+      const wrappedS = this.track.wrapS(s);
+      const occurrence = this.track.occurrences.find((o) => wrappedS < o.endS);
+      if (occurrence) {
+        const { firstSegment, segmentCount } = occurrence;
+        let segment = 0;
+        while (segment + 1 < segmentCount && this.track.sampleS[firstSegment + segment + 1] <= wrappedS) segment++;
+        const hint = this.routeProjection.hint;
+        hint.occurrence = occurrence.occurrence;
+        hint.edgeId = occurrence.edgeId;
+        hint.segment = segment;
+      }
+      this.projectNetwork(occurrence !== undefined);
+    } else {
+      this.track.project(this.x, this.z, -1, this.proj);
+    }
   }
 
   /**

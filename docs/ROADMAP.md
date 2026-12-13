@@ -44,6 +44,7 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 ## ✅ Phase 6: Game shell ([EXTENSIBILITY.md](EXTENSIBILITY.md))
 - ✅ G1–G4: track registry and `RaceSetup`, per-car stats ([0013](decisions/0013-per-car-stats.md)), disposable `Game`, and procedural models/customization.
 - ✅ G6 and circuit extensibility: Profile v2 migrates Garage saves and tracks reward unlocks and personal bests; city passes and race defaults are ready for the next authored circuit.
+- ✅ Race reset and teardown cleanup: deterministic rerolls, teleport-safe state, FX gating and shared world construction. Next: verify the finish-to-restart transition in a playtest.
 - ✅ G7: Title/Menu, track/car/setup flow, Garage, Settings, pause, results, loading posters and Shinkai Summer identity.
 - ✅ Six-car, three-class roster with class-matched rivals, Garage navigation and car-select ratings; Garage 2.0 adds Paint/Wheels/Body/Tune categories, loadout parts and performance tiers.
 - ✅ Cash economy: starting balance, race purses, style bonuses, risk multipliers, and car/part/tune purchases.

@@ -96,9 +96,21 @@ export function runScenario(scenario: Scenario, visit: (snapshot: TraceValue, ca
       throw new Error(`Unexpected trace value: ${typeof value}`);
     }
     let events: TraceValue[] = [];
+    // Compare AI race traces with the same near-miss cooldown on both checkouts. Legacy main
+    // can emit extra edges inside this window. The fixed-input goldens still record raw events.
+    const lastNearMiss = new Map<CarEntity, Record<GameEvents['nearMiss']['kind'], number>>();
+    function recordNearMiss({ car, kind }: GameEvents['nearMiss']): boolean {
+      let last = lastNearMiss.get(car);
+      if (!last) lastNearMiss.set(car, (last = { wall: -Infinity, car: -Infinity }));
+      if (world.time - last[kind] < 0.45) return false;
+      last[kind] = world.time;
+      return true;
+    }
     class TraceBus extends EventBus<GameEvents> {
       override emit<K extends keyof GameEvents>(type: K, ...args: GameEvents[K] extends void ? [payload?: void] : [payload: GameEvents[K]]) {
-        events.push({ type, time: world.time, payload: detach(args[0]) });
+        if (scenario.kind !== 'race' || type !== 'nearMiss' || recordNearMiss(args[0] as GameEvents['nearMiss'])) {
+          events.push({ type, time: world.time, payload: detach(args[0]) });
+        }
         super.emit(type, ...args);
       }
     }

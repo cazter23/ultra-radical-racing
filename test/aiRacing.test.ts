@@ -427,7 +427,7 @@ describe('AI low-speed passing, RNG & restartRace({ reroll })', () => {
       expect(snapshot()).toEqual(run1);
 
       restartRace(world, { reroll: true });
-      expect(spy.mock.calls.length).toBeGreaterThan(callsAfterInit);
+      expect(spy.mock.calls.length).toBe(callsAfterInit);
       const callsAfterReroll = spy.mock.calls.length;
       for (let i = 0; i < Math.round(12 / DT); i++) stepWorld(world, systems, DT);
       expect(spy.mock.calls.length).toBe(callsAfterReroll);
