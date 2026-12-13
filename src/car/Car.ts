@@ -8,7 +8,7 @@ import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { DrivingRoute } from '../track/DrivingRoute';
 import type { CarVisual } from './carMesh';
 import { getCarModel } from './models';
-import type { PaintSpec } from './customization';
+import type { CarMods, PaintSpec } from './customization';
 import { CarPhysics } from './CarPhysics';
 import { LandingSpring } from './landingSpring';
 import { DRIVING_FX } from '../render/fx/drivingFxConfig';
@@ -70,10 +70,11 @@ export class Car implements CarEntity {
     readonly driver: AIDriver | null = null,
     readonly definition: CarDef = DEFAULT_CAR,
     paint: PaintSpec = { base: hex, finish: 'gloss' },
+    mods?: CarMods,
   ) {
     this.hex = paint.base;
     this.phys = new CarPhysics(track, physics, definition.stats);
-    this.vis = getCarModel(definition.model).build(paint);
+    this.vis = getCarModel(definition.model).build(paint, mods);
     this.vis.root.rotation.order = 'YXZ';
   }
 
@@ -89,7 +90,7 @@ export class Car implements CarEntity {
     this.wasAirborne = false;
     this.landingSettle = 0;
     this.wheelSpin = 0;
-    this.vis.body.position.y = 0;
+    this.vis.body.position.y = (this.vis.body.userData?.rideOffset as number | undefined) ?? 0;
   }
 
   /** Event-driven touchdown feedback; never changes the physics pose or wheel positions. */
@@ -159,7 +160,8 @@ export class Car implements CarEntity {
     body.rotation.z = this.roll;
     body.rotation.x = this.pitch;
     this.landingSpring.step(dt);
-    body.position.y = this.landingSpring.offset
+    const rideOffset = (body.userData?.rideOffset as number | undefined) ?? 0;
+    body.position.y = rideOffset + this.landingSpring.offset
       + Math.sin(time * 30 + this.hex) * 0.006 * Math.min(1, p.speed / 30);
 
     // Accumulated travel is shared; each axle turns through its own visual tyre radius.
@@ -171,7 +173,8 @@ export class Car implements CarEntity {
     this.boostVis += ((p.boosting ? 1 : 0) - this.boostVis) * (1 - Math.exp(-10 * dt));
     const b = this.boostVis;
     const fullPulse = p.nitro >= 0.999 ? 0.5 + 0.5 * Math.sin(time * 8) : 0;
-    this.vis.underglowMat.color.setHex(this.hex).multiplyScalar(0.55 + b * 0.8 + fullPulse * 0.25);
-    this.vis.stripMat.color.setHex(this.hex).multiplyScalar(2.2 + b * 1.6);
+    const glowHex = (this.vis.underglowMat.userData?.customColor as number | null | undefined) ?? this.hex;
+    this.vis.underglowMat.color.setHex(glowHex).multiplyScalar(0.55 + b * 0.8 + fullPulse * 0.25);
+    this.vis.stripMat.color.setHex(glowHex).multiplyScalar(2.2 + b * 1.6);
   }
 }

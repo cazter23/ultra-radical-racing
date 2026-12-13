@@ -5,7 +5,9 @@ import { getCarModel } from './models';
 import { resolveLoadout, type CarLoadout } from './customization';
 import { clearCarMaterials } from './carMesh';
 import { disposeScene } from '../game/Game';
-import { buildEnvironment, disposeEnvironment, prepareSunMeshes, updateSunShadow } from '../render/environment';
+import { disposeEnvironment, buildEnvironment, prepareSunMeshes, updateSunShadow } from '../render/environment';
+import { LOOK_PRESETS } from '../render/lookPresets';
+import { RENDER } from '../render/renderConfig';
 import { overlook, parkingPier } from '../render/bayOverlook';
 import { modelBackdrop } from '../render/modelBackdrop';
 import { disposeCityBuild } from '../render/city';
@@ -14,27 +16,31 @@ import { getTrackDef } from '../tracks/registry';
 
 // Horizontal orbit angle, distance, height above deck and horizontal framing.
 const shots = {
-  title: [0.66, 7.35, 1.15, .155],
-  home: [0.86, 7.55, 1.41, .15],
+  title: [0.66, 7.25, 1.06, .155],
+  home: [0.84, 7.40, 1.28, .15],
   picker: [1.02, 7.85, 1.36, .16],
   garage: [0.78, 7.85, 1.32, .15],
 };
 export type Shot = keyof typeof shots;
 
 /** One preview on the app renderer. A URL opens the standalone, centred version. */
-export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | CarLoadout) {
+export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | CarLoadout, onIdle?: (idle: boolean) => void) {
   const params = typeof initial === 'string' ? new URLSearchParams(initial) : null;
   const loadout = typeof initial === 'string'
     ? { carId: params!.get('car') ?? 'default', slots: { paint: params!.get('paint') ?? '' } } : initial;
   const resolved = resolveLoadout(loadout);
+  if (!params) {
+    RENDER.lookPreset = 'daylight';
+    Object.assign(RENDER, LOOK_PRESETS.daylight);
+  }
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 7000);
   buildEnvironment(scene, getTrackDef(params ? 'legacy' : 'c1-shinkai-bay').build());
   const origin = params ? new THREE.Vector3(0, .12, 0) : overlook;
   const yaw = -.82;
-  if (!params) parkingPier(scene);
+  const meetGroup = params ? null : parkingPier(scene);
   let modelName = resolved.car.name;
-  let visual = getCarModel(resolved.car.model).build(resolved.paint);
+  let visual = getCarModel(resolved.car.model).build(resolved.paint, resolved.mods);
   function place() {
     visual.root.position.copy(origin);
     visual.root.rotation.y = params ? 0 : yaw;
@@ -64,7 +70,13 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   let wheel = visual.frontPivots[0];
   const detail = new THREE.Vector3();
   let idleSince = performance.now();
-  const wake = () => { idleSince = performance.now(); };
+  let wasIdle = false;
+  const setIdle = (next: boolean) => {
+    if (wasIdle === next) return;
+    wasIdle = next;
+    onIdle?.(next);
+  };
+  const wake = () => { idleSince = performance.now(); setIdle(false); };
   // Local car coordinates, with a short dolly within each cut. The fourth cut returns to the bay.
   function commercial(elapsed: number) {
     const cut = Math.floor(elapsed / 4800) % 4;
@@ -96,6 +108,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   // does not have to generate their body and wheel geometry on the input path.
   const spares = new Map<string, typeof visual>();
   let currentPaint = resolved.paint;
+  let currentModsKey = JSON.stringify(resolved.mods);
   let warmup = 0;
   function warmNeighbours() {
     if (params) return;
@@ -110,8 +123,9 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     }
     const id = neighbours.find(id => id !== carId && !spares.has(id));
     if (!id || !window.requestIdleCallback) return;
+    const mods = JSON.parse(currentModsKey);
     warmup = window.requestIdleCallback(() => {
-      spares.set(id, getCarModel(getCar(id).model).build(currentPaint));
+      spares.set(id, getCarModel(getCar(id).model).build(currentPaint, mods));
       warmNeighbours();
     });
   }
@@ -120,6 +134,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   let selectedAt = 0;
   const setShot = (next: Shot) => {
     wake();
+    if (meetGroup) meetGroup.visible = next === 'title' || next === 'home';
     if (backdrop) {
       backdrop.panel.visible = next === 'picker' || next === 'garage';
       if (backdrop.panel.visible) backdrop.select(modelName);
@@ -142,16 +157,18 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     distance = Math.max(8.2, radius * 1.15 / Math.sin(Math.min(vertical, horizontal)));
   };
   fit();
-  const install = ({ car, paint }: ReturnType<typeof resolveLoadout>) => {
+  const install = ({ car, paint, mods }: ReturnType<typeof resolveLoadout>) => {
     scene.remove(visual.root);
-    if (paint.base !== currentPaint.base || paint.finish !== currentPaint.finish || paint.accent !== currentPaint.accent) {
+    const modsKey = JSON.stringify(mods);
+    if (paint.base !== currentPaint.base || paint.finish !== currentPaint.finish || paint.accent !== currentPaint.accent || modsKey !== currentModsKey) {
       for (const spare of spares.values()) disposeScene(spare.root);
       spares.clear();
       currentPaint = paint;
+      currentModsKey = modsKey;
       disposeScene(visual.root);
     } else if (params) disposeScene(visual.root);
     else spares.set(carId, visual);
-    visual = spares.get(car.id) ?? getCarModel(car.model).build(paint);
+    visual = spares.get(car.id) ?? getCarModel(car.model).build(paint, mods);
     spares.delete(car.id);
     carId = car.id;
     warmNeighbours();
@@ -182,6 +199,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   const frame = (now: number) => {
     if (disposed) return;
     const idle = !params && !reduced.matches && (shot === 'home' || shot === 'title') && now - idleSince >= 8000;
+    setIdle(idle);
     if (idle) {
       commercial(now - idleSince - 8000);
     } else if (params) {
@@ -217,6 +235,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   window.addEventListener('resize', resize); raf = requestAnimationFrame(frame);
   return { scene, get visual() { return visual; }, camera, setCar, setShot, wake, dispose() {
     if (disposed) return; disposed = true;
+    setIdle(false);
     cancelAnimationFrame(raf); window.removeEventListener('resize', resize); caption.remove();
     if (hint) hint.innerHTML = oldHint;
     if (warmup) window.cancelIdleCallback(warmup);

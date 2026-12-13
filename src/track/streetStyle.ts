@@ -161,18 +161,18 @@ function coloredBox(x: number, y: number, z: number, sx: number, sy: number, sz:
   return tintGeometry(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z), color);
 }
 
-/** Sunlit neutral charcoal-slate asphalt: fine mineral aggregate, tyre-wear lanes and 6 m expansion seams. */
+/** Sunlit neutral charcoal-slate asphalt: fine mineral aggregate, tyre-wear lanes, tar cracks and 6 m seams. */
 export function createRoadTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 512;
   const g = c.getContext('2d')!;
   const rnd = seeded(20261206);
   // Uses only fillRect/beginPath/moveTo/lineTo/stroke for testTrack.test.ts canvas stub compatibility.
-  g.fillStyle = '#535359';
+  g.fillStyle = '#4e5057';
   g.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 18000; i++) {
-    const v = 72 + Math.floor(rnd() * 22);
-    g.fillStyle = `rgb(${v},${v},${v + 3})`;
+    const v = 66 + Math.floor(rnd() * 24);
+    g.fillStyle = `rgb(${v},${v},${v + 4})`;
     g.fillRect(rnd() * 512, rnd() * 512, 1, 1 + Math.floor(rnd() * 4));
   }
   // Low-contrast resurfacing patches, with feathered borders and wrapped tile edges.
@@ -180,11 +180,30 @@ export function createRoadTexture() {
     const x = rnd() * 512, y = rnd() * 512;
     const w = 24 + rnd() * 140, h = 16 + rnd() * 90;
     for (let border = 8; border >= 0; border -= 2) {
-      g.fillStyle = i % 3 ? 'rgba(18,18,18,0.014)' : 'rgba(155,150,140,0.018)';
+      g.fillStyle = i % 3 ? 'rgba(18,18,18,0.018)' : 'rgba(155,150,140,0.02)';
       for (const dx of [-512, 0, 512]) for (const dy of [-512, 0, 512]) {
         g.fillRect(x + dx - border, y + dy - border, w + border * 2, h + border * 2);
       }
     }
+  }
+  // Subtle longitudinal tar-snake crack repairs and curb-edge grime.
+  g.strokeStyle = 'rgba(22, 24, 30, 0.22)';
+  g.lineWidth = 2;
+  for (let i = 0; i < 6; i++) {
+    let cx = 40 + rnd() * 432;
+    let cy = 0;
+    g.beginPath();
+    g.moveTo(cx, cy);
+    for (let s = 1; s <= 8; s++) {
+      cy = (s * 512) / 8;
+      cx += (rnd() - 0.5) * 18;
+      g.lineTo(cx, cy);
+    }
+    g.stroke();
+  }
+  for (const edgeX of [0, 494]) {
+    g.fillStyle = 'rgba(28, 30, 36, 0.14)';
+    g.fillRect(edgeX, 0, 18, 512);
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -202,8 +221,8 @@ function createRoadWearTexture() {
   g.fillStyle = '#ffffff';
   g.fillRect(0, 0, 256, 256);
   for (const x of [30, 66, 158, 194]) {
-    for (let width = 14; width >= 2; width -= 2) {
-      g.fillStyle = 'rgba(0,0,0,0.025)';
+    for (let width = 16; width >= 2; width -= 2) {
+      g.fillStyle = 'rgba(0,0,0,0.042)';
       g.fillRect(x - width / 2, 0, width, 256);
     }
   }
@@ -258,6 +277,11 @@ export function createBarrierTexture() {
   for (let i = 0; i < 42; i++) {
     g.fillStyle = 'rgba(82, 90, 106, 0.16)';
     g.fillRect(102 + rnd() * 124, rnd() * size, 16 + rnd() * 44, 2 + rnd() * 3);
+  }
+  // Low-bevel tyre-rub scuffs from close barrier scrapes.
+  for (let i = 0; i < 24; i++) {
+    g.fillStyle = 'rgba(28, 32, 40, 0.24)';
+    g.fillRect(34 + rnd() * 64, rnd() * size, 4 + rnd() * 14, 14 + rnd() * 46);
   }
 
   // Vertical 4 m precast block expansion joints (y = 0, 128 on 8 m repeat) + base drainage scuppers

@@ -1,9 +1,28 @@
 import { expect, it } from 'vitest';
 import { Scene, type WebGLRenderer } from 'three';
 import { Game } from '../src/game/Game';
+import { EventBus, type GameEvents } from '../src/game/events';
 import type { RaceSetup } from '../src/game/raceSetup';
+import type { RaceResult } from '../src/game/systems/race';
+import type { CarEntity } from '../src/game/world';
 import { carsFor, classesFor, MODES } from '../src/meta/catalog';
 import { isUnlocked, priceOf } from '../src/meta/access';
+import {
+  calculateRacePayout,
+  computeRisk,
+  createRaceTelemetry,
+  estimateFirstPlacePurse,
+  STARTING_CASH,
+} from '../src/meta/economy';
+import {
+  buyCar,
+  buyParts,
+  isCarOwned,
+  isSlotOwned,
+  loadGarage,
+  loadoutFor,
+  saveGarage,
+} from '../src/meta/garage';
 import { loadSettings, saveSettings } from '../src/meta/settings';
 import { TRACKS } from '../src/tracks/registry';
 import { outline } from '../src/ui/circuit';
@@ -46,19 +65,63 @@ it('maps schema defaults and all custom options to an independent grid', () => {
   }
 });
 
-it('filters classes by both mode and event, and excludes aliases and fixtures', () => {
-  expect(classesFor(mode).map(c => c.id)).toEqual(['street']);
+it('filters classes by both mode and event, and matches AI rivals to player class', () => {
+  expect(classesFor(mode).map(c => c.id)).toEqual(['street', 'tuner', 'super']);
   expect(classesFor({ allowedClasses: ['street'] }, { allowedClasses: ['sport'] })).toEqual([]);
-  expect(carsFor('street').map(c => c.id)).toEqual(['shinkai-rs', 'breaker-gt', 'vector-s']);
+  expect(carsFor('street').map(c => c.id)).toEqual(['shinkai-rs', 'kanjo-r']);
+  expect(carsFor('tuner').map(c => c.id)).toEqual(['breaker-gt', 'strada-evo']);
+  expect(carsFor('super').map(c => c.id)).toEqual(['vector-s', 'solstice-lm']);
   expect(carsFor('sport')).toEqual([]);
   expect(TRACKS.filter(t => t.selectable).map(t => t.id)).toEqual(['c1-shinkai-bay']);
+
+  const superSetup = mode.toRaceSetup(choices);
+  const superRivals = superSetup.entrants.filter(e => e.driver !== 'player');
+  expect(superRivals.every(r => ['vector-s', 'solstice-lm'].includes(r.carId ?? ''))).toBe(true);
+  expect(superRivals.every(r => r.loadout?.slots.engine === 'engine:stock')).toBe(true);
+  const tunerSetup = mode.toRaceSetup({
+    ...choices,
+    players: [{ index: 0, loadout: { carId: 'strada-evo', slots: {} } }],
+  });
+  expect(tunerSetup.entrants.filter(e => e.driver !== 'player').every(r => ['breaker-gt', 'strada-evo'].includes(r.carId ?? ''))).toBe(true);
+
+  const hardVsStock = mode.toRaceSetup({ ...choices, options: { difficulty: 'hard' } })
+    .entrants.filter(e => e.driver !== 'player');
+  expect(hardVsStock.slice(0, 3).every(r => r.loadout?.slots.engine === 'engine:street')).toBe(true);
+  expect(hardVsStock.slice(3).every(r => r.loadout?.slots.engine === 'engine:pro')).toBe(true);
+
+  const hardVsPro = mode.toRaceSetup({
+    ...choices,
+    players: [{
+      index: 0,
+      loadout: { carId: 'shinkai-rs', slots: { engine: 'engine:pro', turbo: 'turbo:pro', tyres: 'tyres:pro', drift: 'drift:pro' } },
+    }],
+    options: { difficulty: 'hard' },
+  }).entrants.filter(e => e.driver !== 'player');
+  expect(hardVsPro.every(r => r.loadout?.slots.engine === 'engine:radical')).toBe(true);
 });
 
-it('makes all content free by default', () => {
-  for (const kind of ['mode', 'track', 'class', 'car', 'paint', 'event'] as const) {
+it('prices non-starter cars, paints, parts and tunes while keeping tracks, modes and classes free', () => {
+  for (const kind of ['mode', 'track', 'class', 'event'] as const) {
     expect(isUnlocked(kind, 'anything')).toBe(true);
     expect(priceOf(kind, 'anything')).toBeNull();
   }
+  expect(isUnlocked('car', 'shinkai-rs')).toBe(true);
+  expect(priceOf('car', 'shinkai-rs')).toBeNull();
+  expect(isUnlocked('car', 'kanjo-r')).toBe(false);
+  expect(priceOf('car', 'kanjo-r')).toBe(9000);
+  expect(priceOf('car', 'breaker-gt')).toBe(18000);
+  expect(priceOf('car', 'strada-evo')).toBe(28000);
+  expect(priceOf('car', 'vector-s')).toBe(45000);
+  expect(priceOf('car', 'solstice-lm')).toBe(75000);
+
+  expect(isUnlocked('paint', 'paint:sunset-orange')).toBe(true);
+  expect(priceOf('paint', 'paint:cherry')).toBe(1400);
+  expect(isUnlocked('paint', 'paint:cherry')).toBe(false);
+
+  expect(isUnlocked('part', 'wheel:stock')).toBe(true);
+  expect(priceOf('part', 'wing:gt')).toBe(3800);
+  expect(isUnlocked('tune', 'engine:stock')).toBe(true);
+  expect(priceOf('tune', 'engine:street')).toBe(2500);
 });
 
 it('round trips settings under v1 and handles corrupt, invalid and blocked storage', () => {
@@ -75,6 +138,145 @@ it('round trips settings under v1 and handles corrupt, invalid and blocked stora
   const blocked = () => { throw Error(); };
   expect(loadSettings('low', { getItem: blocked, setItem: blocked })).toEqual(defaults);
   saveSettings(changed, { getItem: blocked, setItem: blocked });
+});
+
+it('persists garage cash, ownership and per-car builds under v1 and recovers cleanly', () => {
+  const map = new Map<string, string>();
+  const store = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => map.set(k, v) };
+  const g = loadGarage(store);
+  expect(g.cash).toBe(STARTING_CASH);
+  expect(g.activeCarId).toBe('shinkai-rs');
+  expect(isCarOwned(g, 'shinkai-rs')).toBe(true);
+  expect(isCarOwned(g, 'breaker-gt')).toBe(false);
+
+  // Reject unaffordable purchases without mutating cash or ownership.
+  expect(buyCar(g, 'breaker-gt')).toBe(false);
+  expect(g.cash).toBe(STARTING_CASH);
+  expect(buyParts(g, 'shinkai-rs', [{ slotKey: 'wing', id: 'wing:gt' }])).toBe(false);
+  expect(g.cash).toBe(STARTING_CASH);
+
+  // Affordable part purchase + per-car tune isolation.
+  g.cash += 23000;
+  expect(buyParts(g, 'shinkai-rs', [
+    { slotKey: 'stance', id: 'stance:lowered' },
+    { slotKey: 'engine', id: 'engine:street' },
+  ])).toBe(true);
+  expect(g.cash).toBe(STARTING_CASH + 23000 - 1200 - 2500);
+  expect(buyCar(g, 'breaker-gt')).toBe(true);
+  expect(g.cash).toBe(STARTING_CASH + 23000 - 1200 - 2500 - 18000);
+  expect(g.activeCarId).toBe('breaker-gt');
+  expect(isSlotOwned(g, 'breaker-gt', 'stance', 'stance:lowered')).toBe(true);
+  expect(isSlotOwned(g, 'breaker-gt', 'engine', 'engine:street')).toBe(false);
+
+  const gt = loadoutFor(g, 'breaker-gt');
+  gt.slots.paint = 'paint:bay-blue';
+  saveGarage(g, store);
+
+  const reloaded = loadGarage(store);
+  expect(reloaded.cash).toBe(g.cash);
+  expect(reloaded.activeCarId).toBe('breaker-gt');
+  expect(isCarOwned(reloaded, 'breaker-gt')).toBe(true);
+  expect(loadoutFor(reloaded, 'shinkai-rs').slots.stance).toBe('stance:lowered');
+  expect(loadoutFor(reloaded, 'shinkai-rs').slots.engine).toBe('engine:street');
+  expect(loadoutFor(reloaded, 'breaker-gt').slots.paint).toBe('paint:bay-blue');
+
+  // Legacy saves without `cash` migrate cleanly to starter cash and starter items.
+  map.set('urr.garage.v1', '{"activeCarId":"breaker-gt","builds":{"shinkai-rs":{"wing":"wing:gt"}}}');
+  const migrated = loadGarage(store);
+  expect(migrated.cash).toBe(STARTING_CASH);
+  expect(migrated.activeCarId).toBe('shinkai-rs');
+  expect(loadoutFor(migrated, 'shinkai-rs').slots.wing).toBe('wing:stock');
+
+  // Unowned build entries in saved JSON are clamped back to stock.
+  map.set('urr.garage.v1', '{"cash":500,"activeCarId":"shinkai-rs","ownedCars":["shinkai-rs"],"ownedParts":[],"builds":{"shinkai-rs":{"wing":"wing:gt","engine":"engine:radical"}}}');
+  const clamped = loadGarage(store);
+  expect(clamped.cash).toBe(500);
+  expect(loadoutFor(clamped, 'shinkai-rs').slots.wing).toBe('wing:stock');
+  expect(loadoutFor(clamped, 'shinkai-rs').slots.engine).toBe('engine:stock');
+
+  for (const raw of ['{', 'null', '{"cash":-10,"activeCarId":"nope"}']) {
+    map.set('urr.garage.v1', raw);
+    const recovered = loadGarage(store);
+    expect(recovered.cash).toBe(STARTING_CASH);
+    expect(recovered.activeCarId).toBe('shinkai-rs');
+    expect(loadoutFor(recovered, 'shinkai-rs').slots.paint).toBe('paint:sunset-orange');
+  }
+  const blocked = () => { throw Error(); };
+  expect(loadGarage({ getItem: blocked, setItem: blocked }).cash).toBe(STARTING_CASH);
+  saveGarage(g, { getItem: blocked, setItem: blocked });
+});
+
+it('computes risk multipliers, race payouts and reset-safe player telemetry', () => {
+  const std = computeRisk({ difficulty: 'normal', traffic: false, look: 'daylight', rivals: 3 });
+  expect(std.multiplier).toBe(1);
+  expect(std.tags).toEqual([]);
+
+  const maxRisk = computeRisk({ difficulty: 'hard', traffic: true, look: 'night', rivals: 5 });
+  expect(maxRisk.multiplier).toBe(2.2);
+  expect(maxRisk.tags.map(t => t.detail)).toEqual(['Hard', 'On', 'Night', 'Full Grid']);
+  expect(estimateFirstPlacePurse({ laps: 3, difficulty: 'hard', traffic: true, look: 'night', rivals: 5 })).toBe(2420);
+
+  const minRisk = computeRisk({ difficulty: 'easy', traffic: false, look: 'daylight', rivals: 0 });
+  expect(minRisk.multiplier).toBe(0.5);
+
+  const bus = new EventBus<GameEvents>();
+  const playerCar = { role: 'player' } as unknown as CarEntity;
+  const rivalCar = { role: 'rival' } as unknown as CarEntity;
+  const world = {
+    player: playerCar,
+    time: 0,
+    race: { phase: 'racing' },
+    resetHooks: [] as (() => void)[],
+  };
+  const telemetry = createRaceTelemetry(bus, world as unknown as Parameters<typeof createRaceTelemetry>[1]);
+
+  bus.emit('nearMiss', { car: playerCar, kind: 'car' });
+  bus.emit('nearMiss', { car: playerCar, kind: 'wall' });
+  bus.emit('nearMiss', { car: rivalCar, kind: 'car' }); // ignored
+  world.time = 10;
+  bus.emit('driftStart', { car: playerCar });
+  world.time = 13.5;
+  bus.emit('driftEnd', { car: playerCar });
+  bus.emit('wallHit', { car: playerCar, impact: 1.2 }); // below threshold
+  bus.emit('wallHit', { car: playerCar, impact: 3.1 }); // dirties lap 1
+  bus.emit('lapComplete', { car: playerCar, lap: 1, lapTime: 50 });
+  bus.emit('lapComplete', { car: playerCar, lap: 2, lapTime: 48 }); // clean lap 2
+  bus.emit('carHit', { a: playerCar, b: rivalCar, impulse: 2.5 });
+  bus.emit('carFinished', { car: playerCar, position: 1, time: 98 });
+  bus.emit('nearMiss', { car: playerCar, kind: 'car' }); // ignored after finish
+
+  const snap = telemetry.snapshot();
+  expect(snap).toEqual({
+    carNearMisses: 1,
+    wallNearMisses: 1,
+    driftSeconds: 3.5,
+    cleanLaps: 1,
+    totalHits: 2,
+  });
+
+  const setup = mode.toRaceSetup({ ...choices, options: { laps: 3, difficulty: 'hard', traffic: true, look: 'night', rivals: 5 } });
+  const order: RaceResult[] = [
+    { car: playerCar, position: 1, finishTime: 98, progress: 3000, lapTimes: [50, 48] },
+    { car: rivalCar, position: 2, finishTime: 101, progress: 2950, lapTimes: [51, 50] },
+  ];
+  const payout = calculateRacePayout(setup, order, playerCar, snap);
+  // Base 1100 + fastest 150 + near-miss 85 + drift 45 + clean 120 = 1500; * 2.20 = 3300
+  expect(payout.basePurse).toBe(1100);
+  expect(payout.subtotal).toBe(1500);
+  expect(payout.total).toBe(3300);
+
+  const autoPayout = calculateRacePayout({ ...setup, autopilot: true }, order, playerCar, snap);
+  expect(autoPayout.autopilot).toBe(true);
+  expect(autoPayout.total).toBe(0);
+
+  for (const hook of world.resetHooks) hook();
+  expect(telemetry.snapshot()).toEqual({
+    carNearMisses: 0,
+    wallNearMisses: 0,
+    driftSeconds: 0,
+    cleanLaps: 0,
+    totalHits: 0,
+  });
 });
 
 it('keeps multiple players in setup but rejects them before allocating a world', () => {

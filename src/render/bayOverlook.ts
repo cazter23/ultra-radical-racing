@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { groundTexture } from './environment';
+import { getCarModel } from '../car/models';
+import { resolveLoadout } from '../car/customization';
+import { seeded } from './city';
 
 // The southern breakwater looks north over the promenade. Batch the steelwork by finish.
 export function bayBridge(scene: THREE.Scene) {
@@ -40,7 +42,56 @@ export function bayBridge(scene: THREE.Scene) {
 
 export const overlook = new THREE.Vector3(107, 4, 599);
 
-export function parkingPier(scene: THREE.Scene) {
+/** Weathered urban parking-lot asphalt with rubber burnout rings, expansion joints, and oil stains. */
+function overlookLotTexture() {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  const rnd = seeded(7711);
+
+  g.fillStyle = '#6c7382';
+  g.fillRect(0, 0, size, size);
+  for (let i = 0; i < 6500; i++) {
+    const v = 92 + Math.floor(rnd() * 34);
+    g.fillStyle = `rgb(${v - 3},${v},${v + 7})`;
+    g.fillRect(rnd() * size, rnd() * size, 1.5, 1.5);
+  }
+  // Expansion joints and darker tyre-stain patches.
+  for (let i = 0; i < 10; i++) {
+    g.fillStyle = rnd() < 0.55 ? 'rgba(26,30,38,0.12)' : 'rgba(215,220,230,0.06)';
+    g.fillRect(rnd() * size, rnd() * size, 32 + rnd() * 90, 20 + rnd() * 70);
+  }
+  g.strokeStyle = 'rgba(34,40,52,0.28)';
+  g.lineWidth = 2;
+  for (const pos of [128, 256, 384]) {
+    g.beginPath(); g.moveTo(0, pos); g.lineTo(size, pos); g.stroke();
+    g.beginPath(); g.moveTo(pos, 0); g.lineTo(pos, size); g.stroke();
+  }
+
+  // Curved dual-tyre burnout / donut skidmarks across the meet deck.
+  for (const [cx, cy, radius, a0, a1] of [
+    [160, 290, 92, -0.8, 2.3],
+    [355, 220, 118, 1.2, 4.1],
+    [260, 390, 74, 0.2, 2.6],
+  ]) {
+    for (const dr of [-13, 13]) {
+      g.strokeStyle = 'rgba(20, 22, 28, 0.28)';
+      g.lineWidth = 7;
+      g.beginPath();
+      g.arc(cx, cy, radius + dr, a0, a1);
+      g.stroke();
+    }
+  }
+
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+export function parkingPier(scene: THREE.Scene): THREE.Group {
   bayBridge(scene);
   const lot = new THREE.Group();
   scene.add(lot);
@@ -58,9 +109,9 @@ export function parkingPier(scene: THREE.Scene) {
     lot.add(piece);
     return piece;
   }
-  const map = groundTexture();
-  map.repeat.set(4, 2);
-  box(0, -3, 6, 64, 6, 32, new THREE.MeshStandardMaterial({ map, roughness: .88 }));
+  const map = overlookLotTexture();
+  map.repeat.set(3, 1.5);
+  box(0, -3, 6, 64, 6, 32, new THREE.MeshStandardMaterial({ map, roughness: .86 }));
   box(0, .12, -9.8, 64, .24, .4, concrete);
   for (let x = -32; x <= 32; x += 2) box(x, .61, -9.8, .09, .92, .09, rail);
   for (const h of [.53, .79, 1.07]) box(0, h, -9.8, 64, .06, .08, stripe);
@@ -70,4 +121,76 @@ export function parkingPier(scene: THREE.Scene) {
     box(x, .15, -9.59, 1.3, .14, .025, paint);
   }
   box(0, .003, 2.65, 60, .006, .1, paint);
+
+  // Car-meet background dressing (toggled off during Garage/Picker backdrop view).
+  const meet = new THREE.Group();
+  lot.add(meet);
+
+  const crewCars: { model: string; slots: Record<string, string>; x: number; z: number; yaw: number }[] = [
+    {
+      model: 'bay-muscle',
+      slots: {
+        paint: 'paint:bay-blue', wheels: 'wheel:dish', rimFinish: 'rim:gold',
+        caliper: 'caliper:cyan', stance: 'stance:lowered', livery: 'livery:stripes', underglow: 'glow:cyan',
+      },
+      x: -7.8, z: -3.5, yaw: -0.74,
+    },
+    {
+      model: 'vector-wedge',
+      slots: {
+        paint: 'paint:pearl-white', wheels: 'wheel:turbine', rimFinish: 'rim:gunmetal',
+        caliper: 'caliper:magenta', stance: 'stance:track', livery: 'livery:kanjo', headlights: 'head:yellow', underglow: 'glow:magenta',
+      },
+      x: 3.6, z: -6.8, yaw: -0.70,
+    },
+  ];
+  for (const spec of crewCars) {
+    const resolved = resolveLoadout({ carId: 'shinkai-rs', slots: spec.slots });
+    const vis = getCarModel(spec.model).build(resolved.paint, resolved.mods);
+    vis.root.position.set(spec.x, 0, spec.z);
+    vis.root.rotation.y = spec.yaw;
+    meet.add(vis.root);
+  }
+
+  // Stacked spare tyres, street cones, and a crew canopy tent tucked into the background lot.
+  const tyreMat = new THREE.MeshStandardMaterial({ color: 0x1a1e26, roughness: 0.9 });
+  const coneMat = new THREE.MeshStandardMaterial({ color: 0xff5a1f, roughness: 0.5 });
+  const tentMat = new THREE.MeshStandardMaterial({ color: 0xff246a, roughness: 0.72 });
+  const tentFrameMat = new THREE.MeshStandardMaterial({ color: 0x162235, roughness: 0.45, metalness: 0.5 });
+  const tyreGeo = new THREE.TorusGeometry(0.32, 0.13, 8, 18).rotateX(Math.PI / 2);
+  const coneGeo = new THREE.ConeGeometry(0.18, 0.58, 12);
+  const coneBaseGeo = new THREE.BoxGeometry(0.42, 0.04, 0.42);
+  const coneCollarGeo = new THREE.CylinderGeometry(0.08, 0.12, 0.12, 12);
+
+  for (const [sx, sz, count] of [[-5.1, -6.2, 3], [-4.3, -6.5, 2], [6.4, -5.6, 4]] as const) {
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(tyreGeo, tyreMat);
+      m.position.set(sx, 0.13 + i * 0.25, sz);
+      m.castShadow = m.receiveShadow = true;
+      meet.add(m);
+    }
+  }
+  for (const [cx, cz] of [[-4.7, -4.4], [-3.8, -5.0], [5.8, -4.4], [6.8, -4.9]] as const) {
+    const cMesh = new THREE.Mesh(coneGeo, coneMat);
+    cMesh.position.set(cx, 0.29, cz);
+    cMesh.castShadow = true;
+    const bMesh = new THREE.Mesh(coneBaseGeo, tyreMat);
+    bMesh.position.set(cx, 0.02, cz);
+    const band = new THREE.Mesh(coneCollarGeo, stripe);
+    band.position.set(cx, 0.34, cz);
+    meet.add(cMesh, bMesh, band);
+  }
+  // Background crew canopy off to the upper-left bay.
+  const canopyRoof = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 2.5, 1.0, 4).rotateY(Math.PI / 4), tentMat);
+  canopyRoof.position.set(-12.2, 2.95, -5.6);
+  canopyRoof.castShadow = true;
+  meet.add(canopyRoof);
+  for (const dx of [-1.6, 1.6]) for (const dz of [-1.6, 1.6]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.5, 8), tentFrameMat);
+    leg.position.set(-12.2 + dx, 1.25, -5.6 + dz);
+    leg.castShadow = true;
+    meet.add(leg);
+  }
+
+  return meet;
 }

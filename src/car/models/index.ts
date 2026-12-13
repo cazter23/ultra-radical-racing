@@ -1,25 +1,54 @@
-import type { PaintSpec } from '../customization';
+import type { CarMods, PaintSpec, WingStyle } from '../customization';
 import type { CarVisual } from '../carMesh';
 import { buildVisual, type ModelGeometry, type ModelStyle } from './kit';
 import { SHAPES, buildGeometry } from './shapes';
 
-export interface CarModelDef { id: string; name: string; style: ModelStyle; build(paint: PaintSpec): CarVisual }
+export interface CarModelDef { id: string; name: string; style: ModelStyle; build(paint: PaintSpec, mods?: CarMods): CarVisual }
 function model(id: string, name: string, style: ModelStyle): CarModelDef {
-  let geometry: ModelGeometry | undefined;
-  return { id, name, style, build(paint) { return buildVisual(geometry ??= buildGeometry(SHAPES[id], style), paint, style); } };
+  const cache = new Map<WingStyle, ModelGeometry>();
+  return {
+    id, name, style,
+    build(paint, mods) {
+      const wing = mods?.wing ?? 'stock';
+      let geometry = cache.get(wing);
+      if (!geometry) {
+        geometry = buildGeometry(SHAPES[id], style, wing);
+        cache.set(wing, geometry);
+      }
+      return buildVisual(geometry, paint, style, mods);
+    },
+  };
 }
 export const CAR_MODELS: Record<string, CarModelDef> = {
   'arcade-coupe': model('arcade-coupe', 'Shinkai RS', {
-    front: { radius: 0.37, width: 0.30, track: 0.98 }, rear: { radius: 0.38, width: 0.32, track: 0.99 },
-    ride: { front: 0, rear: 0 }, rim: 'five-spoke', caliper: 0xc42f32, neon: false,
+    front: { radius: 0.37, width: 0.31, track: 0.99 }, rear: { radius: 0.38, width: 0.34, track: 1.02 },
+    ride: { front: -0.025, rear: -0.01 }, camber: { front: 0.02, rear: 0.038 },
+    rim: 'five-spoke', caliper: 0xd92638, neon: false,
   }),
   'bay-muscle': model('bay-muscle', 'Breaker GT', {
-    front: { radius: 0.38, width: 0.31, track: 0.99 }, rear: { radius: 0.42, width: 0.37, track: 1.03 },
-    ride: { front: 0, rear: 0.045 }, rim: 'deep-dish', caliper: 0xc89437, neon: false,
+    front: { radius: 0.38, width: 0.32, track: 1.01 }, rear: { radius: 0.41, width: 0.38, track: 1.05 },
+    ride: { front: -0.01, rear: 0.03 }, camber: { front: 0.015, rear: 0.025 },
+    rim: 'deep-dish', caliper: 0xd99b26, neon: false,
   }),
   'vector-wedge': model('vector-wedge', 'Vector S', {
-    front: { radius: 0.35, width: 0.29, track: 0.98 }, rear: { radius: 0.37, width: 0.34, track: 1.06 },
-    ride: { front: -0.035, rear: -0.025 }, rim: 'turbine', caliper: 0xd4bd32, neon: true,
+    front: { radius: 0.35, width: 0.30, track: 1.00 }, rear: { radius: 0.37, width: 0.36, track: 1.07 },
+    ride: { front: -0.04, rear: -0.03 }, camber: { front: 0.024, rear: 0.042 },
+    rim: 'turbine', caliper: 0xe5c72e, neon: true,
+  }),
+  'kanjo-hatch': model('kanjo-hatch', 'Kanjo R', {
+    front: { radius: 0.35, width: 0.29, track: 0.96 }, rear: { radius: 0.35, width: 0.30, track: 0.98 },
+    ride: { front: -0.02, rear: -0.015 }, camber: { front: 0.028, rear: 0.042 },
+    rim: 'five-spoke', caliper: 0xf2d129, neon: false,
+  }),
+  'rally-sedan': model('rally-sedan', 'Strada EVO', {
+    front: { radius: 0.38, width: 0.33, track: 1.01 }, rear: { radius: 0.38, width: 0.34, track: 1.02 },
+    ride: { front: -0.01, rear: 0.005 }, camber: { front: 0.02, rear: 0.028 },
+    rim: 'five-spoke', caliper: 0xd92638, neon: false,
+  }),
+  'solstice-gt': model('solstice-gt', 'Solstice LM', {
+    front: { radius: 0.36, width: 0.32, track: 1.03 }, rear: { radius: 0.39, width: 0.39, track: 1.09 },
+    ride: { front: -0.042, rear: -0.032 }, camber: { front: 0.025, rear: 0.04 },
+    rim: 'turbine', caliper: 0x00d8f5, neon: true,
   }),
 };
 export function getCarModel(id: string): CarModelDef {

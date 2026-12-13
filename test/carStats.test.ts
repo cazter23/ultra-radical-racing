@@ -39,6 +39,9 @@ function straight(stats: CarStats) {
 const variants = [
   { id: 'breaker-gt', topKmh: [219, 222], zero100: [0, 0.85], radius: [13, 17] },
   { id: 'vector-s', topKmh: [228, 231], zero100: [1.2, 1.35], radius: [18, 22] },
+  { id: 'kanjo-r', topKmh: [212, 215], zero100: [0.65, 0.9], radius: [12, 16] },
+  { id: 'strada-evo', topKmh: [240, 243], zero100: [0.55, 0.8], radius: [13, 17] },
+  { id: 'solstice-lm', topKmh: [253, 256], zero100: [0.6, 0.85], radius: [13, 17] },
 ];
 
 function handbrakeTurn(stats: CarStats) {
@@ -93,8 +96,8 @@ describe.each(variants)('$id per-car handling', ({ id, topKmh, zero100, radius }
   });
 });
 
-it('gives the three cars distinct straight-line, cornering and drift tradeoffs', () => {
-  const [shinkai, breaker, vector] = ROSTER.map(id => {
+it('gives the three original cars distinct straight-line, cornering and drift tradeoffs', () => {
+  const [shinkai, breaker, vector] = ['shinkai-rs', 'breaker-gt', 'vector-s'].map(id => {
     const stats = getCar(id).stats;
     return {
       ...straight(stats),
@@ -113,20 +116,26 @@ it('gives the three cars distinct straight-line, cornering and drift tradeoffs',
   expect(shinkai.slip).toBeGreaterThan(vector.slip);
 });
 
-it('provides ordered car-select options and ratings', () => {
-  expect(ROSTER).toEqual(['shinkai-rs', 'breaker-gt', 'vector-s']);
+it('provides ordered car-select options and ratings across all three classes', () => {
+  expect(ROSTER).toEqual(['shinkai-rs', 'kanjo-r', 'breaker-gt', 'strada-evo', 'vector-s', 'solstice-lm']);
   const defs = ROSTER.map(getCar);
   expect(defs.map(def => def.id)).toEqual(ROSTER);
-  expect(defs.map(def => def.class)).toEqual(['street', 'street', 'street']);
-  expect(defs.map(def => def.model)).toEqual(['arcade-coupe', 'bay-muscle', 'vector-wedge']);
-  const [shinkai, breaker, vector] = defs.map(carRatings);
-  for (const value of [shinkai, breaker, vector].flatMap(entry => Object.values(entry))) {
+  expect(defs.map(def => def.class)).toEqual(['street', 'street', 'tuner', 'tuner', 'super', 'super']);
+  expect(defs.map(def => def.model)).toEqual([
+    'arcade-coupe', 'kanjo-hatch', 'bay-muscle', 'rally-sedan', 'vector-wedge', 'solstice-gt',
+  ]);
+  const byId = Object.fromEntries(defs.map(def => [def.id, carRatings(def)]));
+  for (const value of Object.values(byId).flatMap(entry => Object.values(entry))) {
     expect(Number.isInteger(value)).toBe(true);
     expect(value).toBeGreaterThanOrEqual(1);
     expect(value).toBeLessThanOrEqual(10);
   }
+  const { 'shinkai-rs': shinkai, 'kanjo-r': kanjo, 'breaker-gt': breaker, 'strada-evo': strada, 'vector-s': vector, 'solstice-lm': solstice } = byId;
   expect(breaker.speed).toBeLessThan(shinkai.speed);
   expect(shinkai.speed).toBeLessThan(vector.speed);
+  expect(kanjo.speed).toBeLessThan(shinkai.speed);
+  expect(shinkai.speed).toBeLessThan(strada.speed);
+  expect(strada.speed).toBeLessThan(solstice.speed);
   expect(vector.acceleration).toBeLessThan(shinkai.acceleration);
   expect(shinkai.acceleration).toBeLessThan(breaker.acceleration);
   expect(breaker.handling).toBeLessThan(shinkai.handling);
@@ -193,7 +202,7 @@ it('finishes a seeded mixed-car two-lap AI field without stuck resets', () => {
   const track = getTrack(), physics = newPhysics(track);
   try {
     let resets = 0;
-    const ids = [...ROSTER, ...ROSTER.slice().reverse()];
+    const ids = [...ROSTER];
     const cars: CarEntity[] = ids.map((id, k) => {
       const slot = gridSlot(k, ids.length, track.startS);
       const phys = new CarPhysics(track, physics, getCar(id).stats);

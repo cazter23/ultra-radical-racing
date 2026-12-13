@@ -3,6 +3,7 @@ import type { Shot } from '../car/showroom';
 import type { RaceSetup } from '../game/raceSetup';
 import type { Action, Device } from '../input/menu';
 import type { Mode, Options } from '../meta/catalog';
+import type { GarageState } from '../meta/garage';
 import type { Settings } from '../meta/settings';
 
 export interface Player { index: number; device: Device; loadout: CarLoadout }
@@ -14,7 +15,10 @@ export interface Context {
   trackId: string;
   options: Partial<Options>;
   dev: boolean;
+  freeAll: boolean;
   settings: Settings;
+  garage: GarageState;
+  saveGarage(): void;
   applySettings(): void;
   preview(loadout: CarLoadout, shot?: Shot): void;
   start(setup: RaceSetup): void;
@@ -40,9 +44,14 @@ export class ScreenStack {
   private change(remove: number, screen?: Screen) {
     this.top?.unmount();
     this.root.replaceChildren();
+    this.root.classList.remove('idle');
     this.screens.splice(this.screens.length - remove, remove);
     if (screen) this.screens.push(screen);
     this.root.hidden = !this.top;
+    if (!this.top) {
+      this.root.className = '';
+      delete this.root.dataset.screen;
+    }
     this.top?.mount(this.root, this.context());
   }
   push(screen: Screen) { this.change(0, screen); }

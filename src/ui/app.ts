@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { AUDIO } from '../audio/audioConfig';
 import { CAMERA } from '../camera/cameraConfig';
-import { DEFAULT_CAR } from '../car/cars';
-import { CUSTOM_SLOTS, type CarLoadout } from '../car/customization';
+import type { CarLoadout } from '../car/customization';
 import { createShowroom, type Shot } from '../car/showroom';
 import { Game } from '../game/Game';
 import { raceSetupFromSearch, type RaceSetup } from '../game/raceSetup';
 import { menuInput } from '../input/menu';
 import { MODES } from '../meta/catalog';
+import { calculateRacePayout, createRaceTelemetry } from '../meta/economy';
+import { loadGarage, loadoutFor, saveGarage } from '../meta/garage';
 import { loadSettings, saveSettings } from '../meta/settings';
 import { setGfxPreset } from '../render/postfx';
 import { RENDER } from '../render/renderConfig';
@@ -23,19 +24,20 @@ type State = { kind: 'menu'; showroom: Showroom } | { kind: 'race'; game: Game }
 export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, overrideGfx: boolean) {
   const debug = window as unknown as { urr: Record<string, unknown> };
   const settings = loadSettings(RENDER.gfxPreset);
+  const garage = loadGarage();
   if (overrideGfx) settings.gfx = RENDER.gfxPreset;
   let state: State | undefined;
   let last: RaceSetup;
   let shown = '';
   let pending: AbortController | undefined;
   const nav: ScreenStack = new ScreenStack(() => ctx);
+  const freeAll = params.has('dev') || params.has('unlockAll');
   const ctx: Context = {
-    nav, settings, device: 'keyboard', dev: params.has('dev'), mode: MODES[0], options: {},
+    nav, settings, garage, device: 'keyboard', dev: params.has('dev'), freeAll, mode: MODES[0], options: {},
     trackId: TRACKS.find(t => t.selectable)!.id,
-    players: [{ index: 0, device: 'keyboard', loadout: {
-      carId: DEFAULT_CAR.id, slots: { paint: CUSTOM_SLOTS.paint.default },
-    } }],
+    players: [{ index: 0, device: 'keyboard', loadout: loadoutFor(garage, garage.activeCarId) }],
     preview, start, home,
+    saveGarage() { saveGarage(garage); },
     applySettings() { apply(); saveSettings(settings); },
     retry() { start(last); },
     resume() {
@@ -43,6 +45,11 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       nav.clear();
       state.game.start();
     },
+  };
+  const addCash = (amount: number) => {
+    garage.cash = Math.max(0, garage.cash + Math.round(amount));
+    saveGarage(garage);
+    return garage.cash;
   };
   function apply() {
     if (RENDER.gfxPreset !== settings.gfx) setGfxPreset(settings.gfx);
@@ -57,15 +64,17 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     if (state?.kind === 'race') state.game.dispose();
     else state?.showroom.dispose();
     state = undefined;
-    debug.urr = { renderer };
+    debug.urr = { renderer, addCash };
     renderer.setSize(innerWidth, innerHeight);
   }
   function preview(loadout: CarLoadout, shot?: Shot) {
     const key = JSON.stringify(loadout);
     if (!state) {
-      const showroom = createShowroom(renderer, loadout);
+      const showroom = createShowroom(renderer, loadout, idle => {
+        document.getElementById('shell')?.classList.toggle('idle', idle);
+      });
       state = { kind: 'menu', showroom };
-      debug.urr = { renderer, showroom };
+      debug.urr = { renderer, showroom, addCash };
     } else if (state.kind === 'menu' && shown !== key) state.showroom.setCar(loadout);
     if (shot && state.kind === 'menu') state.showroom.setShot(shot);
     shown = key;
@@ -90,6 +99,8 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   function attach(config: RaceSetup, game: Game) {
     last = config;
     state = { kind: 'race', game };
+    const telemetry = createRaceTelemetry(game.bus, game.world);
+    debug.urr.addCash = addCash;
     debug.urr.newRace = (overrides?: Partial<RaceSetup>) => direct({
       ...config, ...overrides,
       traffic: { ...config.traffic, ...overrides?.traffic },
@@ -98,9 +109,14 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     // Finish the current step and frame before suspending.
     game.bus.on('raceFinish', ({ results: order }) => queueMicrotask(() => {
       if (state?.kind !== 'race' || state.game !== game) return;
+      const payout = calculateRacePayout(config, order, game.world.player, telemetry.snapshot());
+      garage.cash += payout.total;
+      garage.totalEarned += payout.total;
+      garage.racesFinished += 1;
+      saveGarage(garage);
       game.pause();
       game.drawStill(true);
-      nav.replace(results(game.world, order, getTrackDef(config.trackId).name));
+      nav.replace(results(game.world, order, getTrackDef(config.trackId).name, payout, garage.cash));
     }));
   }
 

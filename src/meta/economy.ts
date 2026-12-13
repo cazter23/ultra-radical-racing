@@ -1,0 +1,375 @@
+import type { RaceDifficulty } from '../ai/aiConfig';
+import type { GameBus } from '../game/events';
+import type { RaceSetup } from '../game/raceSetup';
+import type { RaceResult } from '../game/systems/race';
+import type { CarEntity, World } from '../game/world';
+import type { LookPresetId } from '../render/lookPresets';
+
+export const STARTING_CASH = 500;
+export const STARTER_CARS = ['shinkai-rs'] as const;
+export const STARTER_PARTS = [
+  'paint:sunset-orange',
+  'paint:bay-blue',
+  'paint:pearl-white',
+  'wheel:stock',
+  'rim:stock',
+  'caliper:stock',
+  'stance:stock',
+  'livery:clean',
+  'wing:stock',
+  'head:xenon',
+  'glow:stock',
+  'glow:off',
+] as const;
+
+export const TUNE_SLOTS = new Set(['engine', 'turbo', 'tyres', 'drift']);
+export function isTuneSlot(slotKey: string): boolean {
+  return TUNE_SLOTS.has(slotKey);
+}
+
+export const CAR_PRICES: Record<string, number> = {
+  'shinkai-rs': 0,
+  'kanjo-r': 9000,
+  'breaker-gt': 18000,
+  'strada-evo': 28000,
+  'vector-s': 45000,
+  'solstice-lm': 75000,
+};
+
+export const PART_PRICES: Record<string, number> = {
+  // Paints
+  'paint:sunset-orange': 0,
+  'paint:bay-blue': 0,
+  'paint:pearl-white': 0,
+  'paint:graphite': 900,
+  'paint:mint': 900,
+  'paint:lemon': 900,
+  'paint:sand': 900,
+  'paint:rose': 900,
+  'paint:cherry': 1400,
+  'paint:midnight': 1400,
+  'paint:violet': 1400,
+  'paint:ice': 1400,
+  // Wheels
+  'wheel:stock': 0,
+  'wheel:te37': 1800,
+  'wheel:dish': 2400,
+  'wheel:turbine': 3200,
+  // Rim finishes
+  'rim:stock': 0,
+  'rim:gunmetal': 700,
+  'rim:white': 700,
+  'rim:matte-black': 700,
+  'rim:bronze': 1100,
+  'rim:gold': 1100,
+  'rim:chrome': 1100,
+  // Calipers
+  'caliper:stock': 0,
+  'caliper:red': 500,
+  'caliper:gold': 500,
+  'caliper:cyan': 500,
+  'caliper:magenta': 500,
+  'caliper:yellow': 500,
+  // Stance
+  'stance:stock': 0,
+  'stance:lowered': 1200,
+  'stance:track': 1800,
+  'stance:slammed': 2400,
+  // Liveries
+  'livery:clean': 0,
+  'livery:stripes': 1600,
+  'livery:carbon-hood': 2200,
+  'livery:kanjo': 3500,
+  // Wings
+  'wing:stock': 0,
+  'wing:none': 750,
+  'wing:ducktail': 2000,
+  'wing:gt': 3800,
+  // Headlights
+  'head:xenon': 0,
+  'head:yellow': 750,
+  'head:ice': 750,
+  // Underglow
+  'glow:stock': 0,
+  'glow:off': 0,
+  'glow:white': 2200,
+  'glow:yellow': 2200,
+  'glow:cyan': 3000,
+  'glow:magenta': 3000,
+};
+
+const TUNE_TIER_PRICES: Record<string, number> = {
+  stock: 0,
+  street: 2500,
+  pro: 6500,
+  radical: 14000,
+};
+
+export function carPrice(carId: string): number {
+  return CAR_PRICES[carId] ?? 0;
+}
+
+export function itemPrice(slotKey: string, id: string): number {
+  if (isTuneSlot(slotKey)) {
+    const suffix = id.split(':')[1] ?? '';
+    return TUNE_TIER_PRICES[suffix] ?? 0;
+  }
+  return PART_PRICES[id] ?? 0;
+}
+
+export function formatCash(amount: number): string {
+  return '$' + Math.round(amount).toLocaleString('en-US');
+}
+
+export function formatSignedCash(amount: number): string {
+  return '+$' + Math.round(amount).toLocaleString('en-US');
+}
+
+export interface RiskTag {
+  label: string;
+  detail: string;
+  delta: number;
+}
+
+export interface RiskBreakdown {
+  multiplier: number;
+  tags: RiskTag[];
+}
+
+export function computeRisk(opts: {
+  difficulty: RaceDifficulty;
+  traffic: boolean;
+  look?: LookPresetId;
+  rivals: number;
+}): RiskBreakdown {
+  let mult = 1.0;
+  const tags: RiskTag[] = [];
+
+  if (opts.difficulty === 'easy') {
+    mult -= 0.3;
+    tags.push({ label: 'Difficulty', detail: 'Easy', delta: -0.3 });
+  } else if (opts.difficulty === 'hard') {
+    mult += 0.5;
+    tags.push({ label: 'Difficulty', detail: 'Hard', delta: 0.5 });
+  }
+
+  if (opts.traffic) {
+    mult += 0.35;
+    tags.push({ label: 'Traffic', detail: 'On', delta: 0.35 });
+  }
+
+  if (opts.look === 'goldenHour') {
+    mult += 0.1;
+    tags.push({ label: 'Time', detail: 'Golden Hour', delta: 0.1 });
+  } else if (opts.look === 'dusk') {
+    mult += 0.15;
+    tags.push({ label: 'Time', detail: 'Dusk', delta: 0.15 });
+  } else if (opts.look === 'night') {
+    mult += 0.25;
+    tags.push({ label: 'Time', detail: 'Night', delta: 0.25 });
+  }
+
+  if (opts.rivals === 0) {
+    mult -= 0.4;
+    tags.push({ label: 'Grid', detail: 'Solo', delta: -0.4 });
+  } else if (opts.rivals <= 2) {
+    mult -= 0.15;
+    tags.push({ label: 'Grid', detail: 'Small Grid', delta: -0.15 });
+  } else if (opts.rivals >= 5) {
+    mult += 0.1;
+    tags.push({ label: 'Grid', detail: 'Full Grid', delta: 0.1 });
+  }
+
+  const multiplier = Math.round(Math.max(0.5, mult) * 100) / 100;
+  return { multiplier, tags };
+}
+
+export function lapPurseScale(laps: number): number {
+  return 0.55 + 0.15 * Math.max(1, Math.min(laps, 10));
+}
+
+export function estimateFirstPlacePurse(opts: {
+  laps: number;
+  difficulty: RaceDifficulty;
+  traffic: boolean;
+  look?: LookPresetId;
+  rivals: number;
+}): number {
+  const rawBase = opts.rivals === 0 ? 250 : 1100;
+  const basePurse = Math.round((rawBase * lapPurseScale(opts.laps)) / 50) * 50;
+  const { multiplier } = computeRisk(opts);
+  return Math.round((basePurse * multiplier) / 10) * 10;
+}
+
+export interface RaceTelemetrySnapshot {
+  carNearMisses: number;
+  wallNearMisses: number;
+  driftSeconds: number;
+  cleanLaps: number;
+  totalHits: number;
+}
+
+/** Subscribes to fixed-step bus events for the player and resets cleanly on race restart. */
+export function createRaceTelemetry(
+  bus: GameBus,
+  world: Pick<World, 'player' | 'time' | 'race' | 'resetHooks'>,
+): { snapshot(): RaceTelemetrySnapshot; reset(): void } {
+  let carNearMisses = 0;
+  let wallNearMisses = 0;
+  let driftSeconds = 0;
+  let driftStartedAt: number | null = null;
+  let lapDirty = false;
+  let cleanLaps = 0;
+  let totalHits = 0;
+  let finished = false;
+
+  const isActive = () => !finished && (!world.race || world.race.phase === 'racing');
+
+  const closeDrift = (at: number) => {
+    if (driftStartedAt !== null) {
+      driftSeconds += Math.max(0, at - driftStartedAt);
+      driftStartedAt = null;
+    }
+  };
+
+  bus.on('nearMiss', ({ car, kind }) => {
+    if (!isActive() || car !== world.player) return;
+    if (kind === 'car') carNearMisses++;
+    else wallNearMisses++;
+  });
+
+  bus.on('driftStart', ({ car }) => {
+    if (!isActive() || car !== world.player || driftStartedAt !== null) return;
+    driftStartedAt = world.time;
+  });
+
+  bus.on('driftEnd', ({ car }) => {
+    if (car !== world.player) return;
+    closeDrift(world.time);
+  });
+
+  bus.on('wallHit', ({ car, impact }) => {
+    if (!isActive() || car !== world.player || impact < 2.5) return;
+    lapDirty = true;
+    totalHits++;
+  });
+
+  bus.on('carHit', ({ a, b, impulse }) => {
+    if (!isActive() || (a !== world.player && b !== world.player) || impulse < 2.0) return;
+    lapDirty = true;
+    totalHits++;
+  });
+
+  bus.on('lapComplete', ({ car }) => {
+    if (!isActive() || car !== world.player) return;
+    if (!lapDirty) cleanLaps++;
+    lapDirty = false;
+  });
+
+  bus.on('carFinished', ({ car }) => {
+    if (car !== world.player) return;
+    closeDrift(world.time);
+    finished = true;
+  });
+
+  const reset = () => {
+    carNearMisses = 0;
+    wallNearMisses = 0;
+    driftSeconds = 0;
+    driftStartedAt = null;
+    lapDirty = false;
+    cleanLaps = 0;
+    totalHits = 0;
+    finished = false;
+  };
+
+  world.resetHooks.push(reset);
+
+  const snapshot = (): RaceTelemetrySnapshot => {
+    const open = driftStartedAt !== null ? Math.max(0, world.time - driftStartedAt) : 0;
+    return {
+      carNearMisses,
+      wallNearMisses,
+      driftSeconds: driftSeconds + open,
+      cleanLaps,
+      totalHits,
+    };
+  };
+
+  return { snapshot, reset };
+}
+
+export interface PayoutLine {
+  label: string;
+  amount: number;
+}
+
+export interface RacePayout {
+  position: number;
+  basePurse: number;
+  styleLines: PayoutLine[];
+  subtotal: number;
+  risk: RiskBreakdown;
+  total: number;
+  autopilot: boolean;
+}
+
+const POSITION_PURSES = [1100, 750, 500, 350, 250, 150] as const;
+
+export function calculateRacePayout(
+  setup: RaceSetup,
+  order: readonly RaceResult[],
+  player: CarEntity,
+  telemetry: RaceTelemetrySnapshot,
+): RacePayout {
+  const rivals = setup.entrants.filter(e => e.driver !== 'player').length;
+  const playerResult = order.find(r => r.car === player);
+  const position = playerResult?.position ?? order.length;
+
+  const rawBase = rivals > 0
+    ? POSITION_PURSES[Math.min(Math.max(position, 1) - 1, POSITION_PURSES.length - 1)]
+    : 250;
+  const basePurse = Math.round((rawBase * lapPurseScale(setup.laps)) / 50) * 50;
+
+  const styleLines: PayoutLine[] = [];
+  if (rivals > 0) {
+    const fastest = Math.min(...order.flatMap(r => r.lapTimes));
+    const playerBest = Math.min(...(playerResult?.lapTimes ?? []));
+    if (isFinite(fastest) && playerBest === fastest) {
+      styleLines.push({ label: 'Fastest lap', amount: 150 });
+    }
+  }
+
+  const nearMissCount = telemetry.carNearMisses + telemetry.wallNearMisses;
+  const nearMissBonus = Math.min(500, telemetry.carNearMisses * 60 + telemetry.wallNearMisses * 25);
+  if (nearMissBonus > 0) {
+    styleLines.push({ label: `Near misses (×${nearMissCount})`, amount: nearMissBonus });
+  }
+
+  if (telemetry.driftSeconds >= 2) {
+    const secs = Math.floor(telemetry.driftSeconds);
+    const driftBonus = Math.min(350, secs * 15);
+    if (driftBonus > 0) {
+      styleLines.push({ label: `Drift bonus (${secs}s)`, amount: driftBonus });
+    }
+  }
+
+  if (telemetry.cleanLaps > 0) {
+    styleLines.push({ label: `Clean laps (×${telemetry.cleanLaps})`, amount: telemetry.cleanLaps * 120 });
+  }
+
+  const subtotal = basePurse + styleLines.reduce((sum, line) => sum + line.amount, 0);
+  const risk = computeRisk({
+    difficulty: setup.difficulty ?? 'normal',
+    traffic: setup.traffic.enabled,
+    look: setup.look,
+    rivals,
+  });
+
+  if (setup.autopilot) {
+    return { position, basePurse, styleLines, subtotal, risk, total: 0, autopilot: true };
+  }
+
+  const total = Math.round((subtotal * risk.multiplier) / 10) * 10;
+  return { position, basePurse, styleLines, subtotal, risk, total, autopilot: false };
+}

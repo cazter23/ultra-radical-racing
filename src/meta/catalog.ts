@@ -2,6 +2,7 @@ import { getCar, ROSTER } from '../car/cars';
 import type { CarLoadout } from '../car/customization';
 import type { RaceDifficulty } from '../ai/aiConfig';
 import { defaultRaceSetup, type RaceMode, type RaceSetup } from '../game/raceSetup';
+import { LOOK_PRESET_IDS, type LookPresetId } from '../render/lookPresets';
 import type { TrackDef } from '../tracks/registry';
 
 interface ClassRestriction { allowedClasses?: readonly string[] }
@@ -15,6 +16,8 @@ export const EVENTS: EventDef[] = [];
 
 export const CAR_CLASSES: { id: string; name: string; order: number }[] = [
   { id: 'street', name: 'Street', order: 0 },
+  { id: 'tuner', name: 'Tuner', order: 1 },
+  { id: 'super', name: 'Super', order: 2 },
 ];
 
 export function classesFor(...rules: ClassRestriction[]) {
@@ -30,6 +33,7 @@ export interface Options {
   traffic: boolean;
   difficulty: RaceDifficulty;
   rivals: number;
+  look: LookPresetId;
 }
 type Option = { [K in keyof Options]: {
   key: K;
@@ -53,6 +57,17 @@ export interface Mode extends ClassRestriction {
   toRaceSetup(choices: Choices): RaceSetup;
 }
 
+const TUNE_TIER_SUFFIXES = ['stock', 'street', 'pro', 'radical'] as const;
+const TIER_MAP: Record<string, number> = { stock: 0, street: 1, pro: 2, radical: 3 };
+function playerTuneTier(slots: Record<string, string>): number {
+  let sum = 0;
+  for (const key of ['engine', 'turbo', 'tyres', 'drift']) {
+    const suffix = slots[key]?.split(':')[1] ?? 'stock';
+    sum += TIER_MAP[suffix] ?? 0;
+  }
+  return Math.round(sum / 4);
+}
+
 export const MODES: Mode[] = [{
   id: 'race', name: 'Race', description: 'Choose a circuit and take on the field.',
   steps: ['track', 'car', 'options'],
@@ -61,12 +76,38 @@ export const MODES: Mode[] = [{
     { key: 'traffic', name: 'Traffic', values: [false, true], default: false, available: t => t.traffic.allowed },
     { key: 'difficulty', name: 'Difficulty', values: ['easy', 'normal', 'hard'], default: 'normal' },
     { key: 'rivals', name: 'Rivals', values: [0, 1, 2, 3, 4, 5], default: 5 },
+    { key: 'look', name: 'Time of day', values: LOOK_PRESET_IDS, default: 'daylight' },
   ],
   toRaceSetup({ trackId, players, options }) {
     const defaults = Object.fromEntries(this.options.map(o => [o.key, o.default])) as unknown as Options;
-    const { laps, difficulty, traffic, rivals } = { ...defaults, ...options };
-    const setup = defaultRaceSetup({ trackId, mode: this.id, laps, difficulty, traffic: { enabled: traffic, densityMul: 1 } });
+    const { laps, difficulty, traffic, rivals, look } = { ...defaults, ...options };
+    const setup = defaultRaceSetup({ trackId, mode: this.id, laps, difficulty, look, traffic: { enabled: traffic, densityMul: 1 } });
+    const playerClass = players[0] ? getCar(players[0].loadout.carId).class : 'street';
+    const classCars = carsFor(playerClass);
+    const playerTier = players[0] ? playerTuneTier(players[0].loadout.slots) : 0;
     setup.entrants = setup.entrants.filter(e => e.driver !== 'player').slice(0, rivals);
+    const rivalCount = setup.entrants.length;
+    setup.entrants.forEach((e, i) => {
+      const rivalCarId = classCars.length > 0 ? classCars[i % classCars.length].id : (e.carId ?? 'default');
+      const isFrontRival = i >= Math.max(0, rivalCount - 2);
+      const tier = difficulty === 'easy'
+        ? Math.max(0, playerTier - 1)
+        : difficulty === 'hard'
+          ? Math.min(3, Math.max(isFrontRival ? 2 : 1, playerTier + 1))
+          : playerTier;
+      const suffix = TUNE_TIER_SUFFIXES[tier];
+      e.carId = rivalCarId;
+      e.loadout = {
+        carId: rivalCarId,
+        slots: {
+          ...(e.loadout?.slots ?? {}),
+          engine: `engine:${suffix}`,
+          turbo: `turbo:${suffix}`,
+          tyres: `tyres:${suffix}`,
+          drift: `drift:${suffix}`,
+        },
+      };
+    });
     for (const { index, loadout } of players) {
       setup.entrants.push({ driver: 'player', playerIndex: index, carId: loadout.carId,
         loadout: { carId: loadout.carId, slots: { ...loadout.slots } } });

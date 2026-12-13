@@ -50,6 +50,13 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ G7a Shinkai Summer menu identity, car previews and results done. Next G6 saves/unlocks.
 - ✅ G7b–d waterfront menus, circuit loading posters and finish camera done. Next G6 saves/unlocks.
 - ✅ G7e custom URR lettering, idle camera cuts, magazine car selection and shutter transitions done. Next G6 saves/unlocks.
+- ✅ Main Menu polish: daytime ink contrast, upper/lower-left editorial layout with bottom-right car tag, seamless Title↔Home camera ease and idle attract dimming.
+- ✅ Car look pass: crisp skyline reflection map, concave negative-camber tuner wheels, carbon-weave aero trim, and sculpted shells with flush recessed lamps and FMICs.
+- ✅ Street culture pass: Garage wheel/livery/underglow tuner slots, Time-of-Day race option, Overlook car-meet lot (crew cars, burnout marks, cones/canopy), and grittier asphalt/barrier wear.
+- ✅ Garage 2.0: per-car `localStorage` builds (`meta/garage.ts`), `Paint/Wheels/Body/Tune` category tabs, swappable rear wings/stance/calipers/headlight tints, and `resolveCarStats` performance upgrade tiers with live stat deltas.
+- ✅ Cash economy & risk multipliers: race position purses, bus-driven style bonuses (fastest lap, near-misses, drift, clean laps), live Options Payout & Risk preview, and Garage car/part/tune purchasing (`meta/economy.ts`); next: Street Board flyers & multi-class roster.
+- ✅ 3-class, 6-car roster: added `Kanjo R` (`Street`), `Strada EVO` (`Tuner`), and `Solstice LM` (`Super`) procedural silhouettes, class-matched AI rivals, and multi-class Garage navigation; next: Street Board flyers.
+- ✅ Difficulty & economy rebalance: sharper `Hard` AI pace with difficulty-scaled rival upgrades (`Street`/`Pro`/`Radical` on Hard), `$500` starting cash, steeper car/part pricing, and tuned race purses (`+50%` Hard risk bonus).
 - ✅ S1 Shinkai Summer daylight, painted signage and coastal colours done. Next up is building and street detail.
 - ✅ K1 district rules and modular Akiba shops are in place. Next up is D1’s Akiba landmarks and crossings.
 - ✅ D1 Akiba shopping canyon, commuter rail gateway, arcade bridge and individually named storefronts across 12 business types done. Next up is D2.

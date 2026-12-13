@@ -7,6 +7,7 @@ import { getCar } from '../car/cars';
 import * as THREE from 'three';
 import { AIDriver } from '../ai/AIDriver';
 import { Car } from '../car/Car';
+import { resolveLoadout } from '../car/customization';
 import { clearCarMaterials } from '../car/carMesh';
 import { createDevTools } from '../debug/devTools';
 import { routeOverlaySystem } from '../debug/routeOverlay';
@@ -15,7 +16,9 @@ import { PlayerInput } from '../input/PlayerInput';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { cityCrowdState, disposeCityBuild } from '../render/city';
 import { buildEnvironment, disposeEnvironment } from '../render/environment';
+import { LOOK_PRESETS } from '../render/lookPresets';
 import { createPostFx } from '../render/postfx';
+import { RENDER } from '../render/renderConfig';
 import type { DrivingRoute } from '../track/DrivingRoute';
 import { NetworkRoute } from '../track/NetworkRoute';
 import { buildNetworkMesh } from '../track/networkMesh';
@@ -154,6 +157,9 @@ export class Game {
   static async prepare(renderer: THREE.WebGLRenderer, setup: RaceSetup, pad: number | undefined, yieldFrame: () => Promise<void>) {
     const scene = new THREE.Scene();
     try {
+      const look = setup.look ?? 'daylight';
+      RENDER.lookPreset = look;
+      Object.assign(RENDER, LOOK_PRESETS[look]);
       const track = buildRoad(scene, setup.trackId);
       await yieldFrame();
       buildEnvironment(scene, track);
@@ -199,6 +205,11 @@ export class Game {
     const camera = this.camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 7000);
 
     const trackDef = getTrackDef(setup.trackId);
+    if (!prepared) {
+      const look = setup.look ?? 'daylight';
+      RENDER.lookPreset = look;
+      Object.assign(RENDER, LOOK_PRESETS[look]);
+    }
     const track = prepared ?? buildRoad(scene, setup.trackId);
     if (!prepared) buildEnvironment(scene, track);
     const fx = (this.fx = createPostFx(renderer, scene, camera));
@@ -213,12 +224,14 @@ export class Game {
       const slot = gridSlot(k, total, track.startS);
       const isPlayer = entrant.driver === 'player';
       const paint = entrantPaint(entrant, k);
+      const resolved = entrant.loadout ? resolveLoadout(entrant.loadout) : null;
+      const def = resolved ? { ...resolved.car, stats: resolved.stats } : getCar(entrant.carId);
       const color = paint.base;
       const aiDriven = !isPlayer || autopilot;
       const skill = entrant.driver === 'player' ? 1 : entrant.driver.ai.skill;
       const derived = aiDriven && setup.seed !== undefined ? deriveDriverSeed(setup.seed, k) : null;
       const driver = aiDriven ? new AIDriver(track, slot.aiLane, skill, derived?.phase, derived?.seed, trackDef.rivalPace === 'competitive', setup.difficulty) : null;
-      const car = new Car(track, physics, color, isPlayer ? 'player' : 'rival', driver, getCar(entrant.loadout?.carId ?? entrant.carId), paint);
+      const car = new Car(track, physics, color, isPlayer ? 'player' : 'rival', driver, def, paint, resolved?.mods);
       car.phys.placeAt(track.wrapS(slot.s), slot.lane);
       scene.add(car.vis.root);
       cars.push(car);

@@ -1,4 +1,5 @@
 import { PAINTS, resolveLoadout, type CarLoadout, type PaintSpec } from '../car/customization';
+import { LOOK_PRESET_IDS, type LookPresetId } from '../render/lookPresets';
 // Node-safe race setup: the single input describing a race (track, mode, laps, entrants, traffic,
 // optional seed and autopilot flag). URL flags are a dev shortcut that builds a RaceSetup.
 import { AI, type RaceDifficulty } from '../ai/aiConfig';
@@ -39,6 +40,8 @@ export interface RaceSetup {
   mode: RaceMode;
   /** Competitive circuit planning preset; flat routes retain their original AI. */
   difficulty?: RaceDifficulty;
+  /** Time-of-day look preset; defaults to 'daylight'. */
+  look?: LookPresetId;
   laps: number;
   entrants: RaceEntrant[];
   traffic: RaceTrafficSetup;
@@ -79,6 +82,7 @@ export function defaultRaceSetup(overrides: Partial<RaceSetup> = {}): RaceSetup 
     trackId,
     mode: overrides.mode ?? 'race',
     difficulty: overrides.difficulty ?? 'normal',
+    ...(overrides.look ? { look: overrides.look } : {}),
     laps: overrides.laps ?? RACE.laps,
     entrants,
     traffic: {
@@ -102,10 +106,13 @@ export function raceSetupFromSearch(search: string): RaceSetup {
   const seed = Number.isInteger(seedNum) ? (seedNum >>> 0) : undefined;
   const difficultyParam = params.get('difficulty');
   const difficulty = difficultyParam === 'easy' || difficultyParam === 'hard' ? difficultyParam : 'normal';
+  const lookParam = params.get('look');
+  const look = LOOK_PRESET_IDS.includes(lookParam as LookPresetId) ? (lookParam as LookPresetId) : undefined;
 
   const setup = defaultRaceSetup({
     trackId: trackDef.id,
     difficulty,
+    ...(look ? { look } : {}),
     laps,
     traffic: {
       enabled: params.has('traffic'),
@@ -195,7 +202,8 @@ export function buildRaceWorld(setup: RaceSetup): World<CarEntity> {
         driver = new AIDriver(track, slot.aiLane, skill, undefined, undefined, trackDef.rivalPace === 'competitive', setup.difficulty);
       }
     }
-    const phys = new CarPhysics(track, physics, getCar(entrant.loadout?.carId ?? entrant.carId).stats);
+    const stats = entrant.loadout ? resolveLoadout(entrant.loadout).stats : getCar(entrant.carId).stats;
+    const phys = new CarPhysics(track, physics, stats);
     phys.placeAt(track.wrapS(slot.s), slot.lane);
     cars.push({ phys, role: isPlayer ? 'player' : 'rival', driver });
   }

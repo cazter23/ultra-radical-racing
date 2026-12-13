@@ -1035,7 +1035,8 @@ export class AIDriver {
     const closeRacing = this.closeRacing(car, others, s);
     const profile = closeRacing ? COMPETITIVE_PACES.easy : this.profile;
     const planningBudget = closeRacing ? Math.min(this.cornerPlanningBudget, COMPETITIVE_AI.closeRacingBudget) : this.cornerPlanningBudget;
-    const L = AI.lookAheadBase + v * (this.competitive ? profile.lookAheadPerSpeed : AI.lookAheadPerSpeed);
+    const rawL = AI.lookAheadBase + v * (this.competitive ? profile.lookAheadPerSpeed : AI.lookAheadPerSpeed);
+    const L = this.competitive && (car.stats.maxSpeed > 70 || car.stats.accel > 35) ? Math.min(48, rawL) : rawL;
     const section = t.sampleAt(s, this.section);
     const p = t.sampleAt(s + L, this.pt);
     const ahead = t.sampleAt(s + Math.max(L + 22, AI.passRoomAhead), this.aheadSection);
@@ -1044,24 +1045,27 @@ export class AIDriver {
     const deficit = Math.max(0, 1 - this.skill);
     // Anchor straight cap near the car's drag-limited speed (~0.884 × car.stats.maxSpeed) and trade speed
     // against cornering grip via `archetype` so rivals battle on both straights and bends.
+    const topBase = this.competitive ? this.profile.topSpeedBase : AI.topSpeedBase;
+    const topSpread = this.competitive ? this.profile.topSpeedSpread : AI.topSpeedSpread;
+    const cornerSpread = this.competitive ? this.profile.cornerSkillSpread : AI.cornerSkillSpread;
     const speedShare = Math.max(
       0.76,
-      Math.min(1, this.pace.topSpeedBase - Math.max(0, deficit - 0.04) * this.pace.topSpeedSpread + this.archetype * AI.speedJitter),
+      Math.min(1, topBase - Math.max(0, deficit - 0.04) * topSpread + this.archetype * AI.speedJitter),
     );
     const cornerShare = Math.max(
       0.74,
-      Math.min(0.99, 1 - deficit * this.pace.cornerSkillSpread - this.archetype * AI.traitJitter),
+      Math.min(0.99, 1 - deficit * cornerSpread - this.archetype * AI.traitJitter),
     );
     const brakeScale = Math.max(
       1.0,
       Math.min(1.45, 1 + deficit * this.pace.brakePointSpread + (this.brakeBias + 1) * 0.5 * AI.traitJitter * 1.4),
     );
     let straightCap = car.stats.maxSpeed * speedShare * speedMul;
-    const pressure = this.catchupRevision === car.placementRevision && CATCHUP.enabled
-      ? this.catchup * Math.max(0, Math.min(2, CATCHUP.strength)) : 0;
+    const rawCatchup = this.raceDifficulty === 'hard' ? CATCHUP.strength * 2.2 : CATCHUP.strength;
+    const catchupStrength = CATCHUP.enabled ? Math.max(0, Math.min(2, rawCatchup)) : 0;
+    const pressure = this.catchupRevision === car.placementRevision ? this.catchup * catchupStrength : 0;
     const difficulty = DDA.enabled && this.difficultyRevision === car.placementRevision
       ? this.difficulty * Math.max(0, Math.min(1, DDA.strength)) : 0;
-    const catchupStrength = CATCHUP.enabled ? Math.max(0, Math.min(2, CATCHUP.strength)) : 0;
     const speedBonus = Math.max(-DDA.speedBonus, Math.min(Math.max(DDA.speedBonus, CATCHUP.speedBonus * catchupStrength),
       CATCHUP.speedBonus * pressure + DDA.speedBonus * difficulty));
     const accelBonus = Math.max(-DDA.accelBonus, Math.min(Math.max(DDA.accelBonus, CATCHUP.accelBonus * catchupStrength),
@@ -1075,8 +1079,12 @@ export class AIDriver {
       this.mistakeKind === 'earlyBrake' && this.mistakeT > 0
         ? baseHorizon * (1 + 0.4 * AI.mistakeStrength)
         : baseHorizon;
-    if (speedBonus > 0) effectiveHorizon = Math.max(effectiveHorizon,
-      peak * peak / (2 * Math.max(1, car.stats.brake * AI.brakeDecelFraction)) + AI.brakeBuffer + peak * AI.brakeReactionTime);
+    if (speedBonus > 0 || (this.competitive && (car.stats.maxSpeed > 70 || car.stats.accel > 35))) {
+      effectiveHorizon = Math.max(
+        effectiveHorizon,
+        peak * peak / (2 * Math.max(1, car.stats.brake * AI.brakeDecelFraction)) + AI.brakeBuffer + peak * AI.brakeReactionTime,
+      );
+    }
     let maxC = 0;
     let peakSignedC = 0;
     let nearMaxC = 0;
@@ -1120,7 +1128,7 @@ export class AIDriver {
     const effectiveGrip = planningBudget * cornerShare;
     let cornerTarget = this.competitive
       ? cornerApproachSpeed(t, s, effectiveHorizon, v, car.stats.brake, effectiveGrip,
-          Math.min(planningBudget, closeRacing ? COMPETITIVE_AI.closeSustainedBudget : COMPETITIVE_AI.sustainedCornerBudget) * cornerShare)
+          Math.min(planningBudget, closeRacing ? COMPETITIVE_AI.closeSustainedBudget : this.profile.sustainedCornerBudget) * cornerShare)
       : Math.sqrt(effectiveGrip / Math.max(maxC, 1e-4));
     if (this.mistakeT > 0) {
       if (this.mistakeKind === 'earlyBrake') {
@@ -1585,7 +1593,10 @@ export class AIDriver {
     const f = dx * fx + dz * fz;
     const r = dx * -fz + dz * fx;
     const angle = Math.atan2(r, f);
-    o.steer = Math.max(-1, Math.min(1, angle * (this.competitive ? profile.steerGain : AI.steerGain)));
+    const steerGain = this.competitive
+      ? profile.steerGain * Math.min(1, 2.4 / Math.max(1, car.stats.steerRateLow))
+      : AI.steerGain;
+    o.steer = Math.max(-1, Math.min(1, angle * steerGain));
 
     // --- 6. Speed control: coast above straight cap, brake only for corners or blockers ---
     if (blocker && !blockerObs) {
@@ -1835,12 +1846,12 @@ export class AIDriver {
     }
 
     const deficit = Math.max(0, 1 - this.skill);
-    const cornerShare = Math.max(0.74, Math.min(0.99, 1 - deficit * COMPETITIVE_AI.cornerSkillSpread - this.archetype * AI.traitJitter));
+    const cornerShare = Math.max(0.74, Math.min(0.99, 1 - deficit * this.profile.cornerSkillSpread - this.archetype * AI.traitJitter));
     const closeRacing = this.closeRacing(car, others, s);
     const budget = closeRacing
       ? Math.min(this.cornerPlanningBudget, COMPETITIVE_AI.closeRacingBudget) : this.cornerPlanningBudget;
     const runway = nitroRunwayTime(this.track, s, v, car.stats, budget * cornerShare,
-      Math.min(budget, closeRacing ? COMPETITIVE_AI.closeSustainedBudget : COMPETITIVE_AI.sustainedCornerBudget) * cornerShare);
+      Math.min(budget, closeRacing ? COMPETITIVE_AI.closeSustainedBudget : this.profile.sustainedCornerBudget) * cornerShare);
     const burstLimit = COMPETITIVE_AI.nitroBurstMax + tactical * COMPETITIVE_AI.nitroTacticalBurstBonus;
     if (this.nitroActive) {
       this.nitroBurstT += dt;

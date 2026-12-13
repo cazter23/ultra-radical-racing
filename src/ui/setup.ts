@@ -1,7 +1,19 @@
 import { carRatings, getCar } from '../car/cars';
-import { CUSTOM_SLOTS, PAINTS } from '../car/customization';
+import {
+  CALIPERS, CUSTOM_SLOTS, DRIFT_TIERS, ENGINE_TIERS, HEADLIGHTS, LIVERIES,
+  PAINTS, RIM_FINISHES, STANCES, TURBO_TIERS, TYRE_TIERS, UNDERGLOWS, WHEELS, WINGS,
+  resolveLoadout, type CarLoadout,
+} from '../car/customization';
 import { isUnlocked } from '../meta/access';
 import { carsFor, classesFor, MODES, type Mode, type Options } from '../meta/catalog';
+import {
+  carPrice,
+  computeRisk,
+  estimateFirstPlacePurse,
+  formatCash,
+  itemPrice,
+} from '../meta/economy';
+import { buyCar, buyParts, isCarOwned, isSlotOwned, loadoutFor } from '../meta/garage';
 import { getTrackDef, TRACKS } from '../tracks/registry';
 import { artwork, circuit } from './circuit';
 import type { Context, Player, Screen } from './stack';
@@ -10,9 +22,20 @@ import { bars, button, content, el, grid, list, option, screen, tabs } from './w
 // Fictional marque artwork is presentation-only. Unbranded cars still use the class strip.
 const marques: Record<string, [string, string]> = {
   'shinkai-rs': ['Aomi', 'M0 30 28 2H46L18 30ZM25 30 48 7 65 30H49L46 24H34Z'],
+  'kanjo-r': ['Kuroi', 'M0 2H16V14L36 2H56L30 17L58 32H38L16 19V32H0Z'],
   'breaker-gt': ['Redline Works', 'M0 4H63L55 12H36L32 17H51L36 32H22L28 24H13L21 14H9Z'],
+  'strada-evo': ['Kazan', 'M4 32L24 2H40L60 32H44L32 13L20 32ZM24 22H40L32 32Z'],
   'vector-s': ['Velora', 'M0 1H19L30 20 45 1H64L36 31H25ZM24 1H40L31 13Z'],
+  'solstice-lm': ['Velora', 'M0 1H19L30 20 45 1H64L36 31H25ZM24 1H40L31 13Z'],
 };
+
+type ModTab = 'paint' | 'wheels' | 'body' | 'tune';
+const MOD_TABS: readonly { id: ModTab; label: string }[] = [
+  { id: 'paint', label: 'Paint' },
+  { id: 'wheels', label: 'Wheels' },
+  { id: 'body', label: 'Body' },
+  { id: 'tune', label: 'Tune' },
+];
 
 function imprint(id: string, index: number, count: number) {
   const line = el('div', 'imprint');
@@ -47,99 +70,379 @@ function track(next: () => void) {
 export function picker(player: Player, done: () => void, mode?: Mode) {
   const classes = classesFor(...(mode ? [mode] : []));
   let group = classes.find(c => c.id === getCar(player.loadout.carId).class) ?? classes[0];
+  let activeTab: ModTab = 'paint';
   return screen('picker', mode ? 'Select car' : 'Garage', (body, ctx) => {
     const cards = grid();
     const byline = el('div', 'byline');
     byline.setAttribute('aria-live', 'polite');
     const specs = el('section', 'specs');
-    const confirm = button(mode ? 'Continue' : 'Done', done, 'primary');
+    const confirm = button(mode ? 'Continue' : 'Done', () => finish(), 'primary');
     const paints = CUSTOM_SLOTS.paint.options.map(o => PAINTS.find(p => p.id === o.id)!);
-    const available = paints.filter(p => isUnlocked('paint', p.id));
-    const swatches = el('div', 'swatches');
-    const paint = option('Paint', available.map(p => p.id), player.loadout.slots.paint, id => {
-      player.loadout.slots.paint = id;
-      update();
-    }, id => {
-      const paint = paints.find(p => p.id === id);
-      return paint ? paint.name + ' · ' + paint.spec.finish : 'Locked';
-    });
-    paint.disabled = !available.length;
-    for (const p of paints) {
-      const b = content('paint', p.id, button('', () => {
-        paint.focus();
-        paint.select(p.id);
-      }));
-      b.title = p.name + ' / ' + p.spec.finish;
-      b.setAttribute('aria-label', b.title);
-      b.className = p.spec.finish;
-      b.style.backgroundColor = '#' + p.spec.base.toString(16).padStart(6, '0');
-      b.tabIndex = -1;
-      swatches.append(b);
+
+    let previewCarId = player.loadout.carId;
+    let previewSlots = { ...loadoutFor(ctx.garage, previewCarId).slots };
+    const previewLoadout = (): CarLoadout => ({ carId: previewCarId, slots: previewSlots });
+
+    const finish = () => {
+      player.loadout = loadoutFor(ctx.garage, ctx.garage.activeCarId);
+      done();
+    };
+
+    const cashPill = el('div', 'cash-pill');
+    const cashValue = el('strong', '');
+    cashPill.append(el('small', '', ctx.freeAll ? 'Free Play' : 'Cash'), cashValue);
+    const updateCash = () => {
+      cashValue.textContent = ctx.freeAll ? 'Unlocked' : formatCash(ctx.garage.cash);
+    };
+    updateCash();
+
+    const modTabs = el('nav', 'mod-tabs');
+    const modPanel = el('div', 'mod-panel');
+    const buyBar = el('div', 'buy-bar');
+    const tabButtons = new Map<ModTab, HTMLButtonElement>();
+    for (const tab of MOD_TABS) {
+      const b = button(tab.label, () => {
+        activeTab = tab.id;
+        renderTab();
+        update();
+      });
+      tabButtons.set(tab.id, b);
+      modTabs.append(b);
     }
+
+    let activeRows: { row: HTMLButtonElement; key: string }[] = [];
+    function slotRow(name: string, key: string, listOpts: readonly { id: string; name: string }[]) {
+      const current = previewSlots[key] ?? CUSTOM_SLOTS[key].default;
+      const row = option(name, listOpts.map(o => o.id), current, id => {
+        previewSlots[key] = id;
+        if (isCarOwned(ctx.garage, previewCarId, ctx.freeAll)
+          && isSlotOwned(ctx.garage, previewCarId, key, id, ctx.freeAll)) {
+          loadoutFor(ctx.garage, previewCarId).slots[key] = id;
+          ctx.saveGarage();
+        }
+        update();
+      }, id => {
+        const baseName = listOpts.find(o => o.id === id)?.name ?? listOpts[0].name;
+        const owned = isSlotOwned(ctx.garage, previewCarId, key, id, ctx.freeAll);
+        const price = itemPrice(key, id);
+        return !owned && price > 0 ? `${baseName} · ${formatCash(price)}` : baseName;
+      });
+      activeRows.push({ row, key });
+      return row;
+    }
+
+    let swatches: HTMLElement | null = null;
+    function renderTab() {
+      for (const [id, b] of tabButtons) b.classList.toggle('active', id === activeTab);
+      swatches = null;
+      activeRows = [];
+      if (activeTab === 'paint') {
+        const currentPaint = previewSlots.paint ?? CUSTOM_SLOTS.paint.default;
+        const paintRow = option('Paint', paints.map(p => p.id), currentPaint, id => {
+          previewSlots.paint = id;
+          if (isCarOwned(ctx.garage, previewCarId, ctx.freeAll)
+            && isSlotOwned(ctx.garage, previewCarId, 'paint', id, ctx.freeAll)) {
+            loadoutFor(ctx.garage, previewCarId).slots.paint = id;
+            ctx.saveGarage();
+          }
+          update();
+        }, id => {
+          const p = paints.find(x => x.id === id) ?? paints[0];
+          const owned = isSlotOwned(ctx.garage, previewCarId, 'paint', id, ctx.freeAll);
+          const price = itemPrice('paint', id);
+          const tag = !owned && price > 0 ? ` · ${formatCash(price)}` : '';
+          return `${p.name} · ${p.spec.finish}${tag}`;
+        });
+        activeRows.push({ row: paintRow, key: 'paint' });
+        const swatchBox = el('div', 'swatches');
+        for (const p of paints) {
+          const owned = isSlotOwned(ctx.garage, previewCarId, 'paint', p.id, ctx.freeAll);
+          const price = itemPrice('paint', p.id);
+          const b = button('', () => {
+            paintRow.focus();
+            paintRow.select(p.id);
+          });
+          b.title = p.name + ' / ' + p.spec.finish + (!owned && price > 0 ? ' · ' + formatCash(price) : '');
+          b.setAttribute('aria-label', b.title);
+          b.className = p.spec.finish;
+          if (!owned) b.classList.add('unowned');
+          b.style.backgroundColor = '#' + p.spec.base.toString(16).padStart(6, '0');
+          b.classList.toggle('chosen', p.id === currentPaint);
+          b.tabIndex = -1;
+          if (!owned && price > 0) b.append(el('small', 'price', formatCash(price)));
+          swatchBox.append(b);
+        }
+        swatches = swatchBox;
+        modPanel.replaceChildren(paintRow, swatchBox, slotRow('Livery', 'livery', LIVERIES));
+      } else if (activeTab === 'wheels') {
+        modPanel.replaceChildren(
+          slotRow('Rim Style', 'wheels', WHEELS),
+          slotRow('Rim Finish', 'rimFinish', RIM_FINISHES),
+          slotRow('Calipers', 'caliper', CALIPERS),
+          slotRow('Stance', 'stance', STANCES),
+        );
+      } else if (activeTab === 'body') {
+        modPanel.replaceChildren(
+          slotRow('Rear Wing', 'wing', WINGS),
+          slotRow('Headlights', 'headlights', HEADLIGHTS),
+          slotRow('Underglow', 'underglow', UNDERGLOWS),
+        );
+      } else {
+        modPanel.replaceChildren(
+          slotRow('Engine', 'engine', ENGINE_TIERS),
+          slotRow('Turbo', 'turbo', TURBO_TIERS),
+          slotRow('Tyres', 'tyres', TYRE_TIERS),
+          slotRow('Drift Kit', 'drift', DRIFT_TIERS),
+        );
+      }
+    }
+
+    let specsKey = '';
     function update() {
-      const { carId, slots } = player.loadout;
+      const carId = previewCarId;
       const car = getCar(carId);
-      const valid = car.class === group?.id && isUnlocked('class', car.class) && isUnlocked('car', carId);
-      confirm.disabled = !valid || !isUnlocked('paint', slots.paint);
+      const loadout = previewLoadout();
+      const resolved = resolveLoadout(loadout);
+      const validClass = car.class === group?.id && isUnlocked('class', car.class);
+      const carOwned = isCarOwned(ctx.garage, carId, ctx.freeAll);
+
       for (const b of cards.children) b.classList.toggle('chosen', b.id === carId);
-      paints.forEach((p, i) => swatches.children[i].classList.toggle('chosen', p.id === slots.paint));
+      if (swatches) {
+        paints.forEach((p, i) => swatches!.children[i]?.classList.toggle('chosen', p.id === resolved.slots.paint));
+      }
+      for (const { row, key } of activeRows) {
+        const val = resolved.slots[key];
+        const owned = isSlotOwned(ctx.garage, carId, key, val, ctx.freeAll);
+        const price = itemPrice(key, val);
+        row.classList.toggle('unowned', !owned && price > 0);
+        row.classList.toggle('cant-afford', !owned && price > ctx.garage.cash);
+      }
+
       if (byline.dataset.car !== carId) {
         byline.dataset.car = carId;
         const index = [...cards.children].findIndex(b => b.id === carId);
         cards.style.setProperty('--selected', String(index));
         byline.replaceChildren(imprint(carId, index, cards.childElementCount));
-        specs.replaceChildren(bars(carRatings(car)), el('p', '', car.tagline));
       }
-      if (valid) ctx.preview(player.loadout, mode ? 'picker' : 'garage');
-    }
-    function showGroup() {
-      cards.replaceChildren();
-      if (!group || !isUnlocked('class', group.id)) { update(); return; }
-      for (const car of carsFor(group.id)) {
-        const b = content('car', car.id, button(car.name, () => {}));
-        b.onclick = event => {
-          choose();
-          // A pointer picks for preview. Enter and gamepad confirm also advance.
-          if (!event.detail && !confirm.disabled) done();
+      const nextSpecs = `${carId}:${resolved.slots.engine}:${resolved.slots.turbo}:${resolved.slots.tyres}:${resolved.slots.drift}`;
+      if (specsKey !== nextSpecs) {
+        specsKey = nextSpecs;
+        const baseRatings = carRatings(car);
+        const tunedRatings = carRatings({ ...car, stats: resolved.stats });
+        specs.replaceChildren(bars(tunedRatings, baseRatings), el('p', '', car.tagline));
+      }
+
+      const pending: { slotKey: string; id: string; price: number }[] = [];
+      for (const [slotKey, id] of Object.entries(resolved.slots)) {
+        if (!isSlotOwned(ctx.garage, carId, slotKey, id, ctx.freeAll)) {
+          pending.push({ slotKey, id, price: itemPrice(slotKey, id) });
+        }
+      }
+
+      if (!carOwned) {
+        const price = carPrice(carId);
+        const canAfford = ctx.garage.cash >= price;
+        confirm.textContent = canAfford ? `Buy · ${formatCash(price)}` : `Need ${formatCash(price)}`;
+        confirm.disabled = !canAfford || !validClass;
+        confirm.onclick = () => {
+          if (!buyCar(ctx.garage, carId)) return;
+          player.loadout = loadoutFor(ctx.garage, carId);
+          previewSlots = { ...player.loadout.slots };
+          ctx.saveGarage();
+          updateCash();
+          showGroup();
+          cards.querySelector<HTMLButtonElement>(`button[id="${carId}"]`)?.focus();
         };
-        const choose = () => { player.loadout.carId = car.id; update(); };
+        if (pending.length > 0) {
+          buyBar.replaceChildren(el('span', 'buy-note', 'Buy car to install parts'));
+        } else {
+          buyBar.replaceChildren();
+        }
+      } else {
+        confirm.textContent = mode ? 'Continue' : 'Done';
+        confirm.disabled = !validClass;
+        confirm.onclick = () => finish();
+        if (pending.length > 0) {
+          const total = pending.reduce((sum, item) => sum + item.price, 0);
+          const canAfford = ctx.garage.cash >= total;
+          const label = canAfford
+            ? `Buy ${pending.length === 1 ? 'Part' : `${pending.length} Parts`} · ${formatCash(total)}`
+            : `Need ${formatCash(total)}`;
+          const buyBtn = button(label, () => {
+            if (!buyParts(ctx.garage, carId, pending)) return;
+            player.loadout = loadoutFor(ctx.garage, carId);
+            previewSlots = { ...player.loadout.slots };
+            ctx.saveGarage();
+            updateCash();
+            renderTab();
+            update();
+          }, 'buy-btn');
+          buyBtn.disabled = !canAfford;
+          const revertBtn = button('Revert', () => {
+            previewSlots = { ...loadoutFor(ctx.garage, carId).slots };
+            renderTab();
+            update();
+          }, 'revert-btn');
+          buyBar.replaceChildren(buyBtn, revertBtn);
+        } else {
+          buyBar.replaceChildren();
+        }
+      }
+
+      if (validClass) ctx.preview(loadout, mode ? 'picker' : 'garage');
+    }
+
+    function selectCar(carId: string) {
+      const changed = previewCarId !== carId;
+      previewCarId = carId;
+      if (changed) {
+        previewSlots = { ...loadoutFor(ctx.garage, carId).slots };
+      }
+      if (isCarOwned(ctx.garage, carId, ctx.freeAll)) {
+        ctx.garage.activeCarId = carId;
+        player.loadout = loadoutFor(ctx.garage, carId);
+        if (changed) ctx.saveGarage();
+      }
+      if (changed) renderTab();
+      update();
+    }
+
+    const classButtons = new Map<string, HTMLButtonElement>();
+    function showGroup() {
+      for (const [id, b] of classButtons) b.classList.toggle('active', id === group?.id);
+      byline.dataset.car = '';
+      cards.replaceChildren();
+      if (!group || !isUnlocked('class', group.id)) { renderTab(); update(); return; }
+      const groupCars = carsFor(group.id);
+      if (!groupCars.some(c => c.id === previewCarId)) {
+        const preferred = groupCars.find(c => isCarOwned(ctx.garage, c.id, ctx.freeAll)) ?? groupCars[0];
+        if (preferred) {
+          previewCarId = preferred.id;
+          previewSlots = { ...loadoutFor(ctx.garage, previewCarId).slots };
+        }
+      }
+      for (const car of groupCars) {
+        const owned = isCarOwned(ctx.garage, car.id, ctx.freeAll);
+        const price = carPrice(car.id);
+        const b = button(car.name, () => {});
+        b.onclick = event => {
+          selectCar(car.id);
+          // A pointer picks for preview. Enter and gamepad confirm also advance on owned cars.
+          if (!event.detail) {
+            if (isCarOwned(ctx.garage, car.id, ctx.freeAll)) finish();
+            else if (!confirm.disabled) confirm.focus();
+          }
+        };
         b.id = car.id;
-        b.onfocus = choose;
-        b.autofocus = player.loadout.carId === car.id;
+        if (!owned && price > 0) {
+          b.classList.add('locked');
+          b.append(el('small', 'price', formatCash(price)));
+        }
+        b.onfocus = () => selectCar(car.id);
+        b.autofocus = previewCarId === car.id;
         b.prepend(el('small', '', String(cards.childElementCount + 1).padStart(2, '0')));
         cards.append(b);
       }
-      const first = cards.querySelector('button:enabled');
-      if (first && !cards.querySelector('button[autofocus]:enabled')) player.loadout.carId = first.id;
+      cards.style.setProperty('--count', String(Math.max(1, cards.childElementCount)));
+      renderTab();
       update();
     }
-    const strip = tabs(...classes.map(c => content('class', c.id, button(c.name, () => {
-      group = c;
-      showGroup();
-      cards.querySelector<HTMLButtonElement>('button:enabled')?.focus();
-    }))));
+    const strip = tabs(...classes.map(c => {
+      const b = content('class', c.id, button(c.name, () => {
+        group = c;
+        showGroup();
+        cards.querySelector<HTMLButtonElement>('button:enabled')?.focus();
+      }));
+      classButtons.set(c.id, b);
+      return b;
+    }));
     strip.prepend(el('span', '', 'P' + (player.index + 1)));
-    body.append(strip, byline, specs, paint, swatches, cards, confirm);
+    body.append(strip, cashPill, byline, specs, modTabs, modPanel, buyBar, cards, confirm);
     showGroup();
+  }, backCtx => {
+    player.loadout = loadoutFor(backCtx.garage, backCtx.garage.activeCarId);
+    backCtx.nav.pop();
   });
 }
+
+const LOOK_LABELS: Record<string, string> = {
+  daylight: 'Daylight',
+  goldenHour: 'Golden Hour',
+  dusk: 'Dusk',
+  night: 'Night',
+};
 
 function options(mode: Mode, next: () => void) {
   return screen('board', 'Options', (body, ctx) => {
     const route = getTrackDef(ctx.trackId);
-    body.append(el('p', '', route.name + '   /   ' + ctx.players.map(p => getCar(p.loadout.carId).name).join(' + ')));
+    const className = (id: string) => classesFor().find(c => c.id === getCar(id).class)?.name ?? getCar(id).class;
+    body.append(el('p', '', route.name + '   /   ' + ctx.players.map(p => `${getCar(p.loadout.carId).name} (${className(p.loadout.carId)})`).join(' + ')));
+
+    const defaults = Object.fromEntries(mode.options.map(o => [o.key, o.default])) as unknown as Options;
+    const riskCard = el('aside', 'risk-card');
+    const renderRisk = () => {
+      const merged = { ...defaults, ...ctx.options };
+      const trafficAvail = mode.options.find(o => o.key === 'traffic')?.available;
+      const traffic = trafficAvail && !trafficAvail(route) ? false : merged.traffic;
+      const riskOpts = {
+        laps: merged.laps,
+        difficulty: merged.difficulty,
+        traffic,
+        look: merged.look,
+        rivals: merged.rivals,
+      };
+      const risk = computeRisk(riskOpts);
+      const est = estimateFirstPlacePurse(riskOpts);
+
+      const multCls = risk.multiplier >= 1.4 ? ' high' : risk.multiplier < 1 ? ' low' : '';
+      const hero = el('div', 'risk-hero');
+      hero.append(el('strong', 'risk-mult' + multCls, `×${risk.multiplier.toFixed(2)}`), el('span', '', 'Risk Multiplier'));
+
+      const listBox = el('div', 'risk-list');
+      if (risk.tags.length === 0) {
+        const line = el('div');
+        line.append(el('span', '', 'Standard race'), el('strong', '', '×1.00'));
+        listBox.append(line);
+      } else {
+        for (const tag of risk.tags) {
+          const pct = Math.round(tag.delta * 100);
+          const line = el('div');
+          line.append(
+            el('span', '', `${tag.label} · ${tag.detail}`),
+            el('strong', tag.delta < 0 ? 'neg' : 'pos', `${pct > 0 ? '+' : ''}${pct}%`),
+          );
+          listBox.append(line);
+        }
+      }
+
+      const estBox = el('div', 'risk-est');
+      estBox.append(
+        el('div', 'risk-est-row'),
+        el('small', 'risk-note', 'Plus fastest lap, near-miss, drift & clean-lap bonuses'),
+      );
+      estBox.firstElementChild!.append(el('span', '', 'Est. 1st Place'), el('strong', '', formatCash(est)));
+
+      riskCard.replaceChildren(el('h2', '', 'Payout & Risk'), hero, listBox, estBox);
+    };
+
     const rows = mode.options.map(o => {
-      const row = option<Options[keyof Options]>(o.name, o.values, ctx.options[o.key] ?? o.default,
-        value => { ctx.options = { ...ctx.options, [o.key]: value }; });
+      const label = o.key === 'look'
+        ? (v: Options[keyof Options]) => LOOK_LABELS[String(v)] ?? String(v)
+        : undefined;
+      const row = option<Options[keyof Options]>(o.name, o.values, ctx.options[o.key] ?? o.default, value => {
+        ctx.options = { ...ctx.options, [o.key]: value };
+        renderRisk();
+      }, label);
       if (o.available && !o.available(route)) {
         row.disabled = true;
         row.querySelector('strong')!.textContent = 'Unavailable';
       }
       return row;
     });
+    renderRisk();
     const start = button('Start', next, 'primary');
     start.autofocus = true;
-    body.append(list(...rows, start));
+    body.append(list(...rows, start), riskCard);
   });
 }
 
@@ -158,29 +461,22 @@ function begin(ctx: Context, mode: Mode) {
   for (const step of mode.steps) {
     const players = step === 'car' ? ctx.players : [ctx.players[0]];
     for (const player of players) {
-      const i = steps.length;
-      const next = () => advance(i + 1);
-      steps.push(() => {
-        switch (step) {
-          case 'track': return track(next);
-          case 'car': return picker(player, next, mode);
-          case 'options': return options(mode, next);
-        }
-      });
+      const next = () => advance(index + 1);
+      const index = steps.length;
+      steps.push(step === 'track' ? () => track(next)
+        : step === 'car' ? () => picker(player, next, mode)
+          : () => options(mode, next));
     }
   }
   advance(0);
 }
 
 export function setup(ctx: Context) {
-  if (MODES.length === 1) {
-    if (isUnlocked('mode', MODES[0].id)) begin(ctx, MODES[0]);
-    return;
-  }
+  if (MODES.length === 1) return begin(ctx, MODES[0]);
   ctx.nav.push(screen('board', 'Select mode', body => {
     body.append(grid(...MODES.map(m => {
-      const b = content('mode', m.id, button(m.name, () => begin(ctx, m)));
-      b.append(el('small', '', m.description));
+      const b = content('mode', m.id, button('', () => begin(ctx, m)));
+      b.append(el('strong', '', m.name), el('small', '', m.description));
       return b;
     })));
   }));
