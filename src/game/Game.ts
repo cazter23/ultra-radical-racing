@@ -5,6 +5,7 @@ import { crowdSystem } from '../render/meetPeople';
 // `raceSetup.ts` and `world.ts` instead.
 import * as THREE from 'three';
 import { Car } from '../car/Car';
+import { rememberLivery } from './racerIdentity';
 import { gridGraphics } from '../car/crews';
 import { resolveLoadout } from '../car/customization';
 import { clearCarMaterials } from '../car/carMesh';
@@ -219,6 +220,7 @@ export class Game {
           }
         }
         const car = new Car(track, physics, paint.base, role, driver, definition, paint, mods);
+        rememberLivery(car, mods);
         scene.add(car.vis.root);
         return car;
       },

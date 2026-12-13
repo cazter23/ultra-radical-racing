@@ -1,3 +1,4 @@
+import { gridIdentities, paintBadge } from '../game/racerIdentity';
 import type { Car } from '../car/Car';
 import { PAINTS, resolveLoadout } from '../car/customization';
 import type { World } from '../game/world';
@@ -155,7 +156,7 @@ export function results(
   header.append(el('th', '', 'Pos'), el('th', '', 'Racer'), el('th', 'rh-num', 'Time'), el('th', 'rh-num', 'Best lap'));
   const rows = table.createTBody();
   const fastest = Math.min(...order.flatMap(r => r.lapTimes));
-  const rivals = world.cars.filter(c => c !== world.player);
+  const identities = gridIdentities(world);
   const playerResult = order.find(r => r.car === world.player)!;
   const place = playerResult.position;
   const trackId = trackDefForRoute(world.track)?.id;
@@ -166,11 +167,12 @@ export function results(
     const player = r.car === world.player;
     if (player) row.className = 'rh-you';
     const car = world.cars.find(c => c === r.car)!;
-    const swatch = el('span', 'rh-swatch');
-    swatch.style.background = '#' + car.hex.toString(16).padStart(6, '0');
+    const swatch = el('span', 'rh-badge');
+    const identity = identities.get(car)!;
+    paintBadge(swatch, car, identity);
     row.insertCell().textContent = String(r.position);
     const racer = row.insertCell();
-    racer.append(swatch, player ? 'YOU' : 'RIVAL ' + (rivals.indexOf(car) + 1));
+    racer.append(swatch, identity.name);
     const time = row.insertCell();
     time.className = 'rh-num';
     if (r.finishTime !== null) time.append(roll(formatTime(r.finishTime)));
@@ -199,7 +201,7 @@ export function results(
       const total = roll(formatSignedCash(payout.total));
       total.classList.add('payout-total');
       head.append(
-        el('span', '', payout.autopilot ? 'Autopilot · No Payout' : 'Earnings'),
+        el('span', '', payout.autopilot ? 'Autopilot · No Payout' : 'Race settlement'),
         total,
         el('small', 'payout-bank', 'Bank ' + formatCash(balance ?? 0)),
       );
@@ -236,8 +238,10 @@ export function results(
     const best = trackId && personalBestLine(ctx.garage.bestTimes[trackId]?.[carId], playerResult.lapTimes.length);
     body.append(podium, el('h2', '', 'Results'), el('p', '', track), table);
     if (best) {
-      const records = progress?.lapImproved || progress?.raceImproved ? 'New personal best · ' : '';
-      body.append(el('p', 'reward', records + best));
+      const records = progress?.lapImproved || progress?.raceImproved;
+      const record = el('p', 'reward', best);
+      if (records) record.prepend(el('span', 'stamp', 'New personal best'));
+      body.append(record);
     }
     for (const reward of progress?.unlocked ?? []) body.append(el('p', 'reward', `Unlocked ${reward}`));
     body.append(rewardEl, list(button('Retry', ctx.retry), button('Next', () => ctx.home(true)), button('Menu', () => ctx.home())));

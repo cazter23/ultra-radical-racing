@@ -1,7 +1,6 @@
-// Per-frame, browser-only race HUD: countdown, live position/lap/timers, lap flashes, finish banner,
-// a speed / gear / RPM / nitro cluster, a circuit minimap and a style callout feed. Read-only against
-// `world` and bus events. Every DOM write is dirty-checked, and the per-frame path builds no strings
-// unless a shown value changed (bars use precomputed transforms, minimap markers use SVG DOM numbers).
+import { gridIdentities, paintBadge } from '../racerIdentity';
+import { instruments } from './raceInstruments';
+import { NetworkRoute } from '../../track/NetworkRoute';
 import type { Car } from '../../car/Car';
 import { presentationSpeed } from '../../car/drivetrain';
 import { DRIVETRAIN } from '../../car/drivetrainConfig';
@@ -11,8 +10,8 @@ import { FX } from '../fx';
 import { RACE } from '../raceConfig';
 import type { System } from '../system';
 import type { World } from '../world';
+import type { CarRaceState } from './race';
 
-const STYLE_ID = 'race-hud-style';
 const ROOT_ID = 'race-hud';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -22,17 +21,22 @@ const LAP_FLASH_DURATION = 2.0;
 const LAP_FLASH_FADE = 0.55;
 
 const MAP_SIZE = 200;
-const MAP_PAD = 14;
+const MAP_PAD = 16;
 const MAP_SAMPLES = 360;
+const TACH_SEGMENTS = 24;
+
 const CALLOUT_LIFE = 1.6;
 const CALLOUT_SLOTS = 3;
 const NEAR_MISS_COMBO_WINDOW = 2.5;
-/** Drift points per metre travelled while drifting. */
 const DRIFT_POINTS_PER_M = 10;
 const DRIFT_MIN_POINTS = 50;
-/** Forward speed (m/s) below which the gear readout shows R. */
 const REVERSE_SPEED = -0.5;
 const GEAR_LABELS = ['N', '1', '2', '3', '4', '5', '6', '7', '8'];
+/** Throttle Lap-1 metre-gap text updates in the timing tower so numbers stay calm. */
+const GAP_REFRESH_INTERVAL = 0.25;
+const LAP_ROW_FLASH_SEC = 1.6;
+const NITRO_GAIN_FLASH_SEC = 0.45;
+const SHIFT_POP_SEC = 0.12;
 
 export function ordinal(n: number): string {
   const mod100 = n % 100;
@@ -108,7 +112,35 @@ export function barStep(v: number): number {
   if (v >= 1) return BAR_STEPS;
   return Math.round(v * BAR_STEPS);
 }
-const SCALE_X = Array.from({ length: BAR_STEPS + 1 }, (_, i) => `scaleX(${i / BAR_STEPS})`);
+
+/** Map a normalised RPM [0..1] into discrete lit LED segments [0..totalSegments]. */
+export function tachLitSegments(rpmNorm: number, totalSegments = TACH_SEGMENTS): number {
+  if (!(rpmNorm > 0) || totalSegments <= 0) return 0;
+  if (rpmNorm >= 1) return totalSegments;
+  return Math.round(rpmNorm * totalSegments);
+}
+
+export interface RacerLapDisplay {
+  /** Most recently completed lap time in seconds, or null if still on Lap 1. */
+  lastLap: number | null;
+  /** True when this racer holds (or ties) the overall fastest lap of the race. */
+  isFastest: boolean;
+}
+
+/** Pick what lap time to show for a racer row in the live timing tower. */
+export function selectRacerLapDisplay(
+  lapTimes: readonly number[],
+  overallFastest: number,
+): RacerLapDisplay {
+  if (lapTimes.length === 0) return { lastLap: null, isFastest: false };
+  const lastLap = lapTimes[lapTimes.length - 1];
+  let best = Infinity;
+  for (let i = 0; i < lapTimes.length; i++) {
+    if (lapTimes[i] < best) best = lapTimes[i];
+  }
+  const isFastest = Number.isFinite(overallFastest) && best <= overallFastest + 1e-6;
+  return { lastLap, isFastest };
+}
 
 /** The track ribbon as an SVG path in minimap space, plus the fit and the start point. */
 export function minimapOutline(track: DrivingRoute, samples = MAP_SAMPLES) {
@@ -128,217 +160,8 @@ export function minimapOutline(track: DrivingRoute, samples = MAP_SAMPLES) {
   return { d: d + 'Z', fit, startX: minimapX(fit, xs[0]), startY: minimapY(fit, zs[0]) };
 }
 
-const CSS = `
-#${ROOT_ID} {
-  --rh-navy: rgba(16, 27, 56, 0.9);
-  --rh-ink: #101B38;
-  --rh-cyan: var(--cyan, #00E5FF);
-  --rh-mag: var(--magenta, #FF246A);
-  --rh-yel: var(--yellow, #FFDA28);
-  --rh-white: var(--white, #FFF8E9);
-  --rh-skew: var(--skew, -12deg);
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  user-select: none;
-  font: 600 2.4vh/1 Teko, "Barlow Condensed", sans-serif;
-  color: var(--rh-white);
-  text-transform: uppercase;
-  font-variant-numeric: tabular-nums;
-  z-index: 10;
-}
-#${ROOT_ID} [hidden] { display: none !important; }
-
-#${ROOT_ID} .rh-panel {
-  position: fixed;
-  background: var(--rh-navy);
-  border-left: 0.6vh solid var(--rh-cyan);
-  padding: 1vh 1.8vh;
-  transform: skewX(var(--rh-skew));
-  box-shadow: 0 0.6vh 1.6vh rgba(5, 8, 20, 0.35);
-}
-#${ROOT_ID} .rh-panel > * { transform: skewX(calc(-1 * var(--rh-skew))); }
-
-#${ROOT_ID} .rh-label {
-  font: 600 1.8vh/1 "Barlow Condensed", sans-serif;
-  letter-spacing: 0.1em;
-  color: #9FB3D9;
-}
-
-/* --- Top: position / lap, timers --- */
-#${ROOT_ID} .rh-left { top: 2.4vh; left: 3vh; display: flex; align-items: flex-start; gap: 2.4vh; }
-#${ROOT_ID} .rh-right { top: 2.4vh; right: 3vh; min-width: 22vh; border-left-color: var(--rh-mag); }
-#${ROOT_ID} .rh-pos { display: flex; align-items: baseline; gap: 0.6vh; line-height: 0.9; }
-#${ROOT_ID} .rh-pos-num { font-size: 7.4vh; color: var(--rh-white); }
-#${ROOT_ID} .rh-pos-total { font-size: 3vh; color: #9FB3D9; }
-#${ROOT_ID} .rh-gap { margin-top: 0.6vh; font-size: 2.6vh; color: var(--rh-cyan); }
-#${ROOT_ID} .rh-gap-behind { color: var(--rh-mag); }
-#${ROOT_ID} .rh-lap-block { display: flex; flex-direction: column; gap: 0.6vh; padding-top: 0.2vh; }
-#${ROOT_ID} .rh-lap-val { font-size: 4vh; color: var(--rh-white); }
-#${ROOT_ID} .rh-time-row { display: flex; justify-content: space-between; align-items: baseline; gap: 2vh; line-height: 1.15; }
-#${ROOT_ID} .rh-time-val { font-size: 3.4vh; color: var(--rh-white); }
-#${ROOT_ID} .rh-time-best { color: var(--rh-yel); }
-
-/* --- Bottom right: speed, gear, rpm, nitro --- */
-#${ROOT_ID} .rh-cluster {
-  position: fixed;
-  right: 3vh;
-  bottom: 3vh;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 1vh;
-}
-#${ROOT_ID} .rh-cluster .rh-panel { position: relative; width: 33vh; box-sizing: border-box; }
-#${ROOT_ID} .rh-speed-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.6vh; }
-#${ROOT_ID} .rh-speed { display: flex; align-items: baseline; gap: 0.8vh; line-height: 0.8; }
-#${ROOT_ID} .rh-speed-num { font-size: 10vh; min-width: 3ch; text-align: right; color: var(--rh-white); }
-#${ROOT_ID} .rh-unit { font: italic 800 2.2vh/1 "Barlow Condensed", sans-serif; color: var(--rh-cyan); }
-#${ROOT_ID} .rh-gear { display: flex; flex-direction: column; align-items: center; gap: 0.4vh; }
-#${ROOT_ID} .rh-gear-num {
-  font: italic 800 6.2vh/0.85 Teko, "Barlow Condensed", sans-serif;
-  min-width: 5vh;
-  text-align: center;
-  padding: 0.5vh 0.6vh 0;
-  color: var(--rh-ink);
-  background: var(--rh-yel);
-}
-#${ROOT_ID} .rh-rpm { margin-top: 1vh; }
-#${ROOT_ID} .rh-bar { height: 1.2vh; background: rgba(255, 248, 233, 0.16); overflow: hidden; }
-#${ROOT_ID} .rh-bar > i {
-  display: block;
-  height: 100%;
-  transform-origin: 0 50%;
-  transform: scaleX(0);
-  background: linear-gradient(90deg, var(--rh-cyan), var(--rh-yel));
-}
-#${ROOT_ID} .rh-redline .rh-bar > i { background: var(--rh-mag); }
-#${ROOT_ID} .rh-nitro { display: flex; align-items: center; gap: 1.4vh; border-left-color: var(--rh-mag); }
-#${ROOT_ID} .rh-nitro-label { font: italic 800 2.6vh/1 "Barlow Condensed", sans-serif; letter-spacing: 0.04em; color: var(--rh-white); }
-#${ROOT_ID} .rh-nitro .rh-bar { flex: 1; height: 1.8vh; }
-#${ROOT_ID} .rh-nitro .rh-bar > i { background: linear-gradient(90deg, var(--rh-cyan), var(--rh-mag)); }
-#${ROOT_ID} .rh-nitro.rh-boost { background: var(--rh-mag); border-left-color: var(--rh-yel); }
-#${ROOT_ID} .rh-nitro.rh-boost .rh-bar > i { background: var(--rh-yel); }
-#${ROOT_ID} .rh-nitro.rh-full { animation: rh-full 0.9s ease-in-out infinite alternate; }
-@keyframes rh-full {
-  from { box-shadow: 0 0 0 0 rgba(0, 229, 255, 0); }
-  to { box-shadow: 0 0 2vh 0.3vh rgba(0, 229, 255, 0.75); }
-}
-
-/* --- Bottom left: minimap --- */
-#${ROOT_ID} .rh-map { left: 5vh; bottom: 3vh; padding: 0.8vh; border-left-color: var(--rh-yel); }
-#${ROOT_ID} .rh-map svg { display: block; width: 24vh; height: 24vh; overflow: visible; }
-#${ROOT_ID} .rh-map-under { fill: none; stroke: rgba(255, 248, 233, 0.2); stroke-width: 10; stroke-linejoin: round; }
-#${ROOT_ID} .rh-map-road { fill: none; stroke: var(--rh-white); stroke-width: 3.2; stroke-linejoin: round; }
-#${ROOT_ID} .rh-map-start { fill: var(--rh-yel); stroke: var(--rh-ink); stroke-width: 1.5; }
-#${ROOT_ID} .rh-map-rival { fill: var(--rh-mag); stroke: var(--rh-ink); stroke-width: 1.6; }
-#${ROOT_ID} .rh-map-player { fill: var(--rh-cyan); stroke: var(--rh-ink); stroke-width: 1.8; stroke-linejoin: round; }
-
-/* --- Style feed --- */
-#${ROOT_ID} .rh-feed {
-  position: fixed;
-  right: 3vh;
-  top: 36vh;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.8vh;
-}
-#${ROOT_ID} .rh-call {
-  display: none;
-  font: italic 800 4.2vh/1 "Barlow Condensed", sans-serif;
-  letter-spacing: -0.01em;
-  padding: 0.6vh 1.8vh 0.4vh;
-  background: var(--rh-navy);
-  border-left: 0.6vh solid var(--rh-cyan);
-  transform: skewX(var(--rh-skew));
-  white-space: nowrap;
-}
-#${ROOT_ID} .rh-call.rh-on { display: block; animation: rh-call ${CALLOUT_LIFE}s ease-out forwards; }
-#${ROOT_ID} .rh-k-near { border-left-color: var(--rh-cyan); }
-#${ROOT_ID} .rh-k-near b { color: var(--rh-cyan); }
-#${ROOT_ID} .rh-k-drift, #${ROOT_ID} .rh-drift-live { border-left-color: var(--rh-yel); }
-#${ROOT_ID} .rh-k-drift b, #${ROOT_ID} .rh-drift-live b { color: var(--rh-yel); }
-#${ROOT_ID} .rh-k-clean { border-left-color: var(--rh-mag); }
-#${ROOT_ID} .rh-k-clean b { color: var(--rh-mag); }
-#${ROOT_ID} .rh-drift-live { display: block; font-size: 3.2vh; }
-#${ROOT_ID} b { font-weight: inherit; }
-@keyframes rh-call {
-  0% { opacity: 0; transform: skewX(var(--rh-skew)) translateX(4vh); }
-  10% { opacity: 1; transform: skewX(var(--rh-skew)) translateX(0); }
-  80% { opacity: 1; }
-  100% { opacity: 0; transform: skewX(var(--rh-skew)) translateX(0); }
-}
-
-/* --- Centre: wrong way, countdown and lap banners --- */
-#${ROOT_ID} .rh-wrong-way, #${ROOT_ID} .rh-center-main {
-  font-family: "Barlow Condensed", sans-serif;
-  font-style: italic;
-  font-weight: 800;
-  -webkit-text-stroke: 0.5vh var(--rh-ink);
-  paint-order: stroke fill;
-  text-shadow: 0 0.5vh 0 var(--rh-ink), 0 0 2.4vh rgba(16, 27, 56, 0.7);
-}
-#${ROOT_ID} .rh-wrong-way {
-  position: fixed;
-  top: 22%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  white-space: nowrap;
-  font-size: 8.4vh;
-  letter-spacing: 0.02em;
-  color: var(--rh-mag);
-  animation: rh-wrong-flash 1s ease-in-out infinite;
-}
-@keyframes rh-wrong-flash {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-}
-#${ROOT_ID} .rh-center {
-  position: fixed;
-  left: 50%;
-  top: 34%;
-  transform: translate(-50%, -50%);
-  text-align: center;
-  opacity: 0;
-  will-change: opacity, transform;
-}
-#${ROOT_ID} .rh-center-main { line-height: 1; white-space: nowrap; letter-spacing: -0.01em; }
-#${ROOT_ID} .rh-center-sub {
-  display: inline-block;
-  margin-top: 1vh;
-  padding: 0.6vh 1.6vh 0.3vh;
-  font-size: 3vh;
-  background: var(--rh-navy);
-  color: var(--rh-white);
-}
-#${ROOT_ID} .rh-center-sub:empty { display: none; }
-#${ROOT_ID}.rh-festival .rh-center:is(.rh-mode-countdown,.rh-mode-go) { top: 15%; }
-#${ROOT_ID}.rh-festival .rh-center:is(.rh-mode-countdown,.rh-mode-go) .rh-center-main { font-size: min(112px, 14vh); }
-#${ROOT_ID} .rh-mode-countdown .rh-center-main { font-size: 15vh; color: var(--rh-white); }
-#${ROOT_ID} .rh-mode-go .rh-center-main { font-size: 15vh; color: var(--rh-yel); }
-#${ROOT_ID} .rh-mode-lap .rh-center-main { font-size: 8.4vh; color: var(--rh-white); }
-#${ROOT_ID} .rh-mode-final .rh-center-main { font-size: 8.8vh; color: var(--rh-mag); }
-#${ROOT_ID} .rh-mode-finish .rh-center-main { font-size: 8vh; color: var(--rh-cyan); }
-@keyframes rh-pop {
-  0% { transform: translate(-50%, -50%) scale(1.28); }
-  100% { transform: translate(-50%, -50%) scale(1); }
-}
-#${ROOT_ID} .rh-pop { animation: rh-pop 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
-
-@keyframes rh-call-still { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  #${ROOT_ID} .rh-wrong-way, #${ROOT_ID} .rh-pop, #${ROOT_ID} .rh-nitro.rh-full { animation: none; }
-  #${ROOT_ID} .rh-call.rh-on { animation: rh-call-still ${CALLOUT_LIFE}s linear forwards; }
-}
-`;
-
-function ensureStyles() {
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  document.head.appendChild(style);
+function hexColor(hex: number): string {
+  return '#' + (hex & 0xffffff).toString(16).padStart(6, '0');
 }
 
 function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, cls: string, attrs: Record<string, string>) {
@@ -356,7 +179,7 @@ function toggleClass(el: Element, cls: string, on: boolean) {
   if (el.classList.contains(cls) !== on) el.classList.toggle(cls, on);
 }
 
-/** Bottom-left circuit minimap. Markers move through SVG DOM numbers: no per-frame strings. */
+/** Bottom-left floating circuit minimap. Markers move through SVG DOM numbers: no per-frame strings. */
 function createMinimap(world: World<Car>) {
   const outline = minimapOutline(world.track);
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -365,22 +188,40 @@ function createMinimap(world: World<Car>) {
   svg.append(
     svgEl('path', 'rh-map-under', { d: outline.d }),
     svgEl('path', 'rh-map-road', { d: outline.d }),
-    svgEl('rect', 'rh-map-start', {
-      x: (outline.startX - 4).toFixed(1),
-      y: (outline.startY - 4).toFixed(1),
-      width: '8',
-      height: '8',
-    }),
   );
+  const track = world.track;
+  const at = { x: 0, z: 0, tx: 0, tz: 0 };
+  function mark(s: number, start: boolean) {
+    track.sampleAt(s, at);
+    const x = minimapX(outline.fit, at.x), y = minimapY(outline.fit, at.z);
+    const rotation = minimapHeadingDeg(Math.atan2(at.tx, at.tz));
+    const g = svgEl('g', '', { transform: `translate(${x} ${y}) rotate(${rotation})` });
+    if (start) {
+      g.append(svgEl('rect', '', { x:'-9', y:'-5', width:'18', height:'10', fill:'white', stroke:'#111318' }),
+        svgEl('path', '', { d:'M-8 -4h4v4h-4zM0 -4h4v4H0zM-4 0h4v4h-4zM4 0h4v4H4z' }));
+    } else {
+      g.append(svgEl('path', '', { d:'M-6 0H6', stroke:'#111318', 'stroke-width':'2' }));
+    }
+    svg.append(g);
+  }
+  if (track instanceof NetworkRoute) {
+    for (const o of track.occurrences) mark(o.startS, false);
+  }
+  mark(track.startS, true);
   const rivals: { car: Car; dot: SVGCircleElement }[] = [];
   for (const car of world.cars) {
     if (car === world.player) continue;
-    const dot = svgEl('circle', 'rh-map-rival', { r: '4.6', cx: '-99', cy: '-99' });
+    const dot = svgEl('circle', 'rh-map-rival', {
+      r: '5',
+      cx: '-99',
+      cy: '-99',
+      fill: hexColor(car.hex),
+    });
     svg.append(dot);
     rivals.push({ car, dot });
   }
   const chevron = svgEl('g', 'rh-map-player', {});
-  chevron.append(svgEl('polygon', '', { points: '0,-9 7,7 0,3 -7,7' }));
+  chevron.append(svgEl('polygon', '', { points: '0,-10 7.5,7.5 0,3.2 -7.5,7.5' }));
   svg.append(chevron);
   const move = svg.createSVGTransform();
   const turn = svg.createSVGTransform();
@@ -403,9 +244,9 @@ function createMinimap(world: World<Car>) {
   };
 }
 
-type CalloutKind = 'near' | 'drift' | 'clean';
+type CalloutKind = 'best' | 'near' | 'drift' | 'clean';
 
-/** Right-side arcade callouts (NEAR MISS, DRIFT +n, CLEAN LAP) plus a live drift counter. */
+/** Right-side kinetic callouts (NEAR MISS, DRIFT +n, CLEAN LAP) plus a live drift counter. */
 function createFeed(root: HTMLElement) {
   const feed = root.querySelector<HTMLElement>('#rh-feed')!;
   const driftLive = root.querySelector<HTMLElement>('#rh-drift')!;
@@ -430,11 +271,10 @@ function createFeed(root: HTMLElement) {
       slot.word.textContent = word;
       slot.tail.textContent = tail;
       slot.el.className = `rh-call rh-k-${kind}`;
-      void slot.el.offsetWidth; // restart the animation when a slot is reused
+      void slot.el.offsetWidth;
       slot.el.classList.add('rh-on');
-      feed.insertBefore(slot.el, driftLive.nextSibling); // newest first, under the live drift counter
+      feed.insertBefore(slot.el, driftLive.nextSibling);
     },
-    /** `drift` < 0 hides the live counter. */
     frame(dt: number, drift: number) {
       for (const s of slots) {
         if (s.age === Infinity) continue;
@@ -447,7 +287,7 @@ function createFeed(root: HTMLElement) {
       setHidden(driftLive, drift < 0);
       if (drift >= 0 && drift !== lastDrift) {
         lastDrift = drift;
-        driftNum.textContent = String(drift);
+        driftNum.textContent = `${Math.round(drift / DRIFT_POINTS_PER_M)} M  /  ${drift} PT`;
       }
     },
     reset() {
@@ -461,87 +301,228 @@ function createFeed(root: HTMLElement) {
   };
 }
 
-/** Frame system: race HUD overlay (timers, cluster, minimap, callouts, banners). */
+interface TowerRow {
+  el: HTMLElement;
+  pos: HTMLElement;
+  swatch: HTMLElement;
+  nameText: Text;
+  fl: HTMLElement;
+  time: HTMLElement;
+  lastKey: number;
+  gap: number;
+}
+
+/** Top-right live lap timing tower showing all racers' standings and lap times. */
+function createTimingTower(world: World<Car>, container: HTMLElement, labels: ReturnType<typeof gridIdentities>) {
+
+  const rows: TowerRow[] = [];
+  for (let i = 0; i < world.cars.length; i++) {
+    const el = document.createElement('div');
+    el.className = 'rh-trow';
+    const pos = document.createElement('span');
+    pos.className = 'rh-tpos';
+    pos.textContent = String(i + 1);
+    const swatch = document.createElement('span');
+    swatch.className = 'rh-badge';
+    const name = document.createElement('span');
+    name.className = 'rh-tname';
+    const nameText = document.createTextNode('');
+    const fl = document.createElement('span');
+    fl.className = 'rh-tfl';
+    fl.textContent = 'FL';
+    fl.hidden = true;
+    name.append(nameText, fl);
+    const time = document.createElement('span');
+    time.className = 'rh-ttime rh-dim';
+    time.textContent = '--:--.--';
+    el.append(pos, swatch, name, time);
+    container.append(el);
+    rows.push({ el, pos, swatch, nameText, fl, time, lastKey: -1, gap: 0 });
+  }
+
+  const flashTimers = new Map<Car, number>();
+  let gapTimer = GAP_REFRESH_INTERVAL;
+  let lastPhase = '';
+
+  return {
+    flashCar(car: Car) {
+      flashTimers.set(car, LAP_ROW_FLASH_SEC);
+    },
+    update(dt: number, standings: readonly CarRaceState[], phase: string) {
+      gapTimer += dt;
+      const allowGapRefresh = phase !== lastPhase || gapTimer >= GAP_REFRESH_INTERVAL;
+      lastPhase = phase;
+      if (allowGapRefresh) gapTimer = 0;
+
+      for (const [car, rem] of flashTimers) {
+        const next = rem - dt;
+        if (next <= 0) flashTimers.delete(car);
+        else flashTimers.set(car, next);
+      }
+
+      let overallFastest = Infinity;
+      for (let i = 0; i < standings.length; i++) {
+        const lts = standings[i].lapTimes;
+        for (let j = 0; j < lts.length; j++) {
+          if (lts[j] < overallFastest) overallFastest = lts[j];
+        }
+      }
+
+      const leaderProgress = standings.length > 0 ? standings[0].progress : 0;
+      const n = Math.min(rows.length, standings.length);
+      for (let i = 0; i < n; i++) {
+        const st = standings[i];
+        const car = st.car as Car;
+        const row = rows[i];
+        const isYou = car === world.player;
+        const flashing = flashTimers.has(car);
+        const disp = selectRacerLapDisplay(st.lapTimes, overallFastest);
+
+        const identity = labels.get(car)!;
+        const changed = row.nameText.nodeValue !== identity.name;
+        const dim = disp.lastLap === null;
+        const waiting = phase === 'countdown';
+        if (dim && !waiting && (allowGapRefresh || changed)) {
+          row.gap = Math.max(1, Math.round(leaderProgress - st.progress));
+        }
+        // Reserve low bits for display state so steady rows allocate no formatted strings.
+        const value = disp.lastLap === null ? row.gap : Math.round(disp.lastLap * 100);
+        const key = value * 16 + Number(dim) + 2 * Number(waiting)
+          + 4 * Number(flashing) + 8 * Number(disp.isFastest);
+        if (!changed && key === row.lastKey) continue;
+        row.lastKey = key;
+        const timeText = disp.lastLap !== null ? formatTime(disp.lastLap)
+          : waiting ? '--:--.--' : i === 0 ? 'LEAD' : `+${row.gap}m`;
+
+        toggleClass(row.el, 'rh-you', isYou);
+        toggleClass(row.el, 'rh-flash', flashing);
+        if (changed) {
+          paintBadge(row.swatch, car, identity);
+          row.nameText.nodeValue = identity.name;
+        }
+        setHidden(row.fl, !disp.isFastest);
+        row.time.textContent = timeText;
+        toggleClass(row.time, 'rh-dim', dim);
+        toggleClass(row.time, 'rh-fastest', disp.isFastest && !dim);
+      }
+    },
+    reset() {
+      flashTimers.clear();
+      gapTimer = GAP_REFRESH_INTERVAL;
+      lastPhase = '';
+      for (const row of rows) {
+        row.lastKey = -1;
+        row.gap = 0;
+        row.el.classList.remove('rh-you', 'rh-flash');
+        setHidden(row.fl, true);
+        row.time.textContent = '--:--.--';
+        row.time.classList.add('rh-dim');
+        row.time.classList.remove('rh-fastest');
+      }
+    },
+  };
+}
+
+export function rankGain(previous: number | null, current: number, live: boolean) {
+  return live && previous !== null ? Math.max(0, previous - current) : 0;
+}
+
+export function improvedLap(times: readonly number[]) {
+  const last = times[times.length - 1];
+  if (!(last > 0)) return 0;
+  let best = Infinity;
+  for (let i = 0; i < times.length - 1; i++) if (times[i] > 0) best = Math.min(best, times[i]);
+  return Number.isFinite(best) ? Math.max(0, Math.round(best * 100) - Math.round(last * 100)) : 0;
+}
+
+/** Frame system: race HUD overlay (rank, timing tower, cluster, minimap, callouts, banners). */
 export function raceHudSystem(world: World<Car>, bus: GameBus): System {
-  ensureStyles();
 
   document.getElementById(ROOT_ID)?.remove();
   const root = document.createElement('div');
   root.id = ROOT_ID;
   if ('definition' in world.track && world.track.definition.startArea) root.classList.add('rh-festival');
   root.innerHTML = `
-    <div class="rh-panel rh-left">
-      <div>
-        <div class="rh-label">POS</div>
-        <div class="rh-pos">
-          <span class="rh-pos-num" id="rh-pos-num">1</span>
+    <div class="rh-top-left">
+      <div class="rh-rank-row">
+        <div class="rh-pos" id="rh-pos">
+          <span class="rh-pos-num" id="rh-pos-num">1</span><span class="rh-pos-ord" id="rh-pos-ord">ST</span>
           <span class="rh-pos-total" id="rh-pos-total">/ ${world.cars.length}</span>
         </div>
-        <div class="rh-gap" id="rh-gap-ahead" aria-label="Gap to car ahead" hidden></div>
-        <div class="rh-gap rh-gap-behind" id="rh-gap-behind" aria-label="Gap to car behind" hidden></div>
-      </div>
-      <div class="rh-lap-block">
-        <div class="rh-label">LAP</div>
-        <div class="rh-lap-val" id="rh-lap">1 / ${Math.max(1, Math.round(RACE.laps))}</div>
-      </div>
-    </div>
-    <div class="rh-panel rh-right">
-      <div class="rh-time-row">
-        <span class="rh-label">LAP</span>
-        <span class="rh-time-val" id="rh-lap-time">0:00.00</span>
-      </div>
-      <div class="rh-time-row">
-        <span class="rh-label">BEST</span>
-        <span class="rh-time-val rh-time-best" id="rh-best-time">--:--.--</span>
-      </div>
-    </div>
-    <div class="rh-cluster">
-      <div class="rh-panel rh-speedo" id="rh-speedo">
-        <div class="rh-speed-row">
-          <div class="rh-speed"><span class="rh-speed-num" id="rh-speed">0</span><span class="rh-unit">KM/H</span></div>
-          <div class="rh-gear"><span class="rh-label">GEAR</span><span class="rh-gear-num" id="rh-gear">1</span></div>
+        <div class="rh-slash" aria-hidden="true"></div>
+        <div class="rh-lap-block">
+          <span class="rh-micro">LAP</span>
+          <span class="rh-lap-val" id="rh-lap">1 / ${Math.max(1, Math.round(RACE.laps))}</span>
         </div>
-        <div class="rh-rpm"><div class="rh-bar"><i id="rh-rpm-fill"></i></div></div>
       </div>
-      <div class="rh-panel rh-nitro" id="rh-nitro" aria-label="Nitro">
-        <span class="rh-nitro-label">NITRO</span>
-        <div class="rh-bar"><i id="rh-nitro-fill"></i></div>
+      <div class="rh-gaps">
+        <div class="rh-gap" id="rh-gap-ahead" aria-label="Gap to car ahead" hidden><span id="rh-gap-ahead-t"></span></div>
+        <div class="rh-gap rh-gap-behind" id="rh-gap-behind" aria-label="Gap to car behind" hidden><span id="rh-gap-behind-t"></span></div>
       </div>
     </div>
-    <div class="rh-panel rh-map" id="rh-map"></div>
+
+    <div class="rh-tower" id="rh-tower">
+      <div class="rh-tower-head">
+        <div class="rh-tower-cur">
+          <span class="rh-micro" id="rh-tower-lap-lbl">LAP 1</span>
+          <span class="rh-lap-clock" id="rh-lap-time">0:00.00</span>
+        </div>
+        <div class="rh-best-wrap rh-best-empty" id="rh-best-wrap">
+          <span class="rh-micro">BEST</span>
+          <span class="rh-best-val" id="rh-best-time">--:--.--</span>
+        </div>
+      </div>
+      <div class="rh-tower-rows" id="rh-tower-rows" aria-label="Live lap times"></div>
+    </div>
+
+    <div class="rh-cluster" id="rh-cluster"></div>
+    <div class="rh-map" id="rh-map"></div>
     <div class="rh-feed" id="rh-feed" role="status">
       <div class="rh-call rh-drift-live" id="rh-drift" hidden><b>DRIFT</b> <span id="rh-drift-n">0</span></div>
     </div>
-    <div class="rh-wrong-way" id="rh-wrong-way" role="status" hidden>WRONG WAY</div>
+    <div class="rh-wrong-way" id="rh-wrong-way" role="status" hidden>◄◄ WRONG WAY ►►</div>
     <div class="rh-center" id="rh-center">
       <div class="rh-center-main" id="rh-center-main"></div>
+      <!-- スタート (start), drawn as lettering to avoid a CJK webfont dependency. -->
+      <svg class="rh-start-label" viewBox="0 0 88 18" aria-hidden="true">
+        <path fill="none" stroke="currentColor" stroke-width="2.8"
+          d="M2 3H16Q13 12 1 16M11 11L18 17 M29 1L23 9M27 5H39Q37 14 25 17M28 8L35 12 M46 9H63 M73 1V18M73 7L86 12"/>
+      </svg>
       <div class="rh-center-sub" id="rh-center-sub"></div>
     </div>
   `;
   document.body.appendChild(root);
 
   const q = (id: string) => root.querySelector<HTMLElement>(`#${id}`)!;
-  const gapAheadEl = q('rh-gap-ahead');
-  const gapBehindEl = q('rh-gap-behind');
-  const wrongWayEl = q('rh-wrong-way');
+  const posEl = q('rh-pos');
   const posNumEl = q('rh-pos-num');
+  const posOrdEl = q('rh-pos-ord');
   const posTotalEl = q('rh-pos-total');
   const lapEl = q('rh-lap');
+  const towerLapLblEl = q('rh-tower-lap-lbl');
+  const gapAheadEl = q('rh-gap-ahead');
+  const gapAheadTextEl = q('rh-gap-ahead-t');
+  const gapBehindEl = q('rh-gap-behind');
+  const gapBehindTextEl = q('rh-gap-behind-t');
+  const wrongWayEl = q('rh-wrong-way');
   const lapTimeEl = q('rh-lap-time');
+  const bestWrapEl = q('rh-best-wrap');
   const bestTimeEl = q('rh-best-time');
   const centerEl = q('rh-center');
   const centerMainEl = q('rh-center-main');
   const centerSubEl = q('rh-center-sub');
-  const speedoEl = q('rh-speedo');
-  const speedEl = q('rh-speed');
-  const gearEl = q('rh-gear');
-  const rpmFillEl = q('rh-rpm-fill');
+  const clusterEl = q('rh-cluster');
+  const cluster = instruments(clusterEl);
+  const identities = gridIdentities(world);
+  const crew = identities.get(world.player)?.crew;
+  if (crew) clusterEl.style.setProperty('--trim', hexColor(crew.accent));
+  const gearBadgeEl = root.querySelector<SVGGElement>('#rh-gear-badge')!;
+  const gearEl = root.querySelector<SVGTextElement>('#rh-gear')!;
   const nitroEl = q('rh-nitro');
-  const nitroFillEl = q('rh-nitro-fill');
-
   const minimap = createMinimap(world);
   q('rh-map').append(minimap.svg);
   const feed = createFeed(root);
+  const tower = createTimingTower(world, q('rh-tower-rows'), identities);
 
   type BannerMode = 'none' | 'countdown' | 'go' | 'lap' | 'final' | 'finish';
   let bannerMode: BannerMode = 'none';
@@ -557,7 +538,6 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
     centerMainEl.textContent = main;
     centerSubEl.textContent = sub;
     centerEl.className = `rh-center rh-mode-${mode}`;
-    // Force reflow so the scale-pop animation replays on consecutive ticks (3 → 2 → 1 → GO).
     void centerEl.offsetWidth;
     centerEl.classList.add('rh-pop');
     centerEl.style.opacity = '1';
@@ -568,82 +548,89 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
     centerEl.style.opacity = '0';
   }
 
-  /** Style callouts only count while racing (or in a race-less sandbox). */
   const styleLive = () => !world.race || world.race.phase === 'racing';
 
-  // Style state, driven by bus events and cleared by the reset hook.
+  // Style & micro-feedback state, driven by bus events and cleared by resetHooks.
   let boosting = false;
   let drifting = false;
   let driftMetres = 0;
   let nearMissCombo = 0;
   let sinceNearMiss = Infinity;
   let lapClean = true;
+  let shiftPopTimer = 0;
+  let nitroGainTimer = 0;
 
-  bus.on('wrongWay', ({ car, on }) => {
-    if (car === world.player) setHidden(wrongWayEl, !on);
-  });
-
-  bus.on('countdown', ({ secondsLeft }) => {
-    showBanner('countdown', String(secondsLeft), '', Infinity, 0);
-  });
-
-  bus.on('raceStart', () => {
-    lapClean = true;
-    showBanner('go', 'GO', '', GO_DURATION, GO_FADE);
-  });
-
-  bus.on('lapComplete', ({ car, lap, lapTime }) => {
-    if (car !== world.player) return;
-    if (lapClean) feed.show('clean', 'CLEAN LAP', '');
-    lapClean = true;
-    const totalLaps = Math.max(1, Math.round(RACE.laps));
-    if (lap >= totalLaps) return; // `carFinished` follows on the same step
-    const nextLap = lap + 1;
-    const isFinal = nextLap === totalLaps;
-    const label = isFinal ? 'FINAL LAP' : `LAP ${nextLap}`;
-    const sub = `LAP ${lap} · ${formatTime(lapTime)}`;
-    showBanner(isFinal ? 'final' : 'lap', label, sub, LAP_FLASH_DURATION, LAP_FLASH_FADE);
-  });
-
-  bus.on('carFinished', ({ car, position, time }) => {
-    if (car !== world.player) return;
-    showBanner('finish', `FINISHED ${ordinal(position)}`, formatTime(time), Infinity, 0);
-  });
-
-  bus.on('nearMiss', ({ car, kind }) => {
-    if (car !== world.player || !styleLive()) return;
-    nearMissCombo = sinceNearMiss < NEAR_MISS_COMBO_WINDOW ? nearMissCombo + 1 : 1;
-    sinceNearMiss = 0;
-    feed.show('near', kind === 'car' ? 'NEAR MISS' : 'WALL SKIM', nearMissCombo > 1 ? ` ×${nearMissCombo}` : '');
-  });
-
-  bus.on('wallHit', ({ car }) => {
-    if (car === world.player) lapClean = false;
-  });
-  bus.on('carHit', ({ a, b }) => {
-    if (a === world.player || b === world.player) lapClean = false;
-  });
-
-  bus.on('driftStart', ({ car }) => {
-    if (car !== world.player) return;
-    drifting = true;
-    driftMetres = 0;
-  });
-  bus.on('driftEnd', ({ car }) => {
-    if (car !== world.player || !drifting) return;
-    drifting = false;
-    const points = Math.round(driftMetres * DRIFT_POINTS_PER_M);
-    if (points >= DRIFT_MIN_POINTS && styleLive()) feed.show('drift', 'DRIFT', ` +${points}`);
-  });
-
-  bus.on('nitroStart', ({ car }) => {
-    if (car === world.player) boosting = true;
-  });
-  bus.on('nitroEnd', ({ car }) => {
-    if (car === world.player) boosting = false;
-  });
+  const unsubs: (() => void)[] = [];
+  unsubs.push(
+    bus.on('wrongWay', ({ car, on }) => {
+      if (car === world.player) setHidden(wrongWayEl, !on);
+    }),
+    bus.on('countdown', ({ secondsLeft }) => {
+      showBanner('countdown', String(secondsLeft), '', Infinity, 0);
+    }),
+    bus.on('raceStart', () => {
+      lapClean = true;
+      showBanner('go', 'GO', '', GO_DURATION, GO_FADE);
+    }),
+    bus.on('lapComplete', ({ car, lap, lapTime }) => {
+      tower.flashCar(car as Car);
+      if (car !== world.player) return;
+      const delta = improvedLap(world.race?.cars.get(world.player)?.lapTimes ?? []);
+      if (delta) feed.show('best', 'NEW BEST', `−${(delta / 100).toFixed(2)} S`);
+      if (lapClean && !delta) feed.show('clean', 'CLEAN LAP', '');
+      lapClean = true;
+      const totalLaps = Math.max(1, Math.round(RACE.laps));
+      if (lap >= totalLaps) return;
+      const nextLap = lap + 1;
+      const isFinal = nextLap === totalLaps;
+      const label = isFinal ? 'FINAL LAP' : `LAP ${nextLap}`;
+      const sub = `LAP ${lap} · ${formatTime(lapTime)}`;
+      showBanner(isFinal ? 'final' : 'lap', label, sub, LAP_FLASH_DURATION, LAP_FLASH_FADE);
+    }),
+    bus.on('carFinished', ({ car, position, time }) => {
+      if (car !== world.player) return;
+      showBanner('finish', ordinal(position), `FINISH  /  ${formatTime(time)}`, Infinity, 0);
+    }),
+    bus.on('nearMiss', ({ car, kind }) => {
+      if (car !== world.player || !styleLive()) return;
+      nearMissCombo = sinceNearMiss < NEAR_MISS_COMBO_WINDOW ? nearMissCombo + 1 : 1;
+      sinceNearMiss = 0;
+      if (FX.enabled) nitroGainTimer = NITRO_GAIN_FLASH_SEC;
+      feed.show('near', kind === 'car' ? 'NEAR MISS' : 'WALL SKIM', nearMissCombo > 1 ? ` ×${nearMissCombo}` : '');
+    }),
+    bus.on('wallHit', ({ car }) => {
+      if (car === world.player) lapClean = false;
+    }),
+    bus.on('carHit', ({ a, b }) => {
+      if (a === world.player || b === world.player) lapClean = false;
+    }),
+    bus.on('driftStart', ({ car }) => {
+      if (car !== world.player) return;
+      drifting = true;
+      driftMetres = 0;
+    }),
+    bus.on('driftEnd', ({ car }) => {
+      if (car !== world.player || !drifting) return;
+      drifting = false;
+      const points = Math.round(driftMetres * DRIFT_POINTS_PER_M);
+      if (points >= DRIFT_MIN_POINTS && styleLive()) {
+        if (FX.enabled) nitroGainTimer = NITRO_GAIN_FLASH_SEC;
+        feed.show('drift', 'DRIFT', ` +${points}`);
+      }
+    }),
+    bus.on('nitroStart', ({ car }) => {
+      if (car === world.player) boosting = true;
+    }),
+    bus.on('nitroEnd', ({ car }) => {
+      if (car === world.player) boosting = false;
+    }),
+    bus.on('gearShift', ({ car }) => {
+      if (car === world.player && FX.enabled) shiftPopTimer = SHIFT_POP_SEC;
+    }),
+  );
 
   // Last values written to the DOM; NaN / '' / -1 force the next write.
+  let previousRank: number | null = null;
   let lastPos = NaN;
   let lastTotal = NaN;
   let lastLap = NaN;
@@ -653,7 +640,6 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
   let lastBehindCs = NaN;
   let lastSpeed = NaN;
   let lastGear = '';
-  let lastRpmStep = -1;
   let lastNitroStep = -1;
 
   world.resetHooks.push(() => {
@@ -666,16 +652,27 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
     nearMissCombo = 0;
     sinceNearMiss = Infinity;
     lapClean = true;
+    shiftPopTimer = 0;
+    nitroGainTimer = 0;
+    toggleClass(gearBadgeEl, 'rh-shift-pop', false);
+    toggleClass(nitroEl, 'rh-nitro-gain', false);
+    toggleClass(clusterEl, 'rh-redline', false);
+    cluster.setLit(0);
+    nitroEl.classList.remove('rh-boost', 'rh-full');
+    posEl.classList.remove('rh-pass', 'rh-wipe');
+    previousRank = null;
     feed.reset();
+    tower.reset();
     lastPos = lastTotal = lastLap = lastLapCs = lastBestCs = lastAheadCs = lastBehindCs = lastSpeed = NaN;
     lastGear = '';
-    lastRpmStep = lastNitroStep = -1;
+    lastNitroStep = -1;
   });
 
-  function updateRace() {
+  function updateRace(dt: number) {
     const race = world.race;
     const st = race?.cars.get(world.player);
     if (!race || !st) return;
+
     const aheadHidden = race.phase === 'countdown' || race.gapAhead === null;
     const behindHidden = race.phase !== 'racing' || st.finishTime !== null || race.gapBehind === null;
     setHidden(gapAheadEl, aheadHidden);
@@ -684,31 +681,42 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
       const cs = Math.round(race.gapAhead! * 100);
       if (cs !== lastAheadCs) {
         lastAheadCs = cs;
-        gapAheadEl.textContent = `▲ +${(cs / 100).toFixed(2)}`;
+        gapAheadTextEl.textContent = `▲ +${(cs / 100).toFixed(2)}s`;
       }
     }
     if (!behindHidden) {
       const cs = Math.round(race.gapBehind! * 100);
       if (cs !== lastBehindCs) {
         lastBehindCs = cs;
-        gapBehindEl.textContent = `▼ −${(cs / 100).toFixed(2)}`;
+        gapBehindTextEl.textContent = `▼ −${(cs / 100).toFixed(2)}s`;
       }
     }
     setHidden(wrongWayEl, !race.wrongWay || race.phase !== 'racing' || st.finishTime !== null);
 
+    const live = race.phase === 'racing' && st.finishTime === null && !race.wrongWay;
+    const gain = rankGain(previousRank, st.position, live);
+    if (live && previousRank !== null && previousRank !== st.position && FX.enabled) {
+      posEl.classList.remove('rh-pass', 'rh-wipe');
+      void posEl.offsetWidth;
+      posEl.dataset.gain = '+' + gain;
+      posEl.classList.add(gain ? 'rh-pass' : 'rh-wipe');
+    }
+    previousRank = live ? st.position : null;
     if (st.position !== lastPos) {
       lastPos = st.position;
       posNumEl.textContent = String(st.position);
+      posOrdEl.textContent = ordinal(st.position).replace(/^\d+/, '').toUpperCase();
     }
     if (world.cars.length !== lastTotal) {
       lastTotal = world.cars.length;
-      posTotalEl.textContent = `/ ${lastTotal}`;
+      posTotalEl.textContent = `/${String(lastTotal).padStart(2, '0')}`;
     }
     const totalLaps = Math.max(1, Math.round(RACE.laps));
     const lapKey = st.lap * 1000 + totalLaps;
     if (lapKey !== lastLap) {
       lastLap = lapKey;
       lapEl.textContent = `${st.lap} / ${totalLaps}`;
+      towerLapLblEl.textContent = `LAP ${st.lap}`;
     }
 
     let completedSum = 0;
@@ -730,15 +738,18 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
     if (bestCs !== lastBestCs) {
       lastBestCs = bestCs;
       bestTimeEl.textContent = bestCs < 0 ? '--:--.--' : formatTime(best);
+      toggleClass(bestWrapEl, 'rh-best-empty', bestCs < 0);
     }
+
+    tower.update(dt, race.standings, race.phase);
   }
 
-  function updateCluster() {
+  function updateCluster(dt: number) {
     const p = world.player.phys;
     const speed = Math.round(presentationSpeed(p.speed, p.stats) * 3.6);
     if (speed !== lastSpeed) {
       lastSpeed = speed;
-      speedEl.textContent = String(speed);
+      cluster.updateSpeed(speed);
     }
     const train = world.drivetrains.get(world.player);
     const gear = p.fwdSpeed < REVERSE_SPEED ? 'R' : train ? (GEAR_LABELS[train.gear] ?? String(train.gear)) : '1';
@@ -747,25 +758,29 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
       gearEl.textContent = gear;
     }
     const rpm = train ? train.rpm : DRIVETRAIN.idleRpm;
-    const rpmStep = barStep((rpm - DRIVETRAIN.idleRpm) / (DRIVETRAIN.redlineRpm - DRIVETRAIN.idleRpm));
-    if (rpmStep !== lastRpmStep) {
-      lastRpmStep = rpmStep;
-      rpmFillEl.style.transform = SCALE_X[rpmStep];
-      toggleClass(speedoEl, 'rh-redline', rpm >= DRIVETRAIN.shiftUpRpm);
-    }
+    const rpmNorm = (rpm - DRIVETRAIN.idleRpm) / (DRIVETRAIN.redlineRpm - DRIVETRAIN.idleRpm);
+    cluster.setLit(tachLitSegments(rpmNorm, TACH_SEGMENTS));
+    toggleClass(clusterEl, 'rh-redline', rpm >= DRIVETRAIN.shiftUpRpm);
+
+    if (shiftPopTimer > 0) shiftPopTimer = Math.max(0, shiftPopTimer - dt);
+    toggleClass(gearBadgeEl, 'rh-shift-pop', FX.enabled && shiftPopTimer > 0);
+
     const nitroStep = barStep(p.nitro);
     if (nitroStep !== lastNitroStep) {
       lastNitroStep = nitroStep;
-      nitroFillEl.style.transform = SCALE_X[nitroStep];
+      cluster.updateNitro(nitroStep);
     }
+    if (nitroGainTimer > 0) nitroGainTimer = Math.max(0, nitroGainTimer - dt);
+    toggleClass(nitroEl, 'rh-nitro-gain', FX.enabled && !boosting && nitroGainTimer > 0);
     toggleClass(nitroEl, 'rh-boost', boosting);
     toggleClass(nitroEl, 'rh-full', FX.enabled && !boosting && nitroStep === BAR_STEPS);
   }
 
   return {
     frame(dt) {
-      updateRace();
-      updateCluster();
+      toggleClass(root, 'rh-still', !FX.enabled);
+      updateRace(dt);
+      updateCluster(dt);
       minimap.update();
 
       sinceNearMiss += dt;
@@ -783,6 +798,7 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
       }
     },
     dispose() {
+      for (const unsub of unsubs) unsub();
       root.remove();
     },
   };

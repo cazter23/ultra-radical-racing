@@ -55,7 +55,7 @@ A system is `{ step?(dt), frame?(dt, alpha, time), dispose?() }` ([`game/system.
 | 12 | `audio` | Optional player-car Web Audio; omitted when booted with `?mute`. |
 | 13 | `rumble` | Gamepad vibration from impacts and driving events. |
 | 14 | `hud` | Developer readout and tuning controls. |
-| 15 | `raceHud` | Countdown, position, lap, warning, finish and result overlays. |
+| 15 | `raceHud` | Race overlays and announcements. `raceInstruments` builds the SVG cluster and `racerIdentity` shares resolved badges with results. |
 | 16 | `routeOverlay` | Dev-only route authoring overlay. |
 | 17 | `render` | Composer chain: `RenderPass → UnrealBloomPass → MotionBlurPass → GradeOutputPass → FxaaPass (Low)`; FXAA is off on High. |
 

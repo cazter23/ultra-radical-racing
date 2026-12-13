@@ -48,6 +48,7 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ G7: Title/Menu, track/car/setup flow, Garage, Settings, pause, results, loading posters and Shinkai Summer identity.
 - ✅ Six-car, three-class roster with class-matched rivals, Garage navigation and car-select ratings; Garage 2.0 adds Paint/Wheels/Body/Tune categories, loadout parts and performance tiers.
 - ✅ Cash economy: starting balance, race purses, style bonuses, risk multipliers, and car/part/tune purchases.
+- ✅ In-race HUD ("Shinkai Street Spec"): swept segmented SVG tach/speedo/nitro cluster, borderless floating minimap with car-colored rivals, kinetic rank/callouts, and a top-right live lap timing tower for player and rivals.
 - ⬜ G5 modes/time trial and G8 challenges remain future progression work.
 
 ## 🟨 Phase 7: Shinkai 2045 city and district pass
@@ -64,3 +65,5 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ F6/F8: crew headquarters, drift-corner rubber, street technology, Skyway fittings and animated Bay Tunnel engineering.
 - ✅ F10: spatial brake heat, progressive tail lamps, model boost accents, Bay Tunnel bodywork sweep, High heat haze and Skyway delineators.
 - ⬜ Next: F11 profiling and a human full-lap review of district readability and visual quality.
+
+✅ VOLTIDE R-SPEC race instruments, crew standings, arcade callouts and matching results. Next, tune readability from player feedback.

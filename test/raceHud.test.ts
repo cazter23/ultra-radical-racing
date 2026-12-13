@@ -1,6 +1,11 @@
+import { gridGraphics } from '../src/car/crews';
+import { racerIdentity } from '../src/game/racerIdentity';
+import { speedDigits, cellFill } from '../src/game/systems/raceInstruments';
 import { describe, expect, it } from 'vitest';
 import {
   barStep,
+  rankGain,
+  improvedLap,
   fitMinimap,
   formatTime,
   formatUnfinishedGap,
@@ -8,6 +13,8 @@ import {
   minimapX,
   minimapY,
   ordinal,
+  selectRacerLapDisplay,
+  tachLitSegments,
 } from '../src/game/systems/raceHud';
 
 describe('raceHud formatting', () => {
@@ -81,5 +88,58 @@ describe('raceHud minimap', () => {
     expect(barStep(NaN)).toBe(0);
     expect(barStep(0.504)).toBe(50);
     expect(barStep(1.2)).toBe(100);
+  });
+});
+
+describe('raceHud tach & timing tower', () => {
+  it('tachLitSegments clamps, handles NaN, and quantises to segment count', () => {
+    expect(tachLitSegments(-0.5, 24)).toBe(0);
+    expect(tachLitSegments(NaN, 24)).toBe(0);
+    expect(tachLitSegments(0, 24)).toBe(0);
+    expect(tachLitSegments(0.5, 24)).toBe(12);
+    expect(tachLitSegments(1, 24)).toBe(24);
+    expect(tachLitSegments(1.4, 24)).toBe(24);
+  });
+
+  it('selectRacerLapDisplay picks the last completed lap and flags overall fastest', () => {
+    expect(selectRacerLapDisplay([], Infinity)).toEqual({ lastLap: null, isFastest: false });
+    expect(selectRacerLapDisplay([42.5], 42.5)).toEqual({ lastLap: 42.5, isFastest: true });
+    expect(selectRacerLapDisplay([41.2, 43.0], 41.2)).toEqual({ lastLap: 43.0, isFastest: true });
+    expect(selectRacerLapDisplay([44.0, 42.8], 41.2)).toEqual({ lastLap: 42.8, isFastest: false });
+  });
+});
+
+describe('R-SPEC readouts', () => {
+  it('matches aliases to resolved race graphics and supports plain cars', () => {
+    expect([0,1,2,3,4].map(i => {
+      const r = racerIdentity(i, gridGraphics(i));
+      return [r.name, r.crew?.id, r.number];
+    })).toEqual([
+      ['REN','apex','01'], ['MIKA','redshift','13'], ['YUZU','pixel','404'],
+      ['DAICHI','redshift','86'], ['SORA','apex','07'],
+    ]);
+    expect(racerIdentity(-1).name).toBe('YOU');
+    expect(racerIdentity(0).crew).toBeUndefined();
+    expect(racerIdentity(0, { livery: 'pixel' }).crew?.id).toBe('pixel');
+  });
+
+  it('fits three digits and shows partial charge in one of eight cells', () => {
+    expect([0, 9, -42, 123.8, 1000, NaN].map(speedDigits)).toEqual(['  0','  9',' 42','124','999','  0']);
+    expect([0,1,2,3].map(i => cellFill(30, i))).toEqual([1,1,.4,0].map(v => expect.closeTo(v)));
+    expect(cellFill(100, 7)).toBe(1);
+  });
+
+  it('suppresses gains outside racing, after resets and when losing places', () => {
+    expect(rankGain(null, 4, true)).toBe(0);
+    expect(rankGain(6, 4, false)).toBe(0);
+    expect(rankGain(4, 6, true)).toBe(0);
+    expect(rankGain(6, 4, true)).toBe(2);
+  });
+
+  it('only stamps improvements on a previous valid best at display precision', () => {
+    expect(improvedLap([60])).toBe(0);
+    expect(improvedLap([60, 64, 62])).toBe(0);
+    expect(improvedLap([60, 59.999])).toBe(0);
+    expect(improvedLap([0, 60, 63, 58.74])).toBe(126);
   });
 });

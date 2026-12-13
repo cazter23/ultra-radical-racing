@@ -1,3 +1,5 @@
+@import '../game/systems/raceHud.css';
+
 @font-face {
   font-family: "Barlow Condensed";
   font-weight: 800;
@@ -636,11 +638,33 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
 #shell.picker .primary:focus { background: var(--cyan); box-shadow: inset 0 -.8vh var(--yellow) }
 
 /* Finish */
-#shell.results { color: var(--white) }
+#shell.results {
+  --yellow: var(--lime);
+  --white: var(--paper);
+  --navy: var(--carbon);
+  --cyan: var(--paper);
+  --magenta: var(--signal);
+  color: var(--white);
+  font-variant-numeric: tabular-nums;
+}
+#shell.results .list button:focus { background: var(--lime); color: var(--carbon) }
+#shell.results .list button:focus::after { background: var(--lime) }
+#shell.results .list button:hover { color: var(--signal) }
+#shell.results .list { flex-direction: row; gap: 1.4vw }
+#shell.results .list button { font-size: var(--value) }
+#shell.results .payout { background: #24262b; border-top: 1px dashed #868991 }
+#shell.results .payout-total { font-style: normal }
+#shell.results .stamp { background: var(--signal); color: var(--carbon); margin: 0 .4em; font-size: var(--micro) }
+#shell.results .reward .stamp { margin-left: 0; background: var(--lime) }
+#shell.results .rh-badge { margin-right: .45em; font-size: .65em; vertical-align: middle }
+#shell.results .rh-num { font-style: normal }
+#shell.results .podium em { background: var(--lime); box-shadow: .11em .11em var(--signal) }
+#shell.results.win .podium strong { color: var(--carbon); text-shadow: .04em .04em var(--paper) }
+#shell.results.win .podium sup { color: var(--paper) }
 #shell.results article {
   inset: 0 0 6.8vh 51vw;
   padding: 0 3vw;
-  gap: 1.85vh;
+  gap: 1.3vh;
   background: var(--navy);
 }
 #shell.results h2 { line-height: .83 }
@@ -694,13 +718,13 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
   clip-path: polygon(0 12%,45% 40%,28% 0,57% 40%,100% 14%,67% 48%,100% 58%,64% 55%,100% 94%,50% 60%,20% 100%,40% 56%,0 73%,33% 50%);
   animation: burst 180ms ease-out both;
 }
-.results table { color: var(--navy); width: 100%; text-align: left; border-collapse: collapse; background: var(--white) }
+.results table { color: var(--white); width: 100%; text-align: left; border-collapse: collapse; background: #27292f }
 .results :is(td,th) { border-bottom: .22vh solid var(--navy); padding: .85vh 1vw }
 .results th { background: var(--navy); color: var(--white); letter-spacing: .07em; font-size: var(--small) }
 .results td { font-size: var(--value) }
-.results .rh-you { background: var(--cyan) }
+.results .rh-you { background: var(--lime); color: var(--carbon) }
 .results .rh-num { text-align: right }
-.results .rh-swatch { display: inline-block; width: .7em; height: .7em; margin-right: .5em; outline: 1px solid var(--navy) }
+
 .stamp {
   display: inline-block;
   margin-left: 1vw;
