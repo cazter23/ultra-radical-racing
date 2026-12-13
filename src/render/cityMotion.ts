@@ -3,13 +3,90 @@ import type { Car } from '../car/Car';
 import { FX } from '../game/fx';
 import type { GameBus } from '../game/events';
 import type { World } from '../game/world';
-import type { StartArea } from '../track/route';
+import type { CityDecorator, StartArea } from '../track/route';
 import type { NetworkCityPlan, PlanFrame } from './cityPlanning';
-import { createCityActivity, type CityActivityRig } from './cityActivity';
-import { expresswayInfrastructure } from './smartInfrastructure';
-import { gridLights, gridSignal } from './startFestival';
-import { createTransitRig, type TransitRig } from './transitArt';
+import { createShinkaiCityActivity, type CityActivityRig } from './cityActivity';
+import { expresswayInfrastructure, tunnelSequenceIntensity } from './smartInfrastructure';
+import { gridLights, gridSignal, type StartPose } from './startFestival';
+import { createShinkaiTransitRig, type TransitRig } from './transitArt';
 import { sampleTunnelLight, type TunnelLightSample } from './tunnelLighting';
+
+interface TunnelWave {
+  update(time: number): void;
+  sample(x: number, y: number, z: number, time: number, out: TunnelLightSample): void;
+}
+
+function tunnelWave(group: THREE.Group, frames: readonly PlanFrame[], low: boolean): TunnelWave {
+  const distances = [0];
+  for (let i = 1; i < frames.length; i++) {
+    const a = frames[i - 1], b = frames[i];
+    distances.push(distances[i - 1] + Math.hypot(b.x - a.x, b.z - a.z));
+  }
+  const length = distances.at(-1)!;
+  const step = low ? 6 : 3;
+  const lights = frames.filter((_, i) => i % step === 0);
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.15, 0.14, 2.4), new THREE.MeshBasicMaterial(), lights.length * 2);
+  mesh.userData.disposeMaterial = true;
+  mesh.name = 'Authored tunnel sequential lights';
+  const transform = new THREE.Matrix4();
+  const colour = new THREE.Color();
+  lights.forEach((frame, i) => {
+    transform.makeRotationY(Math.atan2(frame.tx, frame.tz));
+    for (const side of [-1, 1]) {
+      const lat = side * ((side < 0 ? frame.leftOuter : frame.rightOuter) + 0.37);
+      transform.setPosition(frame.x + frame.rx * lat, frame.y + 2.4, frame.z + frame.rz * lat);
+      mesh.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), transform);
+    }
+  });
+  mesh.computeBoundingSphere();
+  group.add(mesh);
+
+  const base = { x: 0, y: 0, z: 0, tx: 1, tz: 0, rx: 0, rz: 1, leftOuter: 0, rightOuter: 0 };
+  const straight = [base, { ...base, x: length }];
+  function update(time: number) {
+    for (let i = 0; i < lights.length; i++) {
+      const wave = tunnelSequenceIntensity(distances[i * step], time, 0, 1);
+      colour.setRGB(0.08, 0.85, 1).multiplyScalar(0.85 + 2.2 * wave ** 4);
+      mesh.setColorAt(i * 2, colour);
+      mesh.setColorAt(i * 2 + 1, colour);
+    }
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }
+
+  function sample(x: number, y: number, z: number, time: number, out: TunnelLightSample) {
+    // Project onto the nearest tunnel segment, then evaluate the wave along its accumulated distance.
+    let best = Infinity;
+    let along = 0, lateral = 0, elevation = 0, halfWidth = 0;
+    for (let i = 1; i < frames.length; i++) {
+      const a = frames[i - 1], b = frames[i];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const len = distances[i] - distances[i - 1];
+      if (len <= 0) continue;
+      const projection = ((x - a.x) * dx + (z - a.z) * dz) / (len * len);
+      const t = Math.max(i === 1 ? -14 / len : 0, Math.min(i === frames.length - 1 ? 1 + 14 / len : 1, projection));
+      const ox = x - a.x - t * dx, oz = z - a.z - t * dz;
+      const dy = y - (a.y + (b.y - a.y) * t);
+      const distance = ox * ox + oz * oz + dy * dy;
+      if (distance >= best) continue;
+      best = distance;
+      along = distances[i - 1] + t * len;
+      lateral = (oz * dx - ox * dz) / len;
+      elevation = dy;
+      const entry = lateral < 0 ? a.leftOuter : a.rightOuter;
+      const exit = lateral < 0 ? b.leftOuter : b.rightOuter;
+      halfWidth = entry + (exit - entry) * Math.max(0, Math.min(1, t));
+    }
+    if (best > (halfWidth + 2.25) ** 2 + 3.5 ** 2) {
+      out.level = 0;
+      return;
+    }
+    base.leftOuter = base.rightOuter = halfWidth;
+    sampleTunnelLight(along, elevation, lateral, time, straight, out);
+  }
+
+  update(0);
+  return { update, sample };
+}
 
 export interface CityAnimationState {
   lights: ReturnType<typeof gridLights>;
@@ -18,26 +95,33 @@ export interface CityAnimationState {
   activity?: CityActivityRig;
   parked: THREE.InstancedMesh[];
   tunnel?: PlanFrame[];
+  tunnelWaves?: TunnelWave[];
 }
 
 export function cityMotion(
   group: THREE.Group,
   plan: NetworkCityPlan,
   low: boolean,
-  startZ: number,
-  area?: StartArea,
-  waterY = -1.8,
+  start: StartPose,
+  options: { decorator?: CityDecorator; area?: StartArea; waterY?: number; skywayEdgeId?: string } = {},
 ) {
-  const state: CityAnimationState = { clock: { value: 0 }, parked: [], lights: gridLights(startZ) };
+  const tunnelWaves: TunnelWave[] = [];
+  const state: CityAnimationState = { clock: { value: 0 }, parked: [], lights: gridLights(start), tunnelWaves };
   group.add(state.lights.mesh);
-  state.transit = createTransitRig(group, plan, low);
-  if (!low) {
-    state.activity = createCityActivity(group, plan, state.clock, area, startZ, waterY);
+  const { decorator, area, waterY = -1.8, skywayEdgeId } = options;
+  const shinkai = decorator === 'shinkai-bay';
+  if (shinkai) {
+    state.transit = createShinkaiTransitRig(group, plan, low, skywayEdgeId);
+    if (!low) state.activity = createShinkaiCityActivity(group, plan, state.clock, area, start.z, waterY);
   }
-  const frames = plan.tunnels.find(t => t.edgeId === 'bayTunnel')?.frames;
-  if (frames?.length) {
-    state.tunnel = frames;
-    expresswayInfrastructure(group, frames, state.clock, low);
+  for (const tunnel of plan.tunnels) {
+    if (!tunnel.authored || tunnel.frames.length < 2) continue;
+    if (shinkai && tunnel.edgeId === skywayEdgeId && !state.tunnel) {
+      state.tunnel = tunnel.frames;
+      expresswayInfrastructure(group, tunnel.frames, state.clock, low);
+    } else {
+      tunnelWaves.push(tunnelWave(group, tunnel.frames, low));
+    }
   }
   return state;
 }
@@ -45,13 +129,14 @@ export function cityMotion(
 export function cityMotionSystem(world: World<Car>, bus: GameBus, getState: () => CityAnimationState | undefined) {
   let tick = -1;
   const tunnelSample: TunnelLightSample = { level: 0, portal: 0, wave: 0, rib: 0 };
+  const candidate: TunnelLightSample = { ...tunnelSample };
   bus.on('countdown', ({ secondsLeft }) => { tick = secondsLeft; });
   world.resetHooks.push(() => { tick = -1; });
   return {
     frame() {
       const state = getState();
       if (!state) return;
-      const { transit, activity, tunnel } = state;
+      const { transit, activity, tunnel, tunnelWaves } = state;
       const time = (state.clock.value = world.time);
       state.lights.set(gridSignal(world.race, tick));
       const player = world.player.vis.root.position;
@@ -61,10 +146,16 @@ export function cityMotionSystem(world: World<Car>, bus: GameBus, getState: () =
       }
       transit?.update(time);
       activity?.update(time, world.race);
-      if (!FX.enabled || !tunnel) return;
+      if (!FX.enabled || (!tunnel && !tunnelWaves?.length)) return;
+      if (tunnelWaves) for (const wave of tunnelWaves) wave.update(time);
       for (const car of world.cars) {
         const { x, y, z } = car.vis.root.position;
-        sampleTunnelLight(x, y, z, time, tunnel, tunnelSample);
+        tunnelSample.level = 0;
+        if (tunnel) sampleTunnelLight(x, y, z, time, tunnel, tunnelSample);
+        if (tunnelWaves) for (const wave of tunnelWaves) {
+          wave.sample(x, y, z, time, candidate);
+          if (candidate.level > tunnelSample.level) Object.assign(tunnelSample, candidate);
+        }
         if (tunnelSample.level <= 0.001) continue;
         const su = car.vis.surfaceUniforms;
         if (su) {

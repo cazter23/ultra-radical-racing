@@ -620,7 +620,7 @@ function buildHarbourActivity(group: THREE.Group, plan: NetworkCityPlan, waterY:
   };
 }
 
-export function createCityActivity(
+export function createShinkaiCityActivity(
   group: THREE.Group,
   plan: NetworkCityPlan,
   clock: THREE.IUniform<number>,

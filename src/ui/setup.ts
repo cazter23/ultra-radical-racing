@@ -4,7 +4,7 @@ import {
   PAINTS, RIM_FINISHES, STANCES, TURBO_TIERS, TYRE_TIERS, UNDERGLOWS, WHEELS, WINGS,
   resolveLoadout, type CarLoadout,
 } from '../car/customization';
-import { isUnlocked } from '../meta/access';
+import { isUnlocked, unlockLabel, unlockRequirement } from '../meta/access';
 import { carsFor, classesFor, MODES, type Mode, type Options } from '../meta/catalog';
 import {
   carPrice,
@@ -13,7 +13,7 @@ import {
   formatCash,
   itemPrice,
 } from '../meta/economy';
-import { buyCar, buyParts, isCarOwned, isSlotOwned, loadoutFor } from '../meta/garage';
+import { buyCar, buyParts, isCarOwned, isSlotOwned, loadoutFor, slotContentKind } from '../meta/garage';
 import { getTrackDef, TRACKS } from '../tracks/registry';
 import { artwork, circuit } from './circuit';
 import type { Context, Player, Screen } from './stack';
@@ -58,7 +58,10 @@ function track(next: () => void) {
     const tracks = TRACKS.filter(t => t.selectable || ctx.dev);
     body.classList.toggle('single', tracks.length === 1);
     body.append(grid(...tracks.map(t => {
-      const b = content('track', t.id, button('', () => { ctx.trackId = t.id; next(); }, 'track'));
+      const b = content('track', t.id, button('', () => {
+        ctx.trackId = t.id;
+        next();
+      }, 'track'), ctx);
       artwork(b, t);
       b.append(el('strong', '', t.name), el('small', '', t.description), circuit(t));
       b.autofocus = ctx.trackId === t.id;
@@ -131,8 +134,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       }, id => {
         const baseName = listOpts.find(o => o.id === id)?.name ?? listOpts[0].name;
         const owned = isSlotOwned(ctx.garage, previewCarId, key, id, ctx.freeAll);
-        const price = itemPrice(key, id);
-        return !owned && price > 0 ? `${baseName} · ${formatCash(price)}` : baseName;
+        return owned ? baseName : `${baseName} · ${unlockLabel(slotContentKind(key), id)}`;
       });
       activeRows.push({ row, key });
       return row;
@@ -157,27 +159,26 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         }, id => {
           const p = paints.find(x => x.id === id) ?? paints[0];
           const owned = isSlotOwned(ctx.garage, previewCarId, 'paint', id, ctx.freeAll);
-          const price = itemPrice('paint', id);
-          const tag = !owned && price > 0 ? ` · ${formatCash(price)}` : '';
+          const tag = owned ? '' : ` · ${unlockLabel('paint', id)}`;
           return `${p.name} · ${p.spec.finish}${tag}`;
         });
         activeRows.push({ row: paintRow, key: 'paint' });
         const swatchBox = el('div', 'swatches');
         for (const p of paints) {
           const owned = isSlotOwned(ctx.garage, previewCarId, 'paint', p.id, ctx.freeAll);
-          const price = itemPrice('paint', p.id);
+          const tag = owned ? '' : unlockLabel('paint', p.id);
           const b = button('', () => {
             paintRow.focus();
             paintRow.select(p.id);
           });
-          b.title = p.name + ' / ' + p.spec.finish + (!owned && price > 0 ? ' · ' + formatCash(price) : '');
+          b.title = p.name + ' / ' + p.spec.finish + (tag ? ' · ' + tag : '');
           b.setAttribute('aria-label', b.title);
           b.className = p.spec.finish;
           if (!owned) b.classList.add('unowned');
           b.style.backgroundColor = '#' + p.spec.base.toString(16).padStart(6, '0');
           b.classList.toggle('chosen', p.id === currentPaint);
           b.tabIndex = -1;
-          if (!owned && price > 0) b.append(el('small', 'price', formatCash(price)));
+          if (tag) b.append(el('small', 'price', tag));
           swatchBox.append(b);
         }
         swatches = swatchBox;
@@ -211,7 +212,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       const car = getCar(carId);
       const loadout = previewLoadout();
       const resolved = resolveLoadout(loadout);
-      const validClass = car.class === group?.id && isUnlocked('class', car.class);
+      const validClass = car.class === group?.id && isUnlocked('class', car.class, ctx.garage, ctx.freeAll);
       const carOwned = isCarOwned(ctx.garage, carId, ctx.freeAll);
 
       for (const b of cards.children) b.classList.toggle('chosen', b.id === carId);
@@ -222,7 +223,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         const val = resolved.slots[key];
         const owned = isSlotOwned(ctx.garage, carId, key, val, ctx.freeAll);
         const price = itemPrice(key, val);
-        row.classList.toggle('unowned', !owned && price > 0);
+        row.classList.toggle('unowned', !owned);
         row.classList.toggle('cant-afford', !owned && price > ctx.garage.cash);
       }
 
@@ -249,8 +250,9 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
 
       if (!carOwned) {
         const price = carPrice(carId);
-        const canAfford = ctx.garage.cash >= price;
-        confirm.textContent = canAfford ? `Buy · ${formatCash(price)}` : `Need ${formatCash(price)}`;
+        const canAfford = price > 0 && ctx.garage.cash >= price;
+        confirm.textContent = price <= 0 ? unlockLabel('car', carId)
+          : canAfford ? `Buy · ${formatCash(price)}` : `Need ${formatCash(price)}`;
         confirm.disabled = !canAfford || !validClass;
         confirm.onclick = () => {
           if (!buyCar(ctx.garage, carId)) return;
@@ -272,7 +274,8 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         confirm.onclick = () => finish();
         if (pending.length > 0) {
           const total = pending.reduce((sum, item) => sum + item.price, 0);
-          const canAfford = ctx.garage.cash >= total;
+          const reward = pending.find(item => item.price <= 0);
+          const canAfford = !reward && ctx.garage.cash >= total;
           const label = canAfford
             ? `Buy ${pending.length === 1 ? 'Part' : `${pending.length} Parts`} · ${formatCash(total)}`
             : `Need ${formatCash(total)}`;
@@ -293,7 +296,9 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
             update();
             refocus();
           }, 'revert-btn');
-          buyBar.replaceChildren(buyBtn, revertBtn);
+          buyBar.replaceChildren(reward
+            ? el('span', 'buy-note', unlockRequirement(slotContentKind(reward.slotKey), reward.id) ?? 'Locked')
+            : buyBtn, revertBtn);
         } else {
           buyBar.replaceChildren();
         }
@@ -322,7 +327,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       for (const [id, b] of classButtons) b.classList.toggle('active', id === group?.id);
       byline.dataset.car = '';
       cards.replaceChildren();
-      if (!group || !isUnlocked('class', group.id)) { renderTab(); update(); return; }
+      if (!group || !isUnlocked('class', group.id, ctx.garage, ctx.freeAll)) { renderTab(); update(); return; }
       const groupCars = carsFor(group.id);
       if (!groupCars.some(c => c.id === previewCarId)) {
         const preferred = groupCars.find(c => isCarOwned(ctx.garage, c.id, ctx.freeAll)) ?? groupCars[0];
@@ -333,7 +338,6 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       }
       for (const car of groupCars) {
         const owned = isCarOwned(ctx.garage, car.id, ctx.freeAll);
-        const price = carPrice(car.id);
         const b = button(car.name, () => {});
         b.onclick = event => {
           selectCar(car.id);
@@ -347,9 +351,9 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
           }
         };
         b.id = car.id;
-        if (!owned && price > 0) {
+        if (!owned) {
           b.classList.add('locked');
-          b.append(el('small', 'price', formatCash(price)));
+          b.append(el('small', 'price', unlockLabel('car', car.id)));
         }
         b.onfocus = () => selectCar(car.id);
         b.autofocus = previewCarId === car.id;
@@ -365,7 +369,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         group = c;
         showGroup();
         cards.querySelector<HTMLButtonElement>('button:enabled')?.focus();
-      }));
+      }), ctx);
       classButtons.set(c.id, b);
       return b;
     }));
@@ -392,7 +396,7 @@ function options(mode: Mode, next: () => void) {
     const className = (id: string) => classesFor().find(c => c.id === getCar(id).class)?.name ?? getCar(id).class;
     body.append(el('p', '', route.name + '   /   ' + ctx.players.map(p => `${getCar(p.loadout.carId).name} (${className(p.loadout.carId)})`).join(' + ')));
 
-    const defaults = Object.fromEntries(mode.options.map(o => [o.key, o.default])) as unknown as Options;
+    const defaults = mode.defaultsFor(route);
     const riskCard = el('aside', 'risk-card');
     const renderRisk = () => {
       const merged = { ...defaults, ...ctx.options };
@@ -443,7 +447,10 @@ function options(mode: Mode, next: () => void) {
       const label = o.key === 'look'
         ? (v: Options[keyof Options]) => LOOK_LABELS[String(v)] ?? String(v)
         : undefined;
-      const row = option<Options[keyof Options]>(o.name, o.values, ctx.options[o.key] ?? o.default, value => {
+      const defaultValue = defaults[o.key];
+      const values: readonly Options[keyof Options][] = o.values;
+      const choices = values.includes(defaultValue) ? values : [...values, defaultValue];
+      const row = option<Options[keyof Options]>(o.name, choices, ctx.options[o.key] ?? defaultValue, value => {
         ctx.options = { ...ctx.options, [o.key]: value };
         renderRisk();
       }, label);
@@ -486,10 +493,10 @@ function begin(ctx: Context, mode: Mode) {
 }
 
 export function setup(ctx: Context) {
-  if (MODES.length === 1) return begin(ctx, MODES[0]);
+  if (MODES.length === 1 && isUnlocked('mode', MODES[0].id, ctx.garage, ctx.freeAll)) return begin(ctx, MODES[0]);
   ctx.nav.push(screen('board', 'Select mode', body => {
     body.append(grid(...MODES.map(m => {
-      const b = content('mode', m.id, button('', () => begin(ctx, m)));
+      const b = content('mode', m.id, button('', () => begin(ctx, m)), ctx);
       b.append(el('strong', '', m.name), el('small', '', m.description));
       return b;
     })));

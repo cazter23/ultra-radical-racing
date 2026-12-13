@@ -4,7 +4,7 @@ import type { StartArea } from '../track/route';
 import type { NetworkCityPlan, PlannedBuilding } from './cityPlanning';
 import { Harbour, harbourMesh } from './harbourArt';
 import type { DisplayCar } from './meetCars';
-import { festivalArt, startFestival } from './startFestival';
+import { festivalArt, startFestival, type StartPose } from './startFestival';
 import { pixelShop } from './tuningGarages';
 export { pixelShop };
 
@@ -96,9 +96,9 @@ function shopScreen(h:Harbour,b:PlannedBuilding,label:string) {
   h.panel(0,b.h+1.8,0.27,b.w*0.94,3.6,label);
 }
 
-export function streetCulture(plan:NetworkCityPlan,area:StartArea,clock:THREE.IUniform<number>,low:boolean,startZ:number) {
+export function streetCulture(plan:NetworkCityPlan,area:StartArea,clock:THREE.IUniform<number>,low:boolean,start: StartPose) {
   const h=new Harbour(), cars:DisplayCar[]=[];
-  startFestival(h,area,startZ);
+  startFestival(h, area, start, true);
   const festivalTiles=h.tiles.length;
   festival(h,area);
   const b=pixelShop(plan);

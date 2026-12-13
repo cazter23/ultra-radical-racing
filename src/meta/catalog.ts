@@ -3,7 +3,7 @@ import type { CarLoadout } from '../car/customization';
 import type { RaceDifficulty } from '../ai/aiConfig';
 import { defaultRaceSetup, type RaceMode, type RaceSetup } from '../game/raceSetup';
 import { LOOK_PRESET_IDS, type LookPresetId } from '../render/lookPresets';
-import type { TrackDef } from '../tracks/registry';
+import { getTrackDef, type TrackDef } from '../tracks/registry';
 
 interface ClassRestriction { allowedClasses?: readonly string[] }
 export interface EventDef extends ClassRestriction {
@@ -54,6 +54,7 @@ export interface Mode extends ClassRestriction {
   description: string;
   steps: readonly ('track' | 'car' | 'options')[];
   options: readonly Option[];
+  defaultsFor(track: TrackDef): Options;
   toRaceSetup(choices: Choices): RaceSetup;
 }
 
@@ -78,10 +79,17 @@ export const MODES: Mode[] = [{
     { key: 'rivals', name: 'Rivals', values: [0, 1, 2, 3, 4, 5], default: 5 },
     { key: 'look', name: 'Time of day', values: LOOK_PRESET_IDS, default: 'daylight' },
   ],
-  toRaceSetup({ trackId, players, options }) {
+  defaultsFor(track) {
     const defaults = Object.fromEntries(this.options.map(o => [o.key, o.default])) as unknown as Options;
-    const { laps, difficulty, traffic, rivals, look } = { ...defaults, ...options };
-    const setup = defaultRaceSetup({ trackId, mode: this.id, laps, difficulty, look, traffic: { enabled: traffic, densityMul: 1 } });
+    return { ...defaults, laps: track.defaultLaps, look: track.defaultLook ?? defaults.look };
+  },
+  toRaceSetup({ trackId, players, options }) {
+    const track = getTrackDef(trackId);
+    const { laps, difficulty, traffic, rivals, look } = { ...this.defaultsFor(track), ...options };
+    const setup = defaultRaceSetup({
+      trackId, mode: this.id, laps, difficulty, look,
+      traffic: { enabled: track.traffic.allowed && traffic, densityMul: track.traffic.densityMul ?? 1 },
+    });
     const playerClass = players[0] ? getCar(players[0].loadout.carId).class : 'street';
     const classCars = carsFor(playerClass);
     const playerTier = players[0] ? playerTuneTier(players[0].loadout.slots) : 0;

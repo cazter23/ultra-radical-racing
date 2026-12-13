@@ -1,56 +1,72 @@
 import * as THREE from 'three';
 import { CREWS } from '../car/crews';
-import type { StartArea } from '../track/route';
+import type { DrivingRoute } from '../track/DrivingRoute';
+import { createSection, type StartArea } from '../track/route';
 import type { RaceState } from '../game/systems/race';
 import { Harbour } from './harbourArt';
 
 const carbon = 0x101527, aluminium = 0xc4d3df;
 const [apex, red] = CREWS;
 
+export interface StartPose { x: number; y: number; z: number; yaw: number }
+
+export function festivalPose(route: Pick<DrivingRoute, 'sampleAt' | 'startS'>): StartPose {
+  const { position, tx, tz } = route.sampleAt(route.startS, createSection());
+  return { x: position.x, y: position.y, z: position.z, yaw: Math.atan2(tx, tz) };
+}
+
+function resolvePose(start: StartPose | number): StartPose {
+  return typeof start === 'number' ? { x: 0, y: 0, z: start, yaw: 0 } : start;
+}
+
 // Dress the existing steel portal on both faces. The original road mesh still
 // owns the structure and checker strip when city detail is turned off.
-function portal(h: Harbour, z: number) {
-  h.at(0,z);
-  h.box(0,7.64,0,18.6,2.96,0.96,carbon);
-  h.box(0,8.35,0,11.9,3.05,1.26,carbon);
+function portal(h: Harbour, pose: StartPose) {
+  h.at(pose.x, pose.z, pose.yaw);
+  const box: Harbour['box'] = (x, y, z, ...args) => h.box(x, y + pose.y, z, ...args);
+  const panel: Harbour['panel'] = (x, y, z, ...args) => h.panel(x, y + pose.y, z, ...args);
+  const beam: Harbour['beam'] = ([x, y, z], [u, v, t], ...args) =>
+    h.beam([x, y + pose.y, z], [u, v + pose.y, t], ...args);
+  box(0,7.64,0,18.6,2.96,0.96,carbon);
+  box(0,8.35,0,11.9,3.05,1.26,carbon);
   // Span beyond the original road portal to the outside of the full barriers.
   const column=12.05;
   for(const side of [-1,1]){
-    h.box(side*10.8,8.64,0,3.2,0.32,0.79,aluminium);
-    h.box(side*10.8,9.8,0,3.2,0.36,0.79,aluminium);
-    h.beam([side*9.7,8.64,0],[side*column,9.8,0],0.16,aluminium);
+    box(side*10.8,8.64,0,3.2,0.32,0.79,aluminium);
+    box(side*10.8,9.8,0,3.2,0.36,0.79,aluminium);
+    beam([side*9.7,8.64,0],[side*column,9.8,0],0.16,aluminium);
   }
   for (const face of [-1,1]) {
     const yaw = face === 1 ? 0 : Math.PI;
-    h.panel(0,8.4,face*0.65,11.7,2.75,'ULTRA RADICAL',0xffffff,yaw);
+    panel(0,8.4,face*0.65,11.7,2.75,'ULTRA RADICAL',0xffffff,yaw);
     for (const side of [-1,1]) {
       const x = side*column;
       const crew = side<0 ? apex : red;
-      h.panel(side*7.53,7.83,face*0.51,2.94,1.72,side*face<0?'START':'FINISH',0xffffff,yaw);
-      h.box(side*7.53,6.35,face*0.5,2.98,0.13,0.08,crew.accent);
-      h.box(x,4.93,face*0.59,1.12,8.65,0.33,carbon);
-      h.box(x+side*0.51,4.93,face*0.78,0.1,8.65,0.08,crew.accent);
-      for (const y of [2.5,4.25,6]) h.panel(x,y,face*0.78,0.94,1.14,crew.id,0xffffff,yaw);
+      panel(side*7.53,7.83,face*0.51,2.94,1.72,side*face<0?'START':'FINISH',0xffffff,yaw);
+      box(side*7.53,6.35,face*0.5,2.98,0.13,0.08,crew.accent);
+      box(x,4.93,face*0.59,1.12,8.65,0.33,carbon);
+      box(x+side*0.51,4.93,face*0.78,0.1,8.65,0.08,crew.accent);
+      for (const y of [2.5,4.25,6]) panel(x,y,face*0.78,0.94,1.14,crew.id,0xffffff,yaw);
     }
   }
   for (const side of [-1,1]) {
-    h.box(side*6.9,6.14,0,4.45,0.09,0.63,0xc2ffff);
+    box(side*6.9,6.14,0,4.45,0.09,0.63,0xc2ffff);
     const x=column*side, top=side<0?12.4:10.9;
-    for(const offset of [-0.45,0.45]) h.box(x+offset,top/2,0,0.15,top,0.84,aluminium);
-    h.box(x,top,0,1.32,0.22,1.12,carbon);
-    h.beam([x,top,0],[side*5.7,9.85,0],0.18,aluminium);
+    for(const offset of [-0.45,0.45]) box(x+offset,top/2,0,0.15,top,0.84,aluminium);
+    box(x,top,0,1.32,0.22,1.12,carbon);
+    beam([x,top,0],[side*5.7,9.85,0],0.18,aluminium);
     for(let i=0;i<4;i++){
       const step=(column-5.7)/4;
       const u=x-side*i*step, v=top-(top-9.85)*i/4;
-      h.beam([u,v,0],[u-side*step,9.88,0],0.1,aluminium);
+      beam([u,v,0],[u-side*step,9.88,0],0.1,aluminium);
     }
     // Catenary between the cable tray and the original portal.
-    for(const u of [6,9.44]) h.box(side*u,6.57,0.44,0.16,0.18,0.36,aluminium);
+    for(const u of [6,9.44]) box(side*u,6.57,0.44,0.16,0.18,0.36,aluminium);
     const sag=(i:number)=>6.57-0.48*Math.sin(Math.PI*i/8);
-    for(let i=0;i<8;i++) h.beam([side*(6+i*0.43),sag(i),0.55],
+    for(let i=0;i<8;i++) beam([side*(6+i*0.43),sag(i),0.55],
       [side*(6+(i+1)*0.43),sag(i+1),0.55],0.055,carbon);
-    h.box(x,1.12,0,1.16,1.1,1.65,aluminium);
-    for(let i=0;i<5;i++) h.box(x,0.83+i*0.13,0.84,0.96,0.06,0.04,carbon);
+    box(x,1.12,0,1.16,1.1,1.65,aluminium);
+    for(let i=0;i<5;i++) box(x,0.83+i*0.13,0.84,0.96,0.06,0.04,carbon);
   }
 }
 
@@ -61,13 +77,16 @@ export function gridSignal(race: Pick<RaceState,'phase'|'elapsed'> | null | unde
   return race?.phase==='racing' && race.elapsed<1.05 ? 0 : -1;
 }
 
-export function gridLights(z:number) {
+export function gridLights(start: StartPose | number) {
   const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(0.86,0.46,1.14),
     new THREE.MeshBasicMaterial(),6);
   mesh.name='Grid timing lights';
   mesh.userData.disposeMaterial=true;
+  const pose = resolvePose(start);
+  mesh.position.set(pose.x, pose.y, pose.z);
+  mesh.rotation.y = pose.yaw;
   const transform=new THREE.Matrix4(), color=new THREE.Color();
-  for(let i=0;i<6;i++) mesh.setMatrixAt(i,transform.makeTranslation((i<3?-1:1)*(1.2+i%3*1.1),6.51,z));
+  for(let i=0;i<6;i++) mesh.setMatrixAt(i,transform.makeTranslation((i<3?-1:1)*(1.2+i%3*1.1),6.51,0));
   mesh.computeBoundingSphere();
   let last=NaN;
   function set(signal:number) {
@@ -122,14 +141,17 @@ function frontage(h:Harbour,x:number,z:number,w:number,d:number) {
   }
 }
 
-export function startFestival(h:Harbour,area:StartArea,startZ:number) {
-  portal(h,startZ);
-  for(const [x,z,w,d] of area.lots) {
+export function startFestival(h: Harbour, area: StartArea | undefined, start: StartPose | number, shinkai = typeof start === 'number') {
+  const pose = resolvePose(start);
+  portal(h, pose);
+  if (!area) return;
+  for(const [x,z,w,d] of shinkai ? area.lots : []) {
     if(z===78 || z===106) frontage(h,x,z,w,d);
   }
   area.meet.tents.forEach(([x,z],i)=>{
-    const side=Math.sign(x), crew=CREWS[i%3];
-    h.at(x,z,-side*Math.PI/2);
+    const side = Math.sign((x - pose.x) * Math.cos(pose.yaw) - (z - pose.z) * Math.sin(pose.yaw));
+    const crew = CREWS[i % 3];
+    h.at(x, z, pose.yaw - side * Math.PI / 2);
     // Raised camera riser underneath the existing photographer.
     h.box(-side*2.78,0.38,1.42,1.19,0.58,1.26,carbon);
     h.box(-side*2.78,0.71,1.42,1.22,0.08,1.3,crew.accent);

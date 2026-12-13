@@ -1,5 +1,5 @@
 import type { Action } from '../input/menu';
-import { isUnlocked, priceOf, type ContentKind } from '../meta/access';
+import { isUnlocked, unlockLabel, type ContentKind } from '../meta/access';
 import type { Screen, Context } from './stack';
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') {
@@ -15,11 +15,9 @@ export function button(name: string, click: () => void, cls = '') {
   return b;
 }
 
-export function content(kind: ContentKind, id: string, b: HTMLButtonElement) {
-  const price = priceOf(kind, id);
-  b.disabled = !isUnlocked(kind, id);
-  if (b.disabled || price !== null) b.append(el('small', 'lock',
-    [b.disabled && 'Locked', price !== null && String(price)].filter(Boolean).join(' · ')));
+export function content(kind: ContentKind, id: string, b: HTMLButtonElement, ctx: Pick<Context, 'garage' | 'freeAll'>) {
+  b.disabled = !isUnlocked(kind, id, ctx.garage, ctx.freeAll);
+  if (b.disabled) b.append(el('small', 'lock', unlockLabel(kind, id)));
   return b;
 }
 

@@ -1,18 +1,29 @@
 import { DEFAULT_CAR, getCar, ROSTER } from '../car/cars';
 import { CUSTOM_SLOTS, defaultSlots, resolveLoadout, type CarLoadout } from '../car/customization';
+import type { RaceResult } from '../game/systems/race';
+import { isUnlocked, priceOf, RACE_UNLOCKS, unlockKey, type ContentKind } from './access';
 import {
   STARTING_CASH,
   STARTER_CARS,
   STARTER_PARTS,
   carPrice,
   isTuneSlot,
-  itemPrice,
 } from './economy';
 
-const KEY = 'urr.garage.v1';
+const LEGACY_KEY = 'urr.garage.v1';
+const KEY = 'urr.garage.v2';
 type StorageAdapter = Pick<Storage, 'getItem' | 'setItem'>;
 
+export interface PersonalBest {
+  lap?: number;
+  /** Compare total times across races of the same distance. */
+  raceByLaps: Record<number, number>;
+}
+
 export interface GarageState {
+  version: 2;
+  unlockedIds: string[];
+  bestTimes: Record<string, Record<string, PersonalBest>>;
   cash: number;
   totalEarned: number;
   racesFinished: number;
@@ -25,6 +36,9 @@ export interface GarageState {
 
 function defaultGarage(): GarageState {
   return {
+    version: 2,
+    unlockedIds: [],
+    bestTimes: Object.create(null),
     cash: STARTING_CASH,
     totalEarned: 0,
     racesFinished: 0,
@@ -37,7 +51,11 @@ function defaultGarage(): GarageState {
 }
 
 export function isCarOwned(state: GarageState, carId: string, freeAll = false): boolean {
-  return freeAll || carPrice(carId) === 0 || state.ownedCars.includes(carId);
+  return isUnlocked('car', carId, state, freeAll);
+}
+
+export function slotContentKind(slotKey: string): ContentKind {
+  return slotKey === 'paint' ? 'paint' : isTuneSlot(slotKey) ? 'tune' : 'part';
 }
 
 export function isSlotOwned(
@@ -47,18 +65,19 @@ export function isSlotOwned(
   id: string,
   freeAll = false,
 ): boolean {
-  if (freeAll || itemPrice(slotKey, id) === 0) return true;
-  if (isTuneSlot(slotKey)) return state.ownedTunes[carId]?.includes(id) ?? false;
-  return state.ownedParts.includes(id);
+  return isUnlocked(slotContentKind(slotKey), id, state, freeAll)
+    || (isTuneSlot(slotKey) && (state.ownedTunes[carId]?.includes(id) ?? false));
 }
 
 export function loadGarage(storage?: StorageAdapter): GarageState {
   const state = defaultGarage();
   try {
-    const raw = (storage ?? localStorage).getItem(KEY);
+    const store = storage ?? localStorage;
+    const raw = store.getItem(KEY) ?? store.getItem(LEGACY_KEY);
     if (!raw) return state;
     const data = JSON.parse(raw);
     if (!data || typeof data !== 'object' || Array.isArray(data)) return state;
+    if (data.version !== undefined && data.version !== 1 && data.version !== 2) return state;
     // Legacy pre-economy saves lack `cash`: reset cleanly to starter cash & starter unlocks.
     if (typeof data.cash !== 'number' || !Number.isFinite(data.cash) || data.cash < 0) return state;
 
@@ -97,7 +116,14 @@ export function loadGarage(storage?: StorageAdapter): GarageState {
       }
     }
 
-    if (typeof data.activeCarId === 'string' && state.ownedCars.includes(data.activeCarId)) {
+    if (data.version === 2) {
+      if (Array.isArray(data.unlockedIds)) {
+        state.unlockedIds = [...new Set<string>(data.unlockedIds.filter((id: unknown) => typeof id === 'string'))];
+      }
+      loadBestTimes(state, data.bestTimes);
+    }
+
+    if (typeof data.activeCarId === 'string' && ROSTER.includes(data.activeCarId) && isCarOwned(state, data.activeCarId)) {
       state.activeCarId = data.activeCarId;
     }
 
@@ -121,6 +147,61 @@ export function loadGarage(storage?: StorageAdapter): GarageState {
   return state;
 }
 
+function entries(value: unknown): [string, unknown][] {
+  return value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : [];
+}
+
+function validTime(time: unknown): time is number {
+  return typeof time === 'number' && Number.isFinite(time) && time > 0;
+}
+
+function loadBestTimes(state: GarageState, data: unknown) {
+  for (const [trackId, cars] of entries(data)) {
+    for (const [carId, saved] of entries(cars)) {
+      if (!ROSTER.includes(carId) || !saved || typeof saved !== 'object') continue;
+      const { lap, raceByLaps } = saved as Partial<PersonalBest>;
+      const best: PersonalBest = { raceByLaps: {} };
+      if (validTime(lap)) best.lap = lap;
+      for (const [count, time] of entries(raceByLaps)) {
+        if (/^[1-9][0-9]*$/.test(count) && Number.isSafeInteger(Number(count)) && validTime(time)) {
+          best.raceByLaps[Number(count)] = time;
+        }
+      }
+      if (best.lap !== undefined || Object.keys(best.raceByLaps).length) {
+        (state.bestTimes[trackId] ??= Object.create(null))[carId] = best;
+      }
+    }
+  }
+}
+
+export function recordRaceProgress(
+  state: GarageState,
+  trackId: string,
+  carId: string,
+  result: Pick<RaceResult, 'lapTimes' | 'finishTime'>,
+) {
+  const unlocked: string[] = [];
+  if (!validTime(result.finishTime) || !ROSTER.includes(carId)) {
+    return { lapImproved: false, raceImproved: false, unlocked };
+  }
+
+  const cars = state.bestTimes[trackId] ??= Object.create(null);
+  const best = cars[carId] ??= { raceByLaps: {} };
+  const lap = Math.min(...result.lapTimes.filter(validTime));
+  const lapImproved = lap < (best.lap ?? Infinity);
+  if (lapImproved) best.lap = lap;
+  const laps = result.lapTimes.length;
+  const raceImproved = laps > 0 && result.finishTime < (best.raceByLaps[laps] ?? Infinity);
+  if (raceImproved) best.raceByLaps[laps] = result.finishTime;
+
+  for (const reward of RACE_UNLOCKS) {
+    if (isUnlocked(reward.kind, reward.id, state)) continue;
+    state.unlockedIds.push(unlockKey(reward.kind, reward.id));
+    unlocked.push(reward.name);
+  }
+  return { lapImproved, raceImproved, unlocked };
+}
+
 export function saveGarage(state: GarageState, storage?: StorageAdapter) {
   try { (storage ?? localStorage).setItem(KEY, JSON.stringify(state)); }
   catch { /* Builds still persist for the current session. */ }
@@ -136,7 +217,7 @@ export function loadoutFor(state: GarageState, carId: string): CarLoadout {
 export function buyCar(state: GarageState, carId: string): boolean {
   if (!ROSTER.includes(carId) || isCarOwned(state, carId)) return false;
   const price = carPrice(carId);
-  if (state.cash < price) return false;
+  if (price <= 0 || state.cash < price) return false;
   state.cash -= price;
   if (!state.ownedCars.includes(carId)) state.ownedCars.push(carId);
   state.activeCarId = carId;
@@ -159,7 +240,9 @@ export function buyParts(
     if (seen.has(key)) continue;
     seen.add(key);
     if (isSlotOwned(state, carId, item.slotKey, item.id)) continue;
-    toBuy.push({ slotKey: item.slotKey, id: item.id, price: itemPrice(item.slotKey, item.id) });
+    const price = priceOf(slotContentKind(item.slotKey), item.id);
+    if (price === null) return false;
+    toBuy.push({ slotKey: item.slotKey, id: item.id, price });
   }
   if (toBuy.length === 0) return false;
   const total = toBuy.reduce((sum, item) => sum + item.price, 0);

@@ -487,7 +487,9 @@ function buildNaruDoors(group: THREE.Group, stationHall: readonly [number, numbe
   return { trainDoors, platformDoors, indicators, stationZ: hz, stationX: platformX };
 }
 
-export function createTransitRig(group: THREE.Group, plan: NetworkCityPlan, low: boolean): TransitRig {
+export function createShinkaiTransitRig(
+  group: THREE.Group, plan: NetworkCityPlan, low: boolean, skywayEdgeId?: string,
+): TransitRig {
   const lines: LineVisuals[] = [];
   if (plan.station) {
     lines.push(
@@ -508,7 +510,7 @@ export function createTransitRig(group: THREE.Group, plan: NetworkCityPlan, low:
       }),
     );
   }
-  const hasSkyway = Boolean(plan.tunnels.find(t => t.edgeId === 'bayTunnel'));
+  const hasSkyway = plan.tunnels.some(t => t.authored && t.edgeId === skywayEdgeId);
   if (hasSkyway) {
     group.add(buildShutoGuideway(SHINKAI_TRANSIT.shuto, low));
     lines.push(

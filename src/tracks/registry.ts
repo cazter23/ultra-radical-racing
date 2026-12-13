@@ -1,5 +1,6 @@
 // Node-safe track registry: single lookup table for every playable route and test fixture.
 // Mesh selection (buildTrackMesh vs buildNetworkMesh) stays keyed off the returned route type.
+import type { BiomeThemeId, LookPresetId } from '../render/lookPresets';
 import type { DrivingRoute } from '../track/DrivingRoute';
 import { ELEVATION_TRACK } from '../track/elevationTrackDef';
 import { FlatRoute } from '../track/FlatRoute';
@@ -8,6 +9,7 @@ import { NetworkRoute } from '../track/NetworkRoute';
 import { SHINKAI_BAY_TRACK } from '../track/shinkaiBayDef';
 import { TEST_TRACK } from '../track/testTrackDef';
 import { Track } from '../track/Track';
+import type { CityDecorator, DistrictPass, DistrictPasses, NetworkRouteDefinition } from '../track/route';
 import { TWO_WAY_TRACK } from '../track/twoWayTrackDef';
 
 export interface TrackDef {
@@ -19,6 +21,8 @@ export interface TrackDef {
   readonly poster?: { image: string; subtitle: string };
   build(): DrivingRoute;
   readonly defaultLaps: number;
+  readonly biome?: BiomeThemeId;
+  readonly defaultLook?: LookPresetId;
   readonly crewLiveries?: boolean;
   readonly rivalPace?: 'competitive';
   readonly traffic: {
@@ -30,7 +34,37 @@ export interface TrackDef {
 
 export const DEFAULT_TRACK_ID = 'legacy';
 
-export const TRACKS: readonly TrackDef[] = [
+// Established zoning for the original authored circuit. New circuits declare districtPass on their edges.
+export const SHINKAI_DISTRICT_PASSES = {
+  akiba: { district: 'commercial', edges: { akibaWest: Infinity, j2Turn: Infinity, akibaNorth: Infinity, j3Turn: Infinity, metroNorth: Infinity } },
+  boulevard: { district: 'downtown', edges: { shinkaiBlvd: Infinity, civicTurn: Infinity, bayviewReturn: 40 } },
+  docks: { district: 'industrial', edges: { skywaySweeper: Infinity, harbourJump: Infinity, pierHairpin: Infinity, dockExit: Infinity } },
+  waterfront: { district: 'waterfront', edges: { j5Turn: Infinity, waterfrontS: Infinity, j6Turn: Infinity, bayviewReturn: Infinity } },
+  station: { district: 'commercial', edges: { stationSouth: Infinity, j4Thru: Infinity, rampApproach: Infinity } },
+  skyway: { district: 'downtown', edges: { shutoRamp: Infinity, bayTunnel: Infinity, shinkaiOverpass: Infinity } },
+} as const;
+
+const shinkaiPassesByEdge = new Map<string, DistrictPasses>();
+for (const pass of Object.keys(SHINKAI_DISTRICT_PASSES) as DistrictPass[]) {
+  for (const [edge, metres] of Object.entries(SHINKAI_DISTRICT_PASSES[pass].edges)) {
+    let tags = shinkaiPassesByEdge.get(edge);
+    if (!tags) shinkaiPassesByEdge.set(edge, tags = {});
+    tags[pass] = metres;
+  }
+}
+
+/** Compatibility lookup for the original district helpers when called outside a city plan. */
+export const originalDistrictPasses: ReadonlyMap<string, DistrictPasses> = shinkaiPassesByEdge;
+
+export function originalCityPasses(definition: NetworkRouteDefinition): ReadonlyMap<string, DistrictPasses> | undefined {
+  return definition === SHINKAI_BAY_TRACK ? originalDistrictPasses : undefined;
+}
+
+export function cityDecoratorFor(definition: NetworkRouteDefinition): CityDecorator | undefined {
+  return definition.cityDecorator ?? (definition === SHINKAI_BAY_TRACK ? 'shinkai-bay' : undefined);
+}
+
+const trackDefs: readonly TrackDef[] = [
   {
     id: 'legacy',
     name: 'Legacy Loop',
@@ -87,6 +121,8 @@ export const TRACKS: readonly TrackDef[] = [
     poster: { image: '/circuits/shinkai-bay.webp', subtitle: 'Waterfront circuit' },
     selectable: true, colour: '#087e9a',
     description: 'Sweep through the city and across the bay.',
+    biome: 'neoTokyo',
+    defaultLook: 'daylight',
     crewLiveries: true,
     rivalPace: 'competitive',
     build: () => new NetworkRoute(SHINKAI_BAY_TRACK),
@@ -95,6 +131,20 @@ export const TRACKS: readonly TrackDef[] = [
     tags: ['city'],
   },
 ];
+
+const trackByRoute = new WeakMap<DrivingRoute, TrackDef>();
+export const TRACKS: readonly TrackDef[] = trackDefs.map(def => ({
+  ...def,
+  build() {
+    const route = def.build();
+    trackByRoute.set(route, def);
+    return route;
+  },
+}));
+
+export function trackDefForRoute(route: DrivingRoute): TrackDef | undefined {
+  return trackByRoute.get(route);
+}
 
 const BY_ID = new Map<string, TrackDef>(TRACKS.map((t) => [t.id, t]));
 

@@ -22,6 +22,8 @@ export const STARTER_PARTS = [
   'glow:off',
 ] as const;
 
+export const STARTER_TUNES = ['engine:stock', 'turbo:stock', 'tyres:stock', 'drift:stock'] as const;
+
 export const TUNE_SLOTS = new Set(['engine', 'turbo', 'tyres', 'drift']);
 export function isTuneSlot(slotKey: string): boolean {
   return TUNE_SLOTS.has(slotKey);
@@ -49,7 +51,7 @@ export const PART_PRICES: Record<string, number> = {
   'paint:cherry': 1400,
   'paint:midnight': 1400,
   'paint:violet': 1400,
-  'paint:ice': 1400,
+  'paint:ice': 0,
   // Wheels
   'wheel:stock': 0,
   'wheel:te37': 1800,
