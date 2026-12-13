@@ -16,11 +16,12 @@ import { emptyInput, type DriveInput } from '../src/input/Keyboard';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { ELEVATION_TRACK } from '../src/track/elevationTrackDef';
 import { JUNCTION_TRACK } from '../src/track/junctionTrackDef';
-import { NetworkRoute } from '../src/track/NetworkRoute';
-import type { NetworkRouteDefinition } from '../src/track/route';
+import { NetworkRoute, type RouteOccurrence } from '../src/track/NetworkRoute';
+import type { LaneConnector, NetworkRouteDefinition } from '../src/track/route';
 import { createSection } from '../src/track/route';
+import { SHINKAI_BAY_TRACK } from '../src/track/shinkaiBayDef';
 import { createPursuitTarget } from '../src/traffic/laneFollow';
-import { NetworkLaneMap } from '../src/traffic/networkLanes';
+import { carryLane, NetworkLaneMap } from '../src/traffic/networkLanes';
 import { TRAFFIC } from '../src/traffic/trafficConfig';
 import { attachTraffic, type TrafficRuntime, type TrafficRuntimeOptions } from '../src/traffic/TrafficRuntime';
 import { DT } from './harness';
@@ -112,6 +113,37 @@ describe('T5 route-wide lane chains', () => {
     expect(cap).toBeGreaterThan(19);
     expect(cap).toBeLessThan(Math.sqrt(24 * 20));
     expect(map.crestCapAt(occ(track, 'street').startS + 100)).toBe(Infinity);
+  });
+
+  it('a via edge on occurrence 0 still finishes its crossing onto the connector lane (wraps to the last occurrence)', () => {
+    const occurrences = [{ edgeId: 'via' }, { edgeId: 'out' }, { edgeId: 'in' }] as unknown as RouteOccurrence[];
+    const connectors: LaneConnector[] = [{ id: 'x', fromEdgeId: 'in', fromLaneId: 'a', toEdgeId: 'out', toLaneId: 'c', viaEdgeId: 'via' }];
+    const present = [new Map([['a', 1 as const]]), new Map([['c', 1 as const]]), new Map([['a', 1 as const]])];
+    expect(carryLane(occurrences, connectors, present, ['a'], 0, 1)).toBe('c');
+    // Mid-loop crossings are unchanged: the predecessor's lane is the chain's own.
+    const shifted = [{ edgeId: 'in' }, { edgeId: 'via' }, { edgeId: 'out' }] as unknown as RouteOccurrence[];
+    expect(carryLane(shifted, connectors, [present[2], present[0], present[1]], ['a', 'a'], 1, 2)).toBe('c');
+  });
+
+  it('a network route with no lane chains runs traffic occupancy without throwing', () => {
+    // Shinkai Bay's old boulevard lane ids, which ended every chain at the first profile change.
+    const boulevard = SHINKAI_BAY_TRACK.profiles.boulevard4;
+    const def: NetworkRouteDefinition = {
+      ...SHINKAI_BAY_TRACK,
+      profiles: { ...SHINKAI_BAY_TRACK.profiles, boulevard4: { ...boulevard, lanes: boulevard.lanes.map((l) => ({ ...l, id: `old-${l.id}` })) } },
+    };
+    const rig = deckRig(def, {}, SHINKAI_BAY_TRACK.startS);
+    try {
+      expect(rig.map.chainIds).toEqual([]);
+      expect(rig.traffic.laneIds).toEqual([]);
+      expect(Number.isFinite(rig.map.roadYAt(500))).toBe(true);
+      rig.input.throttle = 1;
+      for (let i = 0; i < seconds(1); i++) rig.step();
+      expect(rig.traffic.pool.slots.some((slot) => slot.active)).toBe(false);
+      expect(rig.world.player.phys.speed).toBeGreaterThan(1);
+    } finally {
+      rig.free();
+    }
   });
 
   it('honours authored noTrafficSpawn ranges in route metres', () => {

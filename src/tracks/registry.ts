@@ -91,7 +91,7 @@ export const TRACKS: readonly TrackDef[] = [
     rivalPace: 'competitive',
     build: () => new NetworkRoute(SHINKAI_BAY_TRACK),
     defaultLaps: 3,
-    traffic: { allowed: false },
+    traffic: { allowed: true },
     tags: ['city'],
   },
 ];

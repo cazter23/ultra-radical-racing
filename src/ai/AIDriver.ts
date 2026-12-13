@@ -1494,18 +1494,21 @@ export class AIDriver {
         }
 
         const obsSpd = obs.speedAlong > 0 ? obs.speedAlong : 0;
+        // A wreck or stopped civilian alongside will never go first: yielding to its speed holds the
+        // rival at zero for good when it narrows the road (network routes only, as the funnel rule below).
+        const stoppedAlongside = (obs.wrecked || obs.speedAlong < AI.trafficFunnelStoppedSpeed) && !!t.verticalCurvatureAt;
         if (sign === -1) {
           const cap = oLat - effSide - chordShift;
           if (cap < -boundLeft) {
             squeezed = true;
-            if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, Math.max(0, obsSpd - 2));
+            if (ds > -0.3 && !stoppedAlongside) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, Math.max(0, obsSpd - 2));
           }
           maxAllowed = Math.min(maxAllowed, cap);
         } else {
           const floor = oLat + effSide - chordShift;
           if (floor > boundRight) {
             squeezed = true;
-            if (ds > -0.3) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, Math.max(0, obsSpd - 2));
+            if (ds > -0.3 && !stoppedAlongside) squeezeYieldSpeed = Math.min(squeezeYieldSpeed, Math.max(0, obsSpd - 2));
           }
           minAllowed = Math.max(minAllowed, floor);
         }
@@ -1513,8 +1516,7 @@ export class AIDriver {
         // A wreck or stopped civilian alongside is passed at a crawl, not yielded behind: it will never
         // go first, so on a 12 m deck in a tight corner this funnel rule held the rival at zero forever
         // (T5, network routes only).
-        const stoppedAlongside = obs.wrecked || obs.speedAlong < AI.trafficFunnelStoppedSpeed;
-        if (passLeft + passRight < effSide + 1.2 && ds > -0.2 && !(stoppedAlongside && t.verticalCurvatureAt)) {
+        if (passLeft + passRight < effSide + 1.2 && ds > -0.2 && !stoppedAlongside) {
           squeezed = true;
           squeezeYieldSpeed = Math.min(squeezeYieldSpeed, Math.max(0, obsSpd - 2.5));
         }

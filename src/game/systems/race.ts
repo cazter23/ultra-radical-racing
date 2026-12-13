@@ -1,3 +1,4 @@
+import type { CarPhysics } from '../../car/CarPhysics';
 import { NetworkRoute } from '../../track/NetworkRoute';
 import { createSection } from '../../track/route';
 import type { GameBus } from '../events';
@@ -68,6 +69,13 @@ const TELEPORT_SPEED_MULT = 1.8;
  * junction) still projects onto the nearest race edge, and must not confirm that edge's join (0010).
  */
 const CHECKPOINT_LATERAL_MARGIN = 3;
+/**
+ * A car whose crossing was rejected (pushed onto a junction patch beside the ribbon) still confirms the
+ * checkpoint once it is back on its own ribbon within this many metres past it, and its progress catches
+ * up to where it is. An off-route branch never meets this: it is never on the race ribbon that close
+ * to the join it skipped.
+ */
+const CHECKPOINT_RECOVERY_DISTANCE = 30;
 
 interface CarTracker {
   state: CarRaceState;
@@ -101,6 +109,12 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
     ? [...new Set([0, ...world.track.occurrences.map(o => world.track.wrapS(o.startS - world.track.startS))])].sort((a, b) => a - b)
     : [];
   const cpSection = createSection();
+  /** True when the car's projected lateral lies on the race ribbon at its own route distance. */
+  function onOwnRibbon(p: CarPhysics, s: number): boolean {
+    const here = world.track.sampleAt(s, cpSection);
+    const lat = p.proj.lateral;
+    return lat >= -here.leftWidth && lat <= here.rightWidth;
+  }
   function checkpointAfter(progress: number): number {
     const lap = Math.floor(progress / L);
     const local = progress - lap * L;
@@ -117,6 +131,8 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
   let firstMarker = 0;
   let backwardsFor = 0;
   let forwardsFor = 0;
+  /** Seconds the player's progress has been held at a checkpoint it has not confirmed (network routes). */
+  let heldFor = 0;
   const trackerByCar = new Map<CarEntity, CarTracker>();
 
   function resetMarkers(spacing: number, finish: number, time: number) {
@@ -175,10 +191,17 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
 
   function updateWrongWay(dt: number) {
     if (race.phase !== 'racing' || carsMap.get(world.player)!.finishTime !== null) {
-      backwardsFor = forwardsFor = 0;
+      backwardsFor = forwardsFor = heldFor = 0;
       setWrongWay(false);
       return;
     }
+    // Off course: progress held at a skipped checkpoint (an off-route branch such as Shinkai Bay's
+    // midtownBranch). Driving on never confirms it, so it warns as going backwards does until the
+    // player turns back and crosses the checkpoint on the road.
+    const tracker = trackerByCar.get(world.player)!;
+    const held = checkpoints.length > 0 && tracker.state.progress >= tracker.nextCheckpoint - EPS;
+    heldFor = held ? heldFor + dt : 0;
+    const offCourse = heldFor + EPS >= RACE.wrongWaySeconds;
     const p = world.player.phys;
     const along = p.vx * p.proj.tx + p.vz * p.proj.tz;
     if (along < 0 && Math.hypot(p.vx, p.vz) > RACE.wrongWayMinSpeed) {
@@ -188,8 +211,9 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
     } else {
       backwardsFor = 0;
       forwardsFor = along > 0 ? forwardsFor + dt : 0;
-      if (forwardsFor + EPS >= RACE.wrongWayClearSeconds) setWrongWay(false);
+      if (!offCourse && forwardsFor + EPS >= RACE.wrongWayClearSeconds) setWrongWay(false);
     }
+    if (offCourse) setWrongWay(true);
   }
 
   function initRace() {
@@ -197,7 +221,7 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
     carsMap = new Map<CarEntity, CarRaceState>();
     trackers = [];
     trackerByCar.clear();
-    backwardsFor = forwardsFor = 0;
+    backwardsFor = forwardsFor = heldFor = 0;
 
     for (const car of world.cars) {
       const progress = wrappedDelta(world.track.startS, car.phys.s, L);
@@ -345,6 +369,9 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
             const lat = p.proj.lateral;
             const onRoad = lat >= -(at.leftWidth + CHECKPOINT_LATERAL_MARGIN) && lat <= at.rightWidth + CHECKPOINT_LATERAL_MARGIN;
             if (onRoad && distanceAfter >= -EPS && distanceAfter <= maxStepDist) {
+              t.nextCheckpoint = checkpointAfter(t.nextCheckpoint);
+            } else if (distanceAfter > maxStepDist && distanceAfter <= CHECKPOINT_RECOVERY_DISTANCE && onOwnRibbon(p, s)) {
+              ds = Math.max(0, t.nextCheckpoint - st.progress) + distanceAfter;
               t.nextCheckpoint = checkpointAfter(t.nextCheckpoint);
             } else ds = Math.max(0, t.nextCheckpoint - st.progress);
           }

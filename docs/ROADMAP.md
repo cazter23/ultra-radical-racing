@@ -27,6 +27,7 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ T0–T3: pooled civilians on flat routes, wrecks and racer yaw kick, AI avoidance and near-miss nitro. `?traffic` turns it on (off by default).
 - ✅ T4: two-way traffic (`?track=two-way`), head-on CCD.
 - ✅ T5: traffic on 3D routes (elevation, junction): follows the race route, stays on its own level, slows over crests.
+- ✅ Traffic on Shinkai: forward lanes chain round the loop, rivals pass stopped civilians and wrecks, a pushed-off car recovers its checkpoint, the midtownBranch held lap shows WRONG WAY, 0-chain crash fixed. Next: traffic laps run 60–86 s (clean ~42 s), tune density and AI passing in Akiba.
 - ⬜ Traffic tuning pass (next): two-way crash rate, near-miss nitro fill, AI passing on narrow decks (elevation seed 7 stuck case), then traffic on Shinkai.
 - ⬜ T6: civilians use junctions (turn off, give way, rejoin).
 - ⬜ Decide whether traffic is on by default after a hand-driven playtest.
