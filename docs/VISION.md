@@ -1,19 +1,19 @@
 # Vision
 
-**Ultra Radical Racing** (working title) is a bright, neon-accented **street racer** in the browser. You race rivals in daylight through a sunlit glass-and-concrete city, weaving through civilian traffic, drifting and chaining near-misses to charge nitro.
+**Ultra Radical Racing** is a bright, neon-accented browser street racer. Race rivals through sunlit glass-and-concrete cities, weave through civilian traffic, drift and chain near-misses to charge nitro.
 
 ## Pillars
 
-1. **Speed you feel.** The target is the GTA 5 sense of going *fast*. Speed comes from things rushing past close to the camera, from sound, and from camera behaviour, not from the number on the speedometer. Narrow streets, nearby props and traffic matter more than raw top speed.
-2. **Friction, meaning things in the way.** The road should be busy: traffic, barriers, parked cars, street furniture. An empty track feels slow and boring. (When the project owner says "friction", this is what they mean, not tyre grip.)
-3. **Arcade handling.** Fast, forgiving and readable. Turn-in is snappy, normal cornering is planted, and drifts come from the handbrake and can be held and recovered easily. It is never sim-like or heavy ("not GTA 4").
-4. **Risk feeds reward.** Drifts and near-misses (walls, rivals, traffic) fill nitro. Crashing into traffic should be dramatic but not end your run.
-5. **Sunlit neon city.** Crisp mid-afternoon daylight under a vivid azure sky and luminous horizon haze: high-key concrete and reflective sky-blue glass towers, strong warm-sun versus cool-shade contrast across the street canyon, grounded mid-grey asphalt with sharp white and yellow markings, glossy high-saturation cars, and electric cyan/magenta neon accents kept tight with subtle high-threshold bloom.
+1. **Speed you feel.** Speed comes from close scenery, sound and camera behaviour, not just the speedometer.
+2. **A busy road.** Traffic, barriers, parked cars and street furniture make the city feel active.
+3. **Arcade handling.** Fast, forgiving and readable, with deliberate drifts that are easy to hold and recover.
+4. **Risk feeds reward.** Drifts and near-misses fill nitro; crashes are dramatic without ending a run.
+5. **Sunlit neon city.** Bright concrete, reflective blue glass, warm sun and cool shade, grounded asphalt, glossy cars and restrained cyan/magenta bloom.
 
-## Tracks
+## Tracks and cars
 
-City circuits that mix **fast boulevards, real street turns and highway sections** (on-ramps, overpasses, tunnels). Sweeping highway curves and tighter street corners can coexist. Elevation is allowed once Rapier is in.
+Shinkai Bay is the first full city circuit, with junctions, a shortcut, elevated roads, a tunnel and a jump. The game includes six procedural cars across Street, Tuner and Super classes, Garage customization, upgrade tiers and a cash economy. Rapier powers car contacts; authored 3D elevation supports ramps, bridges and jumps.
 
-## Out of scope for now
+## Current scope
 
-Menus, career, car customisation, multiplayer, police. Revisit after the core race loop (roadmap phase 5) is fun.
+The Game Shell provides Title/Menu, race setup, Garage, Settings, pause and results. Garage builds and settings persist in `localStorage` (`urr.garage.v1`, `urr.settings.v1`). More modes, time trials, challenges and broader progression remain future work. Multiplayer and police are out of scope.

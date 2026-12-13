@@ -31,53 +31,34 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ⬜ T6: civilians use junctions (turn off, give way, rejoin).
 - ⬜ Decide whether traffic is on by default after a hand-driven playtest.
 
-## 🟨 Phase 5: Racing structure
-- ✅ Handling feel: snappier deliberate drift controls with more tyre bite, 20% stronger descent after the apex, clearer airborne pitch and landing compression; next: human playtest of sharpness and perceived weight.
-- ✅ Competitive Shinkai rivals: distance-aware braking, stronger sustained pace, braking-aware attack/defence nitro, gradual pursuit intent and stable squeeze priority; next: human playtest of later-lap pressure and banked-nitro passes.
-- ✅ Gameplay fixes 1–2: fully funded nitro steps and refill paused while boosting (live toggle); next: traffic queue recovery and controlled Shinkai encounters.
-- ✅ A1–A3, A5: race rules system, race HUD, exact restart and cool-down, checkpoints and wrong-way.
-- ✅ A7, A10: AI rivals with character, overtaking, mistakes, nitro; no rival contact on narrow streets.
-- ✅ Driving feedback: tyre smoke, skid marks, wall/car-contact sparks, landing dust, drift lean and squat, camera drift swing (visual only, `render/fx/`); next: hand-driven playtest of amounts, traffic cars don't emit yet.
-- ✅ FX polish (visual only, `render/fx/`): per-car FX anchors (`carAnchors.ts`, glTF-ready `fx_*` hook), shader exhaust flames, backfire, light trails, heat-cooling bouncing sparks with contact flashes, wall scuffs, race-long slip-driven skid marks with tread; next: radial blur while boosting (skipped), traffic cars still emit nothing.
-- ✅ FX speed (visual only, `render/fx/` + `postfx.ts`): screen-edge radial blur with nitro punch/flash and exhaust heat haze (one post pass, off on Low), streaks cut to a top-speed accent, wake debris and wingtip vapour, nitro light on road and car rear plus embers, spark light pulses with wall ricochet and underbody scrapes, slip-width skids, seeded old street marks, start burnouts, drift haze; next: traffic cars still emit nothing, re-measure the blur pass on the Intel UHD 770.
-- ⬜ Next ideas: start sequence polish, results screen (overlaps G7).
+## 🟨 Phase 5: Racing structure and rival behavior
+- ✅ Handling pass: sharper deliberate drift, firmer descent, airborne pitch and landing compression; human feel review remains.
+- ✅ Competitive Shinkai rivals: distance-aware braking, sustained pace, tactical nitro, pursuit intent and stable squeeze priority; pressure and pack-compression A/B remains.
+- ✅ Nitro fixes: full funding per fixed step and refill paused during boost; traffic queue recovery and controlled encounters remain playtest items.
+- ✅ A1–A3, A5, A7, A10: race rules/HUD, restart and cool-down, checkpoints, wrong-way warning, rival character, overtaking, mistakes and nitro.
+- ✅ Driving feedback and FX: smoke, skids, sparks, landing dust, suspension/camera response, exhaust, debris, vapour, road lighting and screen-edge blur; traffic-car effects remain absent.
+- ✅ Bounded rival catch-up ([0015](decisions/0015-bounded-rival-catchup.md)), race-local DDA, stronger Shinkai pace and airborne-rival avoidance.
+- ✅ Easy/Normal/Hard competitive pace presets, lighter catch-up and recalibrated DDA; human fairness testing against 40–41 s laps remains.
 
-## 🟨 Phase 6: Game shell ([EXTENSIBILITY.md](EXTENSIBILITY.md))
-- ✅ G1 track registry + `RaceSetup`, G2 per-car stats ([0013](decisions/0013-per-car-stats.md)), G3 `Game.dispose()`.
-- ✅ G4 done: three procedural car models, paint/loadout slots and dev showroom; next G7 menus.
-- ✅ Street lineup tuned with distinct handling and car-select ratings. Next up is car selection in G7.
-- ✅ G7 game shell, quick setup, Garage, Settings, pause and results done. Next G6 saves/unlocks, then G5 modes and G8 challenges.
-- ✅ G7a Shinkai Summer menu identity, car previews and results done. Next G6 saves/unlocks.
-- ✅ G7b–d waterfront menus, circuit loading posters and finish camera done. Next G6 saves/unlocks.
-- ✅ G7e custom URR lettering, idle camera cuts, magazine car selection and shutter transitions done. Next G6 saves/unlocks.
-- ✅ Main Menu polish: daytime ink contrast, upper/lower-left editorial layout with bottom-right car tag, seamless Title↔Home camera ease and idle attract dimming.
-- ✅ Car look pass: crisp skyline reflection map, concave negative-camber tuner wheels, carbon-weave aero trim, and sculpted shells with flush recessed lamps and FMICs.
-- ✅ Street culture pass: Garage wheel/livery/underglow tuner slots, Time-of-Day race option, Overlook car-meet lot (crew cars, burnout marks, cones/canopy), and grittier asphalt/barrier wear.
-- ✅ Garage 2.0: per-car `localStorage` builds (`meta/garage.ts`), `Paint/Wheels/Body/Tune` category tabs, swappable rear wings/stance/calipers/headlight tints, and `resolveCarStats` performance upgrade tiers with live stat deltas.
-- ✅ Cash economy & risk multipliers: race position purses, bus-driven style bonuses (fastest lap, near-misses, drift, clean laps), live Options Payout & Risk preview, and Garage car/part/tune purchasing (`meta/economy.ts`); next: Street Board flyers & multi-class roster.
-- ✅ 3-class, 6-car roster: added `Kanjo R` (`Street`), `Strada EVO` (`Tuner`), and `Solstice LM` (`Super`) procedural silhouettes, class-matched AI rivals, and multi-class Garage navigation; next: Street Board flyers.
-- ✅ Difficulty & economy rebalance: sharper `Hard` AI pace with difficulty-scaled rival upgrades (`Street`/`Pro`/`Radical` on Hard), `$500` starting cash, steeper car/part pricing, and tuned race purses (`+50%` Hard risk bonus).
-- ✅ S1 Shinkai Summer daylight, painted signage and coastal colours done. Next up is building and street detail.
-- ✅ K1 district rules and modular Akiba shops are in place. Next up is D1’s Akiba landmarks and crossings.
-- ✅ D1 Akiba shopping canyon, commuter rail gateway, arcade bridge and individually named storefronts across 12 business types done. Next up is D2.
-- ✅ D2 Shinkai Boulevard and Civic Plaza now host a street meet with a scaffold crowd, catalogue cars, murals and a varied downtown skyline.
-- ✅ D2c extends downtown across the skyline with setback towers, curved façades and distinct crowns. Next up is D3.
-- ✅ D3 adds Kuroshio Docks, Pier 7 and the Waterfront Promenade. D4 covers the station quarter, skyway rooftops and tunnel portal.
-- � D4 completes the district passes with the station quarter, Shuto rooftops and Bay Tunnel portals. Next is a full-lap visual review.
-- ✅ D4b opens the Shuto Skyway corridor with authored low/mid-rise height bands, rooftop kit and a low-kerb glazed boulevard crossing; next: full-lap visual review.
+## ✅ Phase 6: Game shell ([EXTENSIBILITY.md](EXTENSIBILITY.md))
+- ✅ G1–G4: track registry and `RaceSetup`, per-car stats ([0013](decisions/0013-per-car-stats.md)), disposable `Game`, and procedural models/customization.
+- ✅ G6 saves: Garage builds and purchases persist in `urr.garage.v1`; graphics/audio/camera settings persist in `urr.settings.v1`.
+- ✅ G7: Title/Menu, track/car/setup flow, Garage, Settings, pause, results, loading posters and Shinkai Summer identity.
+- ✅ Six-car, three-class roster with class-matched rivals, Garage navigation and car-select ratings; Garage 2.0 adds Paint/Wheels/Body/Tune categories, loadout parts and performance tiers.
+- ✅ Cash economy: starting balance, race purses, style bonuses, risk multipliers, and car/part/tune purchases.
+- ⬜ G5 modes/time trial and G8 challenges remain future progression work.
 
-- ✅ Bounded Shinkai rival catch-up with live controls and braking/reset safeguards ([0015](decisions/0015-bounded-rival-catchup.md)); next: human A/B testing of pressure and pack compression.
-
-- ✅ In-race Shinkai/default-car DDA learns clean sector pace with bounded shared assistance; next: human A/B testing of adaptation and close racing.
-
-- ✅ Stronger Shinkai baseline (82), DDA corner planning up to 85, and airborne-rival avoidance; next: human testing against 40–41 s driving.
-
-- ✅ Lane 2 daylight look pass: player-following, texel-snapped High sun shadows, restrained neon/blue fill and procedural asphalt patches/wear; next: driving A/B on the daytime street.
-- ✅ Selectable Easy/Normal/Hard planning pace, competitive unassisted Normal rivals, lighter catch-up and recalibrated DDA; next: human fairness testing against 40–41 s laps.
-- ✅ Shinkai 2045 adds three crew liveries, tuning garages, moving transit, digital signs, drones and reactive car details. Next is a human driving review of district readability.
-- ✅ Shinkai 2045 Phase II F1 adds a race-synchronised gantry, crew compounds and wraparound grid displays. Next is F2, the six stock car silhouettes and lighting.
-- ✅ Shinkai 2045 F2–F3 refreshes all six stock cars and adds fitted crew graphics with five grid numbers. Next is F4, district media displays.
-- ✅ Shinkai 2045 F7 and F4 add six district landmarks and complete the eight major displays. F5 elevated transit is next.
-- ✅ Shinkai 2045 F6 and F8 add three crew headquarters, drift-corner rubber, street technology, Shuto Skyway fittings and Bay Tunnel engineering with shader-driven fans and travel-direction light sequencing. Next is F5/F9 integration and F10.
-- ✅ Shinkai 2045 F5 and F9 add three elevated rail lines (Naru Central Express with synchronised doors/signals, Akiba Commuter viaduct, Shuto AORA Airport Express), upgraded 4-drone silhouettes/routes, downtown flags/cameras and separated harbour motion (High full, Low simplified transit). Next is F10 speed and lighting.
-- ✅ Shinkai 2045 F10 completes the speed, lighting and finishing pass (spatial brake heat, progressive tail lamps, model boost accents, smooth Bay Tunnel bodywork sweep, High heat haze, Skyway rhythm/delineators). Next is F11 profiling.
+## 🟨 Phase 7: Shinkai 2045 city and district pass
+- ✅ S1: Shinkai Summer daylight, painted signage and coastal colours.
+- ✅ K1: district rules and modular Akiba shops.
+- ✅ D1: Akiba shopping canyon, commuter rail gateway, arcade bridge and named storefronts across 12 business types.
+- ✅ D2/D2c: Shinkai Boulevard and Civic Plaza street meet, scaffold crowd, catalogue cars, murals, skyline towers and sculpted crowns.
+- ✅ D3: Kuroshio Docks, Pier 7 and Waterfront Promenade.
+- ✅ D4/D4b: station quarter, Shuto rooftops, Bay Tunnel portals and Skyway corridor with authored height bands and glazed boulevard crossing.
+- ✅ Daylight look pass: player-following texel-snapped High sun shadows, restrained neon/blue fill and procedural asphalt wear.
+- ✅ Shinkai 2045: three crew liveries, tuning garages, moving transit, digital signs, drones, reactive car details and race-synchronised grid displays.
+- ✅ F2–F4/F7: six refreshed car silhouettes and crew graphics, six district landmarks and eight major media displays.
+- ✅ F5/F9: three elevated rail lines, upgraded drone routes, downtown flags/cameras and simplified Low transit.
+- ✅ F6/F8: crew headquarters, drift-corner rubber, street technology, Skyway fittings and animated Bay Tunnel engineering.
+- ✅ F10: spatial brake heat, progressive tail lamps, model boost accents, Bay Tunnel bodywork sweep, High heat haze and Skyway delineators.
+- ⬜ Next: F11 profiling and a human full-lap review of district readability and visual quality.

@@ -11,7 +11,7 @@ The feel targets are what `test/handling.test.ts` enforces. Each **test limit** 
 | `crestStick` | 4 m/s² | Additional downward acceleration in the launch prediction. Higher values keep cars on tighter crests. |
 | `coyoteTime` | 0.05 s | Six consecutive unsupported steps at 120 Hz before `airborne` is set. Touchdown clears it immediately. |
 
-These controls are inert for driving on the two flat routes. The Car tuning folder exposes gravity, fall multiplier and crest stick. The radius-20 m crest in decision 0011 stays grounded at 15 m/s and now launches for 100 unsupported steps at 40 m/s (111 with the fall multiplier set to 1). The abrupt two-plane join's 40 m/s flight now lasts about 103 steps (previously 114); timing assertions retain their original ±3-step tolerance. Launch locations remain identical. The 20 m drop expectation uses sqrt(2 × 19.2 × 20), about 27.7 m/s, with the same one-step gravity tolerance. These are intentional descent targets, not relaxed safety limits.
+These controls are inert for driving on the two flat routes. The Car tuning folder exposes gravity, fall multiplier and crest stick. The radius-20 m crest in decision 0011 stays grounded at 15 m/s and launches for about 100 unsupported steps at 40 m/s with `fallGravityMultiplier = 1.2` (111 steps when the multiplier is 1). The abrupt two-plane join's 40 m/s flight now lasts about 103 steps (previously 114); timing assertions retain their original ±3-step tolerance. Launch locations remain identical. A 20 m drop uses `sqrt(2 × 19.2 × 20)`, about 27.7 m/s, within one 120 Hz gravity step. These are intentional descent targets, not relaxed safety limits.
 
 ## How it's measured
 
@@ -107,13 +107,13 @@ All flat steering, grip, drift, acceleration and drag values remain unchanged. T
 | Knob | Default | Effect |
 |---|---|---|
 | `CAR.gradeFactor` | 1 | Gravity along the nose on a slope; 0 disables grade exactly. No creep below 0.5 m/s, without throttle, on grades below 15%. |
-| `CAR.airYawRate` | 1.2 rad/s | Full-steer nose rotation in flight, clamped to +/-`CAR.maxSlip` about horizontal velocity. No grip, throttle, braking or drag. |
+| `CAR.airYawRate` | 1.2 rad/s | Full-steer nose rotation in flight, clamped to +/-`car.stats.maxSlip` about horizontal velocity. No grip, throttle, braking or drag. |
 | `CAR.coyoteTime` | 0.05 s | Six unsupported steps before air handling and takeoff event. Gravity starts immediately. |
 | `CAR.landingMinAir` | 0.15 s | Minimum completed flight for landing feedback; impacts >= 3 m/s also qualify. |
 | `NITRO.carNearMissMaxDy` | 2.5 m | Maximum vertical centre separation for a car near-miss. |
 | `INPUT.rumbleLanding` | 0.9 | Landing rumble peak; scales linearly with normal impact up to 18 m/s. Works with FX off. |
 
-Measured at 120 Hz on the elevation fixture: the 40 m/s crest launches at x=89.320 m, stays unsupported for **111 steps (0.925 s)**, and touches down at x=126.321 m with **6.766 m/s** normal impact (targets 111 +/-3, x=122-130 m, 6.7 +/-0.5 m/s). At 15 m/s it never leaves the ground. A 20 m drop gives **25.333 m/s** impact versus analytic 25.298 m/s (within one gravity step, 0.133 m/s). Coasting up 7% at 30 m/s adds **1.1173 m/s^2** deceleration versus flat (target 1.12 +/-0.06); `gradeFactor=0` is exact. An unflagged R=20 crest stays grounded under the specified AI cap with both reference and rival drivers.
+At 120 Hz on the elevation fixture, the 40 m/s crest test expects 100 ±3 unsupported steps (about 0.833 s), launch between x=88–90 m and touchdown between x=122–130 m with 6.7 ±0.5 m/s impact. At 15 m/s the car stays grounded. A 20 m drop lands at about **27.7 m/s**, matching `sqrt(2 × 19.2 × 20)` within one gravity step. Coasting up 7% at 30 m/s adds **1.1173 m/s²** deceleration versus flat (test target 1.12 ±0.06); `gradeFactor = 0` is exact. An unflagged R=20 crest stays grounded under the specified AI cap with both reference and rival drivers.
 
 Six seeded cars complete two laps in 92.15 s, each jumping twice, with zero wall impacts, resets or launches outside the jump range. The muted Chrome game check also completes two laps for all six cars, with 12 takeoffs and 12 landings, all in the designed jump, no wall hits or resets. E6 owns slope pitch/roll, camera changes and speed-line height.
 
@@ -126,8 +126,17 @@ Six seeded cars complete two laps in 92.15 s, each jumping twice, with zero wall
 | Shinkai RS | 70 m/s / 34 m/s² / 22 | 222.76 km/h | 0.92 s | 17.11 m | 34.37° | Balanced reference in `test/handling.test.ts` |
 | Breaker GT | 67.5 m/s / 41.5 m/s² / 19 | 220.42 km/h | 0.75 s | 16.07 m | 38.36° | Top 219–222 km/h, 0–100 under 0.85 s, radius 13–17 m, more drift slip than Shinkai RS |
 | Vector S | 78 m/s / 25 m/s² / 22 | 229.52 km/h | 1.27 s | 18.61 m | 24.09° | Top 228–231 km/h, 0–100 in 1.20–1.35 s, radius 18–22 m, less drift slip than Shinkai RS |
+| Kanjo R | 66 m/s / 37.5 m/s² / 25 | test bound 212–215 km/h | test bound 0.65–0.90 s | test bound 12–16 m | cap 32.1° | `test/carStats.test.ts` checks response/settle/normal slip, drift cap, wall response and mixed-field completion |
+| Strada EVO | 74 m/s / 43.5 m/s² / 24.5 | test bound 240–243 km/h | test bound 0.55–0.80 s | test bound 13–17 m | cap 35.5° | Same per-car response, drift, wall and mixed-field checks |
+| Solstice LM | 79 m/s / 40.5 m/s² / 25.5 | test bound 253–256 km/h | test bound 0.60–0.85 s | test bound 13–17 m | cap 30.9° | Same per-car response, drift, wall and mixed-field checks |
 
-Breaker GT and Vector S retain normal-turn response ≤0.35 s, settle ≤0.3 s, slip ≤6° and zero normal-turn drift. Shift drift stays within each car's slip cap plus 1° of numerical headroom, keeps speed above 100 km/h and settles below 3° after release. Wall tests verify per-car bounce and tangential scrub. A seeded mixed field (`1234`, two laps, legacy loop) checks that all six entrants finish without stuck resets and stay within their boosted caps. The tests also cover civilian pedal inversion, live tuning isolation and restart.
+All six cars retain normal-turn response ≤0.35 s, settle ≤0.3 s, slip ≤6° and zero normal-turn drift. Shift drift stays within each car's slip cap plus 1° of numerical headroom, keeps speed above 100 km/h and settles below 3° after release. Wall tests verify per-car bounce and tangential scrub. A seeded mixed field (`1234`, two laps, legacy loop) checks that all six entrants finish without stuck resets and stay within their boosted caps. The tests also cover civilian pedal inversion, live tuning isolation and restart.
+
+## Competitive AI pace and assistance
+
+`COMPETITIVE_PACES` selects planning settings on competitive tracks: Easy uses an 82 corner budget (85 cap), Normal 110 (113 cap), and Hard 126 (129 cap); sustained-turn budgets are 76, 82 and 82. These are planning targets, not changes to physical grip. Bounded `CATCHUP` ramps over a 60–240 m gap with 4 s rise / 2 s fall; strength defaults to 0.35 (live 0–2). Its nominal 8% speed and 20% acceleration caps share DDA's final ±3% speed and ±6% acceleration budget.
+
+`DDA` is race-local clean-sector pace adaptation for the supported manual default-car Shinkai setup. It uses a 2% deadband, full request at 8% pace difference, rises at 0.05/s and falls at 0.025/s, and adds at most 3 corner-planning points. It freezes increases within 60 m of the player and in the final quarter; impacts and unsupported setups suspend learning. Catch-up and DDA remain subject to grounded-straight, braking, jump, collision and nitro safety gates. Human fairness testing remains the acceptance check.
 
 ## History
 
