@@ -96,6 +96,8 @@ class GradeOutputPass extends Pass {
 
   render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget) {
     this.uniforms.tDiffuse.value = readBuffer.texture;
+    // RENDER is the source of truth, so preset switches and tuning edits always take effect.
+    renderer.toneMappingExposure = RENDER.exposure;
     this.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
     if (this.colorSpace !== renderer.outputColorSpace || this.toneMapping !== renderer.toneMapping) {
       this.colorSpace = renderer.outputColorSpace;
@@ -309,7 +311,11 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   const sync = (w: number, h: number) => {
     const s = GFX_SETTINGS[preset];
     const pr = gfxPixelRatio(preset, window.devicePixelRatio, w, h);
-    if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
+    if (renderer.getPixelRatio() !== pr) {
+      renderer.setPixelRatio(pr);
+      // setPixelRatio resizes the buffer to the renderer's stored size; this applies the size passed in.
+      renderer.setSize(w, h, false);
+    }
     if (composer.renderTarget1.samples !== s.samples) {
       // New ping-pong pair at the preset's sample count; reset() disposes the old pair.
       composer.reset(makeTarget(1, 1, s.samples));

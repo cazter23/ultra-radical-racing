@@ -322,6 +322,7 @@ export function buildEnvironment(scene: THREE.Scene, track: DrivingRoute) {
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(cx, -0.15, cz);
   floor.receiveShadow = true;
+  floor.userData.noShadowCast = true;
   scene.add(floor);
 
   env = { scene, cx, cz, hemi, sun, skyUniforms, envTex };
@@ -399,14 +400,19 @@ const shadowUp = new THREE.Vector3();
 const shadowCenter = new THREE.Vector3();
 const worldUp = new THREE.Vector3(0, 1, 0);
 
-/** Mark solid geometry only: additive decals, glass and the sky must not cast rectangles. */
+/**
+ * Mark solid geometry only: additive decals, glass and the sky must not cast rectangles.
+ * `userData.noShadowCast` (flat surfaces, crowds) receives but never casts. Unlit meshes keep the
+ * castShadow their builder gave them, so LEDs and paint stay out of the shadow map.
+ */
 export function prepareSunMeshes(root: THREE.Object3D) {
   root.traverse(o => {
     if (!(o instanceof THREE.Mesh)) return;
     const materials = Array.isArray(o.material) ? o.material : [o.material];
     if (materials.every(m => !m.transparent && !(m instanceof THREE.ShaderMaterial))) {
-      o.castShadow = true;
       o.receiveShadow = true;
+      if (o.userData.noShadowCast) o.castShadow = false;
+      else if (!materials.every(m => m instanceof THREE.MeshBasicMaterial)) o.castShadow = true;
     }
   });
 }
@@ -428,11 +434,13 @@ export function updateSunShadow(renderer: THREE.WebGLRenderer, player: THREE.Obj
   }
   const extent = RENDER.shadowExtent;
   const camera = sun.shadow.camera;
-  camera.left = camera.bottom = -extent;
-  camera.right = camera.top = extent;
-  camera.near = 1;
-  camera.far = 800;
-  camera.updateProjectionMatrix();
+  if (camera.right !== extent || camera.near !== 1 || camera.far !== 800) {
+    camera.left = camera.bottom = -extent;
+    camera.right = camera.top = extent;
+    camera.near = 1;
+    camera.far = 800;
+    camera.updateProjectionMatrix();
+  }
   sun.shadow.bias = RENDER.shadowBias;
   sun.shadow.normalBias = RENDER.shadowNormalBias;
   sun.shadow.radius = RENDER.shadowRadius;

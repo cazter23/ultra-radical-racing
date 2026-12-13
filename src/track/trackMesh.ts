@@ -83,6 +83,7 @@ export function buildTrackMesh(track: Track): THREE.Group {
     mats.roadMat,
   );
   road.geometry.setAttribute('uv1', road.geometry.getAttribute('uv').clone());
+  road.userData.noShadowCast = true;
   group.add(road);
 
   // 2. Light-concrete urban kerb / gutter apron where the road meets each barrier (1 merged draw call)
@@ -99,7 +100,9 @@ export function buildTrackMesh(track: Track): THREE.Group {
       kerbGeos.push(ribbon(track, sampleY, latIn, lat, 0.012, 0.085, 8));
     }
   }
-  group.add(new THREE.Mesh(mergeGeometries(kerbGeos), mats.kerbMat));
+  const kerbs = new THREE.Mesh(mergeGeometries(kerbGeos), mats.kerbMat);
+  kerbs.userData.noShadowCast = true;
+  group.add(kerbs);
 
   // 3. Painted daylight street markings (sub-bloom): amber-yellow left edge + merged white right edge & lane dashes (2 draw calls)
   group.add(new THREE.Mesh(ribbon(track, sampleY, i => -left(i) + 0.3, i => -left(i) + 0.56, 0.018, 0.018), mats.yellowMarkMat));
@@ -220,6 +223,8 @@ export function buildTrackMesh(track: Track): THREE.Group {
   }
   housings.count = c;
   reflectors.count = c;
+  housings.computeBoundingSphere();
+  reflectors.computeBoundingSphere();
   group.add(housings);
   group.add(reflectors);
 

@@ -113,6 +113,8 @@ export function crowdMesh(people: Figure[], low: boolean) {
     }
   }
   mesh.count = count;
+  mesh.computeBoundingSphere();
+  mesh.userData.noShadowCast = true;
   if (!low) {
     geo.setAttribute('aFoot',new THREE.InstancedBufferAttribute(anchors,4));
     const state = new THREE.Vector4();
