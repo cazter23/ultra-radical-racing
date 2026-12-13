@@ -440,6 +440,11 @@ export class TrafficRuntime {
     const maxDy = NITRO.carNearMissMaxDy;
 
     pool.beginOccupancy();
+    // A route with no lane chains has no lanes to occupy (and no civilians to place in them).
+    if (laneCount === 0) {
+      pool.sortOccupancy();
+      return;
+    }
 
     for (let s = 0; s < this._capacity; s++) {
       const slot = pool.slots[s];

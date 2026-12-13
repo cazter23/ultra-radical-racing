@@ -53,6 +53,8 @@ export class NetworkLaneMap {
   private readonly knotLat: Float64Array[];
   private readonly knotTx: Float64Array;
   private readonly knotTz: Float64Array;
+  /** Road height knots for `roadYAt`: chain 0's lane centre (bank is 0), or the centreline with no chains. */
+  private readonly knotRoadY: Float64Array;
 
   constructor(route: NetworkRoute) {
     this.route = route;
@@ -194,6 +196,7 @@ export class NetworkLaneMap {
     this.knotLat = [];
     this.knotTx = new Float64Array(bins + 1);
     this.knotTz = new Float64Array(bins + 1);
+    const roadY = new Float64Array(chains === 0 ? bins + 1 : 0);
     for (let c = 0; c < chains; c++) {
       this.knotX.push(new Float64Array(bins + 1));
       this.knotY.push(new Float64Array(bins + 1));
@@ -218,7 +221,9 @@ export class NetworkLaneMap {
       route.sampleAt(sk, section);
       this.knotTx[b] = section.tx;
       this.knotTz[b] = section.tz;
+      if (chains === 0) roadY[b] = section.position.y;
     }
+    this.knotRoadY = chains > 0 ? this.knotY[0] : roadY;
 
     // Minimum crest cap over the horizon ahead of each bin (civilians never jump on purpose).
     const horizon = Math.max(0, Math.ceil(TRAFFIC.crestHorizon));
@@ -394,14 +399,14 @@ export class NetworkLaneMap {
     return LAT[b] + (LAT[b + 1] - LAT[b]) * f;
   }
 
-  /** Interpolated road height of chain 0's lane centre at `s` (bank is 0, so the road height). */
+  /** Interpolated road height at `s`: chain 0's lane centre (bank is 0), or the centreline on a route with no chains. */
   roadYAt(s: number): number {
     const w = this.route.wrapS(s);
     let b = Math.floor(w);
     if (b >= this.binCount) b = this.binCount - 1;
     const span = b + 1 < this.binCount ? 1 : this.route.length - b;
     const f = span > 1e-9 ? (w - b) / span : 0;
-    const Y = this.knotY[0];
+    const Y = this.knotRoadY;
     return Y[b] + (Y[b + 1] - Y[b]) * f;
   }
 }
@@ -417,7 +422,7 @@ export function launchAcceleration(): number {
  * (keep the id on the via edge when present, else take the connector's destination lane), a
  * connector whose via edge is `o` (finish the crossing onto its destination lane), else the same id.
  */
-function carryLane(
+export function carryLane(
   occurrences: readonly RouteOccurrence[],
   connectors: readonly LaneConnector[],
   present: readonly Map<string, 1 | -1>[],
@@ -441,9 +446,13 @@ function carryLane(
       return nextPresent.get(lane) === 1 ? lane : accept(c.toLaneId);
     }
   }
-  if (o > 0) {
-    const prev = occurrences[o - 1].edgeId;
-    const prevLane = ids[o - 1];
+  {
+    // Wraps, so a via edge on occurrence 0 still finishes its crossing. Occurrence 0's predecessor
+    // (the last occurrence) has no id yet while the chain is built from 0, but a via edge keeps the
+    // connector's `fromLaneId` (above), so the lane here stands in; the loop-closure check confirms it.
+    const p = (o - 1 + occurrences.length) % occurrences.length;
+    const prev = occurrences[p].edgeId;
+    const prevLane = o > 0 ? ids[o - 1] : lane;
     for (const c of connectors) {
       if (c.viaEdgeId === here && c.fromEdgeId === prev && c.toEdgeId === there && c.fromLaneId === prevLane) {
         return accept(c.toLaneId);

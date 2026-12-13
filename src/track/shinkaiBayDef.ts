@@ -19,6 +19,10 @@ import type {
 
 const barrier = (offset: number) => ({ offset, height: 4, thickness: 3 });
 
+// Forward lane ids persist around the loop: `fwd1` / `fwd2` are the two right-hand forward lanes on
+// every profile, so civilian lane chains (0012 §7) carry across every profile key and seam. Extra
+// forward lanes that exist only on some roads (the boulevard's left pair, the highway's fast lane)
+// use their own ids and get no civilians.
 const PROFILES: Record<string, RoadProfile> = {
   /** 16.0 m Start/Finish boulevard: 4 one-way lanes. */
   boulevard4: {
@@ -26,8 +30,8 @@ const PROFILES: Record<string, RoadProfile> = {
     lanes: [
       { id: 'l1', centre: -6.0, direction: 1 },
       { id: 'l2', centre: -2.0, direction: 1 },
-      { id: 'r1', centre: 2.0, direction: 1 },
-      { id: 'r2', centre: 6.0, direction: 1 },
+      { id: 'fwd1', centre: 2.0, direction: 1 },
+      { id: 'fwd2', centre: 6.0, direction: 1 },
     ],
     leftBarrier: barrier(-8.4), rightBarrier: barrier(8.4),
   },
@@ -70,27 +74,30 @@ const PROFILES: Record<string, RoadProfile> = {
   ramp2: {
     leftWidth: 6.0, rightWidth: 6.0, bank: 0,
     lanes: [
-      { id: 'r_left', centre: -3.0, direction: 1 },
-      { id: 'r_right', centre: 3.0, direction: 1 },
+      { id: 'fwd1', centre: -3.0, direction: 1 },
+      { id: 'fwd2', centre: 3.0, direction: 1 },
     ],
     leftBarrier: barrier(-6.4), rightBarrier: barrier(6.4),
   },
-  /** ramp2's two one-way lanes at avenue4's width: rampApproach drops the oncoming lanes here, then tapers. */
+  /**
+   * avenue4's two forward lanes alone, where rampApproach drops the oncoming lanes. They keep their
+   * avenue4 centres, then taper across to ramp2's, so a lane never jumps sideways at the drop.
+   */
   ramp2w: {
     leftWidth: 7.5, rightWidth: 7.5, bank: 0,
     lanes: [
-      { id: 'r_left', centre: -3.75, direction: 1 },
-      { id: 'r_right', centre: 3.75, direction: 1 },
+      { id: 'fwd1', centre: 1.875, direction: 1 },
+      { id: 'fwd2', centre: 5.625, direction: 1 },
     ],
     leftBarrier: barrier(-7.9), rightBarrier: barrier(7.9),
   },
-  /** 13.0 m one-way elevated highway and tunnel: 3 lanes. */
+  /** 13.0 m one-way elevated highway and tunnel: 3 lanes (civilians keep to the right two). */
   highway3: {
     leftWidth: 6.5, rightWidth: 6.5, bank: 0,
     lanes: [
       { id: 'h1', centre: -4.2, direction: 1 },
-      { id: 'h2', centre: 0.0, direction: 1 },
-      { id: 'h3', centre: 4.2, direction: 1 },
+      { id: 'fwd1', centre: 0.0, direction: 1 },
+      { id: 'fwd2', centre: 4.2, direction: 1 },
     ],
     leftBarrier: barrier(-6.9), rightBarrier: barrier(6.9),
   },
@@ -313,7 +320,8 @@ const EDGES: NetworkEdgeDefinition[] = [
     profileKeys: [{ u: 0, profile: 'avenue4' }, { u: BAYVIEW_LEN - 40, profile: 'avenue4' }, { u: BAYVIEW_LEN, profile: 'boulevard4' }],
   },
   {
-    // Off-route T6 branch J2 -> J4, tagged as a possible shortcut. Strict checkpoints by default (0010).
+    // Off-route T6 branch J2 -> J4, tagged as a possible shortcut. Strict checkpoints by default (0010):
+    // a car that takes it holds its lap at akibaNorth and gets the WRONG WAY warning (race.ts).
     id: 'midtownBranch', district: 'commercial', profile: 'street3', vertical: flat,
     plan: [{ kind: 'line', from: [BRANCH_START_X, -146], to: [BRANCH_END_X, -146] }],
     profileKeys: [
