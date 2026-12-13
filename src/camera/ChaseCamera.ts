@@ -51,6 +51,7 @@ export class ChaseCamera {
   }
 
   snap(car: Car) {
+    this.camera.clearViewOffset();
     const h = car.vis.root.rotation.y;
     const p = car.phys;
     this.dir.set(Math.sin(h), 0, Math.cos(h));

@@ -54,6 +54,7 @@ export class Car implements CarEntity {
   input!: DriveInput;
   boostVis = 0; // smoothed 0..1 for visuals/camera
   private roll = 0;
+  private driftRoll = 0;
   private pitch = 0;
   private rootPitch = 0;
   private rootRoll = 0;
@@ -103,7 +104,7 @@ export class Car implements CarEntity {
     }
     this.vis.tailMat?.color.setHex(0xff1430).multiplyScalar(2.2);
     this.boostVis = 0;
-    this.roll = 0;
+    this.roll = this.driftRoll = 0;
     this.pitch = 0;
     this.rootPitch = 0;
     this.rootRoll = 0;
@@ -167,22 +168,24 @@ export class Car implements CarEntity {
     root.rotation.z = this.rootRoll;
 
     const k = 1 - Math.exp(-14 * dt);
-    let targetRoll = THREE.MathUtils.clamp(p.yawRate * p.fwdSpeed * p.stats.bodyRoll, -p.stats.bodyRollMax, p.stats.bodyRollMax);
-    if (!p.airborne && (p.drifting || p.handbraking)) {
+    const targetRoll = THREE.MathUtils.clamp(p.yawRate * p.fwdSpeed * p.stats.bodyRoll, -p.stats.bodyRollMax, p.stats.bodyRollMax);
+    let targetDriftRoll = 0;
+    if (FX.enabled && !p.airborne && (p.drifting || p.handbraking)) {
       // Lean toward the outside of the slide (positive roll = lean right; positive lateral = sliding right).
       const slide = Math.min(1, p.slip / Math.max(0.05, p.stats.maxSlip));
-      targetRoll += Math.sign(p.latSpeed) * slide * DRIVING_FX.driftLean;
+      targetDriftRoll = Math.sign(p.latSpeed) * slide * DRIVING_FX.driftLean;
     }
     const pitchMax = DRIVING_FX.pitchMax;
     const targetPitch = THREE.MathUtils.clamp(-p.longAccel * DRIVING_FX.pitchPerAccel, -pitchMax, pitchMax);
     this.roll += (targetRoll - this.roll) * k;
-    this.pitch += (targetPitch - this.pitch) * k;
-    body.rotation.z = this.roll;
+    this.driftRoll = FX.enabled ? THREE.MathUtils.lerp(this.driftRoll ?? 0, targetDriftRoll, k) : 0;
+    this.pitch = FX.enabled ? THREE.MathUtils.lerp(this.pitch, targetPitch, k) : 0;
+    body.rotation.z = this.roll + this.driftRoll;
     body.rotation.x = this.pitch;
     this.landingSpring.step(dt);
     const rideOffset = (body.userData?.rideOffset as number | undefined) ?? 0;
     body.position.y = rideOffset + this.landingSpring.offset
-      + Math.sin(time * 30 + this.hex) * 0.006 * Math.min(1, p.speed / 30);
+      + (FX.enabled ? Math.sin(time * 30 + this.hex) * 0.006 * Math.min(1, p.speed / 30) : 0);
 
     // Accumulated travel is shared; each axle turns through its own visual tyre radius.
     this.wheelSpin += p.fwdSpeed * dt;
@@ -227,7 +230,7 @@ export class Car implements CarEntity {
     // Nitro visuals
     this.boostVis += ((p.boosting ? 1 : 0) - this.boostVis) * (1 - Math.exp(-10 * dt));
     const b = FX.enabled ? this.boostVis : 0;
-    const fullPulse = p.nitro >= 0.999 ? 0.5 + 0.5 * Math.sin(time * 8) : 0;
+    const fullPulse = FX.enabled && p.nitro >= 0.999 ? 0.5 + 0.5 * Math.sin(time * 8) : 0;
     const glowHex = (this.vis.underglowMat.userData?.customColor as number | null | undefined) ?? this.hex;
     this.vis.underglowMat.color.setHex(glowHex).multiplyScalar(0.55 + b * 0.8 + fullPulse * 0.25);
     this.vis.stripMat.color.setHex(glowHex).multiplyScalar(2.2 + b * (1.6 + 0.55 * Math.sin(time * 19)));

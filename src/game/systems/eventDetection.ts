@@ -9,6 +9,7 @@ import type { System } from '../system';
  * (Seconds of sim time; sim detail, not a feel knob.)
  */
 const WALL_HIT_GAP = 0.25;
+const NEAR_MISS_GAP = 0.45;
 /** During a scrape, a hit still emits if it is harder than this (m/s)... */
 const ESCALATION_MIN_IMPACT = 6;
 /** ...and at least this many times the hardest impact since the scrape began. */
@@ -21,6 +22,8 @@ interface Prev {
   boosting: boolean;
   nearWall: boolean;
   nearCar: boolean;
+  lastNearWallT: number;
+  lastNearCarT: number;
   lastWallImpactT: number;
   /** Hardest impact since the current scrape began. */
   scrapeMax: number;
@@ -39,7 +42,11 @@ export function eventDetectionSystem(world: World, bus: GameBus): System {
   const stateOf = (car: CarEntity) => {
     let s = prev.get(car);
     if (!s) {
-      s = { airborne: false, grounded: true, drifting: false, boosting: false, nearWall: false, nearCar: false, lastWallImpactT: -Infinity, scrapeMax: 0 };
+      s = {
+        airborne: false, grounded: true, drifting: false, boosting: false,
+        nearWall: false, nearCar: false, lastNearWallT: -Infinity, lastNearCarT: -Infinity,
+        lastWallImpactT: -Infinity, scrapeMax: 0,
+      };
       prev.set(car, s);
     }
     return s;
@@ -69,8 +76,14 @@ export function eventDetectionSystem(world: World, bus: GameBus): System {
           if (impact > s.scrapeMax) s.scrapeMax = impact;
           s.lastWallImpactT = world.time;
         }
-        if (p.nearMissWall && !s.nearWall) bus.emit('nearMiss', { car, kind: 'wall' });
-        if (p.nearMissCar && !s.nearCar) bus.emit('nearMiss', { car, kind: 'car' });
+        if (p.nearMissWall && !s.nearWall && world.time - s.lastNearWallT >= NEAR_MISS_GAP) {
+          s.lastNearWallT = world.time;
+          bus.emit('nearMiss', { car, kind: 'wall' });
+        }
+        if (p.nearMissCar && !s.nearCar && world.time - s.lastNearCarT >= NEAR_MISS_GAP) {
+          s.lastNearCarT = world.time;
+          bus.emit('nearMiss', { car, kind: 'car' });
+        }
         if (p.drifting !== s.drifting) bus.emit(p.drifting ? 'driftStart' : 'driftEnd', { car });
         if (p.boosting !== s.boosting) bus.emit(p.boosting ? 'nitroStart' : 'nitroEnd', { car });
 

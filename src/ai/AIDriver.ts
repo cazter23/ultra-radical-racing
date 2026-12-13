@@ -7,6 +7,13 @@ import type { CarPhysics, DriveModifiers } from '../car/CarPhysics';
 import { emptyInput, type DriveInput } from '../input/Keyboard';
 import { createProjection, createSection, type RaceRoute } from '../track/route';
 
+/** Mulberry32 output for an already advanced 32-bit state. */
+function mulberry32(state: number): number {
+  let t = Math.imul(state ^ (state >>> 15), state | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return (t ^ (t >>> 14)) >>> 0;
+}
+
 type MistakeKind = 'none' | 'earlyBrake' | 'lift' | 'wideLine';
 
 /**
@@ -62,6 +69,7 @@ export class AIDriver {
   // Deterministic per-driver RNG (Mulberry32). Never calls Math.random() inside drive().
   private initialSeed: number;
   private rngState = 0;
+  private rerollRng: number;
 
   // Per-driver personality draws in [-1, 1], derived from the seeded RNG on init/reset.
   private archetype = 0; // +1 = straight-line charger, -1 = cornering specialist
@@ -160,6 +168,7 @@ export class AIDriver {
     // single Math.random() call per driver at construction (and zero calls when `phase` is fixed).
     const rawSeed = seed ?? Math.imul(Math.floor(this.phase * 1e8) ^ 0x5f3759df, 2654435761);
     this.initialSeed = rawSeed >>> 0;
+    this.rerollRng = (this.initialSeed ^ 0x517cc1b7) >>> 0;
     this.initFromSeed();
   }
 
@@ -181,10 +190,8 @@ export class AIDriver {
 
   /** Mulberry32 PRNG in [0, 1). Deterministic for any 32-bit seed. */
   private nextRand(): number {
-    let t = (this.rngState = (this.rngState + 0x6d2b79f5) >>> 0);
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    this.rngState = (this.rngState + 0x6d2b79f5) >>> 0;
+    return mulberry32(this.rngState) / 0x100000000;
   }
 
   /** Initialises RNG-derived personality traits and initial timers from `initialSeed`. */
@@ -209,13 +216,16 @@ export class AIDriver {
 
   /**
    * Resets dynamic driving state back to a fresh start.
-   * With `reroll = false` (default), restores the original seed and `phase` for bit-identical restarts.
+   * With `reroll = false` (default), restores the current race seed and `phase` for bit-identical restarts.
    * With `reroll = true`, draws a fresh seed and wobble `phase` so each race unfolds differently.
    */
   reset(reroll = false) {
     if (reroll) {
-      this.phase = Math.random() * Math.PI * 2;
-      this.initialSeed = Math.floor(Math.random() * 0x100000000) >>> 0;
+      // Keep rerolls independent of how many random draws the driver made during the race.
+      this.rerollRng = (this.rerollRng + 0x6d2b79f5) >>> 0;
+      this.phase = (mulberry32(this.rerollRng) / 0x100000000) * Math.PI * 2;
+      this.rerollRng = (this.rerollRng + 0x6d2b79f5) >>> 0;
+      this.initialSeed = mulberry32(this.rerollRng);
     }
     this.out = emptyInput();
     this.pt = createSection();

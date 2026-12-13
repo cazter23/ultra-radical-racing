@@ -216,10 +216,11 @@ export function drivingFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Sc
   });
 
   const offLanding = bus.on('landing', ({ car, impact }) => {
+    if (!on()) return;
     const p = car.phys;
     const i = world.cars.indexOf(car as Car);
     if (i >= 0) state[i].bottomCool = 0.5; // the landing burst is this touchdown's scrape
-    if (!on() || impact < DRIVING_FX.dustMinImpact || !inRange(p.x, p.z)) return;
+    if (impact < DRIVING_FX.dustMinImpact || !inRange(p.x, p.z)) return;
     const count = Math.round(DRIVING_FX.dustCount * Math.min(1.6, impact / 15));
     for (let k = 0; k < count; k++) {
       const a = Math.random() * Math.PI * 2;
@@ -240,10 +241,11 @@ export function drivingFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Sc
 
   /** The flash of rubber and smoke every racer leaves off the line. */
   const offStart = bus.on('raceStart', () => {
+    if (!on()) return;
     for (let i = 0; i < world.cars.length; i++) {
       state[i].burnout = DRIVING_FX.burnoutTime;
       const p = world.cars[i].phys;
-      if (!on() || !inRange(p.x, p.z)) continue;
+      if (!inRange(p.x, p.z)) continue;
       const h = world.cars[i].vis.root.rotation.y;
       const ch = Math.cos(h), sh = Math.sin(h);
       for (const rw of anchors[i].rearWheels) {
@@ -332,7 +334,7 @@ export function drivingFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Sc
       st.havePrev = false;
     }
     const pos = root.position;
-    if (!on() || !inRange(pos.x, pos.z)) {
+    if (!inRange(pos.x, pos.z)) {
       endTrails(st);
       st.driftT = 0;
       st.havePrev = false;
@@ -474,18 +476,20 @@ export function drivingFxSystem(world: World<Car>, bus: GameBus, scene: THREE.Sc
     pools,
     frame(dt) {
       const live = on();
-      if (!live && wasOn) {
-        wasOn = false;
-        glow.clear();
-        flash.clear();
-      } else if (live) {
-        wasOn = true;
+      if (live !== wasOn) {
+        wasOn = live;
+        skids.mesh.visible = scuffs.mesh.visible = live;
+        if (!live) {
+          clearAll();
+          street.update(0);
+        }
       }
+      if (!live) return;
       for (let i = 0; i < world.cars.length; i++) carFx(i, world.cars[i], state[i], dt);
       pools.update(dt);
       skids.update(dt, DRIVING_FX.skidLife, DRIVING_FX.skidOpacity, DRIVING_FX.skidTread);
       scuffs.update(dt, 0, DRIVING_FX.scuffOpacity);
-      street.update(live ? DRIVING_FX.streetSkidOpacity : 0);
+      street.update(DRIVING_FX.streetSkidOpacity);
     },
     dispose() {
       offWall(); offCarHit(); offLanding(); offStart();
