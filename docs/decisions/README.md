@@ -40,4 +40,7 @@ What gets easier, what gets harder, what to watch for.
 - [0010: City track format](0010-city-track-format.md) (accepted)
 - [0011: Elevation and ground contact](0011-elevation-and-ground-contact.md) (accepted; airborne-checkpoint and air-nitro rules superseded by 0014)
 - [0012: Traffic and crashes](0012-traffic-and-crashes.md) (accepted)
+- [0013: Per-car stats](0013-per-car-stats.md) (accepted)
 - [0014: Flights confirm the checkpoints they cross; air nitro stops at top speed](0014-airborne-checkpoints-and-air-nitro.md) (accepted; supersedes two E5 rules in 0011)
+- [0015: Bounded rival catch-up on competitive circuits](0015-bounded-rival-catchup.md) (accepted)
+- [0016: One renderer and a DOM screen stack](0016-game-shell.md) (accepted)

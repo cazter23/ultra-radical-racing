@@ -1,67 +1,62 @@
 # Controls, URL flags and dev hooks
 
-Reference for playing and testing. AGENTS.md has the short version.
+Reference for playing and testing. `AGENTS.md` has the short version.
 
 ## URL flags
 
-- **`?track=<id>`**: a registered route from `src/tracks/registry.ts`.
-  - `legacy` (default loop)
-  - `test` (flat 1.505 km variable-width fixture)
-  - `two-way` (1.903 km flat oncoming-traffic fixture)
-  - `elevation` (2.252 km figure-eight with ramp, y = 8 bridge and jump)
-  - `junction` (fork, off-route branch and blocked-street fixture)
-  - `c1-shinkai-bay` (Shinkai Bay: 2.650 km city circuit, junctions J1–J6, strict shortcut, y = 9 m skyway, Harbour Jump; traffic off until T6)
-- **`?traffic`**: civilian traffic on routes with `traffic.allowed`, for example `?track=elevation&traffic&autopilot&mute`.
-- **`?laps=N`**: race lap count.
-- **`?seed=N`**: deterministic u32 master seed. AI driver seeds and phases, and the traffic seed, are derived from it.
-- **`?car=<id>`** selects `shinkai-rs`, `breaker-gt`, or `vector-s`. Missing and unknown ids use Shinkai RS. The legacy ids `default`, `test-quick`, and `test-fast` still resolve in the same order.
-- **`?paint=<id>`**: player catalogue paint, e.g. `paint:bay-blue` (unknown ids use Sunset Orange). Loadout paint takes precedence over numeric entrant paint, which remains gloss.
-- **`?showroom`**: daytime orbit preview with no race, e.g. `?showroom&car=vector-s&paint=paint:pearl-white&mute`.
-- **`?autopilot`**: the AI drives the player car, for hands-off checks.
-- **`?mute`**: start with all audio muted (M still toggles). Agents always use it: any key or pointer event, even a synthetic one, starts the audio.
-- **`?gfx=low|high`**: forces the graphics preset (`src/render/gpuClass.ts`).
-  - Without it, integrated GPUs (Intel except Arc; AMD Radeon(TM) Graphics, Vega and nnnM APUs) and software renderers (SwiftShader, llvmpipe) get Low. Low means:
-    - 0.75 render scale with a ~1080p buffer cap
-    - FXAA instead of 4× MSAA
-    - half-res bloom
-  - Everything else gets High.
-  - The tuning panel (Render → graphics preset) switches it live, and the H readout shows `GFX`.
-  - GPU timing and picture tools: `scripts/gpu-profile.mjs`, `scripts/pixcheck.mjs`, `scripts/pixdiff.mjs`.
+- **`?track=<id>`**: registered route from `src/tracks/registry.ts`: `legacy` (default), `test`, `two-way`, `elevation`, `junction`, `c1-shinkai-bay`.
+- **`?car=<id>`**: `shinkai-rs`, `kanjo-r`, `breaker-gt`, `strada-evo`, `vector-s`, `solstice-lm`. Unknown ids use Shinkai RS. Legacy ids `default`, `test-quick` and `test-fast` remain aliases.
+- **`?difficulty=easy|normal|hard`**: competitive AI planning pace; invalid or missing values use Normal.
+- **`?look=daylight|goldenHour|dusk|night`**: race lighting and city look.
+- **`?traffic`**, **`?autopilot`**, **`?laps=N`**, **`?seed=N`**: enable allowed civilian traffic, AI-drive the player, set laps, or set a deterministic u32 seed.
+- **`?paint=<id>`**: set the player's catalogue paint, e.g. `paint:bay-blue`. Unknown ids use Sunset Orange. A saved Garage loadout normally controls the race car's appearance.
+- **`?showroom`**: standalone daytime car preview, e.g. `?showroom&car=vector-s&mute`.
+- **`?menu`**: force the Title/menu shell even when race flags are present.
+- **`?dev`**: enable developer tools and free Garage access. **`?unlockAll`**: free Garage access without developer tools.
+- **`?mute`**: audio system is not created for the race; the M key will not toggle mute in that race. Use it for automated/browser checks.
+- **`?gfx=low|high`**: force a graphics preset (`src/render/gpuClass.ts`). Without it, integrated and software GPUs use Low; other GPUs use High. Low applies:
+  - 0.75 render scale, capped at a 1920×1080 drawing buffer before scaling.
+  - FXAA instead of 4× MSAA; half-resolution bloom.
+  - No sun shadows, motion blur or exhaust heat haze.
+  - Half-sized shared FX pools and simplified city activity (reduced crowd/transit detail; no animated city activity rigs).
+
+Race flags `track`, `car`, `paint`, `laps`, `seed`, `autopilot`, `traffic` and `difficulty` skip Title and launch a race unless `?menu` is present. `look`, `dev`, and `unlockAll` alone do not skip Title. `?showroom` without `?menu` takes the standalone preview route. The menu can also be opened directly with `?menu&mute`.
 
 ## Keyboard
 
 | Key | Action |
 |---|---|
-| WASD / arrows | Drive |
+| WASD / arrows | Drive; navigate menus |
 | Shift | Drift |
-| Space | Nitro |
-| R | Reset car (ignored in the countdown; picks a spot clear of other cars) |
-| Enter | Restart race |
+| Space | Nitro; confirm in menus |
+| R | Reset car (ignored during countdown; selects a clear spot) |
+| Enter | Pause race; confirm in menus |
+| Escape | Pause race; back out of menus/screens |
 | H | Readout |
 | `` ` `` | Tuning panel |
 | O | Route authoring overlay (off by default; synced with Debug → Route overlay) |
-| M | Mute |
-| F | Phase 1 effects on/off (HUD shows FX ON/OFF) |
-| E | Engine voice: electric (default), recorded petrol loops, synth placeholder (HUD shows ENG) |
+| M | Toggle mute when race audio is enabled (not available with `?mute`) |
+| F | Speed effects on/off; HUD shows FX ON/OFF |
+| E | Cycle engine voice while race audio is enabled |
 
 ## Gamepad
 
-Standard layout, used together with the keyboard.
+Standard W3C layout (Xbox / PlayStation).
 
 | Control | Action |
 |---|---|
-| Left stick | Steer |
+| Left stick | Steer; navigate menus |
 | RT / R2 | Throttle |
 | LT / L2 | Brake / reverse |
-| A / Cross | Nitro |
+| A / Cross | Nitro; confirm |
 | B / Circle or RB / R1 | Handbrake / drift |
 | View / Select / Share | Reset car |
-| Start / Options | Restart race |
-| Y / Triangle | FX on/off |
+| Start / Options | Pause race; resume from pause; start from Title |
+| Y / Triangle | Speed effects on/off |
 
 ## Dev console
 
-- **`window.urr`** exposes `{ cars, track, player, scene, game }`.
-- **`window.urr.newRace(setupOverrides?)`** disposes the current `Game` and starts a new one on the same renderer, for example `window.urr.newRace({ trackId: 'elevation' })`.
-- **Stepping by hand:** `game.stepSystems` and `game.frameSystems` can be stepped by hand when the Browser pane is hidden. Call frame systems as `frame(dt, alpha, time)`; **alpha is required**, or the camera goes NaN.
-- **Showcase:** `window.urr.showShinkaiShowcase()` / `hideShinkaiShowcase()` show the city-pack asset showcase.
+- **During Title/Menu:** `window.urr` is `{ renderer, showroom, addCash }` while the showroom is active; after leaving it, `{ renderer, addCash }`.
+- **During a race:** `window.urr` exposes `{ setup, cars, track, player, traffic, scene, camera, physics, renderer, game }`; `newRace(setupOverrides?)` is also attached by the app shell and starts a new race on the shared renderer. `addCash(amount)` edits the garage balance.
+- **Stepping by hand:** `game.stepSystems` and `game.frameSystems` can be stepped by hand when the Browser pane is hidden. Call frame systems as `frame(dt, alpha, time)`; alpha is required.
+- **Showcase:** `window.urr.showShinkaiShowcase()` / `hideShinkaiShowcase()` show the city-pack asset showcase when exposed by the active app.

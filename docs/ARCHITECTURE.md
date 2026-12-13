@@ -4,9 +4,9 @@
 
 ## Frame loop & lifecycle (`src/game/Game.ts`)
 
-`main.ts` creates one app-lifetime `WebGLRenderer`, awaits `initPhysics()` (Rapier's WASM, see "Physics world"), parses URL flags (`?track`, `?laps`, `?traffic`, `?autopilot`, `?seed`) into a `RaceSetup` via `raceSetupFromSearch(location.search)`, and starts a `Game(renderer, new THREE.Scene(), setup)`. `Game` looks up the track in `src/tracks/registry.ts`, builds the world (track, physics world, entrants, optional traffic), owns the event bus and two ordered system lists, and runs the loop. When `setup.seed` is provided, AI driver seeds/phases and the traffic seed are derived deterministically from it; when omitted, today's default RNG behaviour is preserved. `Game` syncs `RACE.laps = setup.laps` so the live `Race → laps` tuning slider stays connected, while `TRAFFIC.enabled` is no longer mutated by URL flags.
+`main.ts` creates one app-lifetime `WebGLRenderer`, resolves graphics settings and routes boot to the standalone `showroom` or `ui/app.ts:runApp()`. The app loads saved settings and Garage data, shows Title/Menu, or launches directly when race URL flags are present. `runApp()` prepares each race with `Game.prepare()` (which yields frames while building), then owns transitions between showroom, screen stack and `Game`. Each race parses URL flags into `RaceSetup`; `Game` looks up the track in `src/tracks/registry.ts`, builds the world (track, physics world, entrants, optional traffic), owns the event bus and ordered system lists, and runs the loop. Setup seeds deterministically derive AI phases/seeds and traffic RNG. `Game` syncs `RACE.laps = setup.laps` so the live slider stays connected.
 
-**Race teardown (`Game.dispose()`).** Calling `game.dispose()` cleanly tears down a race without reloading the page: cancels `requestAnimationFrame`, removes all window listeners (`resize`, `Keyboard` `keydown`/`keyup`/`blur`, `PlayerInput` `gamepadconnected`/`gamepaddisconnected`, `audioSystem` gesture listeners), invokes optional `system.dispose()` hooks (`audio`, `raceHud`), destroys lil-gui and resets `#hud`/`#hint`, closes the `AudioContext`, frees `PhysicsWorld` and detaches traffic, disposes all post-fx passes/render targets (`fx.dispose()`), clears `carMesh.ts`'s material list, and traverses the scene to dispose race-lifetime geometries, materials, textures, `InstancedMesh` buffers and `scene.environment`. App-lifetime module caches are preserved across races: `city.ts`'s `materials`, `propMaterials` and `sharedGeos` (`boxGeo`, `poolGeo`, `trussGeo`, `finGeo`), and `carMesh.ts`'s `glowTex` and `shadowTex` (`userData.appLifetime = true`). `main.ts` exposes `window.urr.newRace(setupOverrides?)` to dispose the current `Game` and launch a new one on the same renderer.
+**Race teardown (`Game.dispose()`).** Calling `game.dispose()` tears down a race without reloading: cancels the animation loop, removes listeners, disposes systems and GUI/DOM state, closes audio, frees physics and traffic, disposes post-fx targets and race-owned scene resources. Shared app-lifetime city and car caches survive transitions. The app shell adds `window.urr.newRace(setupOverrides?)` to dispose the current Game and launch another on the same renderer.
 
 ```
 requestAnimationFrame
@@ -23,33 +23,41 @@ Nothing but `Game` calls systems. `Game.ts` is the only place that wires modules
 
 A system is `{ step?(dt), frame?(dt, alpha, time), dispose?() }` ([`game/system.ts`](../src/game/system.ts)). No framework: a system is a closure over the world and the bus.
 
-**Fixed-step systems** (`game/stepSystems.ts`, `game/systems/`), in order. Node-safe, so tests run the same list:
+**Fixed-step systems** (`game/stepSystems.ts`, `game/systems/`), in order. All nine are Node-safe and run in tests:
 
 | # | System | Does |
 |---|---|---|
-| 1 | `traffic` | No-op when `world.traffic === null`. Updates start-of-step entrant snapshots, runs `TrafficSpawner.step` (350 m ahead / 150 m behind window, hidden & clear-of-racers/contacts retirement, 4 candidates every 12 ticks), activates/deactivates pooled civilian Rapier bodies and `VehicleLookup`, rebuilds sorted per-lane occupancy (including entrants overlapping persistent forward lanes), and refreshes the reusable start-of-step `avoidanceObstacles` (`TrafficObstacle[]`) list with rotated capsule footprints and route-frame velocities. |
-| 2 | `driving` | Each entrant: `AIDriver.drive` (receiving `world.traffic?.avoidanceObstacles` when traffic is active, or `undefined` when off) or player input → `CarPhysics.drive` (handling: sets heading and velocity on the body). Holds every entrant during `world.race.phase === 'countdown'`, and hands finished entrants to cool-down AI. When `world.traffic` is present, then drives every active non-wrecked civilian in ascending slot order via `laneFollow` + `idm` → shared `DriveInput` → `CarPhysics.drive`; wrecked civilians skip driving (`prepareWreckStep`) so Rapier owns their XZ, yaw and sleep state. |
-| 3 | `physics` | One Rapier `world.step()`. When `world.traffic === null`, calls `stepCars(world.physics, world.physList, dt)` unchanged. When traffic is active, runs `TrafficRuntime.stepPhysics`: collects contact pairs across all active entrants and civilians in deterministic logical participant order, records all positive-impulse contacts into `world.contacts` (preallocated pool), tracks once-per-touching-episode crash responses (`pairEpisodeTriggered`), applies clamped signed `(r × J).y` yaw kicks to racers on qualifying traffic impacts (`TRAFFIC.racerYawInertia` / `racerYawKickMax`), transitions civilians to wrecks on vehicle impulse or barrier inward speed ≥ `TRAFFIC.wreckImpulseThreshold`, runs wreck ground drag/angular damping/sleep/wake (`afterStepWreck` / `sleepWreck`), marks `slotInContact` for retirement clearance, and syncs post-step poses back into `TrafficPool.slots`. |
-| 4 | `nitro` | `senseCars(world.physList, dt)`: drift and wall near-miss fills per entrant, then entrant car near-miss sensing and fill. When `world.traffic` is active, then runs `TrafficRuntime.senseNearMiss(world, dt)`: checks racer–civilian pairs with `carsWithin` (2.5 m `dy`) and `relativeSpeed`, skips touching pairs (even with zero impulse via `pairTouchingNow`), and applies `fillCarNearMiss` to racers only (preserving pairwise fills, tank cap and `nearMissCar` edge transition). |
-| 5 | `eventDetection` | Compares each entrant's physics state with the previous step and emits events. Resolves `world.contacts` into role-tagged `carHit` events (`CarEntity | TrafficParticipant` via `VehicleLookup` when traffic is active, or exact entrant `CarEntity` pairs when off). |
-| 6 | `gears` | Cosmetic gearbox per entrant from speed and the step's throttle (`car/drivetrain.ts`). Emits `gearShift`. Never feeds physics. |
-| 7 | `race` | Race rules (`game/systems/race.ts`): countdown, unwrapped progress from `world.track.startS` (teleport-clamped), laps and lap times, stable standings, finish and grace period, marker-based intervals and velocity-based wrong-way detection. Entrants only. On a `NetworkRoute`, a grounded join crossing counts only with the car's projected lateral inside the ribbon (+3 m), and a landing confirms only the joins between take-off and touchdown (C1b: an off-route branch beside a junction projects onto the nearest race edge and used to earn its join). |
+| 1 | `traffic` | Spawns and updates optional civilians, pooled Rapier bodies and lane occupancy; refreshes reusable avoidance obstacles. No-op without traffic. |
+| 2 | `rivalAssistance` | Updates bounded catch-up modifiers for eligible rivals before they drive. |
+| 3 | `driving` | Sends player or AI `DriveInput` through shared `CarPhysics`; drives active civilians and holds entrants during countdown. |
+| 4 | `physics` | The sole Rapier `world.step()`. With traffic, handles deterministic contacts, wreck transitions, yaw kicks and pool pose sync. |
+| 5 | `nitro` | Fills drift, wall and car near-miss nitro; checks traffic near-misses when enabled. |
+| 6 | `eventDetection` | Converts state transitions and contacts into bus events. |
+| 7 | `gears` | Updates cosmetic per-car gears and emits `gearShift`; never feeds physics. |
+| 8 | `race` | Countdown, progress, checkpoints, laps, standings, finish, intervals and wrong-way state. Entrants only. |
+| 9 | `dda` | Records clean player sector pace and updates race-local adaptive assistance telemetry. |
 
-**Per-frame systems** (`Game.ts`, `game/systems/`), in order. Browser-only:
+**Per-frame systems** (`Game.ts`, `game/systems/`), in order. Browser-only; traffic visuals and audio are conditional:
 
 | # | System | Does |
 |---|---|---|
-| 1 | `visuals` | `Car.syncVisual(alpha, dt, time)`: interpolate prev→current (XYZ + heading), `'YXZ'` root pitch/roll from support normal (`k = 14`), airborne flight-path pitch (`CAR.airPitchFollow`, clamped ±0.35 rad) with `k = 20` landing snap-back, cosmetic `body` lean on top, wheels, nitro glow |
-| 1b | `trafficVisuals` | Present only when `?traffic` is active (`traffic/trafficVisuals.ts`): interpolates active civilian `prev → current` transforms into 2 `InstancedMesh` draw calls (low-poly painted hull + HDR headlights/taillights) and hides inactive slots (`mesh.count = activeCount`). Hulls pitch with the support grade (and ease toward the flight path in the air); level roads stay yaw-only. Wrecked slots darken their hull tint and flash 2.5 Hz HDR amber hazard lights via `lightsMesh.instanceColor` with zero extra draw calls. |
-| 2 | `camera` | `ChaseCamera.update`: car-relative smoothing, smoothed height (`CAMERA.heightSharpness`), slope-aware look-ahead (`CAMERA.slopeLook`), one read-only `groundBelow` clearance probe per frame (`CAMERA.groundClearance`, starting below upper decks), level horizon (never copies car pitch/roll), FOV with speed and nitro, plus the phase 1 speed shake and acceleration lag. Subscribes to `wallHit`, `landing` and `carHit` (impact shake, always active even with `FX` off), plus `gearShift` (upshifts) and `nitroStart` (kicks). |
-| 3 | `speedLines` | Faint wind streaks from ~150 km/h. Still points of air in the world, to the sides of the car's path and low, each drawn as a motion-blur trail along the car's velocity, so they follow turns and drifts. On `NetworkRoute`, streaks sit at `section.position.y + spot.height` on the player's deck (and stay at road level while airborne). One dynamic, depth-tested mesh in the scene, kept under the bloom threshold. |
-| 4 | `bloomKick` | Bloom strength += nitro kick |
-| 5 | `audio` | Web Audio for the player car. The engine voice is a synthesised electric motor by default ([decision 0008](decisions/0008-electric-motor-voice.md)); E cycles it to recorded petrol loops ([decision 0007](decisions/0007-engine-samples.md)) and a synth placeholder. Everything else is synthesised ([decision 0006](decisions/0006-procedural-audio.md)). Creates the `AudioContext` on the first key press or click. Subscribes to `gearShift`, `driftStart/End`, `nitroStart/End`, `nearMiss`, `wallHit`, `carHit`. |
-| 6 | `rumble` | Gamepad `dual-rumble` vibration for the player car (`game/systems/rumble.ts`). Subscribes to `wallHit`, `carHit` (always on), and `nearMiss`, `nitroStart/End`, `driftStart/End`, `gearShift` (honour `FX.enabled`), plus continuous boost/drift feedback. Fails silently when no actuator is present or unsupported. |
-| 7 | `hud` | `devTools.update` (HUD readout, including FX ON/OFF) |
-| 8 | `raceHud` | Neon race HUD DOM overlay (`game/systems/raceHud.ts`): centred countdown (`3, 2, 1, GO`), live position and adjacent-car intervals, flashing wrong-way warning, lap, current/best lap timers, `LAP N` / `FINAL LAP` flash, player finish banner and post-race results table. Subscribes to `countdown`, `raceStart`, `lapComplete`, `carFinished`, `raceFinish`, `wrongWay` and reads `world.race` (read-only). |
-| 8b | `routeOverlay` | Dev-only route authoring debug overlay (`debug/routeOverlay.ts`, off by default; `O` key synced with `Debug → Route overlay (O)`): lazily builds merged static layers (+0.15 m lift) for lanes/chevrons, barriers/gaps/end-caps/barricades, junction patches/connectors/shortcut marks, and checkpoints/jumps/`noTrafficSpawn`, plus zero-alloc dynamic vehicle pins & player projection HUD line while enabled; zero cost when off and cleanly disposed in `Game.dispose()`. |
-| 9 | `render` | `composer.render()`: RenderPass → UnrealBloomPass → OutputPass |
+| 1 | `visuals` | Interpolates car pose, slope/flight pitch, landing suspension, wheels and nitro visuals. |
+| 2 | `cityMotion` | Updates rail/transit, grid signals, tunnel lighting and city animation. |
+| 3 | `crowd` | Updates the player-following crowd shader. |
+| 4 | `trafficVisuals` | Optional with traffic: interpolates pooled civilian instanced meshes and wreck lights. |
+| 5 | `camera` | Chase camera, clearance, FOV, speed feel and impact response. |
+| 6 | `nitroFx` | Updates nitro bursts in shared effect pools. |
+| 7 | `windFx` | Spawns/updates wind debris and vapour in shared pools. |
+| 8 | `drivingFx` | Smoke, sparks, exhaust, trails, skids and road/car lighting. |
+| 9 | `speedLines` | Low world-space streaks; `SPEED_LINES.startKmh = 235`. |
+| 10 | `screenFx` | Motion blur and exhaust heat haze; motion pass is disabled on Low. |
+| 11 | `bloomKick` | Applies nitro bloom pulse. |
+| 12 | `audio` | Optional player-car Web Audio; omitted when booted with `?mute`. |
+| 13 | `rumble` | Gamepad vibration from impacts and driving events. |
+| 14 | `hud` | Developer readout and tuning controls. |
+| 15 | `raceHud` | Countdown, position, lap, warning, finish and result overlays. |
+| 16 | `routeOverlay` | Dev-only route authoring overlay. |
+| 17 | `render` | Composer chain: `RenderPass → UnrealBloomPass → MotionBlurPass → GradeOutputPass → FxaaPass (Low)`; FXAA is off on High. |
 
 Order matters: visuals before camera (the camera follows the interpolated transform), speed lines after the camera (they face it and recycle once behind it), render last.
 
@@ -67,7 +75,7 @@ Order matters: visuals before camera (the camera follows the interpolated transf
 `game/world.ts` (Node-safe):
 
 ```ts
-World  { track, cars, physList, physics, player, time, contacts, inputs, drivetrains, race, traffic, resetHooks }
+World  { track, cars, physList, physics, player, time, contacts, inputs, drivetrains, race, traffic, dda, resetHooks }
 CarEntity { phys: CarPhysics, role: 'player' | 'rival', driver: AIDriver | null }
 TrafficParticipant { phys: CarPhysics, role: 'traffic', slotId: number, generation: number }
 CarHitParticipant = CarEntity | TrafficParticipant
@@ -118,9 +126,14 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 |---|---|---|
 | `*/…Config.ts` | Tunables as mutable objects, one file per area, next to the code they tune (see below) | none |
 | `game/Game.ts` | Builds the race from `RaceSetup`, owns bus, system lists, loop and `dispose()`. Browser-only. | everything |
-| `ui/`, `meta/` | Screen stack, circuit posters and staged race entry, mode and class catalogs, access checks and versioned settings. | Game, showroom, input, raceSetup |
+| `ui/` | Title/Menu, screen stack, circuit posters, staged race entry and Garage/setup screens. | Game, showroom, input, raceSetup |
+| `meta/garage.ts`, `meta/economy.ts` | `urr.garage.v1` builds, owned content, cash balance, purchases and race payouts. | car/customization, race events |
+| `meta/catalog.ts`, `meta/settings.ts` | Modes, 3 classes, track/car choices and `urr.settings.v1` graphics/audio/camera preferences. | tracks/registry, car/cars, render |
+| `input/menu.ts` | Keyboard/gamepad screen navigation and pause/back actions. | UI screen stack |
+| `car/models/` | Procedural model registry/builders for the six-car roster. | Three.js, car customization |
+| `render/fx/`, `render/districtPasses/` | Driving effects and authored Shinkai district content. | Three.js, render config |
 | `game/raceSetup.ts` | `RaceSetup` contract, `defaultRaceSetup()`, `raceSetupFromSearch()`, deterministic seed derivation and Node-safe `buildRaceWorld(setup)`. Node-safe. | tracks/registry, grid, CarPhysics, PhysicsWorld, AIDriver, TrafficRuntime |
-| `tracks/registry.ts` | Single track registry (`TrackDef` for `'legacy'`, `'test'`, `'elevation'`, `'junction'`), `getTrackDef()` / `findTrackDef()`. Node-safe. | Track, FlatRoute, NetworkRoute, track defs |
+| `tracks/registry.ts` | Track registry including `'legacy'`, `'test'`, `'two-way'`, `'elevation'`, `'junction'`, and `'c1-shinkai-bay'`; `getTrackDef()` / `findTrackDef()`. Node-safe. | Track, FlatRoute, NetworkRoute, track defs |
 | `game/world.ts`, `events.ts`, `system.ts`, `stepSystems.ts`, `systems/` | World, bus, system interface, fixed-step systems and the per-frame ones | CarPhysics, PhysicsWorld, AIDriver, Track |
 | `physics/groundIndex.ts`, `trackGround.ts` | Allocation-free f64 ground queries, sampled road ribbon and world floor (Node-safe) | Route barrier runs |
 | `physics/rapier.ts` | Imports Rapier; `initPhysics()` compiles its WASM once (awaited by `main.ts` and `test/setup.ts`). Node-safe. | Rapier |
@@ -410,17 +423,6 @@ T4 checks and measurements live in `test/trafficOncoming.test.ts`, `test/t4Harne
 - `test/raceGaps.test.ts` checks prescribed-speed intervals, stable matching speeds, recorded history with a stopped leader, non-divisible lap lengths/lapping, missing history, teleports/reversing, final gaps, tuning/restart resets, curved-tangent wrong-way delay/clear behavior, spin/slow/countdown exclusions and exactly-once events.
 - `test/aiRacing.test.ts` runs 2-lap all-AI races over 3 canonical seeds on both the default loop and flat test route (checking finish spread, rival-only overtakes after lap 1, rival-only contact steps, zero unforced early side switches, zero post-boost straight-line braking, AI nitro usage, zero stuck resets, and route wall limits), plus low-speed obstacle passing, `restartRace({ reroll })` and zero `Math.random()` calls while driving.
 - `test/traffic.test.ts` exercises the unwired `src/traffic/` core headlessly: lane following and persistent-lane selection on both routes, 120 Hz 1D IDM following/stopping/resuming/brake clamping, pool reuse/generations/seam leader lookups/zero-allocation stress loop, and seeded/rerolled spawning with overlap, braking-gap, roadblock, density, cap and hairpin visibility checks.
-
-## Extension points (planned)
-
-- **City tracks (phase 3).**
-  - B2 supplies the legacy adapter and shared barrier data. B3 now exercises varying widths on the selectable flat test route (see above).
-  - AI keeps using `sampleAt`, `curvatureAt` and `project` on its current route.
-  - Elevation requires decision 0011 before lifting the cars' Y lock. Network joins and city junctions follow the staged migration in decision 0010.
-- **Traffic (phase 4).**
-  - Traffic cars are lighter-weight drivers: a lane follower producing `DriveInput`, or kinematic until they're hit. They join the world with a new `role`.
-  - Crashes free the cars' yaw lock (the contact's spin feeds `yawRate`) and raise the CCD prediction for oncoming traffic (decision 0009).
-- **Particles, rival engine audio, race logic (phases 1 and 5).** New systems that subscribe to events. Audio so far is the player car only.
 
 ## Flat golden traces and the parity review gate (E1)
 
