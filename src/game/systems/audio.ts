@@ -38,6 +38,7 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
   let lastShiftUp = true;
 
   world.resetHooks.push(() => {
+    engine?.stage.reset();
     rpm = 0;
     throttle = 0;
     drifting = false;
@@ -51,7 +52,7 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
     if (paused) return;
     if (!engine) {
       try {
-        engine = new AudioEngine();
+        engine = new AudioEngine(world);
       } catch {
         return; // no Web Audio: stay silent
       }
@@ -69,6 +70,9 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
   window.addEventListener('keydown', gesture);
   window.addEventListener('pointerdown', gesture);
 
+  // Menu confirmation is already a user gesture on browsers with sticky activation.
+  if (navigator.userActivation?.hasBeenActive) start();
+
   kb.onPress('KeyM', () => {
     AUDIO.muted = !AUDIO.muted;
   });
@@ -79,8 +83,12 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
 
   const live = () => engine !== null && FX.enabled && !AUDIO.muted && engine.ctx.state === 'running';
 
+  bus.on('countdown', () => { if (live()) engine!.cue('countdown'); });
+  bus.on('raceStart', () => { if (live()) engine!.cue('go'); });
+  bus.on('carFinished', ({ car }) => { if (car === world.player && live()) engine!.cue('finish'); });
   bus.on('gearShift', ({ car, up }) => {
     if (car !== world.player) return;
+    if (live()) engine!.stage.shift(up);
     sinceShift = 0;
     lastShiftUp = up;
   });
@@ -91,7 +99,11 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
     boosting = true;
     if (live()) engine!.nitroBurst();
   });
-  bus.on('nitroEnd', ({ car }) => void (car === world.player && (boosting = false)));
+  bus.on('nitroEnd', ({ car }) => {
+    if (car !== world.player) return;
+    boosting = false;
+    if (live()) engine!.stage.hit('turbo', .28 * AUDIO.effects * AUDIO.nitro, 1.15);
+  });
   bus.on('nearMiss', ({ car, kind }) => {
     if (car === world.player && live()) engine!.whoosh(whooshStrength(kind));
   });

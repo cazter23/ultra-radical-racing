@@ -1,3 +1,4 @@
+import { menuSound } from '../audio/menuSound';
 import * as THREE from 'three';
 import { AUDIO } from '../audio/audioConfig';
 import { CAMERA } from '../camera/cameraConfig';
@@ -46,6 +47,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   const savedGfx = overrideGfx ? settings.gfx : undefined;
   if (overrideGfx) settings.gfx = RENDER.gfxPreset;
   let state: State | undefined;
+  let ambience: ReturnType<typeof menuSound> | undefined;
   let last: RaceSetup;
   let shown = '';
   let pending: AbortController | undefined;
@@ -77,7 +79,12 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       if (state?.kind === 'race' && nav.top) state.game.drawStill(false);
     }
     CAMERA.distance = settings.distance;
-    AUDIO.master = settings.master * settings.sfx / 10000;
+    AUDIO.master = settings.master / 100;
+    AUDIO.effects = settings.sfx / 100;
+    AUDIO.engine = settings.engine / 100;
+    AUDIO.opponents = settings.opponents / 100;
+    AUDIO.ambience = settings.ambience / 100;
+    ambience?.mix();
   }
   function leave() {
     pending?.abort();
@@ -96,6 +103,8 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     nav.push(pause());
   }
   function release() {
+    ambience?.dispose();
+    ambience = undefined;
     if (state?.kind === 'race') state.game.dispose();
     else state?.showroom.dispose();
     state = undefined;
@@ -109,9 +118,11 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
         document.getElementById('shell')?.classList.toggle('idle', idle);
       });
       state = { kind: 'menu', showroom };
+      if (!params.has('mute')) ambience = menuSound();
       debug.urr = { renderer, showroom, addCash };
     } else if (state.kind === 'menu' && shown !== key) state.showroom.setCar(loadout);
     if (shot && state.kind === 'menu') state.showroom.setShot(shot);
+    if (shot) ambience?.workshop(shot === 'garage' || shot === 'picker');
     shown = key;
   }
   function home(toSetup = false) {

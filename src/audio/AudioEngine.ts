@@ -1,13 +1,17 @@
+import type { World } from '../game/world';
+import type { Car } from '../car/Car';
+import { RaceStage } from './raceStage';
+import { cue } from './roadSounds';
 // The Web Audio graph. Browser-only. The numbers that shape the sound (pitch, gain, filter and
 // crossfade curves) live in audioCurves.ts and engineMix.ts so tests can pin them.
 //
 // The engine layer has three voices, cycled with E (AUDIO.engineVoice):
-// - 'electric' (default, decision 0008): a synthesised EV sports car that follows road speed.
+// - 'electric' (decision 0008): a synthesised EV sports car that follows road speed.
 // - 'samples' (decision 0007): recorded petrol loops, one looping AudioBufferSourceNode per loop, all
-//   running, crossfaded and pitched by rpm. Until they are decoded, or if loading fails, the synth
+//   running, crossfaded and pitched by rpm. If loading fails, the synth
 //   placeholder plays instead.
 // - 'synth': a plain placeholder petrol engine.
-// Everything else is synthesised (decision 0006). Persistent layers are
+// RaceStage adds recorded details, reflections and spatial voices. Persistent layers are
 // built once and only have their params nudged each frame. One-shots (whoosh, crunch, nitro burst)
 // make short-lived nodes per event.
 import { AUDIO } from './audioConfig';
@@ -113,6 +117,7 @@ export class AudioEngine {
   private evOut: GainNode;
 
   // Wind: rush + buffet + whistle, each through a gust stage (gain 1 + a slow random envelope).
+  private tyreBed: GainNode;
   private windFilter: BiquadFilterNode;
   private windOut: GainNode;
   private windBuffetFilter: BiquadFilterNode;
@@ -135,7 +140,11 @@ export class AudioEngine {
   private wasAudible = true;
   private disposed = false;
 
-  constructor() {
+  readonly stage: RaceStage;
+
+  cue(event: 'countdown' | 'go' | 'finish') { cue(this.ctx, this.master, event); }
+
+  constructor(world: World<Car>) {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = (this.ctx = new Ctor());
     const rate = ctx.sampleRate;
@@ -239,6 +248,9 @@ export class AudioEngine {
     roadLp.type = 'lowpass';
     roadLp.frequency.value = 900;
     this.loopNoise(this.brown).connect(roadBp).connect(roadLp).connect(this.evRoadOut);
+    this.tyreBed = ctx.createGain();
+    this.tyreBed.gain.value = 0;
+    roadLp.connect(this.tyreBed).connect(this.master);
     this.evAvasRoot = sine(this.evAvasOut);
     this.evAvasFifth = sine(gainTo(this.evAvasOut, 0.6));
     for (const o of [
@@ -257,7 +269,7 @@ export class AudioEngine {
     // --- Engine: recorded loops (wired up once decoded) ------------------------
     this.sampleOut = ctx.createGain();
     this.sampleOut.gain.value = 0;
-    this.sampleOut.connect(this.master);
+    this.stage = new RaceStage(ctx, world, this.master, this.sampleOut);
     void this.loadSamples();
 
     // --- Wind ------------------------------------------------------------
@@ -367,6 +379,7 @@ export class AudioEngine {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.stage.dispose();
     try {
       this.master.disconnect();
     } catch {
@@ -392,6 +405,7 @@ export class AudioEngine {
         Promise.all(ENGINE_SAMPLES_OFF.map(decode)),
       ]);
       if (this.disposed) return;
+      this.stage.setExhaust(on[0]);
       this.onSet = this.buildSet(ENGINE_SAMPLES_ON, on);
       this.offSet = this.buildSet(ENGINE_SAMPLES_OFF, off);
       ENGINE_SAMPLE_STATE.status = 'ready';
@@ -447,11 +461,11 @@ export class AudioEngine {
     if (!audible && !this.wasAudible) return; // already silent: nothing else to do
     this.wasAudible = audible;
 
-    // Engine: the voice selected with E. 'samples' falls back to the synth until the loops are ready.
+    // Keep startup quiet while decoding. Only a failed load falls back to the synth.
     const voice = AUDIO.engineVoice;
     const useEv = voice === 'electric';
     const useSamples = voice === 'samples' && this.onSet !== null && this.offSet !== null;
-    const useSynth = !useEv && !useSamples;
+    const useSynth = voice === 'synth' || (voice === 'samples' && ENGINE_SAMPLE_STATE.status === 'failed');
 
     // Electric: follows road speed (one gear), so no shift dip or downshift blip.
     if (useEv) {
@@ -480,14 +494,17 @@ export class AudioEngine {
     }
     this.set(this.evOut.gain, useEv ? AUDIO.engine * AUDIO.evLevel * 0.35 : 0, 0.03);
 
+
     // Recorded loops and the synth placeholder: pitch from the gearbox rpm, with the shift dip.
+    const blend = this.stage.update(f, useSamples);
     const engineLevel = f.engineDip * AUDIO.engine;
+    const sampleRpm = f.rpm * this.stage.pitch;
     if (useSamples) {
       const load = loadWeights(f.throttle, this.loadTmp);
-      this.updateSet(this.onSet!, f.rpm, load.on);
-      this.updateSet(this.offSet!, f.rpm, load.off * AUDIO.sampleOffLoadGain);
+      this.updateSet(this.onSet!, sampleRpm, load.on);
+      this.updateSet(this.offSet!, sampleRpm, load.off * AUDIO.sampleOffLoadGain);
     }
-    this.set(this.sampleOut.gain, useSamples ? engineLevel * AUDIO.sampleLevel : 0, 0.02);
+    this.set(this.sampleOut.gain, useSamples ? engineLevel * AUDIO.sampleLevel * blend : 0, 0.02);
 
     const hz = enginePitchHz(f.rpm);
     this.set(this.saw.frequency, hz, 0.02);
@@ -496,30 +513,31 @@ export class AudioEngine {
     this.set(this.synthFilter.frequency, AUDIO.synthFilterHz, 0.1);
     this.set(this.synthOut.gain, useSynth ? engineGain(f.rpm, f.throttle) * engineLevel * 0.4 : 0, 0.02);
 
+    this.set(this.tyreBed.gain, useEv ? 0 : evRoadGain(f.speed) * AUDIO.ambience * .22, .08);
     // Wind: rush, buffet and whistle, with gusts.
     this.set(this.windFilter.frequency, windFilterHz(f.speed), 0.08);
-    this.set(this.windOut.gain, windGain(f.speed) * AUDIO.wind, 0.08);
+    this.set(this.windOut.gain, windGain(f.speed) * AUDIO.wind * AUDIO.ambience, 0.08);
     this.set(this.windBuffetFilter.frequency, AUDIO.windBuffetHz, 0.1);
-    this.set(this.windBuffetOut.gain, windBuffetGain(f.speed) * AUDIO.wind, 0.08);
+    this.set(this.windBuffetOut.gain, windBuffetGain(f.speed) * AUDIO.wind * AUDIO.ambience, 0.08);
     this.set(this.windWhistleFilter.frequency, windWhistleHz(f.speed), 0.08);
     this.set(this.windWhistleFilter.Q, AUDIO.windWhistleQ, 0.1);
-    this.set(this.windWhistleOut.gain, windWhistleGain(f.speed) * AUDIO.wind, 0.08);
+    this.set(this.windWhistleOut.gain, windWhistleGain(f.speed) * AUDIO.wind * AUDIO.ambience, 0.08);
     this.set(this.gustRushDepth.gain, AUDIO.windGust * AUDIO.windGustRush, 0.1);
     this.set(this.gustBuffetDepth.gain, AUDIO.windGust * AUDIO.windGustBuffet, 0.1);
     this.set(this.gustWhistleDepth.gain, AUDIO.windGust * AUDIO.windGustWhistle, 0.1);
 
     // Screech
     this.set(this.screechFilter.frequency, screechFilterHz(f.slip), 0.05);
-    this.set(this.screechOut.gain, screechGain(f.drifting, f.slip, f.speed) * AUDIO.screech, 0.06);
+    this.set(this.screechOut.gain, screechGain(f.drifting, f.slip, f.speed) * AUDIO.screech * AUDIO.effects * this.stage.scrub, 0.06);
 
     // Nitro roar
-    this.set(this.roarOut.gain, f.boosting ? AUDIO.nitroRoarGain * AUDIO.nitro : 0, 0.08);
+    this.set(this.roarOut.gain, f.boosting ? AUDIO.nitroRoarGain * AUDIO.nitro * AUDIO.effects : 0, 0.08);
     this.set(this.roarOsc.frequency, 55 + f.speed * 0.35, 0.1);
 
     // One-shot buses follow their sliders.
-    this.set(this.whooshBus.gain, AUDIO.whoosh, 0.05);
-    this.set(this.crunchBus.gain, AUDIO.crunch, 0.05);
-    this.set(this.nitroBus.gain, AUDIO.nitro, 0.05);
+    this.set(this.whooshBus.gain, AUDIO.whoosh * AUDIO.effects, 0.05);
+    this.set(this.crunchBus.gain, AUDIO.crunch * AUDIO.effects, 0.05);
+    this.set(this.nitroBus.gain, AUDIO.nitro * AUDIO.effects, 0.05);
   }
 
   /** Run a short sound: wire `src -> ...nodes -> out`, schedule its stop, then free it. */
@@ -558,6 +576,7 @@ export class AudioEngine {
 
   /** Metal and glass: a noise crunch, a bright click and a low thump. Strength 0..1. */
   crunch(strength: number) {
+    if (strength > .12) this.stage.hit('impact', strength * AUDIO.crunch * AUDIO.effects, 1.2 - .4 * strength);
     if (strength <= 0) return;
     const ctx = this.ctx;
     const t = ctx.currentTime;
@@ -599,6 +618,7 @@ export class AudioEngine {
 
   /** Nitro ignition: a rising roar and a punch. */
   nitroBurst() {
+    this.stage.hit('shift', .48 * AUDIO.nitro * AUDIO.effects, 2.2);
     const ctx = this.ctx;
     const t = ctx.currentTime;
 
