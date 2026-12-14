@@ -26,7 +26,7 @@ type Showroom = ReturnType<typeof createShowroom>;
 type State = { kind: 'menu'; showroom: Showroom } | { kind: 'race'; game: Game };
 
 /** URL flags that skip the menus and launch a race directly (unless `?menu` is also present). */
-export const RACE_FLAGS = ['track', 'car', 'paint', 'laps', 'seed', 'autopilot', 'difficulty', 'look'] as const;
+export const RACE_FLAGS = ['track', 'car', 'paint', 'laps', 'seed', 'autopilot', 'difficulty', 'look', 'players'] as const;
 export function launchesRace(params: URLSearchParams) {
   return !params.has('menu') && RACE_FLAGS.some(f => params.has(f));
 }
@@ -211,11 +211,14 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     // Finish the current step and frame before suspending.
     game.bus.on('raceFinish', ({ results: order }) => queueMicrotask(() => {
       if (state?.kind !== 'race' || state.game !== game) return;
-      const payout = calculateRacePayout(config, order, game.world.player, telemetry.snapshot());
-      garage.cash += payout.total;
-      garage.totalEarned += payout.total;
-      garage.racesFinished += 1;
-      saveGarage(garage);
+      const isMp = game.world.players.length > 1;
+      const payout = isMp ? undefined : calculateRacePayout(config, order, game.world.player, telemetry.snapshot());
+      if (payout) {
+        garage.cash += payout.total;
+        garage.totalEarned += payout.total;
+        garage.racesFinished += 1;
+        saveGarage(garage);
+      }
       suspend(game);
       game.drawStill(true);
       nav.replace(results(game.world, order, getTrackDef(config.trackId).name, payout, garage.cash));

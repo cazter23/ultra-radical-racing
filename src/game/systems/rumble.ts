@@ -31,7 +31,12 @@ const CONTINUOUS_DURATION_MS = 75;
  * (`nearMiss`, `nitroStart`, boost, drift, `gearShift`) honours `FX.enabled`.
  * Fails silently when no actuator is present or `playEffect` is unsupported.
  */
-export function rumbleSystem(world: World, bus: GameBus, getActuator: () => RumbleActuator | null): System {
+export function rumbleSystem(
+  world: World,
+  bus: GameBus,
+  getActuator: () => RumbleActuator | null,
+  targetCar = world.player,
+): System {
   let drifting = false;
   let boosting = false;
   let oneShotRemaining = 0;
@@ -75,7 +80,7 @@ export function rumbleSystem(world: World, bus: GameBus, getActuator: () => Rumb
 
   // Crash rumble: stays on even when FX.enabled is false.
   bus.on('wallHit', ({ car, impact }) => {
-    if (car !== world.player) return;
+    if (car !== targetCar) return;
     if (impact < INPUT.rumbleWallMinImpact) return;
     const t = clamp01(impact / Math.max(INPUT.rumbleWallFullImpact, 1e-3));
     const peak = INPUT.rumbleWallHit * t;
@@ -83,14 +88,14 @@ export function rumbleSystem(world: World, bus: GameBus, getActuator: () => Rumb
   });
 
   bus.on('landing', ({ car, impact }) => {
-    if (car !== world.player) return;
+    if (car !== targetCar) return;
     const t = clamp01(impact / 18);
     const peak = INPUT.rumbleLanding * t;
     play(Math.round(90 + 130 * t), peak, peak * 0.6, true);
   });
 
   bus.on('carHit', ({ a, b, impulse }) => {
-    if (a !== world.player && b !== world.player) return;
+    if (a !== targetCar && b !== targetCar) return;
     if (impulse < INPUT.rumbleCarMinImpulse) return;
     const t = clamp01(impulse / Math.max(INPUT.rumbleCarFullImpulse, 1e-3));
     const peak = INPUT.rumbleCarHit * t;
@@ -99,30 +104,30 @@ export function rumbleSystem(world: World, bus: GameBus, getActuator: () => Rumb
 
   // Speed-feel rumble: honours FX.enabled.
   bus.on('nearMiss', ({ car }) => {
-    if (car !== world.player || !FX.enabled) return;
+    if (car !== targetCar || !FX.enabled) return;
     play(45, 0, INPUT.rumbleNearMiss, true);
   });
 
   bus.on('nitroStart', ({ car }) => {
-    if (car !== world.player) return;
+    if (car !== targetCar) return;
     boosting = true;
     if (FX.enabled) play(120, INPUT.rumbleNitroStart, INPUT.rumbleNitroStart * 0.5, true);
   });
 
   bus.on('nitroEnd', ({ car }) => {
-    if (car === world.player) boosting = false;
+    if (car === targetCar) boosting = false;
   });
 
   bus.on('driftStart', ({ car }) => {
-    if (car === world.player) drifting = true;
+    if (car === targetCar) drifting = true;
   });
 
   bus.on('driftEnd', ({ car }) => {
-    if (car === world.player) drifting = false;
+    if (car === targetCar) drifting = false;
   });
 
   bus.on('gearShift', ({ car }) => {
-    if (car !== world.player || !FX.enabled) return;
+    if (car !== targetCar || !FX.enabled) return;
     play(35, INPUT.rumbleGearShift * 0.5, INPUT.rumbleGearShift, true);
   });
 

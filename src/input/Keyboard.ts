@@ -10,7 +10,7 @@ export interface DriveInput {
 
 export const emptyInput = (): DriveInput => ({ throttle: 0, brake: 0, steer: 0, nitro: false, handbrake: false });
 
-const BLOCK = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
+const BLOCK = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Backspace']);
 
 const PRESS_CANONICAL: ReadonlyArray<readonly [KeyAction, string]> = [
   ['reset', 'KeyR'],
@@ -93,13 +93,19 @@ export type PressSource = 'key' | 'pad';
 export class Keyboard {
   private down = new Set<string>();
   private pressHandlers = new Map<string, (source: PressSource) => void>();
+  private rawPressHandlers = new Set<(code: string) => void>();
   private out = emptyInput();
 
   private readonly onKeyDown = (e: KeyboardEvent) => {
-    if (BLOCK.has(e.code)) e.preventDefault();
+    const t = e.target as Element | null;
+    const inUi = Boolean(t?.closest?.('#shell, input, select, textarea, .lil-gui'));
+    if (BLOCK.has(e.code) && !inUi) e.preventDefault();
     if (!e.repeat) {
       const mapped = resolvePressCode(e.code, INPUT.keyBindings);
       if (mapped) this.pressHandlers.get(mapped)?.('key');
+      if (!inUi) {
+        for (const fn of this.rawPressHandlers) fn(e.code);
+      }
     }
     this.down.add(e.code);
   };
@@ -127,15 +133,27 @@ export class Keyboard {
     window.removeEventListener('blur', this.onBlur);
     this.down.clear();
     this.pressHandlers.clear();
+    this.rawPressHandlers.clear();
   }
 
   onPress(code: string, fn: (source: PressSource) => void) {
     this.pressHandlers.set(code, fn);
   }
 
+  /** Subscribes to raw physical `KeyboardEvent.code` down edges outside UI/input fields. */
+  onRawKeyDown(fn: (code: string) => void): () => void {
+    this.rawPressHandlers.add(fn);
+    return () => { this.rawPressHandlers.delete(fn); };
+  }
+
   /** Fires a registered press handler (used by gamepad action buttons to share the same map). */
   triggerPress(code: string) {
     this.pressHandlers.get(code)?.('pad');
+  }
+
+  /** Read-only view of currently depressed `KeyboardEvent.code` keys. */
+  heldKeys(): ReadonlySet<string> {
+    return this.down;
   }
 
   read(): DriveInput {

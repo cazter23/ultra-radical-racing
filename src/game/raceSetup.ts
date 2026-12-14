@@ -105,15 +105,35 @@ export function raceSetupFromSearch(search: string): RaceSetup {
   const difficulty = difficultyParam === 'easy' || difficultyParam === 'hard' ? difficultyParam : 'normal';
   const lookParam = params.get('look');
   const look = LOOK_PRESET_IDS.includes(lookParam as LookPresetId) ? (lookParam as LookPresetId) : undefined;
+  const playersParam = Number(params.get('players'));
+  const rivalsParam = Number(params.get('rivals'));
+  const splitParam = params.get('split') === 'vertical' ? 'vertical' : 'horizontal';
 
-  const setup = defaultRaceSetup({
-    trackId: trackDef.id,
-    difficulty,
-    ...(look ? { look } : {}),
-    laps,
-    autopilot: params.has('autopilot'),
-    seed,
-  });
+  let setup: RaceSetup;
+  if (Number.isInteger(playersParam) && playersParam > 1) {
+    const count = Math.min(4, Math.max(2, playersParam));
+    const aiCount = Number.isInteger(rivalsParam) && rivalsParam >= 0 ? rivalsParam : Math.max(0, 4 - count);
+    setup = buildMultiplayerSetup({
+      trackId: trackDef.id,
+      players: Array.from({ length: count }, (_, i) => ({ label: `P${i + 1}` })),
+      aiCount,
+      laps,
+      difficulty,
+      ...(look ? { look } : {}),
+      seed,
+      splitLayout: splitParam,
+    });
+    if (params.has('autopilot')) setup.autopilot = true;
+  } else {
+    setup = defaultRaceSetup({
+      trackId: trackDef.id,
+      difficulty,
+      ...(look ? { look } : {}),
+      laps,
+      autopilot: params.has('autopilot'),
+      seed,
+    });
+  }
   // ?car=<id> picks the player's car (G2). Unknown ids fall back to the default car in getCar().
   const carParam = params.get('car');
   if (carParam) {

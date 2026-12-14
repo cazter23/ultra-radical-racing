@@ -42,7 +42,7 @@
   --winner: min(45vh, 27vw);
   --type: Teko, "Barlow Condensed";
 }
-body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, .lil-gui) { display: none !important }
+body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, #split-hud, .lil-gui) { display: none !important }
 #shell, #loading {
   position: fixed;
   inset: 0;
@@ -1157,3 +1157,116 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
   #shell *, #shell *::before, #shell *::after, #loading * { animation: none !important; transition: none !important }
   #shell .marker, #shell .trace, #shell .wipe, #shell .list button:focus::before, .win .podium::after { display: none }
 }
+
+/* Multiplayer Hub, Splitscreen Setup & Online Room Lobby */
+#shell aside.mp-card {
+  position: fixed;
+  left: auto;
+  right: 4vw;
+  top: 13vh;
+  width: min(44vw, 72vh);
+  max-height: 75vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2vh 1.6vw;
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--cyan);
+  display: grid;
+  gap: 1.3vh;
+  align-content: start;
+}
+#shell aside.mp-card div { display: block; grid-template-columns: none; border-bottom: 0; padding: 0 }
+#shell aside.mp-card h2 { font-size: var(--item); color: var(--cyan) }
+#shell aside.mp-card .mp-note {
+  font-size: var(--small);
+  line-height: 1.38;
+  text-transform: none;
+  letter-spacing: 0;
+  opacity: .9;
+}
+#shell aside.mp-card .mp-roster { display: grid; gap: .9vh }
+#shell aside.mp-card .mp-player-row {
+  padding: .9vh 1vw;
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 3px solid var(--p-accent, var(--cyan));
+  display: grid;
+  gap: .6vh;
+}
+#shell aside.mp-card .mp-player-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8vw;
+  flex-wrap: wrap;
+}
+#shell aside.mp-card .mp-player-head small {
+  font-size: var(--micro);
+  text-transform: none;
+  letter-spacing: 0;
+  opacity: .8;
+}
+#shell aside.mp-card .mp-pbadge {
+  padding: .25vh .7vw;
+  background: var(--p-accent, var(--cyan));
+  color: var(--navy);
+  font: 800 italic var(--small)/1 var(--type);
+}
+#shell aside.mp-card .mp-player-opts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .6vw;
+}
+#shell aside.mp-card .mp-player-opts .option {
+  grid-template-columns: auto auto 1fr auto;
+  padding: .68vh .7vw;
+  font-size: var(--small);
+  min-width: 0;
+}
+#shell aside.mp-card .mp-player-opts .option span { font-size: var(--body) }
+#shell aside.mp-card .mp-player-opts .option strong {
+  font-size: var(--small);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.split-setup .list { width: min(38vw, 54vh) }
+#shell.split-setup .option { padding: .85vh 1.1vw; font-size: var(--body) }
+#shell aside.mp-card .mp-status-pill,
+.mp-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .6vw;
+  padding: .55vh 1vw;
+  font-size: var(--small);
+  border: 1px solid var(--line);
+  background: rgba(7, 14, 24, 0.72);
+  width: max-content;
+}
+.mp-status-pill.ok { border-color: #7cff4d66; color: #7cff4d }
+.mp-status-pill.err { border-color: #ff246a88; color: #ff5b8d }
+#shell aside.mp-card .mp-field-row,
+.mp-field-row { display: grid; gap: .6vh }
+.mp-field-row label { font-size: var(--small); opacity: .82; letter-spacing: .08em }
+.mp-input {
+  font: 700 var(--value)/1 var(--type);
+  padding: .9vh 1vw;
+  background: rgba(5, 10, 18, 0.85);
+  color: var(--white);
+  border: 1px solid var(--line-cyan);
+  text-transform: uppercase;
+  outline: none;
+}
+.mp-input.lower { text-transform: none; font-size: var(--body) }
+.mp-input:focus { border-color: var(--cyan); box-shadow: 0 0 12px rgba(0, 229, 255, 0.25) }
+#shell aside.mp-card .mp-code-hero,
+.mp-code-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.2vh 1.2vw;
+  background: rgba(0, 229, 255, 0.08);
+  border: 1px solid var(--line-cyan);
+}
+.mp-code-hero strong { font: 800 italic var(--heading)/1 var(--type); letter-spacing: .12em; color: var(--cyan) }
+#shell aside.mp-card .mp-inline-actions,
+.mp-inline-actions { display: flex; gap: .8vw; flex-wrap: wrap }

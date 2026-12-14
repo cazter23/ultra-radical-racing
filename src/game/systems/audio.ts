@@ -28,7 +28,15 @@ export interface PadGestureSource {
   pollPadGesture(): boolean;
 }
 
-export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?: PadGestureSource, musicOptions?: RaceMusicOptions): System & { pause(): void; resume(): void; resetCar(): void } {
+export function audioSystem(
+  world: World<Car>,
+  bus: GameBus,
+  kb: Keyboard,
+  pad?: PadGestureSource,
+  musicOptions?: RaceMusicOptions,
+  localCars?: ReadonlySet<Car>,
+): System & { pause(): void; resume(): void; resetCar(): void } {
+  const isLocal = (car: Car) => localCars ? localCars.has(car) : car === world.player;
   let engine: AudioEngine | null = null;
   const frame = createAudioFrame();
 
@@ -98,7 +106,7 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
 
   bus.on('countdown', () => { if (live()) engine!.cue('countdown'); });
   bus.on('raceStart', () => { if (live()) engine!.cue('go'); });
-  bus.on('carFinished', ({ car }) => { if (car === world.player && live()) engine!.cue('finish'); });
+  bus.on('carFinished', ({ car }) => { if (isLocal(car as Car) && live()) engine!.cue('finish'); });
   bus.on('gearShift', ({ car, up }) => {
     if (car !== world.player) return;
     if (live()) engine!.stage.shift(up);
@@ -121,10 +129,13 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
     if (car === world.player && live()) engine!.whoosh(whooshStrength(kind));
   });
   bus.on('wallHit', ({ car, impact }) => {
-    if (car === world.player && live()) engine!.crunch(wallCrunchStrength(impact));
+    if (!isLocal(car as Car) || !live()) return;
+    engine!.crunch(wallCrunchStrength(impact) * (car === world.player ? 1 : 0.7));
   });
   bus.on('carHit', ({ a, b, impulse }) => {
-    if ((a === world.player || b === world.player) && live()) engine!.crunch(carCrunchStrength(impulse));
+    const involvesPrimary = a === world.player || b === world.player;
+    const involvesLocal = involvesPrimary || isLocal(a as Car) || isLocal(b as Car);
+    if (involvesLocal && live()) engine!.crunch(carCrunchStrength(impulse) * (involvesPrimary ? 1 : 0.7));
   });
   bus.on('takeoff', ({ car }) => {
     if (car === world.player && live()) engine!.sfx.takeoff();
@@ -134,7 +145,7 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
   });
   bus.on('lapComplete', ({ car, lap }) => {
     const totalLaps = Math.max(1, Math.round(RACE.laps));
-    if (car === world.player && lap < totalLaps && live()) engine!.sfx.lap(lap + 1 === totalLaps);
+    if (isLocal(car as Car) && lap < totalLaps && live()) engine!.sfx.lap(lap + 1 === totalLaps);
   });
   bus.on('wrongWay', ({ car, on }) => {
     if (car !== world.player) return;

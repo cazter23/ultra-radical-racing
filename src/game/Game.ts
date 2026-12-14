@@ -12,13 +12,15 @@ import { clearCarMaterials } from '../car/carMesh';
 import { createDevTools } from '../debug/devTools';
 import { routeOverlaySystem } from '../debug/routeOverlay';
 import { Keyboard, type PressSource } from '../input/Keyboard';
-import { PlayerInput } from '../input/PlayerInput';
+import { MultiPlayerInput, PlayerInput } from '../input/PlayerInput';
+import { PLAYER_ACCENTS } from '../input/splitBindings';
 import { cityMotionSystem } from '../render/cityMotion';
 import { cityMotionState, cityCrowdState, disposeCityBuild } from '../render/city';
 import { buildEnvironment, disposeEnvironment } from '../render/environment';
 import { LOOK_PRESETS } from '../render/lookPresets';
 import { createPostFx } from '../render/postfx';
 import { RENDER } from '../render/renderConfig';
+import { splitViewports, type ViewportRect } from '../render/viewports';
 import type { DrivingRoute } from '../track/DrivingRoute';
 import { NetworkRoute } from '../track/NetworkRoute';
 import { buildNetworkMesh } from '../track/networkMesh';
@@ -45,6 +47,7 @@ import { renderSystem } from './systems/render';
 import { rumbleSystem } from './systems/rumble';
 import { screenFxSystem } from './systems/screenFx';
 import { speedLinesSystem } from './systems/speedLines';
+import { splitRaceHudSystem } from './systems/splitHud';
 import { visualsSystem } from './systems/visuals';
 import type { World } from './world';
 
@@ -129,9 +132,10 @@ export class Game {
 
   private readonly sound?: ReturnType<typeof audioSystem>;
   private acc = 0;
-  private readonly input: PlayerInput;
+  private readonly input: PlayerInput | MultiPlayerInput;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
+  private readonly viewCameras: { camera: THREE.PerspectiveCamera; rect: ViewportRect }[];
   private readonly draw: System;
   private readonly fx: ReturnType<typeof createPostFx>;
   private readonly dev: ReturnType<typeof createDevTools>;
@@ -174,7 +178,7 @@ export class Game {
 
   /** The constructor has snapped the visuals and camera. Leave the clock and inputs untouched. */
   drawStill(finish = false) {
-    if (finish) {
+    if (finish && this.viewCameras.length === 1) {
       // Frame the finish from the car's rear quarter, leaving the right side for standings.
       const car = this.world.player.vis.root;
       const camera = this.camera;
@@ -190,9 +194,6 @@ export class Game {
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setup: RaceSetup = defaultRaceSetup(),
     padIndex?: number, prepared?: DrivingRoute) {
-    if (setup.entrants.filter(e => e.driver === 'player').length > 1) {
-      throw new Error('local multiplayer not supported yet');
-    }
     this.setup = setup;
     this.scene = scene;
     const autopilot = setup.autopilot ?? false;
@@ -200,8 +201,6 @@ export class Game {
     // Sync global RACE.laps with setup.laps so the lil-gui Race -> laps slider reflects the
     // race setup and live mid-race edits continue to work in raceSystem and raceHudSystem.
     RACE.laps = setup.laps;
-
-    const camera = this.camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 7000);
 
     const trackDef = getTrackDef(setup.trackId);
     if (!prepared) {
@@ -211,7 +210,6 @@ export class Game {
     }
     const track = prepared ?? buildRoad(scene, setup.trackId);
     if (!prepared) buildEnvironment(scene, track);
-    const fx = (this.fx = createPostFx(renderer, scene, camera));
 
     // --- Physics + cars ------------------------------------------------------
     // Rapier's WASM is already compiled: main.ts awaits initPhysics() first.
@@ -233,86 +231,151 @@ export class Game {
       },
     });
     const { cars, physics } = world;
+    const isSplitscreen = world.players.length > 1;
+    const rects = splitViewports(world.players.length, setup.splitLayout ?? 'horizontal');
+    const viewCameras = (this.viewCameras = world.players.map((_, idx) => {
+      const r = rects[idx];
+      const vw = Math.max(1, window.innerWidth * r.w);
+      const vh = Math.max(1, window.innerHeight * r.h);
+      return { camera: new THREE.PerspectiveCamera(68, vw / vh, 0.1, 7000), rect: r };
+    }));
+    const camera = (this.camera = viewCameras[0].camera);
+    const fx = (this.fx = createPostFx(renderer, scene, camera, isSplitscreen ? viewCameras : undefined));
 
     // --- Input / tools ------------------------------------------------------
     const kb = new Keyboard();
     const hint = (this.hint = document.getElementById('hint'));
     const baseHint = (this.baseHint = hint?.innerHTML ?? '');
-    const padHint = '<br />Pad: L-stick steer · RT/LT gas/brake · A nitro · B/RB drift · View reset · Start pause · Y FX';
-    const input = (this.input = new PlayerInput(kb, (connected) => {
-      if (hint) hint.innerHTML = connected ? baseHint + padHint : baseHint;
-    }, padIndex));
     const overlay = routeOverlaySystem(world, scene);
     const dev = (this.dev = createDevTools(kb, renderer, scene, fx.bloom, world.player.phys.stats, overlay, world.dda));
-
-    // --- Systems ------------------------------------------------------------
-    this.stepSystems = createStepSystems(world, this.bus, () => input.read());
-    const cam = cameraSystem(world, this.bus, camera);
-    const drivingFx = drivingFxSystem(world, this.bus, scene, camera);
-    if (!new URLSearchParams(location.search).has('mute')) this.sound = audioSystem(world, this.bus, kb, input, { look: setup.look ?? 'night', seed: setup.seed });
-    this.frameSystems = [
-      visualsSystem(world, this.bus),
-      cityMotionSystem(world, this.bus, () => cityMotionState(scene)),
-      crowdSystem(world, world.player.vis.root, () => cityCrowdState(scene)),
-      cam.system,
-      nitroFxSystem(world, this.bus, scene, camera, drivingFx.pools), // before driving FX: it updates the shared pools
-      windFxSystem(world, scene, camera, drivingFx.pools), // before driving FX: it spawns into the shared pools it updates
-      drivingFx,
-      speedLinesSystem(world, scene, camera),
-      screenFxSystem(world, this.bus, camera, fx.motion),
-      bloomKickSystem(world, fx.bloom),
-      ...(this.sound ? [this.sound] : []),
-      rumbleSystem(world, this.bus, () => input.getActuator()),
-      hudSystem(world, dev, autopilot),
-      raceHudSystem(world, this.bus),
-      overlay.system,
-      this.draw = renderSystem(fx, scene, world.player.vis.root),
-    ];
 
     kb.onPress('KeyO', () => {
       overlay.toggle();
     });
-
     kb.onPress('KeyF', () => {
       FX.enabled = !FX.enabled; // A/B every phase 1 effect
     });
-    kb.onPress('KeyR', () => {
-      if (world.race?.phase === 'countdown') return; // keep the grid slot until the start
-      const p = world.player.phys;
-      const splitId = world.track instanceof NetworkRoute
-        ? world.track.legalSplitIdForHint(p.routeProjection.hint)
-        : undefined;
-      p.placeAt(p.s, resetLateral(world, p, p.s), splitId); // clear of rivals
-      world.player.syncVisual(1, 0, 0);
+
+    if (!isSplitscreen) {
+      const padHint = '<br />Pad: L-stick steer · RT/LT gas/brake · A nitro · B/RB drift · View reset · Start pause · Y FX';
+      const input = (this.input = new PlayerInput(kb, (connected) => {
+        if (hint) hint.innerHTML = connected ? baseHint + padHint : baseHint;
+      }, padIndex));
+
+      this.stepSystems = createStepSystems(world, this.bus, () => input.read(), { laps: setup.laps });
+      const cam = cameraSystem(world, this.bus, camera);
+      const drivingFx = drivingFxSystem(world, this.bus, scene, camera);
+      if (!new URLSearchParams(location.search).has('mute')) this.sound = audioSystem(world, this.bus, kb, input, { look: setup.look ?? 'night', seed: setup.seed });
+      this.frameSystems = [
+        visualsSystem(world, this.bus),
+        cityMotionSystem(world, this.bus, () => cityMotionState(scene)),
+        crowdSystem(world, world.player.vis.root, () => cityCrowdState(scene)),
+        cam.system,
+        nitroFxSystem(world, this.bus, scene, camera, drivingFx.pools), // before driving FX: it updates the shared pools
+        windFxSystem(world, scene, camera, drivingFx.pools), // before driving FX: it spawns into the shared pools it updates
+        drivingFx,
+        speedLinesSystem(world, scene, camera),
+        screenFxSystem(world, this.bus, camera, fx.motion),
+        bloomKickSystem(world, fx.bloom),
+        ...(this.sound ? [this.sound] : []),
+        rumbleSystem(world, this.bus, () => input.getActuator()),
+        hudSystem(world, dev, autopilot),
+        raceHudSystem(world, this.bus),
+        overlay.system,
+        this.draw = renderSystem(fx, scene, world.player.vis.root),
+      ];
+
+      kb.onPress('KeyR', () => {
+        if (world.race?.phase === 'countdown') return; // keep the grid slot until the start
+        const p = world.player.phys;
+        const splitId = world.track instanceof NetworkRoute
+          ? world.track.legalSplitIdForHint(p.routeProjection.hint)
+          : undefined;
+        p.placeAt(p.s, resetLateral(world, p, p.s), splitId); // clear of rivals
+        world.player.syncVisual(1, 0, 0);
+        cam.chase.snap(world.player);
+        this.sound?.resetCar();
+      });
+      const handleRestart = (source: PressSource) => {
+        if (source === 'pad') return; // Start belongs to the shell.
+        const focused = document.activeElement;
+        if (focused && (/^(INPUT|SELECT|TEXTAREA)$/.test(focused.tagName) || focused.closest('.lil-gui'))) return;
+        restartRace(world, { reroll: true });
+        this.acc = 0;
+        for (const car of world.cars) {
+          car.resetVisual();
+          car.syncVisual(1, 0, 0);
+        }
+        cam.chase.snap(world.player);
+      };
+      kb.onPress('Enter', handleRestart);
+      kb.onPress('NumpadEnter', handleRestart);
+      for (const car of world.cars) car.syncVisual(1, 0, 0);
       cam.chase.snap(world.player);
-      this.sound?.resetCar();
-    });
-    const handleRestart = (source: PressSource) => {
-      if (source === 'pad') return; // Start belongs to the shell.
-      // A keyboard Enter on a focused form field or tuning-panel control belongs to that control (it
-      // toggles a folder or presses a button).
-      const focused = document.activeElement;
-      if (focused && (/^(INPUT|SELECT|TEXTAREA)$/.test(focused.tagName) || focused.closest('.lil-gui'))) return;
-      restartRace(world, { reroll: true });
-      this.acc = 0;
-      for (const car of world.cars) {
-        car.resetVisual();
-        car.syncVisual(1, 0, 0);
+    } else {
+      const cams = world.players.map((pCar, idx) =>
+        cameraSystem(world, this.bus, viewCameras[idx].camera, pCar));
+      const resetPlayer = (playerIndex: number) => {
+        if (world.race?.phase === 'countdown') return;
+        const pCar = world.players[playerIndex];
+        if (!pCar) return;
+        const p = pCar.phys;
+        const splitId = world.track instanceof NetworkRoute
+          ? world.track.legalSplitIdForHint(p.routeProjection.hint)
+          : undefined;
+        p.placeAt(p.s, resetLateral(world, p, p.s), splitId);
+        pCar.syncVisual(1, 0, 0);
+        cams[playerIndex]?.chase.snap(pCar);
+        if (playerIndex === 0) this.sound?.resetCar();
+      };
+      const mpInput = (this.input = new MultiPlayerInput(kb, world.players.length, resetPlayer, [padIndex, 1, 2, 3]));
+      if (hint) hint.innerHTML = 'P1: WASD + LShift + Space (R reset) · P2: Arrows + RShift + Enter (Bksp reset) · Esc pause';
+
+      this.stepSystems = createStepSystems(world, this.bus, (idx) => mpInput.read(idx), {
+        laps: setup.laps,
+        mpCatchup: setup.mpCatchup,
+      });
+      const drivingFx = drivingFxSystem(world, this.bus, scene, camera);
+      const localCars = new Set(world.players);
+      if (!new URLSearchParams(location.search).has('mute')) {
+        this.sound = audioSystem(world, this.bus, kb, undefined, { look: setup.look ?? 'night', seed: setup.seed }, localCars);
       }
-      cam.chase.snap(world.player);
-    };
-    kb.onPress('Enter', handleRestart);
-    kb.onPress('NumpadEnter', handleRestart);
-    for (const car of world.cars) car.syncVisual(1, 0, 0);
-    cam.chase.snap(world.player);
+      const hudViewports = world.players.map((pCar, idx) => ({
+        car: pCar,
+        rect: viewCameras[idx].rect,
+        label: pCar.label ?? `P${idx + 1}`,
+        accent: PLAYER_ACCENTS[idx % PLAYER_ACCENTS.length],
+      }));
+      this.frameSystems = [
+        visualsSystem(world, this.bus),
+        cityMotionSystem(world, this.bus, () => cityMotionState(scene)),
+        crowdSystem(world, world.player.vis.root, () => cityCrowdState(scene)),
+        ...cams.map((c) => c.system),
+        nitroFxSystem(world, this.bus, scene, camera, drivingFx.pools),
+        windFxSystem(world, scene, camera, drivingFx.pools),
+        drivingFx,
+        speedLinesSystem(world, scene, camera),
+        bloomKickSystem(world, fx.bloom),
+        ...(this.sound ? [this.sound] : []),
+        ...world.players.map((pCar, idx) => rumbleSystem(world, this.bus, () => mpInput.getActuator(idx), pCar)),
+        hudSystem(world, dev, autopilot),
+        splitRaceHudSystem(world, this.bus, hudViewports),
+        overlay.system,
+        this.draw = renderSystem(fx, scene, world.player.vis.root),
+      ];
+      for (const car of world.cars) car.syncVisual(1, 0, 0);
+      cams.forEach((c, idx) => c.chase.snap(world.players[idx]));
+    }
 
     this.onResize = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
       renderer.setSize(w, h);
       fx.resize(w, h);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+      for (const vc of this.viewCameras) {
+        vc.camera.aspect = (w * vc.rect.w) / Math.max(1, h * vc.rect.h);
+        vc.camera.updateProjectionMatrix();
+      }
       if (this.rafId === null) this.drawStill(!!camera.view?.enabled);
     };
     window.addEventListener('resize', this.onResize);

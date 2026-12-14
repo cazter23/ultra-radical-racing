@@ -7,6 +7,91 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { GFX_SETTINGS, gfxPixelRatio, type GfxPreset } from './gpuClass';
 import { MOTION_BLUR, RENDER } from './renderConfig';
+import type { ViewportRect } from './viewports';
+
+export interface SplitCameraViewport {
+  camera: THREE.Camera;
+  rect: ViewportRect;
+}
+
+/**
+ * Renders 2..4 cameras into one shared HDR composer target using Three.js scissor/viewport rects,
+ * updating `readBuffer.viewport/scissor` before each `renderer.render` so shadow-map target swaps
+ * restore the exact sub-rect, and running shadow updates only on the primary viewport (index 0).
+ */
+class SplitRenderPass extends Pass {
+  private readonly clearColor = new THREE.Color(0x000000);
+  private readonly oldClearColor = new THREE.Color();
+
+  constructor(
+    private readonly scene: THREE.Scene,
+    private readonly views: readonly SplitCameraViewport[],
+  ) {
+    super();
+    this.needsSwap = false;
+  }
+
+  render(renderer: THREE.WebGLRenderer, _writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget) {
+    const oldAutoClear = renderer.autoClear;
+    const oldShadowAuto = renderer.shadowMap.autoUpdate;
+    renderer.autoClear = false;
+    renderer.getClearColor(this.oldClearColor);
+    const oldClearAlpha = renderer.getClearAlpha();
+
+    const target = this.renderToScreen ? null : readBuffer;
+    const bw = target ? target.width : renderer.domElement.width / Math.max(renderer.getPixelRatio(), 1e-6);
+    const bh = target ? target.height : renderer.domElement.height / Math.max(renderer.getPixelRatio(), 1e-6);
+
+    if (target) {
+      target.viewport.set(0, 0, bw, bh);
+      target.scissor.set(0, 0, bw, bh);
+      target.scissorTest = false;
+    } else {
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, bw, bh);
+    }
+    renderer.setRenderTarget(target);
+    renderer.setClearColor(this.clearColor, 1);
+    renderer.clear(true, true, true);
+
+    for (let i = 0; i < this.views.length; i++) {
+      const { camera, rect } = this.views[i];
+      const vx = Math.round(rect.x * bw);
+      const vw = Math.round((rect.x + rect.w) * bw) - vx;
+      const topY = Math.round(rect.y * bh);
+      const botY = Math.round((rect.y + rect.h) * bh);
+      const vh = botY - topY;
+      const vy = Math.round(bh) - botY;
+
+      renderer.shadowMap.autoUpdate = oldShadowAuto && i === 0;
+      if (target) {
+        target.viewport.set(vx, vy, vw, vh);
+        target.scissor.set(vx, vy, vw, vh);
+        target.scissorTest = true;
+        renderer.setRenderTarget(target);
+      } else {
+        renderer.setScissorTest(true);
+        renderer.setViewport(vx, vy, vw, vh);
+        renderer.setScissor(vx, vy, vw, vh);
+      }
+      renderer.clearDepth();
+      renderer.render(this.scene, camera);
+    }
+
+    renderer.shadowMap.autoUpdate = oldShadowAuto;
+    renderer.setClearColor(this.oldClearColor, oldClearAlpha);
+    renderer.autoClear = oldAutoClear;
+    if (target) {
+      target.viewport.set(0, 0, bw, bh);
+      target.scissor.set(0, 0, bw, bh);
+      target.scissorTest = false;
+      renderer.setRenderTarget(target);
+    } else {
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, bw, bh);
+    }
+  }
+}
 
 /**
  * One output pass: three's tone mapping, then the sRGB transfer, then the daylight colour grade, in one
@@ -292,17 +377,25 @@ function makeTarget(w: number, h: number, samples: number) {
 interface ActivePostFx {
   bloom: UnrealBloomPass;
   grade: GradeOutputPass;
+  splitCount: number;
   applyPreset(): void;
 }
 let active: ActivePostFx | null = null;
 
 /**
  * Post-fx chain: scene → bloom → motion blur / haze → grade output (tone map + sRGB + grade) → FXAA (Low only).
- * Owns the drawing-buffer pixel ratio too, since it depends on the graphics preset (RENDER.gfxPreset).
+ * When `splitViews` (>1 viewport) is passed, renders all split viewports into one shared composer
+ * and scales heavy passes down for lab/integrated GPU budgets.
  */
-export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+export function createPostFx(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  splitViews?: readonly SplitCameraViewport[],
+) {
+  const splitCount = splitViews && splitViews.length > 1 ? splitViews.length : 1;
   const composer = new EffectComposer(renderer, makeTarget(1, 1, GFX_SETTINGS[RENDER.gfxPreset].samples));
-  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(splitCount > 1 ? new SplitRenderPass(scene, splitViews!) : new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), RENDER.bloomStrength, RENDER.bloomRadius, RENDER.bloomThreshold);
   composer.addPass(bloom);
   const motion = new MotionBlurPass();
@@ -319,7 +412,8 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
    */
   const sync = (w: number, h: number) => {
     const s = GFX_SETTINGS[preset];
-    const pr = gfxPixelRatio(preset, window.devicePixelRatio, w, h);
+    const effectivePreset: GfxPreset = splitCount >= 3 && preset === 'high' ? 'low' : preset;
+    const pr = gfxPixelRatio(effectivePreset, window.devicePixelRatio, w, h);
     if (renderer.getPixelRatio() !== pr) {
       renderer.setPixelRatio(pr);
       // setPixelRatio resizes the buffer to the renderer's stored size; this applies the size passed in.
@@ -330,11 +424,11 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
       composer.reset(makeTarget(1, 1, s.samples));
     }
     fxaa.enabled = s.fxaa;
-    motion.allowed = preset !== 'low';
+    motion.allowed = splitCount === 1 && preset !== 'low';
     if (!motion.allowed) motion.enabled = false;
     composer.setPixelRatio(pr);
     composer.setSize(w, h); // sizes both targets and every pass (bloom at the full composer size)
-    if (s.halfBloom) bloom.setSize((w * pr) / 2, (h * pr) / 2);
+    if (s.halfBloom || splitCount > 1) bloom.setSize((w * pr) / 2, (h * pr) / 2);
   };
   const size = new THREE.Vector2();
   renderer.getSize(size);
@@ -343,6 +437,7 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   const self: ActivePostFx = {
     bloom,
     grade,
+    splitCount,
     applyPreset() {
       preset = RENDER.gfxPreset;
       renderer.getSize(size);
@@ -372,7 +467,8 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
 /** Pushes live colour-grade uniforms from RENDER without recreating the composer. */
 export function refreshPostFx() {
   if (!active) return;
-  active.bloom.enabled = RENDER.bloomEnabled;
+  const allowSplitBloom = active.splitCount <= 2 && !(active.splitCount === 2 && RENDER.gfxPreset === 'low');
+  active.bloom.enabled = RENDER.bloomEnabled && allowSplitBloom;
   const u = active.grade.uniforms;
   u.uSaturation.value = RENDER.saturation;
   u.uContrast.value = RENDER.contrast;

@@ -1,8 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { Scene, type WebGLRenderer } from 'three';
-import { Game } from '../src/game/Game';
 import { EventBus, type GameEvents } from '../src/game/events';
-import type { RaceSetup } from '../src/game/raceSetup';
+import { buildRaceWorld, type RaceSetup } from '../src/game/raceSetup';
 import type { RaceResult } from '../src/game/systems/race';
 import type { CarEntity } from '../src/game/world';
 import { carsFor, classesFor, MODES } from '../src/meta/catalog';
@@ -388,8 +386,14 @@ it('computes risk multipliers, race payouts and reset-safe player telemetry', ()
   });
 });
 
-it('keeps multiple players in setup but rejects them before allocating a world', () => {
+it('keeps multiple players in setup and builds a multi-player world cleanly', () => {
   const setup: RaceSetup = mode.toRaceSetup({ ...choices, players: [player, { ...player, index: 1 }] });
   expect(setup.entrants.slice(-2).map(e => e.playerIndex)).toEqual([0, 1]);
-  expect(() => new Game({} as WebGLRenderer, new Scene(), setup)).toThrow('local multiplayer not supported yet');
+  const world = buildRaceWorld(setup);
+  try {
+    expect(world.players).toHaveLength(2);
+    expect(world.players.map(p => p.playerIndex)).toEqual([0, 1]);
+  } finally {
+    world.physics.free();
+  }
 });

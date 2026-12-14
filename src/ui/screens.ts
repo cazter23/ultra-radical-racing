@@ -10,6 +10,7 @@ import { EVENTS, MODES } from '../meta/catalog';
 import { formatCash, formatSignedCash, type RacePayout } from '../meta/economy';
 import { recordRaceProgress, type PersonalBest } from '../meta/garage';
 import { getTrackDef, trackDefForRoute } from '../tracks/registry';
+import { mpMenu } from './screens/mpMenu';
 import { settings } from './settingsScreen';
 import { picker, setup } from './setup';
 import { button, content, el, list, roll, screen } from './widgets';
@@ -64,9 +65,10 @@ export function mainMenu() {
     if (MODES.length === 1) content('mode', MODES[0].id, play, ctx);
     addItem(play);
 
+    const mp = addItem(button('Multiplayer', () => ctx.nav.push(mpMenu())));
     const garage = addItem(button('Garage', () => ctx.nav.push(picker(player, () => ctx.nav.pop()))));
     const prefs = addItem(button('Settings', () => ctx.nav.push(settings())));
-    const buttons = [play, garage, prefs];
+    const buttons = [play, mp, garage, prefs];
     if (EVENTS.length) {
       const career = button('Career', () => {});
       career.disabled = true;
@@ -119,15 +121,20 @@ export function results(
   const rows = table.createTBody();
   const fastest = Math.min(...order.flatMap(r => r.lapTimes));
   const identities = gridIdentities(world);
+  const isMp = world.players.length > 1;
   const playerResult = order.find(r => r.car === world.player)!;
-  const place = playerResult.position;
+  const winner = order[0];
+  const place = isMp ? winner.position : playerResult.position;
+  const winnerLabel = isMp
+    ? (winner.car.role === 'player' ? `${identities.get(winner.car as Car)?.name ?? 'Player'} Victory` : 'AI Victory')
+    : (place === 1 ? 'Victory' : 'Finish');
   const trackId = trackDefForRoute(world.track)?.id;
   const carId = world.player.definition.id;
   let progress: ReturnType<typeof recordRaceProgress> | undefined;
   for (const r of order) {
     const row = rows.insertRow();
-    const player = r.car === world.player;
-    if (player) row.className = 'rh-you';
+    const isHuman = isMp ? r.car.role === 'player' : r.car === world.player;
+    if (isHuman) row.className = 'rh-you';
     const car = world.cars.find(c => c === r.car)!;
     const swatch = el('span', 'rh-badge');
     const identity = identities.get(car)!;
@@ -149,11 +156,11 @@ export function results(
     lap.append(roll(isFinite(best) ? formatTime(best) : '—'));
   }
   return screen('results' + (place === 1 ? ' win' : ''), '', (body, ctx) => {
-    if (trackId && payout && !payout.autopilot && !progress) {
+    if (!isMp && trackId && payout && !payout.autopilot && !progress) {
       progress = recordRaceProgress(ctx.garage, trackId, carId, playerResult);
       if (progress.lapImproved || progress.raceImproved || progress.unlocked.length) ctx.saveGarage();
     }
-    ctx.playUiSfx?.(resultsTier(place));
+    ctx.playUiSfx?.(resultsTier(isMp ? 1 : place));
     const hasPayout = Boolean(payout && !payout.autopilot && payout.total > 0);
     const hasRecord = Boolean(progress && (progress.lapImproved || progress.raceImproved || progress.unlocked.length > 0));
     if (hasPayout) {
@@ -163,8 +170,12 @@ export function results(
       setTimeout(() => { if (body.isConnected) ctx.playUiSfx?.('record'); }, hasPayout ? 740 : 400);
     }
     const podium = el('h1', 'podium');
-    podium.append(el('strong', '', String(place)), el('sup', '', ordinal(place).replace(/^\d+/, '')),
-      el('em', '', place === 1 ? 'Victory' : 'Finish'));
+    if (isMp) {
+      podium.append(el('strong', '', '1'), el('sup', '', 'st'), el('em', '', winnerLabel));
+    } else {
+      podium.append(el('strong', '', String(place)), el('sup', '', ordinal(place).replace(/^\d+/, '')),
+        el('em', '', winnerLabel));
+    }
     let rewardEl: HTMLElement;
     if (payout) {
       const box = el('section', 'payout');
@@ -201,12 +212,16 @@ export function results(
       }
       box.append(head, lines, riskBar);
       rewardEl = box;
-    } else {
+    } else if (!isMp) {
       const reward = el('p', 'reward', 'Rewards');
       reward.append(el('span', '', '—'));
       rewardEl = reward;
+    } else {
+      const reward = el('p', 'reward', 'Multiplayer');
+      reward.append(el('span', '', 'Free Play'));
+      rewardEl = reward;
     }
-    const best = trackId && personalBestLine(ctx.garage.bestTimes[trackId]?.[carId], playerResult.lapTimes.length);
+    const best = !isMp && trackId ? personalBestLine(ctx.garage.bestTimes[trackId]?.[carId], playerResult.lapTimes.length) : '';
     body.append(podium, el('h2', '', 'Results'), el('p', '', track), table);
     if (best) {
       const records = progress?.lapImproved || progress?.raceImproved;
