@@ -183,6 +183,15 @@ export interface WaterfrontDefinition {
   /** Promenade (seawall top) height (m). Defaults to 0. */
   promenadeY?: number;
 }
+export interface LegalSplitDefinition {
+  readonly id: string;
+  readonly splitJunctionId: string;
+  readonly rejoinJunctionId: string;
+  /** Contiguous race-route edge IDs forming the canonical main leg of the split. */
+  readonly mainEdgeIds: readonly string[];
+  /** Ordered physical edge IDs forming the alternate branch leg (direction +1). */
+  readonly branchEdgeIds: readonly string[];
+}
 /** Multi-edge 3D road network with one closed race route traversal list. */
 export interface NetworkRouteDefinition {
   /** Start/finish distance in route metres, in [0, length). */
@@ -192,6 +201,8 @@ export interface NetworkRouteDefinition {
   route: readonly RouteTraversal[];
   /** Optional authored intersections with shared patches, lane links, and blocked arms. */
   junctions?: readonly JunctionDefinition[];
+  /** Optional legal alternate branch routes between split and rejoin junctions. */
+  legalSplits?: readonly LegalSplitDefinition[];
   /** Optional flag marking elevated slabs/piers visual-only (no Rapier structure colliders). */
   visualOnlyStructures?: boolean;
   /** Optional visual presentation mode for NetworkRoute meshes. Defaults to 'fixture'. */

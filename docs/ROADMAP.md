@@ -86,3 +86,6 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ Bay 07 Garage & customization SFX (`garageSfx.ts`): CC0 recorded workshop foley (`public/audio/garage/`), reused car/engine recordings, and FM-glass room chimes. Next up is Menu/Pause/Results SFX.
 - ✅ Cinematic nitro audio adds a bass hit, speed-sensitive turbine, mix ducking and pressure release. Next up is listening feedback across cars.
 - ✅ Shell UI, Pause & Post-Race Results SFX (`uiSfx.ts`): FM-glass menu navigation, pitch-stepped options, Bay 07 transitions, Pause/Resume cues, and podium/payout/record stings on a shell-lifetime `AudioContext`. Next up is live playtest mix balance across all SFX passes.
+
+## 🟨 Phase 8: Course Two — Kurogane Ridge & Viaduct
+- ✅ C2 Milestone 1: dual-branch legal splits engine (`legalSplits[]`), `c2-kurogane-ridge` greybox (`2.85 km`), planner (`plan-course-2.mjs`), and greybox telemetry/sightline gate. Next: Milestone 2 `kurogane-ridge` art pass (`kuroganeKit.ts`) and 1080p loading poster.

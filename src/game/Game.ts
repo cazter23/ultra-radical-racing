@@ -283,7 +283,10 @@ export class Game {
     kb.onPress('KeyR', () => {
       if (world.race?.phase === 'countdown') return; // keep the grid slot until the start
       const p = world.player.phys;
-      p.placeAt(p.s, resetLateral(world, p, p.s)); // clear of rivals, civilians and wrecks
+      const splitId = world.track instanceof NetworkRoute
+        ? world.track.legalSplitIdForHint(p.routeProjection.hint)
+        : undefined;
+      p.placeAt(p.s, resetLateral(world, p, p.s), splitId); // clear of rivals, civilians and wrecks
       world.player.syncVisual(1, 0, 0);
       cam.chase.snap(world.player);
       this.sound?.resetCar();

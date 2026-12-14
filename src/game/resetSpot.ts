@@ -1,6 +1,7 @@
 // Where an R reset puts the player across the road. Node-safe.
 import { CAR_HALF_LENGTH, CAR_HALF_WIDTH } from '../car/carBody';
 import type { CarPhysics } from '../car/CarPhysics';
+import { NetworkRoute } from '../track/NetworkRoute';
 import { createSection } from '../track/route';
 import type { World } from './world';
 
@@ -34,7 +35,12 @@ function nearestGap(world: World, car: CarPhysics, x: number, y: number, z: numb
  * progress and checkpoints are unaffected.
  */
 export function resetLateral(world: World, car: CarPhysics, s: number): number {
-  const sec = world.track.sampleAt(s, section);
+  const splitId = world.track instanceof NetworkRoute
+    ? world.track.legalSplitIdForHint(car.routeProjection.hint)
+    : undefined;
+  const sec = splitId
+    ? (world.track as NetworkRoute).sampleBranchAtCanonicalS(splitId, s, section)
+    : world.track.sampleAt(s, section);
   const minLat = -Math.max(0, sec.leftWidth - CAR_HALF_WIDTH - EDGE_MARGIN);
   const maxLat = Math.max(0, sec.rightWidth - CAR_HALF_WIDTH - EDGE_MARGIN);
   const y = sec.position.y;

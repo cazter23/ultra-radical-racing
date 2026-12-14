@@ -10,6 +10,7 @@ const SLOW_TESTS = [
   'test/competitivePace.test.ts',
   'test/rubberBanding.test.ts',
   'test/shinkaiBay.test.ts',
+  'test/kuroganeRidge.test.ts',
 ];
 
 export default defineConfig({

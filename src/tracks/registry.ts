@@ -5,6 +5,7 @@ import type { DrivingRoute } from '../track/DrivingRoute';
 import { ELEVATION_TRACK } from '../track/elevationTrackDef';
 import { FlatRoute } from '../track/FlatRoute';
 import { JUNCTION_TRACK } from '../track/junctionTrackDef';
+import { KUROGANE_RIDGE_TRACK } from '../track/kuroganeRidgeDef';
 import { NetworkRoute } from '../track/NetworkRoute';
 import { SHINKAI_BAY_TRACK } from '../track/shinkaiBayDef';
 import { TEST_TRACK } from '../track/testTrackDef';
@@ -129,6 +130,21 @@ const trackDefs: readonly TrackDef[] = [
     defaultLaps: 3,
     traffic: { allowed: true },
     tags: ['city'],
+  },
+  {
+    id: 'c2-kurogane-ridge',
+    name: 'Kurogane Ridge',
+    selectable: true,
+    colour: '#1e90ff',
+    description: 'Coastal neon touge, dual-branch split and cable-stayed bay span.',
+    biome: 'coastal',
+    defaultLook: 'night',
+    crewLiveries: true,
+    rivalPace: 'competitive',
+    build: () => new NetworkRoute(KUROGANE_RIDGE_TRACK),
+    defaultLaps: 3,
+    traffic: { allowed: true },
+    tags: ['city', 'coastal'],
   },
 ];
 

@@ -856,6 +856,11 @@ export function validateOffRouteReachability(
       }
     }
   }
+  for (const split of definition.legalSplits ?? []) {
+    for (let k = 0; k + 1 < split.branchEdgeIds.length; k++) {
+      addLink(split.branchEdgeIds[k], split.branchEdgeIds[k + 1]);
+    }
+  }
 
   for (const edge of definition.edges) {
     if (routeEdgeIds.has(edge.id) || edge.deadEnd === true) continue;
@@ -930,6 +935,136 @@ export function validateShortcutTags(
     if (!hasRejoinConnector) {
       throw new Error(
         `Edge "${edge.id}" shortcut tag requires terminating at a junction with a legal LaneConnector entering "${target}"`,
+      );
+    }
+  }
+}
+
+/** Validates legal alternate split branches (junction endpoints, route slice, seams & edge ownership). */
+export function validateLegalSplits(
+  definition: NetworkRouteDefinition,
+  edgeMap: ReadonlyMap<string, ValidatorEdgeView>,
+  junctionMap: ReadonlyMap<string, ValidatorJunctionView>,
+  occurrences: readonly RouteOccurrenceView[],
+): void {
+  const splits = definition.legalSplits ?? [];
+  if (splits.length === 0) return;
+
+  const routeEdgeIds = new Set(occurrences.map(o => o.edgeId));
+  const seenIds = new Set<string>();
+  const usedBranchEdges = new Set<string>();
+
+  for (const split of splits) {
+    if (!split.id) throw new Error('LegalSplit requires a non-empty id');
+    if (seenIds.has(split.id)) throw new Error(`Duplicate legalSplit id "${split.id}"`);
+    seenIds.add(split.id);
+
+    if (split.mainEdgeIds.length === 0) {
+      throw new Error(`LegalSplit "${split.id}" requires at least one mainEdgeId`);
+    }
+    if (split.branchEdgeIds.length === 0) {
+      throw new Error(`LegalSplit "${split.id}" requires at least one branchEdgeId`);
+    }
+    const splitJunc = junctionMap.get(split.splitJunctionId);
+    if (!splitJunc) {
+      throw new Error(`LegalSplit "${split.id}" references unknown splitJunctionId "${split.splitJunctionId}"`);
+    }
+    const rejoinJunc = junctionMap.get(split.rejoinJunctionId);
+    if (!rejoinJunc) {
+      throw new Error(`LegalSplit "${split.id}" references unknown rejoinJunctionId "${split.rejoinJunctionId}"`);
+    }
+    if (split.splitJunctionId === split.rejoinJunctionId) {
+      throw new Error(`LegalSplit "${split.id}" splitJunctionId and rejoinJunctionId cannot be the same ("${split.splitJunctionId}")`);
+    }
+
+    // Main leg must match a contiguous occurrence slice in route[].
+    let matchIdx = -1;
+    for (let o = 0; o + split.mainEdgeIds.length <= occurrences.length; o++) {
+      let ok = true;
+      for (let k = 0; k < split.mainEdgeIds.length; k++) {
+        if (occurrences[o + k].edgeId !== split.mainEdgeIds[k]) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) {
+        matchIdx = o;
+        break;
+      }
+    }
+    if (matchIdx < 0) {
+      throw new Error(
+        `LegalSplit "${split.id}" mainEdgeIds [${split.mainEdgeIds.join(', ')}] do not form a contiguous slice of route[]`,
+      );
+    }
+
+    const mainStartS = occurrences[matchIdx].startS;
+    const mainEndS = occurrences[matchIdx + split.mainEdgeIds.length - 1].endS;
+    if (definition.startS > mainStartS + 1e-6 && definition.startS < mainEndS - 1e-6) {
+      throw new Error(
+        `LegalSplit "${split.id}" covers startS=${definition.startS}, which is not supported inside a split fork`,
+      );
+    }
+
+    for (const branchId of split.branchEdgeIds) {
+      if (!edgeMap.has(branchId)) {
+        throw new Error(`LegalSplit "${split.id}" references unknown branch edge "${branchId}"`);
+      }
+      if (routeEdgeIds.has(branchId)) {
+        throw new Error(`LegalSplit "${split.id}" branch edge "${branchId}" is already in route[]`);
+      }
+      if (usedBranchEdges.has(branchId)) {
+        throw new Error(`LegalSplit "${split.id}" branch edge "${branchId}" is claimed by multiple legalSplits`);
+      }
+      usedBranchEdges.add(branchId);
+    }
+
+    // Verify internal branch seams (direction +1).
+    for (let k = 0; k + 1 < split.branchEdgeIds.length; k++) {
+      const currE = edgeMap.get(split.branchEdgeIds[k])!;
+      const nextE = edgeMap.get(split.branchEdgeIds[k + 1])!;
+      const endIdx = currE.sampleCount - 1;
+      const eTx = currE.planTx[endIdx];
+      const eTz = currE.planTz[endIdx];
+      const sTx = nextE.planTx[0];
+      const sTz = nextE.planTz[0];
+      const eRx = -eTz, eRz = eTx;
+      const sRx = -sTz, sRz = sTx;
+      const eLeftOff = currE.leftRibbonOffsets[endIdx];
+      const eRightOff = currE.rightRibbonOffsets[endIdx];
+      const sLeftOff = nextE.leftRibbonOffsets[0];
+      const sRightOff = nextE.rightRibbonOffsets[0];
+      validateSeam(
+        currE.id,
+        nextE.id,
+        false,
+        [currE.px[endIdx], currE.py[endIdx], currE.pz[endIdx]],
+        [nextE.px[0], nextE.py[0], nextE.pz[0]],
+        [eTx, eTz],
+        [sTx, sTz],
+        [currE.px[endIdx] + eRx * eLeftOff, currE.py[endIdx], currE.pz[endIdx] + eRz * eLeftOff],
+        [nextE.px[0] + sRx * sLeftOff, nextE.py[0], nextE.pz[0] + sRz * sLeftOff],
+        [currE.px[endIdx] + eRx * eRightOff, currE.py[endIdx], currE.pz[endIdx] + eRz * eRightOff],
+        [nextE.px[0] + sRx * sRightOff, nextE.py[0], nextE.pz[0] + sRz * sRightOff],
+      );
+    }
+
+    const firstBranchId = split.branchEdgeIds[0];
+    const lastBranchId = split.branchEdgeIds[split.branchEdgeIds.length - 1];
+    const hasSplitConn = splitJunc.definition.connectors.some(
+      c => c.viaEdgeId === firstBranchId || c.toEdgeId === firstBranchId,
+    );
+    if (!hasSplitConn) {
+      throw new Error(
+        `LegalSplit "${split.id}" splitJunction "${split.splitJunctionId}" has no connector entering "${firstBranchId}"`,
+      );
+    }
+    const hasRejoinConn = rejoinJunc.definition.connectors.some(
+      c => c.viaEdgeId === lastBranchId || c.fromEdgeId === lastBranchId,
+    );
+    if (!hasRejoinConn) {
+      throw new Error(
+        `LegalSplit "${split.id}" rejoinJunction "${split.rejoinJunctionId}" has no connector leaving "${lastBranchId}"`,
       );
     }
   }

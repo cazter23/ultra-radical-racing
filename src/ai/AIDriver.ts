@@ -5,7 +5,8 @@ import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, LAND_EPS, LAUNCH_LOOKAHEAD } from '../
 import { CAR } from '../car/carConfig';
 import type { CarPhysics, DriveModifiers } from '../car/CarPhysics';
 import { emptyInput, type DriveInput } from '../input/Keyboard';
-import { createProjection, createSection, type RaceRoute } from '../track/route';
+import { createProjection, createSection, type RaceRoute, type Section } from '../track/route';
+import { NetworkRoute, type CompiledLegalSplit } from '../track/NetworkRoute';
 
 /** Mulberry32 output for an already advanced 32-bit state. */
 function mulberry32(state: number): number {
@@ -101,6 +102,15 @@ export class AIDriver {
   private nitroCooldown = 0;
   private pursuit = 0;
   private readonly airborneSection = createSection();
+  private readonly hasLegalSplits: boolean;
+  private activeSplitId: string | null = null;
+  private activeSplitChoice: 'main' | 'branch' | null = null;
+  private activeBranchSplit: CompiledLegalSplit | null = null;
+  private stepSplit: CompiledLegalSplit | null = null;
+  private stepOnBranch = false;
+  private readonly branchCurvatureView: Pick<RaceRoute, 'curvatureAt'> = {
+    curvatureAt: (s: number) => this.curvatureTargetAt(s),
+  };
   private difficulty = 0;
   private difficultyRevision = -1;
   get difficultyAdjustment() { return this.difficulty; }
@@ -161,6 +171,7 @@ export class AIDriver {
   ) {
     this.isAutopilot = skill >= 1;
     this.hasOncoming = track.edges.some(e => e.profile.lanes.some(l => l.direction === -1));
+    this.hasLegalSplits = track instanceof NetworkRoute && track.legalSplits.length > 0;
     if (this.hasOncoming) this.prepareRouteOutputs();
     this.lane = baseLane;
     this.phase = phase ?? Math.random() * Math.PI * 2;
@@ -250,6 +261,11 @@ export class AIDriver {
     this.nitroBurstT = 0;
     this.nitroCooldown = 0;
     this.pursuit = 0;
+    this.activeSplitId = null;
+    this.activeSplitChoice = null;
+    this.activeBranchSplit = null;
+    this.stepSplit = null;
+    this.stepOnBranch = false;
     this.clearCatchup();
     this.clearDifficulty();
     this.initFromSeed();
@@ -271,6 +287,11 @@ export class AIDriver {
     this.alongsideCar = null;
     this.alongsideSign = 0;
     this.pursuit = 0;
+    this.activeSplitId = null;
+    this.activeSplitChoice = null;
+    this.activeBranchSplit = null;
+    this.stepSplit = null;
+    this.stepOnBranch = false;
     this.clearCatchup();
     this.clearDifficulty();
   }
@@ -316,6 +337,137 @@ export class AIDriver {
     return cap;
   }
 
+  private updateSplitCommitment(
+    car: CarPhysics,
+    s: number,
+    others: CarPhysics[],
+    traffic?: readonly TrafficObstacle[],
+  ): CompiledLegalSplit | null {
+    if (!this.hasLegalSplits) {
+      this.activeBranchSplit = null;
+      this.stepSplit = null;
+      this.stepOnBranch = false;
+      return null;
+    }
+    const nr = this.track as NetworkRoute;
+    const physSplitId = nr.legalSplitIdForHint(car.routeProjection.hint);
+    if (physSplitId) {
+      this.activeSplitId = physSplitId;
+      this.activeSplitChoice = 'branch';
+      this.activeBranchSplit = nr.legalSplitById(physSplitId) ?? null;
+      this.stepSplit = this.activeBranchSplit;
+      this.stepOnBranch = true;
+      return this.activeBranchSplit;
+    }
+    this.stepOnBranch = false;
+    if (this.activeSplitId !== null) {
+      const existing = nr.legalSplitById(this.activeSplitId) ?? null;
+      if (!existing) {
+        this.activeSplitId = null;
+        this.activeSplitChoice = null;
+        this.activeBranchSplit = null;
+        this.stepSplit = null;
+        return null;
+      }
+      const ws = nr.wrapS(s);
+      const pastEnd = wrapDelta(existing.mainEndS, ws, nr.length);
+      const beforeApproach = wrapDelta(ws, existing.mainStartS, nr.length);
+      if ((pastEnd > 1 && pastEnd < nr.length * 0.5) || beforeApproach > 130) {
+        this.activeSplitId = null;
+        this.activeSplitChoice = null;
+        this.activeBranchSplit = null;
+        this.stepSplit = null;
+        return null;
+      }
+      this.activeBranchSplit = this.activeSplitChoice === 'branch' ? existing : null;
+      this.stepSplit = existing;
+      return existing;
+    }
+
+    const ws = nr.wrapS(s);
+    for (let i = 0; i < nr.legalSplits.length; i++) {
+      const split = nr.legalSplits[i];
+      const dsToStart = wrapDelta(ws, split.mainStartS, nr.length);
+      const inside = ws >= split.mainStartS && ws < split.mainEndS - 10;
+      if (!inside && (dsToStart < 0 || dsToStart > 100)) continue;
+      if (this.isAutopilot) {
+        this.activeSplitId = split.id;
+        this.activeSplitChoice = 'main';
+        this.activeBranchSplit = null;
+        this.stepSplit = split;
+        return split;
+      }
+      let leftClearScore = 0;
+      let rightClearScore = 0;
+      const v = Math.max(0, car.fwdSpeed);
+      for (let k = 0; k < others.length; k++) {
+        const other = others[k];
+        if (other === car) continue;
+        const ds = wrapDelta(ws, other.s, nr.length);
+        if (ds > 0 && ds < 90 && other.fwdSpeed < v - 4) {
+          if (other.proj.lateral < 0) leftClearScore -= 0.15;
+          else rightClearScore -= 0.15;
+        }
+      }
+      if (traffic) {
+        for (let k = 0; k < traffic.length; k++) {
+          const obs = traffic[k];
+          const ds = wrapDelta(ws, obs.s, nr.length);
+          if (ds > 0 && ds < 90) {
+            if (obs.lateral < 0) leftClearScore -= 0.12;
+            else rightClearScore -= 0.12;
+          }
+        }
+      }
+      const pBranch = Math.max(0.15, Math.min(0.85, 0.5 + this.archetype * 0.22 + rightClearScore - leftClearScore));
+      this.activeSplitId = split.id;
+      this.activeSplitChoice = this.nextRand() < pBranch ? 'branch' : 'main';
+      this.activeBranchSplit = this.activeSplitChoice === 'branch' ? split : null;
+      this.stepSplit = split;
+      return split;
+    }
+    this.activeBranchSplit = null;
+    this.stepSplit = null;
+    return null;
+  }
+
+  private sampleTargetAt(unwrappedS: number, out: Section): Section {
+    const split = this.activeBranchSplit;
+    if (split && this.activeSplitChoice === 'branch') {
+      const ws = this.track.wrapS(unwrappedS);
+      if (ws >= split.mainStartS - 1e-6 && ws <= split.mainEndS + 1e-6) {
+        return (this.track as NetworkRoute).sampleBranchAtCanonicalS(split.id, ws, out);
+      }
+    }
+    return this.track.sampleAt(unwrappedS, out);
+  }
+
+  private curvatureTargetAt(unwrappedS: number): number {
+    const split = this.activeBranchSplit;
+    if (split && this.activeSplitChoice === 'branch') {
+      const ws = this.track.wrapS(unwrappedS);
+      if (ws >= split.mainStartS - 1e-6 && ws <= split.mainEndS + 1e-6) {
+        return (this.track as NetworkRoute).branchCurvatureAtCanonicalS(split.id, ws);
+      }
+    }
+    return this.track.curvatureAt(unwrappedS);
+  }
+
+  private sameSplitLeg(myS: number, myOnBranch: boolean, other: CarPhysics, split: CompiledLegalSplit | null): boolean {
+    if (!split) return true;
+    if (myS <= split.mainStartS + 6 || myS >= split.mainEndS - 6) return true;
+    const oS = this.competitive ? this.guidanceS(other) : other.s;
+    if (oS <= split.mainStartS + 6 || oS >= split.mainEndS - 6) return true;
+    const otherOnBranch = (this.track as NetworkRoute).legalSplitIdForHint(other.routeProjection.hint) === split.id;
+    return myOnBranch === otherOnBranch;
+  }
+
+  private splitTrafficVisible(myS: number, myOnBranch: boolean, obsS: number, split: CompiledLegalSplit | null): boolean {
+    if (!split || !myOnBranch) return true;
+    if (myS <= split.mainStartS + 6 || myS >= split.mainEndS - 6) return true;
+    return !(obsS > split.mainStartS + 6 && obsS < split.mainEndS - 6);
+  }
+
   /** Reference autopilot path; flat routes retain the baseline behavior when traffic is off. */
   private driveAutopilot(
     car: CarPhysics,
@@ -332,9 +484,10 @@ export class AIDriver {
     const o = this.out;
     const v = Math.max(0, car.fwdSpeed);
     const s = this.guidanceS(car);
+    if (this.hasLegalSplits) this.updateSplitCommitment(car, s, others);
     const L = AI.lookAheadBase + v * AI.lookAheadPerSpeed;
-    const section = t.sampleAt(s, this.section);
-    const p = t.sampleAt(s + L, this.pt);
+    const section = this.activeBranchSplit ? this.sampleTargetAt(s, this.section) : t.sampleAt(s, this.section);
+    const p = this.activeBranchSplit ? this.sampleTargetAt(s + L, this.pt) : t.sampleAt(s + L, this.pt);
     let left = Math.min(section.leftWidth, p.leftWidth) - 3;
     let right = Math.min(section.rightWidth, p.rightWidth) - 3;
     if (t.verticalCurvatureAt) {
@@ -342,7 +495,7 @@ export class AIDriver {
       // inside-wall chord allowance rivals already use, preserving flat routes.
       let nearC = 0;
       for (let k = 0; k <= L + 24; k += 6) {
-        const c = t.curvatureAt(s + k);
+        const c = this.activeBranchSplit ? this.curvatureTargetAt(s + k) : t.curvatureAt(s + k);
         if (Math.abs(c) > Math.abs(nearC)) nearC = c;
       }
       const extra = Math.min(AI.tightCornerMarginMax, Math.max(0, Math.abs(nearC) - AI.tightCornerCurv) * AI.tightCornerGain);
@@ -386,7 +539,7 @@ export class AIDriver {
 
     let maxC = 0;
     const horizon = 30 + v * 1.1;
-    for (let k = 0; k <= horizon; k += 6) maxC = Math.max(maxC, Math.abs(t.curvatureAt(s + k)));
+    for (let k = 0; k <= horizon; k += 6) maxC = Math.max(maxC, Math.abs(this.activeBranchSplit ? this.curvatureTargetAt(s + k) : t.curvatureAt(s + k)));
     let cornerTarget = Math.sqrt(AI.lateralGrip / Math.max(maxC, 1e-4));
     const crestCap = t.verticalCurvatureAt ? this.crestSpeed(s, horizon) : Infinity;
     if (t.verticalCurvatureAt) cornerTarget = Math.min(cornerTarget, crestCap);
@@ -404,7 +557,8 @@ export class AIDriver {
     if (v < 2 && o.throttle > 0 && o.brake === 0) this.stuckT += dt;
     else this.stuckT = 0;
     if (this.stuckT > 3) {
-      car.placeAt(s, this.lane);
+      const splitId = this.hasLegalSplits ? (this.track as NetworkRoute).legalSplitIdForHint(car.routeProjection.hint) : undefined;
+      car.placeAt(s, this.lane, splitId);
       this.stuckT = 0;
     }
     return o;
@@ -508,6 +662,7 @@ export class AIDriver {
     for (let i = 0; i < others.length; i++) {
       const other = others[i];
       if (other === car || other === blocker) continue;
+      if (this.stepSplit && !this.sameSplitLeg(s, this.stepOnBranch, other, this.stepSplit)) continue;
       const ds = wrapDelta(s, other.s, len);
       if (ds > behind && ds < baseAhead && Math.abs(other.proj.lateral - candLane) < clearance) {
         return false;
@@ -523,6 +678,7 @@ export class AIDriver {
       const obs = traffic[i];
       if (obs.phys === blocker) continue;
       if (Math.abs(obs.y - myY) > 2.5) continue;
+      if (this.stepSplit && !this.splitTrafficVisible(s, this.stepOnBranch, obs.s, this.stepSplit)) continue;
 
       // Never use the narrow squeeze margin to slip between a leader and an oncoming car.
       const effClear = (this.hasOncoming && obs.speedAlong < 0 ? Math.max(clearance, AI.passClearance + 0.8) : clearance)
@@ -608,11 +764,14 @@ export class AIDriver {
     const o = this.out;
     const v = Math.max(0, car.fwdSpeed);
     const s = this.guidanceS(car);
+    if (this.hasLegalSplits) this.updateSplitCommitment(car, s, others, traffic);
     const myLat = car.proj.lateral;
     const L = AI.lookAheadBase + v * AI.lookAheadPerSpeed;
-    const section = t.sampleAt(s, this.section);
-    const p = t.sampleAt(s + L, this.pt);
-    const ahead = t.sampleAt(s + Math.max(L + 22, AI.passRoomAhead), this.aheadSection);
+    const section = this.activeBranchSplit ? this.sampleTargetAt(s, this.section) : t.sampleAt(s, this.section);
+    const p = this.activeBranchSplit ? this.sampleTargetAt(s + L, this.pt) : t.sampleAt(s + L, this.pt);
+    const ahead = this.activeBranchSplit
+      ? this.sampleTargetAt(s + Math.max(L + 22, AI.passRoomAhead), this.aheadSection)
+      : t.sampleAt(s + Math.max(L + 22, AI.passRoomAhead), this.aheadSection);
 
     let maxC = 0;
     let nearMaxC = 0;
@@ -620,7 +779,7 @@ export class AIDriver {
     const horizon = 30 + v * 1.1;
     const nearWindow = L + 24;
     for (let k = 0; k <= horizon; k += 6) {
-      const c = t.curvatureAt(s + k);
+      const c = this.activeBranchSplit ? this.curvatureTargetAt(s + k) : t.curvatureAt(s + k);
       const ac = Math.abs(c);
       if (ac > maxC) maxC = ac;
       if (k <= nearWindow && ac > nearMaxC) {
@@ -879,9 +1038,9 @@ export class AIDriver {
     // Steering (shorten look-ahead when actively evading a close traffic blocker so the car turns crisply around it)
     const steerP =
       Number.isFinite(returnLane)
-        ? t.sampleAt(s + Math.min(L, 12), this.aheadSection)
+        ? (this.activeBranchSplit ? this.sampleTargetAt(s + Math.min(L, 12), this.aheadSection) : t.sampleAt(s + Math.min(L, 12), this.aheadSection))
         : blockerObs && passingCleanly && blockGap < L
-        ? t.sampleAt(s + Math.max(7, Math.min(L, blockGap + 2)), this.aheadSection)
+        ? (this.activeBranchSplit ? this.sampleTargetAt(s + Math.max(7, Math.min(L, blockGap + 2)), this.aheadSection) : t.sampleAt(s + Math.max(7, Math.min(L, blockGap + 2)), this.aheadSection))
         : p;
     const tx = steerP.x - steerP.tz * this.lane;
     const tz = steerP.z + steerP.tx * this.lane;
@@ -919,7 +1078,8 @@ export class AIDriver {
     if (v < 2 && o.throttle > 0 && o.brake === 0) this.stuckT += dt;
     else this.stuckT = 0;
     if (this.stuckT > 3) {
-      car.placeAt(s, this.lane);
+      const splitId = this.hasLegalSplits ? (this.track as NetworkRoute).legalSplitIdForHint(car.routeProjection.hint) : undefined;
+      car.placeAt(s, this.lane, splitId);
       this.stuckT = 0;
     }
     return o;
@@ -948,6 +1108,7 @@ export class AIDriver {
     for (let i = 0; i < traffic.length; i++) {
       const obs = traffic[i];
       if (Math.abs(obs.y - myY) > 2.5) continue;
+      if (this.stepSplit && !this.splitTrafficVisible(s, this.stepOnBranch, obs.s, this.stepSplit)) continue;
       const ds = wrapDelta(s, obs.s, len);
       // Obstacles with `ds <= 2.2` are already alongside our nose (handled by alongside protection).
       if (ds <= 2.2) continue;
@@ -1007,6 +1168,7 @@ export class AIDriver {
     for (let i = 0; i < others.length; i++) {
       const other = others[i];
       if (other === car || other === blocker) continue;
+      if (this.stepSplit && !this.sameSplitLeg(s, this.stepOnBranch, other, this.stepSplit)) continue;
       const ds = wrapDelta(s, other.s, len);
       if (ds > behind && ds < ahead && Math.abs(other.proj.lateral - candLane) < clearance) {
         return false;
@@ -1020,6 +1182,7 @@ export class AIDriver {
     if (!this.competitive) return false;
     for (const other of others) {
       if (other === car || Math.abs(other.y - car.y) > 2.5) continue;
+      if (this.stepSplit && !this.sameSplitLeg(s, this.stepOnBranch, other, this.stepSplit)) continue;
       if (Math.abs(wrapDelta(s, this.guidanceS(other), this.track.length)) < COMPETITIVE_AI.closeRacingRange) return true;
     }
     return false;
@@ -1037,6 +1200,7 @@ export class AIDriver {
     const o = this.out;
     const v = Math.max(0, car.fwdSpeed);
     const s = this.guidanceS(car);
+    if (this.hasLegalSplits) this.updateSplitCommitment(car, s, others, traffic);
     const myLat = car.proj.lateral;
     const coolingDown = speedMul < 1;
     const hasTraffic = traffic !== undefined && traffic.length > 0;
@@ -1047,9 +1211,11 @@ export class AIDriver {
     const planningBudget = closeRacing ? Math.min(this.cornerPlanningBudget, COMPETITIVE_AI.closeRacingBudget) : this.cornerPlanningBudget;
     const rawL = AI.lookAheadBase + v * (this.competitive ? profile.lookAheadPerSpeed : AI.lookAheadPerSpeed);
     const L = this.competitive && (car.stats.maxSpeed > 70 || car.stats.accel > 35) ? Math.min(48, rawL) : rawL;
-    const section = t.sampleAt(s, this.section);
-    const p = t.sampleAt(s + L, this.pt);
-    const ahead = t.sampleAt(s + Math.max(L + 22, AI.passRoomAhead), this.aheadSection);
+    const section = this.activeBranchSplit ? this.sampleTargetAt(s, this.section) : t.sampleAt(s, this.section);
+    const p = this.activeBranchSplit ? this.sampleTargetAt(s + L, this.pt) : t.sampleAt(s + L, this.pt);
+    const ahead = this.activeBranchSplit
+      ? this.sampleTargetAt(s + Math.max(L + 22, AI.passRoomAhead), this.aheadSection)
+      : t.sampleAt(s + Math.max(L + 22, AI.passRoomAhead), this.aheadSection);
 
     // --- 1. Per-driver character & curvature scan ----------------------------
     const deficit = Math.max(0, 1 - this.skill);
@@ -1101,7 +1267,7 @@ export class AIDriver {
     let nearSignedC = 0;
     const nearWindow = L + 24;
     for (let k = 0; k <= effectiveHorizon; k += 6) {
-      const c = t.curvatureAt(s + k);
+      const c = this.activeBranchSplit ? this.curvatureTargetAt(s + k) : t.curvatureAt(s + k);
       const ac = Math.abs(c);
       if (ac > maxC) {
         maxC = ac;
@@ -1136,14 +1302,15 @@ export class AIDriver {
     this.updateMistakes(dt, v, maxC, peakSignedC, coolingDown || closeRacing, deficit);
 
     const effectiveGrip = planningBudget * cornerShare;
+    const curvView = this.activeBranchSplit ? this.branchCurvatureView : t;
     let cornerTarget = this.competitive
-      ? cornerApproachSpeed(t, s, effectiveHorizon, v, car.stats.brake, effectiveGrip,
+      ? cornerApproachSpeed(curvView, s, effectiveHorizon, v, car.stats.brake, effectiveGrip,
           Math.min(planningBudget, closeRacing ? COMPETITIVE_AI.closeSustainedBudget : this.profile.sustainedCornerBudget) * cornerShare)
       : Math.sqrt(effectiveGrip / Math.max(maxC, 1e-4));
     if (this.mistakeT > 0) {
       if (this.mistakeKind === 'earlyBrake') {
         cornerTarget *= Math.max(0.88, 1 - 0.06 * AI.mistakeStrength);
-      } else if (this.mistakeKind === 'lift' && Math.abs(t.curvatureAt(s + 10)) > 0.003) {
+      } else if (this.mistakeKind === 'lift' && Math.abs(this.activeBranchSplit ? this.curvatureTargetAt(s + 10) : t.curvatureAt(s + 10)) > 0.003) {
         cornerTarget *= Math.max(0.86, 1 - 0.09 * AI.mistakeStrength);
       } else if (this.mistakeKind === 'wideLine') {
         cornerTarget *= Math.max(0.92, 1 - 0.03 * AI.mistakeStrength);
@@ -1199,6 +1366,7 @@ export class AIDriver {
     for (let i = 0; i < others.length; i++) {
       const other = others[i];
       if (other === car) continue;
+      if (this.stepSplit && !this.sameSplitLeg(s, this.stepOnBranch, other, this.stepSplit)) continue;
       const ds = wrapDelta(s, this.competitive ? this.guidanceS(other) : other.s, t.length);
       if (ds <= 0 || ds >= AI.passLookAhead) continue;
       if (this.competitive && ds <= AI.yieldTieDistance && !yieldsToRacer(car, other, others, ds)) continue;
@@ -1221,6 +1389,7 @@ export class AIDriver {
       for (let i = 0; i < traffic.length; i++) {
         const obs = traffic[i];
         if (Math.abs(obs.y - myY) > 2.5) continue;
+        if (this.stepSplit && !this.splitTrafficVisible(s, this.stepOnBranch, obs.s, this.stepSplit)) continue;
         const ds = wrapDelta(s, obs.s, t.length);
         if (ds <= 0) continue;
         const sight = this.trafficSightDistance(v, obs.speedAlong, obs.wrecked);
@@ -1413,6 +1582,7 @@ export class AIDriver {
     for (let i = 0; i < others.length; i++) {
       const other = others[i];
       if (other === car) continue;
+      if (this.stepSplit && !this.sameSplitLeg(s, this.stepOnBranch, other, this.stepSplit)) continue;
       const ds = wrapDelta(s, this.competitive ? this.guidanceS(other) : other.s, t.length);
       if (ds <= -AI.alongsideBehind || ds >= AI.alongsideAhead) continue;
       // Exclude the blocker ahead when our noses haven't overlapped yet (overtaking handles it).
@@ -1475,6 +1645,7 @@ export class AIDriver {
       for (let i = 0; i < traffic.length; i++) {
         const obs = traffic[i];
         if (Math.abs(obs.y - myY) > 2.5) continue;
+        if (this.stepSplit && !this.splitTrafficVisible(s, this.stepOnBranch, obs.s, this.stepSplit)) continue;
         const ds = wrapDelta(s, obs.s, t.length);
         const lenDelta = obs.halfLength - CAR_HALF_LENGTH;
         if (ds <= -(AI.alongsideBehind + lenDelta) || ds >= AI.alongsideAhead + lenDelta) continue;
@@ -1592,9 +1763,9 @@ export class AIDriver {
     // --- 5. Pure-pursuit steering --------------------------------------------
     const steerP =
       Number.isFinite(returnLane)
-        ? t.sampleAt(s + Math.min(L, 12), this.aheadSection)
+        ? (this.activeBranchSplit ? this.sampleTargetAt(s + Math.min(L, 12), this.aheadSection) : t.sampleAt(s + Math.min(L, 12), this.aheadSection))
         : hasTraffic && blockerObs && passingCleanly && blockGap < L
-        ? t.sampleAt(s + Math.max(7, Math.min(L, blockGap + 2)), this.aheadSection)
+        ? (this.activeBranchSplit ? this.sampleTargetAt(s + Math.max(7, Math.min(L, blockGap + 2)), this.aheadSection) : t.sampleAt(s + Math.max(7, Math.min(L, blockGap + 2)), this.aheadSection))
         : p;
     const tx = steerP.x - steerP.tz * this.lane;
     const tz = steerP.z + steerP.tx * this.lane;
@@ -1674,7 +1845,8 @@ export class AIDriver {
     if (v < 2 && o.throttle > 0 && o.brake === 0) this.stuckT += dt;
     else this.stuckT = 0;
     if (this.stuckT > 3) {
-      car.placeAt(s, this.lane);
+      const splitId = this.hasLegalSplits ? (this.track as NetworkRoute).legalSplitIdForHint(car.routeProjection.hint) : undefined;
+      car.placeAt(s, this.lane, splitId);
       this.stuckT = 0;
     }
     return o;
@@ -1761,7 +1933,7 @@ export class AIDriver {
     let straightMaxC = 0;
     const look = AI.nitroStraightAhead;
     for (let k = 0; k <= look; k += 10) {
-      straightMaxC = Math.max(straightMaxC, Math.abs(t.curvatureAt(s + k)));
+      straightMaxC = Math.max(straightMaxC, Math.abs(this.activeBranchSplit ? this.curvatureTargetAt(s + k) : t.curvatureAt(s + k)));
     }
     const straightOk = straightMaxC <= AI.nitroMaxCurvature;
 
@@ -1770,6 +1942,7 @@ export class AIDriver {
     for (let i = 0; i < others.length; i++) {
       const other = others[i];
       if (other === car) continue;
+      if (this.stepSplit && !this.sameSplitLeg(s, this.stepOnBranch, other, this.stepSplit)) continue;
       const ds = wrapDelta(s, other.s, t.length);
       if (ds > 0 && ds < AI.nitroClearAhead) {
         if (Math.abs(other.proj.lateral - myLat) < latCheck || Math.abs(other.proj.lateral - this.lane) < latCheck) {
@@ -1831,6 +2004,7 @@ export class AIDriver {
     const latCheck = CAR_HALF_WIDTH * 2 + 1;
     for (const other of others) {
       if (other === car || Math.abs(other.y - car.y) > 2.5) continue;
+      if (this.stepSplit && !this.sameSplitLeg(s, this.stepOnBranch, other, this.stepSplit)) continue;
       const ds = wrapDelta(s, this.guidanceS(other), this.track.length);
       if (ds > 0 && ds < COMPETITIVE_AI.jumpRacerClearAhead) {
         for (let ahead = 0; ahead <= COMPETITIVE_AI.jumpRacerClearAhead; ahead += 1) {
@@ -1847,6 +2021,7 @@ export class AIDriver {
     if (traffic) {
       for (const obs of traffic) {
         if (Math.abs(obs.y - car.y) > 2.5) continue;
+        if (this.stepSplit && !this.splitTrafficVisible(s, this.stepOnBranch, obs.s, this.stepSplit)) continue;
         const ds = wrapDelta(s, obs.s, this.track.length);
         const clearBase = Math.max(AI.nitroClearAhead, AI.trafficNitroClearAhead);
         const clearDist = this.hasOncoming && obs.speedAlong < 0 ? Math.max(clearBase, (v - obs.speedAlong) * AI.oncomingReturnTime)
@@ -1862,7 +2037,8 @@ export class AIDriver {
     const closeRacing = this.closeRacing(car, others, s);
     const budget = closeRacing
       ? Math.min(this.cornerPlanningBudget, COMPETITIVE_AI.closeRacingBudget) : this.cornerPlanningBudget;
-    const runway = nitroRunwayTime(this.track, s, v, car.stats, budget * cornerShare,
+    const curvView = this.activeBranchSplit ? this.branchCurvatureView : this.track;
+    const runway = nitroRunwayTime(curvView, s, v, car.stats, budget * cornerShare,
       Math.min(budget, closeRacing ? COMPETITIVE_AI.closeSustainedBudget : this.profile.sustainedCornerBudget) * cornerShare);
     const burstLimit = COMPETITIVE_AI.nitroBurstMax + tactical * COMPETITIVE_AI.nitroTacticalBurstBonus;
     if (this.nitroActive) {

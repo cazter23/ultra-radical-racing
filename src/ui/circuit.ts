@@ -2,6 +2,7 @@ import { racePrint } from './racePrint';
 import { getCar } from '../car/cars';
 import { resolveLoadout } from '../car/customization';
 import { entrantPaint, type RaceSetup } from '../game/raceSetup';
+import { NetworkRoute } from '../track/NetworkRoute';
 import type { TrackDef } from '../tracks/registry';
 import { gridGraphics } from '../car/crews';
 import { racerIdentity } from '../game/racerIdentity';
@@ -33,7 +34,20 @@ export function outline(def: TrackDef) {
     const { x, z } = track.sampleAt(s, out);
     return { x, z, y: 0 };
   });
-  const xs = points.map(p => p.x), zs = points.map(p => p.z);
+  const branchSamples: { x: number; z: number }[][] = [];
+  if (track instanceof NetworkRoute && track.legalSplits.length > 0) {
+    const sec = { x: 0, z: 0, tx: 0, tz: 0 };
+    for (const split of track.legalSplits) {
+      const pts: { x: number; z: number }[] = [];
+      for (let k = 0; k < 48; k++) {
+        track.sampleBranchAt(split.id, (split.branchLength * k) / 47, sec);
+        pts.push({ x: sec.x, z: sec.z });
+      }
+      branchSamples.push(pts);
+    }
+  }
+  const allPts = branchSamples.length ? [...points, ...branchSamples.flat()] : points;
+  const xs = allPts.map(p => p.x), zs = allPts.map(p => p.z);
   const left = Math.min(...xs), top = Math.min(...zs);
   const w = Math.max(...xs) - left, h = Math.max(...zs) - top;
   const scale = 280 / Math.max(w, h);
@@ -42,6 +56,7 @@ export function outline(def: TrackDef) {
     (150 + (z - top - h / 2) * scale).toFixed(1),
   ];
   const path = points.map(p => project(p.x, p.z));
+  const branches = branchSamples.map(pts => 'M' + pts.map(p => project(p.x, p.z)).join(' '));
   const streets: string[] = [];
   const tunnels: number[][] = [];
   const edges = new Map<string, number>();
@@ -65,7 +80,7 @@ export function outline(def: TrackDef) {
       streets.push('M' + project(x,z) + ' ' + project(x + dx * arm.visualLength, z + dz * arm.visualLength));
     }
   }
-  return { edges, streets, tunnels, coast, heights: points.map(p => p.y), path: 'M' + path.join(' ') + 'Z', points: path, start: path[0], km: (track.length / 1000).toFixed(2) };
+  return { edges, streets, tunnels, coast, heights: points.map(p => p.y), path: 'M' + path.join(' ') + 'Z', points: path, branches, start: path[0], km: (track.length / 1000).toFixed(2) };
 }
 
 export function layout(def: TrackDef) {
@@ -80,6 +95,12 @@ export function circuit(def: TrackDef, animate = false) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 300 300');
   svg.setAttribute('aria-hidden', 'true');
+  for (const branchPath of data.branches) {
+    const branch = document.createElementNS(svg.namespaceURI, 'path');
+    branch.setAttribute('d', branchPath);
+    branch.classList.add('branch');
+    svg.append(branch);
+  }
   const route = document.createElementNS(svg.namespaceURI, 'path');
   route.setAttribute('d', data.path);
   route.setAttribute('pathLength', '1');
