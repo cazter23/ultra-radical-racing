@@ -22,6 +22,8 @@ export interface RaceEntrant {
   driver: EntrantDriver;
   /** Omitted for legacy single-player setups. */
   playerIndex?: number;
+  /** Display label for multiplayer grids/HUD (e.g. `P1`, `P2`, or peer name). */
+  label?: string;
   /** Car registry id (src/car/cars.ts); omitted or unknown ids use the default car. */
   carId?: string;
   /** Optional paint hex; defaults to CAR_COLORS grid palette when omitted. */
@@ -42,6 +44,12 @@ export interface RaceSetup {
   seed?: number;
   /** Dev/test flag: hands the player's car to AI (?autopilot) while keeping it as `world.player`. */
   autopilot?: boolean;
+  /** Allow AI catch-up in multiplayer against the lead human (defaults to false). */
+  mpCatchup?: boolean;
+  /** Which human player index is locally controlled (`0` default; Multi-PC guests set their own). */
+  localPlayerIndex?: number;
+  /** Splitscreen arrangement when 2 local players share a screen (defaults to 'horizontal'). */
+  splitLayout?: 'horizontal' | 'vertical';
 }
 
 /** Default grid paint hex for entrant index `k` (reproduces today's CAR_COLORS assignment). */
@@ -143,6 +151,67 @@ export function deriveDriverSeed(setupSeed: number, entrantIndex: number): Deriv
   };
 }
 
+/** Builds a multiplayer race setup (1..4 humans + 0..6 AI, capped at 8 total grid cars). Node-safe. */
+export interface MultiplayerSetupPlayer {
+  carId?: string;
+  loadout?: CarLoadout;
+  paint?: number;
+  label?: string;
+}
+
+export function buildMultiplayerSetup(opts: {
+  trackId: string;
+  players: MultiplayerSetupPlayer[];
+  aiCount: number;
+  laps: number;
+  difficulty: RaceDifficulty;
+  look?: LookPresetId;
+  seed?: number;
+  mpCatchup?: boolean;
+  localPlayerIndex?: number;
+  splitLayout?: 'horizontal' | 'vertical';
+}): RaceSetup {
+  const humanCount = Math.max(1, Math.min(4, opts.players.length));
+  const aiCount = Math.max(0, Math.min(6, 8 - humanCount, Math.round(opts.aiCount)));
+  const total = aiCount + humanCount;
+  const entrants: RaceEntrant[] = [];
+
+  for (let k = 0; k < aiCount; k++) {
+    const slot = gridSlot(k, total, 0, humanCount);
+    entrants.push({
+      driver: { ai: { skill: slot.skill } },
+      paint: defaultEntrantPaint(k, false),
+      loadout: { carId: 'default', slots: { paint: PAINTS[(k + 1) % PAINTS.length].id } },
+    });
+  }
+
+  for (let p = 0; p < humanCount; p++) {
+    const pl = opts.players[p] ?? {};
+    const carId = pl.loadout?.carId ?? pl.carId ?? 'default';
+    entrants.push({
+      driver: 'player',
+      playerIndex: p,
+      label: pl.label ?? `P${p + 1}`,
+      carId,
+      ...(pl.paint !== undefined ? { paint: pl.paint } : { paint: defaultEntrantPaint(p, p === 0) }),
+      ...(pl.loadout ? { loadout: pl.loadout } : {}),
+    });
+  }
+
+  return {
+    trackId: opts.trackId,
+    mode: 'race',
+    difficulty: opts.difficulty,
+    ...(opts.look ? { look: opts.look } : {}),
+    laps: opts.laps,
+    entrants,
+    ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
+    mpCatchup: opts.mpCatchup ?? false,
+    ...(opts.localPlayerIndex !== undefined ? { localPlayerIndex: opts.localPlayerIndex } : {}),
+    ...(opts.splitLayout ? { splitLayout: opts.splitLayout } : {}),
+  };
+}
+
 interface EntrantBuild {
   entrant: RaceEntrant;
   track: DrivingRoute;
@@ -167,13 +236,16 @@ export function buildRaceWorld(setup: RaceSetup, options?: RaceWorldOptions<CarE
   const track = options?.track ?? trackDef.build();
   const physics = new PhysicsWorld(track);
   const total = setup.entrants.length;
+  const humanCount = setup.entrants.filter((e) => e.driver === 'player').length;
   const autopilot = setup.autopilot ?? false;
   const cars: CarEntity[] = [];
+  let nextPlayerIdx = 0;
 
   for (let k = 0; k < total; k++) {
     const entrant = setup.entrants[k];
-    const slot = gridSlot(k, total, track.startS);
+    const slot = gridSlot(k, total, track.startS, humanCount);
     const isPlayer = entrant.driver === 'player';
+    const playerIndex = isPlayer ? (entrant.playerIndex ?? nextPlayerIdx++) : undefined;
     const aiDriven = !isPlayer || autopilot;
     const skill = entrant.driver === 'player' ? 1 : entrant.driver.ai.skill;
     const derived = aiDriven && setup.seed !== undefined ? deriveDriverSeed(setup.seed, k) : undefined;
@@ -190,9 +262,13 @@ export function buildRaceWorld(setup: RaceSetup, options?: RaceWorldOptions<CarE
           mods: resolved?.mods,
         })
       : { phys: new CarPhysics(track, physics, definition.stats), role, driver };
+    if (isPlayer) {
+      if (car.playerIndex === undefined) car.playerIndex = playerIndex;
+      if (car.label === undefined && entrant.label !== undefined) car.label = entrant.label;
+    }
     car.phys.placeAt(track.wrapS(slot.s), slot.lane);
     cars.push(car);
   }
 
-  return createWorld(track, cars);
+  return createWorld(track, cars, setup.localPlayerIndex ?? 0);
 }

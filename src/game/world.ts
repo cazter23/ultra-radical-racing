@@ -16,8 +16,12 @@ export type CarRole = 'player' | 'rival';
 export interface CarEntity {
   readonly phys: CarPhysics;
   readonly role: CarRole;
-  /** AI driver, or null when the keyboard drives it. */
+  /** AI driver, or null when a human player drives it. */
   readonly driver: AIDriver | null;
+  /** 0-based human player index when `role === 'player'`. */
+  playerIndex?: number;
+  /** Display label for multiplayer grids/HUD (e.g. `P1`, `P2`, or peer name). */
+  label?: string;
 }
 
 export interface World<C extends CarEntity = CarEntity> {
@@ -27,7 +31,10 @@ export interface World<C extends CarEntity = CarEntity> {
   physList: CarPhysics[];
   /** The Rapier world every car's body lives in (taken from the cars). */
   physics: PhysicsWorld;
+  /** Primary / local human player car (`players[0]` in single-player and splitscreen). */
   player: C;
+  /** All human player cars in the race, ordered by `playerIndex` (or grid order when omitted). */
+  readonly players: C[];
   /** Sim seconds, advanced once per fixed step (never by frame time). */
   time: number;
   /** Car-vs-car bumps from this step's physics system; read by event detection. */
@@ -44,9 +51,16 @@ export interface World<C extends CarEntity = CarEntity> {
   resetHooks: (() => void)[];
 }
 
-export function createWorld<C extends CarEntity>(track: DrivingRoute, cars: C[]): World<C> {
-  const player = cars.find((c) => c.role === 'player');
-  if (!player) throw new Error('World needs a player car');
+export function createWorld<C extends CarEntity>(
+  track: DrivingRoute,
+  cars: C[],
+  localPlayerIndex = 0,
+): World<C> {
+  const players = cars
+    .filter((c) => c.role === 'player')
+    .sort((a, b) => (a.playerIndex ?? 0) - (b.playerIndex ?? 0));
+  if (players.length === 0) throw new Error('World needs a player car');
+  const player = players[localPlayerIndex] ?? players[0];
   const physics = player.phys.physics;
   if (cars.some((c) => c.phys.physics !== physics)) throw new Error('Every car must live in the same PhysicsWorld');
   return {
@@ -55,6 +69,7 @@ export function createWorld<C extends CarEntity>(track: DrivingRoute, cars: C[])
     physList: cars.map((c) => c.phys),
     physics,
     player,
+    players,
     time: 0,
     contacts: [],
     inputs: new Map(),

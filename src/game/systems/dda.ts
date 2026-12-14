@@ -47,6 +47,7 @@ export function ddaSystem(world: World, bus: GameBus): System {
       const playerState = race?.cars.get(world.player);
       let reason = 'Learning clean sectors';
       if (!DDA.enabled || DDA.strength <= 0) reason = 'Disabled';
+      else if (world.players.length > 1) reason = 'Multiplayer';
       else if (!trackRef) reason = 'Uncalibrated track';
       else if (world.player.driver) reason = 'Autopilot';
       else if (!sectorSeconds) reason = 'Uncalibrated car';

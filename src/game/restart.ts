@@ -27,8 +27,9 @@ export function restartRace(world: World, opts: RestartOptions = {}): void {
   world.physics.reset();
 
   const total = world.cars.length;
+  const humanCount = world.players.length;
   for (let k = 0; k < total; k++) {
-    const slot = gridSlot(k, total, world.track.startS);
+    const slot = gridSlot(k, total, world.track.startS, humanCount);
     const car = world.cars[k];
     car.phys.reset();
     car.phys.placeAt(world.track.wrapS(slot.s), slot.lane);

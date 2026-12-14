@@ -1,16 +1,22 @@
 // The fixed-step system list. Node-safe, so headless tests run the same systems as the game.
-import type { DriveInput } from '../input/Keyboard';
 import type { GameBus } from './events';
 import { rivalAssistanceSystem } from './systems/rivalAssistance';
 import { ddaSystem } from './systems/dda';
-import { drivingSystem } from './systems/driving';
+import { drivingSystem, type PlayerInputReader } from './systems/driving';
 import { eventDetectionSystem } from './systems/eventDetection';
 import { gearSystem } from './systems/gears';
 import { nitroSystem } from './systems/nitro';
 import { physicsSystem } from './systems/physics';
 import { raceSystem, type RaceOptions } from './systems/race';
 import type { System } from './system';
-import type { World } from './world';
+import type { CarEntity, World } from './world';
+
+export interface StepRaceOptions extends RaceOptions {
+  /** Allow AI catch-up against the lead human in multiplayer (defaults to false). */
+  mpCatchup?: boolean;
+  /** Disconnected remote human cars temporarily steered by AI. */
+  takeovers?: ReadonlySet<CarEntity>;
+}
 
 /**
  * Order matters: rival assistance → drive → physics (Rapier) → nitro + near-miss →
@@ -22,12 +28,12 @@ import type { World } from './world';
 export function createStepSystems(
   world: World,
   bus: GameBus,
-  readPlayerInput: () => DriveInput,
-  raceOpts?: RaceOptions,
+  readPlayerInput: PlayerInputReader,
+  raceOpts?: StepRaceOptions,
 ): System[] {
   return [
-    rivalAssistanceSystem(world, raceOpts?.laps),
-    drivingSystem(world, readPlayerInput),
+    rivalAssistanceSystem(world, raceOpts?.laps, raceOpts?.mpCatchup ?? false),
+    drivingSystem(world, readPlayerInput, { takeovers: raceOpts?.takeovers }),
     physicsSystem(world),
     nitroSystem(world),
     eventDetectionSystem(world, bus),
