@@ -69,7 +69,7 @@ const TABS: readonly TabMeta[] = [
     id: 'gameplay',
     label: 'Gameplay',
     summary: 'Comfort options, default Quick Race preferences, and save data management.',
-    keys: ['reducedMotion', 'defaultDifficulty', 'defaultTraffic'],
+    keys: ['reducedMotion', 'defaultDifficulty'],
   },
 ];
 
@@ -307,7 +307,7 @@ export function settings() {
           vol('Master', 'master', 'Overall volume across every audio channel.'),
           vol('Music', 'music', 'Menu and race soundtrack volume.'),
           vol('Engine', 'engine', 'Player car engine, electric motor, and gear-shift volume.'),
-          vol('Opponents', 'opponents', 'Nearby rival racers and civilian traffic engine volume.'),
+          vol('Opponents', 'opponents', 'Nearby rival racer engine volume.'),
           vol('Ambience', 'ambience', 'City atmosphere, wind rush, and garage bay ambience.'),
           vol('Effects', 'sfx', 'Collisions, tyre screech, nitro burst, and menu UI sounds.'),
           row('Engine sound', engineVoices, s.engineVoice, v => { s.engineVoice = v; },
@@ -436,8 +436,6 @@ export function settings() {
           'Disables camera shake, drift roll, speed FOV, motion blur, and menu transitions for comfort.'),
         row('Default difficulty', difficulties, s.defaultDifficulty, v => { s.defaultDifficulty = v; },
           'Default rival AI pace pre-selected in Quick Race options.', titleCase),
-        row('Default traffic', BOOL_VALUES, s.defaultTraffic, v => { s.defaultTraffic = v; },
-          'Whether civilian traffic is pre-enabled in Quick Race options.'),
         exportBtn,
         importBtn,
         resetProgBtn,

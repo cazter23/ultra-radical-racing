@@ -65,7 +65,7 @@ export interface LaneConnector {
   fromLaneId: string;
   toEdgeId: string;
   toLaneId: string;
-  /** Connecting curve edge id (compiled in edges[], may be traversed by route[] or off-route traffic). */
+  /** Connecting curve edge id (compiled in edges[], may be traversed by route[] or off-route branches). */
   viaEdgeId?: string;
   /** Optional explicit plan curve when the connector lives purely inside the junction patch (no separate ribbon edge). */
   plan?: readonly PlanSegment[];
@@ -93,7 +93,7 @@ export interface JunctionDefinition {
   y: number;
   /** Incident physical edges in counter-clockwise angular order around the junction centre. */
   approaches: readonly JunctionApproach[];
-  /** Legal directed lane transitions (read by T6 traffic & debug overlay; validated by routeValidator). */
+  /** Legal directed lane transitions (read by debug overlay; validated by routeValidator). */
   connectors: readonly LaneConnector[];
   /** Optional blocked cross-street arms radiating from this junction. */
   blockedArms?: readonly BlockedSideStreet[];
@@ -124,8 +124,6 @@ export interface NetworkEdgeDefinition {
   districtPass?: DistrictPass | DistrictPasses;
   /** Optional covered tunnel interval(s) along the edge (metres u). */
   tunnels?: readonly { startU: number; endU: number }[];
-  /** Optional traffic spawn suppression ranges (e.g. jump crest/landing apron). */
-  noTrafficSpawn?: readonly { startU: number; endU: number }[];
   /** Optional shortcut tag for an off-route branch. */
   shortcut?: ShortcutTag;
   /** Optional opt-out from T6 off-route reachability dead-end validation. */

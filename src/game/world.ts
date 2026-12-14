@@ -7,10 +7,9 @@ import type { DrivetrainState } from '../car/drivetrain';
 import type { DriveInput } from '../input/Keyboard';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { DrivingRoute } from '../track/DrivingRoute';
-import type { TrafficRuntime } from '../traffic/TrafficRuntime';
 import type { RaceState } from './systems/race';
 
-/** What a car is for. Traffic joins this union in phase 4. */
+/** What a car is for. */
 export type CarRole = 'player' | 'rival';
 
 /** The sim-side view of a car. The browser `Car` adds visuals on top (`vis`). */
@@ -20,17 +19,6 @@ export interface CarEntity {
   /** AI driver, or null when the keyboard drives it. */
   readonly driver: AIDriver | null;
 }
-
-/** Traffic endpoint in `carHit` events (decision 0012 §4). Narrow on `role === 'traffic'`. */
-export interface TrafficParticipant {
-  readonly phys: CarPhysics;
-  readonly role: 'traffic';
-  readonly slotId: number;
-  readonly generation: number;
-}
-
-/** Any vehicle endpoint in a `carHit` event: an entrant `CarEntity` or a `TrafficParticipant`. */
-export type CarHitParticipant = CarEntity | TrafficParticipant;
 
 export interface World<C extends CarEntity = CarEntity> {
   track: DrivingRoute;
@@ -50,8 +38,6 @@ export interface World<C extends CarEntity = CarEntity> {
   drivetrains: Map<CarEntity, DrivetrainState>;
   /** Race phase, progress, laps, standings and results, owned by the race system. */
   race: RaceState | null;
-  /** Pooled civilian traffic runtime when enabled on a flat route, else null. */
-  traffic: TrafficRuntime | null;
   /** Read-only telemetry owned by the DDA system. */
   dda: Readonly<DdaDiagnostics>;
   /** Callbacks invoked by `restartRace(world)` after resetting physics and cars, so systems clear closure state. */
@@ -74,7 +60,6 @@ export function createWorld<C extends CarEntity>(track: DrivingRoute, cars: C[])
     inputs: new Map(),
     drivetrains: new Map(),
     race: null,
-    traffic: null,
     dda: newDdaDiagnostics(),
     resetHooks: [],
   };

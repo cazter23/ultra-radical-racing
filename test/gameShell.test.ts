@@ -76,12 +76,12 @@ it('plots every circuit and fixture from the timing line within the SVG margins'
 
 it('maps schema defaults and all custom options to an independent grid', () => {
   const defaults = mode.toRaceSetup(choices);
-  expect(defaults).toMatchObject({ trackId: 'test', mode: mode.id, difficulty: 'normal', laps: 3, traffic: { enabled: false } });
+  expect(defaults).toMatchObject({ trackId: 'test', mode: mode.id, difficulty: 'normal', laps: 3 });
   expect(defaults.entrants).toHaveLength(6);
   for (const difficulty of ['easy', 'normal', 'hard'] as const) {
     for (let rivals = 0; rivals <= 5; rivals++) {
-      const setup = mode.toRaceSetup({ ...choices, options: { laps: 7, rivals, traffic: true, difficulty } });
-      expect(setup).toMatchObject({ laps: 7, difficulty, traffic: { enabled: true, densityMul: 1 } });
+      const setup = mode.toRaceSetup({ ...choices, options: { laps: 7, rivals, difficulty } });
+      expect(setup).toMatchObject({ laps: 7, difficulty });
       expect(setup.entrants).toHaveLength(rivals + 1);
       expect(setup.entrants.at(-1)).toMatchObject({ driver: 'player', playerIndex: 0, loadout: player.loadout });
       expect(setup.entrants.at(-1)?.loadout?.slots).not.toBe(player.loadout.slots);
@@ -89,21 +89,19 @@ it('maps schema defaults and all custom options to an independent grid', () => {
   }
 });
 
-it('uses the selected circuit’s lap, look and traffic settings', () => {
-  const track = tracks.getTrackDef('two-way');
-  expect(mode.toRaceSetup({ ...choices, trackId: track.id }).laps).toBe(2);
+it('uses the selected circuit’s lap and look settings', () => {
+  const track = tracks.getTrackDef('elevation');
+  expect(mode.toRaceSetup({ ...choices, trackId: track.id }).laps).toBe(3);
   const custom = {
     ...track, defaultLaps: 4, defaultLook: 'dusk' as const, biome: 'harbour' as const,
-    traffic: { allowed: false, densityMul: 0.45 },
   };
   const lookup = vi.spyOn(tracks, 'getTrackDef').mockReturnValue(custom);
   try {
     expect(mode.defaultsFor(custom)).toMatchObject({ laps: 4, look: 'dusk' });
-    expect(mode.toRaceSetup({ ...choices, trackId: track.id, options: { traffic: true } }))
-      .toMatchObject({ laps: 4, look: 'dusk', traffic: { enabled: false, densityMul: 0.45 } });
-    lookup.mockReturnValue({ ...custom, traffic: { ...custom.traffic, allowed: true } });
-    expect(mode.toRaceSetup({ ...choices, trackId: track.id, options: { laps: 6, look: 'night', traffic: true } }))
-      .toMatchObject({ laps: 6, look: 'night', traffic: { enabled: true, densityMul: 0.45 } });
+    expect(mode.toRaceSetup({ ...choices, trackId: track.id }))
+      .toMatchObject({ laps: 4, look: 'dusk' });
+    expect(mode.toRaceSetup({ ...choices, trackId: track.id, options: { laps: 6, look: 'night' } }))
+      .toMatchObject({ laps: 6, look: 'night' });
   } finally {
     lookup.mockRestore();
   }
@@ -305,7 +303,7 @@ it('awards race content once and keeps independent improvements by track, car an
   expect(record(102, 51, 51)).toMatchObject({ lapImproved: false, raceImproved: true });
   expect(record(63, 63)).toMatchObject({ lapImproved: false, raceImproved: true });
   recordRaceProgress(profile, track.id, 'kanjo-r', { finishTime: 120, lapTimes: [62, 58] });
-  recordRaceProgress(profile, 'two-way', car, { finishTime: 86, lapTimes: [43, 43] });
+  recordRaceProgress(profile, 'elevation', car, { finishTime: 86, lapTimes: [43, 43] });
 
   loadoutFor(profile, car).slots.paint = 'paint:ice';
   saveGarage(profile, store);
@@ -313,21 +311,21 @@ it('awards race content once and keeps independent improvements by track, car an
   expect(loadoutFor(reloaded, car).slots.paint).toBe('paint:ice');
   expect(reloaded.bestTimes).toEqual({
     [track.id]: { [car]: { lap: 49, raceByLaps: { 1: 63, 2: 102 } }, 'kanjo-r': { lap: 58, raceByLaps: { 2: 120 } } },
-    'two-way': { [car]: { lap: 43, raceByLaps: { 2: 86 } } },
+    elevation: { [car]: { lap: 43, raceByLaps: { 2: 86 } } },
   });
 });
 
 it('computes risk multipliers, race payouts and reset-safe player telemetry', () => {
-  const std = computeRisk({ difficulty: 'normal', traffic: false, look: 'daylight', rivals: 3 });
+  const std = computeRisk({ difficulty: 'normal', look: 'daylight', rivals: 3 });
   expect(std.multiplier).toBe(1);
   expect(std.tags).toEqual([]);
 
-  const maxRisk = computeRisk({ difficulty: 'hard', traffic: true, look: 'night', rivals: 5 });
-  expect(maxRisk.multiplier).toBe(2.1);
-  expect(maxRisk.tags.map(t => t.detail)).toEqual(['Hard', 'On', 'Night', 'Full Grid']);
-  expect(estimateFirstPlacePurse({ laps: 3, difficulty: 'hard', traffic: true, look: 'night', rivals: 5 })).toBe(2310);
+  const maxRisk = computeRisk({ difficulty: 'hard', look: 'night', rivals: 5 });
+  expect(maxRisk.multiplier).toBe(1.75);
+  expect(maxRisk.tags.map(t => t.detail)).toEqual(['Hard', 'Night', 'Full Grid']);
+  expect(estimateFirstPlacePurse({ laps: 3, difficulty: 'hard', look: 'night', rivals: 5 })).toBe(1930);
 
-  const minRisk = computeRisk({ difficulty: 'easy', traffic: false, look: 'daylight', rivals: 0 });
+  const minRisk = computeRisk({ difficulty: 'easy', look: 'daylight', rivals: 0 });
   expect(minRisk.multiplier).toBe(0.5);
 
   const bus = new EventBus<GameEvents>();
@@ -365,16 +363,16 @@ it('computes risk multipliers, race payouts and reset-safe player telemetry', ()
     totalHits: 2,
   });
 
-  const setup = mode.toRaceSetup({ ...choices, options: { laps: 3, difficulty: 'hard', traffic: true, look: 'night', rivals: 5 } });
+  const setup = mode.toRaceSetup({ ...choices, options: { laps: 3, difficulty: 'hard', look: 'night', rivals: 5 } });
   const order: RaceResult[] = [
     { car: playerCar, position: 1, finishTime: 98, progress: 3000, lapTimes: [50, 48] },
     { car: rivalCar, position: 2, finishTime: 101, progress: 2950, lapTimes: [51, 50] },
   ];
   const payout = calculateRacePayout(setup, order, playerCar, snap);
-  // Base 1100 + fastest 150 + near-miss 85 + drift 45 + clean 120 = 1500; * 2.10 = 3150
+  // Base 1100 + fastest 150 + near-miss 85 + drift 45 + clean 120 = 1500; * 1.75 = 2625 -> 2630
   expect(payout.basePurse).toBe(1100);
   expect(payout.subtotal).toBe(1500);
-  expect(payout.total).toBe(3150);
+  expect(payout.total).toBe(2630);
 
   const autoPayout = calculateRacePayout({ ...setup, autopilot: true }, order, playerCar, snap);
   expect(autoPayout.autopilot).toBe(true);

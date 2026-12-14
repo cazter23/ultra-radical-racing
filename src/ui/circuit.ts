@@ -230,7 +230,8 @@ export function loading(def: TrackDef, setup: RaceSetup): LoadingScreen {
       const stats=el('div','grid-meta');
       status=el('strong');
       status.setAttribute('role','status');
-      stats.append(el('span','','Starting grid   /   '+(setup.difficulty ?? 'normal')+'   /   Traffic '+(setup.traffic.enabled?'on':'off')),status);
+      const field = setup.entrants.length === 1 ? 'Solo' : setup.entrants.length + ' cars';
+      stats.append(el('span','','Starting grid   /   '+(setup.difficulty ?? 'normal')+'   /   '+field),status);
       const rail=el('div','rev-rail');
       rail.append(el('div'));
       foot.append(stats,lineup(def,setup),rail);

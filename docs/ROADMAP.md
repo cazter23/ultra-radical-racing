@@ -89,3 +89,4 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 
 ## 🟨 Phase 8: Course Two — Kurogane Ridge & Viaduct
 - ✅ C2 Milestone 1: dual-branch legal splits engine (`legalSplits[]`), `c2-kurogane-ridge` greybox (`2.85 km`), planner (`plan-course-2.mjs`), and greybox telemetry/sightline gate. Next: Milestone 2 `kurogane-ridge` art pass (`kuroganeKit.ts`) and 1080p loading poster.
+- ✅ Pure racing refactor: purged civilian traffic (`src/traffic/`, `two-way`, UI/economy/audio/AI traffic paths) and removed `legacy` from the playable registry (kept test-only for handling/parity); next is Kurogane Ridge Milestone 2 art pass.

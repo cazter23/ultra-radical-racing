@@ -20,9 +20,7 @@ import type {
 const barrier = (offset: number) => ({ offset, height: 4, thickness: 3 });
 
 // Forward lane ids persist around the loop: `fwd1` / `fwd2` are the two right-hand forward lanes on
-// every profile, so civilian lane chains (0012 §7) carry across every profile key and seam. Extra
-// forward lanes that exist only on some roads (the boulevard's left pair, the highway's fast lane)
-// use their own ids and get no civilians.
+// every profile, while wider boulevards and highways add extra left-side forward lanes.
 const PROFILES: Record<string, RoadProfile> = {
   /** 16.0 m Start/Finish boulevard: 4 one-way lanes. */
   boulevard4: {
@@ -91,7 +89,7 @@ const PROFILES: Record<string, RoadProfile> = {
     ],
     leftBarrier: barrier(-7.9), rightBarrier: barrier(7.9),
   },
-  /** 13.0 m one-way elevated highway and tunnel: 3 lanes (civilians keep to the right two). */
+  /** 13.0 m one-way elevated highway and tunnel: 3 lanes. */
   highway3: {
     leftWidth: 6.5, rightWidth: 6.5, bank: 0,
     lanes: [
@@ -280,8 +278,6 @@ const EDGES: NetworkEdgeDefinition[] = [
       ],
     },
     jumps: [{ startU: 30, endU: 60 }],
-    // Crest, flight and landing apron stay free of traffic (CONCEPT §6, decided).
-    noTrafficSpawn: [{ startU: 20, endU: 300 }],
   },
   {
     id: 'pierHairpin', district: 'waterfront', profile: 'hairpin4', vertical: flat,

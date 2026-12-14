@@ -58,7 +58,7 @@ function feature(def: TrackDef, ctx: Context) {
   info.append(wordmark(def),el('p','','Launch downtown. Climb the Shuto Skyway, clear the harbour jump and brake for the Pier 7 hairpin.'));
   const meters = el('div','atlas-meters');
   // Art-directed course ratings, independent of race settings.
-  for (const [label,level] of [['Speed',5],['Technicality',3],['Elevation',3],['Traffic exposure',4]] as const) {
+  for (const [label,level] of [['Speed',5],['Technicality',3],['Elevation',3],['Tightness',4]] as const) {
     const row = el('span','',label);
     row.setAttribute('aria-label',label+' '+level+' of 5');
     for(let i=0;i<5;i++) row.append(el('i',i<level?'lit':''));

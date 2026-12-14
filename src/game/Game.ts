@@ -25,7 +25,6 @@ import { buildNetworkMesh } from '../track/networkMesh';
 import { buildTrackMesh } from '../track/trackMesh';
 import { setTrackMaterialRefs } from '../track/streetStyle';
 import { getTrackDef } from '../tracks/registry';
-import { TrafficVisuals } from '../traffic/trafficVisuals';
 import { EventBus, type GameEvents } from './events';
 import { FX } from './fx';
 import { RACE } from './raceConfig';
@@ -46,7 +45,6 @@ import { renderSystem } from './systems/render';
 import { rumbleSystem } from './systems/rumble';
 import { screenFxSystem } from './systems/screenFx';
 import { speedLinesSystem } from './systems/speedLines';
-import { trafficVisualsSystem } from './systems/trafficVisuals';
 import { visualsSystem } from './systems/visuals';
 import type { World } from './world';
 
@@ -124,9 +122,9 @@ export class Game {
   readonly setup: RaceSetup;
   readonly world: World<Car>;
   readonly bus = new EventBus<GameEvents>();
-  /** Run at 120 Hz, in this order: traffic → drive → physics (Rapier) → nitro + near-miss → detect events → gears → race. */
+  /** Run at 120 Hz, in this order: rival assistance → drive → physics (Rapier) → nitro + near-miss → detect events → gears → race → DDA. */
   readonly stepSystems: System[];
-  /** Run once per rendered frame, in this order: visuals → traffic visuals → camera → nitro FX → wind FX → driving FX → speed lines → screen FX (blur, haze) → bloom kick → audio → rumble → HUD → race HUD → render. */
+  /** Run once per rendered frame, in this order: visuals → city motion → crowd → camera → nitro FX → wind FX → driving FX → speed lines → screen FX (blur, haze) → bloom kick → audio → rumble → HUD → race HUD → render. */
   readonly frameSystems: System[];
 
   private readonly sound?: ReturnType<typeof audioSystem>;
@@ -234,8 +232,7 @@ export class Game {
         return car;
       },
     });
-    const { cars, physics, traffic } = world;
-    const trafficVis = traffic ? new TrafficVisuals(traffic, scene) : null;
+    const { cars, physics } = world;
 
     // --- Input / tools ------------------------------------------------------
     const kb = new Keyboard();
@@ -257,7 +254,6 @@ export class Game {
       visualsSystem(world, this.bus),
       cityMotionSystem(world, this.bus, () => cityMotionState(scene)),
       crowdSystem(world, world.player.vis.root, () => cityCrowdState(scene)),
-      ...(trafficVis ? [trafficVisualsSystem(trafficVis)] : []),
       cam.system,
       nitroFxSystem(world, this.bus, scene, camera, drivingFx.pools), // before driving FX: it updates the shared pools
       windFxSystem(world, scene, camera, drivingFx.pools), // before driving FX: it spawns into the shared pools it updates
@@ -286,7 +282,7 @@ export class Game {
       const splitId = world.track instanceof NetworkRoute
         ? world.track.legalSplitIdForHint(p.routeProjection.hint)
         : undefined;
-      p.placeAt(p.s, resetLateral(world, p, p.s), splitId); // clear of rivals, civilians and wrecks
+      p.placeAt(p.s, resetLateral(world, p, p.s), splitId); // clear of rivals
       world.player.syncVisual(1, 0, 0);
       cam.chase.snap(world.player);
       this.sound?.resetCar();
@@ -303,13 +299,11 @@ export class Game {
         car.resetVisual();
         car.syncVisual(1, 0, 0);
       }
-      trafficVis?.sync(1);
       cam.chase.snap(world.player);
     };
     kb.onPress('Enter', handleRestart);
     kb.onPress('NumpadEnter', handleRestart);
     for (const car of world.cars) car.syncVisual(1, 0, 0);
-    trafficVis?.sync(1);
     cam.chase.snap(world.player);
 
     this.onResize = () => {
@@ -329,7 +323,6 @@ export class Game {
       cars,
       track,
       player: world.player,
-      traffic: world.traffic,
       scene,
       camera,
       physics,
@@ -370,7 +363,6 @@ export class Game {
     this.dev.dispose();
     if (this.hint) this.hint.innerHTML = this.baseHint;
 
-    this.world.traffic = null;
     this.world.resetHooks.length = 0;
     this.world.physics.free();
 

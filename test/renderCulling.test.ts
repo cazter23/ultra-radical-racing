@@ -116,7 +116,7 @@ describe('prepareSunMeshes', () => {
 describe('look preset sync', () => {
   it('refreshes the shared city kit across daylight, night and daylight', () => {
     const scene = new THREE.Scene();
-    const track = getTrackDef('legacy').build();
+    const track = getTrackDef('test').build();
     try {
       for (const id of ['daylight', 'night', 'daylight'] as const) {
         setLook(id);

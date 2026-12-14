@@ -27,12 +27,11 @@ A system is `{ step?(dt), frame?(dt, alpha, time), dispose?() }` ([`game/system.
 
 | # | System | Does |
 |---|---|---|
-| 1 | `traffic` | Spawns and updates optional civilians, pooled Rapier bodies and lane occupancy; refreshes reusable avoidance obstacles. No-op without traffic. |
-| 2 | `rivalAssistance` | Updates bounded catch-up modifiers for eligible rivals before they drive. |
-| 3 | `driving` | Sends player or AI `DriveInput` through shared `CarPhysics`; drives active civilians and holds entrants during countdown. |
-| 4 | `physics` | The sole Rapier `world.step()`. With traffic, handles deterministic contacts, wreck transitions, yaw kicks and pool pose sync. |
-| 5 | `nitro` | Fills drift, wall and car near-miss nitro; checks traffic near-misses when enabled. |
-| 6 | `eventDetection` | Converts state transitions and contacts into bus events. |
+| 1 | `rivalAssistance` | Updates bounded catch-up modifiers for eligible rivals before they drive. |
+| 2 | `driving` | Sends player or AI `DriveInput` through shared `CarPhysics`; holds entrants during countdown. |
+| 3 | `physics` | The sole Rapier `world.step()` (`stepCars`) for all race entrants. |
+| 4 | `nitro` | Fills drift, wall and rival car near-miss nitro. |
+| 5 | `eventDetection` | Converts state transitions and entrant contacts into bus events. |
 | 7 | `gears` | Updates cosmetic per-car gears and emits `gearShift`; never feeds physics. |
 | 8 | `race` | Countdown, progress, checkpoints, laps, standings, finish, intervals and wrong-way state. Entrants only. |
 | 9 | `dda` | Records clean player sector pace and updates race-local adaptive assistance telemetry. |
@@ -44,8 +43,7 @@ A system is `{ step?(dt), frame?(dt, alpha, time), dispose?() }` ([`game/system.
 | 1 | `visuals` | Interpolates car pose, slope/flight pitch, landing suspension, wheels and nitro visuals. |
 | 2 | `cityMotion` | Updates rail/transit, grid signals, tunnel lighting and city animation. |
 | 3 | `crowd` | Updates the player-following crowd shader. |
-| 4 | `trafficVisuals` | Optional with traffic: interpolates pooled civilian instanced meshes and wreck lights. |
-| 5 | `camera` | Chase camera, clearance, FOV, speed feel and impact response. |
+| 4 | `camera` | Chase camera, clearance, FOV, speed feel and impact response. |
 | 6 | `nitroFx` | Updates nitro bursts in shared effect pools. |
 | 7 | `windFx` | Spawns/updates wind debris and vapour in shared pools. |
 | 8 | `drivingFx` | Smoke, sparks, exhaust, trails, skids and road/car lighting. |
@@ -75,10 +73,8 @@ Order matters: visuals before camera (the camera follows the interpolated transf
 `game/world.ts` (Node-safe):
 
 ```ts
-World  { track, cars, physList, physics, player, time, contacts, inputs, drivetrains, race, traffic, dda, resetHooks }
+World  { track, cars, physList, physics, player, time, contacts, inputs, drivetrains, race, dda, resetHooks }
 CarEntity { phys: CarPhysics, role: 'player' | 'rival', driver: AIDriver | null }
-TrafficParticipant { phys: CarPhysics, role: 'traffic', slotId: number, generation: number }
-CarHitParticipant = CarEntity | TrafficParticipant
 ```
 
 The browser `Car` (`car/Car.ts`) is a `CarEntity` plus visuals (`vis`). `driver` is null when the keyboard drives the car. `world.cars` and `world.physList` stay strictly scoped to the six race entrants; when traffic is active, `world.traffic` (`TrafficRuntime | null`) holds the pooled civilian `CarPhysics` slots, `TrafficPool`, `TrafficSpawner` and the shared `VehicleLookup` (`id`, `slotId`, `role: 'player' | 'rival' | 'traffic'`, `generation`, `active`, `entrant`, `phys`, collider handle map). `world.physics` is the `PhysicsWorld` every car's body lives in; `createWorld` takes it from the cars and checks they share it. `world.time` is sim seconds, advanced once per fixed step. `world.inputs` holds the `DriveInput` each car used this step (set by `driving`), and `world.drivetrains` the cosmetic gear and rpm per car (owned by `gears`); audio reads both. `world.race` (`RaceState | null`, owned by `race`) holds `phase` (`'countdown' | 'racing' | 'finished'`), `countdownLeft`, `elapsed`, `gapAhead`/`gapBehind` (seconds or null), `wrongWay`, per-car `cars` map (`progress`, `lap`, `lapTimes`, `finishTime`, `position`), live `standings`, and final `results` once finished.

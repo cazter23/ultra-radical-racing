@@ -455,7 +455,6 @@ describe('Dual-branch legal splits (NetworkRoute + race + AI + UI)', () => {
       description: 'Test split',
       build: () => new NetworkRoute(def),
       defaultLaps: 1,
-      traffic: { allowed: false },
       tags: [],
     };
     const uiOutline = outline(trackDef);

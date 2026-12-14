@@ -210,7 +210,6 @@ export interface RiskBreakdown {
 
 export function computeRisk(opts: {
   difficulty: RaceDifficulty;
-  traffic: boolean;
   look?: LookPresetId;
   rivals: number;
 }): RiskBreakdown {
@@ -223,11 +222,6 @@ export function computeRisk(opts: {
   } else if (opts.difficulty === 'hard') {
     mult += 0.5;
     tags.push({ label: 'Difficulty', detail: 'Hard', delta: 0.5 });
-  }
-
-  if (opts.traffic) {
-    mult += 0.35;
-    tags.push({ label: 'Traffic', detail: 'On', delta: 0.35 });
   }
 
   if (opts.look === 'goldenHour') {
@@ -263,7 +257,6 @@ export function lapPurseScale(laps: number): number {
 export function estimateFirstPlacePurse(opts: {
   laps: number;
   difficulty: RaceDifficulty;
-  traffic: boolean;
   look?: LookPresetId;
   rivals: number;
 }): number {
@@ -433,7 +426,6 @@ export function calculateRacePayout(
   const subtotal = basePurse + styleLines.reduce((sum, line) => sum + line.amount, 0);
   const risk = computeRisk({
     difficulty: setup.difficulty ?? 'normal',
-    traffic: setup.traffic.enabled,
     look: setup.look,
     rivals,
   });

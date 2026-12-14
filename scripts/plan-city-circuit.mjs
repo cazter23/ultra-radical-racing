@@ -85,7 +85,7 @@ async function main() {
 
     console.log('\n=== CHECKS ===');
     const reg = getTrackDef('c1-shinkai-bay');
-    check(reg.build().length === route.length, `registry builds the same route (${reg.name}, ${reg.defaultLaps} laps, traffic ${reg.traffic.allowed ? 'on' : 'off'})`);
+    check(reg.build().length === route.length, `registry builds the same route (${reg.name}, ${reg.defaultLaps} laps)`);
     check(route.length >= 2600 && route.length <= 2700, `lap length ${route.length.toFixed(1)} m in 2600–2700 m`);
     check(v.maxSeamGap <= 0.001, `max seam gap ${(v.maxSeamGap * 1000).toFixed(4)} mm <= 1 mm (route seams + junction mouths)`);
     check(v.maxSeamVerticalStep <= 0.001, `max seam vertical step ${(v.maxSeamVerticalStep * 1000).toFixed(4)} mm <= 1 mm`);

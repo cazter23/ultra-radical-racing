@@ -26,7 +26,7 @@ type Showroom = ReturnType<typeof createShowroom>;
 type State = { kind: 'menu'; showroom: Showroom } | { kind: 'race'; game: Game };
 
 /** URL flags that skip the menus and launch a race directly (unless `?menu` is also present). */
-export const RACE_FLAGS = ['track', 'car', 'paint', 'laps', 'seed', 'autopilot', 'traffic', 'difficulty', 'look'] as const;
+export const RACE_FLAGS = ['track', 'car', 'paint', 'laps', 'seed', 'autopilot', 'difficulty', 'look'] as const;
 export function launchesRace(params: URLSearchParams) {
   return !params.has('menu') && RACE_FLAGS.some(f => params.has(f));
 }
@@ -206,7 +206,6 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     debug.urr.addCash = addCash;
     debug.urr.newRace = (overrides?: Partial<RaceSetup>) => direct({
       ...config, ...overrides,
-      traffic: { ...config.traffic, ...overrides?.traffic },
       entrants: (overrides?.entrants ?? config.entrants).map(e => ({ ...e })),
     });
     // Finish the current step and frame before suspending.

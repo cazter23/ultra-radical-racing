@@ -1,6 +1,6 @@
 import { CAR } from '../../car/carConfig';
 import type { CarPhysics } from '../../car/CarPhysics';
-import type { CarEntity, CarHitParticipant, World } from '../world';
+import type { CarEntity, World } from '../world';
 import type { GameBus } from '../events';
 import type { System } from '../system';
 
@@ -94,37 +94,13 @@ export function eventDetectionSystem(world: World, bus: GameBus): System {
       }
 
       if (world.contacts.length) {
-        const traffic = world.traffic;
-        if (traffic) {
-          const lookup = traffic.lookup;
-          for (let k = 0; k < world.contacts.length; k++) {
-            const c = world.contacts[k];
-            const recA = lookup.getByColliderHandle(c.a.collider.handle);
-            const recB = lookup.getByColliderHandle(c.b.collider.handle);
-            if (!recA || !recB) continue;
-            const a: CarHitParticipant = recA.entrant ?? {
-              phys: recA.phys,
-              role: 'traffic',
-              slotId: recA.slotId,
-              generation: recA.generation,
-            };
-            const b: CarHitParticipant = recB.entrant ?? {
-              phys: recB.phys,
-              role: 'traffic',
-              slotId: recB.slotId,
-              generation: recB.generation,
-            };
-            bus.emit('carHit', { a, b, impulse: c.impulse });
-          }
-        } else {
-          if (byPhys.size !== world.cars.length) {
-            byPhys.clear();
-            for (const car of world.cars) byPhys.set(car.phys, car);
-          }
-          for (let k = 0; k < world.contacts.length; k++) {
-            const c = world.contacts[k];
-            bus.emit('carHit', { a: byPhys.get(c.a)!, b: byPhys.get(c.b)!, impulse: c.impulse });
-          }
+        if (byPhys.size !== world.cars.length) {
+          byPhys.clear();
+          for (const car of world.cars) byPhys.set(car.phys, car);
+        }
+        for (let k = 0; k < world.contacts.length; k++) {
+          const c = world.contacts[k];
+          bus.emit('carHit', { a: byPhys.get(c.a)!, b: byPhys.get(c.b)!, impulse: c.impulse });
         }
       }
     },

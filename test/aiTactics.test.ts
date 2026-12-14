@@ -13,7 +13,6 @@ import { emptyInput } from '../src/input/Keyboard';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { SHINKAI_BAY_TRACK } from '../src/track/shinkaiBayDef';
-import type { TrafficObstacle } from '../src/ai/AIDriver';
 
 const DT = 1 / 120;
 const savedCatchup = { ...CATCHUP };
@@ -21,24 +20,21 @@ const savedAI = { ...AI }, savedCompetitive = { ...COMPETITIVE_AI };
 const worlds: PhysicsWorld[] = [];
 
 it.each([
-  [1, false, false], [1, false, true], [0.94, false, false], [0.94, true, false],
-] as const)('only recovers a stuck car when trying to accelerate (skill %s, competitive %s, traffic %s)', (skill, competitive, traffic) => {
+  [1, false], [0.94, false], [0.94, true],
+] as const)('only recovers a stuck car when trying to accelerate (skill %s, competitive %s)', (skill, competitive) => {
   const route = new NetworkRoute(SHINKAI_BAY_TRACK), physics = new PhysicsWorld(route);
   worlds.push(physics);
   const car = new CarPhysics(route, physics); car.placeAt(100, -3.6);
   const driver = new AIDriver(route, -3.6, skill, 0, 1234, competitive);
-  const distant = new CarPhysics(route, physics); distant.placeAt(600, -3.6);
-  const obstacles: TrafficObstacle[] | undefined = traffic ? [{ phys: distant, s: 600, y: 0,
-    lateral: -3.6, halfWidth: 1.1, halfLength: 1.5, speedAlong: 20, latVel: 0, wrecked: false }] : undefined;
   const place = vi.spyOn(car, 'placeAt');
   // A commanded stop must not teleport the car after three seconds.
   for (let i = 0; i < 480; i++) {
-    const input = driver.drive(car, [car], i * DT, DT, 0, obstacles);
+    const input = driver.drive(car, [car], i * DT, DT, 0);
     expect(input.throttle).toBe(0);
   }
   expect(place).not.toHaveBeenCalled();
   // The physics pose is deliberately held still despite throttle: real stuck recovery still works.
-  for (let i = 0; i < 380; i++) driver.drive(car, [car], 4 + i * DT, DT, 1, obstacles);
+  for (let i = 0; i < 380; i++) driver.drive(car, [car], 4 + i * DT, DT, 1);
   expect(place).toHaveBeenCalledTimes(1);
 });
 afterEach(() => {
@@ -112,7 +108,7 @@ describe('race-aware target selection', () => {
     w.race!.cars.get(ahead)!.progress = 300;
     const spy = vi.spyOn(self.driver!, 'drive').mockReturnValue(emptyInput());
     drivingSystem(w, emptyInput).step!(DT);
-    expect(spy.mock.calls[0][6]).toBe(200);
+    expect(spy.mock.calls[0][5]).toBe(200);
   });
 });
 
@@ -137,7 +133,7 @@ function decisionRig(competitive = true) {
       others.push(other); return other;
     },
     tick(gap = 0) {
-      const input = { ...driver.drive(car, others, 0, DT, 1, undefined, gap) };
+      const input = { ...driver.drive(car, others, 0, DT, 1, gap) };
       drainNitro(car, input, DT);
       return input;
     },
@@ -208,7 +204,7 @@ describe('competitive nitro decisions and reset', () => {
     for (let k = 0; k < 400; k++) rig.tick(500);
     expect(rig.driver.pursuitPressure).toBe(0);
     const reference = new AIDriver(new NetworkRoute(SHINKAI_BAY_TRACK), 0, 1, 0, 71, true);
-    for (let k = 0; k < 400; k++) reference.drive(rig.car, rig.others, 0, DT, 1, undefined, 500);
+    for (let k = 0; k < 400; k++) reference.drive(rig.car, rig.others, 0, DT, 1, 500);
     expect(reference.pursuitPressure).toBe(0);
   });
 });

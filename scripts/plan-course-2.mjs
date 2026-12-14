@@ -30,7 +30,6 @@ async function main() {
     const { CAR } = await vite.ssrLoadModule('/src/car/carConfig.ts');
     const { createSection } = await vite.ssrLoadModule('/src/track/route.ts');
     const { getTrackDef } = await vite.ssrLoadModule('/src/tracks/registry.ts');
-    const { NetworkLaneMap } = await vite.ssrLoadModule('/src/traffic/networkLanes.ts');
 
     const def = KUROGANE_RIDGE_TRACK;
     const route = new NetworkRoute(def);
@@ -45,7 +44,7 @@ async function main() {
 
     console.log('\n=== CHECKS ===');
     const reg = getTrackDef('c2-kurogane-ridge');
-    check(reg.build().length === route.length, `registry builds the same route (${reg.name}, ${reg.defaultLaps} laps, traffic ${reg.traffic.allowed ? 'on' : 'off'})`);
+    check(reg.build().length === route.length, `registry builds the same route (${reg.name}, ${reg.defaultLaps} laps)`);
     check(route.length >= 2780 && route.length <= 2860, `lap length ${route.length.toFixed(1)} m in 2780–2860 m`);
     check(v.maxSeamGap <= 0.001, `max seam gap ${(v.maxSeamGap * 1000).toFixed(4)} mm <= 1 mm`);
     check(v.maxSeamVerticalStep <= 0.001, `max seam vertical step ${(v.maxSeamVerticalStep * 1000).toFixed(4)} mm <= 1 mm`);
@@ -60,11 +59,6 @@ async function main() {
     check(route.legalSplits.length === 1, `compiled 1 legalSplit (${route.legalSplits.map(s => s.id).join(', ')})`);
     const split = route.legalSplits[0];
     console.log(`Legal split "${split.id}": main=${split.mainLength.toFixed(2)} m vs branch=${split.branchLength.toFixed(2)} m (delta ${(split.branchLength - split.mainLength).toFixed(2)} m)`);
-
-    // Traffic lane chain integrity around the canonical loop.
-    const lanes = new NetworkLaneMap(route);
-    check(lanes.chainIds.length === 2 && lanes.chainIds.includes('fwd1') && lanes.chainIds.includes('fwd2'),
-      `traffic lane chains carry both forward lanes (${lanes.chainIds.join(', ')})`);
 
     // Starting grid straightness & barrier clearance.
     let minClear = Infinity;

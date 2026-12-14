@@ -445,19 +445,15 @@ function options(mode: Mode, next: () => void) {
     const defaults = {
       ...mode.defaultsFor(route),
       difficulty: ctx.settings.defaultDifficulty,
-      traffic: ctx.settings.defaultTraffic,
     };
     ctx.preview(ctx.players[0].loadout, 'home');
     ctx.setLook?.((ctx.options.look ?? defaults.look) as LookPresetId);
     const riskCard = el('aside', 'risk-card');
     const renderRisk = () => {
       const merged = { ...defaults, ...ctx.options };
-      const trafficAvail = mode.options.find(o => o.key === 'traffic')?.available;
-      const traffic = trafficAvail && !trafficAvail(route) ? false : merged.traffic;
       const riskOpts = {
         laps: merged.laps,
         difficulty: merged.difficulty,
-        traffic,
         look: merged.look,
         rivals: merged.rivals,
       };

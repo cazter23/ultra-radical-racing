@@ -109,16 +109,13 @@ it('does not apply deliberate drift response settings to collision slides', () =
   expect(a.heading).toBe(b.heading); expect(a.yawRate).toBe(b.yawRate);
 });
 
-it('clears drift input state on reset, placement, pool reuse, wrecking, flight and recovery', () => {
-  for (const reuse of ['reset', 'place', 'activate', 'deactivate', 'wreck', 'air', 'settled']) {
+it('clears drift input state on reset, placement, flight and recovery', () => {
+  for (const reuse of ['reset', 'place', 'air', 'settled']) {
     const physics = newPhysics(track), car = new CarPhysics(track, physics);
     try {
       car.placeAt(60, 0); car.driftInputActive = true;
       if (reuse === 'reset') { physics.reset(); car.reset(); }
       if (reuse === 'place') car.placeAt(60, 0);
-      if (reuse === 'activate') car.activateAt(0, 0, 0, 0, 30);
-      if (reuse === 'deactivate') car.deactivate();
-      if (reuse === 'wreck') car.prepareWreckStep(DT);
       if (reuse === 'air') { car.airborne = true; car.drive(emptyInput(), DT); }
       if (reuse === 'settled') car.drive(emptyInput(), DT);
       expect(car.driftInputActive, reuse).toBe(false);

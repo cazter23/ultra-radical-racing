@@ -1,5 +1,5 @@
 // C1b: Shinkai Bay Circuit (`c1-shinkai-bay`): authored route data and validator results, city-kit
-// placement from route data, seeded 6-AI races, civilian lane chains, and the strict checkpoint guard
+// placement from route data, seeded 6-AI races, and the strict checkpoint guard
 // (with its off-course warning) on the midtownBranch shortcut.
 import { afterEach, describe, expect, it } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
@@ -17,8 +17,6 @@ import { CarPhysics } from '../src/car/CarPhysics';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { SHINKAI_BAY_TRACK } from '../src/track/shinkaiBayDef';
-import { createPursuitTarget } from '../src/traffic/laneFollow';
-import { NetworkLaneMap } from '../src/traffic/networkLanes';
 
 const DT = 1 / 120;
 const SEEDS = [1234, 42, 991122] as const;
@@ -140,73 +138,6 @@ describe('C1b: AI laps of Shinkai Bay', () => {
     console.log('Shinkai hard tuned vs normal stock lap 3', { hardBest: +hardBest.toFixed(2), normalBest: +normalBest.toFixed(2) });
     expect(hardBest).toBeLessThan(normalBest - 1.5);
   }, 120_000);
-});
-
-describe('C1b: Shinkai Bay with civilian traffic', () => {
-  it.each(SEEDS)('seed %i: six cars finish 3 laps with traffic on, zero stuck resets, no long stalls, a healthy population', seed => {
-    RACE.finishGraceSeconds = 60;
-    const world = buildRaceWorld(defaultRaceSetup({ trackId: 'c1-shinkai-bay', laps: LAPS, seed, autopilot: true, traffic: { enabled: true, densityMul: 1 } }));
-    worlds.push(world.physics);
-    const systems = createStepSystems(world, new EventBus(), emptyInput, { laps: LAPS });
-    const traffic = world.traffic!;
-    expect(traffic.laneIds).toEqual(['fwd1', 'fwd2']);
-    let resets = 0;
-    world.cars.forEach(c => {
-      const place = c.phys.placeAt.bind(c.phys);
-      c.phys.placeAt = (s, lat) => { resets++; place(s, lat); };
-    });
-    const stoppedFor = world.cars.map(() => 0);
-    let longestStop = 0;
-    let samples = 0;
-    let activeSum = 0;
-    let activeMin = Infinity;
-    for (let step = 0; step < 320 / DT && world.race!.phase !== 'finished'; step++) {
-      stepWorld(world, systems, DT);
-      if (world.race!.phase !== 'racing') continue;
-      world.cars.forEach((c, k) => {
-        if (world.race!.cars.get(c)!.finishTime !== null) return;
-        stoppedFor[k] = c.phys.speed < 3 ? stoppedFor[k] + DT : 0;
-        longestStop = Math.max(longestStop, stoppedFor[k]);
-      });
-      if (step % 120 === 0) {
-        let active = 0;
-        for (const slot of traffic.pool.slots) if (slot.active) active++;
-        samples++;
-        activeSum += active;
-        activeMin = Math.min(activeMin, active);
-      }
-    }
-    const laps = world.cars.map(c => world.race!.cars.get(c)!.lapTimes);
-    console.log(`Shinkai traffic seed ${seed}`, JSON.stringify({ laps: laps.map(l => l.map(t => +t.toFixed(1))), resets, longestStop: +longestStop.toFixed(1), activeAvg: +(activeSum / samples).toFixed(1), activeMin }));
-    expect(world.race!.phase).toBe('finished');
-    for (const l of laps) expect(l).toHaveLength(LAPS);
-    expect(resets).toBe(0);
-    expect(longestStop).toBeLessThan(10);
-    expect(activeSum / samples).toBeGreaterThan(12);
-    expect(activeMin).toBeGreaterThanOrEqual(8);
-  }, 120_000);
-});
-
-describe('C1b: civilian lane chains', () => {
-  it('both right-hand forward lanes chain round the whole loop, on race edges only, without lateral jumps', () => {
-    const map = new NetworkLaneMap(route);
-    expect(map.chainIds).toEqual(['fwd1', 'fwd2']);
-    expect(map.laneIds.every(ids => ids.length === route.occurrences.length && ids.every(id => id === ids[0]))).toBe(true);
-    const out = createPursuitTarget();
-    for (let c = 0; c < map.chainIds.length; c++) {
-      map.chainPoint(c, 0, out);
-      let prevLat = out.laneCentre;
-      let maxStep = 0;
-      for (let s = 0.5; s < route.length; s += 0.5) {
-        map.chainPoint(c, s, out);
-        maxStep = Math.max(maxStep, Math.abs(out.laneCentre - prevLat));
-        prevLat = out.laneCentre;
-        expect(map.edgeIdAt(s)).not.toBe('midtownBranch');
-      }
-      // Profile changes (boulevard -> avenue, the ramp-approach lane drop, ramp -> highway -> hairpin) taper.
-      expect(maxStep).toBeLessThan(0.1);
-    }
-  });
 });
 
 /** Steers toward (x, z) at `speed` (positive steer = right = heading decreases). */

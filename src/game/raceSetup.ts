@@ -1,6 +1,6 @@
 import { PAINTS, resolveLoadout, type CarLoadout, type CarMods, type PaintSpec } from '../car/customization';
 import { LOOK_PRESET_IDS, type LookPresetId } from '../render/lookPresets';
-// Node-safe race setup: the single input describing a race (track, mode, laps, entrants, traffic,
+// Node-safe race setup: the single input describing a race (track, mode, laps, entrants,
 // optional seed and autopilot flag). URL flags are a dev shortcut that builds a RaceSetup.
 import { AI, type RaceDifficulty } from '../ai/aiConfig';
 import { AIDriver } from '../ai/AIDriver';
@@ -9,9 +9,7 @@ import { CarPhysics } from '../car/CarPhysics';
 import { getCar, type CarDef } from '../car/cars';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { DrivingRoute } from '../track/DrivingRoute';
-import { DEFAULT_TRACK_ID, findTrackDef, getTrackDef, type TrackDef } from '../tracks/registry';
-import { attachTraffic, type TrafficRuntimeOptions } from '../traffic/TrafficRuntime';
-import { TRAFFIC } from '../traffic/trafficConfig';
+import { DEFAULT_TRACK_ID, findTrackDef, getTrackDef } from '../tracks/registry';
 import { gridSlot } from './grid';
 import { RACE } from './raceConfig';
 import { createWorld, type CarEntity, type CarRole, type World } from './world';
@@ -31,11 +29,6 @@ export interface RaceEntrant {
   loadout?: CarLoadout;
 }
 
-export interface RaceTrafficSetup {
-  enabled: boolean;
-  densityMul: number;
-}
-
 export interface RaceSetup {
   trackId: string;
   mode: RaceMode;
@@ -45,8 +38,7 @@ export interface RaceSetup {
   look?: LookPresetId;
   laps: number;
   entrants: RaceEntrant[];
-  traffic: RaceTrafficSetup;
-  /** Optional u32 seed: when provided, derives AI driver seeds/phases and traffic seed deterministically. */
+  /** Optional u32 seed: when provided, derives AI driver seeds/phases deterministically. */
   seed?: number;
   /** Dev/test flag: hands the player's car to AI (?autopilot) while keeping it as `world.player`. */
   autopilot?: boolean;
@@ -63,7 +55,7 @@ export function entrantPaint(entrant: RaceEntrant, index: number): PaintSpec {
     : { base: entrant.paint ?? defaultEntrantPaint(index, entrant.driver === 'player'), finish: 'gloss' };
 }
 
-/** Builds today's default field: AI.count rivals + 1 player, skills from gridSlot, RACE.laps, traffic off. */
+/** Builds today's default field: AI.count rivals + 1 player, skills from gridSlot, RACE.laps. */
 export function defaultRaceSetup(overrides: Partial<RaceSetup> = {}): RaceSetup {
   const trackId = overrides.trackId ?? DEFAULT_TRACK_ID;
   const total = AI.count + 1;
@@ -86,16 +78,12 @@ export function defaultRaceSetup(overrides: Partial<RaceSetup> = {}): RaceSetup 
     ...(overrides.look ? { look: overrides.look } : {}),
     laps: overrides.laps ?? RACE.laps,
     entrants,
-    traffic: {
-      enabled: overrides.traffic?.enabled ?? false,
-      densityMul: overrides.traffic?.densityMul ?? 1,
-    },
     ...(overrides.seed !== undefined ? { seed: overrides.seed } : {}),
     ...(overrides.autopilot !== undefined ? { autopilot: overrides.autopilot } : {}),
   };
 }
 
-/** Parses URL query parameters (?track, ?difficulty, ?laps, ?traffic, ?autopilot, ?seed) into a RaceSetup. */
+/** Parses URL query parameters (?track, ?difficulty, ?laps, ?autopilot, ?seed) into a RaceSetup. */
 export function raceSetupFromSearch(search: string): RaceSetup {
   const params = new URLSearchParams(search);
   const trackParam = params.get('track');
@@ -115,10 +103,6 @@ export function raceSetupFromSearch(search: string): RaceSetup {
     difficulty,
     ...(look ? { look } : {}),
     laps,
-    traffic: {
-      enabled: params.has('traffic'),
-      densityMul: 1,
-    },
     autopilot: params.has('autopilot'),
     seed,
   });
@@ -157,23 +141,6 @@ export function deriveDriverSeed(setupSeed: number, entrantIndex: number): Deriv
     phase: (phaseBits / 4294967296) * Math.PI * 2,
     seed: driverSeed,
   };
-}
-
-/** Derives a deterministic u32 traffic seed from a master `setupSeed`. */
-export function deriveTrafficSeed(setupSeed: number): number {
-  return mixU32(setupSeed, 0x54524146);
-}
-
-/** Builds `TrafficRuntimeOptions` from a `RaceSetup` (or returns null when traffic should stay off). */
-export function trafficOptionsFromSetup(setup: RaceSetup, trackDef: TrackDef): TrafficRuntimeOptions | null {
-  if (!setup.traffic.enabled || !trackDef.traffic.allowed) return null;
-  const opts: TrafficRuntimeOptions = {};
-  if (setup.seed !== undefined) opts.seed = deriveTrafficSeed(setup.seed);
-  const densityMul = setup.traffic.densityMul;
-  if (densityMul !== 1) {
-    opts.capacity = Math.max(0, Math.floor(TRAFFIC.maxActive * densityMul));
-  }
-  return opts;
 }
 
 interface EntrantBuild {
@@ -227,8 +194,5 @@ export function buildRaceWorld(setup: RaceSetup, options?: RaceWorldOptions<CarE
     cars.push(car);
   }
 
-  const world = createWorld(track, cars);
-  const trafficOpts = trafficOptionsFromSetup(setup, trackDef);
-  if (trafficOpts) attachTraffic(world, trafficOpts);
-  return world;
+  return createWorld(track, cars);
 }

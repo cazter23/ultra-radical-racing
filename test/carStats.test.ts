@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
 import { CarPhysics, stepCars } from '../src/car/CarPhysics';
-import { carRatings, CIVILIAN_CAR, DEFAULT_CAR, getCar, ROSTER } from '../src/car/cars';
+import { carRatings, DEFAULT_CAR, getCar, ROSTER } from '../src/car/cars';
 import type { CarStats } from '../src/car/carStats';
 import { CAR_CCD_PREDICTION } from '../src/car/carBody';
 import { wallResponse } from '../src/car/collision';
@@ -15,7 +15,6 @@ import { restartRace } from '../src/game/restart';
 import { createStepSystems, stepWorld } from '../src/game/stepSystems';
 import { createWorld, type CarEntity } from '../src/game/world';
 import { emptyInput } from '../src/input/Keyboard';
-import { accelToPedals, createPedalOutput } from '../src/traffic/idm';
 import { DT, getTrack, newPhysics, openTrack, seededRandom, simulate, turnResponse } from './harness';
 
 const raceDefaults = { ...RACE };
@@ -256,15 +255,6 @@ it('isolates live edits between cars of the same definition and preserves stats 
     expect(b.nitro).toBe(0.35);
     expect(DEFAULT_CAR.stats.accel).toBe(34);
   } finally { physics.free(); }
-});
-
-it('inverts the civilian longitudinal model with the supplied live stats', () => {
-  const stats = { ...CIVILIAN_CAR.stats, accel: 12, brake: 31, maxSpeed: 45, drag: 0.2 };
-  const out = createPedalOutput();
-  accelToPedals(2, 20, out, false, stats);
-  expect(out.throttle).toBeCloseTo((2 + 20 * stats.drag) / (stats.accel * (1 - (20 / stats.maxSpeed) ** 2)), 12);
-  expect(out.brake).toBe(0);
-  expect(CIVILIAN_CAR.stats).toEqual(DEFAULT_CAR.stats);
 });
 
 it('uses the live player reference for presentation and safely resolves dev ids', () => {

@@ -2,8 +2,7 @@
 // Layout, widths, split fork and jump ballistics follow docs/tracks/city-circuit-2/CONCEPT.md;
 // scripts/plan-course-2.mjs validates the compiled route and generates docs/tracks/city-circuit-2/plan.svg.
 //
-// Coordinates: Y up, North = -Z, East = +X. All profiles are one-way (`direction: 1`) with persistent
-// `fwd1` and `fwd2` lane IDs so civilian traffic chains carry seamlessly around the canonical loop.
+// Coordinates: Y up, North = -Z, East = +X. All profiles are one-way (`direction: 1`).
 import type {
   AuthoredLandmark, JunctionDefinition, NetworkEdgeDefinition, NetworkRouteDefinition,
   PlanSegment, RoadProfile, VerticalSegment, XZ,
@@ -487,7 +486,6 @@ function buildKuroganeRidgeTrack(): NetworkRouteDefinition {
       ],
     },
     jumps: [{ startU: crestStartU - 0.5, endU: crestEndU + 0.5 }],
-    noTrafficSpawn: [{ startU: 150, endU: s5Len }],
   });
 
   // S5b: Coastal Turn — flared 18 m -> 16 m R = 32 m left corner (-95°) after bridge landing runout.

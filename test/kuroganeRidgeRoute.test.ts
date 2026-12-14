@@ -8,7 +8,6 @@ import { KUROGANE_RIDGE_TRACK } from '../src/track/kuroganeRidgeDef';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { createSection } from '../src/track/route';
 import { getTrackDef } from '../src/tracks/registry';
-import { NetworkLaneMap } from '../src/traffic/networkLanes';
 
 const DT = 1 / 120;
 const route = new NetworkRoute(KUROGANE_RIDGE_TRACK);
@@ -18,7 +17,7 @@ afterEach(() => {
 });
 
 describe('C2 Milestone 1: Kurogane Ridge route, geometry, split and physics gate', () => {
-  it('validates route metrics, seams, clearances, crests, junctions and forward traffic chains', () => {
+  it('validates route metrics, seams, clearances, crests and junctions', () => {
     const def = getTrackDef('c2-kurogane-ridge');
     expect(def.selectable).toBe(true);
     expect(def.biome).toBe('coastal');
@@ -37,9 +36,6 @@ describe('C2 Milestone 1: Kurogane Ridge route, geometry, split and physics gate
       if (crest.flaggedJump) expect(crest.edgeId).toBe('s5BridgeJump');
       else expect(crest.launchSpeed).toBeGreaterThan(maxNitro);
     }
-
-    const lanes = new NetworkLaneMap(route);
-    expect(lanes.chainIds).toEqual(expect.arrayContaining(['fwd1', 'fwd2']));
   });
 
   it('rewards handbrake drift over full grip through the S4 terraced switchbacks', () => {

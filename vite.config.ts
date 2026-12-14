@@ -4,9 +4,6 @@ import { configDefaults } from 'vitest/config';
 
 /** Long seeded multi-car race simulations: run by `npm run test:full`, not by `npm test`. */
 const SLOW_TESTS = [
-  'test/trafficDecks.test.ts',
-  'test/trafficRacing.test.ts',
-  'test/trafficOncoming.test.ts',
   'test/competitivePace.test.ts',
   'test/rubberBanding.test.ts',
   'test/shinkaiBay.test.ts',

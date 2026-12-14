@@ -49,7 +49,6 @@ export class RaceStage {
   private readonly spool;
   private readonly tirePan;
   private readonly rivals;
-  private readonly traffic;
   private readonly wet;
   private readonly feedback;
   private readonly reflection;
@@ -75,7 +74,6 @@ export class RaceStage {
     this.tirePan=ctx.createStereoPanner();
     this.tirePan.connect(out);
     this.rivals=world.cars.filter(c=>c!==world.player).map(car=>({car,sound:emitter(ctx,out,car.definition.id)}));
-    this.traffic=world.traffic ? emitter(ctx,out,'shinkai-rs') : null;
 
     // Two staggered wall returns. Filtering on every round trip keeps the tail dark.
     this.wet=ctx.createGain();
@@ -109,7 +107,6 @@ export class RaceStage {
     this.rivals.forEach(({sound},i) => {
       sound.exhaust = loop(this.ctx, sound.pan, buffer, buffer.duration * (i + 1) / (this.rivals.length + 1));
     });
-    if (this.traffic) this.traffic.exhaust = loop(this.ctx, this.traffic.pan, buffer);
   }
 
   reset() {
@@ -214,20 +211,5 @@ export class RaceStage {
       position(sound,p,q.x,q.y,q.z,q.vx,q.vz,w.drivetrains.get(car)?.rpm??900,
         .06+.085*(w.inputs.get(car)?.throttle??0),t);
     }
-    if(!this.traffic || !w.traffic) return;
-    let closest, dist=50;
-    for(const s of w.traffic.pool.slots) {
-      if(!s.active || s.wreckSleeping) continue;
-      const d=Math.hypot(s.x-p.x,s.z-p.z,s.y-p.y);
-      if(d<dist) { dist=d; closest=s; }
-    }
-    if (!closest) {
-      follow(this.traffic.gain.gain, 0, t);
-      if (this.traffic.exhaust) follow(this.traffic.exhaust.gain.gain, 0, t);
-      return;
-    }
-    const s=closest;
-    position(this.traffic,p,s.x,s.y,s.z,s.speed*Math.sin(s.heading),s.speed*Math.cos(s.heading),
-      950+s.speed*85,.12,t);
   }
 }

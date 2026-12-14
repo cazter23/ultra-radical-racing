@@ -9,9 +9,9 @@ import { getTrackDef } from '../src/tracks/registry';
 const route = new NetworkRoute(SHINKAI_BAY_TRACK);
 
 describe('C1b: Shinkai Bay route data', () => {
-  it('is registered as a city track that allows traffic', () => {
+  it('is registered as a city track', () => {
     const def = getTrackDef('c1-shinkai-bay');
-    expect(def).toMatchObject({ name: 'Shinkai Bay', defaultLaps: 3, traffic: { allowed: true }, tags: ['city'] });
+    expect(def).toMatchObject({ name: 'Shinkai Bay', defaultLaps: 3, tags: ['city'] });
     expect(def.build()).toBeInstanceOf(NetworkRoute);
   });
 

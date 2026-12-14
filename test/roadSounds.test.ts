@@ -16,7 +16,7 @@ it('keeps the six combustion profiles distinct and provides a fallback', () => {
   expect(voiceFor('vector-s').cylinders).toBe(10);
 });
 
-it('raises the pitch of approaching traffic and fades distant voices', () => {
+it('raises the pitch of approaching rivals and fades distant voices', () => {
   expect(doppler(20)).toBeGreaterThan(1);
   expect(doppler(-20)).toBeLessThan(1);
   expect(doppler(0)).toBe(1);

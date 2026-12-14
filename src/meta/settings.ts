@@ -75,7 +75,6 @@ export interface Settings {
   // Gameplay & Comfort
   reducedMotion: boolean;
   defaultDifficulty: DifficultySetting;
-  defaultTraffic: boolean;
 }
 
 export function defaultSettings(gfx: GfxPreset): Settings {
@@ -112,7 +111,6 @@ export function defaultSettings(gfx: GfxPreset): Settings {
     keyBindings: { ...DEFAULT_KEY_BINDINGS },
     reducedMotion: false,
     defaultDifficulty: 'normal',
-    defaultTraffic: false,
   };
 }
 
@@ -131,7 +129,7 @@ export function loadSettings(gfx: GfxPreset, storage?: StorageAdapter): Settings
     if (data?.gfx === 'low' || data?.gfx === 'high') settings.gfx = data.gfx;
     for (const key of [
       'shadows', 'bloom', 'vignette', 'drivingFx', 'speedFx', 'muted',
-      'driftCamera', 'fpsCounter', 'rumble', 'reducedMotion', 'defaultTraffic',
+      'driftCamera', 'fpsCounter', 'rumble', 'reducedMotion',
     ] as const) {
       if (typeof data?.[key] === 'boolean') settings[key] = data[key];
     }
