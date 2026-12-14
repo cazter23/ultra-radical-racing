@@ -1208,7 +1208,7 @@ export class AIDriver {
 
     const closeRacing = this.closeRacing(car, others, s);
     const profile = closeRacing ? COMPETITIVE_PACES.easy : this.profile;
-    const planningBudget = closeRacing ? Math.min(this.cornerPlanningBudget, COMPETITIVE_AI.closeRacingBudget) : this.cornerPlanningBudget;
+    const planningBudget = closeRacing ? Math.min(this.cornerPlanningBudget, this.profile.closeRacingBudget) : this.cornerPlanningBudget;
     const rawL = AI.lookAheadBase + v * (this.competitive ? profile.lookAheadPerSpeed : AI.lookAheadPerSpeed);
     const L = this.competitive && (car.stats.maxSpeed > 70 || car.stats.accel > 35) ? Math.min(48, rawL) : rawL;
     const section = this.activeBranchSplit ? this.sampleTargetAt(s, this.section) : t.sampleAt(s, this.section);
@@ -1305,7 +1305,7 @@ export class AIDriver {
     const curvView = this.activeBranchSplit ? this.branchCurvatureView : t;
     let cornerTarget = this.competitive
       ? cornerApproachSpeed(curvView, s, effectiveHorizon, v, car.stats.brake, effectiveGrip,
-          Math.min(planningBudget, closeRacing ? COMPETITIVE_AI.closeSustainedBudget : this.profile.sustainedCornerBudget) * cornerShare)
+          Math.min(planningBudget, closeRacing ? this.profile.closeSustainedBudget : this.profile.sustainedCornerBudget) * cornerShare)
       : Math.sqrt(effectiveGrip / Math.max(maxC, 1e-4));
     if (this.mistakeT > 0) {
       if (this.mistakeKind === 'earlyBrake') {
@@ -2036,10 +2036,10 @@ export class AIDriver {
     const cornerShare = Math.max(0.74, Math.min(0.99, 1 - deficit * this.profile.cornerSkillSpread - this.archetype * AI.traitJitter));
     const closeRacing = this.closeRacing(car, others, s);
     const budget = closeRacing
-      ? Math.min(this.cornerPlanningBudget, COMPETITIVE_AI.closeRacingBudget) : this.cornerPlanningBudget;
+      ? Math.min(this.cornerPlanningBudget, this.profile.closeRacingBudget) : this.cornerPlanningBudget;
     const curvView = this.activeBranchSplit ? this.branchCurvatureView : this.track;
     const runway = nitroRunwayTime(curvView, s, v, car.stats, budget * cornerShare,
-      Math.min(budget, closeRacing ? COMPETITIVE_AI.closeSustainedBudget : this.profile.sustainedCornerBudget) * cornerShare);
+      Math.min(budget, closeRacing ? this.profile.closeSustainedBudget : this.profile.sustainedCornerBudget) * cornerShare);
     const burstLimit = COMPETITIVE_AI.nitroBurstMax + tactical * COMPETITIVE_AI.nitroTacticalBurstBonus;
     if (this.nitroActive) {
       this.nitroBurstT += dt;
