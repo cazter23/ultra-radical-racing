@@ -392,9 +392,14 @@ export class CarPhysics {
   }
 
   /** Teleports the car onto the track, at rest. Also the AI's stuck reset. */
-  placeAt(s: number, lateral: number) {
+  placeAt(s: number, lateral: number, branchSplitId?: string) {
     this.placementRevision++;
-    const p = this.track.sampleAt(s, { x: 0, z: 0, tx: 0, tz: 1 });
+    const split = this.track instanceof NetworkRoute && branchSplitId
+      ? this.track.legalSplitById(branchSplitId)
+      : undefined;
+    const p = split
+      ? (this.track as NetworkRoute).sampleBranchAtCanonicalS(split.id, s, this.routeSection)
+      : this.track.sampleAt(s, this.routeSection);
     this.y = this.prevY = this.track instanceof NetworkRoute ? p.position.y : 0;
     this.vy = 0;
     this.grounded = true;
@@ -424,18 +429,32 @@ export class CarPhysics {
     this.syncBody();
     this.proj.index = -1;
     if (this.track instanceof NetworkRoute) {
-      const wrappedS = this.track.wrapS(s);
-      const occurrence = this.track.occurrences.find((o) => wrappedS < o.endS);
-      if (occurrence) {
-        const { firstSegment, segmentCount } = occurrence;
-        let segment = 0;
-        while (segment + 1 < segmentCount && this.track.sampleS[firstSegment + segment + 1] <= wrappedS) segment++;
+      let hasHint = false;
+      if (split) {
+        const splitIdx = this.track.legalSplits.indexOf(split);
+        const u = split.canonicalToBranchU(s);
+        let seg = 0;
+        while (seg + 1 < split.segmentCount && split.sampleU[seg + 1] <= u) seg++;
         const hint = this.routeProjection.hint;
-        hint.occurrence = occurrence.occurrence;
-        hint.edgeId = occurrence.edgeId;
-        hint.segment = segment;
+        hint.occurrence = -(splitIdx + 2);
+        hint.edgeId = split.branchEdgeIds[split.segEdgeIndex[seg]];
+        hint.segment = seg;
+        hasHint = true;
+      } else {
+        const wrappedS = this.track.wrapS(s);
+        const occurrence = this.track.occurrences.find((o) => wrappedS < o.endS);
+        if (occurrence) {
+          const { firstSegment, segmentCount } = occurrence;
+          let segment = 0;
+          while (segment + 1 < segmentCount && this.track.sampleS[firstSegment + segment + 1] <= wrappedS) segment++;
+          const hint = this.routeProjection.hint;
+          hint.occurrence = occurrence.occurrence;
+          hint.edgeId = occurrence.edgeId;
+          hint.segment = segment;
+          hasHint = true;
+        }
       }
-      this.projectNetwork(occurrence !== undefined);
+      this.projectNetwork(hasHint);
     } else {
       this.track.project(this.x, this.z, -1, this.proj);
     }
@@ -503,7 +522,10 @@ export class CarPhysics {
     }
     this.probeGround(dt);
     if (!this.grounded && (this.airTime > 3 || this.y < this.physics.lowestGroundY - 20)) {
-      this.placeAt(this.proj.s, this.proj.lateral);
+      const splitId = this.track instanceof NetworkRoute
+        ? this.track.legalSplitIdForHint(this.routeProjection.hint)
+        : undefined;
+      this.placeAt(this.proj.s, this.proj.lateral, splitId);
     }
     if (this.track instanceof NetworkRoute && this.grounded) this.projectNetwork(true);
     this.syncBody();
@@ -515,13 +537,17 @@ export class CarPhysics {
       useHint ? this.routeProjection.hint : undefined, this.routeProjection);
     this.projectionValid = projected !== undefined;
     if (!projected) return; // Preserve the last confirmed projection on a miss.
-    const section = this.track.sampleAt(projected.s, this.routeSection);
+    const section = this.track.sampleForProjection(projected, this.routeSection);
     this.proj.s = projected.s;
     this.proj.lateral = projected.lateral;
     this.proj.tx = section.tx;
     this.proj.tz = section.tz;
-    const occurrence = this.track.occurrences[projected.hint.occurrence];
-    this.proj.index = occurrence.firstSegment + projected.hint.segment;
+    if (projected.hint.occurrence >= 0) {
+      const occurrence = this.track.occurrences[projected.hint.occurrence];
+      this.proj.index = occurrence.firstSegment + projected.hint.segment;
+    } else {
+      this.proj.index = -1;
+    }
   }
 
   // Keep the solver's vertical stop on a barrier top or underside, including simultaneous bumps.
@@ -536,7 +562,7 @@ export class CarPhysics {
     let gap = Infinity;
     if (this.track instanceof NetworkRoute) {
       if (!this.airborne && this.projectionValid) {
-        const p = this.track.sampleAt(this.proj.s, this.routeSection);
+        const p = this.track.sampleForProjection(this.routeProjection, this.routeSection);
         // Current road only; the support point must be below the barrier top (decision 0011, section 5).
         if (p.leftBarrier && this.y >= p.position.y - 2 - CAR_HALF_WIDTH && this.y <= p.position.y + p.leftBarrier.height) {
           gap = Math.min(gap, -p.leftBarrier.offset - CAR_HALF_WIDTH + this.proj.lateral);

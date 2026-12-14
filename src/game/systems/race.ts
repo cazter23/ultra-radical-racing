@@ -111,7 +111,9 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
   const cpSection = createSection();
   /** True when the car's projected lateral lies on the race ribbon at its own route distance. */
   function onOwnRibbon(p: CarPhysics, s: number): boolean {
-    const here = world.track.sampleAt(s, cpSection);
+    const here = world.track instanceof NetworkRoute
+      ? world.track.sampleForProjection(p.routeProjection, cpSection)
+      : world.track.sampleAt(s, cpSection);
     const lat = p.proj.lateral;
     return lat >= -here.leftWidth && lat <= here.rightWidth;
   }
@@ -365,7 +367,11 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
           } else if (st.progress + ds >= t.nextCheckpoint - EPS) {
             const checkpointS = world.track.wrapS(world.track.startS + t.nextCheckpoint);
             const distanceAfter = wrappedDelta(checkpointS, s, L);
-            const at = world.track.sampleAt(checkpointS, cpSection);
+            const onBranch = world.track instanceof NetworkRoute
+              && world.track.legalSplitIdForHint(p.routeProjection.hint) !== undefined;
+            const at = onBranch
+              ? (world.track as NetworkRoute).sampleForProjection(p.routeProjection, cpSection)
+              : world.track.sampleAt(checkpointS, cpSection);
             const lat = p.proj.lateral;
             const onRoad = lat >= -(at.leftWidth + CHECKPOINT_LATERAL_MARGIN) && lat <= at.rightWidth + CHECKPOINT_LATERAL_MARGIN;
             if (onRoad && distanceAfter >= -EPS && distanceAfter <= maxStepDist) {

@@ -74,3 +74,6 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ Pass 3 (city materials & Akiba night): de-pastelled district/tower palettes and downtown atlas, nocturnal office/storefront lighting, neon-bordered Akiba signage, coastal palms, darker sidewalks, and warm sodium start-festival tent lighting.
 - ✅ Pass 4 (showroom, Car Meet & panel-less menus): sleek chrome/cyan SVG logos, dedicated Midnight Underground Car Meet venue (`carMeetStage.ts`) with neon speed-shop bays, overpass, crowd & key/rim lighting, dark-neon floating Garage bay with Night/Day studio toggle, panel-less Title/Home, smoked-glass Options with live Time-of-Day 3D preview, and cohesive Pause/Results.
 - ✅ Midnight Meet: Shinkai PA, three workshop bays, crew gatherings, wet reflections and continuous menu camera drift. Next up is player feedback on framing and readability.
+
+## 🟨 Phase 8: Course Two — Kurogane Ridge & Viaduct
+- ✅ C2 Milestone 1: dual-branch legal splits engine (`legalSplits[]`), `c2-kurogane-ridge` greybox (`2.85 km`), planner (`plan-course-2.mjs`), and greybox telemetry/sightline gate. Next: Milestone 2 `kurogane-ridge` art pass (`kuroganeKit.ts`) and 1080p loading poster.
