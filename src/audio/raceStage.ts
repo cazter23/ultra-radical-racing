@@ -122,9 +122,9 @@ export class RaceStage {
     this.cancel.abort();
     this.feedback.disconnect();
   }
-  hit(name: Take, volume:number, rate=1) {
+  hit(name: Take, volume:number, rate=1, output=this.out) {
     const b=this.buffers[name];
-    if(b) play(this.ctx,this.out,b,volume,rate);
+    if(b) play(this.ctx,output,b,volume,rate);
   }
   private release() {
     const t=this.ctx.currentTime;

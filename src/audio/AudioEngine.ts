@@ -1,3 +1,4 @@
+import { NitroSound } from './nitroSound';
 import type { World } from '../game/world';
 import type { Car } from '../car/Car';
 import { RaceStage } from './raceStage';
@@ -79,6 +80,8 @@ export function createAudioFrame(): AudioFrame {
 export class AudioEngine {
   readonly ctx: AudioContext;
   private master: GainNode;
+  private road: GainNode;
+  readonly nitro: NitroSound;
   private white: AudioBuffer;
   private brown: AudioBuffer;
 
@@ -129,13 +132,10 @@ export class AudioEngine {
   private gustWhistleDepth: GainNode;
   private screechFilter: BiquadFilterNode;
   private screechOut: GainNode;
-  private roarOsc: OscillatorNode;
-  private roarOut: GainNode;
 
   // One-shot buses (their volumes follow the sliders).
   private whooshBus: GainNode;
   private crunchBus: GainNode;
-  private nitroBus: GainNode;
 
   private wasAudible = true;
   private disposed = false;
@@ -152,6 +152,8 @@ export class AudioEngine {
     // Master -> compressor (keeps a hard crunch + engine + wind from clipping) -> speakers.
     this.master = ctx.createGain();
     this.master.gain.value = 0;
+    this.road = ctx.createGain();
+    this.road.connect(this.master);
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14;
     comp.ratio.value = 6;
@@ -194,7 +196,7 @@ export class AudioEngine {
     this.synthOut.gain.value = 0;
     this.saw.connect(gSaw).connect(this.preDrive);
     this.sub.connect(gSub).connect(this.preDrive);
-    this.preDrive.connect(shaper).connect(this.synthFilter).connect(this.synthOut).connect(this.master);
+    this.preDrive.connect(shaper).connect(this.synthFilter).connect(this.synthOut).connect(this.road);
     this.saw.start();
     this.sub.start();
 
@@ -203,7 +205,7 @@ export class AudioEngine {
     // nothing sweeps. Oscillators that share a pitch ratio are started together.
     this.evOut = ctx.createGain();
     this.evOut.gain.value = 0;
-    this.evOut.connect(this.master);
+    this.evOut.connect(this.road);
     const gainTo = (dest: AudioNode | AudioParam, value = 0) => {
       const g = ctx.createGain();
       g.gain.value = value;
@@ -250,7 +252,7 @@ export class AudioEngine {
     this.loopNoise(this.brown).connect(roadBp).connect(roadLp).connect(this.evRoadOut);
     this.tyreBed = ctx.createGain();
     this.tyreBed.gain.value = 0;
-    roadLp.connect(this.tyreBed).connect(this.master);
+    roadLp.connect(this.tyreBed).connect(this.road);
     this.evAvasRoot = sine(this.evAvasOut);
     this.evAvasFifth = sine(gainTo(this.evAvasOut, 0.6));
     for (const o of [
@@ -269,7 +271,7 @@ export class AudioEngine {
     // --- Engine: recorded loops (wired up once decoded) ------------------------
     this.sampleOut = ctx.createGain();
     this.sampleOut.gain.value = 0;
-    this.stage = new RaceStage(ctx, world, this.master, this.sampleOut);
+    this.stage = new RaceStage(ctx, world, this.road, this.sampleOut);
     void this.loadSamples();
 
     // --- Wind ------------------------------------------------------------
@@ -310,7 +312,7 @@ export class AudioEngine {
       env.connect(depth).connect(stage.gain);
       const out = ctx.createGain();
       out.gain.value = 0;
-      this.loopNoise(noise).connect(filter).connect(stage).connect(out).connect(this.master);
+      this.loopNoise(noise).connect(filter).connect(stage).connect(out).connect(this.road);
       return { out, depth };
     };
     const airGust = gust(13, AUDIO.windGustRate);
@@ -342,32 +344,14 @@ export class AudioEngine {
     this.screechFilter.Q.value = 7;
     this.screechOut = ctx.createGain();
     this.screechOut.gain.value = 0;
-    this.loopNoise(this.white).connect(this.screechFilter).connect(this.screechOut).connect(this.master);
-
-    // --- Nitro roar (sustained layer) --------------------------------------
-    const roarFilter = ctx.createBiquadFilter();
-    roarFilter.type = 'lowpass';
-    roarFilter.frequency.value = 900;
-    this.roarOsc = ctx.createOscillator();
-    this.roarOsc.type = 'sawtooth';
-    this.roarOsc.frequency.value = 58;
-    const roarOscFilter = ctx.createBiquadFilter();
-    roarOscFilter.type = 'lowpass';
-    roarOscFilter.frequency.value = 420;
-    this.roarOut = ctx.createGain();
-    this.roarOut.gain.value = 0;
-    this.loopNoise(this.brown).connect(roarFilter).connect(this.roarOut);
-    this.roarOsc.connect(roarOscFilter).connect(this.roarOut);
-    this.roarOsc.start();
-    this.roarOut.connect(this.master);
+    this.loopNoise(this.white).connect(this.screechFilter).connect(this.screechOut).connect(this.road);
 
     // --- One-shot buses ------------------------------------------------------
     this.whooshBus = ctx.createGain();
     this.crunchBus = ctx.createGain();
-    this.nitroBus = ctx.createGain();
-    this.whooshBus.connect(this.master);
-    this.crunchBus.connect(this.master);
-    this.nitroBus.connect(this.master);
+    this.whooshBus.connect(this.road);
+    this.crunchBus.connect(this.road);
+    this.nitro = new NitroSound(ctx, this.road, this.master, this.stage, this.white, this.brown);
   }
 
   /** Browsers start the context suspended until a user gesture; call this from one. */
@@ -458,6 +442,7 @@ export class AudioEngine {
   update(f: AudioFrame) {
     const audible = f.audible && !AUDIO.muted;
     this.set(this.master.gain, audible ? AUDIO.master : 0, 0.04);
+    this.nitro.update(f.boosting, f.speed, audible);
     if (!audible && !this.wasAudible) return; // already silent: nothing else to do
     this.wasAudible = audible;
 
@@ -530,14 +515,9 @@ export class AudioEngine {
     this.set(this.screechFilter.frequency, screechFilterHz(f.slip), 0.05);
     this.set(this.screechOut.gain, screechGain(f.drifting, f.slip, f.speed) * AUDIO.screech * AUDIO.effects * this.stage.scrub, 0.06);
 
-    // Nitro roar
-    this.set(this.roarOut.gain, f.boosting ? AUDIO.nitroRoarGain * AUDIO.nitro * AUDIO.effects : 0, 0.08);
-    this.set(this.roarOsc.frequency, 55 + f.speed * 0.35, 0.1);
-
     // One-shot buses follow their sliders.
     this.set(this.whooshBus.gain, AUDIO.whoosh * AUDIO.effects, 0.05);
     this.set(this.crunchBus.gain, AUDIO.crunch * AUDIO.effects, 0.05);
-    this.set(this.nitroBus.gain, AUDIO.nitro * AUDIO.effects, 0.05);
   }
 
   /** Run a short sound: wire `src -> ...nodes -> out`, schedule its stop, then free it. */
@@ -614,40 +594,5 @@ export class AudioEngine {
     thump.connect(thumpGain).connect(this.crunchBus);
     thump.start(t);
     this.finish(thump, t + 0.32, [thumpGain]);
-  }
-
-  /** Nitro ignition: a rising roar and a punch. */
-  nitroBurst() {
-    this.stage.hit('shift', .48 * AUDIO.nitro * AUDIO.effects, 2.2);
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
-
-    const src = this.noiseBurst(this.white);
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.Q.value = 0.9;
-    bp.frequency.setValueAtTime(300, t);
-    bp.frequency.exponentialRampToValueAtTime(3200, t + 0.3);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(AUDIO.nitroBurstGain, t + 0.04);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
-    src.connect(bp).connect(g).connect(this.nitroBus);
-    this.finish(src, t + 0.95, [bp, g]);
-
-    const osc = ctx.createOscillator();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(70, t);
-    osc.frequency.exponentialRampToValueAtTime(280, t + 0.35);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 900;
-    const og = ctx.createGain();
-    og.gain.setValueAtTime(0.0001, t);
-    og.gain.linearRampToValueAtTime(0.35 * AUDIO.nitroBurstGain, t + 0.05);
-    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
-    osc.connect(lp).connect(og).connect(this.nitroBus);
-    osc.start(t);
-    this.finish(osc, t + 0.75, [lp, og]);
   }
 }

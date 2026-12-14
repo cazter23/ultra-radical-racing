@@ -75,3 +75,4 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ Pass 4 (showroom, Car Meet & panel-less menus): sleek chrome/cyan SVG logos, dedicated Midnight Underground Car Meet venue (`carMeetStage.ts`) with neon speed-shop bays, overpass, crowd & key/rim lighting, dark-neon floating Garage bay with Night/Day studio toggle, panel-less Title/Home, smoked-glass Options with live Time-of-Day 3D preview, and cohesive Pause/Results.
 - ✅ Midnight Meet: Shinkai PA, three workshop bays, crew gatherings, wet reflections and continuous menu camera drift. Next up is player feedback on framing and readability.
 - ✅ Recorded race audio, six engine profiles, positional traffic, workshop ambience and mix controls. Next up is listening feedback on real devices.
+- ✅ Cinematic nitro audio adds a bass hit, speed-sensitive turbine, mix ducking and pressure release. Next up is listening feedback across cars.
