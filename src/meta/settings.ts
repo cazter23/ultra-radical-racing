@@ -9,16 +9,24 @@ export interface Settings {
   master: number;
   music: number;
   sfx: number;
+  engine: number;
+  opponents: number;
+  ambience: number;
   distance: number;
 }
 
 export function loadSettings(gfx: GfxPreset, storage?: StorageAdapter): Settings {
-  const settings: Settings = { gfx, master: 70, music: 100, sfx: 100, distance: 7.2 };
+  const settings: Settings = { gfx, master: 70, music: 100, sfx: 100, engine: 80, opponents: 80, ambience: 70, distance: 7.2 };
   try {
     const data = JSON.parse((storage ?? localStorage).getItem(KEY) ?? '{}');
     if (data?.gfx === 'low' || data?.gfx === 'high') settings.gfx = data.gfx;
-    for (const key of ['master', 'music', 'sfx'] as const) {
+    for (const key of ['master', 'music', 'sfx', 'engine', 'opponents', 'ambience'] as const) {
       if (levels.includes(data?.[key])) settings[key] = data[key];
+    }
+    // Previously SFX controlled the whole mix. Respect the old attenuation on first load.
+    if (data?.engine === undefined && levels.includes(data?.sfx)) {
+      for (const key of ['engine','opponents','ambience'] as const)
+        settings[key] = Math.round(settings[key] * settings.sfx / 1000) * 10;
     }
     if (distances.includes(data?.distance)) settings.distance = data.distance;
   } catch { /* Corrupt or unavailable storage uses defaults. */ }

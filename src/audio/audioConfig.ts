@@ -11,15 +11,18 @@ export const AUDIO = {
 
   // Per-layer volumes (0..1.5, multiplied by master).
   engine: 0.8,
-  wind: 0.8,
+  effects: 1,
+  ambience: .7,
+  opponents: .8,
+  wind: 0.48,
   screech: 0.7,
   whoosh: 0.8,
   crunch: 0.9,
   nitro: 0.8,
 
   // Engine voice. E cycles: electric motor (decision 0008), recorded petrol loops (0007), and the synth
-  // placeholder (also what 'samples' plays while the loops load or if they fail).
-  engineVoice: 'electric' as EngineVoice,
+  // placeholder (also what 'samples' plays if the loops fail).
+  engineVoice: 'samples' as EngineVoice,
 
   // Electric motor, modelled on a real EV sports car (pitch follows road speed: one gear, no shifts).
   evLevel: 0.8, // loudness of the electric voice relative to the engine layer volume
@@ -47,7 +50,7 @@ export const AUDIO = {
 
   // Recorded petrol loops (decision 0007).
   sampleLevel: 0.9, // loudness of the recorded loops relative to the engine layer volume
-  sampleCrossfade: 0.35, // share of the gap between two loops' rpms spent crossfading (0 = hard switch, 1 = whole gap)
+  sampleCrossfade: 0.82, // share of the gap between two loops' rpms spent crossfading (0 = hard switch, 1 = whole gap)
   sampleMaxPitchUp: 0.8, // a loop may play at most this much faster than recorded (0.8 = +80%)
   sampleMaxPitchDown: 0.45, // ...or this much slower (0.45 = -45%)
   sampleOffLoadGain: 0.75, // volume of the off-load (throttle lifted) loops
@@ -79,7 +82,7 @@ export const AUDIO = {
   windBuffetGain: 0.5,
   windBuffetHz: 160, // fixed lowpass cutoff
   // Whistle: a faint narrow whistle off the mirrors and seals, pitch rising with speed.
-  windWhistleGain: 0.1,
+  windWhistleGain: 0.035,
   windWhistleBaseHz: 700,
   windWhistleHzPerMps: 24, // + Hz per m/s (~2.2 kHz at top speed)
   windWhistleStart: 25, // m/s (~90 km/h) where it starts
@@ -105,5 +108,5 @@ export const AUDIO = {
   crunchFullImpact: 25, // m/s wall impact for a full-strength crunch
   crunchFullImpulse: 12, // m/s car-car impulse for a full-strength crunch
   nitroBurstGain: 0.8,
-  nitroRoarGain: 0.45,
+  nitroRoarGain: 0.26,
 };
