@@ -38,6 +38,7 @@ Race flags `track`, `car`, `paint`, `laps`, `seed`, `autopilot`, `traffic` and `
 | M | Toggle mute when race audio is enabled (not available with `?mute`) |
 | F | Speed effects on/off; HUD shows FX ON/OFF |
 | E | Cycle engine voice while race audio is enabled |
+| N | Next music track (menus and races, when audio is enabled) |
 
 ## Gamepad
 

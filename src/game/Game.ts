@@ -145,16 +145,25 @@ export class Game {
   private disposed = false;
 
   /** Yield between road, city, grid and first draw. Dev tools still construct synchronously. */
-  static async prepare(renderer: THREE.WebGLRenderer, setup: RaceSetup, pad: number | undefined, yieldFrame: () => Promise<void>) {
+  static async prepare(
+    renderer: THREE.WebGLRenderer,
+    setup: RaceSetup,
+    pad: number | undefined,
+    yieldFrame: () => Promise<void>,
+    onStage?: (stage: 'road' | 'environment' | 'grid') => void,
+  ) {
     const scene = new THREE.Scene();
     try {
       const look = setup.look ?? 'night';
       RENDER.lookPreset = look;
       Object.assign(RENDER, LOOK_PRESETS[look]);
+      onStage?.('road');
       const track = buildRoad(scene, setup.trackId);
       await yieldFrame();
+      onStage?.('environment');
       buildEnvironment(scene, track);
       await yieldFrame();
+      onStage?.('grid');
       return new Game(renderer, scene, setup, pad, track);
     } catch (error) {
       setTrackMaterialRefs(null);
@@ -243,7 +252,7 @@ export class Game {
     this.stepSystems = createStepSystems(world, this.bus, () => input.read());
     const cam = cameraSystem(world, this.bus, camera);
     const drivingFx = drivingFxSystem(world, this.bus, scene, camera);
-    if (!new URLSearchParams(location.search).has('mute')) this.sound = audioSystem(world, this.bus, kb, input);
+    if (!new URLSearchParams(location.search).has('mute')) this.sound = audioSystem(world, this.bus, kb, input, { look: setup.look ?? 'night', seed: setup.seed });
     this.frameSystems = [
       visualsSystem(world, this.bus),
       cityMotionSystem(world, this.bus, () => cityMotionState(scene)),
@@ -277,6 +286,7 @@ export class Game {
       p.placeAt(p.s, resetLateral(world, p, p.s)); // clear of rivals, civilians and wrecks
       world.player.syncVisual(1, 0, 0);
       cam.chase.snap(world.player);
+      this.sound?.resetCar();
     });
     const handleRestart = (source: PressSource) => {
       if (source === 'pad') return; // Start belongs to the shell.

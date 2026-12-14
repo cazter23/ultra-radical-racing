@@ -290,6 +290,7 @@ function makeTarget(w: number, h: number, samples: number) {
 }
 
 interface ActivePostFx {
+  bloom: UnrealBloomPass;
   grade: GradeOutputPass;
   applyPreset(): void;
 }
@@ -340,6 +341,7 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   sync(size.x, size.y);
 
   const self: ActivePostFx = {
+    bloom,
     grade,
     applyPreset() {
       preset = RENDER.gfxPreset;
@@ -370,13 +372,14 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
 /** Pushes live colour-grade uniforms from RENDER without recreating the composer. */
 export function refreshPostFx() {
   if (!active) return;
+  active.bloom.enabled = RENDER.bloomEnabled;
   const u = active.grade.uniforms;
   u.uSaturation.value = RENDER.saturation;
   u.uContrast.value = RENDER.contrast;
   u.uShadowCool.value = RENDER.shadowCool;
   u.uHighlightWarm.value = RENDER.highlightWarm;
   (u.uShadowTint.value as THREE.Color).set(RENDER.shadowTint);
-  u.uVignette.value = RENDER.vignetteStrength;
+  u.uVignette.value = RENDER.vignetteEnabled ? RENDER.vignetteStrength : 0;
 }
 
 /** Switches the graphics preset live (render scale, MSAA vs FXAA, bloom size): no reload, no new composer. */

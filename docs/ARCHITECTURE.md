@@ -126,11 +126,11 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 |---|---|---|
 | `*/…Config.ts` | Tunables as mutable objects, one file per area, next to the code they tune (see below) | none |
 | `game/Game.ts` | Builds the race from `RaceSetup`, owns bus, system lists, loop and `dispose()`. Browser-only. | everything |
-| `ui/` | Title/Menu, screen stack, circuit posters, staged race entry and Garage/setup screens. | Game, showroom, input, raceSetup |
+| `ui/` | Title/Menu, screen stack, track atlas (atlas.ts), illustrated grid posters (racePrint.ts, circuit.ts), staged race entry and Garage/setup screens. | Game, showroom, input, raceSetup |
 | `meta/garage.ts`, `meta/economy.ts` | `urr.garage.v1` builds, owned content, cash balance, purchases and race payouts. | car/customization, race events |
 | `meta/catalog.ts`, `meta/settings.ts` | Modes, 3 classes, track/car choices and `urr.settings.v1` graphics/audio/camera preferences. | tracks/registry, car/cars, render |
 | `input/menu.ts` | Keyboard/gamepad screen navigation and pause/back actions. | UI screen stack |
-| `car/models/` | Procedural model registry/builders for the six-car roster. | Three.js, car customization |
+| `car/models/` | Procedural model builders (`shapes.ts`, `extraShapes.ts`, `wheels.ts`, `bodyKits.ts`), PBR paint/chrome/glass shaders (`kit.ts`), crew graphics and 1024 px mixed-finish liveries. | Three.js, car customization |
 | `render/carMeetStage.ts`, `render/meet*.ts` | Menu parking area, workshop, display cars, animated guests and wet pavement. Showroom owns visibility, quality swaps and release. | Three.js, car models |
 | `render/garageBay.ts` | Coordinates the Bay 07 shell, lighting, tools, service lift, exterior, crew corner and loadout-driven displays for Garage and car selection. | Three.js, `garage*`, `meetKit`, `meetCars` |
 | `render/fx/`, `render/districtPasses/` | Driving effects and authored Shinkai district content. | Three.js, render config |
@@ -175,7 +175,7 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `render/tuningGarages.ts` | Crew headquarters (`REDSHIFT`, `PIXEL RIOT`, `APEX//01`), dedicated workshop atlas, shader-animated Akiba shutter/signage and drift-corner rubber buildup. | Harbour, city plan, crews, meetCars, Three.js |
 | `render/smartInfrastructure.ts` | Shinkai street technology, Shuto Skyway fittings, barrier delineators, overhead sun/shade portals and Bay Tunnel engineered interior with shader-driven fan rotors and travel-direction sequential lights. | Harbour, city plan, networkDecor, Three.js |
 | `render/tunnelLighting.ts` | Node-safe Bay Tunnel spatial sampler driving smooth portal contrast, arch rib rhythm and elevation-local bodywork lighting. | cityPlanning, smartInfrastructure |
-| `car/models/`, `car/customization.ts`, `car/showroom.ts`, `render/modelBackdrop.ts` | Procedural models, loadouts, standalone and menu previews, idle cameras and depth-tested model lettering. | Three.js, RENDER |
+| `car/models/`, `car/customization.ts`, `car/showroom.ts` | Procedural models, wheel/body-kit/paint loadouts, standalone and menu previews, idle/orbit cameras and Bay 07 studio stage. | Three.js, RENDER |
 | `ai/AIDriver.ts` | Pure-pursuit racing AI: per-driver cornering/braking/speed character, side-by-side overtaking with capsule clearance and hysteresis, wall-safe small mistakes, straight-line nitro, stuck reset, per-driver seeded RNG, and traffic/wreck avoidance (`TrafficObstacle`: closing-speed sight distance, rotated footprints, closing-gap prediction, narrow-street squeeze fallback, kinematic braking for both rivals and `?autopilot`; traffic-off paths stay bit-identical) | Track, CarPhysics (read), carBody |
 | `game/systems/dda.ts`, `ai/dda.ts` | After race progress, measures clean sectors against a calibrated Shinkai/default-car reference; publishes per-race requests and diagnostics for bounded rival assistance. | world, events, AI config |
 | `game/systems/rivalAssistance.ts` | Before driving, sends confirmed player-to-rival race gaps to bounded competitive catch-up; reset hooks clear intent. | world, AIDriver |
@@ -192,7 +192,7 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `audio/evCurves.ts` | Pure electric-car curves: motor and gear whine pitch from road speed, inverter whistle, sport-sound layer, tyre roar, low-speed warning hum; gains from speed and throttle. Node-safe. | audioConfig |
 | `audio/engineMix.ts` | Pure maths for the sampled engine: rpm crossfade weights, playback rate, on/off-load blend. Node-safe. | none |
 | `audio/engineSamples.ts` | Manifest of the engine loops (file, rpm, on/off load) and their load status. Node-safe data. | none |
-| `audio/raceStage.ts`, `roadSounds.ts`, `menuSound.ts`, `nitroSound.ts` | Car voices, spatial mix, reflections, recorded effects, showroom ambience and nitro envelopes. | Web Audio, audioConfig |
+| `audio/raceStage.ts`, `raceMusic.ts`, `raceSfx.ts`, `garageSfx.ts`, `uiSfx.ts`, `roadSounds.ts`, `menuSound.ts`, `nitroSound.ts` | Car voices, spatial mix, reflections, Day/Night race playlist, gameplay SFX, Garage SFX, shell UI/Pause/Results SFX, recorded effects, showroom ambience and nitro envelopes. | Web Audio, audioConfig |
 | `audio/AudioEngine.ts` | The Web Audio graph and one-shots: the three engine voices, loads the engine loops. Browser-only. | audioCurves, evCurves, engineMix, engineSamples |
 | `camera/cameraFx.ts`, `render/speedLineCurves.ts` | Pure shake, lag and speed-line maths. Node-safe. | configs |
 | `debug/devTools.ts` | HUD, lil-gui (edits config live), key toggles | the configs |

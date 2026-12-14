@@ -52,31 +52,33 @@ describe('2045 graphics',()=>{
   });
 
   it.each(Object.values(CAR_MODELS))('$id clears tyre cylinders on the lowest stance at full lock',model=>{
-    const {mods,paint}=resolveLoadout({carId:'shinkai-rs',slots:{stance:'stance:slammed'}});
-    const car=model.build(paint,mods);
-    const point=new THREE.Vector3(), transform=new THREE.Matrix4();
-    const hits=new Set<string>();
-    for(const spinner of car.spinners) {
-      const pivot=spinner.parent!;
-      const front=pivot.position.z>0;
-      const axle=front?model.style.front:model.style.rear;
-      for(const steer of front?[-.45,-.3,-.15,0,.15,.3,.45]:[0]){
-        pivot.rotation.y=steer;
-        car.root.updateMatrixWorld(true);
-        car.body.traverse(o=>{
-          if(!(o instanceof THREE.Mesh)) return;
-          transform.copy(pivot.matrixWorld).invert().multiply(o.matrixWorld);
-          const p=o.geometry.attributes.position;
-          for(let i=0;i<p.count;i++){
-            point.fromBufferAttribute(p,i).applyMatrix4(transform);
-            if(Math.abs(point.x)<axle.width*.51 && point.y**2+point.z**2<axle.radius**2){
-              hits.add(o.name+' '+(front?'front':'rear')+' '+steer);
+    for(const kit of ['kit:stock','kit:street','kit:widebody','kit:cyber'] as const) {
+      const {mods,paint}=resolveLoadout({carId:'shinkai-rs',slots:{stance:'stance:slammed',bodyKit:kit}});
+      const car=model.build(paint,mods);
+      const point=new THREE.Vector3(), transform=new THREE.Matrix4();
+      const hits=new Set<string>();
+      for(const spinner of car.spinners) {
+        const pivot=spinner.parent!;
+        const front=pivot.position.z>0;
+        const axle=front?model.style.front:model.style.rear;
+        for(const steer of front?[-.45,-.3,-.15,0,.15,.3,.45]:[0]){
+          pivot.rotation.y=steer;
+          car.root.updateMatrixWorld(true);
+          car.body.traverse(o=>{
+            if(!(o instanceof THREE.Mesh)) return;
+            transform.copy(pivot.matrixWorld).invert().multiply(o.matrixWorld);
+            const p=o.geometry.attributes.position;
+            for(let i=0;i<p.count;i++){
+              point.fromBufferAttribute(p,i).applyMatrix4(transform);
+              if(Math.abs(point.x)<axle.width*.51 && point.y**2+point.z**2<axle.radius**2){
+                hits.add(kit+' '+o.name+' '+(front?'front':'rear')+' '+steer);
+              }
             }
-          }
-        });
+          });
+        }
       }
+      dispose(car.root);
+      expect([...hits]).toEqual([]);
     }
-    dispose(car.root);
-    expect([...hits]).toEqual([]);
   });
 });

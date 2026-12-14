@@ -83,7 +83,7 @@ export function instruments(cluster: HTMLElement, maxK: number, redFrom: number)
       <text class="rh-dial-unit" x="${CX}" y="${CY - 44}">RPM ×1000</text>
       <path class="rh-needle" id="rh-needle" d="M${CX} ${CY - 60}V${CY - R - 4}"/>
       <text class="rh-speed" id="rh-speed" x="${CX}" y="${CY + 18}">0</text>
-      <text class="rh-dial-unit" x="${CX}" y="${CY + 36}">KM/H</text>
+      <text class="rh-dial-unit" id="rh-speed-unit" x="${CX}" y="${CY + 36}">KM/H</text>
       <g id="rh-gear-badge">
         <rect class="rh-gear-plate" x="${CX - 14}" y="${CY + 46}" width="28" height="28" rx="6"/>
         <text id="rh-gear" x="${CX}" y="${CY + 67}">1</text>
@@ -94,6 +94,7 @@ export function instruments(cluster: HTMLElement, maxK: number, redFrom: number)
     </svg>`;
   const svg = cluster.querySelector('svg')!;
   const speedEl = cluster.querySelector<SVGTextElement>('#rh-speed')!;
+  const unitEl = cluster.querySelector<SVGTextElement>('#rh-speed-unit')!;
   const revArc = cluster.querySelector<SVGPathElement>('#rh-rev-arc')!;
   const needle = cluster.querySelector<SVGPathElement>('#rh-needle')!;
   const cells = cluster.querySelectorAll<SVGPathElement>('.rh-ncell');
@@ -103,6 +104,9 @@ export function instruments(cluster: HTMLElement, maxK: number, redFrom: number)
   return {
     updateSpeed(speed: number) {
       speedEl.textContent = speedDigits(speed).trim();
+    },
+    setUnit(label: string) {
+      unitEl.textContent = label;
     },
     updateNitro(step: number) {
       cells.forEach((cell, i) => cell.style.strokeDashoffset = nitroOffsets[step][i]);

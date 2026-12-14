@@ -27,11 +27,33 @@ import {
 import { loadSettings, saveSettings } from '../src/meta/settings';
 import * as tracks from '../src/tracks/registry';
 import { TRACKS } from '../src/tracks/registry';
-import { outline } from '../src/ui/circuit';
+import { outline, startingGrid } from '../src/ui/circuit';
 
 const mode = MODES[0];
 const player = { index: 0, loadout: { carId: 'vector-s', slots: { paint: 'paint:rose' } } };
 const choices = { trackId: 'test', players: [player], options: {} };
+
+it('maps Shinkai landmarks, bay, tunnel and raised deck in race order', () => {
+  const map = outline(tracks.getTrackDef('c1-shinkai-bay'));
+  expect(map.coast).not.toBe('');
+  expect(map.streets.join('')).not.toContain('NaN');
+  expect(Math.max(...map.heights)).toBeGreaterThanOrEqual(9);
+  const [[start, end]] = map.tunnels;
+  expect(start).toBeGreaterThan(map.edges.get('shutoRamp')!);
+  expect(end).toBeLessThan(map.edges.get('skywaySweeper')!);
+  expect(map.edges.get('skywaySweeper')!).toBeLessThan(map.edges.get('harbourJump')!);
+});
+
+it('previews the actual grid with crew numbers, player paint and solo events', () => {
+  const def = tracks.getTrackDef('c1-shinkai-bay');
+  const setup = mode.toRaceSetup({ ...choices, trackId: def.id });
+  const lineup = startingGrid(def, setup);
+  expect(lineup.map(r => r.name)).toEqual(['REN', 'MIKA', 'YUZU', 'DAICHI', 'SORA', 'YOU']);
+  expect(lineup.slice(0,-1).map(r => r.number)).toEqual(['01','13','404','86','07']);
+  expect(lineup.at(-1)?.car.id).toBe(player.loadout.carId);
+  const solo = startingGrid(def, { ...setup, entrants: [{ driver: 'player', paint: 0x012345 }] });
+  expect(solo).toMatchObject([{ player: true, name: 'YOU', paint: 0x012345 }]);
+});
 
 it('plots every circuit and fixture from the timing line within the SVG margins', () => {
   for (const def of TRACKS) {

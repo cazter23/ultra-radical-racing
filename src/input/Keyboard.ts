@@ -1,3 +1,5 @@
+import { INPUT, KEY_ACTIONS, type KeyAction, type KeyBindings } from './inputConfig';
+
 export interface DriveInput {
   throttle: number; // 0..1
   brake: number; // 0..1 (also reverse when stopped)
@@ -10,6 +12,81 @@ export const emptyInput = (): DriveInput => ({ throttle: 0, brake: 0, steer: 0, 
 
 const BLOCK = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
 
+const PRESS_CANONICAL: ReadonlyArray<readonly [KeyAction, string]> = [
+  ['reset', 'KeyR'],
+  ['fx', 'KeyF'],
+  ['mute', 'KeyM'],
+  ['engineVoice', 'KeyE'],
+];
+
+const SECONDARY_FALLBACK: Readonly<Partial<Record<KeyAction, readonly [string, string]>>> = {
+  throttle: ['KeyW', 'ArrowUp'],
+  brake: ['KeyS', 'ArrowDown'],
+  steerLeft: ['KeyA', 'ArrowLeft'],
+  steerRight: ['KeyD', 'ArrowRight'],
+  handbrake: ['ShiftLeft', 'ShiftRight'],
+};
+
+/** Readable short label for a KeyboardEvent.code string. Node-safe. */
+export function formatKeyCode(code: string): string {
+  if (code.startsWith('Key') && code.length === 4) return code.slice(3);
+  if (code.startsWith('Digit') && code.length === 6) return code.slice(5);
+  switch (code) {
+    case 'ArrowUp': return '↑';
+    case 'ArrowDown': return '↓';
+    case 'ArrowLeft': return '←';
+    case 'ArrowRight': return '→';
+    case 'ShiftLeft': return 'L-Shift';
+    case 'ShiftRight': return 'R-Shift';
+    case 'ControlLeft': return 'L-Ctrl';
+    case 'ControlRight': return 'R-Ctrl';
+    case 'AltLeft': return 'L-Alt';
+    case 'AltRight': return 'R-Alt';
+    case 'Space': return 'Space';
+    case 'Backspace': return 'Bksp';
+    case 'Enter': return 'Enter';
+    default: return code;
+  }
+}
+
+/** Resolves a pressed `KeyboardEvent.code` to the canonical press-handler code. Node-safe. */
+export function resolvePressCode(code: string, bindings: KeyBindings = INPUT.keyBindings): string | null {
+  for (const [action, canonical] of PRESS_CANONICAL) {
+    if (bindings[action] === code) return canonical;
+  }
+  for (const [, canonical] of PRESS_CANONICAL) {
+    if (code === canonical) return null; // rebound away to another key
+  }
+  return code;
+}
+
+/** Pure keyboard state → DriveInput mapper using live `bindings`. Node-safe. */
+export function readKeyboardDrive(
+  down: ReadonlySet<string>,
+  out: DriveInput,
+  bindings: KeyBindings = INPUT.keyBindings,
+): DriveInput {
+  const isBoundElsewhere = (code: string, self: KeyAction) => {
+    for (const a of KEY_ACTIONS) {
+      if (a !== self && bindings[a] === code) return true;
+    }
+    return false;
+  };
+  const active = (action: KeyAction) => {
+    const primary = bindings[action];
+    if (down.has(primary)) return true;
+    const fb = SECONDARY_FALLBACK[action];
+    if (fb && primary === fb[0] && down.has(fb[1]) && !isBoundElsewhere(fb[1], action)) return true;
+    return false;
+  };
+  out.throttle = active('throttle') ? 1 : 0;
+  out.brake = active('brake') ? 1 : 0;
+  out.steer = (active('steerRight') ? 1 : 0) - (active('steerLeft') ? 1 : 0);
+  out.nitro = active('nitro');
+  out.handbrake = active('handbrake');
+  return out;
+}
+
 /** What fired a press handler: a real key, or a gamepad action button routed through `triggerPress`. */
 export type PressSource = 'key' | 'pad';
 
@@ -20,7 +97,10 @@ export class Keyboard {
 
   private readonly onKeyDown = (e: KeyboardEvent) => {
     if (BLOCK.has(e.code)) e.preventDefault();
-    if (!e.repeat) this.pressHandlers.get(e.code)?.('key');
+    if (!e.repeat) {
+      const mapped = resolvePressCode(e.code, INPUT.keyBindings);
+      if (mapped) this.pressHandlers.get(mapped)?.('key');
+    }
     this.down.add(e.code);
   };
 
@@ -58,17 +138,7 @@ export class Keyboard {
     this.pressHandlers.get(code)?.('pad');
   }
 
-  private any(...codes: string[]) {
-    return codes.some((c) => this.down.has(c));
-  }
-
   read(): DriveInput {
-    const o = this.out;
-    o.throttle = this.any('KeyW', 'ArrowUp') ? 1 : 0;
-    o.brake = this.any('KeyS', 'ArrowDown') ? 1 : 0;
-    o.steer = (this.any('KeyD', 'ArrowRight') ? 1 : 0) - (this.any('KeyA', 'ArrowLeft') ? 1 : 0);
-    o.nitro = this.any('Space');
-    o.handbrake = this.any('ShiftLeft', 'ShiftRight');
-    return o;
+    return readKeyboardDrive(this.down, this.out, INPUT.keyBindings);
   }
 }

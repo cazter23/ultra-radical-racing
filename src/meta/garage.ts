@@ -261,3 +261,28 @@ export function buyParts(
   }
   return true;
 }
+
+/** Serializes the garage save to formatted JSON for clipboard export. */
+export function exportGarage(state: GarageState): string {
+  return JSON.stringify(state, null, 2);
+}
+
+/** Parses and sanitizes an imported garage JSON string; returns null if malformed. */
+export function importGarage(raw: string): GarageState | null {
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (parsed.version !== undefined && parsed.version !== 1 && parsed.version !== 2) return null;
+    return loadGarage({
+      getItem: (k: string) => (k === KEY ? raw : null),
+      setItem() {},
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** Resets `target` in-place back to a fresh starter garage. */
+export function resetGarageState(target: GarageState): void {
+  Object.assign(target, defaultGarage());
+}

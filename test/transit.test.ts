@@ -162,9 +162,11 @@ describe('F5 elevated transit routes & schedules', () => {
     const naru = sampleTransit(SHINKAI_TRANSIT.naru, 22.0);
     expect(naru.carriages.some(c => c.visible && c.z > -336 && c.z < -240)).toBe(true);
 
-    // At t = 34.5 s (shinkaiOverpass), Shuto Express flies west beside the player (x in -132..38)
-    const shuto = sampleTransit(SHINKAI_TRANSIT.shuto, 34.5);
-    expect(shuto.carriages.some(c => c.visible && c.x > -132 && c.x < 38)).toBe(true);
+    // Calibrated to competitive ~44 s Lap 1 runs (Skyway crossing t = 23..28 s)
+    const shutoMid = sampleTransit(SHINKAI_TRANSIT.shuto, 25.0);
+    expect(shutoMid.carriages.some(c => c.visible && c.x > -132 && c.x < 38)).toBe(true);
+    const shutoWindow = [23.5, 25.0, 27.0].map(t => sampleTransit(SHINKAI_TRANSIT.shuto, t));
+    expect(shutoWindow.every(s => s.carriages.some(c => c.visible))).toBe(true);
   });
 });
 

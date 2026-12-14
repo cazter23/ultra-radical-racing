@@ -1,6 +1,6 @@
 // Pure, Node-safe gamepad mapping, input merging and button press-edge tracking.
 // Uses the W3C Gamepad API "standard" layout (Xbox / PlayStation controllers).
-import { INPUT } from './inputConfig';
+import { INPUT, type GamepadLayout } from './inputConfig';
 import type { DriveInput } from './Keyboard';
 
 export interface GamepadButtonLike {
@@ -34,7 +34,9 @@ export const GAMEPAD_ACTIONS: ReadonlyArray<readonly [button: number, code: stri
   [GAMEPAD_BUTTON.Y, 'KeyF'],
 ];
 
-export type StickTriggerConfig = Pick<typeof INPUT, 'stickDeadzone' | 'steerCurve' | 'triggerDeadzone'>;
+export type StickTriggerConfig = Pick<typeof INPUT, 'stickDeadzone' | 'steerCurve' | 'triggerDeadzone'> & {
+  gamepadLayout?: GamepadLayout;
+};
 
 /**
  * Left-stick steering with a radial deadzone and power response curve.
@@ -74,11 +76,24 @@ export function applyTrigger(btn: GamepadButtonLike | undefined, deadzone: numbe
 export function mapGamepad(pad: GamepadSnapshot, out: DriveInput, config: StickTriggerConfig = INPUT): DriveInput {
   const x = pad.axes[0] ?? 0;
   const y = pad.axes[1] ?? 0;
+  const layout = config.gamepadLayout ?? INPUT.gamepadLayout;
   out.steer = applyStickSteer(x, y, config.stickDeadzone, config.steerCurve);
-  out.throttle = applyTrigger(pad.buttons[GAMEPAD_BUTTON.RT], config.triggerDeadzone);
-  out.brake = applyTrigger(pad.buttons[GAMEPAD_BUTTON.LT], config.triggerDeadzone);
-  out.nitro = Boolean(pad.buttons[GAMEPAD_BUTTON.A]?.pressed);
-  out.handbrake = Boolean(pad.buttons[GAMEPAD_BUTTON.B]?.pressed || pad.buttons[GAMEPAD_BUTTON.RB]?.pressed);
+  if (layout === 'classic') {
+    out.throttle = pad.buttons[GAMEPAD_BUTTON.A]?.pressed ? 1 : 0;
+    out.brake = pad.buttons[GAMEPAD_BUTTON.X]?.pressed ? 1 : 0;
+    out.nitro = Boolean(pad.buttons[GAMEPAD_BUTTON.RB]?.pressed);
+    out.handbrake = Boolean(pad.buttons[GAMEPAD_BUTTON.B]?.pressed || pad.buttons[GAMEPAD_BUTTON.LB]?.pressed);
+  } else if (layout === 'bumperNitro') {
+    out.throttle = applyTrigger(pad.buttons[GAMEPAD_BUTTON.RT], config.triggerDeadzone);
+    out.brake = applyTrigger(pad.buttons[GAMEPAD_BUTTON.LT], config.triggerDeadzone);
+    out.nitro = Boolean(pad.buttons[GAMEPAD_BUTTON.LB]?.pressed);
+    out.handbrake = Boolean(pad.buttons[GAMEPAD_BUTTON.RB]?.pressed || pad.buttons[GAMEPAD_BUTTON.B]?.pressed);
+  } else {
+    out.throttle = applyTrigger(pad.buttons[GAMEPAD_BUTTON.RT], config.triggerDeadzone);
+    out.brake = applyTrigger(pad.buttons[GAMEPAD_BUTTON.LT], config.triggerDeadzone);
+    out.nitro = Boolean(pad.buttons[GAMEPAD_BUTTON.A]?.pressed);
+    out.handbrake = Boolean(pad.buttons[GAMEPAD_BUTTON.B]?.pressed || pad.buttons[GAMEPAD_BUTTON.RB]?.pressed);
+  }
   return out;
 }
 

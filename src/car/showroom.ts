@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { getCar, ROSTER } from './cars';
+import { CREWS } from './crews';
 import { carTransition } from '../render/carTransition';
 import { getCarModel } from './models';
-import { resolveLoadout, type CarLoadout } from './customization';
+import { updateCarVisual } from './models/kit';
+import { isTunerPattern } from './models/tunerLiveries';
+import { resolveLoadout, type CarLoadout, type CarMods } from './customization';
 import { clearCarMaterials } from './carMesh';
 import { disposeScene } from '../game/Game';
 import { applyLookPreset, disposeEnvironment, buildEnvironment, prepareSunMeshes, setEnvironmentSkyVisible, updateSunShadow } from '../render/environment';
@@ -83,6 +86,8 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   function syncLights() {
     const n = Math.min(1, RENDER.nightGlow);
     const gain = params || shot === 'title' || shot === 'home' ? n : 0;
+    const active = gain > 0;
+    key.visible = rim.visible = fill.visible = active;
     key.intensity = 1.05 * gain;
     rim.intensity = 1.21 * gain;
     fill.intensity = 1.4 * gain;
@@ -135,9 +140,22 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   const targetShot = (s: Shot, f: GarageFocus) => (s === 'picker' || s === 'garage') ? garageShots[f] : shots[s];
   // Build the two neighbouring models in spare frames so first-time selection
   // does not have to generate their body and wheel geometry on the input path.
-  const spares = new Map<string, typeof visual>();
+  const structModsKeyOf = (mods: CarMods) => {
+    const fam = isTunerPattern(mods.livery) ? 'tuner' : mods.livery === 'clean' ? 'clean' : `crew:${mods.livery}`;
+    return `${mods.wing}|${mods.bodyKit ?? 'stock'}|${mods.rim ?? ''}|${mods.tyreWall ?? 'stock'}|${fam}|${mods.crewNumber ?? ''}`;
+  };
+  const spares = new Map<string, { visual: typeof visual; structModsKey: string }>();
+  const deferredDisposals: THREE.Group[] = [];
+  function deferDispose(root: THREE.Group) {
+    deferredDisposals.push(root);
+  }
+  function flushDisposals() {
+    while (deferredDisposals.length) disposeScene(deferredDisposals.pop()!);
+  }
+  let disposed = false;
   let currentPaint = resolved.paint;
   let currentModsKey = JSON.stringify(resolved.mods);
+  let currentStructModsKey = structModsKeyOf(resolved.mods);
   let warmup = 0;
   let warmDelay = 0;
   function warmNeighbours(delay = 0) {
@@ -147,8 +165,8 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     const index = ROSTER.indexOf(carId);
     const neighbours = [-1, 1].map(step => ROSTER[(index + step + ROSTER.length) % ROSTER.length]);
     for (const [id, spare] of spares) {
-      if (!neighbours.includes(id)) {
-        disposeScene(spare.root);
+      if (!neighbours.includes(id) || spare.structModsKey !== currentStructModsKey) {
+        deferDispose(spare.visual.root);
         spares.delete(id);
       }
     }
@@ -156,10 +174,15 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     if (!id || !window.requestIdleCallback) return;
     const schedule = () => {
       warmDelay = 0;
-      const mods = JSON.parse(currentModsKey);
+      const mods = JSON.parse(currentModsKey) as CarMods;
+      const modsStructKey = currentStructModsKey;
       warmup = window.requestIdleCallback(() => {
         warmup = 0;
-        spares.set(id, getCarModel(getCar(id).model).build(currentPaint, mods));
+        if (disposed || modsStructKey !== currentStructModsKey) return;
+        spares.set(id, {
+          visual: getCarModel(getCar(id).model).build(currentPaint, mods),
+          structModsKey: modsStructKey,
+        });
         warmNeighbours();
       });
     };
@@ -167,15 +190,104 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     else schedule();
   }
   warmNeighbours();
+
+  // Pre-build Bay 07 and compile all garage + car livery shader variants in idle time
+  // Pre-build Bay 07 and incrementally warm garage/livery/crew/tyre shaders once the player
+  // reaches Home (never during Title, so pressing Enter on Title stays instant).
+  let garageWarmupGroup: THREE.Group | null = null;
+  let garageWarmed = false;
+  let garageWarmStep = 0;
+  let garageWarmDelay = 0;
+  let garageWarmIdle = 0;
+  function ensureWarmupGroup() {
+    if (garageWarmupGroup) return garageWarmupGroup;
+    const group = new THREE.Group();
+    const model = getCarModel('arcade-coupe');
+    const tuner = resolveLoadout({ carId: 'shinkai-rs', slots: { livery: 'livery:stripes', tyreWall: 'tyre:tread7' } });
+    const crew = resolveLoadout({ carId: 'shinkai-rs', slots: { livery: `livery:${CREWS[0].id}` } });
+    group.add(model.build(tuner.paint, tuner.mods).root, model.build(crew.paint, crew.mods).root);
+    garageWarmupGroup = group;
+    return group;
+  }
+  function compileInGarageContext(target: THREE.Object3D) {
+    const bay = ensureGarageBay();
+    if (!bay) return;
+    const wasMeeting = shot === 'title' || shot === 'home';
+    const prevShadow = renderer.shadowMap.enabled;
+    if (wasMeeting) {
+      stageKit?.setVisible(false);
+      bay.setVisible(true);
+    }
+    const prevTarget = renderer.getRenderTarget();
+    key.visible = rim.visible = fill.visible = false;
+    renderer.shadowMap.enabled = false;
+    renderer.setRenderTarget(fx.composer.renderTarget1);
+    renderer.compile(target, camera, scene);
+    renderer.setRenderTarget(prevTarget);
+    renderer.shadowMap.enabled = prevShadow;
+    if (wasMeeting) {
+      bay.setVisible(false);
+      stageKit?.setVisible(true);
+    }
+    syncLights();
+  }
+  function runNextWarmStep(): boolean {
+    if (params || disposed || garageWarmed) return false;
+    if (garageWarmStep === 0) {
+      ensureGarageBay();
+      garageWarmStep = 1;
+      return true;
+    }
+    if (garageWarmStep === 1) {
+      const bay = ensureGarageBay();
+      if (bay) compileInGarageContext(bay.root);
+      garageWarmStep = 2;
+      return true;
+    }
+    if (garageWarmStep === 2) {
+      ensureWarmupGroup();
+      compileInGarageContext(visual.root);
+      garageWarmStep = 3;
+      return true;
+    }
+    const extra = ensureWarmupGroup();
+    compileInGarageContext(extra);
+    garageWarmStep = 4;
+    garageWarmed = true;
+    return false;
+  }
+  function scheduleGarageWarmup(delay = 500) {
+    if (params || disposed || garageWarmed) return;
+    if (garageWarmDelay) { window.clearTimeout(garageWarmDelay); garageWarmDelay = 0; }
+    if (garageWarmIdle) { window.cancelIdleCallback(garageWarmIdle); garageWarmIdle = 0; }
+    const step = () => {
+      garageWarmDelay = 0;
+      const tick = () => {
+        garageWarmIdle = 0;
+        if (runNextWarmStep() && !disposed) {
+          garageWarmDelay = window.setTimeout(step, 50);
+        }
+      };
+      if (window.requestIdleCallback) {
+        garageWarmIdle = window.requestIdleCallback(tick, { timeout: 600 });
+      } else {
+        tick();
+      }
+    };
+    if (delay > 0) garageWarmDelay = window.setTimeout(step, delay);
+    else step();
+  }
   let pending: ReturnType<typeof resolveLoadout> | undefined;
   let selectedAt = 0;
   const setShot = (next: Shot) => {
     wake();
+    if (shot === next) return;
     const meeting = next === 'title' || next === 'home';
     if (meeting) {
       garageBay?.setVisible(false);
       stageKit?.setVisible(true);
       setEnvironmentSkyVisible(true);
+      if (next === 'home' && !garageWarmed) scheduleGarageWarmup(500);
     } else {
       stageKit?.setVisible(false);
       setEnvironmentSkyVisible(false);
@@ -183,9 +295,9 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
       bay?.setCar(preview);
       bay?.setVisible(true);
       bay?.markReflectionDirty();
+      if (!garageWarmed) scheduleGarageWarmup(0);
     }
     shadowDirty = true;
-    if (shot === next) return;
     current[0] += dragYaw;
     current[2] += dragPitch;
     dragYaw = targetDragYaw = 0;
@@ -222,27 +334,57 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   fit();
   const install = (next: ReturnType<typeof resolveLoadout>) => {
     const { car, paint, mods } = next;
-    scene.remove(visual.root);
     const modsKey = JSON.stringify(mods);
-    const rebuildSpares = paint.base !== currentPaint.base || paint.finish !== currentPaint.finish || paint.accent !== currentPaint.accent || modsKey !== currentModsKey;
-    if (rebuildSpares) {
-      for (const spare of spares.values()) disposeScene(spare.root);
-      spares.clear();
-      currentPaint = paint;
-      currentModsKey = modsKey;
-      disposeScene(visual.root);
-    } else if (params) disposeScene(visual.root);
-    else spares.set(carId, visual);
-    visual = spares.get(car.id) ?? getCarModel(car.model).build(paint, mods);
+    const nextStructModsKey = structModsKeyOf(mods);
+    const paintChanged = paint.base !== currentPaint.base || paint.finish !== currentPaint.finish
+      || paint.accent !== currentPaint.accent || paint.flop !== currentPaint.flop || modsKey !== currentModsKey;
+    const inPlace = car.id === carId && nextStructModsKey === currentStructModsKey
+      && updateCarVisual(visual, paint, getCarModel(car.model).style, mods);
+    if (inPlace) {
+      if (paintChanged) {
+        currentPaint = paint;
+        currentModsKey = modsKey;
+        stageKit?.setHero(carId, paint.base, visual);
+        garageBay?.markReflectionDirty();
+        caption.textContent = `${getCarModel(car.model).name} · ${paint.finish}`;
+      }
+      preview = next;
+      garageBay?.setCar(preview);
+      return;
+    }
+
+    const carChanged = car.id !== carId;
+    const structChanged = nextStructModsKey !== currentStructModsKey;
+    const oldVisual = visual;
+    scene.remove(oldVisual.root);
+    if (params || !carChanged) {
+      deferDispose(oldVisual.root);
+    } else {
+      const prevSpare = spares.get(carId);
+      if (prevSpare) deferDispose(prevSpare.visual.root);
+      spares.set(carId, { visual: oldVisual, structModsKey: currentStructModsKey });
+    }
+    const cached = spares.get(car.id);
     spares.delete(car.id);
+    if (cached && cached.structModsKey === nextStructModsKey
+      && updateCarVisual(cached.visual, paint, getCarModel(car.model).style, mods)) {
+      visual = cached.visual;
+    } else {
+      if (cached) deferDispose(cached.visual.root);
+      visual = getCarModel(car.model).build(paint, mods);
+    }
+    currentPaint = paint;
+    currentModsKey = modsKey;
     carId = car.id;
-    stageKit?.setHero(carId,paint.base,visual);
-    warmNeighbours(rebuildSpares ? 350 : 0);
+    currentStructModsKey = nextStructModsKey;
+    stageKit?.setHero(carId, paint.base, visual);
+    if (carChanged || structChanged) warmNeighbours(structChanged ? 150 : 0);
     preview = next;
     garageBay?.setCar(preview);
+    garageBay?.markReflectionDirty();
     place();
     prepareSunMeshes(visual.root);
-    shadowDirty = true;
+    if (shot === 'title' || shot === 'home' || Boolean(params)) shadowDirty = true;
     caption.textContent = `${getCarModel(car.model).name} · ${paint.finish}`;
     fit();
   };
@@ -292,7 +434,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   window.addEventListener('pointercancel', stopDrag);
   window.addEventListener('blur', stopDrag);
 
-  let angle = 0.88, last = performance.now(), raf = 0, disposed = false;
+  let angle = 0.88, last = performance.now(), raf = 0;
   const frame = (now: number) => {
     if (disposed) return;
     if (stageKit && stageKit.low !== (RENDER.gfxPreset === 'low')) {
@@ -310,6 +452,9 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
       garageBay = buildGarageBay(scene, RENDER.gfxPreset === 'low', camera);
       garageBay.setCar(preview);
       garageBay.setVisible(wasVisible);
+      garageWarmed = false;
+      garageWarmStep = 0;
+      scheduleGarageWarmup(0);
     }
     const frameDt = Math.min(0.05, Math.max(0.001, (now - prevFrame) / 1000));
     prevFrame = now;
@@ -372,6 +517,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     const animate = inGarage && !reduced.matches;
     glide?.frame(now, animate);
     fx.composer.render();
+    flushDisposals();
     if (pending) {
       if (animate) glide?.remember();
       switchCar(pending);
@@ -406,8 +552,15 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     if (hint) hint.innerHTML = oldHint;
     if (warmDelay) window.clearTimeout(warmDelay);
     if (warmup) window.cancelIdleCallback(warmup);
-    for (const spare of spares.values()) disposeScene(spare.root);
+    if (garageWarmDelay) window.clearTimeout(garageWarmDelay);
+    if (garageWarmIdle) window.cancelIdleCallback(garageWarmIdle);
+    for (const spare of spares.values()) disposeScene(spare.visual.root);
     spares.clear();
+    flushDisposals();
+    if (garageWarmupGroup) {
+      disposeScene(garageWarmupGroup);
+      garageWarmupGroup = null;
+    }
     releaseStage();
     if (garageBay) {
       garageBay.dispose();

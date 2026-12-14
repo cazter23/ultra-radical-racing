@@ -49,6 +49,7 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ Six-car, three-class roster with class-matched rivals, Garage navigation and car-select ratings; Garage 2.0 adds Paint/Wheels/Body/Tune categories, loadout parts and performance tiers.
 - ✅ Cash economy: starting balance, race purses, style bonuses, risk multipliers, and car/part/tune purchases.
 - ✅ In-race HUD ("Shinkai Street Spec"): swept segmented SVG tach/speedo/nitro cluster, borderless floating minimap with car-colored rivals, kinetic rank/callouts, and a top-right live lap timing tower for player and rivals.
+- ✅ Settings redesign (Phases 1–3): tabbed Settings screen (`Graphics`, `Audio`, `Camera & HUD`, `Controls`, `Gameplay`) with Q/E + LB/RB tab switching, fullscreen, speed units (`KM/H`/`MPH`), HUD layout, FPS counter, reduced motion, Quick Race defaults, save export/import/reset, gamepad layout presets, and click-to-rebind keyboard controls.
 - ⬜ G5 modes/time trial and G8 challenges remain future progression work.
 
 ## 🟨 Phase 7: Shinkai 2045 city and district pass
@@ -76,5 +77,12 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ Midnight Meet: Shinkai PA, three workshop bays, crew gatherings, wet reflections and continuous menu camera drift. Next up is player feedback on framing and readability.
 - ✅ Bay 07 Garage now has a furnished after-hours workshop, raised project car, live setup displays and a wet expressway apron. Next up is player feedback on lighting and framing.
 - ✅ Menu/Garage optimization: removed nested CSS blur, gated static shadow maps/sky dome/Garage `Reflector` updates, switched `carTransition` blits to on-demand, lazy-built Bay 07 with compact sign atlas & lighter floor textures.
+- ✅ Car models, paints & liveries: per-axle tight wheel arches, spline-smoothed bodies, translucent cockpit glass with interior/roll-cage, burnt-titanium exhausts, 6 forged rims with two-tone lips & slotted rotors, tyre sidewall rings/lettering, 4 body kits, 24 paints with finish/flop/accent overrides, and 1024 px anti-aliased mixed-finish liveries.
+- ✅ Shinkai C1 atlas and race entry use current location photos, route data, time-of-day prints and the actual starting grid. Next up is original branding for the next course.
+- ✅ Shinkai readability pass & Course Two (`c2-kurogane-ridge`) spec: per-junction honest signage with steel-truss/corrugated gantry backs, T-wall directional LED chevrons, `150 m / 75 m` braking boards, competitive-timed `Shuto Express`, and `docs/tracks/city-circuit-2/CONCEPT.md` locked; next is dual-branch legal splits + Course Two greybox.
 - ✅ Recorded race audio, six engine profiles, positional traffic, workshop ambience and mix controls. Next up is listening feedback on real devices.
+- ✅ Full 12-track OST (`shinkai-menu[-2,-3].mp3`, `shinkai-night-1..3.mp3`, `shinkai-dusk-1..3.mp3`, `shinkai-day-1..3.mp3`) wired as 3-track shuffled playlists per mode/time-of-day with Bay 07 / Bay Tunnel lowpass, `N` track skip, and Settings music volume control. Next up is listening balance feedback on real devices.
+- ✅ Procedural in-race gameplay SFX (`raceSfx.ts`): jump takeoff/landing, lap/final-lap chimes, wrong-way radar pulse, layered countdown/go/finish stabs, nitro-full ping, and car-reset whoosh. Next up is Garage and Results UI SFX.
+- ✅ Bay 07 Garage & customization SFX (`garageSfx.ts`): CC0 recorded workshop foley (`public/audio/garage/`), reused car/engine recordings, and FM-glass room chimes. Next up is Menu/Pause/Results SFX.
 - ✅ Cinematic nitro audio adds a bass hit, speed-sensitive turbine, mix ducking and pressure release. Next up is listening feedback across cars.
+- ✅ Shell UI, Pause & Post-Race Results SFX (`uiSfx.ts`): FM-glass menu navigation, pitch-stepped options, Bay 07 transitions, Pause/Resume cues, and podium/payout/record stings on a shell-lifetime `AudioContext`. Next up is live playtest mix balance across all SFX passes.

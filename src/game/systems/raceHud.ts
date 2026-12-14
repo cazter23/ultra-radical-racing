@@ -7,7 +7,7 @@ import { DRIVETRAIN } from '../../car/drivetrainConfig';
 import type { DrivingRoute } from '../../track/DrivingRoute';
 import type { GameBus } from '../events';
 import { FX } from '../fx';
-import { RACE } from '../raceConfig';
+import { HUD, RACE, type SpeedUnit } from '../raceConfig';
 import { trackDefForRoute } from '../../tracks/registry';
 import type { System } from '../system';
 import type { World } from '../world';
@@ -39,6 +39,10 @@ const GAP_REFRESH_INTERVAL = 0.25;
 const LAP_ROW_FLASH_SEC = 1.6;
 const NITRO_GAIN_FLASH_SEC = 0.45;
 const SHIFT_POP_SEC = 0.12;
+
+export function convertSpeed(mps: number, unit: SpeedUnit = HUD.speedUnit): number {
+  return unit === 'mph' ? mps * 2.23693629 : mps * 3.6;
+}
 
 export function ordinal(n: number): string {
   const mod100 = n % 100;
@@ -639,6 +643,8 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
   let lastAheadCs = NaN;
   let lastBehindCs = NaN;
   let lastSpeed = NaN;
+  let lastUnit: SpeedUnit | '' = '';
+  let lastLayout = '';
   let lastGear = '';
   let lastNitroStep = -1;
 
@@ -746,8 +752,17 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
   }
 
   function updateCluster(dt: number) {
+    if (HUD.layout !== lastLayout) {
+      lastLayout = HUD.layout;
+      root.dataset.layout = lastLayout;
+    }
+    if (HUD.speedUnit !== lastUnit) {
+      lastUnit = HUD.speedUnit;
+      cluster.setUnit(lastUnit === 'mph' ? 'MPH' : 'KM/H');
+      lastSpeed = NaN;
+    }
     const p = world.player.phys;
-    const speed = Math.round(presentationSpeed(p.speed, p.stats) * 3.6);
+    const speed = Math.round(convertSpeed(presentationSpeed(p.speed, p.stats), HUD.speedUnit));
     if (speed !== lastSpeed) {
       lastSpeed = speed;
       cluster.updateSpeed(speed);

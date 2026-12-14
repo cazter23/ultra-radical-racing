@@ -80,13 +80,13 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
     else emitPedestrianSkybridge(batches, o.span);
   }
 
-  // Sign gantries (same boxes as the flat placer).
+  // Sign gantries (open steel trusses matching M6b fork gantries, never flat black slabs).
   for (const g of plan.gantries) {
     const H = g.height;
-    for (const [px, pz] of g.pillars) batches.dark.push({ x: px, y: H / 2, z: pz, yaw: g.yaw, sx: 0.8, sy: H, sz: 0.8 });
+    for (const [px, pz] of g.pillars) batches.trusses.push({ x: px, y: H / 2, z: pz, yaw: g.yaw, sx: 0.72, sy: H, sz: 0.72 });
     const mid = (g.R - g.L) / 2;
     const span = g.L + g.R;
-    batches.dark.push({ x: g.x + g.rx * mid, y: H, z: g.z + g.rz * mid, yaw: g.yaw, sx: span + 0.8, sy: 0.9, sz: 0.9 });
+    batches.trusses.push({ x: g.x + g.rx * mid, y: H, z: g.z + g.rz * mid, yaw: g.yaw, sx: span + 0.8, sy: 0.85, sz: 0.72 });
     batches.glow.push({ x: g.x + g.rx * mid, y: H - 0.5, z: g.z + g.rz * mid, yaw: g.yaw, sx: span, sy: 0.12, sz: 0.14, color: neon(rnd, g.x, g.z) });
     const panels = span > 32 ? 3 : 2;
     for (let k = 0; k < panels; k++) {

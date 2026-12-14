@@ -68,16 +68,25 @@ export function option<T extends Value>(name: string, values: readonly T[], curr
   change: (value: T) => void, label: (v: T) => string = v => typeof v === 'boolean' ? v ? 'On' : 'Off' : String(v)) {
   const row = el('button', 'option');
   const value = el('strong', '', label(current));
+  const syncFill = () => {
+    if (values.length > 2) {
+      const idx = Math.max(0, values.indexOf(current));
+      row.style.setProperty('--fill', String(idx / (values.length - 1)));
+      row.classList.add('metered');
+    }
+  };
   const cycle = (delta: number) => {
     current = values[(values.indexOf(current) + delta + values.length) % values.length];
     value.textContent = label(current);
+    syncFill();
     change(current);
   };
   const prev = el('span', '', '‹');
   row.append(el('b', '', name), prev, value, el('span', '', '›'));
+  syncFill();
   row.onclick = e => cycle(e.target === prev ? -1 : 1);
   cycles.set(row, cycle);
-  return Object.assign(row, { select(v: T) { current = v; value.textContent = label(v); change(v); } });
+  return Object.assign(row, { select(v: T) { current = v; value.textContent = label(v); syncFill(); change(v); } });
 }
 
 function footer(back: () => void, picker: boolean, backLabel = 'Back') {
@@ -108,33 +117,95 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
   let body: HTMLElement;
   let ctx: Context;
   let cursor = -1;
+  let ready = false;
   const buttons = () => [...body.querySelectorAll<HTMLButtonElement>('button:enabled:not([tabindex="-1"])')];
+  const goBack = () => {
+    if (!style.includes('pause')) ctx.playUiSfx?.('back');
+    back(ctx);
+  };
   return {
     mount(root, context) {
       ctx = context;
+      ready = false;
       const prev = root.dataset.screen ?? '';
       const seamless = (prev === 'title' && style === 'home') || (prev === 'home' && style === 'title');
       root.className = style;
       root.dataset.screen = style;
       body = el('article');
+      body.addEventListener('focusin', e => {
+        if (!ready || !(e.target instanceof HTMLButtonElement) || e.target.disabled) return;
+        if (style === 'picker' && e.target.closest('.cards')) return;
+        ctx.playUiSfx?.('move');
+      });
+      body.addEventListener('click', e => {
+        const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('button') : null;
+        if (!btn || btn.disabled || btn.classList.contains('option') || btn.dataset.noUiConfirm !== undefined) return;
+        if (style === 'picker' && (btn.closest('.cards') || btn.closest('.swatches')
+          || btn.classList.contains('buy-btn') || btn.classList.contains('revert-btn'))) return;
+        ctx.playUiSfx?.('confirm');
+      });
       if (title) body.append(el('h1', '', title));
       root.append(body);
       if (!seamless) root.append(el('div', 'wipe'));
       draw(body, ctx);
-      if (style !== 'title') root.append(footer(() => back(ctx), style === 'picker', opts?.backLabel));
+      if (style !== 'title') root.append(footer(goBack, style === 'picker', opts?.backLabel));
       const all = buttons();
       (all[cursor] ?? all.find(b => b.hasAttribute('autofocus')) ?? all[0])?.focus();
+      ready = true;
     },
     unmount() {
+      ready = false;
       cursor = buttons().findIndex(b => b === document.activeElement);
       body.replaceChildren();
     },
     onInput(action: Action) {
-      if (action === 'back') return back(ctx);
+      if (action === 'back') return goBack();
       const all = buttons();
       const active = all.find(b => b === document.activeElement) ?? all[0];
       if (!active) return;
       if (action === 'confirm' || action === 'start') return active.click();
+      if (action === 'tabPrev' || action === 'tabNext') {
+        const tabButtons = all.filter(b => b.closest('.tabs'));
+        if (!tabButtons.length) return;
+        const curIdx = Math.max(0, tabButtons.findIndex(b => b.classList.contains('active')));
+        const nextTab = tabButtons[wrap(curIdx + (action === 'tabPrev' ? -1 : 1), tabButtons.length)];
+        nextTab.click();
+        nextTab.focus();
+        return;
+      }
+      if (style.includes('settings')) {
+        const tabButtons = all.filter(b => b.closest('.tabs'));
+        const panelBtns = all.filter(b => b.closest('.settings-panel'));
+        const actionBtns = all.filter(b => b.closest('.settings-actions'));
+        if (tabButtons.includes(active)) {
+          if (action === 'left' || action === 'right') {
+            const nextTab = tabButtons[wrap(tabButtons.indexOf(active) + (action === 'left' ? -1 : 1), tabButtons.length)];
+            nextTab.click();
+            nextTab.focus();
+            return;
+          }
+          if (action === 'down') return (panelBtns[0] ?? actionBtns[0])?.focus();
+          if (action === 'up') return (actionBtns[0] ?? panelBtns.at(-1))?.focus();
+        }
+        if (panelBtns.includes(active)) {
+          const cycle = cycles.get(active);
+          if (cycle && (action === 'left' || action === 'right')) return cycle(action === 'left' ? -1 : 1);
+          const idx = panelBtns.indexOf(active);
+          if (action === 'up') {
+            return (panelBtns[idx - 1] ?? tabButtons.find(b => b.classList.contains('active')) ?? tabButtons[0])?.focus();
+          }
+          if (action === 'down') {
+            return (panelBtns[idx + 1] ?? actionBtns[0])?.focus();
+          }
+        }
+        if (actionBtns.includes(active)) {
+          if (action === 'left' || action === 'right') {
+            return actionBtns[wrap(actionBtns.indexOf(active) + (action === 'left' ? -1 : 1), actionBtns.length)].focus();
+          }
+          if (action === 'up') return (panelBtns.at(-1) ?? tabButtons.find(b => b.classList.contains('active')))?.focus();
+          if (action === 'down') return (tabButtons.find(b => b.classList.contains('active')) ?? tabButtons[0])?.focus();
+        }
+      }
       if (style === 'picker') {
         const cards = all.filter(b => b.closest('.cards'));
         const classTabs = all.filter(b => b.closest('.tabs'));

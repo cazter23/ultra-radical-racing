@@ -1,3 +1,4 @@
+import { resultsTier } from '../audio/uiSfx';
 import { gridIdentities, paintBadge } from '../game/racerIdentity';
 import type { Car } from '../car/Car';
 import { resolveLoadout } from '../car/customization';
@@ -8,10 +9,10 @@ import { formatTime, formatUnfinishedGap, ordinal } from '../game/systems/raceHu
 import { EVENTS, MODES } from '../meta/catalog';
 import { formatCash, formatSignedCash, type RacePayout } from '../meta/economy';
 import { recordRaceProgress, type PersonalBest } from '../meta/garage';
-import { distances, levels } from '../meta/settings';
 import { getTrackDef, trackDefForRoute } from '../tracks/registry';
+import { settings } from './settingsScreen';
 import { picker, setup } from './setup';
-import { button, content, el, list, option, roll, screen } from './widgets';
+import { button, content, el, list, roll, screen } from './widgets';
 
 function logo() {
   return el('h1', 'logo', 'Ultra Radical Racing');
@@ -94,33 +95,13 @@ export function mainMenu() {
   }, ctx => ctx.nav.replace(title()), { backLabel: 'Title' });
 }
 
-export function settings() {
-  return screen('board', 'Settings', (body, ctx) => {
-    const s = ctx.settings;
-    // No music exists yet, so there is no Music slider; the stored value is kept for when it does.
-    const volume = (key: 'master' | 'sfx' | 'engine' | 'opponents' | 'ambience') =>
-      option(key, levels, s[key], value => { s[key] = value; ctx.applySettings(); }, v => v + '%');
-    const controls = el('aside');
-    controls.append(el('h2', '', 'Controls'));
-    for (const [name, keys, pad] of [
-      ['Steer', 'A / D', 'Left stick'], ['Accelerate', 'W', 'RT'], ['Brake / Reverse', 'S', 'LT'],
-      ['Drift', 'Shift', 'B / RB'], ['Nitro', 'Space', 'A'], ['Reset car', 'R', 'View'],
-      ['Effects', 'F', 'Y'], ['Pause', 'Esc', 'Start'],
-    ]) {
-      const line = el('div');
-      line.append(el('b', '', name), el('span', '', keys), el('span', '', pad));
-      controls.append(line);
-    }
-    body.append(list(option('Graphics', ['low', 'high'] as const, s.gfx, v => { s.gfx = v; ctx.applySettings(); }),
-      option('Camera distance', distances, s.distance, v => { s.distance = v; ctx.applySettings(); }, v => v + ' m'),
-      volume('master'), volume('engine'), volume('opponents'), volume('ambience'), volume('sfx'),
-      button('Done', () => ctx.nav.pop(), 'primary')), controls);
-  });
-}
+export { settings };
 
 export function pause() {
   return screen('board pause', 'Paused', (body, ctx) => {
-    body.append(list(button('Resume', ctx.resume), button('Restart', ctx.retry),
+    const resumeBtn = button('Resume', ctx.resume);
+    resumeBtn.dataset.noUiConfirm = '1';
+    body.append(list(resumeBtn, button('Restart', ctx.retry),
       button('Settings', () => ctx.nav.push(settings())), button('Quit to menu', () => ctx.home())));
   }, ctx => ctx.resume());
 }
@@ -171,6 +152,15 @@ export function results(
     if (trackId && payout && !payout.autopilot && !progress) {
       progress = recordRaceProgress(ctx.garage, trackId, carId, playerResult);
       if (progress.lapImproved || progress.raceImproved || progress.unlocked.length) ctx.saveGarage();
+    }
+    ctx.playUiSfx?.(resultsTier(place));
+    const hasPayout = Boolean(payout && !payout.autopilot && payout.total > 0);
+    const hasRecord = Boolean(progress && (progress.lapImproved || progress.raceImproved || progress.unlocked.length > 0));
+    if (hasPayout) {
+      setTimeout(() => { if (body.isConnected) ctx.playUiSfx?.('payout'); }, 360);
+    }
+    if (hasRecord) {
+      setTimeout(() => { if (body.isConnected) ctx.playUiSfx?.('record'); }, hasPayout ? 740 : 400);
     }
     const podium = el('h1', 'podium');
     podium.append(el('strong', '', String(place)), el('sup', '', ordinal(place).replace(/^\d+/, '')),

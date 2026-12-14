@@ -215,6 +215,10 @@ export interface NetworkRouteDefinition {
   shopCorners?: readonly { kind: 'billboard' | 'plaza'; x: number; z: number }[];
   /** Optional bay water + seawall for 'city' presentation (C1a-5, M8). Visual only. */
   waterfront?: WaterfrontDefinition;
+  /** Optional explicit gantry tile overrides per junction (`primary`, `forkLeft`, `forkRight`). Visual only. */
+  junctionSignVariants?: Readonly<Record<string, { primary?: number; forkLeft?: number; forkRight?: number }>>;
+  /** When true, lane turn arrows omit off-route bypass connectors if a legal race connector exists on that lane. */
+  strictRaceArrows?: boolean;
 }
 /** One periodic physical edge, with explicit tangent-controlled spans and metre-based overrides. */
 export interface FlatRouteDefinition {

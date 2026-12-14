@@ -18,7 +18,7 @@ function bake(model: CarModelDef, workshop:boolean, wing?: WingStyle) {
   car.root.traverse(obj => {
     if (!(obj instanceof THREE.Mesh)) return;
     owned.add(obj.material);
-    if (!obj.visible || obj.material.transparent) return;
+    if (!obj.visible || (obj.material.transparent && obj.name !== 'body_glass')) return;
     // The shop's shadowed interior hides fine brightwork and brake assemblies.
     if (workshop && (obj.name==='body_chrome' || (!obj.name && !obj.parent?.userData.wheelRadius))) return;
     const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();

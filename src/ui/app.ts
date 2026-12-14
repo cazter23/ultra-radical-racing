@@ -1,7 +1,6 @@
 import { menuSound } from '../audio/menuSound';
+import { UiSfx } from '../audio/uiSfx';
 import * as THREE from 'three';
-import { AUDIO } from '../audio/audioConfig';
-import { CAMERA } from '../camera/cameraConfig';
 import type { CarLoadout } from '../car/customization';
 import { createShowroom, type GarageFocus, type Shot } from '../car/showroom';
 import { Game } from '../game/Game';
@@ -12,10 +11,10 @@ import { findStandardGamepad, getRumbleActuator } from '../input/PlayerInput';
 import { MODES } from '../meta/catalog';
 import { calculateRacePayout, createRaceTelemetry } from '../meta/economy';
 import { loadGarage, loadoutFor, saveGarage } from '../meta/garage';
-import { loadSettings, saveSettings, type Settings } from '../meta/settings';
+import { loadSettings, saveSettings, applySettingsConfig, type Settings } from '../meta/settings';
 import type { GfxPreset } from '../render/gpuClass';
 import type { LookPresetId } from '../render/lookPresets';
-import { setGfxPreset } from '../render/postfx';
+import { refreshPostFx, setGfxPreset } from '../render/postfx';
 import { RENDER } from '../render/renderConfig';
 import { getTrackDef, TRACKS } from '../tracks/registry';
 import { loading } from './circuit';
@@ -48,6 +47,8 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   if (overrideGfx) settings.gfx = RENDER.gfxPreset;
   let state: State | undefined;
   let ambience: ReturnType<typeof menuSound> | undefined;
+  const uiSfx = params.has('mute') ? undefined : new UiSfx();
+  let inWorkshop = false;
   let last: RaceSetup;
   let shown = '';
   let pending: AbortController | undefined;
@@ -60,12 +61,20 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     preview,
     setFocus(focus: GarageFocus) { if (state?.kind === 'menu') state.showroom.setFocus(focus); },
     setLook(look: LookPresetId) { if (state?.kind === 'menu') state.showroom.setLook(look); },
+    playGarageSfx(cue, carId) { ambience?.garage(cue, carId); },
+    playUiSfx(cue, ratio) { uiSfx?.play(cue, ratio); },
     start, home,
     saveGarage() { saveGarage(garage); },
+    reloadGarage() {
+      saveGarage(garage);
+      ctx.players[0].loadout = loadoutFor(garage, garage.activeCarId);
+      if (state?.kind === 'menu') preview(ctx.players[0].loadout);
+    },
     applySettings() { apply(); saveSettings(persistedSettings(settings, savedGfx)); },
     retry() { start(last); },
     resume() {
       if (state?.kind !== 'race') return;
+      uiSfx?.play('resume');
       nav.clear();
       state.game.start();
     },
@@ -75,19 +84,55 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     saveGarage(garage);
     return garage.cash;
   };
-  function apply() {
-    if (RENDER.gfxPreset !== settings.gfx) {
-      setGfxPreset(settings.gfx);
-      // A preset switch resizes the canvas, which clears it; redraw the paused race behind the menu.
-      if (state?.kind === 'race' && nav.top) state.game.drawStill(false);
+  let fpsEl: HTMLDivElement | null = null;
+  let fpsRaf = 0;
+  let fpsFrames = 0;
+  let fpsStamp = 0;
+  function syncFpsCounter(enabled: boolean) {
+    if (!enabled) {
+      if (fpsRaf) { cancelAnimationFrame(fpsRaf); fpsRaf = 0; }
+      if (fpsEl) fpsEl.hidden = true;
+      return;
     }
-    CAMERA.distance = settings.distance;
-    AUDIO.master = settings.master / 100;
-    AUDIO.effects = settings.sfx / 100;
-    AUDIO.engine = settings.engine / 100;
-    AUDIO.opponents = settings.opponents / 100;
-    AUDIO.ambience = settings.ambience / 100;
+    if (!fpsEl) {
+      fpsEl = document.createElement('div');
+      fpsEl.id = 'urr-fps';
+      fpsEl.textContent = '-- FPS';
+      document.body.appendChild(fpsEl);
+    }
+    fpsEl.hidden = false;
+    if (!fpsRaf) {
+      fpsFrames = 0;
+      fpsStamp = performance.now();
+      const tick = (now: number) => {
+        fpsFrames++;
+        const elapsed = now - fpsStamp;
+        if (elapsed >= 400) {
+          if (fpsEl) fpsEl.textContent = `${Math.round((fpsFrames * 1000) / elapsed)} FPS`;
+          fpsFrames = 0;
+          fpsStamp = now;
+        }
+        fpsRaf = requestAnimationFrame(tick);
+      };
+      fpsRaf = requestAnimationFrame(tick);
+    }
+  }
+
+  function apply() {
+    const gfxChanged = RENDER.gfxPreset !== settings.gfx;
+    const visualChanged = gfxChanged
+      || RENDER.bloomEnabled !== settings.bloom
+      || RENDER.vignetteEnabled !== settings.vignette
+      || RENDER.shadowEnabled !== settings.shadows;
+    if (gfxChanged) setGfxPreset(settings.gfx);
+    applySettingsConfig(settings, params.has('mute'));
+    refreshPostFx();
+    document.documentElement.classList.toggle('reduced-motion', settings.reducedMotion);
+    syncFpsCounter(settings.fpsCounter);
+    // Redraw the paused race behind the menu when a visual setting changes.
+    if (visualChanged && state?.kind === 'race' && nav.top) state.game.drawStill(false);
     ambience?.mix();
+    uiSfx?.mix();
   }
   function leave() {
     pending?.abort();
@@ -103,11 +148,13 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   function pauseRace() {
     if (state?.kind !== 'race' || nav.top || pending) return;
     suspend(state.game);
+    uiSfx?.play('pause');
     nav.push(pause());
   }
   function release() {
     ambience?.dispose();
     ambience = undefined;
+    inWorkshop = false;
     if (state?.kind === 'race') state.game.dispose();
     else state?.showroom.dispose();
     state = undefined;
@@ -125,7 +172,14 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       debug.urr = { renderer, showroom, addCash };
     } else if (state.kind === 'menu' && shown !== key) state.showroom.setCar(loadout);
     if (shot && state.kind === 'menu') state.showroom.setShot(shot);
-    if (shot) ambience?.workshop(shot === 'garage' || shot === 'picker');
+    if (shot) {
+      const entering = shot === 'garage' || shot === 'picker';
+      ambience?.workshop(entering);
+      if (entering !== inWorkshop) {
+        inWorkshop = entering;
+        uiSfx?.play(entering ? 'bayEnter' : 'bayExit');
+      }
+    }
     shown = key;
   }
   function home(toSetup = false) {
@@ -179,21 +233,41 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       signal.throwIfAborted();
     };
     try {
-      nav.replace(loading(getTrackDef(config.trackId), config));
+      const loader = loading(getTrackDef(config.trackId), config);
+      nav.replace(loader);
+      uiSfx?.play('loadStart');
       // Allow layout and a paint before tearing down the outgoing scene.
       await frame();
       await frame();
       release();
+      loader.setStage('Syncing route', 0.28);
       await frame();
-      const game = await Game.prepare(renderer, config, pad(), frame);
+      const stageLabels = {
+        road: ['Syncing route', 0.36],
+        environment: ['Establishing conditions', 0.64],
+        grid: ['Confirming entrants', 0.86],
+      } as const;
+      const game = await Game.prepare(renderer, config, pad(), frame, stage => {
+        const [label, progress] = stageLabels[stage];
+        loader.setStage(label, progress);
+        uiSfx?.play('loadStage', progress);
+      });
       attach(config, game);
       await frame();
       game.drawStill();
+      loader.setStage('Grid ready', 1);
+      uiSfx?.play('loadReady');
       await frame();
       const poster = document.querySelector<HTMLElement>('#shell.poster article');
-      if (poster && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        await poster.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(110%)' }],
-          { duration: 170, easing: 'ease-out', fill: 'forwards' }).finished;
+      if (poster) {
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!reduced) poster.parentElement?.classList.add('reveal');
+        await poster.animate(
+          reduced ? [{ opacity: 1 }, { opacity: 0 }] : [
+            { opacity: 1, offset: 0 }, { opacity: 1, offset: .5 }, { opacity: 0, offset: .53 }, { opacity: 0 },
+          ],
+          { duration: reduced ? 120 : 480, easing: 'linear', fill: 'forwards' },
+        ).finished;
       }
       signal.throwIfAborted();
       nav.clear();
@@ -208,7 +282,10 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     }
   }
 
-  const wake = () => { if (state?.kind === 'menu') state.showroom.wake(); };
+  const wake = () => {
+    uiSfx?.wake();
+    if (state?.kind === 'menu') { state.showroom.wake(); ambience?.wake(); }
+  };
   const stop = menuInput(() => !!nav.top, (action, device) => {
     wake();
     ctx.device = device;
@@ -235,6 +312,9 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     document.removeEventListener('visibilitychange', hidden);
     renderer.domElement.removeEventListener('webglcontextlost', contextLost);
     leave();
+    syncFpsCounter(false);
+    fpsEl?.remove();
+    uiSfx?.dispose();
     nav.dispose();
   });
   apply();

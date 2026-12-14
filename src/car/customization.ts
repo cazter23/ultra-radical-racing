@@ -2,10 +2,12 @@ import { getCar, type CarDef } from './cars';
 import type { CarStats } from './carStats';
 import { CREWS, type CrewDefinition } from './crews';
 
+export type PaintFinish = 'gloss' | 'metallic' | 'satin' | 'matte' | 'pearl' | 'chameleon' | 'chrome';
 export interface PaintSpec {
   base: number;
-  finish: 'gloss' | 'metallic' | 'matte' | 'pearl';
+  finish: PaintFinish;
   accent?: number;
+  flop?: number;
 }
 export interface PaintOption { id: string; name: string; spec: PaintSpec }
 export const PAINTS: PaintOption[] = [
@@ -15,28 +17,71 @@ export const PAINTS: PaintOption[] = [
   { id: 'paint:graphite', name: 'Graphite', spec: { base: 0x414856, finish: 'matte', accent: 0xf55a25 } },
   { id: 'paint:cherry', name: 'Cherry', spec: { base: 0xb81c3c, finish: 'metallic', accent: 0x171d29 } },
   { id: 'paint:mint', name: 'Mint', spec: { base: 0x69dba6, finish: 'gloss', accent: 0x172d32 } },
-  { id: 'paint:midnight', name: 'Midnight', spec: { base: 0x202d62, finish: 'pearl', accent: 0xb9c9da } },
+  { id: 'paint:midnight', name: 'Midnight', spec: { base: 0x202d62, finish: 'pearl', accent: 0xb9c9da, flop: 0x2a6cff } },
   { id: 'paint:lemon', name: 'Lemon', spec: { base: 0xffce31, finish: 'gloss', accent: 0x242735 } },
-  { id: 'paint:violet', name: 'Violet', spec: { base: 0x853ce5, finish: 'pearl', accent: 0xdddcea } },
+  { id: 'paint:violet', name: 'Violet', spec: { base: 0x853ce5, finish: 'pearl', accent: 0xdddcea, flop: 0x00d8ff } },
   { id: 'paint:ice', name: 'Ice', spec: { base: 0x91c8db, finish: 'metallic', accent: 0x243440 } },
   { id: 'paint:sand', name: 'Sand', spec: { base: 0xb99a70, finish: 'matte', accent: 0x272b30 } },
   { id: 'paint:rose', name: 'Rose', spec: { base: 0xe87d9e, finish: 'matte', accent: 0x542638 } },
   { id: 'paint:skyline-silver', name: 'Bayside Silver', spec: { base: 0xc6d0dc, finish: 'metallic', accent: 0x1668ff } },
-  { id: 'paint:candy-red', name: 'Candy Crimson', spec: { base: 0xd41838, finish: 'pearl', accent: 0x161a24 } },
+  { id: 'paint:candy-red', name: 'Candy Crimson', spec: { base: 0xd41838, finish: 'pearl', accent: 0x161a24, flop: 0xff8a1c } },
   { id: 'paint:gold-rush', name: 'Tuner Gold', spec: { base: 0xdba428, finish: 'metallic', accent: 0x1c202a } },
-  { id: 'paint:midnight-teal', name: 'Heat Teal', spec: { base: 0x0c7c8e, finish: 'pearl', accent: 0xff246a } },
+  { id: 'paint:midnight-teal', name: 'Heat Teal', spec: { base: 0x0c7c8e, finish: 'pearl', accent: 0xff246a, flop: 0xff246a } },
+  { id: 'paint:obsidian', name: 'Obsidian Black', spec: { base: 0x11151d, finish: 'gloss', accent: 0x00e5ff } },
+  { id: 'paint:midnight-purple', name: 'Midnight Purple', spec: { base: 0x3a1468, finish: 'chameleon', accent: 0x00e5ff, flop: 0x0c9cb8 } },
+  { id: 'paint:bayside-blue', name: 'Bayside Blue', spec: { base: 0x0c4de6, finish: 'metallic', accent: 0xeef4ff, flop: 0x38b6ff } },
+  { id: 'paint:signal-lime', name: 'Signal Lime', spec: { base: 0x66e81c, finish: 'gloss', accent: 0x161b24 } },
+  { id: 'paint:deep-emerald', name: 'Emerald Night', spec: { base: 0x0c6b4e, finish: 'pearl', accent: 0xdba428, flop: 0x1ee8a8 } },
+  { id: 'paint:copper-bronze', name: 'Copper Blaze', spec: { base: 0xb85622, finish: 'metallic', accent: 0x181c24, flop: 0xffa64d } },
+  { id: 'paint:hyper-magenta', name: 'Neon Magenta', spec: { base: 0xe61c72, finish: 'pearl', accent: 0x00e5ff, flop: 0x7b2cff } },
+  { id: 'paint:liquid-titanium', name: 'Liquid Titanium', spec: { base: 0x9aa6b4, finish: 'chrome', accent: 0xff246a } },
 ];
 
-export type RimStyle = 'five-spoke' | 'deep-dish' | 'turbine';
+export interface PaintFinishOption { id: string; name: string; finish?: PaintFinish }
+export const PAINT_FINISHES: PaintFinishOption[] = [
+  { id: 'finish:stock', name: 'Stock' },
+  { id: 'finish:gloss', name: 'Gloss', finish: 'gloss' },
+  { id: 'finish:metallic', name: 'Metallic Flake', finish: 'metallic' },
+  { id: 'finish:satin', name: 'Satin', finish: 'satin' },
+  { id: 'finish:matte', name: 'Matte', finish: 'matte' },
+  { id: 'finish:pearl', name: 'Pearl', finish: 'pearl' },
+  { id: 'finish:chameleon', name: 'Color-Shift', finish: 'chameleon' },
+  { id: 'finish:chrome', name: 'Liquid Chrome', finish: 'chrome' },
+];
+
+export interface LiveryAccentOption { id: string; name: string; color?: number }
+export const LIVERY_ACCENTS: LiveryAccentOption[] = [
+  { id: 'accent:stock', name: 'Auto' },
+  { id: 'accent:cyan', name: 'Electric Cyan', color: 0x00e5ff },
+  { id: 'accent:magenta', name: 'Neon Magenta', color: 0xff246a },
+  { id: 'accent:cobalt', name: 'Cobalt Blue', color: 0x1668ff },
+  { id: 'accent:white', name: 'Racing White', color: 0xf2f6fb },
+  { id: 'accent:gold', name: 'Tuner Gold', color: 0xffbe2e },
+  { id: 'accent:lime', name: 'Signal Lime', color: 0x68ff2e },
+  { id: 'accent:crimson', name: 'Crimson', color: 0xe81e42 },
+  { id: 'accent:carbon', name: 'Shadow', color: 0x1c212c },
+  { id: 'accent:chrome', name: 'Silver Chrome', color: 0xd8e2ec },
+];
+
+export type RimStyle = 'five-spoke' | 'te37' | 'deep-dish' | 'turbine' | 'mesh' | 'cyber-disc';
 export interface WheelOption { id: string; name: string; rim?: RimStyle }
 export const WHEELS: WheelOption[] = [
   { id: 'wheel:stock', name: 'Stock' },
-  { id: 'wheel:te37', name: '6-Spoke', rim: 'five-spoke' },
+  { id: 'wheel:te37', name: '6-Spoke TE37', rim: 'te37' },
   { id: 'wheel:dish', name: 'Deep Dish', rim: 'deep-dish' },
   { id: 'wheel:turbine', name: 'Aero Turbine', rim: 'turbine' },
+  { id: 'wheel:mesh', name: '10-Spoke Mesh', rim: 'mesh' },
+  { id: 'wheel:cyber', name: '2045 Aero Disc', rim: 'cyber-disc' },
 ];
 
-export interface RimFinishOption { id: string; name: string; color?: number; roughness?: number }
+export interface RimFinishOption {
+  id: string;
+  name: string;
+  color?: number;
+  roughness?: number;
+  lipColor?: number;
+  lipRoughness?: number;
+}
 export const RIM_FINISHES: RimFinishOption[] = [
   { id: 'rim:stock', name: 'Stock' },
   { id: 'rim:gunmetal', name: 'Gunmetal', color: 0x7e8896, roughness: 0.24 },
@@ -45,6 +90,21 @@ export const RIM_FINISHES: RimFinishOption[] = [
   { id: 'rim:gold', name: 'Gold', color: 0xd4a842, roughness: 0.22 },
   { id: 'rim:white', name: 'White', color: 0xe8eaee, roughness: 0.28 },
   { id: 'rim:matte-black', name: 'Matte Black', color: 0x1c2028, roughness: 0.62 },
+  { id: 'rim:bronze-lip', name: 'Bronze / Polish Lip', color: 0x9c723c, roughness: 0.26, lipColor: 0xe2e8f0, lipRoughness: 0.1 },
+  { id: 'rim:black-lip', name: 'Black / Chrome Lip', color: 0x161a22, roughness: 0.48, lipColor: 0xe6edf5, lipRoughness: 0.09 },
+  { id: 'rim:gunmetal-lip', name: 'Gunmetal / Polish Lip', color: 0x525d6c, roughness: 0.24, lipColor: 0xe4ebf2, lipRoughness: 0.1 },
+  { id: 'rim:gold-lip', name: 'Gold / Chrome Lip', color: 0xd4a234, roughness: 0.22, lipColor: 0xebf0f6, lipRoughness: 0.1 },
+  { id: 'rim:anodized-cyan', name: 'Anodized Cyan', color: 0x0d7a9c, roughness: 0.2, lipColor: 0x00e5ff, lipRoughness: 0.12 },
+];
+
+export type TyreWallStyle = 'stock' | 'tread7' | 'whitewall' | 'neon-cyan' | 'neon-magenta';
+export interface TyreWallOption { id: string; name: string; style: TyreWallStyle }
+export const TYRE_WALLS: TyreWallOption[] = [
+  { id: 'tyre:stock', name: 'Clean', style: 'stock' },
+  { id: 'tyre:tread7', name: 'Tread 7 Slick', style: 'tread7' },
+  { id: 'tyre:whitewall', name: 'Street Stripe', style: 'whitewall' },
+  { id: 'tyre:neon-cyan', name: '2045 Cyan Ring', style: 'neon-cyan' },
+  { id: 'tyre:neon-magenta', name: '2045 Magenta Ring', style: 'neon-magenta' },
 ];
 
 export interface CaliperOption { id: string; name: string; color?: number }
@@ -55,6 +115,7 @@ export const CALIPERS: CaliperOption[] = [
   { id: 'caliper:cyan', name: 'Cyan', color: 0x00d8f5 },
   { id: 'caliper:magenta', name: 'Magenta', color: 0xff246a },
   { id: 'caliper:yellow', name: 'Yellow', color: 0xf2d129 },
+  { id: 'caliper:lime', name: 'Signal Lime', color: 0x66ff28 },
 ];
 
 export interface StanceOption { id: string; name: string; drop: number; camberAdd: number }
@@ -66,7 +127,8 @@ export const STANCES: StanceOption[] = [
 ];
 
 export type LiveryPattern = CrewDefinition['id'] | 'clean' | 'stripes' | 'kanjo' | 'carbon-hood'
-  | 'skyline-twin' | 'heat-split' | 'cyber-circuit' | 'midnight-sweep';
+  | 'skyline-twin' | 'heat-split' | 'cyber-circuit' | 'midnight-sweep'
+  | 'akiba-drift' | 'two-tone' | 'full-carbon';
 export interface LiveryOption { id: string; name: string; pattern: LiveryPattern }
 export const LIVERIES: LiveryOption[] = [
   { id: 'livery:clean', name: 'Clean', pattern: 'clean' },
@@ -76,8 +138,20 @@ export const LIVERIES: LiveryOption[] = [
   { id: 'livery:heat-split', name: 'Palm Split', pattern: 'heat-split' },
   { id: 'livery:cyber-circuit', name: '2045 Circuit', pattern: 'cyber-circuit' },
   { id: 'livery:midnight-sweep', name: 'Midnight Sweep', pattern: 'midnight-sweep' },
+  { id: 'livery:akiba-drift', name: 'Akiba Shard', pattern: 'akiba-drift' },
+  { id: 'livery:two-tone', name: 'JDM Two-Tone', pattern: 'two-tone' },
+  { id: 'livery:full-carbon', name: 'Exposed Carbon', pattern: 'full-carbon' },
   ...CREWS.map(c => ({ id: 'livery:'+c.id, name:c.name, pattern:c.id })),
   { id: 'livery:carbon-hood', name: 'Carbon Hood', pattern: 'carbon-hood' },
+];
+
+export type BodyKitStyle = 'stock' | 'street' | 'widebody' | 'cyber';
+export interface BodyKitOption { id: string; name: string; style: BodyKitStyle }
+export const BODY_KITS: BodyKitOption[] = [
+  { id: 'kit:stock', name: 'Stock', style: 'stock' },
+  { id: 'kit:street', name: 'Street Aero', style: 'street' },
+  { id: 'kit:widebody', name: 'Widebody', style: 'widebody' },
+  { id: 'kit:cyber', name: '2045 Cyber', style: 'cyber' },
 ];
 
 export type WingStyle = 'stock' | 'ducktail' | 'gt' | 'none';
@@ -94,6 +168,8 @@ export const HEADLIGHTS: HeadlightOption[] = [
   { id: 'head:xenon', name: 'Xenon White', color: 0xf2f8ff },
   { id: 'head:yellow', name: 'JDM Yellow', color: 0xffd23f },
   { id: 'head:ice', name: 'Ice Blue', color: 0x8ce8ff },
+  { id: 'head:cyan', name: 'Electric Cyan', color: 0x00e5ff },
+  { id: 'head:violet', name: 'Ultraviolet', color: 0xb066ff },
 ];
 
 export interface UnderglowOption { id: string; name: string; color: number | null; boost: number }
@@ -129,11 +205,16 @@ export interface CarMods {
   rim?: RimStyle;
   rimColor?: number;
   rimRoughness?: number;
+  rimLipColor?: number;
+  rimLipRoughness?: number;
+  tyreWall?: TyreWallStyle;
   caliperColor?: number;
   stanceDrop: number;
   camberAdd: number;
   livery: LiveryPattern;
+  liveryAccent?: number;
   crewNumber?: string;
+  bodyKit?: BodyKitStyle;
   wing: WingStyle;
   headlightColor: number;
   underglowColor: number | null;
@@ -145,11 +226,15 @@ interface SlotOption { id: string }
 interface CustomSlot { options: readonly SlotOption[]; default: string }
 export const CUSTOM_SLOTS: Record<string, CustomSlot> = {
   paint: { options: PAINTS, default: 'paint:sunset-orange' },
+  finish: { options: PAINT_FINISHES, default: 'finish:stock' },
   wheels: { options: WHEELS, default: 'wheel:stock' },
   rimFinish: { options: RIM_FINISHES, default: 'rim:stock' },
+  tyreWall: { options: TYRE_WALLS, default: 'tyre:stock' },
   caliper: { options: CALIPERS, default: 'caliper:stock' },
   stance: { options: STANCES, default: 'stance:stock' },
   livery: { options: LIVERIES, default: 'livery:clean' },
+  liveryAccent: { options: LIVERY_ACCENTS, default: 'accent:stock' },
+  bodyKit: { options: BODY_KITS, default: 'kit:stock' },
   wing: { options: WINGS, default: 'wing:stock' },
   headlights: { options: HEADLIGHTS, default: 'head:xenon' },
   underglow: { options: UNDERGLOWS, default: 'glow:stock' },
@@ -238,6 +323,13 @@ export function resolveCarStats(car: CarDef, slots: Record<string, string>): Car
   return s;
 }
 
+function complementaryFlop(base: number): number {
+  const r = (base >> 16) & 255;
+  const g = (base >> 8) & 255;
+  const b = base & 255;
+  return r > b + 35 ? 0x00d8ff : g > r + 35 ? 0x7b2cff : 0xff246a;
+}
+
 /** Resolve every registered slot independently; future/unknown saved ids are harmless. */
 export function resolveLoadout(loadout: CarLoadout) {
   const slots: Record<string, string> = {};
@@ -245,12 +337,23 @@ export function resolveLoadout(loadout: CarLoadout) {
     slots[key] = slot.options.find(o => o.id === loadout.slots[key])?.id ?? slot.default;
   }
   const car = getCar(loadout.carId);
-  const paint = PAINTS.find(p => p.id === slots.paint) ?? PAINTS[0];
+  const basePaint = PAINTS.find(p => p.id === slots.paint) ?? PAINTS[0];
+  const paintFinish = PAINT_FINISHES.find(f => f.id === slots.finish) ?? PAINT_FINISHES[0];
+  const paint: PaintSpec = { ...basePaint.spec };
+  if (paintFinish.finish) {
+    paint.finish = paintFinish.finish;
+    if (paintFinish.finish === 'chameleon' && paint.flop === undefined) {
+      paint.flop = complementaryFlop(paint.base);
+    }
+  }
   const wheels = WHEELS.find(w => w.id === slots.wheels) ?? WHEELS[0];
   const rimFinish = RIM_FINISHES.find(f => f.id === slots.rimFinish) ?? RIM_FINISHES[0];
+  const tyreWall = TYRE_WALLS.find(t => t.id === slots.tyreWall) ?? TYRE_WALLS[0];
   const caliper = CALIPERS.find(c => c.id === slots.caliper) ?? CALIPERS[0];
   const stance = STANCES.find(st => st.id === slots.stance) ?? STANCES[0];
   const livery = LIVERIES.find(l => l.id === slots.livery) ?? LIVERIES[0];
+  const liveryAccent = LIVERY_ACCENTS.find(a => a.id === slots.liveryAccent) ?? LIVERY_ACCENTS[0];
+  const bodyKit = BODY_KITS.find(k => k.id === slots.bodyKit) ?? BODY_KITS[0];
   const wing = WINGS.find(w => w.id === slots.wing) ?? WINGS[0];
   const headlights = HEADLIGHTS.find(h => h.id === slots.headlights) ?? HEADLIGHTS[0];
   const underglow = UNDERGLOWS.find(u => u.id === slots.underglow) ?? UNDERGLOWS[0];
@@ -258,14 +361,19 @@ export function resolveLoadout(loadout: CarLoadout) {
     ...(wheels.rim ? { rim: wheels.rim } : {}),
     ...(rimFinish.color !== undefined ? { rimColor: rimFinish.color } : {}),
     ...(rimFinish.roughness !== undefined ? { rimRoughness: rimFinish.roughness } : {}),
+    ...(rimFinish.lipColor !== undefined ? { rimLipColor: rimFinish.lipColor } : {}),
+    ...(rimFinish.lipRoughness !== undefined ? { rimLipRoughness: rimFinish.lipRoughness } : {}),
+    ...(tyreWall.style !== 'stock' ? { tyreWall: tyreWall.style } : {}),
     ...(caliper.color !== undefined ? { caliperColor: caliper.color } : {}),
     stanceDrop: stance.drop,
     camberAdd: stance.camberAdd,
     livery: livery.pattern,
+    ...(liveryAccent.color !== undefined ? { liveryAccent: liveryAccent.color } : {}),
+    ...(bodyKit.style !== 'stock' ? { bodyKit: bodyKit.style } : {}),
     wing: wing.style,
     headlightColor: headlights.color,
     underglowColor: underglow.color,
     underglowBoost: underglow.boost,
   };
-  return { car, slots, paint: { ...paint.spec }, mods, stats: resolveCarStats(car, slots) };
+  return { car, slots, paint, mods, stats: resolveCarStats(car, slots) };
 }

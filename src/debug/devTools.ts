@@ -369,6 +369,7 @@ export function createDevTools(
   mb.add(MOTION_BLUR, 'hazeSpeed', 1, 30);
   const au = gui.addFolder('Audio');
   au.add(AUDIO, 'master', 0, 1.5);
+  au.add(AUDIO, 'music', 0, 1.5);
   au.add(AUDIO, 'engine', 0, 1.5);
   au.add(AUDIO, 'wind', 0, 1.5);
   au.add(AUDIO, 'screech', 0, 1.5);

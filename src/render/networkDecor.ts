@@ -26,6 +26,7 @@ import {
   type ViaductFrame,
 } from './viaduct';
 import {
+  emitBrakingBoard,
   emitHarbourFloodlight,
   emitJunctionCantileverSign,
   emitForkOverheadGantry,
@@ -60,7 +61,7 @@ export const PROP_END_MARGIN = 7;
 /** Jump approach board distances before the jump range start (m). */
 export const JUMP_BOARDS = [100, 50, 0] as const;
 
-export type DecorPropKind = 'kiosk' | 'utility' | 'canopy' | 'floodlight' | 'parkedCar' | 'signPole' | 'forkLeg';
+export type DecorPropKind = 'kiosk' | 'utility' | 'canopy' | 'floodlight' | 'parkedCar' | 'signPole' | 'forkLeg' | 'brakingBoard';
 
 /** A placed prop's plan footprint: centre, unit axis (ax, az) with half-length hu, perpendicular half hv. */
 export interface DecorFootprint {
@@ -153,6 +154,15 @@ export interface DecorFork {
   rightVariant: GantryVariant;
 }
 
+export interface DecorBrakingBoard {
+  s: number;
+  distance: 150 | 75;
+  x: number;
+  y0: number;
+  z: number;
+  yaw: number;
+}
+
 export interface DecorJump {
   edgeId: string;
   spec: JumpDressingSpec;
@@ -176,6 +186,7 @@ export interface NetworkDecorPlan {
   jumps: DecorJump[];
   signs: DecorSign[];
   forks: DecorFork[];
+  brakingBoards: DecorBrakingBoard[];
   props: DecorProp[];
   /** Every M6 pole / leg and M7 prop footprint (checked by the tests). */
   footprints: DecorFootprint[];
@@ -379,9 +390,11 @@ function approaches(route: NetworkRoute): Approach[] {
 
 /** Turns each incoming lane may take, from the junction's legal connectors. */
 function laneTurns(route: NetworkRoute, ap: Approach, lane: Lane, inX: number, inZ: number) {
+  const conns = ap.j.definition.connectors.filter(c => c.fromEdgeId === ap.e.id && c.fromLaneId === lane.id);
+  const raceOnly = route.definition.strictRaceArrows && conns.some(c => !c.offRoute);
   const turns = new Set<Turn>();
-  for (const c of ap.j.definition.connectors) {
-    if (c.fromEdgeId !== ap.e.id || c.fromLaneId !== lane.id) continue;
+  for (const c of conns) {
+    if (raceOnly && c.offRoute) continue;
     const out = exitDirection(route, ap.j, c.toEdgeId);
     if (!out) continue;
     const t = classifyTurn(inX, inZ, out[0], out[1]);
@@ -663,6 +676,7 @@ function planSignage(ctx: Ctx) {
         const sorted = [...list].sort((a, b) => a.side - b.side);
         const left = sorted[0];
         const right = sorted[sorted.length - 1];
+        const override = route.definition.junctionSignVariants?.[j.id];
         plan.forks.push({
           junctionId: j.id,
           edgeId: e.id,
@@ -674,8 +688,8 @@ function planSignage(ctx: Ctx) {
           rz,
           leftPier: leftFace + poleOff,
           rightPier: rightFace + poleOff,
-          leftVariant: TURN_VARIANT[left.turn],
-          rightVariant: TURN_VARIANT[right.turn],
+          leftVariant: (override?.forkLeft ?? TURN_VARIANT[left.turn]) as GantryVariant,
+          rightVariant: (override?.forkRight ?? TURN_VARIANT[right.turn]) as GantryVariant,
         });
         for (const f of legs) claimFootprint(ctx, f);
         keepGantriesAway(grid, s.x, s.z, tx, tz, rx, rz, leftFace, rightFace);
@@ -689,6 +703,7 @@ function planSignage(ctx: Ctx) {
       const lanes = s.lanes.filter(ln => ln.direction === inward).map(ln => ln.centre * inward);
       const target = lanes.length ? Math.max(...lanes) : rightFace / 2;
       const armLen = Math.max(4.5, Math.min(9, (l - target) / 0.65));
+      const override = route.definition.junctionSignVariants?.[j.id];
       plan.signs.push({
         junctionId: j.id,
         edgeId: e.id,
@@ -699,7 +714,7 @@ function planSignage(ctx: Ctx) {
         inX: -rx,
         inZ: -rz,
         armLen,
-        variant: TURN_VARIANT[primary.turn],
+        variant: (override?.primary ?? TURN_VARIANT[primary.turn]) as GantryVariant,
       });
       claimFootprint(ctx, pole);
       keepGantriesAway(grid, s.x, s.z, tx, tz, rx, rz, leftFace, rightFace);
@@ -723,6 +738,74 @@ function rectFits(ctx: Ctx, x: number, z: number, rx: number, rz: number, L: num
 function keepGantriesAway(grid: Occupancy, x: number, z: number, tx: number, tz: number, rx: number, rz: number, lf: number, rf: number) {
   for (let a = -12; a <= 12; a += CELL * 0.5) {
     for (const l of [-(lf + 3.9), rf + 3.9]) grid.mark(x + tx * a + rx * l, z + tz * a + rz * l, TAKEN);
+  }
+}
+
+// ---- M6d: 150 m / 75 m braking countdown boards before tight turns (R <= 50 m) --------------------------
+
+const BRAKING_DISTANCES = [150, 75] as const;
+
+function planBrakingBoards(ctx: Ctx) {
+  const { route, plan } = ctx;
+  const L = route.length;
+  if (L < 200) return;
+
+  // Detect sharp corner entries (R <= 50 m) spaced at least 65 m apart around the loop.
+  const entries: { s: number; sign: 1 | -1 }[] = [];
+  let prevK = route.curvatureAt(L - 1);
+  for (let s = 0; s < L; s += 1) {
+    const k = route.curvatureAt(s);
+    if (Math.abs(k) >= 1 / 50.5 && Math.abs(prevK) < 1 / 55) {
+      const prev = entries[entries.length - 1];
+      if (!prev || s - prev.s >= 65) {
+        entries.push({ s, sign: k >= 0 ? 1 : -1 });
+      }
+    }
+    prevK = k;
+  }
+  if (entries.length > 1 && L - entries[entries.length - 1].s + entries[0].s < 65) {
+    entries.pop();
+  }
+
+  const sec = createSection();
+  for (const entry of entries) {
+    for (const dist of BRAKING_DISTANCES) {
+      let placed = false;
+      for (const nudge of [0, -6, 6, -12, 12]) {
+        if (placed) break;
+        const sBoard = route.wrapS(entry.s - dist + nudge);
+        const dStart = Math.abs(sBoard - route.wrapS(route.startS));
+        if (Math.min(dStart, L - dStart) < 28) continue;
+        if (Math.abs(route.curvatureAt(sBoard)) > 1 / 85) continue;
+
+        route.sampleAt(sBoard, sec);
+        if (sec.position.y > GROUND_MAX_Y || !sec.leftBarrier || !sec.rightBarrier) continue;
+        const tx = sec.tx;
+        const tz = sec.tz;
+        const tl = Math.hypot(tx, tz) || 1;
+        const ux = tx / tl;
+        const uz = tz / tl;
+        const rx = -uz;
+        const rz = ux;
+        const leftOuter = Math.abs(sec.leftBarrier.offset) + VISUAL_BARRIER;
+        const rightOuter = Math.abs(sec.rightBarrier.offset) + VISUAL_BARRIER;
+        const outerSide = entry.sign > 0 ? -1 : 1;
+        const sides = outerSide < 0 ? [-1, 1] : [1, -1];
+
+        for (const side of sides) {
+          const lat = side < 0 ? -(leftOuter + PROP_GAP + 0.68) : rightOuter + PROP_GAP + 0.68;
+          const bx = sec.x + rx * lat;
+          const bz = sec.z + rz * lat;
+          const fp: DecorFootprint = { kind: 'brakingBoard', cx: bx, cz: bz, ax: rx * side, az: rz * side, hu: 0.65, hv: 0.16 };
+          if (!footprintFree(ctx, fp, 3.6)) continue;
+          // Zero extra grid pad keeps adjacent authored piers and shop corners untouched.
+          claimFootprint(ctx, fp, 0);
+          plan.brakingBoards.push({ s: sBoard, distance: dist, x: bx, y0: sec.position.y, z: bz, yaw: headingOf(ux, uz) });
+          placed = true;
+          break;
+        }
+      }
+    }
   }
 }
 
@@ -931,6 +1014,7 @@ export function planNetworkDecor(route: NetworkRoute, grid: Occupancy, roads: Ro
     jumps: [],
     signs: [],
     forks: [],
+    brakingBoards: [],
     props: [],
     footprints: [],
     waterfront: null,
@@ -944,6 +1028,7 @@ export function planNetworkDecor(route: NetworkRoute, grid: Occupancy, roads: Ro
   for (const p of plan.piers) rectPoints(p.x, p.z, 1, 0, 1.6, 1.6, (x, z) => grid.mark(x, z, TAKEN));
   planJumps(ctx);
   planSignage(ctx);
+  planBrakingBoards(ctx);
   planProps(ctx, route.barriers);
   return plan;
 }
@@ -1012,11 +1097,12 @@ export function emitNetworkDecor(batches: CityBatches, plan: NetworkDecorPlan) {
   // M5: jump boards, lip pylons and landing markers.
   for (const j of plan.jumps) emitJumpDressing(batches, j.spec);
 
-  // M6: cantilever junction signs and fork gantries.
+  // M6: cantilever junction signs, fork gantries, and braking distance boards.
   for (const s of plan.signs) emitJunctionCantileverSign(batches, s.x, s.y0, s.z, s.yaw, s.inX, s.inZ, s.variant, s.armLen);
   for (const f of plan.forks) {
     emitForkOverheadGantry(batches, f.x, f.y0, f.z, f.yaw, f.rx, f.rz, f.leftPier, f.rightPier, f.leftVariant, f.rightVariant);
   }
+  for (const b of plan.brakingBoards ?? []) emitBrakingBoard(batches, b.x, b.y0, b.z, b.yaw, b.distance);
 
   // M7: friction props.
   for (const p of plan.props) {

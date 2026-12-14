@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { WingStyle } from '../customization';
+import type { BodyKitStyle, WingStyle } from '../customization';
+import { applyBodyKit } from './bodyKits';
 import { mapPanels, plateCode } from './crewDecals';
 import { kanjoHatch, rallySedan, solsticeGt } from './extraShapes';
 import { box, profile, merge, newParts, type ModelGeometry, type ModelStyle, type Parts, type Part, type Anchor } from './kit';
@@ -7,7 +8,7 @@ import { box, profile, merge, newParts, type ModelGeometry, type ModelStyle, typ
 // z, half width at sill, shoulder height, centre height. Each car authors its own surfaces.
 export type Section = [number, number, number, number];
 export type Cabin = [number, number, number, number]; // z, half width, belt height, roof height
-export type ShapeBuilder = (p: Parts, anchors: Anchor[], wing: WingStyle) => void;
+export type ShapeBuilder = (p: Parts, anchors: Anchor[], wing: WingStyle, style?: ModelStyle, bodyKit?: BodyKitStyle) => void;
 export const SHAPES: Record<string, ShapeBuilder> = {
   'arcade-coupe': coupe,
   'bay-muscle': muscle,
@@ -17,41 +18,84 @@ export const SHAPES: Record<string, ShapeBuilder> = {
   'solstice-gt': solsticeGt,
 };
 
+/** Computes tight per-axle wheel arch centre Y and cutout radius tuned for slammed + full-lock clearance. */
+export function axleArch(style: ModelStyle | undefined, side: 'front' | 'rear') {
+  if (!style) return { centerY: 0.42, radius: 0.475, innerX: 0.65 };
+  const axle = side === 'front' ? style.front : style.rear;
+  const ride = side === 'front' ? style.ride.front : style.ride.rear;
+  const radius = axle.radius + (side === 'front' ? 0.068 : 0.048);
+  const centerY = axle.radius - ride + 0.042;
+  const innerX = Math.min(0.65, axle.track - axle.width * 0.5 - (side === 'front' ? axle.radius * 0.48 : 0.06));
+  return { centerY, radius, innerX };
+}
+
+function catmullClamped(v0: number, v1: number, v2: number, v3: number, t: number): number {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const raw = 0.5 * (
+    (2 * v1)
+    + (-v0 + v2) * t
+    + (2 * v0 - 5 * v1 + 4 * v2 - v3) * t2
+    + (-v0 + 3 * v1 - 3 * v2 + v3) * t3
+  );
+  const lo = Math.min(v1, v2) - 0.015;
+  const hi = Math.max(v1, v2) + 0.015;
+  return THREE.MathUtils.clamp(raw, lo, hi);
+}
+
 /**
- * Closed automotive body shell with lower rocker tuck, door undercut, crisp shoulder crease
- * (to catch horizon reflections), crowned fenders, and sculpted wheel arches.
+ * Closed automotive body shell with spline-smoothed sheet metal, tight per-axle wheel arches,
+ * lower rocker tuck, door undercut, crisp shoulder crease, and crowned fenders.
  */
-export function shell(sections: Section[]) {
-  // Reserve steering sweep plus the lowest catalogue stance.
-  const archR = 0.475;
-  const zs = sections.map(s => s[0]);
-  for (const wheel of [-1.45, 1.45]) {
-    for (let i = 0; i <= 24; i++) zs.push(wheel + Math.cos(i * Math.PI / 24) * archR);
+export function shell(sections: Section[], style?: ModelStyle) {
+  const rearArch = axleArch(style, 'rear');
+  const frontArch = axleArch(style, 'front');
+  const zs: number[] = [];
+  for (let i = 0; i < sections.length - 1; i++) {
+    const z0 = sections[i][0], z1 = sections[i + 1][0];
+    zs.push(z0);
+    const steps = Math.max(1, Math.ceil((z1 - z0) / 0.36));
+    for (let s = 1; s < steps; s++) zs.push(THREE.MathUtils.lerp(z0, z1, s / steps));
+  }
+  zs.push(sections[sections.length - 1][0]);
+  for (const [wheel, arch] of [[-1.45, rearArch], [1.45, frontArch]] as const) {
+    for (let i = 0; i <= 16; i++) zs.push(wheel + Math.cos((i * Math.PI) / 16) * arch.radius);
   }
   const rings = [...new Set(zs)].sort((a, b) => a - b).map(z => {
     const i = Math.min(sections.length - 2, Math.max(0, sections.findIndex(s => s[0] >= z) - 1));
-    const a = sections[i], b = sections[i + 1], t = (z - a[0]) / (b[0] - a[0]);
-    const w = THREE.MathUtils.lerp(a[1], b[1], t);
-    const shoulder = THREE.MathUtils.lerp(a[2], b[2], t);
-    const crown = THREE.MathUtils.lerp(a[3], b[3], t);
+    const s0 = sections[Math.max(0, i - 1)];
+    const s1 = sections[i];
+    const s2 = sections[i + 1];
+    const s3 = sections[Math.min(sections.length - 1, i + 2)];
+    const t = (z - s1[0]) / Math.max(1e-5, s2[0] - s1[0]);
+    const w = catmullClamped(s0[1], s1[1], s2[1], s3[1], t);
+    const shoulder = catmullClamped(s0[2], s1[2], s2[2], s3[2], t);
+    const crown = catmullClamped(s0[3], s1[3], s2[3], s3[3], t);
 
     let bottom = 0.27;
-    for (const wheel of [-1.45, 1.45]) {
+    let wellX = 0.65;
+    for (const [wheel, arch] of [[-1.45, rearArch], [1.45, frontArch]] as const) {
       const dz = Math.abs(z - wheel);
-      if (dz <= archR) bottom = Math.max(bottom, 0.42 + Math.sqrt(Math.max(0, archR * archR - dz * dz)));
+      if (dz <= arch.radius) {
+        const yCut = arch.centerY + Math.sqrt(Math.max(0, arch.radius * arch.radius - dz * dz));
+        if (yCut > bottom) {
+          bottom = yCut;
+          wellX = arch.innerX;
+        }
+      }
     }
 
     const cut = THREE.MathUtils.smoothstep(bottom, 0.33, 0.56);
-    const flankLo = Math.max(bottom + 0.02, 0.38);
-    const creaseY = Math.max(flankLo + 0.04, shoulder - 0.09);
-    const topFenderY = Math.max(creaseY + 0.02, shoulder - 0.018);
-    const beltY = Math.max(topFenderY + 0.015, shoulder + 0.014);
+    const flankLo = Math.max(bottom + 0.018, 0.37);
+    const creaseY = Math.max(flankLo + 0.032, shoulder - 0.085);
+    const topFenderY = Math.max(creaseY + 0.018, shoulder - 0.016);
+    const beltY = Math.max(topFenderY + 0.014, shoulder + 0.014);
 
     const skirtW = THREE.MathUtils.lerp(w * 1.005, w * 0.99, cut);
     const hipW = THREE.MathUtils.lerp(w * 0.955, w * 0.992, cut);
     const side = [
-      [0.65, 0.28],
-      [0.66, bottom],
+      [wellX - 0.01, 0.28],
+      [wellX, bottom],
       [w * 0.985, bottom],
       [skirtW, flankLo],
       [hipW, (flankLo + creaseY) * 0.52],
@@ -67,8 +111,8 @@ export function shell(sections: Section[]) {
       ...side.slice().reverse().map(([x, y]) => [-x, y, z]),
     ];
   });
-  const body=loft(rings);
-  body.userData.panel='shell';
+  const body = loft(rings);
+  body.userData.panel = 'shell';
   return body;
 }
 
@@ -168,7 +212,7 @@ export function canopy(p: Parts, stations: Cabin[], roof: Cabin[], pillar: numbe
     THREE.MathUtils.lerp(hTop, loH, f1),
   ));
 
-  p.dark.at(-1)!.userData.panel='brow';
+  p.dark.at(-1)!.userData.panel = 'brow';
   for (const side of [-1, 1]) {
     p.dark.push(rail(stations.map(([z, w, , h]) => [side * w * 0.935, h - 0.072, z]), 0.028));
     p.dark.push(rail(stations.map(([z, w, base]) => [side * (w + 0.004), base + 0.006, z]), 0.018));
@@ -179,6 +223,34 @@ export function canopy(p: Parts, stations: Cabin[], roof: Cabin[], pillar: numbe
     const [z, w, base, h] = stations[pillar];
     p.dark.push(rail([[side * (w + 0.004), base, z], [side * w * 0.935, h - 0.072, z]], 0.02));
   }
+
+  // Interior cockpit silhouette visible through tinted glass: bucket seats, dash cowl, wheel & roll cage.
+  const [, midW, midBase, midH] = roof[Math.floor(roof.length / 2)];
+  const seatZ = roof[0][0] * 0.45 + roof[roof.length - 1][0] * 0.55 - 0.14;
+  const dashZ = roof[roof.length - 1][0] + 0.12;
+  const floorY = midBase - 0.14;
+  const seatTopY = Math.min(midH - 0.13, midBase + 0.25);
+  const cageTopY = midH - 0.05;
+  const cageW = Math.min(0.46, midW * 0.66);
+  for (const side of [-1, 1]) {
+    // Racing bucket seat back & bolsters tucked inside cabin width.
+    const seatH = Math.max(0.22, seatTopY - floorY);
+    p.dark.push(box(0.24, seatH, 0.09, 0, 0, 0).rotateX(-0.18).translate(side * 0.24, floorY + seatH * 0.5, seatZ));
+    p.dark.push(box(0.05, seatH * 0.68, 0.13, 0, 0, 0).rotateX(-0.18).translate(side * 0.35, floorY + seatH * 0.36, seatZ + 0.03));
+  }
+  // Dash cowl + RHD steering wheel + subtle 2045 glowing gauge bar inside cabin.
+  p.dark.push(box(midW * 1.15, 0.11, 0.24, 0, midBase + 0.02, dashZ));
+  p.dark.push(new THREE.TorusGeometry(0.115, 0.015, 8, 20).rotateX(0.24).translate(-0.26, midBase + 0.09, dashZ - 0.14));
+  p.strip.push(box(0.28, 0.015, 0.014, -0.24, midBase + 0.088, dashZ - 0.01));
+  // Roll-cage hoop behind front seats + diagonal brace.
+  const hoopZ = roof[0][0] + 0.08;
+  p.dark.push(rail([
+    [-cageW, floorY, hoopZ],
+    [-cageW * 0.92, cageTopY, hoopZ],
+    [cageW * 0.92, cageTopY, hoopZ],
+    [cageW, floorY, hoopZ],
+  ], 0.017));
+  p.dark.push(rail([[-cageW * 0.85, cageTopY - 0.02, hoopZ], [cageW * 0.78, floorY + 0.06, hoopZ]], 0.014));
 }
 
 export function neutralUv(g: THREE.BufferGeometry) {
@@ -207,13 +279,23 @@ export function block(p: Parts, part: Part, w: number, h: number, d: number, x: 
 }
 
 /** Shared street-tuner skirts, aero mirrors, and tight flared wheel-arch lips. */
-export function fittings(p: Parts, mirrorZ: number, mirrorY: number, frontFlare: number, rearFlare: number, squared=false) {
-  const curve=(v:number)=>squared?Math.sign(v)*Math.abs(v)**.61:v;
+export function fittings(
+  p: Parts,
+  mirrorZ: number,
+  mirrorY: number,
+  frontFlare: number,
+  rearFlare: number,
+  squared = false,
+  style?: ModelStyle,
+) {
+  const curve = (v: number) => (squared ? Math.sign(v) * Math.abs(v) ** 0.61 : v);
+  const rearArch = axleArch(style, 'rear');
+  const frontArch = axleArch(style, 'front');
   for (const side of [-1, 1]) {
     // Sculpted side-skirt aero blades with outer rear winglets.
     block(p, 'dark', 0.17, 0.098, 1.86, side * 0.988, 0.306, 0);
-    p.dark.at(-1)!.userData.panel='sill';
-    p.accent.push(profile([[-.92,.219],[.93,.226],[.91,.253],[-.68,.254],[-.92,.34]],.15,side*1.012,.004));
+    p.dark.at(-1)!.userData.panel = 'sill';
+    p.accent.push(profile([[-0.92, 0.219], [0.93, 0.226], [0.91, 0.253], [-0.68, 0.254], [-0.92, 0.34]], 0.15, side * 1.012, 0.004));
     block(p, 'dark', 0.018, 0.095, 0.21, side * 1.082, 0.295, -0.8);
     block(p, 'strip', 0.012, 0.008, 1.48, side * 1.075, 0.267, 0);
 
@@ -228,16 +310,19 @@ export function fittings(p: Parts, mirrorZ: number, mirrorY: number, frontFlare:
     );
     block(p, 'dark', 0.135, 0.06, 0.01, side * 0.96, mirrorY + 0.032, mirrorZ - 0.082);
 
-    // Flared arch with a flat outer crown on the city hatch.
-    for (const z of [-1.45, 1.45]) {
+    // Tight per-axle flared arch lip tucked cleanly into the fender shoulder.
+    for (const [z, arch, flare] of [[-1.45, rearArch, rearFlare], [1.45, frontArch, frontFlare]] as const) {
       const lip: [number, number][] = [];
-      for(const outer of [true,false]) for(let i=0;i<=20;i++){
-        const a=(outer?i:20-i)*Math.PI/20;
-        const r=outer ? .523 : .474;
-        lip.push([z+curve(Math.cos(a))*r,.42+curve(Math.sin(a))*r]);
+      const rIn = arch.radius - 0.001;
+      const rOut = arch.radius + 0.032;
+      for (const outer of [true, false]) {
+        for (let i = 0; i <= 20; i++) {
+          const a = ((outer ? i : 20 - i) * Math.PI) / 20;
+          const r = outer ? rOut : rIn;
+          lip.push([z + curve(Math.cos(a)) * r, arch.centerY + curve(Math.sin(a)) * r]);
+        }
       }
-      const x=side*(z<0?rearFlare:frontFlare);
-      p.paint.push(neutralUv(profile(lip,.092,x,.005)));
+      p.paint.push(neutralUv(profile(lip, 0.068, side * flare, 0.004)));
     }
   }
 }
@@ -287,16 +372,17 @@ export function details(
   if (frontPlate) plate(p, frontPlate.x, frontPlate.y, frontPlate.z, 1);
 }
 
-/** Visible front-mount intercooler assembly tucked cleanly ahead of the front intake bezel. */
+/** Visible front-mount intercooler assembly with core fins, end-tanks, and coupler pipes. */
 export function intercooler(p: Parts, w: number, h: number, y: number, z: number) {
   block(p, 'chrome', w, h, 0.016, 0, y, z);
   for (const side of [-1, 1]) {
-    block(p, 'chrome', 0.055, h + 0.008, 0.022, side * (w * 0.5 + 0.022), y, z);
+    block(p, 'chrome', 0.06, h + 0.012, 0.024, side * (w * 0.5 + 0.024), y, z);
+    block(p, 'dark', 0.035, h * 0.56, 0.028, side * (w * 0.5 + 0.062), y, z - 0.008);
   }
-  const rows = 3;
+  const rows = 5;
   for (let i = 0; i < rows; i++) {
-    const fy = y - h * 0.32 + (i * h * 0.64) / (rows - 1);
-    block(p, 'dark', w * 0.94, 0.012, 0.01, 0, fy, z + 0.011);
+    const fy = y - h * 0.36 + (i * h * 0.72) / (rows - 1);
+    block(p, 'dark', w * 0.95, 0.009, 0.01, 0, fy, z + 0.011);
   }
 }
 
@@ -357,20 +443,20 @@ export function customWing(p: Parts, style: Exclude<WingStyle, 'stock'>, deckY: 
   return [half, topY + 0.02, -2.20];
 }
 
-function coupe(p: Parts, anchors: Anchor[], wing: WingStyle) {
+function coupe(p: Parts, anchors: Anchor[], wing: WingStyle, style?: ModelStyle) {
   // Coke-bottle JDM street coupe: pinched waist (0.97), wide rear haunches (1.06), planted wide nose (0.76).
   p.paint.push(shell([
     [-2.26, 0.88, 0.80, 0.81], [-2.02, 0.99, 0.90, 0.87], [-1.45, 1.096, 1.035, 0.92],
     [-0.65, 0.97, 0.88, 0.86], [0.25, 0.97, 0.86, 0.85], [1.45, 1.03, 0.92, 0.72],
     [1.96, 0.92, 0.68, 0.60], [2.28, 0.76, 0.49, 0.47],
-  ]));
+  ], style));
   const cabin: Cabin[] = [
     [-1.96, 0.61, 0.88, 0.90], [-1.45, 0.70, 0.92, 1.08],
     [-0.99, 0.76, 0.90, 1.25], [-0.35, 0.72, 0.88, 1.33],
     [0.12, 0.68, 0.87, 1.28], [0.85, 0.59, 0.81, 0.84],
   ];
   canopy(p, cabin, cabin.slice(2, 5), 2);
-  fittings(p, 0.44, 0.92, 1.03, 1.065);
+  fittings(p, 0.44, 0.92, 1.03, 1.065, false, style);
 
   // Sloped hood extractor louvers following the hood contour cleanly without slicing into paint.
   for (const side of [-1, 1]) {
@@ -432,19 +518,19 @@ function coupe(p: Parts, anchors: Anchor[], wing: WingStyle) {
   rearAnchors(anchors, 0.76, 0.74, -2.34, ...wingAnchor);
 }
 
-function muscle(p: Parts, anchors: Anchor[], wing: WingStyle) {
+function muscle(p: Parts, anchors: Anchor[], wing: WingStyle, style?: ModelStyle) {
   // Widebody street muscle: muscular squared haunches, raised shoulders, long hood.
   p.paint.push(shell([
     [-2.26, 0.98, 1.00, 1.02], [-1.96, 1.09, 1.03, 0.99], [-1.45, 1.133, 1.145, 1.03],
     [-0.85, 1.06, 1.00, 0.97], [-0.25, 1.02, 0.97, 0.98], [0.65, 1.00, 0.96, 0.98],
     [1.45, 1.05, 0.97, 0.97], [1.96, 0.98, 0.90, 0.93], [2.26, 0.90, 0.79, 0.83],
-  ]));
+  ], style));
   const cabin: Cabin[] = [
     [-1.82, 0.72, 1.00, 1.02], [-1.52, 0.81, 1.02, 1.44],
     [-1.13, 0.79, 1.00, 1.54], [-0.70, 0.77, 1.00, 1.52], [-0.36, 0.74, 0.99, 1.01],
   ];
   canopy(p, cabin, cabin.slice(1, 4), 1, 'chrome');
-  fittings(p, -0.30, 1.06, 1.055, 1.125);
+  fittings(p, -0.30, 1.06, 1.055, 1.125, false, style);
 
   // Body-colour hood power bulge with rear cowl intake & twin racing stripes.
   p.paint.push(planarUv(profile([[0.12, 1.00], [1.45, 0.99], [1.32, 1.09], [0.22, 1.11]], 0.72)));
@@ -510,20 +596,20 @@ function muscle(p: Parts, anchors: Anchor[], wing: WingStyle) {
   rearAnchors(anchors, 0.60, 0.83, -2.345, ...wingAnchor);
 }
 
-function wedge(p: Parts, anchors: Anchor[], wing: WingStyle) {
+function wedge(p: Parts, anchors: Anchor[], wing: WingStyle, style?: ModelStyle) {
   // Mid-engine JGTC / street cyber wedge: ultra-low nose, wide rear track, dramatic flanks.
   p.paint.push(shell([
     [-2.26, 0.90, 0.90, 0.91], [-1.95, 1.05, 1.00, 0.94], [-1.45, 1.09, 1.01, 0.94],
     [-0.75, 1.07, 0.96, 0.87], [0.05, 0.98, 0.83, 0.83], [1.45, 1.04, 0.90, 0.61],
     [1.92, 0.88, 0.60, 0.49], [2.28, 0.74, 0.38, 0.37],
-  ]));
+  ], style));
   const cabin: Cabin[] = [
     [-1.02, 0.61, 0.89, 0.94], [-0.54, 0.69, 0.87, 1.11],
     [-0.08, 0.74, 0.86, 1.21], [0.42, 0.72, 0.82, 1.245],
     [0.79, 0.64, 0.76, 1.18], [1.13, 0.55, 0.70, 0.95], [1.40, 0.40, 0.66, 0.69],
   ];
   canopy(p, cabin, cabin.slice(1, 5), 2);
-  fittings(p, 0.96, 0.90, 1.045, 1.095);
+  fittings(p, 0.96, 0.90, 1.045, 1.095, false, style);
 
   const slitLamp: [number, number][] = [[1.98, 0.50], [2.22, 0.405], [2.23, 0.435], [1.99, 0.53]];
   const slitLens: [number, number][] = slitLamp.map(([z, y]) => [z + 0.008, y + 0.011]);
@@ -587,9 +673,16 @@ function wedge(p: Parts, anchors: Anchor[], wing: WingStyle) {
   rearAnchors(anchors, 0.62, 0.82, -2.34, ...wingAnchor);
 }
 
-export function buildGeometry(id:string,build: ShapeBuilder, style: ModelStyle, wing: WingStyle = 'stock'): ModelGeometry {
+export function buildGeometry(
+  id: string,
+  build: ShapeBuilder,
+  style: ModelStyle,
+  wing: WingStyle = 'stock',
+  bodyKit: BodyKitStyle = 'stock',
+): ModelGeometry {
   const p = newParts(), anchors: Anchor[] = [];
-  build(p, anchors, wing);
+  build(p, anchors, wing, style, bodyKit);
+  applyBodyKit(p, id, style, bodyKit);
   plateCode(p,id);
   if(wing==='stock' && p.blade.length) p.accent.push(...p.blade.splice(0));
   // A stepped bumper insert wraps the number plate without covering the pipes.

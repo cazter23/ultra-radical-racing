@@ -14,3 +14,13 @@ export const RACE = {
   /** AI speed multiplier used for finished cars cruising on a cool-down lap. */
   cooldownSpeedMul: 0.6,
 };
+
+export type SpeedUnit = 'kmh' | 'mph';
+export type HudLayout = 'full' | 'minimal' | 'off';
+
+/** Live race HUD preferences. Mutable; read at point of use in raceHud.ts. Node-safe. */
+export const HUD = {
+  speedUnit: 'kmh' as SpeedUnit,
+  layout: 'full' as HudLayout,
+  fpsCounter: false,
+};

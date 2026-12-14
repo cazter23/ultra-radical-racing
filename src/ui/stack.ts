@@ -1,3 +1,5 @@
+import type { GarageCue } from '../audio/garageSfx';
+import type { UiCue } from '../audio/uiSfx';
 import type { CarLoadout } from '../car/customization';
 import type { GarageFocus, Shot } from '../car/showroom';
 import type { RaceSetup } from '../game/raceSetup';
@@ -20,10 +22,13 @@ export interface Context {
   settings: Settings;
   garage: GarageState;
   saveGarage(): void;
+  reloadGarage?(): void;
   applySettings(): void;
   preview(loadout: CarLoadout, shot?: Shot): void;
   setFocus?(focus: GarageFocus): void;
   setLook?(look: LookPresetId): void;
+  playGarageSfx?(cue: GarageCue, carId?: string): void;
+  playUiSfx?(cue: UiCue, ratio?: number): void;
   start(setup: RaceSetup): void;
   home(setup?: boolean): void;
   resume(): void;

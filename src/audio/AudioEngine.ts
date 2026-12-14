@@ -1,8 +1,9 @@
 import { NitroSound } from './nitroSound';
 import type { World } from '../game/world';
 import type { Car } from '../car/Car';
+import { RaceMusic, type RaceMusicOptions } from './raceMusic';
+import { RaceSfx } from './raceSfx';
 import { RaceStage } from './raceStage';
-import { cue } from './roadSounds';
 // The Web Audio graph. Browser-only. The numbers that shape the sound (pitch, gain, filter and
 // crossfade curves) live in audioCurves.ts and engineMix.ts so tests can pin them.
 //
@@ -140,11 +141,15 @@ export class AudioEngine {
   private wasAudible = true;
   private disposed = false;
 
+  private readonly world: World<Car>;
   readonly stage: RaceStage;
+  readonly music: RaceMusic;
+  readonly sfx: RaceSfx;
 
-  cue(event: 'countdown' | 'go' | 'finish') { cue(this.ctx, this.master, event); }
+  cue(event: 'countdown' | 'go' | 'finish') { this.sfx.cue(event); }
 
-  constructor(world: World<Car>) {
+  constructor(world: World<Car>, musicOptions?: RaceMusicOptions) {
+    this.world = world;
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = (this.ctx = new Ctor());
     const rate = ctx.sampleRate;
@@ -152,11 +157,12 @@ export class AudioEngine {
     // Master -> compressor (keeps a hard crunch + engine + wind from clipping) -> speakers.
     this.master = ctx.createGain();
     this.master.gain.value = 0;
+    this.music = new RaceMusic(ctx, this.master, musicOptions);
     this.road = ctx.createGain();
     this.road.connect(this.master);
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.ratio.value = 6;
+    comp.threshold.value = -6;
+    comp.ratio.value = 4;
     this.master.connect(comp).connect(ctx.destination);
 
     this.white = ctx.createBuffer(1, rate * 2, rate);
@@ -352,6 +358,7 @@ export class AudioEngine {
     this.whooshBus.connect(this.road);
     this.crunchBus.connect(this.road);
     this.nitro = new NitroSound(ctx, this.road, this.master, this.stage, this.white, this.brown);
+    this.sfx = new RaceSfx(ctx, this.master, this.stage, this.white, this.brown);
   }
 
   /** Browsers start the context suspended until a user gesture; call this from one. */
@@ -363,6 +370,7 @@ export class AudioEngine {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.music.dispose();
     this.stage.dispose();
     try {
       this.master.disconnect();
@@ -443,6 +451,7 @@ export class AudioEngine {
     const audible = f.audible && !AUDIO.muted;
     this.set(this.master.gain, audible ? AUDIO.master : 0, 0.04);
     this.nitro.update(f.boosting, f.speed, audible);
+    this.music.update(audible, this.stage.inTunnel, this.world.race?.phase === 'finished');
     if (!audible && !this.wasAudible) return; // already silent: nothing else to do
     this.wasAudible = audible;
 
@@ -496,7 +505,7 @@ export class AudioEngine {
     this.set(this.sub.frequency, hz * 0.5, 0.02);
     this.set(this.preDrive.gain, AUDIO.engineDrive, 0.1);
     this.set(this.synthFilter.frequency, AUDIO.synthFilterHz, 0.1);
-    this.set(this.synthOut.gain, useSynth ? engineGain(f.rpm, f.throttle) * engineLevel * 0.4 : 0, 0.02);
+    this.set(this.synthOut.gain, useSynth ? engineGain(f.rpm, f.throttle) * engineLevel * 0.24 : 0, 0.02);
 
     this.set(this.tyreBed.gain, useEv ? 0 : evRoadGain(f.speed) * AUDIO.ambience * .22, .08);
     // Wind: rush, buffet and whistle, with gusts.

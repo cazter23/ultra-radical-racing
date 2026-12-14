@@ -76,24 +76,24 @@ export const AI = {
 
 // Opt-in pace for authored circuits; all values are live planning controls, not physical bonuses.
 export const COMPETITIVE_AI = {
-  lateralGrip: 110,
-  cornerBudgetMax: 113, // planning ceiling, including positive DDA
-  sustainedCornerBudget: 82, // long turns must remain within ordinary steering authority
+  lateralGrip: 112,
+  cornerBudgetMax: 115, // planning ceiling, including positive DDA
+  sustainedCornerBudget: 84, // long turns must remain within ordinary steering authority
   sustainedTurnAngle: 2, // radians of continuous same-radius turn
   lookAheadPerSpeed: 0.55,
   steerGain: 2.8,
   wallMargin: 3.6,
   closeRacingRange: 10, // m: retain the proven lower targets during close encounters
-  closeRacingBudget: 82,
+  closeRacingBudget: 83,
   closeSustainedBudget: 70, // leave steering room for a neighbour throughout a long turn
   sideClearance: 4,
   passClearance: 4.2,
   jumpRacerClearAhead: 100, // m: do not boost into a landing encounter, even from another lane
-  topSpeedBase: 0.96,
-  topSpeedSpread: 0.45,
-  cornerSkillSpread: 0.5,
+  topSpeedBase: 0.975,
+  topSpeedSpread: 0.35,
+  cornerSkillSpread: 0.4,
   brakePointSpread: 0.8,
-  mistakeRate: 0.6,
+  mistakeRate: 0.3,
   nitroMinTank: 0.04,
   nitroMinSpeed: 34,
   nitroPlanAhead: 340, // m scanned for a usable boost followed by safe braking
@@ -119,14 +119,14 @@ type PacePreset = Pick<typeof COMPETITIVE_AI,
 /** Per-race selection; keep live references so simultaneous worlds never mutate each other's pace. */
 export const COMPETITIVE_PACES: Record<RaceDifficulty, PacePreset> = {
   easy: {
-    lateralGrip: 82, cornerBudgetMax: 85, sustainedCornerBudget: 76,
-    topSpeedBase: 0.92, topSpeedSpread: 0.6, cornerSkillSpread: 0.65,
-    mistakeRate: 2, lookAheadPerSpeed: 0.5, steerGain: 2.6, wallMargin: 3,
+    lateralGrip: 84, cornerBudgetMax: 87, sustainedCornerBudget: 78,
+    topSpeedBase: 0.93, topSpeedSpread: 0.55, cornerSkillSpread: 0.60,
+    mistakeRate: 1.75, lookAheadPerSpeed: 0.5, steerGain: 2.6, wallMargin: 3,
   },
   normal: COMPETITIVE_AI,
   hard: {
-    lateralGrip: 126, cornerBudgetMax: 129, sustainedCornerBudget: 82,
-    topSpeedBase: 1.0, topSpeedSpread: 0.16, cornerSkillSpread: 0.18,
+    lateralGrip: 129, cornerBudgetMax: 131.5, sustainedCornerBudget: 83,
+    topSpeedBase: 1.0, topSpeedSpread: 0.14, cornerSkillSpread: 0.16,
     mistakeRate: 0, lookAheadPerSpeed: 0.55, steerGain: 2.8, wallMargin: 4.0,
   },
 };

@@ -10,8 +10,9 @@ export const AUDIO = {
   master: 0.7,
 
   // Per-layer volumes (0..1.5, multiplied by master).
+  music: 1,
   engine: 0.8,
-  effects: 1,
+  effects: 1.35,
   ambience: .7,
   opponents: .8,
   wind: 0.48,
@@ -25,7 +26,7 @@ export const AUDIO = {
   engineVoice: 'samples' as EngineVoice,
 
   // Electric motor, modelled on a real EV sports car (pitch follows road speed: one gear, no shifts).
-  evLevel: 0.8, // loudness of the electric voice relative to the engine layer volume
+  evLevel: 0.55, // loudness of the electric voice relative to the engine layer volume
   evWhineHzPerMps: 28, // motor whine Hz per m/s of road speed (~780 Hz at 100 km/h, ~1.7 kHz at top speed)
   evWhineFullSpeed: 25, // m/s by which the tonal layers have faded in from a standstill
   evRegenLoad: 0.3, // motor whine off the throttle (regen) vs full throttle
@@ -49,7 +50,7 @@ export const AUDIO = {
   evAvasFadeSpeed: 9, // m/s (~30 km/h) where it has faded out, as on a real EV
 
   // Recorded petrol loops (decision 0007).
-  sampleLevel: 0.9, // loudness of the recorded loops relative to the engine layer volume
+  sampleLevel: 0.42, // loudness of the recorded loops relative to the engine layer volume
   sampleCrossfade: 0.82, // share of the gap between two loops' rpms spent crossfading (0 = hard switch, 1 = whole gap)
   sampleMaxPitchUp: 0.8, // a loop may play at most this much faster than recorded (0.8 = +80%)
   sampleMaxPitchDown: 0.45, // ...or this much slower (0.45 = -45%)

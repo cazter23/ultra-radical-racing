@@ -343,12 +343,14 @@ export function emitForkOverheadGantry(
   }
   // Overhead steel cross-truss
   out.trusses.push({ x: mx, y: beamY, z: mz, yaw, sx: span + 0.8, sy: 0.85, sz: 0.72 });
-  // Two emerald highway signboards (primary left race turn + secondary straight bypass)
+  // Two highway signboards mounted flush on the approaching-driver face (-travel = -0.48 m) of the cross-truss
+  const frontX = -Math.sin(yaw) * 0.48;
+  const frontZ = -Math.cos(yaw) * 0.48;
   const offset = Math.min(span * 0.22, 3.6);
   out.gantrySigns.push({
-    x: mx - rx * offset,
+    x: mx - rx * offset + frontX,
     y: beamY,
-    z: mz - rz * offset,
+    z: mz - rz * offset + frontZ,
     yaw,
     sx: 5.2,
     sy: 1.95,
@@ -356,9 +358,9 @@ export function emitForkOverheadGantry(
     variant: leftVariant,
   });
   out.gantrySigns.push({
-    x: mx + rx * offset,
+    x: mx + rx * offset + frontX,
     y: beamY,
-    z: mz + rz * offset,
+    z: mz + rz * offset + frontZ,
     yaw,
     sx: 4.4,
     sy: 1.75,
@@ -395,6 +397,57 @@ export function emitDoubleCornerChevron(
       variant: 4,
     });
   }
+}
+
+/**
+ * High-contrast roadside distance countdown board (150 m = 3 bars, 75 m = 2 bars) placed ahead of
+ * tight corners (`R <= 50 m`). Local -Z faces approaching drivers along `yaw = atan2(tx, tz)`. 0 new draw calls.
+ */
+export function emitBrakingBoard(
+  out: CityBatches,
+  x: number,
+  y0: number,
+  z: number,
+  yaw: number,
+  distanceMeters: 150 | 75,
+) {
+  const tx = Math.sin(yaw);
+  const tz = Math.cos(yaw);
+  const fx = -tx; // faces approaching driver (local -Z)
+  const fz = -tz;
+  const amber = glow(0xff9a28, RENDER.neonBrightness * 1.35);
+  const white = new THREE.Color(0xf4f8fc);
+
+  // Support pole & dark backing board
+  out.dark.push({ x, y: y0 + 1.45, z, yaw, sx: 0.16, sy: 2.9, sz: 0.16 });
+  out.dark.push({ x, y: y0 + 2.35, z, yaw, sx: 1.35, sy: 1.95, sz: 0.14 });
+
+  // Countdown bars on the approaching-driver face: 3 bars for 150 m, 2 bars for 75 m
+  const barYs = distanceMeters === 150 ? [2.85, 2.35, 1.85] : [2.62, 2.04];
+  for (const by of barYs) {
+    out.containers.push({
+      x: x + fx * 0.085,
+      y: y0 + by,
+      z: z + fz * 0.085,
+      yaw,
+      sx: 0.96,
+      sy: 0.24,
+      sz: 0.04,
+      color: white,
+    });
+  }
+
+  // Glowing top beacon strip so countdown markers pop at night and on Low
+  out.glow.push({
+    x,
+    y: y0 + 3.42,
+    z,
+    yaw,
+    sx: 1.35,
+    sy: 0.16,
+    sz: 0.18,
+    color: amber,
+  });
 }
 
 // ---- M7: Dense Close-to-Road "Friction" Street Props & Kerbside Parked Cars ---------------------

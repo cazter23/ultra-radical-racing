@@ -100,28 +100,35 @@ export function displays(kit:Kit){
     c.fillStyle='#ffc57d';c.font='bold 118px monospace';c.fillText('23:'+String(m).padStart(2,'0')+'  雨',37,137);
     c.font='bold 64px monospace';c.fillText('CLOSED   /   夜間受付',45,228);clock.needsUpdate=true;
   });
-  let current='';
+  let boardKey='';
+  let diagKey='';
   return (preview:Preview)=>{
     const {car,stats,slots,paint}=preview;
-    const key=car.id+JSON.stringify(slots);
-    if(current===key)return;
-    current=key;
-    const c=(board.image as HTMLCanvasElement).getContext('2d')!;
-    c.fillStyle='#101a26';c.fillRect(0,0,1024,256);c.fillStyle='#eda34e';c.fillRect(0,0,18,256);
-    c.font='bold 34px monospace';c.fillText('BAY 07    /    '+car.class.toUpperCase()+'    /    新海',46,58);
-    c.fillStyle='#e5eef3';c.font='italic 900 98px sans-serif';c.fillText(car.name.toUpperCase(),38,188,625);
-    profile(c,car.id,695,172,300,'#'+paint.base.toString(16).padStart(6,'0'));
-    const d=(diag.image as HTMLCanvasElement).getContext('2d')!;
-    d.fillStyle='#0b1b25';d.fillRect(0,0,1024,640);
-    d.font='bold 72px monospace';d.fillStyle='#ffd293';d.fillText('07    /    SETUP',45,98);
-    const ratings=Object.entries(carRatings({...car,stats}));
-    ['engine','turbo','tyres','drift'].forEach((k,i)=>{
-      const y=187+i*109;
-      d.fillStyle='#bee5ed';d.font='bold 45px monospace';
-      d.fillText(ratings[i][0].toUpperCase(),44,y);
-      d.fillText(slots[k].replace(':',' / ').toUpperCase(),524,y,467);
-      d.fillStyle='#59bacc';d.fillRect(44,y+19,ratings[i][1]*39,21);
-    });
-    board.needsUpdate=diag.needsUpdate=true;
+    const nextBoard=car.id+':'+paint.base;
+    if(boardKey!==nextBoard){
+      boardKey=nextBoard;
+      const c=(board.image as HTMLCanvasElement).getContext('2d')!;
+      c.fillStyle='#101a26';c.fillRect(0,0,1024,256);c.fillStyle='#eda34e';c.fillRect(0,0,18,256);
+      c.font='bold 34px monospace';c.fillText('BAY 07    /    '+car.class.toUpperCase()+'    /    新海',46,58);
+      c.fillStyle='#e5eef3';c.font='italic 900 98px sans-serif';c.fillText(car.name.toUpperCase(),38,188,625);
+      profile(c,car.id,695,172,300,'#'+paint.base.toString(16).padStart(6,'0'));
+      board.needsUpdate=true;
+    }
+    const nextDiag=`${car.id}:${slots.engine}:${slots.turbo}:${slots.tyres}:${slots.drift}`;
+    if(diagKey!==nextDiag){
+      diagKey=nextDiag;
+      const d=(diag.image as HTMLCanvasElement).getContext('2d')!;
+      d.fillStyle='#0b1b25';d.fillRect(0,0,1024,640);
+      d.font='bold 72px monospace';d.fillStyle='#ffd293';d.fillText('07    /    SETUP',45,98);
+      const ratings=Object.entries(carRatings({...car,stats}));
+      ['engine','turbo','tyres','drift'].forEach((k,i)=>{
+        const y=187+i*109;
+        d.fillStyle='#bee5ed';d.font='bold 45px monospace';
+        d.fillText(ratings[i][0].toUpperCase(),44,y);
+        d.fillText(slots[k].replace(':',' / ').toUpperCase(),524,y,467);
+        d.fillStyle='#59bacc';d.fillRect(44,y+19,ratings[i][1]*39,21);
+      });
+      diag.needsUpdate=true;
+    }
   };
 }

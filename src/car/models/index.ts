@@ -1,19 +1,21 @@
-import type { CarMods, PaintSpec, WingStyle } from '../customization';
+import type { BodyKitStyle, CarMods, PaintSpec, WingStyle } from '../customization';
 import type { CarVisual } from '../carMesh';
 import { buildVisual, type ModelGeometry, type ModelStyle } from './kit';
 import { SHAPES, buildGeometry } from './shapes';
 
 export interface CarModelDef { id: string; name: string; style: ModelStyle; build(paint: PaintSpec, mods?: CarMods): CarVisual }
 function model(id: string, name: string, style: ModelStyle): CarModelDef {
-  const cache = new Map<WingStyle, ModelGeometry>();
+  const cache = new Map<string, ModelGeometry>();
   return {
     id, name, style,
     build(paint, mods) {
-      const wing = mods?.wing ?? 'stock';
-      let geometry = cache.get(wing);
+      const wing: WingStyle = mods?.wing ?? 'stock';
+      const kit: BodyKitStyle = mods?.bodyKit ?? 'stock';
+      const key = `${wing}:${kit}`;
+      let geometry = cache.get(key);
       if (!geometry) {
-        geometry = buildGeometry(id, SHAPES[id], style, wing);
-        cache.set(wing, geometry);
+        geometry = buildGeometry(id, SHAPES[id], style, wing, kit);
+        cache.set(key, geometry);
       }
       return buildVisual(geometry, paint, style, mods);
     },
@@ -24,7 +26,7 @@ export const CAR_MODELS = {
     headSegments: 12, lampSegments: 0,
     front: { radius: 0.37, width: 0.31, track: 0.99 }, rear: { radius: 0.38, width: 0.34, track: 1.02 },
     ride: { front: -0.025, rear: -0.01 }, camber: { front: 0.02, rear: 0.038 },
-    rim: 'five-spoke', caliper: 0xd92638, neon: false, boostHex: 0x00d8ff,
+    rim: 'te37', caliper: 0xd92638, neon: false, boostHex: 0x00d8ff,
   }),
   'bay-muscle': model('bay-muscle', 'Breaker GT', {
     headSegments: 0, lampSegments: 0,
@@ -48,7 +50,7 @@ export const CAR_MODELS = {
     headSegments: 11, lampSegments: 8,
     front: { radius: 0.38, width: 0.33, track: 1.01 }, rear: { radius: 0.38, width: 0.34, track: 1.02 },
     ride: { front: -0.01, rear: 0.005 }, camber: { front: 0.02, rear: 0.028 },
-    rim: 'five-spoke', caliper: 0xd92638, neon: false, boostHex: 0xff2b55,
+    rim: 'mesh', caliper: 0xd92638, neon: false, boostHex: 0xff2b55,
   }),
   'solstice-gt': model('solstice-gt', 'Solstice LM', {
     headSegments: 18, lampSegments: 0,

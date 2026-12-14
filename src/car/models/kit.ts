@@ -1,9 +1,26 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { CarMods, LiveryPattern, PaintSpec } from '../customization';
+import type { CarMods, LiveryPattern, PaintFinish, PaintSpec, RimStyle } from '../customization';
 import { CREWS } from '../crews';
 import { crewAtlas, applyGraphics } from './crewDecals';
-import { applyTunerLivery, isTunerPattern } from './tunerLiveries';
+import {
+  applyTunerBrow,
+  applyTunerLivery,
+  isTunerPattern,
+  tunerAtlas,
+  tunerFlags,
+  type BrowUniforms,
+  type TunerUniforms,
+} from './tunerLiveries';
+import {
+  createBrakeMaterial,
+  createTyreMaterial,
+  decorateRimMaterial,
+  farWheelGeometry,
+  rearBrakeGeometry,
+  wheelGeometry,
+  type RimUniforms,
+} from './wheels';
 import type { CarVisual } from '../carMesh';
 import { RENDER } from '../../render/renderConfig';
 import { glow } from '../../track/trackMesh';
@@ -18,7 +35,7 @@ export interface ModelStyle {
   front: AxleStyle; rear: AxleStyle;
   ride: { front: number; rear: number };
   camber?: { front: number; rear: number };
-  rim: 'five-spoke' | 'deep-dish' | 'turbine';
+  rim: RimStyle;
   caliper: number;
   neon: boolean;
   boostHex: number;
@@ -54,11 +71,21 @@ export function merge(parts: THREE.BufferGeometry[]) {
   return result;
 }
 
-const finishes = {
-  gloss: { metalness: 0.24, roughness: 0.16, clearcoat: 1.0, clearcoatRoughness: 0.08 },
-  metallic: { metalness: 0.56, roughness: 0.24, clearcoat: 0.92, clearcoatRoughness: 0.1 },
-  matte: { metalness: 0.12, roughness: 0.72, clearcoat: 0.08, clearcoatRoughness: 0.65 },
-  pearl: { metalness: 0.36, roughness: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.08, iridescence: 0.65, iridescenceIOR: 1.38 },
+const finishes: Record<PaintFinish, {
+  metalness: number;
+  roughness: number;
+  clearcoat: number;
+  clearcoatRoughness: number;
+  iridescence?: number;
+  iridescenceIOR?: number;
+}> = {
+  gloss: { metalness: 0.22, roughness: 0.12, clearcoat: 1.0, clearcoatRoughness: 0.04 },
+  metallic: { metalness: 0.58, roughness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.06 },
+  satin: { metalness: 0.28, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.32 },
+  matte: { metalness: 0.10, roughness: 0.72, clearcoat: 0.06, clearcoatRoughness: 0.65 },
+  pearl: { metalness: 0.38, roughness: 0.14, clearcoat: 1.0, clearcoatRoughness: 0.05, iridescence: 0.72, iridescenceIOR: 1.38 },
+  chameleon: { metalness: 0.52, roughness: 0.16, clearcoat: 1.0, clearcoatRoughness: 0.04, iridescence: 0.95, iridescenceIOR: 1.45 },
+  chrome: { metalness: 0.96, roughness: 0.08, clearcoat: 1.0, clearcoatRoughness: 0.03 },
 };
 const materials = new Set<{ paints: { material: THREE.MeshPhysicalMaterial; base: THREE.Color }[];
   shadow: THREE.MeshBasicMaterial; under: THREE.MeshBasicMaterial; strip: THREE.MeshBasicMaterial; stripHex: number }>();
@@ -84,16 +111,71 @@ function createSurfaceUniforms(): CarSurfaceUniforms {
   };
 }
 
-/** Sun specular can exceed HDR white even with capped albedo. Keep crisp glints just under bloom threshold (1.3). */
+interface PaintUniforms {
+  uFlopColor: { value: THREE.Color };
+  uFlopStrength: { value: number };
+  uSheenScale: { value: number };
+}
+
+/** Sun specular can exceed HDR white even with capped albedo. Keep crisp glints just under bloom threshold (1.2). */
 function boundedReflections<T extends THREE.MeshStandardMaterial>(
   mat: T,
   surface?: CarSurfaceUniforms,
   kind: SurfaceKind = 'rim',
   sheenScale = 1,
+  paintFlop?: { color: number; strength: number },
 ): T {
   const tunnelWeight = kind === 'glass' ? 1.35 : kind === 'chrome' ? 1.2 : kind === 'carbon' ? 0.36 : 0.85 * sheenScale;
   const boostWeight = kind === 'glass' ? 0.25 : kind === 'carbon' ? 0.42 : kind === 'paint' ? 0.38 : 0.3;
+  const paintUniforms: PaintUniforms = {
+    uFlopColor: { value: new THREE.Color(paintFlop?.color ?? 0) },
+    uFlopStrength: { value: kind === 'paint' && paintFlop ? paintFlop.strength : 0 },
+    uSheenScale: { value: sheenScale },
+  };
+  if (kind === 'paint') mat.userData.paintUniforms = paintUniforms;
   mat.onBeforeCompile = shader => {
+    shader.uniforms.uNightCarRim = nightCarRim;
+    if (kind === 'paint') {
+      shader.uniforms.uFlopColor = paintUniforms.uFlopColor;
+      shader.uniforms.uFlopStrength = paintUniforms.uFlopStrength;
+    }
+    if (surface || kind === 'chrome' || kind === 'paint') {
+      shader.vertexShader = `${kind === 'paint' ? 'varying vec3 vPaintViewNorm;\n' : ''}${surface || kind === 'chrome' ? 'varying vec3 vCarLocalPos, vCarLocalNorm;\n' : ''}` +
+        shader.vertexShader.replace('#include <begin_vertex>', `
+          #include <begin_vertex>
+          ${surface || kind === 'chrome' ? 'vCarLocalPos = position;\nvCarLocalNorm = normal;' : ''}
+          ${kind === 'paint' ? 'vPaintViewNorm = normalize(normalMatrix * objectNormal);' : ''}
+        `);
+    }
+    if (kind === 'paint') {
+      shader.fragmentShader = 'uniform vec3 uFlopColor; uniform float uFlopStrength; varying vec3 vPaintViewNorm;\n' +
+        shader.fragmentShader.replace('#include <color_fragment>', `
+          #include <color_fragment>
+          if (uFlopStrength > 0.001) {
+            float pNdotV = clamp(abs(dot(normalize(vPaintViewNorm), normalize(vViewPosition))), 0.0, 1.0);
+            float pFlop = pow(1.0 - pNdotV, 2.05) * uFlopStrength;
+            diffuseColor.rgb = mix(diffuseColor.rgb, uFlopColor, pFlop);
+          }
+        `);
+    }
+    if (kind === 'chrome') {
+      shader.fragmentShader = (!surface ? 'varying vec3 vCarLocalPos, vCarLocalNorm;\n' : '') +
+        shader.fragmentShader.replace('#include <color_fragment>', `
+          #include <color_fragment>
+          if (vCarLocalPos.z < -2.305 && vCarLocalPos.y < 0.49) {
+            float heatT = clamp((-2.305 - vCarLocalPos.z) / 0.06, 0.0, 1.0);
+            vec3 tiStraw = vec3(0.76, 0.54, 0.26);
+            vec3 tiViolet = vec3(0.46, 0.22, 0.78);
+            vec3 tiBlue = vec3(0.12, 0.48, 0.96);
+            vec3 tiTint = heatT < 0.42
+              ? mix(diffuseColor.rgb, tiStraw, smoothstep(0.0, 0.42, heatT))
+              : heatT < 0.72
+                ? mix(tiStraw, tiViolet, smoothstep(0.42, 0.72, heatT))
+                : mix(tiViolet, tiBlue, smoothstep(0.72, 1.0, heatT));
+            diffuseColor.rgb = tiTint;
+          }
+        `);
+    }
     if (surface) {
       shader.uniforms.uMotionPhase = surface.uMotionPhase;
       shader.uniforms.uSpeedHighlight = surface.uSpeedHighlight;
@@ -103,14 +185,7 @@ function boundedReflections<T extends THREE.MeshStandardMaterial>(
       shader.uniforms.uTunnelColor = surface.uTunnelColor;
       shader.uniforms.uBoostRear = surface.uBoostRear;
       shader.uniforms.uBoostColor = surface.uBoostColor;
-      shader.uniforms.uNightCarRim = nightCarRim;
-      shader.uniforms.uSheenScale = { value: sheenScale };
-      shader.vertexShader = 'varying vec3 vCarLocalPos, vCarLocalNorm;\n' +
-        shader.vertexShader.replace('#include <begin_vertex>', `
-          #include <begin_vertex>
-          vCarLocalPos = position;
-          vCarLocalNorm = normal;
-        `);
+      shader.uniforms.uSheenScale = paintUniforms.uSheenScale;
       const speedChunk = kind === 'glass'
         ? `vec3(0.82, 0.94, 1.0) * (sweepA * 0.26 + sweepB * 0.14) * (0.35 + 0.65 * carFresnel)`
         : kind === 'carbon'
@@ -163,11 +238,12 @@ function boundedReflections<T extends THREE.MeshStandardMaterial>(
       `);
     }
   };
-  mat.customProgramCacheKey = () => surface ? `car-surface-${kind}-v4` : 'car-bounded-reflections-v3';
+  mat.customProgramCacheKey = () => surface ? `car-surface-${kind}-v6` : `car-bounded-${kind}-v4`;
   return mat;
 }
 
 let carbonBump: THREE.DataTexture | undefined;
+let flakeBump: THREE.DataTexture | undefined;
 /** Node-safe 2x2 twill carbon-fiber weave bump map for splitters, diffusers, and aero trim. */
 function carbonTexture() {
   if (carbonBump) return carbonBump;
@@ -193,20 +269,81 @@ function carbonTexture() {
   return t;
 }
 
-export function paintMaterial(spec: PaintSpec, livery: LiveryPattern = 'clean', surface?: CarSurfaceUniforms) {
-  const mat = new THREE.MeshPhysicalMaterial({ ...finishes[spec.finish] });
+/** Node-safe deterministic metallic-flake micro-bump texture for metallic, pearl, and chameleon finishes. */
+function flakeTexture() {
+  if (flakeBump) return flakeBump;
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  let seed = 0x51f23a9b;
+  for (let i = 0; i < size * size; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const v = 96 + ((seed >>> 24) & 127);
+    const idx = i * 4;
+    data[idx] = data[idx + 1] = data[idx + 2] = v;
+    data[idx + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, size, size);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(28, 28);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  t.userData.appLifetime = true;
+  flakeBump = t;
+  return t;
+}
+
+function resolvePaintFlop(spec: PaintSpec) {
+  const flopStrength = spec.finish === 'chameleon' ? 0.78
+    : spec.finish === 'pearl' && spec.flop !== undefined ? 0.36
+    : spec.finish === 'metallic' && spec.flop !== undefined ? 0.22
+    : 0;
+  return {
+    color: spec.flop ?? spec.accent ?? 0x00e5ff,
+    strength: flopStrength,
+  };
+}
+
+function applyPaintProps(mat: THREE.MeshPhysicalMaterial, spec: PaintSpec, baseOut?: THREE.Color) {
+  const preset = finishes[spec.finish] ?? finishes.gloss;
+  const base = new THREE.Color(spec.base);
+  baseOut?.copy(base);
+  paintColor(base, mat.color);
+  const lum = 0.2126 * base.r + 0.7152 * base.g + 0.0722 * base.b;
+  const light = THREE.MathUtils.smoothstep(lum, 0.52, 0.84);
+  mat.metalness = preset.metalness;
+  mat.clearcoat = preset.clearcoat * (1 - 0.72 * light);
+  mat.clearcoatRoughness = Math.max(preset.clearcoatRoughness, 0.05 + light * 0.22);
+  mat.roughness = Math.max(preset.roughness, 0.14 + light * 0.18);
+  mat.iridescence = Math.max(0.0001, preset.iridescence ?? 0);
+  mat.iridescenceIOR = preset.iridescenceIOR ?? 1.38;
+  mat.bumpMap = flakeTexture();
+  mat.bumpScale = spec.finish === 'chameleon' ? 0.0022
+    : spec.finish === 'metallic' || spec.finish === 'pearl' ? 0.0018 : 0;
+  const sheenScale = spec.finish === 'matte' ? 0.2 : spec.finish === 'satin' ? 0.45 : 1 - 0.5 * light;
+  const flop = resolvePaintFlop(spec);
+  const pu = mat.userData.paintUniforms as PaintUniforms | undefined;
+  if (pu) {
+    pu.uFlopColor.value.setHex(flop.color);
+    pu.uFlopStrength.value = flop.strength;
+    pu.uSheenScale.value = sheenScale;
+  }
+  return { sheenScale, flop };
+}
+
+export function paintMaterial(
+  spec: PaintSpec,
+  livery: LiveryPattern = 'clean',
+  surface?: CarSurfaceUniforms,
+  liveryAccent?: number,
+) {
+  const mat = new THREE.MeshPhysicalMaterial();
   const crew = CREWS.find(c => c.id === livery);
   if (crew) mat.map = crewAtlas(crew);
-  const base = new THREE.Color(spec.base);
-  paintColor(base, mat.color);
-  // A softer clearcoat keeps pale paint/accents from becoming broad white bloom patches in sun.
-  const light = THREE.MathUtils.smoothstep(Math.max(base.r, base.g, base.b), 0.5, 0.9);
-  mat.clearcoat *= 1 - 0.75 * light;
-  mat.clearcoatRoughness = Math.max(mat.clearcoatRoughness, 0.14 + light * 0.18);
-  mat.roughness = Math.max(mat.roughness, 0.24 + light * 0.14);
-  const sheenScale = spec.finish === 'matte' ? 0.2 : 1 - 0.55 * light;
-  boundedReflections(mat, surface, 'paint', sheenScale);
-  if (isTunerPattern(livery)) applyTunerLivery(mat, livery, spec.accent ?? 0x00e5ff);
+  const { sheenScale, flop } = applyPaintProps(mat, spec);
+  boundedReflections(mat, surface, 'paint', sheenScale, flop);
+  if (isTunerPattern(livery)) applyTunerLivery(mat, livery, liveryAccent ?? spec.accent ?? 0x00e5ff);
   return mat;
 }
 export function refreshCarMaterials() {
@@ -257,93 +394,8 @@ function pools() {
   return textures;
 }
 
-interface WheelGeometry { tyre: THREE.BufferGeometry; rim: THREE.BufferGeometry; brake: THREE.BufferGeometry; caliper: THREE.BufferGeometry }
-const wheels = new Map<string, WheelGeometry>();
-function wheelGeometry(axle: AxleStyle, style: ModelStyle) {
-  const key = `${style.rim}:${axle.radius}:${axle.width}`;
-  const cached = wheels.get(key); if (cached) return cached;
-  const { radius: r, width } = axle;
-  const rimR = r * 0.74;
-  // Open-ended tread cylinder so concave spokes, lug nuts, rotors, and calipers stay cleanly visible.
-  const tyre: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(r, r, width * 0.78, 40, 1, true).rotateZ(Math.PI / 2)];
-  const rim: THREE.BufferGeometry[] = [], brake: THREE.BufferGeometry[] = [], caliper: THREE.BufferGeometry[] = [];
-  for (const side of [-1, 1]) {
-    const face = side * width * 0.51;
-    const dish = style.rim === 'deep-dish' ? 0.07 : style.rim === 'turbine' ? 0.025 : 0.032;
-    const concave = style.rim === 'turbine' ? 0.022 : 0.042;
-    const outerX = face - side * dish;
-    const hubX = outerX - side * concave;
-    // Hollow sidewall ring + rounded performance tyre shoulder + stretched bead protector.
-    tyre.push(new THREE.RingGeometry(rimR * 0.98, r * 0.91, 40).rotateY(side * Math.PI / 2).translate(side * width * 0.42, 0, 0));
-    tyre.push(new THREE.TorusGeometry(r * 0.91, r * 0.09, 9, 40).rotateY(Math.PI / 2).translate(side * width * 0.39, 0, 0));
-    tyre.push(new THREE.TorusGeometry(r * 0.81, 0.011, 6, 40).rotateY(Math.PI / 2).translate(face * 0.96, 0, 0));
-    // Stepped barrel lip + inner rim barrel + recessed hub & centre bore.
-    rim.push(new THREE.TorusGeometry(rimR, 0.016, 8, 40).rotateY(Math.PI / 2).translate(face, 0, 0));
-    rim.push(new THREE.CylinderGeometry(rimR, rimR * 0.96, dish + 0.015, 40, 1, true)
-      .rotateZ(Math.PI / 2).translate(face - side * (dish + 0.015) / 2, 0, 0));
-    rim.push(new THREE.CylinderGeometry(rimR * 0.94, rimR * 0.94, width * 0.42, 32, 1, true)
-      .rotateZ(Math.PI / 2).translate(outerX - side * width * 0.21, 0, 0));
-    rim.push(new THREE.CylinderGeometry(0.068, 0.074, 0.024, 20).rotateZ(Math.PI / 2).translate(hubX, 0, 0));
-
-    // Lug nuts (or centre-lock hex nut on turbine).
-    if (style.rim === 'turbine') {
-      rim.push(new THREE.TorusGeometry(rimR * 0.92, 0.013, 6, 40).rotateY(Math.PI / 2).translate(outerX - side * 0.005, 0, 0));
-      rim.push(new THREE.CylinderGeometry(0.048, 0.054, 0.028, 6).rotateZ(Math.PI / 2).translate(hubX + side * 0.014, 0, 0));
-    } else {
-      const lugs = style.rim === 'five-spoke' ? 6 : 5;
-      for (let i = 0; i < lugs; i++) {
-        const la = i * Math.PI * 2 / lugs;
-        rim.push(new THREE.CylinderGeometry(0.012, 0.012, 0.022, 6).rotateZ(Math.PI / 2)
-          .translate(hubX + side * 0.012, Math.cos(la) * 0.044, Math.sin(la) * 0.044));
-      }
-    }
-
-    const spokeCount = style.rim === 'turbine' ? 10 : 5;
-    const innerR = 0.058;
-    const outerR = rimR * 0.95;
-    const midR = (innerR + outerR) / 2;
-    const spokeLen = outerR - innerR;
-    const tilt = Math.atan2(concave, spokeLen);
-    const xMid = (hubX + outerX) / 2;
-    for (let i = 0; i < spokeCount; i++) {
-      const a = i * Math.PI * 2 / spokeCount;
-      const wZ = style.rim === 'deep-dish' ? 0.048 : style.rim === 'five-spoke' ? 0.038 : 0.026;
-      const spoke = new THREE.BoxGeometry(0.022, spokeLen, wZ);
-      if (style.rim === 'turbine') spoke.rotateX(0.36);
-      // Tilt spoke radially inward toward the hub so the wheel reads genuinely concave.
-      spoke.rotateZ(-side * tilt);
-      if(style.rim==='five-spoke'){
-        const fork=box(0.019,spokeLen*0.58,0.018,0,0,0);
-        rim.push(fork.rotateX(0.39).rotateZ(-side*tilt)
-          .translate(xMid+side*0.01,midR+0.034,0.031).rotateX(a));
-      }
-      rim.push(spoke.translate(xMid, midR, 0).rotateX(a));
-    }
-
-    const rotorX = hubX - side * 0.018;
-    brake.push(new THREE.CylinderGeometry(rimR * 0.84, rimR * 0.84, 0.014, 32).rotateZ(Math.PI / 2).translate(rotorX, 0, 0));
-    // Exposed friction band, slotted rotor and radial caliper bridge.
-    brake.push(new THREE.RingGeometry(rimR*.69,rimR*.88,32)
-      .rotateY(side*Math.PI/2).translate(rotorX+side*.008,0,0));
-    for(let k=0;k<12;k++) tyre.push(box(.003,.034,.007,0,0,0)
-      .rotateX(.38).translate(rotorX+side*.01,rimR*.75,0).rotateX(k*Math.PI/6));
-    caliper.push(box(.04,.085,.092,rotorX+side*.01,.043,-rimR*.63));
-    // Sculpted multi-piston caliper tucked safely behind the spoke cone.
-    caliper.push(box(0.044, 0.145, 0.072, rotorX + side * 0.01, 0.035, -rimR * 0.63));
-  }
-  const built = { tyre: merge(tyre), rim: merge(rim), brake: merge(brake), caliper: merge(caliper) };
-  // Rotor heat reads wheel-local coordinates, so merged rear brakes keep their glow ring.
-  built.brake.setAttribute('rotorLocal', built.brake.attributes.position.clone());
-  wheels.set(key, built); return built;
-}
-
-const lodMatrix = new THREE.Matrix4(), lodQuat = new THREE.Quaternion(), lodEuler = new THREE.Euler(0, 0, 0, 'YXZ');
-const lodPos = new THREE.Vector3(), lodScale = new THREE.Vector3(1, 1, 1);
-function wheelMatrix(x: number, y: number, z: number, camberZ: number) {
-  lodEuler.set(0, 0, camberZ);
-  return lodMatrix.compose(lodPos.set(x, y, z), lodQuat.setFromEuler(lodEuler), lodScale).clone();
-}
-/** Bake copies of shared geometry into one app-lifetime geometry (one draw per material). */
+const FAR = { tyre: 0x15181e, dark: 0x141922, glass: 0x0b1622, chrome: 0xc2cbd4, marker: 0xd9481c };
+const farBodies = new WeakMap<ModelGeometry, THREE.BufferGeometry>();
 function bake(entries: { geometry: THREE.BufferGeometry; matrix?: THREE.Matrix4; part?: number; hex?: number }[], keep: string[]) {
   const color = new THREE.Color();
   const pieces = entries.map(({ geometry, matrix, part, hex }) => {
@@ -365,25 +417,8 @@ function bake(entries: { geometry: THREE.BufferGeometry; matrix?: THREE.Matrix4;
   result.userData.appLifetime = true;
   return result;
 }
-
-const rearBrakes = new Map<string, { brake: THREE.BufferGeometry; caliper: THREE.BufferGeometry }>();
-/** Rear brakes never steer, so both corners share one brake and one caliper draw. */
-function rearBrakeGeometry(axle: AxleStyle, style: ModelStyle, camberZ: number) {
-  const key = `${style.rim}:${axle.radius}:${axle.width}:${axle.track}:${camberZ}`;
-  const cached = rearBrakes.get(key); if (cached) return cached;
-  const wheel = wheelGeometry(axle, style);
-  const corners = [1, -1].map(side => wheelMatrix(side * axle.track, axle.radius, -1.45, side * camberZ));
-  const built = {
-    brake: bake(corners.map(matrix => ({ geometry: wheel.brake, matrix })), ['position', 'normal', 'rotorLocal']),
-    caliper: bake(corners.map(matrix => ({ geometry: wheel.caliper, matrix })), ['position', 'normal']),
-  };
-  rearBrakes.set(key, built); return built;
-}
-
 /** Live-tunable distant-car swap (metres from the camera). Chase cameras sit well inside it. */
 export const CAR_LOD = { distance: 80, hysteresis: 0.08 };
-const FAR = { tyre: 0x15181e, dark: 0x141922, glass: 0x0b1622, chrome: 0xc2cbd4, marker: 0xd9481c };
-const farBodies = new WeakMap<ModelGeometry, THREE.BufferGeometry>();
 /** One vertex-coloured shell for paint, accent, wing, carbon, glass and brightwork. Lamps stay separate. */
 function farBodyGeometry(geometry: ModelGeometry) {
   const cached = farBodies.get(geometry); if (cached) return cached;
@@ -398,21 +433,6 @@ function farBodyGeometry(geometry: ModelGeometry) {
   }
   const built = bake(entries, ['position', 'normal']);
   farBodies.set(geometry, built); return built;
-}
-const farWheelSets = new Map<string, THREE.BufferGeometry>();
-function farWheelGeometry(style: ModelStyle, wheelStyle: ModelStyle, camberF: number, camberR: number) {
-  const key = [wheelStyle.rim, style.front.radius, style.front.width, style.front.track,
-    style.rear.radius, style.rear.width, style.rear.track, camberF, camberR].join(':');
-  const cached = farWheelSets.get(key); if (cached) return cached;
-  const entries: Parameters<typeof bake>[0] = [];
-  for (const z of [1.45, -1.45]) for (const side of [1, -1]) {
-    const axle = z > 0 ? style.front : style.rear;
-    const wheel = wheelGeometry(axle, wheelStyle);
-    const matrix = wheelMatrix(side * axle.track, axle.radius, z, side * (z > 0 ? camberF : camberR));
-    entries.push({ geometry: wheel.tyre, matrix, part: 0, hex: FAR.tyre }, { geometry: wheel.rim, matrix, part: 3 });
-  }
-  const built = bake(entries, ['position', 'normal']);
-  farWheelSets.set(key, built); return built;
 }
 function farMaterial(paint: THREE.Color, accent: THREE.Color, rim: THREE.Color) {
   const mat = boundedReflections(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.3 }));
@@ -481,6 +501,99 @@ const SHADOWLESS = new Set<Part>(['head', 'tail', 'strip', 'lens', 'marker']);
 /** Body parts drawn at every distance: lamps and neon still read as light far down the road. */
 const LOD_KEEP = new Set<Part>(['head', 'tail', 'strip']);
 
+interface VisualHandles {
+  paint: THREE.MeshPhysicalMaterial;
+  accent: THREE.MeshPhysicalMaterial;
+  dark: THREE.MeshStandardMaterial;
+  head: THREE.MeshBasicMaterial;
+  stripMesh?: THREE.Object3D;
+  rimMat: THREE.MeshStandardMaterial;
+  caliperMat: THREE.MeshStandardMaterial;
+  farRim: THREE.Color;
+  allPivots: { pivot: THREE.Object3D; side: number; front: boolean }[];
+  entry: {
+    paints: { material: THREE.MeshPhysicalMaterial; base: THREE.Color }[];
+    shadow: THREE.MeshBasicMaterial;
+    under: THREE.MeshBasicMaterial;
+    strip: THREE.MeshBasicMaterial;
+    stripHex: number;
+  };
+}
+const visualHandles = new WeakMap<CarVisual, VisualHandles>();
+
+/**
+ * Updates paint, finish, livery/accent, rim finish, caliper, stance, headlights, and underglow on an
+ * existing `CarVisual` in-place when structural geometry and shader family are unchanged.
+ */
+export function updateCarVisual(visual: CarVisual, spec: PaintSpec, style: ModelStyle, mods: CarMods): boolean {
+  const h = visualHandles.get(visual);
+  if (!h) return false;
+  visual.color.setHex(spec.base);
+  applyPaintProps(h.paint, spec, h.entry.paints[0].base);
+
+  const crew = CREWS.find(c => c.id === mods.livery);
+  const accentHex = crew?.accent ?? mods.liveryAccent ?? spec.accent ?? spec.base;
+  applyPaintProps(h.accent, { ...spec, base: accentHex }, h.entry.paints[1].base);
+
+  if (isTunerPattern(mods.livery)) {
+    const tex = tunerAtlas(mods.livery);
+    const flags = tunerFlags(mods.livery);
+    const tu = h.paint.userData.tunerUniforms as TunerUniforms | undefined;
+    if (tu) {
+      tu.uTunerMap.value = tex;
+      tu.uLiveryAccent.value.setHex(accentHex);
+      tu.uHasStack.value = flags.hasStack;
+      tu.uLiveryGlow.value = flags.glowTrace;
+      h.paint.map = tex;
+    }
+    const bu = h.dark.userData.browUniforms as BrowUniforms | undefined;
+    if (bu) {
+      bu.uBrowAccent.value.setHex(accentHex);
+      bu.uBrowActive.value = flags.browActive;
+    }
+  }
+
+  const wheelStyle = mods.rim ? { ...style, rim: mods.rim } : style;
+  const rimHex = mods.rimColor ?? (wheelStyle.rim === 'turbine' || wheelStyle.rim === 'cyber-disc'
+    ? 0x596370 : wheelStyle.rim === 'deep-dish' || wheelStyle.rim === 'mesh' ? 0xcad2da : 0x8c96a2);
+  const rimRoughness = mods.rimRoughness ?? 0.22;
+  h.rimMat.color.setHex(rimHex);
+  h.rimMat.roughness = rimRoughness;
+  h.rimMat.metalness = rimRoughness > 0.5 ? 0.35 : 0.88;
+  const ru = h.rimMat.userData.rimUniforms as RimUniforms | undefined;
+  if (ru) {
+    ru.uHasLip.value = mods.rimLipColor !== undefined ? 1 : 0;
+    ru.uRimLipColor.value.setHex(mods.rimLipColor ?? rimHex);
+    ru.uRimLipRoughness.value = mods.rimLipRoughness ?? 0.1;
+  }
+  h.farRim.copy(h.rimMat.color);
+
+  h.caliperMat.color.setHex(mods.caliperColor ?? style.caliper);
+  const headlightHex = mods.headlightColor ?? 0xf2f8ff;
+  visual.headlightHex = headlightHex;
+  h.head.color.copy(glow(headlightHex, 1.65));
+
+  const glowHex = mods.underglowColor ?? spec.base;
+  const glowBoost = mods.underglowBoost ?? 1;
+  h.entry.stripHex = glowHex;
+  visual.stripMat.color.copy(glow(glowHex, 0.55 + 1.25 * RENDER.nightGlow));
+  if (h.stripMesh) h.stripMesh.visible = glowBoost > 0;
+  visual.underglowMat.color.copy(glow(glowHex, 0.92));
+  visual.underglowMat.userData.customColor = mods.underglowColor ?? null;
+  visual.underglowMat.userData.boost = glowBoost;
+  visual.underglowMat.opacity = Math.min(0.92, RENDER.carUnderglowOpacity * glowBoost);
+
+  const rideOffset = mods.stanceDrop ?? 0;
+  visual.body.userData.rideOffset = rideOffset;
+  visual.body.position.y = rideOffset;
+  const camber = style.camber ?? { front: 0.02, rear: 0.038 };
+  const camberAdd = mods.camberAdd ?? 0;
+  for (const p of h.allPivots) {
+    p.pivot.rotation.z = p.side * ((p.front ? camber.front : camber.rear) + camberAdd);
+  }
+  return true;
+}
+
 export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: ModelStyle, mods?: CarMods): CarVisual {
   const root = new THREE.Group(), body = new THREE.Group();
   // The switch is projected before the meshes it toggles, so a swap never lags a frame.
@@ -491,14 +604,16 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
   const glowBoost = mods?.underglowBoost ?? 1;
   const surfaceUniforms = createSurfaceUniforms();
   surfaceUniforms.uBoostColor.value.setHex(style.boostHex);
-  const paint = paintMaterial(spec, mods?.livery ?? 'clean', surfaceUniforms);
+  const paint = paintMaterial(spec, mods?.livery ?? 'clean', surfaceUniforms, mods?.liveryAccent);
   const crew = CREWS.find(c=>c.id===mods?.livery);
-  const accentHex = crew?.accent ?? spec.accent ?? spec.base;
+  const accentHex = crew?.accent ?? mods?.liveryAccent ?? spec.accent ?? spec.base;
   const accent = paintMaterial({ ...spec, base: accentHex }, 'clean', surfaceUniforms);
   const stripMat = new THREE.MeshBasicMaterial({ color: glow(glowHex, 0.55 + 1.25 * RENDER.nightGlow) });
   const tailMat = lamp(0xff1430, 2.2, style.lampSegments);
   const headlightHex = mods?.headlightColor ?? 0xf2f8ff;
+  const headMat = lamp(headlightHex, 1.65, style.headSegments);
   let wingPivot: THREE.Object3D | undefined;
+  let stripMesh: THREE.Object3D | undefined;
   const mats: Record<Part, THREE.Material> = {
     paint, accent, blade:accent, strip: stripMat,
     dark: boundedReflections(new THREE.MeshStandardMaterial({
@@ -506,9 +621,10 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
       bumpMap: carbonTexture(), bumpScale: 0.011,
     }), surfaceUniforms, 'carbon'),
     glass: boundedReflections(new THREE.MeshPhysicalMaterial({
-      color: 0x0b1622, roughness: 0.06, metalness: 0.28, clearcoat: 1.0, clearcoatRoughness: 0.03, envMapIntensity: 1.35,
+      color: 0x0a1622, roughness: 0.05, metalness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.02, envMapIntensity: 1.45,
+      transparent: true, opacity: 0.74, depthWrite: true,
     }), surfaceUniforms, 'glass'),
-    head: lamp(headlightHex, 1.65, style.headSegments),
+    head: headMat,
     tail: tailMat,
     chrome: boundedReflections(new THREE.MeshStandardMaterial({
       color: 0xc2cbd4, roughness: 0.18, metalness: 0.94,
@@ -523,11 +639,16 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
     const atlas=crewAtlas(crew);
     applyGraphics(paint,atlas,alt,geometry.quarter,false);
     applyGraphics(mats.dark as THREE.MeshStandardMaterial,atlas,alt,geometry.quarter,true);
+  } else if (mods?.livery && isTunerPattern(mods.livery)) {
+    applyTunerBrow(mats.dark as THREE.MeshStandardMaterial, mods.livery, accentHex);
   }
   for (const key of Object.keys(geometry.parts) as Part[]) {
     const mesh = new THREE.Mesh(geometry.parts[key], mats[key]);
     mesh.name = `body_${key}`;
-    if (key === 'strip') mesh.visible = glowBoost > 0;
+    if (key === 'strip') {
+      mesh.visible = glowBoost > 0;
+      stripMesh = mesh;
+    }
     // Lamps, lens covers and markers are too small to read in the shadow map: skip their shadow draws.
     mesh.castShadow = !SHADOWLESS.has(key);
     mesh.receiveShadow = true;
@@ -553,33 +674,22 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
   body.position.y = rideOffset;
 
   const frontPivots: THREE.Object3D[] = [], spinners: THREE.Object3D[] = [];
+  const allPivots: { pivot: THREE.Object3D; side: number; front: boolean }[] = [];
   const wheelStyle = mods?.rim ? { ...style, rim: mods.rim } : style;
-  const tyreMat = new THREE.MeshStandardMaterial({ color: 0x15181e, roughness: 0.9 });
-  const rimHex = mods?.rimColor ?? (wheelStyle.rim === 'turbine' ? 0x596370 : wheelStyle.rim === 'deep-dish' ? 0xcad2da : 0x8c96a2);
+  const tyreMat = createTyreMaterial(mods?.tyreWall ?? 'stock');
+  const rimHex = mods?.rimColor ?? (wheelStyle.rim === 'turbine' || wheelStyle.rim === 'cyber-disc' ? 0x596370 : wheelStyle.rim === 'deep-dish' || wheelStyle.rim === 'mesh' ? 0xcad2da : 0x8c96a2);
   const rimRoughness = mods?.rimRoughness ?? 0.22;
-  const rimMat = boundedReflections(new THREE.MeshStandardMaterial({ color: rimHex, roughness: rimRoughness, metalness: rimRoughness > 0.5 ? 0.35 : 0.88 }));
-  const brakeMat = new THREE.MeshStandardMaterial({ color: 0xa4acb4, roughness: 0.36, metalness: 0.72 });
+  const rimMat = decorateRimMaterial(
+    boundedReflections(new THREE.MeshStandardMaterial({
+      color: rimHex,
+      roughness: rimRoughness,
+      metalness: rimRoughness > 0.5 ? 0.35 : 0.88,
+    })),
+    mods?.rimLipColor,
+    mods?.rimLipRoughness,
+  );
   const rotorHeatUniform: RotorHeatUniform = { value: 0 };
-  brakeMat.onBeforeCompile = shader => {
-    shader.uniforms.uRotorHeat = rotorHeatUniform;
-    shader.vertexShader = 'attribute vec3 rotorLocal; varying vec3 vRotorPos;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
-      #include <begin_vertex>
-      vRotorPos = rotorLocal;
-    `);
-    shader.fragmentShader = 'uniform float uRotorHeat; varying vec3 vRotorPos;\n' +
-      shader.fragmentShader.replace('#include <emissivemap_fragment>', `
-        #include <emissivemap_fragment>
-        float rDist = length(vRotorPos.yz);
-        float ring = smoothstep(0.125, 0.195, rDist) * (1.0 - 0.22 * smoothstep(0.24, 0.29, rDist));
-        float radialHeat = 0.04 + 0.96 * ring;
-        float arcHeat = 0.8 + 0.35 * smoothstep(0.08, -0.22, vRotorPos.z);
-        float localHeat = clamp(uRotorHeat * radialHeat * arcHeat, 0.0, 1.0);
-        totalEmissiveRadiance *= (0.04 + 1.35 * radialHeat * arcHeat);
-        vec3 hotHue = mix(vec3(1.0, 0.22, 0.04), vec3(1.45, 0.62, 0.14), localHeat);
-        totalEmissiveRadiance += hotHue * (uRotorHeat * uRotorHeat) * radialHeat * arcHeat * 0.55;
-      `);
-  };
-  brakeMat.customProgramCacheKey = () => 'brake-rotor-heat-v2';
+  const brakeMat = createBrakeMaterial(rotorHeatUniform);
   const caliperMat = new THREE.MeshStandardMaterial({ color: mods?.caliperColor ?? style.caliper, roughness: 0.34, metalness: 0.42 });
   const camber = style.camber ?? { front: 0.02, rear: 0.038 };
   const camberAdd = mods?.camberAdd ?? 0;
@@ -594,7 +704,9 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
     spinner.add(new THREE.Mesh(wheel.tyre, tyreMat), new THREE.Mesh(wheel.rim, rimMat));
     // Front brakes steer with the upright but never spin with the rim.
     if (z > 0) pivot.add(new THREE.Mesh(wheel.brake, brakeMat), new THREE.Mesh(wheel.caliper, caliperMat));
-    spinners.push(spinner); if (z > 0) frontPivots.push(pivot);
+    spinners.push(spinner);
+    allPivots.push({ pivot, side, front: z > 0 });
+    if (z > 0) frontPivots.push(pivot);
     lod.near.push(pivot);
     const empty = new THREE.Object3D(); empty.name = `fx_wheel_${z > 0 ? 'F' : 'R'}${x > 0 ? 'L' : 'R'}`;
     empty.position.set(x, 0, z); root.add(empty);
@@ -605,7 +717,7 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
   const rearBrake = new THREE.Mesh(rear.brake, brakeMat), rearCaliper = new THREE.Mesh(rear.caliper, caliperMat);
   root.add(rearBrake, rearCaliper); lod.near.push(rearBrake, rearCaliper);
   farRim.copy(rimMat.color);
-  const farWheels = new THREE.Mesh(farWheelGeometry(style, wheelStyle, camber.front + camberAdd, rearCamber), farMat);
+  const farWheels = new THREE.Mesh(farWheelGeometry(style, wheelStyle, camber.front + camberAdd, rearCamber, FAR.tyre), farMat);
   farWheels.name = 'wheels_far'; farWheels.visible = false; root.add(farWheels); lod.distant.push(farWheels);
   for (const a of geometry.anchors) {
     const node = new THREE.Object3D(); node.name = a.name; node.position.set(a.x, a.y, a.z);
@@ -631,9 +743,14 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
     { material: accent, base: new THREE.Color(accentHex) }], shadow, under: underglowMat, strip: stripMat, stripHex: glowHex };
   materials.add(entry);
   paint.addEventListener('dispose', () => materials.delete(entry));
-  return {
+  const built: CarVisual = {
     root, body, wingPivot, paintMat: paint, brakeMat, tailMat, frontPivots, spinners, underglowMat, stripMat,
     surfaceUniforms, rotorHeatUniform, boostHex: style.boostHex, headlightHex, color,
   };
+  visualHandles.set(built, {
+    paint, accent, dark: mats.dark as THREE.MeshStandardMaterial, head: headMat, stripMesh,
+    rimMat, caliperMat, farRim, allPivots, entry,
+  });
+  return built;
 }
 
