@@ -77,3 +77,4 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ Bay 07 Garage now has a furnished after-hours workshop, raised project car, live setup displays and a wet expressway apron. Next up is player feedback on lighting and framing.
 - ✅ Menu/Garage optimization: removed nested CSS blur, gated static shadow maps/sky dome/Garage `Reflector` updates, switched `carTransition` blits to on-demand, lazy-built Bay 07 with compact sign atlas & lighter floor textures.
 - ✅ Recorded race audio, six engine profiles, positional traffic, workshop ambience and mix controls. Next up is listening feedback on real devices.
+- ✅ Cinematic nitro audio adds a bass hit, speed-sensitive turbine, mix ducking and pressure release. Next up is listening feedback across cars.

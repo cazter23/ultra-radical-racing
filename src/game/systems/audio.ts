@@ -39,6 +39,7 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
 
   world.resetHooks.push(() => {
     engine?.stage.reset();
+    engine?.nitro.reset();
     rpm = 0;
     throttle = 0;
     drifting = false;
@@ -97,12 +98,12 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
   bus.on('nitroStart', ({ car }) => {
     if (car !== world.player) return;
     boosting = true;
-    if (live()) engine!.nitroBurst();
+    if (live()) engine!.nitro.ignite();
   });
   bus.on('nitroEnd', ({ car }) => {
     if (car !== world.player) return;
     boosting = false;
-    if (live()) engine!.stage.hit('turbo', .28 * AUDIO.effects * AUDIO.nitro, 1.15);
+    engine?.nitro.release(live());
   });
   bus.on('nearMiss', ({ car, kind }) => {
     if (car === world.player && live()) engine!.whoosh(whooshStrength(kind));
