@@ -193,7 +193,8 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `camera/cameraFx.ts`, `render/speedLineCurves.ts` | Pure shake, lag and speed-line maths. Node-safe. | configs |
 | `debug/devTools.ts` | HUD, lil-gui (edits config live), key toggles | the configs |
 | `debug/routeOverlay.ts` | Dev-only route authoring overlay (`O` key + `Debug → Route overlay (O)`): Node-safe static geometry builder (`buildRouteOverlayStatic`) + lazy browser-only per-frame system (`routeOverlaySystem`) | NetworkRoute, route, world |
-| `input/Keyboard.ts`, `gamepad.ts`, `PlayerInput.ts` | Keyboard and gamepad into one `DriveInput` (`gamepad.ts` is pure and Node-safe); shared press handlers for reset, restart, FX, mute. | inputConfig |
+| `input/Keyboard.ts`, `gamepad.ts`, `PlayerInput.ts`, `splitBindings.ts` | Keyboard, splitscreen P1–P4 key zones, and gamepad into `DriveInput` (`gamepad.ts` and `splitBindings.ts` are pure and Node-safe); shared press handlers for reset, restart, FX, mute. | inputConfig |
+| `net/`, `relay/`, `scripts/mp-relay.mjs` | Host-authoritative Multi-PC netcode: Node-safe binary codecs (`protocol.ts`) and snapshot interpolation (`interp.ts`), `RelayClient`, `HostSession`, `ClientSession`, Cloudflare Durable Object room relay (`relay/`) and local Node dev relay (`scripts/mp-relay.mjs`). | world, CarPhysics, GameBus |
 
 ### Config files
 

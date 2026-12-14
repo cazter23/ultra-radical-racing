@@ -63,7 +63,7 @@ body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, #split-hud, .lil-gui)
   display: block;
   width: 9vh;
   aspect-ratio: 202 / 81;
-  background: url('/urr.svg') center / contain no-repeat;
+  background: url('../../public/urr.svg') center / contain no-repeat;
   text-indent: -999vw;
   overflow: hidden;
 }
@@ -152,7 +152,7 @@ body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, #split-hud, .lil-gui)
 #shell .logo {
   width: min(36vw, 64vh);
   aspect-ratio: 465 / 204;
-  background: url('/ultra-radical-racing.svg') center / contain no-repeat;
+  background: url('../../public/ultra-radical-racing.svg') center / contain no-repeat;
   transform: none;
   filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.78));
   margin: 0 0 5vh -1.5vw;

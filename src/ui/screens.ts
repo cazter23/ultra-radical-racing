@@ -10,6 +10,7 @@ import { EVENTS, MODES } from '../meta/catalog';
 import { formatCash, formatSignedCash, type RacePayout } from '../meta/economy';
 import { recordRaceProgress, type PersonalBest } from '../meta/garage';
 import { getTrackDef, trackDefForRoute } from '../tracks/registry';
+import { getActiveRelay, mpLobbyScreen } from './screens/mpLobby';
 import { mpMenu } from './screens/mpMenu';
 import { settings } from './settingsScreen';
 import { picker, setup } from './setup';
@@ -99,12 +100,20 @@ export function mainMenu() {
 
 export { settings };
 
-export function pause() {
+export function pause(isOnline = false) {
   return screen('board pause', 'Paused', (body, ctx) => {
     const resumeBtn = button('Resume', ctx.resume);
     resumeBtn.dataset.noUiConfirm = '1';
-    body.append(list(resumeBtn, button('Restart', ctx.retry),
-      button('Settings', () => ctx.nav.push(settings())), button('Quit to menu', () => ctx.home())));
+    const items = [resumeBtn];
+    if (!isOnline) items.push(button('Restart', ctx.retry));
+    items.push(
+      button('Settings', () => ctx.nav.push(settings())),
+      button(isOnline ? 'Leave Room' : 'Quit to menu', () => {
+        if (isOnline) ctx.leaveOnlineRoom?.();
+        ctx.home();
+      }),
+    );
+    body.append(list(...items));
   }, ctx => ctx.resume());
 }
 
@@ -114,6 +123,7 @@ export function results(
   track: string,
   payout?: RacePayout,
   balance?: number,
+  isOnline = false,
 ) {
   const table = el('table');
   const header = table.createTHead().insertRow();
@@ -230,6 +240,26 @@ export function results(
       body.append(record);
     }
     for (const reward of progress?.unlocked ?? []) body.append(el('p', 'reward', `Unlocked ${reward}`));
-    body.append(rewardEl, list(button('Retry', ctx.retry), button('Next', () => ctx.home(true)), button('Menu', () => ctx.home())));
-  }, ctx => ctx.home());
+    if (isOnline) {
+      const relay = getActiveRelay();
+      const isHost = relay?.isHost ?? false;
+      const onlineBtns: HTMLButtonElement[] = [];
+      if (isHost && relay) {
+        onlineBtns.push(button('Return to Lobby', () => {
+          relay.sendJson({ type: 'race:rematch', action: 'lobby' });
+          ctx.nav.replace(mpLobbyScreen(relay));
+        }, 'primary'));
+      }
+      onlineBtns.push(button('Leave Room', () => {
+        ctx.leaveOnlineRoom?.();
+        ctx.home();
+      }));
+      body.append(rewardEl, ...(isHost ? [] : [el('p', 'mp-note', 'Waiting for Host to return to lobby...')]), list(...onlineBtns));
+    } else {
+      body.append(rewardEl, list(button('Retry', ctx.retry), button('Next', () => ctx.home(true)), button('Menu', () => ctx.home())));
+    }
+  }, ctx => {
+    if (isOnline) ctx.leaveOnlineRoom?.();
+    ctx.home();
+  });
 }

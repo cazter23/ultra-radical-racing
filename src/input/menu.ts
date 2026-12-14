@@ -19,6 +19,14 @@ export function setMenuInputPaused(paused: boolean) {
 export function menuInput(active: () => boolean, send: (action: Action, device: Device) => void) {
   const key = (e: KeyboardEvent) => {
     if (menuPaused) return;
+    const target = e.target as Element | null;
+    if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || (target as HTMLElement).isContentEditable)) {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        (target as HTMLElement).blur();
+      }
+      return;
+    }
     if (!active() && e.code !== 'Escape') return;
     e.stopImmediatePropagation();
     const action = keys[e.code];

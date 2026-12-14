@@ -1,4 +1,5 @@
 import { button, el, list, screen } from '../widgets';
+import { onlineRoomScreen } from './mpLobby';
 import { splitSetup } from './splitSetup';
 
 export interface MpMenuHandlers {
@@ -35,7 +36,7 @@ export function mpMenu() {
       if (registeredHandlers.onOpenOnline) {
         registeredHandlers.onOpenOnline();
       } else {
-        setInfo('Multi-PC Room Code', 'Room-code netcode arrives in Phase 3.');
+        ctx.nav.push(onlineRoomScreen());
       }
     });
     onlineBtn.onfocus = () => setInfo(

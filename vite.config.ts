@@ -11,6 +11,7 @@ const SLOW_TESTS = [
 ];
 
 export default defineConfig({
+  base: './',
   server: { port: 5173 },
   build: {
     // Rapier's chunk is ~4.3 MB: its WASM is inlined as base64 by the -compat build (decision 0009).

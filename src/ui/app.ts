@@ -3,11 +3,12 @@ import { UiSfx } from '../audio/uiSfx';
 import * as THREE from 'three';
 import type { CarLoadout } from '../car/customization';
 import { createShowroom, type GarageFocus, type Shot } from '../car/showroom';
-import { Game } from '../game/Game';
+import { Game, type OnlineSession } from '../game/Game';
 import { stopRumble } from '../game/systems/rumble';
 import { raceSetupFromSearch, type RaceSetup } from '../game/raceSetup';
 import { menuInput } from '../input/menu';
 import { findStandardGamepad, getRumbleActuator } from '../input/PlayerInput';
+import { NET, resolveRelayUrl } from '../net/netConfig';
 import { MODES } from '../meta/catalog';
 import { calculateRacePayout, createRaceTelemetry } from '../meta/economy';
 import { loadGarage, loadoutFor, saveGarage } from '../meta/garage';
@@ -19,6 +20,7 @@ import { RENDER } from '../render/renderConfig';
 import { getTrackDef, TRACKS } from '../tracks/registry';
 import { loading } from './circuit';
 import { mainMenu, pause, results, title } from './screens';
+import { closeActiveRelay } from './screens/mpLobby';
 import { setup } from './setup';
 import { ScreenStack, type Context } from './stack';
 
@@ -64,6 +66,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     playGarageSfx(cue, carId) { ambience?.garage(cue, carId); },
     playUiSfx(cue, ratio) { uiSfx?.play(cue, ratio); },
     start, home,
+    leaveOnlineRoom() { closeActiveRelay(); },
     saveGarage() { saveGarage(garage); },
     reloadGarage() {
       saveGarage(garage);
@@ -129,6 +132,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     refreshPostFx();
     document.documentElement.classList.toggle('reduced-motion', settings.reducedMotion);
     syncFpsCounter(settings.fpsCounter);
+    NET.relayUrl = resolveRelayUrl(location.search, settings.relayUrl, location.hostname);
     // Redraw the paused race behind the menu when a visual setting changes.
     if (visualChanged && state?.kind === 'race' && nav.top) state.game.drawStill(false);
     ambience?.mix();
@@ -147,9 +151,9 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   }
   function pauseRace() {
     if (state?.kind !== 'race' || nav.top || pending) return;
-    suspend(state.game);
+    if (!state.game.isOnline) suspend(state.game);
     uiSfx?.play('pause');
-    nav.push(pause());
+    nav.push(pause(state.game.isOnline));
   }
   function release() {
     ambience?.dispose();
@@ -183,6 +187,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     shown = key;
   }
   function home(toSetup = false) {
+    closeActiveRelay();
     leave();
     preview(ctx.players[0].loadout);
     nav.push(mainMenu());
@@ -211,6 +216,9 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     // Finish the current step and frame before suspending.
     game.bus.on('raceFinish', ({ results: order }) => queueMicrotask(() => {
       if (state?.kind !== 'race' || state.game !== game) return;
+      if (game.netSession?.kind === 'host') {
+        game.netSession.broadcastSnapshot(game.world);
+      }
       const isMp = game.world.players.length > 1;
       const payout = isMp ? undefined : calculateRacePayout(config, order, game.world.player, telemetry.snapshot());
       if (payout) {
@@ -221,11 +229,11 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       }
       suspend(game);
       game.drawStill(true);
-      nav.replace(results(game.world, order, getTrackDef(config.trackId).name, payout, garage.cash));
+      nav.replace(results(game.world, order, getTrackDef(config.trackId).name, payout, garage.cash, game.isOnline));
     }));
   }
 
-  async function start(config: RaceSetup) {
+  async function start(config: RaceSetup, netSession?: OnlineSession) {
     if (pending) return;
     const controller = new AbortController();
     pending = controller;
@@ -253,10 +261,18 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
         const [label, progress] = stageLabels[stage];
         loader.setStage(label, progress);
         uiSfx?.play('loadStage', progress);
-      });
+      }, netSession);
       attach(config, game);
       await frame();
       game.drawStill();
+      if (netSession?.kind === 'host') {
+        loader.setStage('Waiting for players...', 0.94);
+        await netSession.waitForGuestsReady(signal);
+      } else if (netSession?.kind === 'client') {
+        loader.setStage('Waiting for host...', 0.94);
+        await netSession.signalLoadedAndWait(signal);
+      }
+      signal.throwIfAborted();
       loader.setStage('Grid ready', 1);
       uiSfx?.play('loadReady');
       await frame();
@@ -297,8 +313,8 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       else nav.top.onInput(action);
     } else pauseRace();
   });
-  // A hidden tab suspends rAF but not Web Audio or vibration: pause properly instead.
-  const hidden = () => { if (document.hidden) pauseRace(); };
+  // A hidden tab suspends rAF but not Web Audio or vibration: pause properly in offline mode.
+  const hidden = () => { if (document.hidden && !(state?.kind === 'race' && state.game.isOnline)) pauseRace(); };
   const contextLost = () => pauseRace();
   document.addEventListener('visibilitychange', hidden);
   renderer.domElement.addEventListener('webglcontextlost', contextLost);
@@ -308,6 +324,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   window.addEventListener('pagehide', e => {
     if (e.persisted) return;
     pending?.abort();
+    closeActiveRelay();
     stop();
     window.removeEventListener('pointermove', wake);
     window.removeEventListener('pointerdown', pointer);

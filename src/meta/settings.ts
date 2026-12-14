@@ -75,6 +75,9 @@ export interface Settings {
   // Gameplay & Comfort
   reducedMotion: boolean;
   defaultDifficulty: DifficultySetting;
+  // Multiplayer
+  playerName: string;
+  relayUrl: string;
 }
 
 export function defaultSettings(gfx: GfxPreset): Settings {
@@ -111,6 +114,8 @@ export function defaultSettings(gfx: GfxPreset): Settings {
     keyBindings: { ...DEFAULT_KEY_BINDINGS },
     reducedMotion: false,
     defaultDifficulty: 'normal',
+    playerName: '',
+    relayUrl: '',
   };
 }
 
@@ -161,6 +166,13 @@ export function loadSettings(gfx: GfxPreset, storage?: StorageAdapter): Settings
         if (isValidKeyCode(code)) next[action] = code;
       }
       settings.keyBindings = next;
+    }
+    if (typeof data?.playerName === 'string') {
+      settings.playerName = data.playerName.trim().slice(0, 16);
+    }
+    if (typeof data?.relayUrl === 'string') {
+      const trimmed = data.relayUrl.trim().slice(0, 160);
+      if (trimmed === '' || /^wss?:\/\//i.test(trimmed)) settings.relayUrl = trimmed;
     }
   } catch { /* Corrupt or unavailable storage uses defaults. */ }
   return settings;

@@ -90,7 +90,7 @@ const trackDefs: readonly TrackDef[] = [
   {
     id: 'c1-shinkai-bay',
     name: 'Shinkai Bay',
-    poster: { image: '/circuits/shinkai-bay.webp', subtitle: 'Waterfront circuit' },
+    poster: { image: 'circuits/shinkai-bay.webp', subtitle: 'Waterfront circuit' },
     selectable: true, colour: '#087e9a',
     description: 'Sweep through the city and across the bay.',
     biome: 'neoTokyo',

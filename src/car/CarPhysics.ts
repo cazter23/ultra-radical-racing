@@ -356,6 +356,53 @@ export class CarPhysics {
     return this.proj.s;
   }
 
+  /**
+   * Client-side network pose sync for interpolated remote cars and hard server snaps.
+   * Never used in single-player or authoritative host stepping.
+   */
+  applyNetPose(
+    x: number,
+    y: number,
+    z: number,
+    heading: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    steer: number,
+    nitro: number,
+    boosting: boolean,
+    drifting: boolean,
+    grounded: boolean,
+    snap: boolean,
+  ): void {
+    if (snap) this.placementRevision++;
+    this.x = this.prevX = x;
+    this.y = this.prevY = y;
+    this.z = this.prevZ = z;
+    this.heading = this.prevHeading = heading;
+    this.vx = vx;
+    this.vy = vy;
+    this.vz = vz;
+    this.steer = steer;
+    this.nitro = nitro;
+    this.boosting = boosting;
+    this.drifting = drifting;
+    this.grounded = grounded;
+    this.airborne = !grounded;
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    this.fwdSpeed = vx * fx + vz * fz;
+    this.latSpeed = -vx * fz + vz * fx;
+    this.slip = this.speed > 1 ? Math.atan2(this.latSpeed, Math.abs(this.fwdSpeed)) : 0;
+    this.body.setTranslation({ x, y, z }, true);
+    this.syncBody();
+    if (this.track instanceof NetworkRoute) {
+      this.projectNetwork(!snap && this.projectionValid);
+    } else {
+      this.track.project(x, z, this.proj.index, this.proj);
+    }
+  }
+
   /** Keep the flat solver path only while resting exactly on a level support (0011 risk 1). */
   private syncYLock() {
     const lock = this.grounded && this.y === this.support.y

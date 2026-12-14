@@ -68,8 +68,8 @@ const TABS: readonly TabMeta[] = [
   {
     id: 'gameplay',
     label: 'Gameplay',
-    summary: 'Comfort options, default Quick Race preferences, and save data management.',
-    keys: ['reducedMotion', 'defaultDifficulty'],
+    summary: 'Comfort options, default Quick Race preferences, multiplayer relay, and save data.',
+    keys: ['reducedMotion', 'defaultDifficulty', 'playerName', 'relayUrl'],
   },
 ];
 
@@ -431,11 +431,30 @@ export function settings() {
         'Wipes cash, owned cars, parts, builds, and personal bests back to a fresh save (requires two clicks).',
       ));
 
+      const relayBtn = button(`Multiplayer relay: ${s.relayUrl || 'Auto'}`, () => {
+        const next = window.prompt('Multiplayer Relay URL (ws:// or wss://, leave blank for auto):', s.relayUrl);
+        if (next === null) return;
+        const trimmed = next.trim().slice(0, 160);
+        if (trimmed !== '' && !/^wss?:\/\//i.test(trimmed)) {
+          setDetail('Invalid relay URL', 'Relay URL must start with ws:// or wss:// (or leave blank for Auto).');
+          return;
+        }
+        s.relayUrl = trimmed;
+        ctx.applySettings();
+        renderTab();
+        setDetail('Relay updated', `Multiplayer relay set to: ${s.relayUrl || 'Auto'}`);
+      }, 'action-row');
+      relayBtn.addEventListener('focus', () => setDetail(
+        'Multiplayer relay URL',
+        'Override the Multi-PC WebSocket room relay URL (can also pass ?relay=wss://... in the URL).',
+      ));
+
       return [
         row('Reduced motion', BOOL_VALUES, s.reducedMotion, v => { s.reducedMotion = v; },
           'Disables camera shake, drift roll, speed FOV, motion blur, and menu transitions for comfort.'),
         row('Default difficulty', difficulties, s.defaultDifficulty, v => { s.defaultDifficulty = v; },
           'Default rival AI pace pre-selected in Quick Race options.', titleCase),
+        relayBtn,
         exportBtn,
         importBtn,
         resetProgBtn,

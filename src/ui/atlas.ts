@@ -69,7 +69,7 @@ function feature(def: TrackDef, ctx: Context) {
   const photos = el('div','atlas-photos');
   stops.forEach(([file,label],i) => {
     const frame = el('figure'), image = el('img');
-    image.src = '/circuits/'+file+'.webp';
+    image.src = 'circuits/' + file + '.webp';
     image.alt = '';
     frame.style.setProperty('--ink',inks[i]);
     frame.append(image,el('figcaption','','0'+(i+1)+'   /   '+label));

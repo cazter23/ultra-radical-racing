@@ -14,6 +14,8 @@ import { routeOverlaySystem } from '../debug/routeOverlay';
 import { Keyboard, type PressSource } from '../input/Keyboard';
 import { MultiPlayerInput, PlayerInput } from '../input/PlayerInput';
 import { PLAYER_ACCENTS } from '../input/splitBindings';
+import type { ClientSession } from '../net/ClientSession';
+import type { HostSession } from '../net/HostSession';
 import { cityMotionSystem } from '../render/cityMotion';
 import { cityMotionState, cityCrowdState, disposeCityBuild } from '../render/city';
 import { buildEnvironment, disposeEnvironment } from '../render/environment';
@@ -121,10 +123,14 @@ function buildRoad(scene: THREE.Scene, id: string) {
   return track;
 }
 
+export type OnlineSession = HostSession | ClientSession;
+
 export class Game {
   readonly setup: RaceSetup;
   readonly world: World<Car>;
   readonly bus = new EventBus<GameEvents>();
+  readonly isOnline: boolean;
+  readonly netSession?: OnlineSession;
   /** Run at 120 Hz, in this order: rival assistance → drive → physics (Rapier) → nitro + near-miss → detect events → gears → race → DDA. */
   readonly stepSystems: System[];
   /** Run once per rendered frame, in this order: visuals → city motion → crowd → camera → nitro FX → wind FX → driving FX → speed lines → screen FX (blur, haze) → bloom kick → audio → rumble → HUD → race HUD → render. */
@@ -142,6 +148,7 @@ export class Game {
   private readonly onResize: () => void;
   private readonly hint: HTMLElement | null;
   private readonly baseHint: string;
+  private readonly detachHost?: () => void;
   private last = 0;
   private rafId: number | null = null;
   private disposed = false;
@@ -153,6 +160,7 @@ export class Game {
     pad: number | undefined,
     yieldFrame: () => Promise<void>,
     onStage?: (stage: 'road' | 'environment' | 'grid') => void,
+    netSession?: OnlineSession,
   ) {
     const scene = new THREE.Scene();
     try {
@@ -166,7 +174,7 @@ export class Game {
       buildEnvironment(scene, track);
       await yieldFrame();
       onStage?.('grid');
-      return new Game(renderer, scene, setup, pad, track);
+      return new Game(renderer, scene, setup, pad, track, netSession);
     } catch (error) {
       setTrackMaterialRefs(null);
       disposeEnvironment();
@@ -193,9 +201,11 @@ export class Game {
   }
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setup: RaceSetup = defaultRaceSetup(),
-    padIndex?: number, prepared?: DrivingRoute) {
+    padIndex?: number, prepared?: DrivingRoute, netSession?: OnlineSession) {
     this.setup = setup;
     this.scene = scene;
+    this.netSession = netSession;
+    this.isOnline = Boolean(netSession);
     const autopilot = setup.autopilot ?? false;
 
     // Sync global RACE.laps with setup.laps so the lil-gui Race -> laps slider reflects the
@@ -231,9 +241,10 @@ export class Game {
       },
     });
     const { cars, physics } = world;
-    const isSplitscreen = world.players.length > 1;
-    const rects = splitViewports(world.players.length, setup.splitLayout ?? 'horizontal');
-    const viewCameras = (this.viewCameras = world.players.map((_, idx) => {
+    const isSplitscreen = world.players.length > 1 && !netSession;
+    const rects = isSplitscreen ? splitViewports(world.players.length, setup.splitLayout ?? 'horizontal') : [{ x: 0, y: 0, w: 1, h: 1 }];
+    const activeCamCars = isSplitscreen ? world.players : [world.player];
+    const viewCameras = (this.viewCameras = activeCamCars.map((_, idx) => {
       const r = rects[idx];
       const vw = Math.max(1, window.innerWidth * r.w);
       const vh = Math.max(1, window.innerHeight * r.h);
@@ -262,11 +273,27 @@ export class Game {
         if (hint) hint.innerHTML = connected ? baseHint + padHint : baseHint;
       }, padIndex));
 
-      this.stepSystems = createStepSystems(world, this.bus, () => input.read(), { laps: setup.laps });
+      if (netSession?.kind === 'client') {
+        this.stepSystems = [netSession.createStepSystem(world, () => input.read())];
+      } else if (netSession?.kind === 'host') {
+        this.detachHost = netSession.attach(world, this.bus);
+        this.stepSystems = [
+          ...createStepSystems(
+            world,
+            this.bus,
+            (idx) => (idx === netSession.localPlayerIndex ? input.read() : netSession.readRemoteInput(idx)),
+            { laps: setup.laps, mpCatchup: setup.mpCatchup, takeovers: netSession.takeovers },
+          ),
+          { step: (dt) => netSession.afterFixedStep(dt) },
+        ];
+      } else {
+        this.stepSystems = createStepSystems(world, this.bus, () => input.read(), { laps: setup.laps });
+      }
       const cam = cameraSystem(world, this.bus, camera);
       const drivingFx = drivingFxSystem(world, this.bus, scene, camera);
       if (!new URLSearchParams(location.search).has('mute')) this.sound = audioSystem(world, this.bus, kb, input, { look: setup.look ?? 'night', seed: setup.seed });
       this.frameSystems = [
+        ...(netSession?.kind === 'client' ? [netSession.createFrameSystem(world, this.bus)] : []),
         visualsSystem(world, this.bus),
         cityMotionSystem(world, this.bus, () => cityMotionState(scene)),
         crowdSystem(world, world.player.vis.root, () => cityCrowdState(scene)),
@@ -287,6 +314,11 @@ export class Game {
 
       kb.onPress('KeyR', () => {
         if (world.race?.phase === 'countdown') return; // keep the grid slot until the start
+        if (netSession?.kind === 'client') {
+          netSession.queueReset();
+          this.sound?.resetCar();
+          return;
+        }
         const p = world.player.phys;
         const splitId = world.track instanceof NetworkRoute
           ? world.track.legalSplitIdForHint(p.routeProjection.hint)
@@ -296,20 +328,22 @@ export class Game {
         cam.chase.snap(world.player);
         this.sound?.resetCar();
       });
-      const handleRestart = (source: PressSource) => {
-        if (source === 'pad') return; // Start belongs to the shell.
-        const focused = document.activeElement;
-        if (focused && (/^(INPUT|SELECT|TEXTAREA)$/.test(focused.tagName) || focused.closest('.lil-gui'))) return;
-        restartRace(world, { reroll: true });
-        this.acc = 0;
-        for (const car of world.cars) {
-          car.resetVisual();
-          car.syncVisual(1, 0, 0);
-        }
-        cam.chase.snap(world.player);
-      };
-      kb.onPress('Enter', handleRestart);
-      kb.onPress('NumpadEnter', handleRestart);
+      if (!netSession) {
+        const handleRestart = (source: PressSource) => {
+          if (source === 'pad') return; // Start belongs to the shell.
+          const focused = document.activeElement;
+          if (focused && (/^(INPUT|SELECT|TEXTAREA)$/.test(focused.tagName) || focused.closest('.lil-gui'))) return;
+          restartRace(world, { reroll: true });
+          this.acc = 0;
+          for (const car of world.cars) {
+            car.resetVisual();
+            car.syncVisual(1, 0, 0);
+          }
+          cam.chase.snap(world.player);
+        };
+        kb.onPress('Enter', handleRestart);
+        kb.onPress('NumpadEnter', handleRestart);
+      }
       for (const car of world.cars) car.syncVisual(1, 0, 0);
       cam.chase.snap(world.player);
     } else {
@@ -427,6 +461,8 @@ export class Game {
     if (this.hint) this.hint.innerHTML = this.baseHint;
 
     this.world.resetHooks.length = 0;
+    this.detachHost?.();
+    this.netSession?.detach();
     this.world.physics.free();
 
     this.fx.dispose();
