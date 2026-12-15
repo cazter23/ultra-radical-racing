@@ -173,6 +173,13 @@ export function createDevTools(
   competitive.add(COMPETITIVE_AI, 'steerGain', 2, 4);
   competitive.add(COMPETITIVE_AI, 'wallMargin', 3, 4.5);
   competitive.add(COMPETITIVE_AI, 'closeRacingRange', 6, 25);
+  competitive.add(COMPETITIVE_AI, 'gripScaleMin', 0.5, 1);
+  competitive.add(COMPETITIVE_AI, 'gripScaleMax', 0.9, 1.15);
+  competitive.add(COMPETITIVE_AI, 'lowGripOutsideBuffer', 0, 1.5);
+  competitive.add(COMPETITIVE_AI, 'driftMinCurv', 0.02, 0.05);
+  competitive.add(COMPETITIVE_AI, 'driftMinSpeed', 18, 45);
+  competitive.add(COMPETITIVE_AI, 'driftTargetSlip', 0.18, 0.38);
+  competitive.add(COMPETITIVE_AI, 'driftHoldMax', 0.1, 0.8);
   competitive.add(COMPETITIVE_AI, 'closeRacingBudget', 65, 82);
   competitive.add(COMPETITIVE_AI, 'closeSustainedBudget', 60, 82);
   competitive.add(COMPETITIVE_AI, 'sideClearance', 3.5, 5);

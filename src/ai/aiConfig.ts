@@ -99,6 +99,21 @@ export const COMPETITIVE_AI = {
   pursuitResponseTime: 3, // s to move from zero to full pressure (and back)
   pursuitMistakeReduction: 0.65, // fewer deliberate mistakes, never extra grip/thrust/fuel
   pursuitCooldownReduction: 0.5,
+  // Car-aware cornering capability scaling (B1; competitive rivals only)
+  gripScaleMin: 0.72,
+  gripScaleMax: 1.0,
+  lowGripThreshold: 21, // stats.grip below this gets extra outside-wall buffer on sharp bends
+  lowGripCurv: 0.022, // 1/m (R < 45 m)
+  lowGripOutsideBuffer: 0.55, // m extra outside-wall margin
+  // Bounded hairpin handbrake drift (B2; competitive rivals only, disabled on flat routes)
+  driftMinCurv: 0.030, // 1/m (R <= 33 m)
+  driftMinSpeed: 28, // m/s
+  driftMaxAngle: 0.42, // rad slip ceiling
+  driftTargetSlip: 0.27, // rad slip to release initiation pulse
+  driftHoldMax: 0.42, // s max continuous handbrake pulse
+  driftCooldown: 1.0, // s minimum gap between drift pulses
+  driftMinHeadingErr: 0.14, // rad heading error into corner required to trigger
+  driftWallClearance: 4.5, // m minimum distance to either road edge
 };
 
 export type RaceDifficulty = 'easy' | 'normal' | 'hard';
