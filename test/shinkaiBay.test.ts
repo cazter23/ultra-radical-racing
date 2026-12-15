@@ -1,14 +1,14 @@
 // C1b: Shinkai Bay Circuit (`c1-shinkai-bay`): authored route data and validator results, city-kit
-// placement from route data, seeded 6-AI races, and the strict checkpoint guard
-// (with its off-course warning) on the midtownBranch shortcut.
+// placement from route data, seeded 6-AI races, and the barricaded J2-E roadworks arm (B3-1).
 import { afterEach, describe, expect, it } from 'vitest';
 import { AIDriver } from '../src/ai/AIDriver';
 import type { RaceDifficulty } from '../src/ai/aiConfig';
+import { getCar, ROSTER } from '../src/car/cars';
 import { defaultSlots } from '../src/car/customization';
 import { MODES } from '../src/meta/catalog';
 import { EventBus } from '../src/game/events';
 import { gridSlot } from '../src/game/grid';
-import { buildRaceWorld, defaultRaceSetup, type RaceSetup } from '../src/game/raceSetup';
+import { buildRaceWorld, defaultRaceSetup, deriveDriverSeed, type RaceSetup } from '../src/game/raceSetup';
 import { RACE } from '../src/game/raceConfig';
 import { createStepSystems, stepWorld } from '../src/game/stepSystems';
 import { createWorld, type CarEntity, type World } from '../src/game/world';
@@ -148,63 +148,62 @@ function toward(car: CarPhysics, x: number, z: number, speed: number): DriveInpu
   return { ...emptyInput(), steer: Math.max(-1, Math.min(1, -err * 2.5)), throttle: car.speed < speed ? 0.8 : 0, brake: car.speed > speed + 4 ? 0.6 : 0 };
 }
 
-describe('C1b: midtownBranch shortcut under the strict default', () => {
-  // Guards both C1b race.ts fixes: an off-road projection cannot confirm a join, and a later flight
-  // confirms only the joins it flew over. The held lap is not silent: the player gets WRONG WAY.
-  it('a car that drives J2 -> midtownBranch -> J4 and on round to the line gains no lap and no progress past akibaNorth', () => {
+describe('C1b: J2-E roadworks barricade (B3-1)', () => {
+  // Pure racing barricades off the former midtownBranch exit at J2 so players cannot wander into a
+  // WRONG WAY dead-end trap. Strict-checkpoint unit coverage lives in test/junctions.test.ts.
+  it('physically stops a car driving straight east at J2 before x = 238.5 m without triggering WRONG WAY', () => {
     const physics = new PhysicsWorld(route);
     worlds.push(physics);
-    const slot = gridSlot(0, 1, route.startS);
     const car = new CarPhysics(route, physics);
-    car.placeAt(slot.s, slot.lane);
-    const ai = new AIDriver(route, slot.aiLane, 1, 0, 7);
+    const akibaWest = route.occurrences.find(o => o.edgeId === 'akibaWest')!;
+    car.placeAt(akibaWest.endS - 40, 0);
     const world: World<CarEntity> = createWorld(route, [{ phys: car, role: 'player', driver: null }]);
-    // Branch waypoints: straight on through J2, along the branch, right-turn merge at J4.
-    const waypoints: [number, number][] = [[200, -146], [300, -146], [400, -146], [416, -141], [423, -132], [425, -118]];
-    let wp = 0;
-    let phase = 'route' as 'route' | 'branch' | 'rejoined';
-    const systems = createStepSystems(world, new EventBus(), () => {
-      if (phase === 'route' && car.x > 130 && Math.abs(car.z + 146) < 8) phase = 'branch';
-      if (phase === 'branch') {
-        if (Math.hypot(waypoints[wp][0] - car.x, waypoints[wp][1] - car.z) < 6) wp++;
-        if (wp >= waypoints.length) {
-          phase = 'rejoined';
-          ai.snapLane(car.proj.lateral, car.s);
-        } else return toward(car, waypoints[wp][0], waypoints[wp][1], wp >= 3 ? 16 : 30);
-      }
-      return ai.drive(car, world.physList, world.time, DT, 1, undefined);
-    }, { laps: 3, countdown: false });
+    const systems = createStepSystems(world, new EventBus(), () => toward(car, 260, -146, 25), { laps: 3, countdown: false });
 
-    const akibaNorth = route.occurrences.find(o => o.edgeId === 'akibaNorth')!;
-    const guard = route.wrapS(akibaNorth.startS - route.startS);
-    let onBranch = false;
-    let passedLine = false;
-    let flew = false;
-    let maxProgress = 0;
-    let warnedOnRoute = false;
-    let warnedOffCourse = false;
-    for (let step = 0; step < 90 / DT && !passedLine; step++) {
+    let hitWall = false;
+    let maxX = -Infinity;
+    let wrongWay = false;
+    for (let step = 0; step < 6 / DT; step++) {
       stepWorld(world, systems, DT);
-      const st = world.race!.cars.get(world.cars[0])!;
-      maxProgress = Math.max(maxProgress, st.progress);
-      if (phase === 'route' && world.race!.wrongWay) warnedOnRoute = true;
-      if (phase === 'rejoined' && world.race!.wrongWay) warnedOffCourse = true;
-      if (car.airborne) flew = true;
-      if (car.routeProjection.hint.edgeId === 'midtownBranch' || (car.x > 250 && car.x < 400 && Math.abs(car.z + 146) < 8)) onBranch = true;
-      // Back on Shinkai Boulevard heading north past the start line (z = +80).
-      if (phase === 'rejoined' && Math.abs(car.x) < 8 && car.z < 70 && car.z > 0) passedLine = true;
+      maxX = Math.max(maxX, car.x);
+      if (physics.wallContact(car.collider) !== null) hitWall = true;
+      if (world.race!.wrongWay) wrongWay = true;
     }
-    const st = world.race!.cars.get(world.cars[0])!;
-    expect(onBranch).toBe(true);
-    expect(passedLine).toBe(true);
-    // The Harbour Jump flight after the rejoin must not confirm the joins the branch skipped (0014).
-    expect(flew).toBe(true);
-    expect(st.lap).toBe(1);
-    expect(st.lapTimes).toEqual([]);
-    expect(maxProgress).toBeLessThanOrEqual(guard + 1e-6);
-    // No warning while racing the route; WRONG WAY from the branch on, while the lap stays held.
-    expect(warnedOnRoute).toBe(false);
-    expect(warnedOffCourse).toBe(true);
-    expect(world.race!.wrongWay).toBe(true);
+    // J2-E origin is x = 236, barricadeSetback = 2.5 -> solid collider face at x = 238.5 m.
+    expect(hitWall).toBe(true);
+    expect(maxX).toBeLessThan(239.0);
+    expect(wrongWay).toBe(false);
   }, 30000);
+});
+
+describe('B1: all 6 stock ROSTER cars finish 3 solo laps cleanly on Shinkai Bay', () => {
+  it.each(['easy', 'normal', 'hard'] as const)(
+    '%s: every ROSTER car completes 3 solo competitive laps with 0 wall hits and 0 resets', (difficulty) => {
+    const derived = deriveDriverSeed(1234, 0);
+    const slot = gridSlot(0, 1, route.startS);
+    for (const carId of ROSTER) {
+      const physics = new PhysicsWorld(route);
+      worlds.push(physics);
+      const car = new CarPhysics(route, physics, getCar(carId).stats);
+      car.placeAt(route.wrapS(slot.s), slot.lane);
+      const ai = new AIDriver(route, slot.aiLane, 0.94, derived.phase, derived.seed, true, difficulty);
+      const world: World<CarEntity> = createWorld(route, [{ phys: car, role: 'player', driver: null }]);
+      const systems = createStepSystems(
+        world, new EventBus(), () => ai.drive(car, world.physList, world.time, DT, 1, 0), { laps: LAPS, countdown: false },
+      );
+      let walls = 0;
+      let resets = 0;
+      const place = car.placeAt.bind(car);
+      car.placeAt = (s, lat, splitId) => { resets++; place(s, lat, splitId); };
+      for (let step = 0; step < 210 / DT && world.race!.phase !== 'finished'; step++) {
+        stepWorld(world, systems, DT);
+        const st = world.race!.cars.get(world.cars[0])!;
+        if (st.finishTime === null && physics.wallContact(car.collider) !== null) walls++;
+      }
+      const laps = world.race!.cars.get(world.cars[0])!.lapTimes;
+      expect(laps, `${carId} (${difficulty}) laps`).toHaveLength(LAPS);
+      expect(walls, `${carId} (${difficulty}) wall hits`).toBe(0);
+      expect(resets, `${carId} (${difficulty}) resets`).toBe(0);
+    }
+  }, 60_000);
 });

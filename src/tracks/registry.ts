@@ -104,6 +104,7 @@ const trackDefs: readonly TrackDef[] = [
   {
     id: 'c2-kurogane-ridge',
     name: 'Kurogane Ridge',
+    poster: { image: 'circuits/kurogane-ridge.webp', subtitle: 'Coastal ridge & viaduct' },
     selectable: true,
     colour: '#1e90ff',
     description: 'Coastal neon touge, dual-branch split and cable-stayed bay span.',

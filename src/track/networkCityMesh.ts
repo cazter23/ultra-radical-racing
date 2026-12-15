@@ -655,6 +655,15 @@ function appendEdgeStripe(
   }
 }
 
+/** Copy of the lane samples with every lane running forward. For paint only: route and AI lane metadata stay as authored. */
+function oneWayPaintLanes(lanesByEdge: ReadonlyMap<string, readonly (readonly Lane[])[]>) {
+  const painted = new Map<string, readonly (readonly Lane[])[]>();
+  for (const [id, samples] of lanesByEdge) {
+    painted.set(id, samples.map(lanes => lanes.map(l => ({ ...l, direction: 1 as const }))));
+  }
+  return painted;
+}
+
 /** Emits all street road markings: edge lines, white lane dashes, double-yellow opposing dividers, stop bars & stub dashes. */
 function appendAllMarkings(
   route: NetworkRoute,
@@ -1092,7 +1101,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
   const group = new THREE.Group();
   group.name = 'network-city';
 
-  const mats = createStreetMaterials(false);
+  const mats = createStreetMaterials(false, route.definition.cityDecorator === 'kurogane-ridge' ? 'coastal' : 'standard');
   const H = TRACK.wallHeight;
   const placeholderBarricades = options?.placeholderBarricades ?? true;
   const placeholderViaducts = options?.placeholderViaducts ?? true;
@@ -1136,7 +1145,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
   // 3. Markings: yellow left edge + double-yellow opposing dividers; white right edge + dashes + stop bars (2 draw calls)
   const yellowBuilder = new GeoBuilder(false);
   const whiteBuilder = new GeoBuilder(false);
-  appendAllMarkings(route, yellowBuilder, whiteBuilder, lanesByEdge);
+  appendAllMarkings(route, yellowBuilder, whiteBuilder, route.definition.paintOneWay ? oneWayPaintLanes(lanesByEdge) : lanesByEdge);
 
   if (!yellowBuilder.empty) {
     const yellowMesh = new THREE.Mesh(yellowBuilder.build(), mats.yellowMarkMat);

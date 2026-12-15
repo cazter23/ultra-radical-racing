@@ -1,3 +1,4 @@
+import { kuroganePrint } from './kuroganePrint';
 import { racePrint } from './racePrint';
 import { getCar } from '../car/cars';
 import { resolveLoadout } from '../car/customization';
@@ -133,16 +134,25 @@ export function artwork(node: HTMLElement, def: TrackDef) {
 
 export function wordmark(def: TrackDef) {
   const word = el('div','event-type');
-  if (def.id !== 'c1-shinkai-bay') {
-    word.append(el('strong','',def.name));
-    return word;
-  }
-  const tag = el('div','c1-tag');
-  tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
+  if (def.id === 'c1-shinkai-bay') {
+    const tag = el('div','c1-tag');
+    tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
     <path stroke="#061826" stroke-width="2" fill="none" d="M8 23H49M17 31V5Q29 31 41 5V31M12 16L17 6M46 15L41 6"/>
     <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C1</text></svg>`;
-  tag.append(el('span','','新海湾　高速環状線'));
-  word.append(tag,el('strong','','Shinkai'),el('strong','','Bay'));
+    tag.append(el('span','','新海湾　高速環状線'));
+    word.append(tag,el('strong','','Shinkai'),el('strong','','Bay'));
+    return word;
+  }
+  if (def.id === 'c2-kurogane-ridge') {
+    const tag = el('div','c1-tag');
+    tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
+    <path stroke="#061826" stroke-width="2" fill="none" d="M8 25H48M15 25L24 7L33 25M24 7V25M17 17L24 7L31 17M34 25L41 11L47 25"/>
+    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C2</text></svg>`;
+    tag.append(el('span','','黒鉄峠　湾岸高架線'));
+    word.append(tag,el('strong','','Kurogane'),el('strong','','Ridge'));
+    return word;
+  }
+  word.append(el('strong','',def.name));
   return word;
 }
 
@@ -192,6 +202,12 @@ const advice = [
   'Use the tunnel lights to judge your closing speed on the Skyway.',
 ];
 
+const kuroganeAdvice = [
+  'Take the upper left ridge split for the tight apex, or dive right for two-wide braking.',
+  'Tap Shift into the S4 switchbacks — rotating the rear beats pure grip on exit.',
+  'Boost the Kurogane Span crest carefully: the coastal turn arrives fast below the Spire.',
+];
+
 
 export function loading(def: TrackDef, setup: RaceSetup): LoadingScreen {
   const look = setup.look ?? def.defaultLook ?? 'daylight';
@@ -216,15 +232,18 @@ export function loading(def: TrackDef, setup: RaceSetup): LoadingScreen {
       root.dataset.look=look;
       const body=el('article','poster-stage');
       const shinkai = def.id==='c1-shinkai-bay';
+      const kurogane = def.id==='c2-kurogane-ridge';
       if (shinkai) body.insertAdjacentHTML('afterbegin',racePrint(look));
+      else if (kurogane) body.insertAdjacentHTML('afterbegin',kuroganePrint(look));
       else artwork(body,def);
       const header=el('header','poster-top');
       header.append(el('span','emblem','URR'),el('span','',def.poster?.subtitle ?? 'Street circuit'),
         el('b','',LOOK_NAMES[look]+'   /   '+setup.laps+(setup.laps===1?' lap':' laps')+'   /   '+layout(def).km+' km per lap'));
       const note=el('section','local-note');
-      if (shinkai) {
-        const i = Math.floor(performance.now() / 1000) % advice.length;
-        note.append(el('b','','Local knowledge   /   0'+(i+1)),el('p','',advice[i]));
+      const tips = shinkai ? advice : def.id === 'c2-kurogane-ridge' ? kuroganeAdvice : null;
+      if (tips) {
+        const i = Math.floor(performance.now() / 1000) % tips.length;
+        note.append(el('b','','Local knowledge   /   0'+(i+1)),el('p','',tips[i]));
       } else note.append(el('p','',def.description));
       const foot=el('section','poster-bar');
       const stats=el('div','grid-meta');

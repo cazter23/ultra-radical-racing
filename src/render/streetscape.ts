@@ -234,8 +234,45 @@ export function emitSidewalkGuardrail(out: CityBatches, x: number, y0: number, z
 }
 
 /**
- * Emits a floating Reference-1/2 holographic corner-warning chevron panel outside a sharp turn.
- * `turnSign > 0` = right turn (arrows point right); `turnSign < 0` = left turn (arrows point left).
+ * One driver-facing chevron board: illuminated Variant-4 panel over an opaque dark plate and frame post.
+ * Every face of the sign box reads `>>>` from outside and the sign material is translucent and double-sided,
+ * so without the plate the mirrored far face shows through as `XXX`. The plate swallows that far face.
+ * Left turns mirror the panel (negative `sx`), so the face the driver actually sees reads `<<<`.
+ */
+function emitChevronBoard(
+  out: CityBatches,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  turnSign: 1 | -1,
+  hex: number,
+  width: number,
+  height: number,
+) {
+  const panelYaw = yaw - turnSign * 0.22; // local -Z faces the approaching driver
+  out.signs.push({
+    x, y, z, yaw: panelYaw, sx: turnSign * width, sy: height, sz: 0.12,
+    // Signal colour in every look: cityAccent's muted daylight paint vanishes against the dark plate.
+    color: new THREE.Color(hex),
+    variant: 4,
+  });
+  // Spans 0.03..0.11 m behind the panel centre, enclosing the far sign face at 0.06 m.
+  out.dark.push({
+    x: x + Math.sin(panelYaw) * 0.07, y, z: z + Math.cos(panelYaw) * 0.07,
+    yaw: panelYaw, sx: width + 0.06, sy: height + 0.05, sz: 0.08,
+  });
+}
+
+/** Post behind the plate, so it never cuts through the arrows. */
+function emitChevronPost(out: CityBatches, x: number, y0: number, z: number, yaw: number, height: number, size: number) {
+  const back = 0.11 + size / 2;
+  out.dark.push({ x: x + Math.sin(yaw) * back, y: y0 + height / 2, z: z + Math.cos(yaw) * back, yaw, sx: size, sy: height, sz: size });
+}
+
+/**
+ * Emits a corner-warning chevron panel outside a sharp turn, facing drivers travelling along `yaw`.
+ * `turnSign > 0` = right turn (`>>>`); `turnSign < 0` = left turn (`<<<`).
  * Reuses the instanced `signs` batch (Variant 4) for zero extra draw calls!
  */
 export function emitCornerChevron(
@@ -247,21 +284,8 @@ export function emitCornerChevron(
   turnSign: 1 | -1,
   hex: number,
 ) {
-  // Wide along local X (3.1 m), facing ±Z toward oncoming cars, canted slightly toward the corner apex.
-  // On +Z face uv.x runs left->right (right-pointing chevrons); on -Z face uv.x runs right->left (left-pointing).
-  const panelYaw = (turnSign > 0 ? yaw + Math.PI : yaw) - turnSign * 0.22;
-  out.dark.push({ x, y: y0 + 1.35, z, yaw, sx: 0.14, sy: 2.7, sz: 0.14 });
-  out.signs.push({
-    x,
-    y: y0 + 2.55,
-    z,
-    yaw: panelYaw,
-    sx: 3.1,
-    sy: 1.55,
-    sz: 0.12,
-    color: cityAccent(hex, 1, x, z),
-    variant: 4,
-  });
+  emitChevronPost(out, x, y0, z, yaw, 2.7, 0.14);
+  emitChevronBoard(out, x, y0 + 2.55, z, yaw, turnSign, hex, 3.1, 1.55);
 }
 
 // ---- M6: Junction Route-Guidance Signage (cantilever arms, fork gantries & double chevrons) -----
@@ -382,21 +406,8 @@ export function emitDoubleCornerChevron(
   turnSign: 1 | -1,
   hex = 0xff36c6,
 ) {
-  const panelYaw = (turnSign > 0 ? yaw + Math.PI : yaw) - turnSign * 0.22;
-  out.dark.push({ x, y: y0 + 2.2, z, yaw, sx: 0.16, sy: 4.4, sz: 0.16 });
-  for (const h of [2.15, 3.85]) {
-    out.signs.push({
-      x,
-      y: y0 + h,
-      z,
-      yaw: panelYaw,
-      sx: 3.3,
-      sy: 1.45,
-      sz: 0.12,
-      color: cityAccent(hex, 1, x, z),
-      variant: 4,
-    });
-  }
+  emitChevronPost(out, x, y0, z, yaw, 4.4, 0.16);
+  for (const h of [2.15, 3.85]) emitChevronBoard(out, x, y0 + h, z, yaw, turnSign, hex, 3.3, 1.45);
 }
 
 /**

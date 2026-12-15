@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CARS } from '../src/car/cars';
+import { AIDriver } from '../src/ai/AIDriver';
+import { CarPhysics } from '../src/car/CarPhysics';
+import { CARS, getCar, ROSTER } from '../src/car/cars';
 import { EventBus } from '../src/game/events';
+import { gridSlot } from '../src/game/grid';
 import { RACE } from '../src/game/raceConfig';
-import { buildRaceWorld, defaultRaceSetup } from '../src/game/raceSetup';
+import { buildRaceWorld, defaultRaceSetup, deriveDriverSeed } from '../src/game/raceSetup';
 import { createStepSystems, stepWorld } from '../src/game/stepSystems';
-import type { PhysicsWorld } from '../src/physics/PhysicsWorld';
+import { createWorld, type CarEntity, type World } from '../src/game/world';
+import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { emptyInput } from '../src/input/Keyboard';
+import { KUROGANE_RIDGE_TRACK } from '../src/track/kuroganeRidgeDef';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 
 const DT = 1 / 120;
@@ -155,4 +160,114 @@ describe('C2 Milestone 1: Kurogane Ridge 6-class pack telemetry', () => {
     expect(lap1Spread!).toBeGreaterThanOrEqual(20);
     expect(lap1Spread!).toBeLessThanOrEqual(90);
   }, 30_000);
+});
+
+describe('B1 & B2: Kurogane 6-car solo cleanliness, S4 hairpin drifting and deterministic reset(false)', () => {
+  const route = new NetworkRoute(KUROGANE_RIDGE_TRACK);
+
+  it.each(['easy', 'normal', 'hard'] as const)(
+    '%s: all 6 stock ROSTER cars finish 3 solo competitive laps with 0 wall hits, 0 resets and active S4 drifting', (difficulty) => {
+    const derived = deriveDriverSeed(1234, 0);
+    const slot = gridSlot(0, 1, route.startS);
+    let totalDriftL2 = 0;
+    for (const carId of ROSTER) {
+      const physics = new PhysicsWorld(route);
+      worlds.push(physics);
+      const car = new CarPhysics(route, physics, getCar(carId).stats);
+      car.placeAt(route.wrapS(slot.s), slot.lane);
+      const ai = new AIDriver(route, slot.aiLane, 0.94, derived.phase, derived.seed, true, difficulty);
+      const world: World<CarEntity> = createWorld(route, [{ phys: car, role: 'player', driver: null }]);
+      const systems = createStepSystems(
+        world, new EventBus(), () => ai.drive(car, world.physList, world.time, DT, 1, 0), { laps: LAPS, countdown: false },
+      );
+      let walls = 0;
+      let resets = 0;
+      let driftSecL2 = 0;
+      const place = car.placeAt.bind(car);
+      car.placeAt = (s, lat, splitId) => { resets++; place(s, lat, splitId); };
+      for (let step = 0; step < 210 / DT && world.race!.phase !== 'finished'; step++) {
+        stepWorld(world, systems, DT);
+        const st = world.race!.cars.get(world.cars[0])!;
+        if (st.finishTime === null) {
+          if (physics.wallContact(car.collider) !== null) walls++;
+          if (st.lap === 2 && car.drifting) driftSecL2 += DT;
+        }
+      }
+      const laps = world.race!.cars.get(world.cars[0])!.lapTimes;
+      expect(laps, `${carId} (${difficulty}) laps`).toHaveLength(LAPS);
+      expect(walls, `${carId} (${difficulty}) wall hits`).toBe(0);
+      expect(resets, `${carId} (${difficulty}) resets`).toBe(0);
+      expect(driftSecL2, `${carId} (${difficulty}) driftSecL2`).toBeGreaterThan(0.15);
+      totalDriftL2 += driftSecL2;
+    }
+    if (difficulty !== 'easy') {
+      expect(totalDriftL2 / ROSTER.length, `${difficulty} mean 6-car driftSecL2`).toBeGreaterThan(0.4);
+    }
+  }, 60_000);
+
+  it('drifts S4a/S4c cleanly across 3 pack seeds with 0 wall hits, 0 rival contacts and bit-identical reset(false) replay', () => {
+    for (const seed of [1234, 5678, 991122] as const) {
+      const setup = defaultRaceSetup({ trackId: 'c2-kurogane-ridge', laps: LAPS, seed, autopilot: true, difficulty: 'normal' });
+      setup.entrants = setup.entrants.map((e, idx) => ({ ...e, carId: ROSTER[idx % ROSTER.length] }));
+      const world = buildRaceWorld(setup);
+      worlds.push(world.physics);
+      RACE.finishGraceSeconds = 60;
+      const systems = createStepSystems(world, new EventBus(), emptyInput, { laps: LAPS });
+      let walls = 0;
+      let contacts = 0;
+      let resets = 0;
+      let s4DriftSec = 0;
+      world.cars.forEach(c => {
+        const place = c.phys.placeAt.bind(c.phys);
+        c.phys.placeAt = (s, lat, splitId) => { resets++; place(s, lat, splitId); };
+      });
+      for (let step = 0; step < 210 / DT && world.race!.phase !== 'finished'; step++) {
+        stepWorld(world, systems, DT);
+        for (const c of world.cars) {
+          const st = world.race!.cars.get(c)!;
+          if (st.finishTime !== null) continue;
+          if (world.physics.wallContact(c.phys.collider) !== null) walls++;
+          if (c.role === 'rival') {
+            const edge = c.phys.routeProjection.hint.edgeId;
+            if (c.phys.drifting && (edge === 's4aSwitchback1' || edge === 's4cSwitchback2')) s4DriftSec += DT;
+            for (const o of world.cars) if (o.role === 'rival' && c.phys.touching.has(o.phys)) contacts++;
+          }
+        }
+      }
+      expect(walls, `seed ${seed} wall hits`).toBe(0);
+      expect(contacts, `seed ${seed} rival contacts`).toBe(0);
+      expect(resets, `seed ${seed} resets`).toBe(0);
+      expect(s4DriftSec, `seed ${seed} S4a/S4c rival drift`).toBeGreaterThan(2.0);
+    }
+
+    // Deterministic replay after AIDriver.reset(false) across S4a/S4c drifting.
+    const physics = new PhysicsWorld(route);
+    worlds.push(physics);
+    const slot = gridSlot(0, 1, route.startS);
+    const derived = deriveDriverSeed(1234, 0);
+    const car = new CarPhysics(route, physics, getCar('shinkai-rs').stats);
+    const ai = new AIDriver(route, slot.aiLane, 0.94, derived.phase, derived.seed, true, 'normal');
+
+    const runWindow = () => {
+      physics.reset();
+      car.reset();
+      ai.reset(false);
+      car.placeAt(route.wrapS(slot.s), slot.lane);
+      const world: World<CarEntity> = createWorld(route, [{ phys: car, role: 'player', driver: null }]);
+      const systems = createStepSystems(
+        world, new EventBus(), () => ai.drive(car, world.physList, world.time, DT, 1, 0), { laps: 2, countdown: false },
+      );
+      let driftSec = 0;
+      for (let step = 0; step < 50 / DT; step++) {
+        stepWorld(world, systems, DT);
+        if (car.drifting) driftSec += DT;
+      }
+      return { x: car.x, y: car.y, z: car.z, vx: car.vx, vz: car.vz, heading: car.heading, slip: car.slip, driftSec };
+    };
+
+    const first = runWindow();
+    const second = runWindow();
+    expect(first.driftSec).toBeGreaterThan(0.3);
+    expect(second).toEqual(first);
+  }, 90_000);
 });

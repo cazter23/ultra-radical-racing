@@ -471,7 +471,7 @@ export function createStartSignTexture() {
 }
 
 /** Creates the standard set of street-road materials driven by RENDER (with wet-asphalt night shader). */
-export function createStreetMaterials(separateWallInner = true) {
+export function createStreetMaterials(separateWallInner = true, finish: 'standard' | 'coastal' = 'standard') {
   roadWetUniforms.uRoadWetness.value = RENDER.roadWetness;
   roadWetUniforms.uWetNeon.value = RENDER.wetNeonReflection;
   roadWetUniforms.uWetSky.value.set(RENDER.skyHorizon);
@@ -484,7 +484,7 @@ export function createStreetMaterials(separateWallInner = true) {
     roughness: RENDER.roadRoughness,
     metalness: RENDER.lookPreset === 'daylight' ? 0 : 0.12 + 0.14 * RENDER.roadWetness,
   });
-  roadMat.customProgramCacheKey = () => 'urr-wet-road';
+  roadMat.customProgramCacheKey = () => `urr-wet-road-${finish}`;
   roadMat.onBeforeCompile = shader => {
     shader.uniforms.uRoadWetness = roadWetUniforms.uRoadWetness;
     shader.uniforms.uWetNeon = roadWetUniforms.uWetNeon;
@@ -553,7 +553,7 @@ export function createStreetMaterials(separateWallInner = true) {
         `#include <roughnessmap_fragment>
         if (uRoadWetness > 0.001) {
           float dampRough = mix(roughnessFactor, 0.24 + wetGrain * 0.06, wetDamp);
-          roughnessFactor = mix(dampRough, 0.06, wetPuddle);
+          roughnessFactor = mix(dampRough, ${finish === 'coastal' ? '0.20' : '0.06'}, wetPuddle);
         }`,
       )
       .replace(
@@ -572,7 +572,7 @@ export function createStreetMaterials(separateWallInner = true) {
             vec3(0.95, 0.14, 0.48) * bandB * 0.38 +
             vec3(0.98, 0.56, 0.16) * bandC * 0.32;
           float mask = (wetDamp * 0.30 + wetPuddle * 0.78) * (0.18 + 0.82 * fres) * ripple;
-          gl_FragColor.rgb += (neonCol * uWetNeon + uWetSky * 0.14 * wetPuddle * fres) * mask;
+          gl_FragColor.rgb += (neonCol * uWetNeon * ${finish === 'coastal' ? '0.55' : '1.0'} + uWetSky * 0.14 * wetPuddle * fres) * mask;
         }
         #include <fog_fragment>`,
       );
@@ -640,6 +640,14 @@ export function createStreetMaterials(separateWallInner = true) {
 
   for (const mat of [roadMat, kerbMat, wallBodyMat, wallInnerMat]) {
     if (mat) mat.onBeforeRender = bindStreetSky;
+  }
+  if (finish === 'coastal') {
+    // The coastal sky contains bright cyan bands. Keep their road reflection below
+    // the markings and headlight pools without changing any other track's sky fill.
+    roadMat.onBeforeRender = function (renderer, scene) {
+      bindStreetSky.call(this, renderer, scene);
+      this.envMapIntensity *= 0.70;
+    };
   }
 
   return {

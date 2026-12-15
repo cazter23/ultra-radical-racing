@@ -5,7 +5,7 @@
 // Coordinates: Y up, North = -Z, East = +X. All profiles are one-way (`direction: 1`).
 import type {
   AuthoredLandmark, JunctionDefinition, NetworkEdgeDefinition, NetworkRouteDefinition,
-  PlanSegment, RoadProfile, VerticalSegment, XZ,
+  PlanSegment, RoadProfile, VerticalSegment, WaterfrontDefinition, XZ,
 } from './route';
 
 const barrier = (offset: number) => ({ offset, height: 4, thickness: 3 });
@@ -447,17 +447,19 @@ function buildKuroganeRidgeTrack(): NetworkRouteDefinition {
     vertical: { startY: 10.0, segments: [] },
   });
 
-  // S5: Kurogane Cable-Stayed Span & Drop Jump (straight 445 m, y: +10 -> +10.78 -> 0 m, flagged bridgeJump R = 22 m).
+  // S5: Kurogane Cable-Stayed Span & Drop Jump (straight 445 m, y: +10 -> +11.03 -> 0 m, flagged bridgeJump R = 22 m).
   const s5Len = 445;
   const s5 = chainPlan(s4c.end, [{ kind: 'line', len: s5Len }]);
-  const leadFlat = 175;
+  const leadFlat = 165;
+  const rampGrade = 0.075;
+  const descGrade = 0.075;
   const rampLen = 10;
-  const rampSagLen = 100 * 0.06; // 6.0 m, dy = +0.18
-  const crestLen = 22 * (0.06 + 0.075); // 2.97 m, dy = -0.022275
-  const crestEndY = 10.0 + 0.5 * 0.06 * rampSagLen + 0.06 * rampLen + 0.5 * (0.06 - 0.075) * crestLen;
-  const landSagLen = 420 * 0.075; // 31.5 m
-  const landSagDy = -0.5 * 0.075 * landSagLen; // -1.18125 m
-  const descLen = (crestEndY + landSagDy) / 0.075;
+  const rampSagLen = 100 * rampGrade; // 7.5 m, dy = +0.28125
+  const crestLen = 22 * (rampGrade + descGrade); // 3.30 m, dy = 0
+  const crestEndY = 10.0 + 0.5 * rampGrade * rampSagLen + rampGrade * rampLen + 0.5 * (rampGrade - descGrade) * crestLen;
+  const landSagLen = 420 * descGrade; // 31.5 m
+  const landSagDy = -0.5 * descGrade * landSagLen; // -1.18125 m
+  const descLen = (crestEndY + landSagDy) / descGrade;
   const flatLandingLen = s5Len - (leadFlat + rampSagLen + rampLen + crestLen + descLen + landSagLen);
   const crestStartU = leadFlat + rampSagLen + rampLen;
   const crestEndU = crestStartU + crestLen;
@@ -477,11 +479,11 @@ function buildKuroganeRidgeTrack(): NetworkRouteDefinition {
       startY: 10.0,
       segments: [
         { kind: 'grade', length: leadFlat, grade: 0 },
-        { kind: 'curve', radius: 100, fromGrade: 0, toGrade: 0.06 },
-        { kind: 'grade', length: rampLen, grade: 0.06 },
-        { kind: 'curve', radius: 22, fromGrade: 0.06, toGrade: -0.075 },
-        { kind: 'grade', length: descLen, grade: -0.075 },
-        { kind: 'curve', radius: 420, fromGrade: -0.075, toGrade: 0 },
+        { kind: 'curve', radius: 100, fromGrade: 0, toGrade: rampGrade },
+        { kind: 'grade', length: rampLen, grade: rampGrade },
+        { kind: 'curve', radius: 22, fromGrade: rampGrade, toGrade: -descGrade },
+        { kind: 'grade', length: descLen, grade: -descGrade },
+        { kind: 'curve', radius: 420, fromGrade: -descGrade, toGrade: 0 },
         { kind: 'grade', length: flatLandingLen, grade: 0 },
       ],
     },
@@ -580,11 +582,85 @@ function buildKuroganeRidgeTrack(): NetworkRouteDefinition {
     },
   ];
 
+  // East open sea, Observatory Spire headland, inner Kurogane Strait under s5BridgeJump, and SW bay exit.
+  const SEA = 2200;
+  const arcPts: XZ[] = [];
+  for (let a = 0; a <= 60; a += 15) {
+    const rad = a * DEG;
+    arcPts.push([Number((-95 + 112.5 * Math.cos(rad)).toFixed(1)), Number((262.4 + 112.5 * Math.sin(rad)).toFixed(1))]);
+  }
+  const seawallLine: XZ[] = [
+    [180, -470],
+    [45, -365],
+    [17.5, -310],
+    [17.5, 0],
+    ...arcPts,
+    [-74.8, 380.7],
+    [-102, 396],
+    [-98, 434],
+    [-114, 458],
+    [-158, 458],
+    [-176, 430],
+    [-186, 404],
+    [-198, 372],
+    [-275, 210],
+    [-240, 198],
+    [-165, 198],
+    [-95, 175],
+    [-78, 110],
+    [-95, 40],
+    [-170, 5],
+    [-270, 25],
+    [-346, 44],
+    [-395, 115],
+    [-420, 175],
+    [-540, 195],
+  ];
+  const waterfront: WaterfrontDefinition = {
+    water: [
+      ...seawallLine,
+      [-SEA, 195],
+      [-SEA, SEA],
+      [SEA, SEA],
+      [SEA, -470],
+    ],
+    waterY: -1.8,
+    promenadeY: 0,
+    seawall: seawallLine,
+  };
+
   return {
     startS: 110,
     profiles: PROFILES,
     visualOnlyStructures: true,
     presentation: 'city',
+    cityDecorator: 'kurogane-ridge',
+    waterfront,
+    kuroganeArea: {
+      downtownCluster: { minX: -215, maxX: -54, minZ: -290, maxZ: -30, minH: 42, maxH: 88 },
+      suppressRects: [
+        { id: 'paddock', minX: -54, maxX: -10, minZ: -245, maxZ: -24 },
+        { id: 's1Escarpment', minX: -285, maxX: 60, minZ: -560, maxZ: -315 },
+        { id: 's1Substation', minX: -255, maxX: -55, minZ: -415, maxZ: -320 },
+        { id: 's2NorthCragsAndPA', minX: -620, maxX: -245, minZ: -640, maxZ: -425 },
+        { id: 's2GalleryBayOpen', minX: -480, maxX: -215, minZ: -435, maxZ: -155 },
+        { id: 's3ExpressAndStation', minX: -680, maxX: -535, minZ: -460, maxZ: -210 },
+        { id: 's4Village', minX: -600, maxX: -275, minZ: -165, maxZ: 205 },
+        { id: 's5bMarina', minX: -265, maxX: -145, minZ: 198, maxZ: 398 },
+        { id: 's6PromenadeFront', minX: -56, maxX: -10, minZ: 5, maxZ: 355 },
+        { id: 'spirePlaza', minX: -185, maxX: -90, minZ: 380, maxZ: 470 },
+      ],
+      heightCaps: [
+        { id: 's2SouthBayVista', minX: -480, maxX: -215, minZ: -435, maxZ: -155, maxH: 10.5 },
+        { id: 's3CorridorNear', minX: -630, maxX: -465, minZ: -435, maxZ: 105, maxH: 11.2 },
+        { id: 's3CorridorBack', minX: -780, maxX: -430, minZ: -500, maxZ: 120, maxH: 15.0 },
+        { id: 's4cBridgeReveal', minX: -395, maxX: -265, minZ: -75, maxZ: 105, maxH: 6.0 },
+        { id: 's6CoastalBack', minX: -155, maxX: -10, minZ: -25, maxZ: 390, maxH: 19.0 },
+      ],
+      gallery: { edgeId: 's2CliffGallery', startU: 0, endU: 112 },
+      paddock: { minZ: -208, maxZ: -52, grandstandZ: -110, gatewayZ: -255 },
+      station: { x: -605, z: -300, y: 23.0, length: 90 },
+    },
     edges,
     route: [
       { edgeId: 's0Causeway', direction: 1 },
@@ -613,6 +689,8 @@ function buildKuroganeRidgeTrack(): NetworkRouteDefinition {
       },
     ],
     landmarks,
+    // The bespoke J1 gantry, S0 gateway and J2 arch are the only overhead frames; the guessed ones carry Shinkai copy.
+    guessedGantries: false,
   };
 }
 

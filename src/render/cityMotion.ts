@@ -4,8 +4,11 @@ import { FX } from '../game/fx';
 import type { GameBus } from '../game/events';
 import type { World } from '../game/world';
 import type { CityDecorator, StartArea } from '../track/route';
+import type { NetworkRoute } from '../track/NetworkRoute';
 import type { NetworkCityPlan, PlanFrame } from './cityPlanning';
 import { createShinkaiCityActivity, type CityActivityRig } from './cityActivity';
+import { createKuroganeMotionRig } from './kuroganeMotion';
+import { kuroganeGalleryFrames } from './districtPasses/kuroganeRidge';
 import { expresswayInfrastructure, tunnelSequenceIntensity } from './smartInfrastructure';
 import { gridLights, gridSignal, type StartPose } from './startFestival';
 import { createShinkaiTransitRig, type TransitRig } from './transitArt';
@@ -16,7 +19,7 @@ interface TunnelWave {
   sample(x: number, y: number, z: number, time: number, out: TunnelLightSample): void;
 }
 
-function tunnelWave(group: THREE.Group, frames: readonly PlanFrame[], low: boolean): TunnelWave {
+function tunnelWave(group: THREE.Group, frames: readonly PlanFrame[], low: boolean, emitWallLights = true): TunnelWave {
   const distances = [0];
   for (let i = 1; i < frames.length; i++) {
     const a = frames[i - 1], b = frames[i];
@@ -25,25 +28,29 @@ function tunnelWave(group: THREE.Group, frames: readonly PlanFrame[], low: boole
   const length = distances.at(-1)!;
   const step = low ? 6 : 3;
   const lights = frames.filter((_, i) => i % step === 0);
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.15, 0.14, 2.4), new THREE.MeshBasicMaterial(), lights.length * 2);
-  mesh.userData.disposeMaterial = true;
-  mesh.name = 'Authored tunnel sequential lights';
-  const transform = new THREE.Matrix4();
-  const colour = new THREE.Color();
-  lights.forEach((frame, i) => {
-    transform.makeRotationY(Math.atan2(frame.tx, frame.tz));
-    for (const side of [-1, 1]) {
-      const lat = side * ((side < 0 ? frame.leftOuter : frame.rightOuter) + 0.37);
-      transform.setPosition(frame.x + frame.rx * lat, frame.y + 2.4, frame.z + frame.rz * lat);
-      mesh.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), transform);
-    }
-  });
-  mesh.computeBoundingSphere();
-  group.add(mesh);
+  let mesh: THREE.InstancedMesh | null = null;
+  if (emitWallLights) {
+    mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.15, 0.14, 2.4), new THREE.MeshBasicMaterial(), lights.length * 2);
+    mesh.userData.disposeMaterial = true;
+    mesh.name = 'Authored tunnel sequential lights';
+    const transform = new THREE.Matrix4();
+    lights.forEach((frame, i) => {
+      transform.makeRotationY(Math.atan2(frame.tx, frame.tz));
+      for (const side of [-1, 1]) {
+        const lat = side * ((side < 0 ? frame.leftOuter : frame.rightOuter) + 0.37);
+        transform.setPosition(frame.x + frame.rx * lat, frame.y + 2.4, frame.z + frame.rz * lat);
+        mesh!.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), transform);
+      }
+    });
+    mesh.computeBoundingSphere();
+    group.add(mesh);
+  }
 
+  const colour = new THREE.Color();
   const base = { x: 0, y: 0, z: 0, tx: 1, tz: 0, rx: 0, rz: 1, leftOuter: 0, rightOuter: 0 };
   const straight = [base, { ...base, x: length }];
   function update(time: number) {
+    if (!mesh) return;
     for (let i = 0; i < lights.length; i++) {
       const wave = tunnelSequenceIntensity(distances[i * step], time, 0, 1);
       colour.setRGB(0.08, 0.85, 1).multiplyScalar(0.85 + 2.2 * wave ** 4);
@@ -103,16 +110,20 @@ export function cityMotion(
   plan: NetworkCityPlan,
   low: boolean,
   start: StartPose,
-  options: { decorator?: CityDecorator; area?: StartArea; waterY?: number; skywayEdgeId?: string } = {},
+  options: { decorator?: CityDecorator; area?: StartArea; waterY?: number; skywayEdgeId?: string; route?: NetworkRoute } = {},
 ) {
   const tunnelWaves: TunnelWave[] = [];
   const state: CityAnimationState = { clock: { value: 0 }, parked: [], lights: gridLights(start), tunnelWaves };
   group.add(state.lights.mesh);
-  const { decorator, area, waterY = -1.8, skywayEdgeId } = options;
+  const { decorator, area, waterY = -1.8, skywayEdgeId, route } = options;
   const shinkai = decorator === 'shinkai-bay';
   if (shinkai) {
     state.transit = createShinkaiTransitRig(group, plan, low, skywayEdgeId);
     if (!low) state.activity = createShinkaiCityActivity(group, plan, state.clock, area, start.z, waterY);
+  } else if (decorator === 'kurogane-ridge' && route) {
+    state.transit = createKuroganeMotionRig(group, route, low);
+    const galleryFrames = kuroganeGalleryFrames(route);
+    if (galleryFrames.length >= 2) tunnelWaves.push(tunnelWave(group, galleryFrames, low, false));
   }
   for (const tunnel of plan.tunnels) {
     if (!tunnel.authored || tunnel.frames.length < 2) continue;
