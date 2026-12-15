@@ -1,24 +1,19 @@
-import { getCar, ROSTER } from '../../car/cars';
-import { PAINTS } from '../../car/customization';
+import { carRatings, getCar, ROSTER } from '../../car/cars';
+import { PAINTS, resolveLoadout, type CarLoadout } from '../../car/customization';
 import { buildMultiplayerSetup } from '../../game/raceSetup';
 import { PLAYER_ACCENTS } from '../../input/splitBindings';
+import { loadoutFor } from '../../meta/garage';
+import { difficulties, type DifficultySetting } from '../../meta/settings';
 import { ClientSession } from '../../net/ClientSession';
 import { HostSession } from '../../net/HostSession';
 import { NET, resolveRelayUrl } from '../../net/netConfig';
 import type { CarAssignment, LobbyConfig, RoomState } from '../../net/protocol';
 import { probeRelay, RelayClient } from '../../net/RelayClient';
 import { LOOK_PRESET_IDS, type LookPresetId } from '../../render/lookPresets';
-import { difficulties, type DifficultySetting } from '../../meta/settings';
 import { getTrackDef, TRACKS } from '../../tracks/registry';
 import type { Context, Screen } from '../stack';
-import { button, el, option, screen } from '../widgets';
-
-const LOOK_LABELS: Record<LookPresetId, string> = {
-  daylight: 'Daylight',
-  goldenHour: 'Golden Hour',
-  dusk: 'Dusk',
-  night: 'Night',
-};
+import { bars, button, el, list, option, screen } from '../widgets';
+import { applyFairPlayLoadout, attachPaintSwatch, createCarMiniStats, createTrackPreview, LOOK_LABELS } from './mpWidgets';
 
 let activeRelay: RelayClient | null = null;
 
@@ -27,8 +22,11 @@ export function getActiveRelay(): RelayClient | null {
 }
 
 export function closeActiveRelay(): void {
-  activeRelay?.close();
+  detachGlobalHandlers?.();
+  detachGlobalHandlers = null;
+  const relay = activeRelay;
   activeRelay = null;
+  relay?.close();
 }
 
 function attachGlobalRaceHandlers(relay: RelayClient, ctx: Context) {
@@ -69,15 +67,90 @@ function setRelay(relay: RelayClient, ctx: Context) {
   detachGlobalHandlers = attachGlobalRaceHandlers(relay, ctx);
 }
 
+/** Normalizes user-entered room codes to 4 uppercase alphanumeric characters. */
+export function normalizeRoomCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+}
+
+/** Reads a 4-character invite code from `?room=` or `?join=` search parameters. */
+export function roomCodeFromSearch(search: string): string {
+  const params = new URLSearchParams(search);
+  const raw = params.get('room') ?? params.get('join') ?? '';
+  const code = normalizeRoomCode(raw);
+  return code.length === 4 ? code : '';
+}
+
+/** Builds a clean shareable room invite link preserving subpath deployments (e.g. GitHub Pages). */
+export function buildRoomInviteUrl(baseHref: string, code: string, customRelayUrl = ''): string {
+  const url = new URL(baseHref);
+  url.search = '';
+  url.hash = '';
+  const normalized = normalizeRoomCode(code);
+  if (normalized) url.searchParams.set('room', normalized);
+  const relay = customRelayUrl.trim();
+  if (relay) url.searchParams.set('relay', relay);
+  return url.toString();
+}
+
+/** Host helper: builds setup & carMap from current room state and launches the race (or rematch). */
+export function launchOnlineRace(relay: RelayClient, ctx: Context, state: RoomState | null = relay.roomState): boolean {
+  if (!state || !relay.isHost || state.peers.length < 2) return false;
+  const orderedPeers = [...state.peers].sort((a, b) => a.peerId - b.peerId);
+  const maxAi = Math.max(0, Math.min(6, 8 - orderedPeers.length));
+  const aiCount = Math.max(0, Math.min(maxAi, state.config.aiCount));
+  const seed = (Date.now() >>> 0) || 1;
+  const stockFairPlay = state.config.stockFairPlay !== false;
+  const setup = buildMultiplayerSetup({
+    trackId: state.config.trackId,
+    players: orderedPeers.map((p) => {
+      const loadout = applyFairPlayLoadout(p.loadout, stockFairPlay);
+      return {
+        label: p.name,
+        carId: loadout.carId,
+        loadout,
+      };
+    }),
+    aiCount,
+    laps: state.config.laps,
+    difficulty: state.config.difficulty,
+    look: state.config.look,
+    seed,
+    mpCatchup: state.config.mpCatchup,
+  });
+  const carMap: CarAssignment[] = setup.entrants.map((e, entrantIndex) => ({
+    entrantIndex,
+    ...(e.driver === 'player'
+      ? {
+          playerIndex: e.playerIndex,
+          peerId: orderedPeers[e.playerIndex ?? 0]?.peerId ?? 0,
+        }
+      : { peerId: 'ai' as const }),
+  }));
+  relay.sendJson({ type: 'race:load', setup, seed, carMap });
+  const hostSession = new HostSession(relay, carMap);
+  ctx.start({ ...setup, localPlayerIndex: hostSession.localPlayerIndex }, hostSession);
+  return true;
+}
+
 /** Online Multi-PC Hub: check relay connectivity, host a room, or join via 4-letter code. */
-export function onlineRoomScreen(initialNotice = ''): Screen {
+export function onlineRoomScreen(initialNotice = '', initialCode = ''): Screen {
   let busy = false;
-  return screen('board mp-online', 'Online / Lab Room', (body, ctx) => {
+  let mounted = false;
+  let attempt: RelayClient | null = null;
+  let probeRevision = 0;
+  let probeAbort: AbortController | null = null;
+  const prefillCode = normalizeRoomCode(initialCode);
+  const scr = screen('board mp-online', 'Online / Lab Room', (body, ctx) => {
     closeActiveRelay();
+    mounted = true;
+    busy = false;
 
     const pill = el('div', 'mp-status-pill', 'Checking relay...');
-    const errorEl = el('p', 'mp-note', initialNotice);
+    const hasInvite = prefillCode.length === 4;
+    const noticeText = initialNotice || (hasInvite ? `Invite code ${prefillCode} ready — check your Driver Name and press Enter to join.` : '');
+    const errorEl = el('p', 'mp-note', noticeText);
     if (initialNotice) errorEl.style.color = 'var(--magenta)';
+    else if (hasInvite) errorEl.style.color = 'var(--cyan)';
 
     const nameLabel = el('label', '', 'Driver Name');
     const nameInput = document.createElement('input');
@@ -88,11 +161,18 @@ export function onlineRoomScreen(initialNotice = ''): Screen {
     const nameWrap = el('div', 'mp-field-row');
     nameWrap.append(nameLabel, nameInput);
 
-    const codeLabel = el('label', '', 'Room Code (4 Letters)');
+    const codeLabel = el('label', '', 'Room Code (4 Characters)');
     const codeInput = document.createElement('input');
     codeInput.className = 'mp-input';
     codeInput.maxLength = 4;
     codeInput.placeholder = 'K9TX';
+    codeInput.value = prefillCode;
+    codeInput.autocomplete = 'off';
+    codeInput.spellcheck = false;
+    codeInput.addEventListener('input', () => {
+      const normalized = normalizeRoomCode(codeInput.value);
+      if (codeInput.value !== normalized) codeInput.value = normalized;
+    });
     const codeWrap = el('div', 'mp-field-row');
     codeWrap.append(codeLabel, codeInput);
 
@@ -100,11 +180,14 @@ export function onlineRoomScreen(initialNotice = ''): Screen {
     const relayInput = document.createElement('input');
     relayInput.className = 'mp-input lower';
     relayInput.placeholder = 'ws://localhost:8787';
-    relayInput.value = NET.relayUrl || resolveRelayUrl(location.search, ctx.settings.relayUrl, location.hostname);
+    relayInput.value = NET.relayUrl || resolveRelayUrl(location.search, ctx.settings.relayUrl, location.hostname, location.origin);
     const relayWrap = el('div', 'mp-field-row');
     relayWrap.append(relayLabel, relayInput);
 
     const checkRelay = async () => {
+      probeAbort?.abort();
+      probeAbort = new AbortController();
+      const revision = ++probeRevision;
       const targetUrl = relayInput.value.trim();
       NET.relayUrl = targetUrl;
       pill.className = 'mp-status-pill';
@@ -113,14 +196,15 @@ export function onlineRoomScreen(initialNotice = ''): Screen {
         pill.className = 'mp-status-pill err';
         return;
       }
-      const res = await probeRelay(targetUrl, 1800);
-      if (!pill.isConnected) return;
+      const res = await probeRelay(targetUrl, 5000, probeAbort.signal);
+      if (!mounted || revision !== probeRevision) return;
       if (res.ok) {
         pill.className = 'mp-status-pill ok';
-        pill.textContent = `Relay Ready · ${res.rttMs} ms`;
+        pill.textContent = `Connected · ${res.rttMs} ms`;
       } else {
         pill.className = 'mp-status-pill err';
-        pill.textContent = `Relay Offline (${res.error ?? 'Blocked'})`;
+        pill.textContent = 'Unable to connect — retry or check with school IT.';
+        pill.title = res.error ?? 'Unreachable';
       }
     };
 
@@ -139,27 +223,31 @@ export function onlineRoomScreen(initialNotice = ''): Screen {
       return u;
     };
 
-    const hostBtn = button('Host Room · Create 4-Letter Code', async () => {
+    const hostBtn = button('Host Room · Create Code', async () => {
       if (busy) return;
       const url = getUrl();
       if (!url) {
         errorEl.style.color = 'var(--magenta)';
-        errorEl.textContent = 'Enter a relay URL (or pass ?relay=ws://localhost:8787).';
+        errorEl.textContent = 'Server not configured. Open Advanced connection settings.';
         return;
       }
       busy = true;
       errorEl.style.color = 'var(--cyan)';
       errorEl.textContent = 'Creating room...';
       const relay = new RelayClient();
+      attempt = relay;
       try {
         await relay.createRoom(url, getName(), ctx.players[0].loadout, {
           trackId: TRACKS.find((t) => t.selectable)?.id ?? ctx.trackId,
           laps: ctx.options.laps ?? getTrackDef(ctx.trackId).defaultLaps,
           difficulty: ctx.settings.defaultDifficulty,
           look: 'night',
-          aiCount: 2,
+          aiCount: 0,
           mpCatchup: false,
+          stockFairPlay: true,
         });
+        if (!mounted || attempt !== relay) { relay.close(); return; }
+        attempt = null;
         setRelay(relay, ctx);
         ctx.nav.push(mpLobbyScreen(relay));
       } catch (err) {
@@ -167,23 +255,24 @@ export function onlineRoomScreen(initialNotice = ''): Screen {
         errorEl.style.color = 'var(--magenta)';
         errorEl.textContent = err instanceof Error ? err.message : 'Unable to create room';
       } finally {
-        busy = false;
+        if (attempt === relay) { attempt = null; busy = false; }
       }
-    }, 'primary');
-    hostBtn.autofocus = true;
+    }, hasInvite ? '' : 'primary');
+    hostBtn.autofocus = !hasInvite;
 
     const joinBtn = button('Join Room by Code', async () => {
       if (busy) return;
       const url = getUrl();
-      const code = codeInput.value.trim().toUpperCase();
+      const code = normalizeRoomCode(codeInput.value);
+      codeInput.value = code;
       if (!url) {
         errorEl.style.color = 'var(--magenta)';
-        errorEl.textContent = 'Enter a relay URL first.';
+        errorEl.textContent = 'Server not configured. Open Advanced connection settings.';
         return;
       }
-      if (code.length !== 4) {
+      if (!/^[A-Z0-9]{4}$/.test(code)) {
         errorEl.style.color = 'var(--magenta)';
-        errorEl.textContent = 'Enter the 4-letter room code from your friend.';
+        errorEl.textContent = 'Enter the four-character room code from your friend.';
         codeInput.focus();
         return;
       }
@@ -191,8 +280,11 @@ export function onlineRoomScreen(initialNotice = ''): Screen {
       errorEl.style.color = 'var(--cyan)';
       errorEl.textContent = `Joining ${code}...`;
       const relay = new RelayClient();
+      attempt = relay;
       try {
         await relay.joinRoom(url, code, getName(), ctx.players[0].loadout);
+        if (!mounted || attempt !== relay) { relay.close(); return; }
+        attempt = null;
         setRelay(relay, ctx);
         ctx.nav.push(mpLobbyScreen(relay));
       } catch (err) {
@@ -200,9 +292,10 @@ export function onlineRoomScreen(initialNotice = ''): Screen {
         errorEl.style.color = 'var(--magenta)';
         errorEl.textContent = err instanceof Error ? err.message : 'Unable to join room';
       } finally {
-        busy = false;
+        if (attempt === relay) { attempt = null; busy = false; }
       }
-    });
+    }, hasInvite ? 'primary' : '');
+    joinBtn.autofocus = hasInvite;
 
     const saveRelayBtn = button('Save & Re-check Relay', () => {
       const next = relayInput.value.trim();
@@ -217,17 +310,49 @@ export function onlineRoomScreen(initialNotice = ''): Screen {
       void checkRelay();
     });
 
+    nameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        getName();
+        hostBtn.focus();
+      }
+    });
+    codeInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        joinBtn.click();
+      }
+    });
+    relayInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        saveRelayBtn.click();
+      }
+    });
+
     const leftBox = el('section', 'list');
     leftBox.style.width = 'min(40vw, 56vh)';
     leftBox.append(pill, nameWrap, hostBtn, codeWrap, joinBtn, errorEl);
 
+    const retryBtn = button('Retry Connection', () => { void checkRelay(); });
+    const advanced = el('div', 'mp-advanced');
+    advanced.hidden = true;
+    relayInput.disabled = true;
+    saveRelayBtn.disabled = true;
+    advanced.append(relayWrap, saveRelayBtn);
+    const advancedBtn = button('Advanced connection settings', () => {
+      advanced.hidden = !advanced.hidden;
+      relayInput.disabled = advanced.hidden;
+      saveRelayBtn.disabled = advanced.hidden;
+      advancedBtn.setAttribute('aria-expanded', String(!advanced.hidden));
+    });
+    advancedBtn.setAttribute('aria-expanded', 'false');
     const card = el('aside', 'mp-card');
     card.append(
       el('h2', '', 'Multi-PC Room Code'),
-      el('p', 'mp-note', 'Up to 4 lab PCs share one room over port 443 WebSockets, with 0–6 AI rivals. Only the Host runs the full 120 Hz world while friends stream inputs and interpolate smoothly.'),
-      relayWrap,
-      saveRelayBtn,
-      el('p', 'mp-note', 'School tip: If a firewall blocks a default relay host, deploy relay/ on Cloudflare or run node scripts/mp-relay.mjs and paste the ws:// / wss:// URL above (or use ?relay=).'),
+      el('p', 'mp-note', 'Everyone opens this website. Host a room, share the code, and have your friends join. Up to 4 players, each on their own computer.'),
+      el('p', 'mp-note', 'Host: keep this game tab open during the race. If the school blocks the connection, ask school IT to allow the site.'),
+      retryBtn, advancedBtn, advanced,
     );
 
     body.append(leftBox, card);
@@ -236,20 +361,45 @@ export function onlineRoomScreen(initialNotice = ''): Screen {
     closeActiveRelay();
     backCtx.nav.pop();
   });
+  return {
+    mount: scr.mount,
+    onInput: scr.onInput,
+    unmount() {
+      mounted = false;
+      probeRevision++;
+      probeAbort?.abort();
+      probeAbort = null;
+      attempt?.close();
+      attempt = null;
+      scr.unmount();
+    },
+  };
 }
+
+const LOBBY_HELP = {
+  track: 'Circuit layout. Route preview and elevation update live for everyone.',
+  laps: 'Race distance in laps.',
+  difficulty: 'Skill level of AI rivals.',
+  look: 'Time of day updates live lighting for everyone in the room.',
+  ai: 'Add AI rivals up to an 8-car total grid.',
+  rules: 'Stock Equal keeps cosmetics & equalizes tunes; Garage Builds uses owned upgrades.',
+  catchup: 'Bounded catch-up keeps AI rivals competitive without unfair rubber-banding.',
+  start: 'Launch the online race once all connected guests mark Ready.',
+} as const;
 
 /** Shared Multi-PC Room Lobby for Host & Guests. */
 export function mpLobbyScreen(relay: RelayClient): Screen {
   let offState: (() => void) | null = null;
   let offErr: (() => void) | null = null;
+  let copyTimer: number | null = null;
+  let linkTimer: number | null = null;
 
-  const scr = screen('board split-setup', 'Room Lobby', (body, ctx) => {
+  const scr = screen('board split-setup pre-race mp-lobby', 'Room Lobby', (body, ctx) => {
     const selectableTracks = TRACKS.filter((t) => t.selectable || ctx.dev);
     const roster = ROSTER.map((id) => getCar(id));
     const paintIds = PAINTS.map((p) => p.id);
 
-    const controlsBox = el('section', 'list');
-    controlsBox.style.width = 'min(38vw, 54vh)';
+    const controlsBox = el('section', 'pre-race-controls');
     const statusLine = el('p', 'mp-note');
     const sideCard = el('aside', 'mp-card');
     const codeHero = el('div', 'mp-code-hero');
@@ -257,141 +407,364 @@ export function mpLobbyScreen(relay: RelayClient): Screen {
     const copyBtn = button('Copy Code', () => {
       const c = relay.roomState?.code ?? '';
       if (c && navigator.clipboard?.writeText) {
-        void navigator.clipboard.writeText(c).then(() => { copyBtn.textContent = 'Copied!'; });
+        void navigator.clipboard.writeText(c).then(() => {
+          copyBtn.textContent = 'Copied!';
+          if (copyTimer !== null) window.clearTimeout(copyTimer);
+          copyTimer = window.setTimeout(() => {
+            copyBtn.textContent = 'Copy Code';
+            copyTimer = null;
+          }, 1600);
+        });
       }
     });
-    codeHero.append(codeValue, copyBtn);
+    const linkBtn = button('Copy Link', () => {
+      const c = relay.roomState?.code ?? '';
+      if (c && navigator.clipboard?.writeText) {
+        const invite = buildRoomInviteUrl(location.href, c, ctx.settings.relayUrl);
+        void navigator.clipboard.writeText(invite).then(() => {
+          linkBtn.textContent = 'Link Copied!';
+          if (linkTimer !== null) window.clearTimeout(linkTimer);
+          linkTimer = window.setTimeout(() => {
+            linkBtn.textContent = 'Copy Link';
+            linkTimer = null;
+          }, 1600);
+        });
+      }
+    });
+    const codeActions = el('div', 'mp-code-actions');
+    codeActions.append(copyBtn, linkBtn);
+    codeHero.append(codeValue, codeActions);
 
+    const trackPreview = createTrackPreview();
+    const rosterHead = el('div', 'mp-roster-head');
+    const colHint = el('span', 'mp-col-hint');
+    colHint.append(el('kbd', 'key', 'Q / E'), el('kbd', 'pad', 'LB / RB'), 'Switch panel');
+    rosterHead.append(el('h2', '', 'Drivers'), colHint);
     const rosterBox = el('div', 'mp-roster');
     const tipEl = el('p', 'mp-note');
-    sideCard.append(codeHero, rosterBox, tipEl);
+    sideCard.append(codeHero, trackPreview.root, rosterHead, rosterBox, tipEl);
 
-    let lastRenderedKey = '';
+    let latestState: RoomState | null = null;
+    let lastLook: LookPresetId | null = null;
+    let controlsRole: 'host' | 'guest' | null = null;
+    let hostControls: {
+      trackRow: ReturnType<typeof option<string>>;
+      lapsRow: ReturnType<typeof option<number>>;
+      diffRow: ReturnType<typeof option<DifficultySetting>>;
+      lookRow: ReturnType<typeof option<LookPresetId>>;
+      aiRow: ReturnType<typeof option<number>>;
+      rulesRow: ReturnType<typeof option<boolean>>;
+      catchupRow: ReturnType<typeof option<boolean>>;
+      startBtn: HTMLButtonElement;
+    } | null = null;
+    let guestControls: {
+      syncMatch: (state: RoomState, fair: boolean) => void;
+      syncSelf: (loadout: CarLoadout, fair: boolean) => void;
+      readyBtn: HTMLButtonElement;
+    } | null = null;
+
+    interface PeerRowHandle {
+      row: HTMLDivElement;
+      badge: HTMLSpanElement;
+      readyPill: HTMLSpanElement;
+      pingEl: HTMLElement;
+      hasInlineControls: boolean;
+      miniStats: ReturnType<typeof createCarMiniStats>;
+      carText?: HTMLElement;
+      carOpt?: ReturnType<typeof option<string>>;
+      paintOpt?: ReturnType<typeof option<string>>;
+      syncPaintSwatch?: (paintId: string) => void;
+    }
+    const peerRows = new Map<number, PeerRowHandle>();
+    let selfLoadout: CarLoadout = {
+      carId: ctx.players[0].loadout.carId,
+      slots: { ...ctx.players[0].loadout.slots },
+    };
+
+    const maxAiFor = (peerCount: number) => Math.max(0, Math.min(6, 8 - peerCount));
+    const isFairPlay = (state: RoomState | null) => state?.config.stockFairPlay !== false;
 
     const updateConfig = (patch: Partial<LobbyConfig>) => {
       relay.sendJson({ type: 'lobby:config', config: patch });
     };
 
-    const renderLobby = (state: RoomState | null) => {
-      if (!state) return;
-      codeValue.textContent = state.code;
-      const isHost = relay.peerId === state.hostId;
-      const maxAi = Math.max(0, Math.min(6, 8 - state.peers.length));
-      const key = JSON.stringify({ isHost, peerId: relay.peerId, config: state.config, peers: state.peers.map((p) => [p.peerId, p.name, p.ready, p.loadout, p.rttMs]) });
-      if (key === lastRenderedKey) return;
-      lastRenderedKey = key;
+    const pickCarAndSend = (carId: string) => {
+      const garageBuild = loadoutFor(ctx.garage, carId);
+      selfLoadout = { carId, slots: { ...garageBuild.slots, paint: selfLoadout.slots.paint ?? garageBuild.slots.paint } };
+      relay.sendJson({ type: 'lobby:car', loadout: selfLoadout });
+      const fair = isFairPlay(latestState);
+      ctx.preview(applyFairPlayLoadout(selfLoadout, fair), 'home');
+      return fair;
+    };
 
-      // Left column: Host controls vs Guest Ready panel
+    const pickPaintAndSend = (paint: string) => {
+      selfLoadout = { carId: selfLoadout.carId, slots: { ...selfLoadout.slots, paint } };
+      relay.sendJson({ type: 'lobby:car', loadout: selfLoadout });
+      ctx.preview(applyFairPlayLoadout(selfLoadout, isFairPlay(latestState)), 'home');
+    };
+
+    const ensureControls = (state: RoomState, isHost: boolean) => {
+      const nextRole = isHost ? 'host' : 'guest';
+      if (controlsRole === nextRole) return;
+      controlsRole = nextRole;
+      hostControls = null;
+      guestControls = null;
       controlsBox.replaceChildren();
       if (isHost) {
+        const helpBar = el('p', 'option-help', LOBBY_HELP.start);
         const trackRow = option('Track', selectableTracks.map((t) => t.id), state.config.trackId, (trackId) => updateConfig({ trackId }), (id) => getTrackDef(id).name);
+        trackRow.onfocus = () => { helpBar.textContent = LOBBY_HELP.track; };
         const lapsRow = option('Laps', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const, state.config.laps, (laps) => updateConfig({ laps }));
+        lapsRow.onfocus = () => { helpBar.textContent = LOBBY_HELP.laps; };
         const diffRow = option('Difficulty', difficulties, state.config.difficulty as DifficultySetting, (difficulty) => updateConfig({ difficulty }));
+        diffRow.onfocus = () => { helpBar.textContent = LOBBY_HELP.difficulty; };
         const lookRow = option('Time of Day', LOOK_PRESET_IDS, state.config.look, (look) => {
           updateConfig({ look });
           ctx.setLook?.(look);
         }, (l) => LOOK_LABELS[l]);
-        const aiRow = option('AI Rivals', [0, 1, 2, 3, 4, 5, 6] as const, Math.min(state.config.aiCount, maxAi), (aiCount) => updateConfig({ aiCount: Math.min(aiCount, maxAi) }), (n) => (n === 0 ? 'None (PvP)' : `${Math.min(n, maxAi)} AI`));
+        lookRow.onfocus = () => { helpBar.textContent = LOBBY_HELP.look; };
+        const aiRow = option(
+          'AI Rivals',
+          [0, 1, 2, 3, 4, 5, 6] as const,
+          Math.min(state.config.aiCount, maxAiFor(state.peers.length)),
+          (aiCount) => updateConfig({ aiCount: Math.min(aiCount, maxAiFor(latestState?.peers.length ?? 1)) }),
+          (n) => {
+            const clamped = Math.min(n, maxAiFor(latestState?.peers.length ?? 1));
+            return clamped === 0 ? 'None (PvP)' : `${clamped} AI`;
+          },
+        );
+        aiRow.onfocus = () => { helpBar.textContent = LOBBY_HELP.ai; };
+        const rulesRow = option('Car Rules', [true, false] as const, isFairPlay(state), (stockFairPlay) => updateConfig({ stockFairPlay }), (fair) => (fair ? 'Stock Equal' : 'Garage Builds'));
+        rulesRow.onfocus = () => { helpBar.textContent = LOBBY_HELP.rules; };
         const catchupRow = option('AI Catch-Up', [false, true] as const, Boolean(state.config.mpCatchup), (mpCatchup) => updateConfig({ mpCatchup }));
-
-        const guestsReady = state.peers.every((p) => p.peerId === state.hostId || p.ready);
-        const startBtn = button(guestsReady ? 'Start Race' : 'Start Race (Wait Ready)', () => {
-          const orderedPeers = [...state.peers].sort((a, b) => a.peerId - b.peerId);
-          const aiCount = Math.max(0, Math.min(maxAi, state.config.aiCount));
-          const seed = (Date.now() >>> 0) || 1;
-          const setup = buildMultiplayerSetup({
-            trackId: state.config.trackId,
-            players: orderedPeers.map((p) => ({
-              label: p.name,
-              carId: p.loadout.carId,
-              loadout: p.loadout,
-            })),
-            aiCount,
-            laps: state.config.laps,
-            difficulty: state.config.difficulty,
-            look: state.config.look,
-            seed,
-            mpCatchup: state.config.mpCatchup,
-          });
-          const carMap: CarAssignment[] = setup.entrants.map((e, entrantIndex) => ({
-            entrantIndex,
-            ...(e.driver === 'player'
-              ? {
-                  playerIndex: e.playerIndex,
-                  peerId: orderedPeers[e.playerIndex ?? 0]?.peerId ?? 0,
-                }
-              : { peerId: 'ai' as const }),
-          }));
-          relay.sendJson({ type: 'race:load', setup, seed, carMap });
-          const hostSession = new HostSession(relay, carMap);
-          ctx.start({ ...setup, localPlayerIndex: hostSession.localPlayerIndex }, hostSession);
+        catchupRow.onfocus = () => { helpBar.textContent = LOBBY_HELP.catchup; };
+        const startBtn = button('Start Race', () => {
+          launchOnlineRace(relay, ctx, latestState);
         }, 'primary');
-        startBtn.disabled = !guestsReady;
-        startBtn.autofocus = guestsReady;
-
+        startBtn.onfocus = () => { helpBar.textContent = LOBBY_HELP.start; };
         const leaveBtn = button('Close Room', () => {
           closeActiveRelay();
           ctx.nav.pop();
         });
-        controlsBox.append(trackRow, lapsRow, diffRow, lookRow, aiRow, catchupRow, startBtn, leaveBtn, statusLine);
+        const scrollBox = el('div', 'pre-race-scroll');
+        scrollBox.append(list(trackRow, lapsRow, diffRow, lookRow, aiRow, rulesRow, catchupRow));
+        const ctaBox = el('div', 'pre-race-cta');
+        ctaBox.append(startBtn, leaveBtn);
+        hostControls = { trackRow, lapsRow, diffRow, lookRow, aiRow, rulesRow, catchupRow, startBtn };
+        controlsBox.append(scrollBox, helpBar, statusLine, ctaBox);
       } else {
+        const matchSummary = el('div', 'mp-match-summary');
+        const guestTrackPreview = createTrackPreview();
+        const rulePills = el('div', 'mp-rule-pills');
+        matchSummary.append(guestTrackPreview.root, rulePills);
+
+        const selfPicker = el('div', 'mp-self-picker');
         const me = state.peers.find((p) => p.peerId === relay.peerId);
-        const ready = Boolean(me?.ready);
-        const trackName = getTrackDef(state.config.trackId).name;
-        const summary = el('p', 'mp-note', `${trackName} · ${state.config.laps} Laps · ${state.config.difficulty} · ${state.config.aiCount} AI · ${LOOK_LABELS[state.config.look]}`);
-        const readyBtn = button(ready ? 'Ready! (Click to Unready)' : 'Mark Ready', () => {
-          relay.sendJson({ type: 'lobby:ready', ready: !ready });
+        const initCar = me?.loadout?.carId ?? selfLoadout.carId ?? roster[0].id;
+        const initPaint = me?.loadout?.slots?.paint ?? selfLoadout.slots.paint ?? paintIds[0];
+        const barsBox = el('div', 'mp-self-bars');
+        let lastStatsKey = '';
+
+        const syncBars = (loadout: CarLoadout, fair: boolean) => {
+          const eff = applyFairPlayLoadout(loadout, fair);
+          const resolved = resolveLoadout(eff);
+          const nextKey = `${eff.carId}:${fair}:${resolved.slots.engine}:${resolved.slots.turbo}:${resolved.slots.tyres}:${resolved.slots.drift}`;
+          if (nextKey === lastStatsKey) return;
+          lastStatsKey = nextKey;
+          const baseRatings = carRatings(resolved.car);
+          const tunedRatings = carRatings({ ...resolved.car, stats: resolved.stats });
+          barsBox.replaceChildren(bars(tunedRatings, baseRatings));
+        };
+
+        let syncSwatch: ((id: string) => void) | undefined;
+        const carOpt = option('Car', roster.map((c) => c.id), initCar, (carId) => {
+          const fair = pickCarAndSend(carId);
+          syncBars(selfLoadout, fair);
+        }, (id) => getCar(id).name);
+        const paintOpt = option('Paint', paintIds, initPaint, (paint) => {
+          pickPaintAndSend(paint);
+          syncSwatch?.(paint);
+        }, (id) => PAINTS.find((pt) => pt.id === id)?.name ?? id);
+        syncSwatch = attachPaintSwatch(paintOpt, initPaint);
+        selfPicker.append(el('h2', '', 'Your Ride'), carOpt, paintOpt, barsBox);
+        syncBars(selfLoadout, isFairPlay(state));
+
+        const readyBtn = button('Mark Ready', () => {
+          const cur = latestState?.peers.find((p) => p.peerId === relay.peerId);
+          relay.sendJson({ type: 'lobby:ready', ready: !cur?.ready });
         }, 'primary');
         readyBtn.autofocus = true;
         const leaveBtn = button('Leave Room', () => {
           closeActiveRelay();
           ctx.nav.pop();
         });
-        controlsBox.append(summary, readyBtn, leaveBtn, statusLine);
+        const scrollBox = el('div', 'pre-race-scroll');
+        scrollBox.append(matchSummary, selfPicker);
+        const ctaBox = el('div', 'pre-race-cta');
+        ctaBox.append(readyBtn, leaveBtn);
+
+        guestControls = {
+          syncMatch(s, fair) {
+            guestTrackPreview.update(s.config.trackId, s.config.look);
+            const rules = fair ? 'Stock Equal' : 'Garage Builds';
+            const aiLabel = s.config.aiCount === 0 ? 'PvP Only' : `${s.config.aiCount} AI`;
+            const tags = [
+              `${s.config.laps} ${s.config.laps === 1 ? 'Lap' : 'Laps'}`,
+              s.config.difficulty,
+              aiLabel,
+              rules,
+              `Catch-Up ${s.config.mpCatchup ? 'On' : 'Off'}`,
+            ];
+            rulePills.replaceChildren(...tags.map((t) => el('span', 'mp-rule-pill', t)));
+          },
+          syncSelf(loadout, fair) {
+            carOpt.set(loadout.carId);
+            paintOpt.set(loadout.slots.paint);
+            syncSwatch?.(loadout.slots.paint);
+            syncBars(loadout, fair);
+          },
+          readyBtn,
+        };
+        controlsBox.append(scrollBox, statusLine, ctaBox);
+      }
+    };
+
+    const createPeerRow = (p: RoomState['peers'][number], hasInlineControls: boolean): PeerRowHandle => {
+      const row = el('div', 'mp-player-row');
+      const head = el('div', 'mp-player-head');
+      const badge = el('span', 'mp-pbadge', '');
+      const peerMeta = el('div', 'mp-peer-meta');
+      const readyPill = el('span', 'mp-ready-pill waiting', 'WAITING');
+      const pingEl = el('small', 'mp-ping', '');
+      pingEl.hidden = true;
+      peerMeta.append(readyPill, pingEl);
+      head.append(badge, peerMeta);
+      row.append(head);
+
+      const miniStats = createCarMiniStats();
+
+      if (hasInlineControls) {
+        const curCar = p.loadout?.carId ?? roster[0].id;
+        const curPaint = p.loadout?.slots?.paint ?? paintIds[0];
+        selfLoadout = { carId: curCar, slots: { ...p.loadout?.slots, paint: curPaint } };
+        const opts = el('div', 'mp-player-opts');
+        const carOpt = option('Car', roster.map((c) => c.id), curCar, (carId) => {
+          const fair = pickCarAndSend(carId);
+          miniStats.update(selfLoadout, fair);
+        }, (id) => getCar(id).name);
+        let syncPaintSwatch: ((id: string) => void) | undefined;
+        const paintOpt = option('Paint', paintIds, curPaint, (paint) => {
+          pickPaintAndSend(paint);
+          syncPaintSwatch?.(paint);
+        }, (id) => PAINTS.find((pt) => pt.id === id)?.name ?? id);
+        syncPaintSwatch = attachPaintSwatch(paintOpt, curPaint);
+        opts.append(carOpt, paintOpt);
+        row.append(opts, miniStats.root);
+        return { row, badge, readyPill, pingEl, hasInlineControls, miniStats, carOpt, paintOpt, syncPaintSwatch };
       }
 
-      // Right card: Roster + local player Car/Paint pickers
-      rosterBox.replaceChildren();
+      const carText = el('small', 'mp-note', '');
+      row.append(carText, miniStats.root);
+      return { row, badge, readyPill, pingEl, hasInlineControls, miniStats, carText };
+    };
+
+    const renderLobby = (state: RoomState | null) => {
+      if (!state) return;
+      latestState = state;
+      codeValue.textContent = state.code;
+      const isHost = relay.peerId === state.hostId;
+      const maxAi = maxAiFor(state.peers.length);
+      const fair = isFairPlay(state);
+
+      trackPreview.root.hidden = !isHost;
+      if (isHost) trackPreview.update(state.config.trackId, state.config.look);
+      if (lastLook !== state.config.look) {
+        lastLook = state.config.look;
+        ctx.setLook?.(state.config.look);
+      }
+
+      ensureControls(state, isHost);
+
+      if (isHost && hostControls) {
+        hostControls.trackRow.set(state.config.trackId);
+        hostControls.lapsRow.set(state.config.laps);
+        hostControls.diffRow.set(state.config.difficulty as DifficultySetting);
+        hostControls.lookRow.set(state.config.look);
+        hostControls.aiRow.set(Math.min(state.config.aiCount, maxAi));
+        hostControls.rulesRow.set(fair);
+        hostControls.catchupRow.set(Boolean(state.config.mpCatchup));
+        const guests = state.peers.filter((p) => p.peerId !== state.hostId);
+        const readyGuests = guests.filter((p) => p.ready).length;
+        const guestsReady = guests.length > 0 && readyGuests === guests.length;
+        hostControls.startBtn.textContent = guests.length === 0
+          ? `Waiting for players (${state.peers.length}/4)`
+          : guestsReady
+            ? 'Start Race'
+            : `Waiting for Ready (${readyGuests}/${guests.length})`;
+        hostControls.startBtn.disabled = !guestsReady;
+        hostControls.startBtn.autofocus = guestsReady;
+      } else if (guestControls) {
+        const me = state.peers.find((p) => p.peerId === relay.peerId);
+        const ready = Boolean(me?.ready);
+        guestControls.syncMatch(state, fair);
+        guestControls.readyBtn.textContent = ready ? 'Ready! (Click to Unready)' : 'Mark Ready';
+      }
+
+      // Patch roster rows in place so ping ticks and ready toggles never wipe focus.
+      const activeIds = new Set(state.peers.map((p) => p.peerId));
+      for (const [peerId, handle] of peerRows) {
+        if (!activeIds.has(peerId)) {
+          handle.row.remove();
+          peerRows.delete(peerId);
+        }
+      }
       state.peers.forEach((p, idx) => {
         const isSelf = p.peerId === relay.peerId;
         const isHostPeer = p.peerId === state.hostId;
-        const row = el('div', 'mp-player-row');
-        row.style.setProperty('--p-accent', PLAYER_ACCENTS[idx % PLAYER_ACCENTS.length]);
+        const wantInline = isSelf && isHost;
+        let handle = peerRows.get(p.peerId);
+        if (!handle || handle.hasInlineControls !== wantInline) {
+          handle?.row.remove();
+          handle = createPeerRow(p, wantInline);
+          peerRows.set(p.peerId, handle);
+        }
+        if (rosterBox.children[idx] !== handle.row) {
+          rosterBox.insertBefore(handle.row, rosterBox.children[idx] ?? null);
+        }
+        handle.row.style.setProperty('--p-accent', PLAYER_ACCENTS[idx % PLAYER_ACCENTS.length]);
+        handle.badge.textContent = `${p.name}${isHostPeer ? ' · HOST' : ''}${isSelf ? ' (YOU)' : ''}`;
+        const ready = isHostPeer || p.ready;
+        handle.readyPill.className = 'mp-ready-pill ' + (ready ? 'ready' : 'waiting');
+        handle.readyPill.textContent = ready ? 'READY' : 'WAITING';
+        handle.pingEl.hidden = p.rttMs <= 0;
+        if (p.rttMs > 0) handle.pingEl.textContent = `${p.rttMs} ms`;
 
-        const head = el('div', 'mp-player-head');
-        const badgeText = `${p.name}${isHostPeer ? ' · HOST' : ''}${isSelf ? ' (YOU)' : ''}`;
-        const badge = el('span', 'mp-pbadge', badgeText);
-        const rightMeta = el('small', '', `${isHostPeer || p.ready ? 'READY' : 'WAITING'}${p.rttMs > 0 ? ` · ${p.rttMs} ms` : ''}`);
-        head.append(badge, rightMeta);
-        row.append(head);
+        const peerLoadout: CarLoadout = {
+          carId: p.loadout?.carId ?? roster[0].id,
+          slots: { ...p.loadout?.slots, paint: p.loadout?.slots?.paint ?? paintIds[0] },
+        };
+        handle.miniStats.update(peerLoadout, fair);
 
         if (isSelf) {
-          const curCar = p.loadout?.carId ?? roster[0].id;
-          const curPaint = p.loadout?.slots?.paint ?? paintIds[0];
-          const opts = el('div', 'mp-player-opts');
-          const carOpt = option('Car', roster.map((c) => c.id), curCar, (carId) => {
-            const nextLoadout = { carId, slots: { ...p.loadout?.slots, paint: curPaint } };
-            relay.sendJson({ type: 'lobby:car', loadout: nextLoadout });
-            ctx.preview(nextLoadout, 'home');
-          }, (id) => getCar(id).name);
-          const paintOpt = option('Paint', paintIds, curPaint, (paint) => {
-            const nextLoadout = { carId: curCar, slots: { ...p.loadout?.slots, paint } };
-            relay.sendJson({ type: 'lobby:car', loadout: nextLoadout });
-            ctx.preview(nextLoadout, 'home');
-          }, (id) => PAINTS.find((pt) => pt.id === id)?.name ?? id);
-          opts.append(carOpt, paintOpt);
-          row.append(opts);
-        } else {
-          const carName = getCar(p.loadout?.carId ?? 'default').name;
-          const paintName = PAINTS.find((pt) => pt.id === p.loadout?.slots?.paint)?.name ?? 'Stock';
-          row.append(el('small', 'mp-note', `${carName} · ${paintName}`));
+          selfLoadout = peerLoadout;
+          if (wantInline && handle.carOpt && handle.paintOpt) {
+            handle.carOpt.set(peerLoadout.carId);
+            handle.paintOpt.set(peerLoadout.slots.paint);
+            handle.syncPaintSwatch?.(peerLoadout.slots.paint);
+          } else if (guestControls) {
+            guestControls.syncSelf(peerLoadout, fair);
+          }
         }
-        rosterBox.append(row);
+        if (!wantInline && handle.carText) {
+          const carName = getCar(peerLoadout.carId).name;
+          const paintName = PAINTS.find((pt) => pt.id === peerLoadout.slots.paint)?.name ?? 'Stock';
+          handle.carText.textContent = `${carName} · ${paintName}`;
+        }
       });
 
       tipEl.textContent = isHost
-        ? `Share code ${state.code} with up to 3 friends. Start when all joined guests are Ready.`
-        : 'Pick your car & paint, click Mark Ready, and wait for the Host to start.';
+        ? `Share code ${state.code} with up to 3 friends. Keep this tab open while racing. Start when everyone is Ready.`
+        : 'Pick your car & paint on the left, click Mark Ready, and wait for the Host to start.';
     };
 
     offState = relay.onJson((msg) => {
@@ -402,16 +775,25 @@ export function mpLobbyScreen(relay: RelayClient): Screen {
     });
 
     renderLobby(relay.roomState);
-    body.append(controlsBox, sideCard);
+    const gridWrap = el('div', 'pre-race-grid');
+    gridWrap.append(controlsBox, sideCard);
+    body.append(gridWrap);
   }, (backCtx) => {
     closeActiveRelay();
     backCtx.nav.pop();
+  }, {
+    hints: [
+      { key: '←/→', pad: 'D-Pad', text: 'Adjust' },
+      { key: 'Q/E', pad: 'LB/RB', text: 'Switch panel' },
+    ],
   });
 
   return {
     mount: scr.mount,
     onInput: scr.onInput,
     unmount() {
+      if (copyTimer !== null) { window.clearTimeout(copyTimer); copyTimer = null; }
+      if (linkTimer !== null) { window.clearTimeout(linkTimer); linkTimer = null; }
       offState?.();
       offErr?.();
       offState = null;

@@ -403,6 +403,20 @@ export class CarPhysics {
     }
   }
 
+  /** Guest-only correction: keep interpolation history while moving the Rapier body too. */
+  correctNetPose(x: number, y: number, z: number, heading: number, vx: number, vy: number, vz: number): void {
+    const dx = x - this.x, dy = y - this.y, dz = z - this.z;
+    const dh = Math.atan2(Math.sin(heading - this.heading), Math.cos(heading - this.heading));
+    const prevX = this.prevX + dx, prevY = this.prevY + dy, prevZ = this.prevZ + dz;
+    const prevHeading = this.prevHeading + dh;
+    this.applyNetPose(x, y, z, heading, vx, vy, vz, this.steer, this.nitro,
+      this.boosting, this.drifting, this.grounded, false);
+    this.prevX = prevX;
+    this.prevY = prevY;
+    this.prevZ = prevZ;
+    this.prevHeading = prevHeading;
+  }
+
   /** Keep the flat solver path only while resting exactly on a level support (0011 risk 1). */
   private syncYLock() {
     const lock = this.grounded && this.y === this.support.y

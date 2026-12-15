@@ -1,5 +1,6 @@
 export interface Env {
   ROOMS: DurableObjectNamespace;
+  ASSETS: Fetcher;
 }
 
 interface PeerRecord {
@@ -27,9 +28,8 @@ export default {
     }
     const match = /^\/room\/([A-Z0-9]{4})$/i.exec(url.pathname);
     const code = match ? match[1].toUpperCase() : (url.searchParams.get('room') ?? '').toUpperCase();
-    if (!/^[A-Z0-9]{4}$/.test(code)) {
-      return new Response('Missing valid 4-char /room/:code', { status: 400, headers: CORS });
-    }
+    if (!url.pathname.startsWith('/room/')) return env.ASSETS.fetch(request);
+    if (!/^[A-Z0-9]{4}$/.test(code)) return new Response('Invalid room code', { status: 400, headers: CORS });
     const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
     return stub.fetch(request);
   },
@@ -218,8 +218,14 @@ export class RoomDurableObject implements DurableObject {
         this.broadcastText({ type: 'room:state', state: this.publicState() });
       }
     };
-    server.addEventListener('close', cleanup);
-    server.addEventListener('error', cleanup);
+    server.addEventListener('close', () => {
+      cleanup();
+      try { server.close(1000, 'Closed'); } catch { /* already closed */ }
+    });
+    server.addEventListener('error', () => {
+      cleanup();
+      try { server.close(1011, 'Connection error'); } catch { /* already closed */ }
+    });
 
     return new Response(null, { status: 101, webSocket: client });
   }

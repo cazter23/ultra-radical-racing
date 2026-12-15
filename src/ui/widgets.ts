@@ -63,11 +63,13 @@ export function wrap(index: number, length: number) {
 }
 
 type Value = string | number | boolean;
-const cycles = new WeakMap<HTMLButtonElement, (delta: number) => void>();
+const cycles = new WeakMap<HTMLElement, (delta: number) => void>();
 export function option<T extends Value>(name: string, values: readonly T[], current: T,
   change: (value: T) => void, label: (v: T) => string = v => typeof v === 'boolean' ? v ? 'On' : 'Off' : String(v)) {
   const row = el('button', 'option');
-  const value = el('strong', '', label(current));
+  const value = el('strong', '');
+  const valueText = document.createTextNode(label(current));
+  value.append(valueText);
   const syncFill = () => {
     if (values.length > 2) {
       const idx = Math.max(0, values.indexOf(current));
@@ -75,10 +77,13 @@ export function option<T extends Value>(name: string, values: readonly T[], curr
       row.classList.add('metered');
     }
   };
-  const cycle = (delta: number) => {
-    current = values[(values.indexOf(current) + delta + values.length) % values.length];
-    value.textContent = label(current);
+  const setValue = (v: T) => {
+    current = v;
+    valueText.data = label(v);
     syncFill();
+  };
+  const cycle = (delta: number) => {
+    setValue(values[(values.indexOf(current) + delta + values.length) % values.length]);
     change(current);
   };
   const prev = el('span', '', '‹');
@@ -86,10 +91,19 @@ export function option<T extends Value>(name: string, values: readonly T[], curr
   syncFill();
   row.onclick = e => cycle(e.target === prev ? -1 : 1);
   cycles.set(row, cycle);
-  return Object.assign(row, { select(v: T) { current = v; value.textContent = label(v); syncFill(); change(v); } });
+  return Object.assign(row, {
+    set(v: T) { setValue(v); },
+    select(v: T) { setValue(v); change(v); },
+  });
 }
 
-function footer(back: () => void, picker: boolean, backLabel = 'Back') {
+export interface FooterHint {
+  key: string;
+  pad: string;
+  text: string;
+}
+
+function footer(back: () => void, picker: boolean, backLabel = 'Back', hints?: readonly FooterHint[]) {
   const foot = el('footer');
   const prompt = (key: string, pad: string, text: string, click: () => void) => {
     const b = button('', click);
@@ -102,6 +116,13 @@ function footer(back: () => void, picker: boolean, backLabel = 'Back') {
     const active = document.activeElement;
     if (active instanceof HTMLButtonElement && !foot.contains(active)) active.click();
   }));
+  if (hints) {
+    for (const h of hints) {
+      const span = el('span', 'foot-hint');
+      span.append(el('kbd', 'key', h.key), el('kbd', 'pad', h.pad), h.text);
+      foot.append(span);
+    }
+  }
   if (picker) {
     foot.append(prompt('↑', '↑', 'Customize', () => {
       document.querySelector<HTMLButtonElement>('#shell .mod-tabs button, #shell .option')?.focus();
@@ -113,12 +134,16 @@ function footer(back: () => void, picker: boolean, backLabel = 'Back') {
 
 /** Each screen owns its focus cursor. Only its mounted DOM holds widget listeners. */
 export function screen(style: string, title: string, draw: (body: HTMLElement, ctx: Context) => void,
-  back: (ctx: Context) => void = ctx => ctx.nav.pop(), opts?: { backLabel?: string }): Screen {
+  back: (ctx: Context) => void = ctx => ctx.nav.pop(), opts?: { backLabel?: string; hints?: readonly FooterHint[] }): Screen {
   let body: HTMLElement;
   let ctx: Context;
   let cursor = -1;
   let ready = false;
-  const buttons = () => [...body.querySelectorAll<HTMLButtonElement>('button:enabled:not([tabindex="-1"])')];
+  const focusables = () => [
+    ...body.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
+      'button:enabled:not([tabindex="-1"]), input:enabled:not([tabindex="-1"])',
+    ),
+  ].filter(node => !node.closest('[hidden]'));
   const goBack = () => {
     if (!style.includes('pause')) ctx.playUiSfx?.('back');
     back(ctx);
@@ -133,9 +158,18 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
       root.dataset.screen = style;
       body = el('article');
       body.addEventListener('focusin', e => {
-        if (!ready || !(e.target instanceof HTMLButtonElement) || e.target.disabled) return;
+        if (!ready || !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement) || e.target.disabled) return;
         if (style === 'picker' && e.target.closest('.cards')) return;
         ctx.playUiSfx?.('move');
+      });
+      body.addEventListener('keydown', e => {
+        if (!(e.target instanceof HTMLInputElement)) return;
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        const all = focusables();
+        const idx = all.indexOf(e.target);
+        if (idx < 0) return;
+        e.preventDefault();
+        all[wrap(idx + (e.key === 'ArrowUp' ? -1 : 1), all.length)]?.focus();
       });
       body.addEventListener('click', e => {
         const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('button') : null;
@@ -148,29 +182,40 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
       root.append(body);
       if (!seamless) root.append(el('div', 'wipe'));
       draw(body, ctx);
-      if (style !== 'title') root.append(footer(goBack, style === 'picker', opts?.backLabel));
-      const all = buttons();
+      if (style !== 'title') root.append(footer(goBack, style === 'picker', opts?.backLabel, opts?.hints));
+      const all = focusables();
       (all[cursor] ?? all.find(b => b.hasAttribute('autofocus')) ?? all[0])?.focus();
       ready = true;
     },
     unmount() {
       ready = false;
-      cursor = buttons().findIndex(b => b === document.activeElement);
+      cursor = focusables().findIndex(b => b === document.activeElement);
       body.replaceChildren();
     },
     onInput(action: Action) {
       if (action === 'back') return goBack();
-      const all = buttons();
+      const all = focusables();
       const active = all.find(b => b === document.activeElement) ?? all[0];
       if (!active) return;
-      if (action === 'confirm' || action === 'start') return active.click();
+      if (action === 'confirm' || action === 'start') {
+        if (active instanceof HTMLButtonElement) active.click();
+        return;
+      }
       if (action === 'tabPrev' || action === 'tabNext') {
         const tabButtons = all.filter(b => b.closest('.tabs'));
-        if (!tabButtons.length) return;
-        const curIdx = Math.max(0, tabButtons.findIndex(b => b.classList.contains('active')));
-        const nextTab = tabButtons[wrap(curIdx + (action === 'tabPrev' ? -1 : 1), tabButtons.length)];
-        nextTab.click();
-        nextTab.focus();
+        if (tabButtons.length) {
+          const curIdx = Math.max(0, tabButtons.findIndex(b => b.classList.contains('active')));
+          const nextTab = tabButtons[wrap(curIdx + (action === 'tabPrev' ? -1 : 1), tabButtons.length)];
+          nextTab.click();
+          nextTab.focus();
+          return;
+        }
+        if (style.includes('split-setup')) {
+          const inCard = Boolean(active.closest('aside.mp-card'));
+          const targetCol = all.filter(b => Boolean(b.closest('aside.mp-card')) !== inCard);
+          targetCol[0]?.focus();
+          return;
+        }
         return;
       }
       if (style.includes('settings')) {

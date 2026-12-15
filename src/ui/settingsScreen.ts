@@ -8,6 +8,7 @@ import {
 } from '../input/inputConfig';
 import { formatKeyCode } from '../input/Keyboard';
 import { setMenuInputPaused } from '../input/menu';
+import { PLAYER_ACCENTS, SPLIT_PLAYER_PRESETS } from '../input/splitBindings';
 import { exportGarage, importGarage, resetGarageState } from '../meta/garage';
 import {
   cameraShakeLevels,
@@ -257,6 +258,17 @@ export function settings() {
         line.append(el('b', '', ACTION_LABELS[action]), keyBtn, el('span', '', padMap[action]));
         controlsWrap.append(line);
       }
+
+      const splitHead = el('div', 'settings-ref-head settings-split-head');
+      splitHead.append(el('h3', '', 'Local Splitscreen'), el('small', '', 'Fixed keyboard zones · Solo/Online uses bindings above'));
+      controlsWrap.append(splitHead);
+      SPLIT_PLAYER_PRESETS.forEach((preset, idx) => {
+        const rowEl = el('div', 'settings-split-row');
+        const badge = el('b', '', `P${idx + 1}`);
+        badge.style.color = PLAYER_ACCENTS[idx % PLAYER_ACCENTS.length];
+        rowEl.append(badge, el('span', '', preset.summary));
+        controlsWrap.append(rowEl);
+      });
     };
 
     const buildRows = (tab: SettingsTabId): HTMLButtonElement[] => {

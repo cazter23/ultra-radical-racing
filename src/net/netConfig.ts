@@ -24,8 +24,8 @@ export const NET = {
   loadTimeoutSec: 10,
 };
 
-/** Resolves effective relay URL: `?relay=` > saved Settings `relayUrl` > localhost default > `NET.defaultRelayUrl`. */
-export function resolveRelayUrl(search = '', savedUrl = '', hostname = ''): string {
+/** URL override > saved settings > local dev relay > deployment default > same-origin relay. */
+export function resolveRelayUrl(search = '', savedUrl = '', hostname = '', origin = ''): string {
   const fromUrl = new URLSearchParams(search).get('relay')?.trim();
   if (fromUrl) return fromUrl;
   const saved = savedUrl.trim();
@@ -33,7 +33,7 @@ export function resolveRelayUrl(search = '', savedUrl = '', hostname = ''): stri
   if (hostname === 'localhost' || hostname === '127.0.0.1') {
     return 'ws://localhost:8787';
   }
-  return NET.defaultRelayUrl;
+  return NET.defaultRelayUrl || origin.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
 }
 
 /** Builds a WebSocket URL targeting `/room/<CODE>` cleanly from any http/https/ws/wss base URL. */

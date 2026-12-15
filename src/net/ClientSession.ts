@@ -235,14 +235,10 @@ export class ClientSession {
           const dy = (auth.y - p.y) * alpha;
           const dz = (auth.z - p.z) * alpha;
           const nh = lerpAngle(p.heading, auth.heading, alpha);
-          p.x += dx; p.prevX += dx;
-          p.y += dy; p.prevY += dy;
-          p.z += dz; p.prevZ += dz;
-          const dh = Math.atan2(Math.sin(nh - p.heading), Math.cos(nh - p.heading));
-          p.heading += dh; p.prevHeading += dh;
-          p.vx += (auth.vx - p.vx) * alpha;
-          p.vy += (auth.vy - p.vy) * alpha;
-          p.vz += (auth.vz - p.vz) * alpha;
+          p.correctNetPose(p.x + dx, p.y + dy, p.z + dz, nh,
+            p.vx + (auth.vx - p.vx) * alpha,
+            p.vy + (auth.vy - p.vy) * alpha,
+            p.vz + (auth.vz - p.vz) * alpha);
         }
       },
     };

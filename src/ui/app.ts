@@ -20,8 +20,10 @@ import { RENDER } from '../render/renderConfig';
 import { getTrackDef, TRACKS } from '../tracks/registry';
 import { loading } from './circuit';
 import { mainMenu, pause, results, title } from './screens';
-import { closeActiveRelay } from './screens/mpLobby';
-import { setup } from './setup';
+import { closeActiveRelay, onlineRoomScreen, roomCodeFromSearch } from './screens/mpLobby';
+import { mpMenu } from './screens/mpMenu';
+import { splitSetup } from './screens/splitSetup';
+import { picker, setup } from './setup';
 import { ScreenStack, type Context } from './stack';
 
 type Showroom = ReturnType<typeof createShowroom>;
@@ -186,12 +188,18 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     }
     shown = key;
   }
-  function home(toSetup = false) {
+  function home(target: boolean | 'sp' | 'split' | 'garage' = false) {
     closeActiveRelay();
     leave();
     preview(ctx.players[0].loadout);
     nav.push(mainMenu());
-    if (toSetup) setup(ctx);
+    if (target === true || target === 'sp') setup(ctx);
+    else if (target === 'split') {
+      nav.push(mpMenu());
+      nav.push(splitSetup());
+    } else if (target === 'garage') {
+      nav.push(picker(ctx.players[0], () => nav.pop()));
+    }
   }
   function pad() {
     const device = ctx.players[0].device;
@@ -340,6 +348,13 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   if (launchesRace(params)) direct(raceSetupFromSearch(location.search));
   else {
     preview(ctx.players[0].loadout);
-    nav.push(title());
+    const inviteCode = roomCodeFromSearch(location.search);
+    if (inviteCode) {
+      nav.push(mainMenu());
+      nav.push(mpMenu());
+      nav.push(onlineRoomScreen('', inviteCode));
+    } else {
+      nav.push(title());
+    }
   }
 }

@@ -25,6 +25,8 @@ export interface LobbyConfig {
   look: LookPresetId;
   aiCount: number;
   mpCatchup: boolean;
+  /** When true (default), performance tunes are equalized to stock while keeping cosmetics. */
+  stockFairPlay?: boolean;
 }
 
 export interface LobbyPeer {

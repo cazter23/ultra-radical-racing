@@ -254,16 +254,62 @@ export function lapPurseScale(laps: number): number {
   return 0.55 + 0.15 * Math.max(1, Math.min(laps, 10));
 }
 
+export function riskDeltaForOption(key: 'difficulty' | 'look' | 'rivals', value: string | number): number {
+  if (key === 'difficulty') {
+    return value === 'easy' ? -0.3 : value === 'hard' ? 0.5 : 0;
+  }
+  if (key === 'look') {
+    return value === 'goldenHour' ? 0.05 : value === 'dusk' ? 0.1 : value === 'night' ? 0.15 : 0;
+  }
+  const n = Number(value);
+  if (n === 0) return -0.4;
+  if (n <= 2) return -0.15;
+  if (n >= 5) return 0.1;
+  return 0;
+}
+
+export function estimatePodiumPurses(opts: {
+  laps: number;
+  difficulty: RaceDifficulty;
+  look?: LookPresetId;
+  rivals: number;
+}): { first: number; second: number; third: number; lapScale: number; multiplier: number } {
+  const lapScale = lapPurseScale(opts.laps);
+  const { multiplier } = computeRisk(opts);
+  const scalePurse = (rawBase: number) => {
+    const basePurse = Math.round((rawBase * lapScale) / 50) * 50;
+    return Math.round((basePurse * multiplier) / 10) * 10;
+  };
+  if (opts.rivals === 0) {
+    return { first: scalePurse(250), second: 0, third: 0, lapScale, multiplier };
+  }
+  return {
+    first: scalePurse(POSITION_PURSES[0]),
+    second: scalePurse(POSITION_PURSES[1]),
+    third: scalePurse(POSITION_PURSES[2]),
+    lapScale,
+    multiplier,
+  };
+}
+
+export function estimateRaceDurationSec(trackLengthMeters: number, laps: number, topSpeedMs: number): number {
+  return Math.round((trackLengthMeters * Math.max(1, laps)) / Math.max(20, topSpeedMs * 0.68));
+}
+
+export function formatDurationApprox(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  return `~${mins}:${String(rem).padStart(2, '0')}`;
+}
+
 export function estimateFirstPlacePurse(opts: {
   laps: number;
   difficulty: RaceDifficulty;
   look?: LookPresetId;
   rivals: number;
 }): number {
-  const rawBase = opts.rivals === 0 ? 250 : 1100;
-  const basePurse = Math.round((rawBase * lapPurseScale(opts.laps)) / 50) * 50;
-  const { multiplier } = computeRisk(opts);
-  return Math.round((basePurse * multiplier) / 10) * 10;
+  return estimatePodiumPurses(opts).first;
 }
 
 export interface RaceTelemetrySnapshot {

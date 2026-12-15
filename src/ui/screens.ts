@@ -6,11 +6,12 @@ import type { World } from '../game/world';
 import type { RaceResult } from '../game/systems/race';
 import { RACE } from '../game/raceConfig';
 import { formatTime, formatUnfinishedGap, ordinal } from '../game/systems/raceHud';
+import { PLAYER_ACCENTS } from '../input/splitBindings';
 import { EVENTS, MODES } from '../meta/catalog';
 import { formatCash, formatSignedCash, type RacePayout } from '../meta/economy';
 import { recordRaceProgress, type PersonalBest } from '../meta/garage';
 import { getTrackDef, trackDefForRoute } from '../tracks/registry';
-import { getActiveRelay, mpLobbyScreen } from './screens/mpLobby';
+import { getActiveRelay, launchOnlineRace, mpLobbyScreen } from './screens/mpLobby';
 import { mpMenu } from './screens/mpMenu';
 import { settings } from './settingsScreen';
 import { picker, setup } from './setup';
@@ -62,7 +63,7 @@ export function mainMenu() {
       return btn;
     };
 
-    const play = button(MODES.length === 1 ? MODES[0].name : 'Play', () => setup(ctx));
+    const play = button(MODES.length === 1 ? 'Solo Race' : 'Play', () => setup(ctx));
     if (MODES.length === 1) content('mode', MODES[0].id, play, ctx);
     addItem(play);
 
@@ -77,6 +78,22 @@ export function mainMenu() {
       buttons.push(career);
     }
 
+    const hintEl = el('p', 'home-hint');
+    const hintTitle = el('strong', '');
+    const hintDesc = el('span', '');
+    hintEl.append(hintTitle, hintDesc);
+    const setHint = (heading: string, desc: string) => {
+      hintTitle.textContent = heading;
+      hintDesc.textContent = desc;
+    };
+    const soloContext = `${resolved.car.name} · ${track.name}`;
+    const soloDesc = best ? `${best} · Earn cash & personal bests` : 'Earn cash, unlock parts & set personal bests';
+    play.onfocus = () => setHint(soloContext, soloDesc);
+    mp.onfocus = () => setHint('2–4 Players · Free Play', 'Local splitscreen or online room codes · All cars unlocked');
+    garage.onfocus = () => setHint(resolved.car.name, 'Customize paint, wheels, body kits & performance tunes');
+    prefs.onfocus = () => setHint('Settings', 'Graphics, audio mix, chase camera, controls & save data');
+    setHint(soloContext, soloDesc);
+
     const menu = list(...buttons);
     menu.addEventListener('pointermove', e => {
       if (!e.movementX && !e.movementY) return;
@@ -85,8 +102,7 @@ export function mainMenu() {
     });
 
     const nav = el('div', 'home-nav');
-    nav.append(menu);
-    if (best) nav.append(el('p', 'home-hint', best));
+    nav.append(menu, hintEl);
 
     const cashPill = el('div', 'cash-pill');
     cashPill.append(
@@ -101,7 +117,10 @@ export function mainMenu() {
 export { settings };
 
 export function pause(isOnline = false) {
-  return screen('board pause', 'Paused', (body, ctx) => {
+  return screen('board pause', isOnline ? 'Race Live' : 'Paused', (body, ctx) => {
+    if (isOnline) {
+      body.append(el('p', 'mp-live-note', 'Online race stays live in the background — press Esc to return to track.'));
+    }
     const resumeBtn = button('Resume', ctx.resume);
     resumeBtn.dataset.noUiConfirm = '1';
     const items = [resumeBtn];
@@ -115,6 +134,39 @@ export function pause(isOnline = false) {
     );
     body.append(list(...items));
   }, ctx => ctx.resume());
+}
+
+export interface ResultsSummary {
+  place: number;
+  label: string;
+  isWin: boolean;
+  sfxPlace: number;
+}
+
+export function resolveResultsSummary(opts: {
+  isMp: boolean;
+  isOnline: boolean;
+  localPosition: number;
+  winnerPosition: number;
+  winnerIsHuman: boolean;
+  winnerName: string;
+  bestHumanPosition: number;
+}): ResultsSummary {
+  if (!opts.isMp || opts.isOnline) {
+    const place = opts.localPosition;
+    return {
+      place,
+      label: place === 1 ? 'Victory' : 'Finish',
+      isWin: place === 1,
+      sfxPlace: place,
+    };
+  }
+  return {
+    place: opts.winnerIsHuman ? opts.winnerPosition : opts.bestHumanPosition,
+    label: opts.winnerIsHuman ? `${opts.winnerName} Victory` : 'AI Victory',
+    isWin: opts.winnerIsHuman,
+    sfxPlace: opts.winnerIsHuman ? 1 : opts.bestHumanPosition,
+  };
 }
 
 export function results(
@@ -134,18 +186,34 @@ export function results(
   const isMp = world.players.length > 1;
   const playerResult = order.find(r => r.car === world.player)!;
   const winner = order[0];
-  const place = isMp ? winner.position : playerResult.position;
-  const winnerLabel = isMp
-    ? (winner.car.role === 'player' ? `${identities.get(winner.car as Car)?.name ?? 'Player'} Victory` : 'AI Victory')
-    : (place === 1 ? 'Victory' : 'Finish');
+  const bestHumanPosition = Math.min(...order.filter(r => r.car.role === 'player').map(r => r.position));
+  const summary = resolveResultsSummary({
+    isMp,
+    isOnline,
+    localPosition: playerResult.position,
+    winnerPosition: winner.position,
+    winnerIsHuman: winner.car.role === 'player',
+    winnerName: identities.get(winner.car as Car)?.name ?? 'Player',
+    bestHumanPosition: isFinite(bestHumanPosition) ? bestHumanPosition : playerResult.position,
+  });
   const trackId = trackDefForRoute(world.track)?.id;
   const carId = world.player.definition.id;
   let progress: ReturnType<typeof recordRaceProgress> | undefined;
   for (const r of order) {
     const row = rows.insertRow();
-    const isHuman = isMp ? r.car.role === 'player' : r.car === world.player;
-    if (isHuman) row.className = 'rh-you';
     const car = world.cars.find(c => c === r.car)!;
+    if (!isMp) {
+      if (r.car === world.player) row.className = 'rh-you';
+    } else if (isOnline) {
+      if (r.car === world.player) row.className = 'rh-you';
+      else if (r.car.role === 'player') {
+        row.className = 'rh-human';
+        row.style.setProperty('--p-accent', PLAYER_ACCENTS[(car.playerIndex ?? 0) % PLAYER_ACCENTS.length]);
+      }
+    } else if (r.car.role === 'player') {
+      row.className = 'rh-human';
+      row.style.setProperty('--p-accent', PLAYER_ACCENTS[(car.playerIndex ?? 0) % PLAYER_ACCENTS.length]);
+    }
     const swatch = el('span', 'rh-badge');
     const identity = identities.get(car)!;
     paintBadge(swatch, car, identity);
@@ -165,12 +233,13 @@ export function results(
     lap.className = 'rh-num';
     lap.append(roll(isFinite(best) ? formatTime(best) : '—'));
   }
-  return screen('results' + (place === 1 ? ' win' : ''), '', (body, ctx) => {
+  let offRelay: (() => void) | null = null;
+  const scr = screen('results' + (summary.isWin ? ' win' : ''), '', (body, ctx) => {
     if (!isMp && trackId && payout && !payout.autopilot && !progress) {
       progress = recordRaceProgress(ctx.garage, trackId, carId, playerResult);
       if (progress.lapImproved || progress.raceImproved || progress.unlocked.length) ctx.saveGarage();
     }
-    ctx.playUiSfx?.(resultsTier(isMp ? 1 : place));
+    ctx.playUiSfx?.(resultsTier(summary.sfxPlace));
     const hasPayout = Boolean(payout && !payout.autopilot && payout.total > 0);
     const hasRecord = Boolean(progress && (progress.lapImproved || progress.raceImproved || progress.unlocked.length > 0));
     if (hasPayout) {
@@ -180,12 +249,11 @@ export function results(
       setTimeout(() => { if (body.isConnected) ctx.playUiSfx?.('record'); }, hasPayout ? 740 : 400);
     }
     const podium = el('h1', 'podium');
-    if (isMp) {
-      podium.append(el('strong', '', '1'), el('sup', '', 'st'), el('em', '', winnerLabel));
-    } else {
-      podium.append(el('strong', '', String(place)), el('sup', '', ordinal(place).replace(/^\d+/, '')),
-        el('em', '', winnerLabel));
-    }
+    podium.append(
+      el('strong', '', String(summary.place)),
+      el('sup', '', ordinal(summary.place).replace(/^\d+/, '')),
+      el('em', '', summary.label),
+    );
     let rewardEl: HTMLElement;
     if (payout) {
       const box = el('section', 'payout');
@@ -245,21 +313,66 @@ export function results(
       const isHost = relay?.isHost ?? false;
       const onlineBtns: HTMLButtonElement[] = [];
       if (isHost && relay) {
-        onlineBtns.push(button('Return to Lobby', () => {
+        const rematchBtn = button('Rematch', () => {
+          if (!launchOnlineRace(relay, ctx)) {
+            relay.sendJson({ type: 'race:rematch', action: 'lobby' });
+            ctx.nav.replace(mpLobbyScreen(relay));
+          }
+        }, 'primary');
+        const syncRematch = () => {
+          rematchBtn.disabled = (relay.roomState?.peers.length ?? 0) < 2;
+        };
+        syncRematch();
+        offRelay?.();
+        offRelay = relay.onJson((msg) => {
+          if (msg.type === 'room:state' || msg.type === 'peer:left') syncRematch();
+        });
+        const lobbyBtn = button('Return to Lobby', () => {
           relay.sendJson({ type: 'race:rematch', action: 'lobby' });
           ctx.nav.replace(mpLobbyScreen(relay));
-        }, 'primary'));
+        });
+        onlineBtns.push(rematchBtn, lobbyBtn);
       }
       onlineBtns.push(button('Leave Room', () => {
         ctx.leaveOnlineRoom?.();
         ctx.home();
       }));
-      body.append(rewardEl, ...(isHost ? [] : [el('p', 'mp-note', 'Waiting for Host to return to lobby...')]), list(...onlineBtns));
+      body.append(
+        rewardEl,
+        ...(isHost ? [] : [el('p', 'mp-note', 'Waiting for Host to start a rematch or return to lobby...')]),
+        list(...onlineBtns),
+      );
+    } else if (isMp) {
+      body.append(
+        rewardEl,
+        list(
+          button('Retry', ctx.retry),
+          button('Setup', () => ctx.home('split')),
+          button('Menu', () => ctx.home()),
+        ),
+      );
     } else {
-      body.append(rewardEl, list(button('Retry', ctx.retry), button('Next', () => ctx.home(true)), button('Menu', () => ctx.home())));
+      body.append(
+        rewardEl,
+        list(
+          button('Retry', ctx.retry),
+          button('Next', () => ctx.home('sp')),
+          button('Garage', () => ctx.home('garage')),
+          button('Menu', () => ctx.home()),
+        ),
+      );
     }
   }, ctx => {
     if (isOnline) ctx.leaveOnlineRoom?.();
     ctx.home();
   });
+  return {
+    mount: scr.mount,
+    onInput: scr.onInput,
+    unmount() {
+      offRelay?.();
+      offRelay = null;
+      scr.unmount();
+    },
+  };
 }

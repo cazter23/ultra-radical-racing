@@ -139,8 +139,10 @@ export class HostSession {
     if (!slot) return emptyInput();
     if (slot.lastRecvMs > 0 && nowMs - slot.lastRecvMs > NET.staleInputMs) {
       slot.input.throttle = 0;
+      slot.input.brake = 0;
       slot.input.steer = 0;
       slot.input.nitro = false;
+      slot.input.handbrake = false;
     }
     return slot.input;
   }

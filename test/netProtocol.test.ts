@@ -54,6 +54,8 @@ describe('Phase 3: network protocol, interpolation & local room relay', () => {
     expect(resolveRelayUrl('?relay=wss://custom.example.com', 'wss://saved.example.com', 'localhost')).toBe('wss://custom.example.com');
     expect(resolveRelayUrl('', 'wss://saved.example.com', 'user.github.io')).toBe('wss://saved.example.com');
     expect(resolveRelayUrl('', '', 'localhost')).toBe('ws://localhost:8787');
+    expect(resolveRelayUrl('', '', 'game.example', 'https://game.example')).toBe('wss://game.example');
+    expect(resolveRelayUrl('?relay=wss://other.example', '', 'game.example', 'https://game.example')).toBe('wss://other.example');
     expect(relayRoomWsUrl('https://relay.example.com/', 'k9tx')).toBe('wss://relay.example.com/room/K9TX');
     expect(relayHealthHttpUrl('wss://relay.example.com/room/K9TX')).toBe('https://relay.example.com/health');
   });

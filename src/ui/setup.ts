@@ -6,22 +6,27 @@ import {
   TURBO_TIERS, TYRE_TIERS, TYRE_WALLS, UNDERGLOWS, WHEELS, WINGS,
   resolveLoadout, type CarLoadout,
 } from '../car/customization';
+import { formatTime } from '../game/systems/raceHud';
 import { isUnlocked, unlockLabel, unlockRequirement } from '../meta/access';
 import { carsFor, classesFor, MODES, type Mode, type Options } from '../meta/catalog';
 import {
   carPrice,
   computeRisk,
-  estimateFirstPlacePurse,
+  estimatePodiumPurses,
+  estimateRaceDurationSec,
   formatCash,
+  formatDurationApprox,
   itemPrice,
+  riskDeltaForOption,
 } from '../meta/economy';
 import { buyCar, buyParts, isCarOwned, isSlotOwned, loadoutFor, slotContentKind } from '../meta/garage';
 import type { LookPresetId } from '../render/lookPresets';
 import type { GarageFocus } from '../car/showroom';
 import { getTrackDef, TRACKS } from '../tracks/registry';
 import { atlas } from './atlas';
+import { layout } from './circuit';
 import type { Context, Player, Screen } from './stack';
-import { bars, button, content, el, grid, list, option, screen, tabs } from './widgets';
+import { bars, button, content, el, grid, list, option, roll, screen, tabs } from './widgets';
 
 // Fictional marque artwork is presentation-only. Unbranded cars still use the class strip.
 const marques: Record<string, [string, string]> = {
@@ -436,19 +441,56 @@ const LOOK_LABELS: Record<string, string> = {
   night: 'Night',
 };
 
+const OPTION_HELP: Record<keyof Options | 'start', string> = {
+  laps: 'Race distance. More laps increase base purse and podium rewards.',
+  difficulty: 'AI pace & tune scaling. Hard upgrades rivals and pays +50%.',
+  rivals: 'Number of AI opponents (0 for Solo Run). Full 5-rival grids add +10%.',
+  look: 'Time of day updates live lighting. Darker conditions pay higher risk bonuses.',
+  start: 'Lock in these rules and launch onto the starting grid.',
+};
+
 function options(mode: Mode, next: () => void) {
-  return screen('board', 'Options', (body, ctx) => {
+  return screen('board pre-race solo-options', 'Race Setup', (body, ctx) => {
     const route = getTrackDef(ctx.trackId);
+    const routeBuilt = route.build();
+    const mapData = layout(route);
     const className = (id: string) => classesFor().find(c => c.id === getCar(id).class)?.name ?? getCar(id).class;
-    body.append(el('p', '', route.name + '   /   ' + ctx.players.map(p => `${getCar(p.loadout.carId).name} (${className(p.loadout.carId)})`).join(' + ')));
+
+    const leadLoadout = ctx.players[0].loadout;
+    const resolvedCar = resolveLoadout(leadLoadout);
+    const isTuned = ['engine', 'turbo', 'tyres', 'drift'].some(
+      k => (resolvedCar.slots[k] ?? CUSTOM_SLOTS[k].default) !== CUSTOM_SLOTS[k].default,
+    );
+    const bestLap = ctx.garage.bestTimes[route.id]?.[resolvedCar.car.id]?.lap;
+
+    const cashPill = el('div', 'cash-pill');
+    cashPill.append(
+      el('small', '', ctx.freeAll ? 'Free Play' : 'Cash'),
+      el('strong', '', ctx.freeAll ? 'Unlocked' : formatCash(ctx.garage.cash)),
+    );
+
+    const summaryStrip = el('div', 'pre-race-summary');
+    summaryStrip.append(
+      el('strong', '', route.name),
+      el('span', '', `${mapData.km} km`),
+      el('span', '', '·'),
+      el('strong', '', `${resolvedCar.car.name}`),
+      el('span', '', `${className(resolvedCar.car.id)} · ${isTuned ? 'Tuned' : 'Stock'}`),
+    );
+    if (bestLap !== undefined) {
+      summaryStrip.append(el('span', '', '·'), el('span', 'pre-race-best', `Best lap ${formatTime(bestLap)}`));
+    }
 
     const defaults = {
       ...mode.defaultsFor(route),
       difficulty: ctx.settings.defaultDifficulty,
     };
-    ctx.preview(ctx.players[0].loadout, 'home');
+    ctx.preview(leadLoadout, 'home');
     ctx.setLook?.((ctx.options.look ?? defaults.look) as LookPresetId);
+
     const riskCard = el('aside', 'risk-card');
+    const helpBar = el('p', 'option-help', OPTION_HELP.start);
+
     const renderRisk = () => {
       const merged = { ...defaults, ...ctx.options };
       const riskOpts = {
@@ -458,16 +500,43 @@ function options(mode: Mode, next: () => void) {
         rivals: merged.rivals,
       };
       const risk = computeRisk(riskOpts);
-      const est = estimateFirstPlacePurse(riskOpts);
+      const purses = estimatePodiumPurses(riskOpts);
+      const approxDur = formatDurationApprox(
+        estimateRaceDurationSec(routeBuilt.length, merged.laps, resolvedCar.stats.maxSpeed),
+      );
+      const rivalTuneLabel = merged.difficulty === 'easy'
+        ? 'Relaxed pace'
+        : merged.difficulty === 'hard'
+          ? 'Up-tuned · Aggressive'
+          : 'Matched tune';
 
       const multCls = risk.multiplier >= 1.4 ? ' high' : risk.multiplier < 1 ? ' low' : '';
       const hero = el('div', 'risk-hero');
-      hero.append(el('strong', 'risk-mult' + multCls, `×${risk.multiplier.toFixed(2)}`), el('span', '', 'Risk Multiplier'));
+      const multEl = roll(`×${risk.multiplier.toFixed(2)}`);
+      multEl.classList.add('risk-mult');
+      if (multCls) multEl.classList.add(multCls.trim());
+      hero.append(multEl, el('span', '', 'Risk Multiplier'));
 
       const listBox = el('div', 'risk-list');
+      const distLine = el('div');
+      distLine.append(
+        el('span', '', `Distance · ${merged.laps} ${merged.laps === 1 ? 'Lap' : 'Laps'} (${approxDur})`),
+        el('strong', '', `×${purses.lapScale.toFixed(2)} base`),
+      );
+      listBox.append(distLine);
+
+      if (merged.rivals > 0) {
+        const paceLine = el('div');
+        paceLine.append(
+          el('span', '', `Rivals · ${merged.rivals} AI`),
+          el('strong', '', rivalTuneLabel),
+        );
+        listBox.append(paceLine);
+      }
+
       if (risk.tags.length === 0) {
         const line = el('div');
-        line.append(el('span', '', 'Standard race'), el('strong', '', '×1.00'));
+        line.append(el('span', '', 'Standard stakes'), el('strong', '', '×1.00'));
         listBox.append(line);
       } else {
         for (const tag of risk.tags) {
@@ -482,11 +551,18 @@ function options(mode: Mode, next: () => void) {
       }
 
       const estBox = el('div', 'risk-est');
-      estBox.append(
-        el('div', 'risk-est-row'),
-        el('small', 'risk-note', 'Plus fastest lap, near-miss, drift & clean-lap bonuses'),
-      );
-      estBox.firstElementChild!.append(el('span', '', 'Est. 1st Place'), el('strong', '', formatCash(est)));
+      const estRow = el('div', 'risk-est-row');
+      estRow.append(el('span', '', 'Est. 1st Place'), el('strong', '', formatCash(purses.first)));
+      estBox.append(estRow);
+      if (merged.rivals > 0) {
+        const podium = el('div', 'risk-podium');
+        podium.append(
+          el('span', '', `2nd ${formatCash(purses.second)}`),
+          el('span', '', `3rd ${formatCash(purses.third)}`),
+        );
+        estBox.append(podium);
+      }
+      estBox.append(el('small', 'risk-note', 'Plus fastest lap, near-miss, drift & clean-lap bonuses'));
 
       riskCard.replaceChildren(el('h2', '', 'Payout & Risk'), hero, listBox, estBox);
     };
@@ -498,23 +574,53 @@ function options(mode: Mode, next: () => void) {
       const defaultValue = defaults[o.key];
       const values: readonly Options[keyof Options][] = o.values;
       const choices = values.includes(defaultValue) ? values : [...values, defaultValue];
-      const row = option<Options[keyof Options]>(o.name, choices, ctx.options[o.key] ?? defaultValue, value => {
+      const initial = ctx.options[o.key] ?? defaultValue;
+
+      let syncBadge: ((v: Options[keyof Options]) => void) | undefined;
+      const row = option<Options[keyof Options]>(o.name, choices, initial, value => {
         ctx.options = { ...ctx.options, [o.key]: value };
         if (o.key === 'look') ctx.setLook?.(value as LookPresetId);
         ctx.playUiSfx?.('step', choices.length > 1 ? choices.indexOf(value) / (choices.length - 1) : 0.5);
+        syncBadge?.(value);
         renderRisk();
       }, label);
+
+      if (o.key === 'difficulty' || o.key === 'look' || o.key === 'rivals') {
+        const badge = el('span', 'opt-delta');
+        row.querySelector('strong')?.append(badge);
+        syncBadge = (val) => {
+          const pct = Math.round(riskDeltaForOption(o.key as 'difficulty' | 'look' | 'rivals', val) * 100);
+          badge.hidden = pct === 0;
+          badge.className = 'opt-delta' + (pct > 0 ? ' pos' : pct < 0 ? ' neg' : '');
+          badge.textContent = `${pct > 0 ? '+' : ''}${pct}%`;
+        };
+        syncBadge(initial);
+      }
+
+      row.onfocus = () => { helpBar.textContent = OPTION_HELP[o.key]; };
       if (o.available && !o.available(route)) {
         row.disabled = true;
         row.querySelector('strong')!.textContent = 'Unavailable';
       }
       return row;
     });
+
     renderRisk();
-    const start = button('Start', next, 'primary');
+    const start = button('Start Race', next, 'primary');
     start.autofocus = true;
-    body.append(list(...rows, start), riskCard);
-  });
+    start.onfocus = () => { helpBar.textContent = OPTION_HELP.start; };
+
+    const controlsCol = el('section', 'pre-race-controls');
+    const scrollBox = el('div', 'pre-race-scroll');
+    scrollBox.append(list(...rows));
+    const ctaBox = el('div', 'pre-race-cta');
+    ctaBox.append(start);
+    controlsCol.append(scrollBox, helpBar, ctaBox);
+
+    const gridWrap = el('div', 'pre-race-grid');
+    gridWrap.append(controlsCol, riskCard);
+    body.append(cashPill, summaryStrip, gridWrap);
+  }, undefined, { hints: [{ key: '←/→', pad: 'D-Pad', text: 'Adjust' }] });
 }
 
 function begin(ctx: Context, mode: Mode) {

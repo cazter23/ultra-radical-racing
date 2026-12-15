@@ -32,7 +32,7 @@ export interface Context {
   playGarageSfx?(cue: GarageCue, carId?: string): void;
   playUiSfx?(cue: UiCue, ratio?: number): void;
   start(setup: RaceSetup, netSession?: HostSession | ClientSession): void;
-  home(setup?: boolean): void;
+  home(target?: boolean | 'sp' | 'split' | 'garage'): void;
   leaveOnlineRoom?(): void;
   resume(): void;
   retry(): void;
