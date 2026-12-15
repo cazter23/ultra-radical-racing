@@ -81,13 +81,20 @@ export function crewAtlas(c:CrewDefinition) {
   }
   function label(s:string,x:number,y:number,w:number,h:number,color:number) {
     const dx=w/(s.length*6-1), dy=h/7;
+    const padX=Math.max(0.22,dx*0.14), padY=Math.max(0.22,dy*0.12);
     for(let i=0;i<s.length;i++) {
       const rows=glyph[s[i]];
       if(!rows) continue;
       for(let j=0;j<7;j++) {
         const offset=red?(6-j)*dx*0.21:apex?(6-j)*dx*0.12:j===3?dx*0.48:0;
-        for(let k=0;k<5;k++) if(parseInt(rows[j],32)&(16>>k))
-          rect(x+(i*6+k)*dx+offset,y+j*dy,dx+0.3,dy+0.3,color);
+        const rowBits=parseInt(rows[j],32);
+        for(let k=0;k<5;k++){
+          if(!(rowBits&(16>>k))) continue;
+          let runEnd=k;
+          while(runEnd<4 && (rowBits&(16>>(runEnd+1)))) runEnd++;
+          rect(x+(i*6+k)*dx+offset,y+j*dy,dx*(runEnd-k+1)+padX,dy+padY,color);
+          k=runEnd;
+        }
       }
     }
   }

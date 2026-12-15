@@ -16,15 +16,15 @@ import {
   shell,
   type Cabin,
 } from './shapes';
-import { box, profile, type Anchor, type Parts } from './kit';
+import { box, profile, type Anchor, type ModelStyle, type Parts } from './kit';
 
 /** Compact 90s JDM hot-hatch: upright rear glass, roof lip wing, boxy grille, N1 cannon exhaust. */
-export function kanjoHatch(p: Parts, anchors: Anchor[], wing: WingStyle) {
+export function kanjoHatch(p: Parts, anchors: Anchor[], wing: WingStyle, style?: ModelStyle) {
   p.paint.push(shell([
     [-2.26, 0.90, 0.88, 0.87], [-1.96, 0.98, 0.91, 0.88], [-1.45, 1.01, 0.92, 0.89],
     [-0.55, 0.97, 0.88, 0.87], [0.35, 0.96, 0.87, 0.86], [1.45, 1.00, 0.90, 0.77],
     [1.94, 0.92, 0.71, 0.65], [2.22, 0.78, 0.54, 0.52],
-  ]));
+  ], style));
   const cabin: Cabin[] = [
     [-2.14, 0.67, 0.90, 0.95],
     [-1.98, 0.76, 0.92, 1.39],
@@ -34,7 +34,7 @@ export function kanjoHatch(p: Parts, anchors: Anchor[], wing: WingStyle) {
     [0.94, 0.63, 0.83, 0.86],
   ];
   canopy(p, cabin, cabin.slice(1, 5), 2);
-  fittings(p, 0.42, 0.91, 1.00, 1.01,true);
+  fittings(p, 0.42, 0.91, 1.00, 1.01, true, style);
 
   // Sloped boxy JDM front lamps + amber corner markers cleanly ahead of front fender contour.
   const lampPts: [number, number][] = [[1.96, 0.67], [2.19, 0.565], [2.20, 0.62], [1.97, 0.725]];
@@ -99,12 +99,12 @@ export function kanjoHatch(p: Parts, anchors: Anchor[], wing: WingStyle) {
 }
 
 /** Wide-arched AWD street-rally sedan: tall hood scoop, twin round fog pods, boxed WRC wing. */
-export function rallySedan(p: Parts, anchors: Anchor[], wing: WingStyle) {
+export function rallySedan(p: Parts, anchors: Anchor[], wing: WingStyle, style?: ModelStyle) {
   p.paint.push(shell([
     [-2.26, 0.94, 0.94, 0.95], [-1.98, 1.04, 0.97, 0.96], [-1.45, 1.08, 0.99, 0.97],
     [-0.65, 0.99, 0.94, 0.95], [0.35, 0.98, 0.92, 0.94], [1.45, 1.07, 0.97, 0.84],
     [1.96, 0.97, 0.78, 0.75], [2.26, 0.86, 0.64, 0.62],
-  ]));
+  ], style));
   const cabin: Cabin[] = [
     [-1.70, 0.68, 0.95, 0.98],
     [-1.34, 0.76, 0.97, 1.395],
@@ -113,7 +113,7 @@ export function rallySedan(p: Parts, anchors: Anchor[], wing: WingStyle) {
     [0.92, 0.64, 0.86, 0.88],
   ];
   canopy(p, cabin, cabin.slice(1, 4), 2);
-  fittings(p, 0.36, 0.99, 1.07, 1.08);
+  fittings(p, 0.36, 0.99, 1.07, 1.08, false, style);
 
   // Raised central rally hood scoop + forward intake aperture + side hood vents.
   p.paint.push(planarUv(profile([[0.90, 0.88], [1.54, 0.84], [1.52, 0.98], [0.95, 0.95]], 0.62)));
@@ -182,12 +182,12 @@ export function rallySedan(p: Parts, anchors: Anchor[], wing: WingStyle) {
 }
 
 /** Track-bred roof-scoop hyper-coupe: overhead air snorkel, flying buttresses, center exhausts. */
-export function solsticeGt(p: Parts, anchors: Anchor[], wing: WingStyle) {
+export function solsticeGt(p: Parts, anchors: Anchor[], wing: WingStyle, style?: ModelStyle) {
   p.paint.push(shell([
     [-2.26, 0.94, 0.88, 0.87], [-1.96, 1.07, 0.96, 0.91], [-1.45, 1.137, 1.066, 0.94],
     [-0.70, 0.98, 0.87, 0.86], [0.15, 0.96, 0.82, 0.82], [1.45, 1.04, 0.88, 0.62],
     [1.94, 0.90, 0.61, 0.50], [2.28, 0.76, 0.39, 0.38],
-  ]));
+  ], style));
   const cabin: Cabin[] = [
     [-0.96, 0.60, 0.89, 0.94],
     [-0.57, 0.66, 0.87, 1.135],
@@ -197,7 +197,7 @@ export function solsticeGt(p: Parts, anchors: Anchor[], wing: WingStyle) {
     [1.36, 0.46, 0.66, 0.71],
   ];
   canopy(p, cabin, cabin.slice(1, 4), 2);
-  fittings(p, 0.88, 0.88, 1.04, 1.12);
+  fittings(p, 0.88, 0.88, 1.04, 1.12, false, style);
 
   // Overhead roof air-scoop snorkel + carbon intake bezel + rear flying buttresses.
   p.paint.push(planarUv(profile([[-0.88, 1.14], [0.22, 1.26], [0.18, 1.38], [-0.40, 1.38]], 0.34)));

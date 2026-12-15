@@ -5,7 +5,7 @@ import { CAR } from './carConfig';
 import { applyGrip, longitudinal, steerAndYaw, steerInAir, type BodyFrame } from './handling';
 import { driveGround, updateSupport } from './ground';
 import { wallResponse } from './collision';
-import { CAR_HALF_WIDTH, createCarBody, type CarBodyOptions } from './carBody';
+import { CAR_HALF_WIDTH, createCarBody } from './carBody';
 import { carsWithin, relativeSpeed, wallGap } from './proximity';
 import { drainNitro, fillCarNearMiss, fillNitro } from './nitro';
 import type { DriveInput } from '../input/Keyboard';
@@ -14,7 +14,7 @@ import type { RAPIER } from '../physics/rapier';
 import type { TrackProjection } from '../track/Track';
 import type { DrivingRoute } from '../track/DrivingRoute';
 import { NetworkRoute } from '../track/NetworkRoute';
-import { createProjection, createSection, type Hint } from '../track/route';
+import { createProjection, createSection } from '../track/route';
 
 /**
  * Arcade car on a Rapier body (decision 0009). Owns the car state; handling, nitro and proximity
@@ -75,11 +75,6 @@ export class CarPhysics {
   // Probe miss counters for the flat parity gate.
   supportMisses = 0;
   lookAheadMisses = 0;
-  /**
-   * Run 0011's launch look-ahead after the step. Racers always do. On network routes the traffic
-   * runtime clears it for cruising civilians away from marked crests and jump lips (0012 §7).
-   */
-  launchProbe = true;
 
   wallImpact = 0; // impact speed this step (for camera shake)
   touchingWall = false;
@@ -99,11 +94,8 @@ export class CarPhysics {
   private readonly bodyFrame: BodyFrame = { fx: 0, fz: 1, rx: -1, rz: 0, fwd: 0, lat: 0 };
   private readonly tmpVec = { x: 0, y: 0, z: 0 };
   private readonly tmpQuat = { x: 0, y: 0, z: 0, w: 1 };
-  private readonly tmpZero = { x: 0, y: 0, z: 0 };
   private readonly tmpWall: WallContact = { nx: 0, nz: 0, distance: 0 };
 
-  private readonly startEnabled: boolean;
-  private readonly lockYaw: boolean;
   private yLocked = false;
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
@@ -114,20 +106,13 @@ export class CarPhysics {
     private track: DrivingRoute,
     readonly physics: PhysicsWorld,
     stats: CarStats = DEFAULT_CAR.stats,
-    opts?: CarBodyOptions,
   ) {
     this.stats = { ...stats }; // one mutable copy per instance; no per-tick allocation
     this.nitro = this.stats.startingNitro;
-    this.startEnabled = opts?.enabled ?? true;
-    this.lockYaw = opts?.lockYaw ?? true;
-    const { body, collider } = opts ? createCarBody(physics, opts) : createCarBody(physics);
+    const { body, collider } = createCarBody(physics);
     this.body = body;
     this.collider = collider;
-    if (this.startEnabled) {
-      this.syncYLock();
-    } else {
-      this.yLocked = true;
-    }
+    this.syncYLock();
   }
 
   get isYLocked() {
@@ -159,7 +144,6 @@ export class CarPhysics {
     this.support.y = this.support.nx = this.support.nz = 0;
     this.support.ny = 1;
     this.supportMisses = this.lookAheadMisses = 0;
-    this.launchProbe = true;
     this.vx = this.vz = this.yawRate = this.steer = 0;
     this.prevX = this.prevZ = this.prevHeading = 0;
     this.fwdSpeed = this.latSpeed = this.slip = this.longAccel = 0;
@@ -176,225 +160,22 @@ export class CarPhysics {
     this.routeProjection.hint.occurrence = -1;
     this.routeProjection.hint.edgeId = '';
     this.routeProjection.hint.segment = -1;
-    const { body, collider } =
-      this.startEnabled && this.lockYaw
-        ? createCarBody(this.physics)
-        : createCarBody(this.physics, { enabled: this.startEnabled, lockYaw: this.lockYaw });
+    const { body, collider } = createCarBody(this.physics);
     this.body = body;
     this.collider = collider;
-    if (this.startEnabled) {
-      this.yLocked = false;
-      this.syncYLock();
-    } else {
-      this.yLocked = true;
-    }
-  }
-
-  /**
-   * Activates a pooled civilian body at an explicit world pose and forward speed without allocating.
-   * Resets both current and previous poses, velocities, locks, sleep and projection together (0012 §3).
-   * On a network route, `hint` seeds the projection with the intended occurrence (0012 §7) and the
-   * support is probed at the spawn point, so a spawn on a grade or deck starts on the right surface.
-   */
-  activateAt(x: number, y: number, z: number, heading: number, speed: number, hint?: Readonly<Hint>) {
-    this.placementRevision++;
-    this.x = this.prevX = x;
-    this.y = this.prevY = y;
-    this.z = this.prevZ = z;
-    this.heading = this.prevHeading = heading;
-    this.vx = Math.sin(heading) * speed;
-    this.vz = Math.cos(heading) * speed;
-    this.vy = 0;
-    this.fwdSpeed = speed;
-    this.latSpeed = 0;
-    this.yawRate = 0;
-    this.steer = 0;
-    this.slip = 0;
-    this.longAccel = 0;
-    this.drifting = false;
-    this.handbraking = false;
-    this.driftInputActive = false;
-    this.nitro = 0;
-    this.boosting = false;
-    this.nearMissWall = false;
-    this.nearMissCar = false;
-    this.wallImpact = 0;
-    this.touchingWall = false;
-    this.touching.clear();
-    this.lastWallT = -10;
-    this.t = 0;
-    this.grounded = true;
-    this.airborne = false;
-    this.airTime = this.landImpact = this.landedAirTime = 0;
-    this.projectionValid = false;
-    this.support.y = y;
-    this.support.nx = this.support.nz = 0;
-    this.support.ny = 1;
-    this.supportMisses = this.lookAheadMisses = 0;
-
-    this.body.setEnabled(true);
-    this.collider.setEnabled(true);
-    this.body.wakeUp();
-    this.body.setEnabledTranslations(true, false, true, false);
-    this.yLocked = true;
-    if (!this.lockYaw) {
-      this.body.setEnabledRotations(false, true, false, false);
-    }
-    this.tmpVec.x = x;
-    this.tmpVec.y = y;
-    this.tmpVec.z = z;
-    this.body.setTranslation(this.tmpVec, true);
-    this.tmpQuat.x = 0;
-    this.tmpQuat.y = Math.sin(heading * 0.5);
-    this.tmpQuat.z = 0;
-    this.tmpQuat.w = Math.cos(heading * 0.5);
-    this.body.setRotation(this.tmpQuat, true);
-    this.tmpVec.x = this.vx;
-    this.tmpVec.y = 0;
-    this.tmpVec.z = this.vz;
-    this.body.setLinvel(this.tmpVec, true);
-    this.body.setAngvel(this.tmpZero, true);
-    this.proj.index = -1;
-    if (this.track instanceof NetworkRoute) {
-      this.physics.groundBelow(x, y + 0.1, z, 0.2, this.support);
-      if (hint) {
-        const h = this.routeProjection.hint;
-        h.occurrence = hint.occurrence;
-        h.edgeId = hint.edgeId;
-        h.segment = hint.segment;
-      }
-      this.projectNetwork(hint !== undefined);
-    } else this.track.project(x, z, -1, this.proj);
-  }
-
-  /** Disables a pooled civilian body and collider on legal retirement (zero allocations). */
-  deactivate() {
-    this.body.setEnabled(false);
-    this.collider.setEnabled(false);
-    this.vx = this.vy = this.vz = 0;
-    this.fwdSpeed = this.latSpeed = this.yawRate = this.steer = this.slip = this.longAccel = 0;
-    this.drifting = this.handbraking = this.driftInputActive = this.boosting = false;
-    this.nearMissWall = this.nearMissCar = false;
-    this.wallImpact = 0;
-    this.touchingWall = false;
-    this.touching.clear();
-  }
-
-  /** Reads solved yaw angle and angular velocity from a yaw-unlocked Rapier body before sync overwrites them. */
-  readSolvedYaw() {
-    const rot = this.body.rotation(this.tmpQuat);
-    this.heading = 2 * Math.atan2(rot.y, rot.w);
-    this.yawRate = this.body.angvel(this.tmpVec).y;
-  }
-
-  /**
-   * Prepares a wrecked civilian for the Rapier step without overwriting its Rapier-owned XZ/yaw or
-   * waking a sleeping body (decision 0012 §1). Zero allocations.
-   */
-  prepareWreckStep(dt: number) {
-    this.t += dt;
-    this.prevX = this.x;
-    this.prevY = this.y;
-    this.prevZ = this.z;
-    this.prevHeading = this.heading;
-    this.wallImpact = 0;
-    this.nearMissWall = false;
-    this.steer = 0;
-    this.drifting = false;
-    this.handbraking = false;
-    this.driftInputActive = false;
-    this.boosting = false;
-    this.longAccel = 0;
-    if (this.track instanceof NetworkRoute && !this.body.isSleeping()) {
-      // Rapier keeps XZ and yaw; the ground controller owns vertical motion on grades, crests and
-      // in the air exactly as for a driven car (0011 §3, 0012 §7). The ground never makes a wall hit.
-      const bodyVy = driveGround(this, this.physics, this.aheadSupport, dt);
-      this.syncYLock();
-      this.tmpVec.x = this.vx;
-      this.tmpVec.y = bodyVy;
-      this.tmpVec.z = this.vz;
-      this.body.setLinvel(this.tmpVec, false);
-    }
-  }
-
-  /**
-   * Post-solve read-back for a wrecked civilian (decision 0012 §1): reads Rapier's solved pose,
-   * linear velocity and angular velocity directly (never adding reported impulses onto a velocity
-   * that already includes them), updates route projection and wall-touch state, and applies
-   * ground drag and angular damping once per fixed step while awake and supported. Zero allocations.
-   */
-  afterStepWreck(dt: number, linearDrag: number, angularDamping: number) {
-    if (this.body.isSleeping()) {
-      this.vx = this.vy = this.vz = 0;
-      this.yawRate = 0;
-      this.fwdSpeed = this.latSpeed = this.slip = 0;
-      return;
-    }
-    const p = this.body.translation(this.tmpVec);
-    this.x = p.x;
-    this.y = p.y;
-    this.z = p.z;
-    const rot = this.body.rotation(this.tmpQuat);
-    this.heading = 2 * Math.atan2(rot.y, rot.w);
-    const lv = this.body.linvel(this.tmpVec);
-    this.vx = lv.x;
-    if (!this.grounded) this.vy = lv.y;
-    this.vz = lv.z;
-    this.yawRate = this.body.angvel(this.tmpVec).y;
-
-    if (!(this.track instanceof NetworkRoute)) {
-      this.track.project(this.x, this.z, this.proj.index, this.proj);
-    }
-    this.touchingWall = this.physics.wallContactInto(this.collider, this.tmpWall);
-    this.probeGround(dt);
-    if (this.track instanceof NetworkRoute && this.grounded) this.projectNetwork(true);
-
-    if (this.grounded) {
-      const linMul = Math.exp(-Math.max(0, linearDrag) * dt);
-      this.vx *= linMul;
-      this.vz *= linMul;
-      const angMul = Math.exp(-Math.max(0, angularDamping) * dt);
-      this.yawRate *= angMul;
-      this.tmpVec.x = this.vx;
-      this.tmpVec.y = this.vy;
-      this.tmpVec.z = this.vz;
-      this.body.setLinvel(this.tmpVec, false);
-      this.tmpVec.x = 0;
-      this.tmpVec.y = this.yawRate;
-      this.tmpVec.z = 0;
-      this.body.setAngvel(this.tmpVec, false);
-    }
-
-    const fx = Math.sin(this.heading);
-    const fz = Math.cos(this.heading);
-    this.fwdSpeed = this.vx * fx + this.vz * fz;
-    this.latSpeed = this.vx * -fz + this.vz * fx;
-    this.slip = Math.atan2(Math.abs(this.latSpeed), Math.max(Math.abs(this.fwdSpeed), 1));
-  }
-
-  /** Zeroes residual motion and puts a settled wreck to sleep in Rapier (wakes automatically on hit). */
-  sleepWreck() {
-    this.vx = this.vy = this.vz = 0;
-    this.yawRate = 0;
-    this.fwdSpeed = this.latSpeed = this.slip = 0;
-    this.body.setLinvel(this.tmpZero, false);
-    this.body.setAngvel(this.tmpZero, false);
-    this.body.sleep();
-  }
-
-  /** Restores `this.yawRate` onto a yaw-unlocked body after a barrier hit starts a wreck. */
-  syncWreckAngvel() {
-    if (this.lockYaw) return;
-    this.tmpVec.x = 0;
-    this.tmpVec.y = this.yawRate;
-    this.tmpVec.z = 0;
-    this.body.setAngvel(this.tmpVec, false);
+    this.yLocked = false;
+    this.syncYLock();
   }
 
   /** Teleports the car onto the track, at rest. Also the AI's stuck reset. */
-  placeAt(s: number, lateral: number) {
+  placeAt(s: number, lateral: number, branchSplitId?: string) {
     this.placementRevision++;
-    const p = this.track.sampleAt(s, { x: 0, z: 0, tx: 0, tz: 1 });
+    const split = this.track instanceof NetworkRoute && branchSplitId
+      ? this.track.legalSplitById(branchSplitId)
+      : undefined;
+    const p = split
+      ? (this.track as NetworkRoute).sampleBranchAtCanonicalS(split.id, s, this.routeSection)
+      : this.track.sampleAt(s, this.routeSection);
     this.y = this.prevY = this.track instanceof NetworkRoute ? p.position.y : 0;
     this.vy = 0;
     this.grounded = true;
@@ -424,18 +205,32 @@ export class CarPhysics {
     this.syncBody();
     this.proj.index = -1;
     if (this.track instanceof NetworkRoute) {
-      const wrappedS = this.track.wrapS(s);
-      const occurrence = this.track.occurrences.find((o) => wrappedS < o.endS);
-      if (occurrence) {
-        const { firstSegment, segmentCount } = occurrence;
-        let segment = 0;
-        while (segment + 1 < segmentCount && this.track.sampleS[firstSegment + segment + 1] <= wrappedS) segment++;
+      let hasHint = false;
+      if (split) {
+        const splitIdx = this.track.legalSplits.indexOf(split);
+        const u = split.canonicalToBranchU(s);
+        let seg = 0;
+        while (seg + 1 < split.segmentCount && split.sampleU[seg + 1] <= u) seg++;
         const hint = this.routeProjection.hint;
-        hint.occurrence = occurrence.occurrence;
-        hint.edgeId = occurrence.edgeId;
-        hint.segment = segment;
+        hint.occurrence = -(splitIdx + 2);
+        hint.edgeId = split.branchEdgeIds[split.segEdgeIndex[seg]];
+        hint.segment = seg;
+        hasHint = true;
+      } else {
+        const wrappedS = this.track.wrapS(s);
+        const occurrence = this.track.occurrences.find((o) => wrappedS < o.endS);
+        if (occurrence) {
+          const { firstSegment, segmentCount } = occurrence;
+          let segment = 0;
+          while (segment + 1 < segmentCount && this.track.sampleS[firstSegment + segment + 1] <= wrappedS) segment++;
+          const hint = this.routeProjection.hint;
+          hint.occurrence = occurrence.occurrence;
+          hint.edgeId = occurrence.edgeId;
+          hint.segment = segment;
+          hasHint = true;
+        }
       }
-      this.projectNetwork(occurrence !== undefined);
+      this.projectNetwork(hasHint);
     } else {
       this.track.project(this.x, this.z, -1, this.proj);
     }
@@ -503,7 +298,10 @@ export class CarPhysics {
     }
     this.probeGround(dt);
     if (!this.grounded && (this.airTime > 3 || this.y < this.physics.lowestGroundY - 20)) {
-      this.placeAt(this.proj.s, this.proj.lateral);
+      const splitId = this.track instanceof NetworkRoute
+        ? this.track.legalSplitIdForHint(this.routeProjection.hint)
+        : undefined;
+      this.placeAt(this.proj.s, this.proj.lateral, splitId);
     }
     if (this.track instanceof NetworkRoute && this.grounded) this.projectNetwork(true);
     this.syncBody();
@@ -515,13 +313,17 @@ export class CarPhysics {
       useHint ? this.routeProjection.hint : undefined, this.routeProjection);
     this.projectionValid = projected !== undefined;
     if (!projected) return; // Preserve the last confirmed projection on a miss.
-    const section = this.track.sampleAt(projected.s, this.routeSection);
+    const section = this.track.sampleForProjection(projected, this.routeSection);
     this.proj.s = projected.s;
     this.proj.lateral = projected.lateral;
     this.proj.tx = section.tx;
     this.proj.tz = section.tz;
-    const occurrence = this.track.occurrences[projected.hint.occurrence];
-    this.proj.index = occurrence.firstSegment + projected.hint.segment;
+    if (projected.hint.occurrence >= 0) {
+      const occurrence = this.track.occurrences[projected.hint.occurrence];
+      this.proj.index = occurrence.firstSegment + projected.hint.segment;
+    } else {
+      this.proj.index = -1;
+    }
   }
 
   // Keep the solver's vertical stop on a barrier top or underside, including simultaneous bumps.
@@ -536,7 +338,7 @@ export class CarPhysics {
     let gap = Infinity;
     if (this.track instanceof NetworkRoute) {
       if (!this.airborne && this.projectionValid) {
-        const p = this.track.sampleAt(this.proj.s, this.routeSection);
+        const p = this.track.sampleForProjection(this.routeProjection, this.routeSection);
         // Current road only; the support point must be below the barrier top (decision 0011, section 5).
         if (p.leftBarrier && this.y >= p.position.y - 2 - CAR_HALF_WIDTH && this.y <= p.position.y + p.leftBarrier.height) {
           gap = Math.min(gap, -p.leftBarrier.offset - CAR_HALF_WIDTH + this.proj.lateral);
@@ -554,6 +356,67 @@ export class CarPhysics {
     return this.proj.s;
   }
 
+  /**
+   * Client-side network pose sync for interpolated remote cars and hard server snaps.
+   * Never used in single-player or authoritative host stepping.
+   */
+  applyNetPose(
+    x: number,
+    y: number,
+    z: number,
+    heading: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    steer: number,
+    nitro: number,
+    boosting: boolean,
+    drifting: boolean,
+    grounded: boolean,
+    snap: boolean,
+  ): void {
+    if (snap) this.placementRevision++;
+    this.x = this.prevX = x;
+    this.y = this.prevY = y;
+    this.z = this.prevZ = z;
+    this.heading = this.prevHeading = heading;
+    this.vx = vx;
+    this.vy = vy;
+    this.vz = vz;
+    this.steer = steer;
+    this.nitro = nitro;
+    this.boosting = boosting;
+    this.drifting = drifting;
+    this.grounded = grounded;
+    this.airborne = !grounded;
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    this.fwdSpeed = vx * fx + vz * fz;
+    this.latSpeed = -vx * fz + vz * fx;
+    this.slip = this.speed > 1 ? Math.atan2(this.latSpeed, Math.abs(this.fwdSpeed)) : 0;
+    this.body.setTranslation({ x, y, z }, true);
+    this.syncBody();
+    if (this.track instanceof NetworkRoute) {
+      this.projectNetwork(!snap && this.projectionValid);
+    } else {
+      this.track.project(x, z, this.proj.index, this.proj);
+    }
+  }
+
+  /** Guest-only correction: keep interpolation history while moving the Rapier body too. */
+  correctNetPose(x: number, y: number, z: number, heading: number, vx: number, vy: number, vz: number): void {
+    const dx = x - this.x, dy = y - this.y, dz = z - this.z;
+    const dh = Math.atan2(Math.sin(heading - this.heading), Math.cos(heading - this.heading));
+    const prevX = this.prevX + dx, prevY = this.prevY + dy, prevZ = this.prevZ + dz;
+    const prevHeading = this.prevHeading + dh;
+    this.applyNetPose(x, y, z, heading, vx, vy, vz, this.steer, this.nitro,
+      this.boosting, this.drifting, this.grounded, false);
+    this.prevX = prevX;
+    this.prevY = prevY;
+    this.prevZ = prevZ;
+    this.prevHeading = prevHeading;
+  }
+
   /** Keep the flat solver path only while resting exactly on a level support (0011 risk 1). */
   private syncYLock() {
     const lock = this.grounded && this.y === this.support.y
@@ -564,7 +427,7 @@ export class CarPhysics {
     }
   }
 
-  /** Body ← handling: heading and velocity. For yaw-unlocked civilians, zeroes physical angvel at solve entry. */
+  /** Body ← handling: heading and velocity. */
   private syncBody(bodyVy = this.vy) {
     this.syncYLock();
     const half = this.heading * 0.5;
@@ -577,9 +440,6 @@ export class CarPhysics {
     this.tmpVec.y = bodyVy;
     this.tmpVec.z = this.vz;
     this.body.setLinvel(this.tmpVec, true);
-    if (!this.lockYaw) {
-      this.body.setAngvel(this.tmpZero, false);
-    }
   }
 }
 

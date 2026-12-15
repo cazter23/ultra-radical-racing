@@ -2,6 +2,7 @@
 // Allocation-free per read; with no pad connected, returns Keyboard.read() directly.
 import { GamepadActionTracker, mapGamepad, mergeDriveInputs } from './gamepad';
 import { emptyInput, type DriveInput, type Keyboard } from './Keyboard';
+import { readSplitKeyboard, splitResetCode } from './splitBindings';
 
 export interface DualRumbleParams {
   startDelay?: number;
@@ -126,5 +127,68 @@ export class PlayerInput {
     if (next === this._connected) return;
     this._connected = next;
     this.onConnectionChange?.(next);
+  }
+}
+
+/**
+ * Multi-player splitscreen input router: shares one `Keyboard` (split across P1..P4 non-overlapping
+ * key zones with single-player arrow fallback disabled) and merges up to 4 connected gamepads.
+ */
+export class MultiPlayerInput {
+  private readonly kbOuts: DriveInput[];
+  private readonly padOuts: DriveInput[];
+  private readonly mergedOuts: DriveInput[];
+  private readonly padTrackers: GamepadActionTracker[];
+  private readonly unsubRaw: () => void;
+
+  constructor(
+    private readonly kb: Keyboard,
+    private readonly count: number,
+    private readonly onResetPlayer: (playerIndex: number) => void,
+    private readonly padIndices?: readonly (number | undefined)[],
+  ) {
+    this.kbOuts = Array.from({ length: count }, emptyInput);
+    this.padOuts = Array.from({ length: count }, emptyInput);
+    this.mergedOuts = Array.from({ length: count }, emptyInput);
+    this.padTrackers = Array.from({ length: count }, () => new GamepadActionTracker());
+    this.unsubRaw = kb.onRawKeyDown((code) => {
+      for (let i = 0; i < this.count; i++) {
+        if (code === splitResetCode(i)) this.onResetPlayer(i);
+      }
+    });
+  }
+
+  private padFor(playerIndex: number): Gamepad | null {
+    const explicit = this.padIndices?.[playerIndex];
+    return findStandardGamepad(explicit !== undefined ? explicit : playerIndex);
+  }
+
+  getActuator(playerIndex: number): RumbleActuator | null {
+    return getRumbleActuator(this.padFor(playerIndex));
+  }
+
+  pollActions(): void {
+    for (let i = 0; i < this.count; i++) {
+      const pad = this.padFor(i);
+      this.padTrackers[i].poll(pad, (code) => {
+        if (code === 'KeyR') this.onResetPlayer(i);
+        else if (i === 0) this.kb.triggerPress(code);
+      });
+    }
+  }
+
+  read(playerIndex: number): DriveInput {
+    const idx = playerIndex >= 0 && playerIndex < this.count ? playerIndex : 0;
+    const kbInput = readSplitKeyboard(this.kb.heldKeys(), idx, this.kbOuts[idx], undefined, false);
+    const pad = this.padFor(idx);
+    if (!pad) return kbInput;
+    mapGamepad(pad, this.padOuts[idx]);
+    return mergeDriveInputs(kbInput, this.padOuts[idx], this.mergedOuts[idx]);
+  }
+
+  dispose(): void {
+    this.unsubRaw();
+    for (const t of this.padTrackers) t.reset();
+    this.kb.dispose();
   }
 }

@@ -6,17 +6,18 @@ import { getCarModel } from '../car/models';
 import { amber, ice, ink, red, silver, steel, type Frame, type Kit } from './meetKit';
 
 function build(x:number,z:number,yaw:number,carId:string,paint:string,livery:string,wheel:string,rim:string,
-  glow='off',wing='stock',stance='lowered',head='xenon') {
+  glow='off',wing='stock',stance='lowered',head='xenon',bodyKit='stock',tyreWall='stock') {
   return { x,z,yaw,carId,slots:{
     paint:'paint:'+paint,livery:'livery:'+livery,wheels:'wheel:'+wheel,rimFinish:'rim:'+rim,
     underglow:'glow:'+glow,wing:'wing:'+wing,stance:'stance:'+stance,headlights:'head:'+head,
+    bodyKit:'kit:'+bodyKit,tyreWall:'tyre:'+tyreWall,
   }};
 }
 
 // First ten anchor both presets. Back row sits under the flyover, outside the hero sightline.
 export const parking = [
-  build(-5.4,-4.6,1.04,'breaker-gt','skyline-silver','apex','dish','gold','cyan','ducktail'),
-  build(4.9,-4.8,-1.02,'vector-s','candy-red','redshift','turbine','gunmetal','amber','gt','track','yellow'),
+  build(-5.4,-4.6,1.04,'breaker-gt','midnight-purple','akiba-drift','dish','gold-lip','cyan','ducktail','lowered','xenon','widebody','tread7'),
+  build(4.9,-4.8,-1.02,'vector-s','bayside-blue','skyline-twin','cyber','bronze-lip','amber','gt','track','yellow','cyber','neon-cyan'),
   build(-3.6,-10,.22,'shinkai-rs','cherry','redshift','te37','white','off','gt'),
   build(1.5,-9.6,2.95,'kanjo-r','violet','pixel','dish','chrome','purple','stock','slammed'),
   build(-9,-18,0,'strada-evo','pearl-white','stripes','te37','bronze'),

@@ -134,7 +134,7 @@ describe('placement and restart', () => {
   });
 
   it('gives equal seeded fields the same sequence of rerolls regardless of the previous run', () => {
-    const setup = defaultRaceSetup({ trackId: 'legacy', seed: 42, autopilot: true });
+    const setup = defaultRaceSetup({ trackId: 'test', seed: 42, autopilot: true });
     const a = buildRaceWorld(setup);
     const b = buildRaceWorld(setup);
     physicsWorlds.push(a.physics, b.physics);

@@ -4,15 +4,14 @@ import { configDefaults } from 'vitest/config';
 
 /** Long seeded multi-car race simulations: run by `npm run test:full`, not by `npm test`. */
 const SLOW_TESTS = [
-  'test/trafficDecks.test.ts',
-  'test/trafficRacing.test.ts',
-  'test/trafficOncoming.test.ts',
   'test/competitivePace.test.ts',
   'test/rubberBanding.test.ts',
   'test/shinkaiBay.test.ts',
+  'test/kuroganeRidge.test.ts',
 ];
 
 export default defineConfig({
+  base: './',
   server: { port: 5173 },
   build: {
     // Rapier's chunk is ~4.3 MB: its WASM is inlined as base64 by the -compat build (decision 0009).

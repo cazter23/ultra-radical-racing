@@ -31,45 +31,17 @@ const pressR = (w: World) => {
 
 describe('R reset spot', () => {
   it('keeps the centreline when nothing is near', () => {
-    const w = world({ trackId: 'legacy', entrants: [{ driver: 'player' }] });
+    const w = world({ trackId: 'test', entrants: [{ driver: 'player' }] });
     const p = w.player.phys;
     expect(resetLateral(w, p, p.s)).toBe(0);
   });
 
   it('moves clear of a rival sitting on the centreline', () => {
-    const w = world({ trackId: 'legacy', entrants: [{ driver: { ai: { skill: 0.9 } } }, { driver: 'player' }] });
+    const w = world({ trackId: 'test', entrants: [{ driver: { ai: { skill: 0.9 } } }, { driver: 'player' }] });
     const p = w.player.phys, rival = w.cars[0].phys;
     rival.placeAt(p.s, 0);
     pressR(w);
     expect(gap(p, rival)).toBeGreaterThanOrEqual(CLEAR);
-  });
-
-  it('never lands on a centre-lane civilian or a stopped wreck', () => {
-    const w = world({ trackId: 'legacy', entrants: [{ driver: 'player' }], traffic: { enabled: true, densityMul: 1 } });
-    const systems = createStepSystems(w, new EventBus<GameEvents>(), () => emptyInput(), { countdown: false });
-    stepWorld(w, systems, DT);
-    const civ = w.traffic!.avoidanceObstacles.find((o) => Math.abs(o.lateral) < 0.5)!.phys;
-    expect(civ).toBeDefined();
-    const p = w.player.phys;
-    p.placeAt(civ.s, 8.67); // stopped alongside, in the right lane
-    pressR(w); // the old reset put the player at lateral 0: 0.00 m from the civilian
-    expect(gap(p, civ)).toBeGreaterThanOrEqual(CLEAR);
-  });
-
-  it('never lands on a wreck that slid onto the centreline', () => {
-    const w = world({ trackId: 'legacy', entrants: [{ driver: 'player' }], traffic: { enabled: true, densityMul: 1 } });
-    const systems = createStepSystems(w, new EventBus<GameEvents>(), () => emptyInput(), { countdown: false });
-    stepWorld(w, systems, DT);
-    const slot = w.traffic!.pool.slots.find((s) => s.active)!; // obstacles follow ascending slot order
-    const wreck = w.traffic!.avoidanceObstacles[0].phys;
-    slot.wrecked = true;
-    wreck.placeAt(wreck.s, 0.4); // pushed sideways, stopped
-    const p = w.player.phys;
-    p.placeAt(wreck.s, -8.67); // stopped beside it, so it stays visible and is never retired
-    for (let i = 0; i < 90; i++) stepWorld(w, systems, DT);
-    expect(slot.active && slot.wrecked).toBe(true);
-    pressR(w);
-    expect(gap(p, wreck)).toBeGreaterThanOrEqual(CLEAR);
   });
 
   it('ignores a car on the other deck (bridge over the street)', () => {
@@ -86,7 +58,7 @@ describe('R reset spot', () => {
 
 describe('placeAt', () => {
   it('leaves the car at rest with no stale drift, boost or motion readouts (nitro kept)', () => {
-    const w = world({ trackId: 'legacy', entrants: [{ driver: 'player' }] });
+    const w = world({ trackId: 'test', entrants: [{ driver: 'player' }] });
     let input: DriveInput = { ...emptyInput(), throttle: 1 };
     const systems = createStepSystems(w, new EventBus<GameEvents>(), () => input, { countdown: false });
     const p = w.player.phys;

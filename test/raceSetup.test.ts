@@ -9,7 +9,6 @@ import {
   buildRaceWorld,
   defaultRaceSetup,
   deriveDriverSeed,
-  deriveTrafficSeed,
   raceSetupFromSearch,
 } from '../src/game/raceSetup';
 import { restartRace } from '../src/game/restart';
@@ -17,32 +16,22 @@ import { createStepSystems, stepWorld } from '../src/game/stepSystems';
 import { emptyInput } from '../src/input/Keyboard';
 import { FlatRoute } from '../src/track/FlatRoute';
 import { NetworkRoute } from '../src/track/NetworkRoute';
-import { Track } from '../src/track/Track';
 import { DEFAULT_TRACK_ID, findTrackDef, getTrackDef, TRACKS } from '../src/tracks/registry';
 
 describe('G1 track registry', () => {
-  it('registers legacy, test, elevation, junction, two-way and c1-shinkai-bay with expected metadata and route types', () => {
-    expect(TRACKS.map((t) => t.id)).toEqual(['legacy', 'test', 'elevation', 'junction', 'two-way', 'c1-shinkai-bay']);
-    expect(DEFAULT_TRACK_ID).toBe('legacy');
-
-    const legacy = getTrackDef('legacy');
-    expect(legacy.defaultLaps).toBe(3);
-    expect(legacy.traffic.allowed).toBe(true);
-    expect(legacy.tags).not.toContain('test-fixture');
-    expect(legacy.build()).toBeInstanceOf(Track);
+  it('registers test, elevation, junction, c1-shinkai-bay and c2-kurogane-ridge with expected metadata and route types', () => {
+    expect(TRACKS.map((t) => t.id)).toEqual(['test', 'elevation', 'junction', 'c1-shinkai-bay', 'c2-kurogane-ridge']);
+    expect(DEFAULT_TRACK_ID).toBe('c1-shinkai-bay');
 
     const testTrack = getTrackDef('test');
-    expect(testTrack.traffic.allowed).toBe(true);
     expect(testTrack.tags).toContain('test-fixture');
     expect(testTrack.build()).toBeInstanceOf(FlatRoute);
 
     const elevation = getTrackDef('elevation');
-    expect(elevation.traffic.allowed).toBe(true);
     expect(elevation.tags).toContain('test-fixture');
     expect(elevation.build()).toBeInstanceOf(NetworkRoute);
 
     const junction = getTrackDef('junction');
-    expect(junction.traffic.allowed).toBe(true);
     expect(junction.tags).toContain('fixture');
     expect(junction.build()).toBeInstanceOf(NetworkRoute);
   });
@@ -83,10 +72,9 @@ describe('G1 RaceSetup & URL parsing', () => {
   it('defaultRaceSetup() reproduces today’s field exactly', () => {
     const setup = defaultRaceSetup();
     const total = AI.count + 1;
-    expect(setup.trackId).toBe('legacy');
+    expect(setup.trackId).toBe('c1-shinkai-bay');
     expect(setup.mode).toBe('race');
     expect(setup.laps).toBe(RACE.laps);
-    expect(setup.traffic).toEqual({ enabled: false, densityMul: 1 });
     expect(setup.seed).toBeUndefined();
     expect(setup.entrants).toHaveLength(total);
 
@@ -103,40 +91,32 @@ describe('G1 RaceSetup & URL parsing', () => {
     }
   });
 
-  it('raceSetupFromSearch parses track, laps, traffic, autopilot and seed flags', () => {
-    const parsed = raceSetupFromSearch('?track=test&laps=5&traffic&autopilot&seed=12345');
+  it('raceSetupFromSearch parses track, laps, autopilot and seed flags', () => {
+    const parsed = raceSetupFromSearch('?track=test&laps=5&autopilot&seed=12345');
     expect(parsed.trackId).toBe('test');
     expect(parsed.laps).toBe(5);
-    expect(parsed.traffic.enabled).toBe(true);
     expect(parsed.autopilot).toBe(true);
     expect(parsed.seed).toBe(12345);
 
     const fallback = raceSetupFromSearch('?track=unknown&laps=0');
-    expect(fallback.trackId).toBe('legacy');
+    expect(fallback.trackId).toBe('c1-shinkai-bay');
     expect(fallback.laps).toBe(RACE.laps);
-    expect(fallback.traffic.enabled).toBe(false);
     expect(fallback.autopilot).toBe(false);
     expect(fallback.seed).toBeUndefined();
   });
 });
 
 describe('G1 setup -> world construction & deterministic seeds', () => {
-  it('builds a World for each registered track and enforces traffic.allowed', () => {
+  it('builds a World for each registered track', () => {
     for (const def of TRACKS) {
       const setup = defaultRaceSetup({
         trackId: def.id,
-        traffic: { enabled: true, densityMul: 1 },
         seed: 42,
       });
       const world = buildRaceWorld(setup);
       expect(world.cars).toHaveLength(setup.entrants.length);
       expect(world.player.role).toBe('player');
       expect(world.player.driver).toBeNull();
-      if (def.traffic.allowed) {
-        expect(world.traffic).not.toBeNull();
-      } else {
-        expect(world.traffic).toBeNull();
-      }
       world.physics.free();
     }
   });
@@ -144,7 +124,6 @@ describe('G1 setup -> world construction & deterministic seeds', () => {
   it('same setup.seed produces bit-identical simulation and restartRace replays it', () => {
     const setup = defaultRaceSetup({
       trackId: 'test',
-      traffic: { enabled: true, densityMul: 1 },
       autopilot: true,
       seed: 987654,
     });
@@ -155,27 +134,22 @@ describe('G1 setup -> world construction & deterministic seeds', () => {
       const systems = createStepSystems(world, bus, () => emptyInput(), { countdown: false, laps: setup.laps });
       for (let i = 0; i < 360; i++) stepWorld(world, systems, 1 / 120);
       const snapA = world.cars.map((c) => [c.phys.x, c.phys.z, c.phys.heading, c.phys.speed]);
-      const trafA = world.traffic!.pool.slots.map((s) => [s.active ? 1 : 0, s.u, s.speed]);
 
       restartRace(world, { reroll: false });
       for (let i = 0; i < 360; i++) stepWorld(world, systems, 1 / 120);
       const snapB = world.cars.map((c) => [c.phys.x, c.phys.z, c.phys.heading, c.phys.speed]);
-      const trafB = world.traffic!.pool.slots.map((s) => [s.active ? 1 : 0, s.u, s.speed]);
 
       world.physics.free();
-      return { snapA, trafA, snapB, trafB };
+      return { snapA, snapB };
     };
 
     const r1 = run();
     const r2 = run();
     expect(r1.snapA).toEqual(r2.snapA);
-    expect(r1.trafA).toEqual(r2.trafA);
     expect(r1.snapB).toEqual(r1.snapA);
-    expect(r1.trafB).toEqual(r1.trafA);
   });
 
-  it('different setup.seed values derive distinct AI and traffic seeds', () => {
-    expect(deriveTrafficSeed(1)).not.toBe(deriveTrafficSeed(2));
+  it('different setup.seed values derive distinct AI seeds', () => {
     expect(deriveDriverSeed(1, 0)).not.toEqual(deriveDriverSeed(2, 0));
     expect(deriveDriverSeed(42, 0)).not.toEqual(deriveDriverSeed(42, 1));
   });

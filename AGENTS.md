@@ -1,6 +1,6 @@
 # Ultra Radical Racing: agent guide
 
-A 3D browser street racer in **Three.js + Vite + TypeScript**, with **Rapier** physics under arcade handling: a daytime city with 3D tracks (ramps, bridges, jumps, junctions), an arcade car with drift and nitro, 5 AI rivals and civilian traffic. The first real circuit is Shinkai Bay. Read [docs/VISION.md](docs/VISION.md) only if your task is about direction. This file is the source of truth for every coding agent; `CLAUDE.md` imports it.
+A 3D browser street racer in **Three.js + Vite + TypeScript**, with **Rapier** physics under arcade handling: a city with 3D tracks (ramps, bridges, jumps, junctions), an arcade car with drift and nitro, and 5 AI rivals. The first real circuit is Shinkai Bay. Read [docs/VISION.md](docs/VISION.md) only if your task is about direction. This file is the source of truth for every coding agent; `CLAUDE.md` imports it.
 
 ## Commands
 
@@ -14,7 +14,7 @@ node scripts/parity.mjs --base <main-checkout> # exact simulation gate (lane 3, 
 ```
 
 - **Always open the game with `?mute`.** Any key or pointer event, even a synthetic one, starts the audio and the owner hears it.
-- **Useful flags:** `?track=legacy|test|two-way|elevation|junction|c1-shinkai-bay`, `?traffic`, `?autopilot`, `?laps=N`, `?seed=N`, `?car=<id>`, `?paint=<id>`, `?difficulty=easy|normal|hard`, `?look=daylight|goldenHour|dusk|night`, `?gfx=low|high`, `?menu`, `?dev`, `?unlockAll`, `?showroom`. Race flags (`track`, `car`, `paint`, `laps`, `seed`, `autopilot`, `traffic`, `difficulty`) bypass Title unless `?menu` is present; `?showroom` without `?menu` opens the standalone preview. For example: `?track=c1-shinkai-bay&autopilot&mute`.
+- **Useful flags:** `?track=test|elevation|junction|c1-shinkai-bay|c2-kurogane-ridge`, `?autopilot`, `?laps=N`, `?seed=N`, `?car=<id>`, `?paint=<id>`, `?difficulty=easy|normal|hard`, `?look=daylight|goldenHour|dusk|night`, `?gfx=low|high`, `?menu`, `?dev`, `?unlockAll`, `?showroom`. Race flags (`track`, `car`, `paint`, `laps`, `seed`, `autopilot`, `difficulty`) bypass Title unless `?menu` is present; `?showroom` without `?menu` opens the standalone preview. For example: `?track=c1-shinkai-bay&autopilot&mute`.
 - **More detail:** all flags, keys, gamepad and dev-console hooks (`window.urr`, `newRace`, stepping by hand) are in [docs/CONTROLS.md](docs/CONTROLS.md).
 - **Adding a track:** register a `TrackDef` in `src/tracks/registry.ts`. Never add `?track=` branches in `main.ts` or `Game.ts`.
 
@@ -29,8 +29,7 @@ meta/                 saves, car catalog/classes, garage and cash economy
 car/                  CarPhysics on Rapier, handling, collision, ground/air, nitro, near-miss, per-car stats (cars.ts),
                       six-car roster and procedural models (models/)
 physics/             Rapier world, wall colliders, ground index
-ai/                  AIDriver: pure-pursuit racer with overtaking, mistakes, traffic avoidance
-traffic/             civilian traffic: pool, spawn, lane following (flat + 3D lane chains), IDM, crashes; instanced visuals
+ai/                  AIDriver: pure-pursuit racer with overtaking, mistakes, legal-split selection
 track/               route types (route.ts), flat routes, NetworkRoute (3D multi-edge + junctions), validator,
                      track defs (*TrackDef.ts, shinkaiBayDef.ts), road meshes
 tracks/registry.ts   the track list
@@ -40,7 +39,7 @@ camera/, input/, audio/, debug/   chase camera; keyboard + gamepad; Web Audio (p
 test/                Vitest suites    scripts/  tools (parity, track planning, GPU profiling)
 ```
 
-**Tuning** lives in one config file per area, next to the code it tunes: `car/cars.ts` (per-car stats), `car/carConfig.ts`, `car/nitroConfig.ts`, `ai/aiConfig.ts`, `camera/cameraConfig.ts`, `render/renderConfig.ts`, `render/fx/drivingFxConfig.ts`, `track/trackConfig.ts`, `traffic/trafficConfig.ts`, `game/raceConfig.ts`, `input/inputConfig.ts`, `car/drivetrainConfig.ts`, `audio/audioConfig.ts`. Don't make a catch-all config file.
+**Tuning** lives in one config file per area, next to the code it tunes: `car/cars.ts` (per-car stats), `car/carConfig.ts`, `car/nitroConfig.ts`, `ai/aiConfig.ts`, `camera/cameraConfig.ts`, `render/renderConfig.ts`, `render/fx/drivingFxConfig.ts`, `track/trackConfig.ts`, `game/raceConfig.ts`, `input/inputConfig.ts`, `car/drivetrainConfig.ts`, `audio/audioConfig.ts`. Don't make a catch-all config file.
 
 ## Conventions you must follow
 
@@ -62,7 +61,7 @@ test/                Vitest suites    scripts/  tools (parity, track planning, G
   - Feel-affecting tunables get a slider in `devTools.ts`.
 - **One input shape:** player and AI both produce a `DriveInput` into the same `CarPhysics`. Don't fork physics per driver.
 - **Rapier is async:** `initPhysics()` runs before any `PhysicsWorld` exists (tests get it from `test/setup.ts`). Move cars only with `placeAt`.
-- **Node-safe modules** (tests import them: `car/`, `physics/`, `ai/`, `meta/`, `traffic/` except visuals, `track/` defs and routes, config files, fixed-step `game/` systems) never touch `window`, `document` or WebGL at import time.
+- **Node-safe modules** (tests import them: `car/`, `physics/`, `ai/`, `meta/`, `track/` defs and routes, config files, fixed-step `game/` systems) never touch `window`, `document` or WebGL at import time.
 - **Speed-feel effects honour `FX.enabled`**, doing exactly nothing when it's false, so F is a true A/B.
 - **Rendering:**
   - Things glow with HDR colours (`glow(hex, k)`, `k > 1`), because the bloom threshold is high.

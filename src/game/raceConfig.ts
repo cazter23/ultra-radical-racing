@@ -11,6 +11,18 @@ export const RACE = {
   countdownSeconds: 3,
   /** Seconds after the player finishes before results are finalised (unfinished cars ranked by distance). */
   finishGraceSeconds: 15,
+  /** Seconds after the first human finishes in multiplayer before unfinished humans/AI are ranked by distance. */
+  mpFinishGraceSeconds: 20,
   /** AI speed multiplier used for finished cars cruising on a cool-down lap. */
   cooldownSpeedMul: 0.6,
+};
+
+export type SpeedUnit = 'kmh' | 'mph';
+export type HudLayout = 'full' | 'minimal' | 'off';
+
+/** Live race HUD preferences. Mutable; read at point of use in raceHud.ts. Node-safe. */
+export const HUD = {
+  speedUnit: 'kmh' as SpeedUnit,
+  layout: 'full' as HudLayout,
+  fpsCounter: false,
 };

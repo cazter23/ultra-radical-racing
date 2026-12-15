@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "deploy": "npm run build && npm --prefix relay ci && npm --prefix relay run deploy",
+    "test:mp": "node scripts/mp-smoke.mjs",
     "test": "vitest run --project fast",
     "test:full": "vitest run",
     "test:watch": "vitest",

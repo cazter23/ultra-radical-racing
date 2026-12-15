@@ -49,7 +49,6 @@ export class RaceStage {
   private readonly spool;
   private readonly tirePan;
   private readonly rivals;
-  private readonly traffic;
   private readonly wet;
   private readonly feedback;
   private readonly reflection;
@@ -58,6 +57,7 @@ export class RaceStage {
   private load=0;
   private lastRelease=-1;
   private nearSpan=false;
+  private tunnel=false;
   private started=false;
   private releasing=false;
 
@@ -74,7 +74,6 @@ export class RaceStage {
     this.tirePan=ctx.createStereoPanner();
     this.tirePan.connect(out);
     this.rivals=world.cars.filter(c=>c!==world.player).map(car=>({car,sound:emitter(ctx,out,car.definition.id)}));
-    this.traffic=world.traffic ? emitter(ctx,out,'shinkai-rs') : null;
 
     // Two staggered wall returns. Filtering on every round trip keeps the tail dark.
     this.wet=ctx.createGain();
@@ -108,12 +107,11 @@ export class RaceStage {
     this.rivals.forEach(({sound},i) => {
       sound.exhaust = loop(this.ctx, sound.pan, buffer, buffer.duration * (i + 1) / (this.rivals.length + 1));
     });
-    if (this.traffic) this.traffic.exhaust = loop(this.ctx, this.traffic.pan, buffer);
   }
 
   reset() {
     this.load=0;
-    this.nearSpan=this.started=this.releasing=false;
+    this.nearSpan=this.tunnel=this.started=this.releasing=false;
     this.lastRelease=-1;
     this.feedback.gain.setValueAtTime(0,this.ctx.currentTime);
     this.wet.gain.setValueAtTime(0,this.ctx.currentTime);
@@ -130,15 +128,15 @@ export class RaceStage {
     const t=this.ctx.currentTime;
     if(t-this.lastRelease<.5) return;
     this.lastRelease=t;
-    this.hit('turbo',.37*this.voice.turbo*AUDIO.engine,1.65);
+    this.hit('turbo',.28*this.voice.turbo*AUDIO.engine,1.65);
   }
   shift(up:boolean) {
     if(AUDIO.engineVoice!=='samples') return;
-    this.hit('shift',.46*AUDIO.engine,up?1.58:1.25);
+    this.hit('shift',.32*AUDIO.engine,up?1.58:1.25);
     if(up && this.load>.52) this.release();
     if(!up || this.world.player.definition.id==='strada-evo') {
-      tone(this.ctx,this.induction,149,.18*AUDIO.engine,.11,42,.035);
-      this.hit('impact',.095*AUDIO.engine,2.6);
+      tone(this.ctx,this.induction,149,.13*AUDIO.engine,.11,42,.035);
+      this.hit('impact',.07*AUDIO.engine,2.6);
     }
   }
 
@@ -161,13 +159,13 @@ export class RaceStage {
     const cam=world.player.definition.id==='kanjo-r'?clamp((rpm-5300)/400):0;
     follow(this.induction.frequency,650+voice.cutoff*(.23+.77*load)+cam*1350,t);
     follow(this.order.osc.frequency,rpm*voice.cylinders/120,t,.018);
-    follow(this.order.gain.gain,level*(.027+.108*load+.038*cam),t,.016);
+    follow(this.order.gain.gain,level*(.015+.062*load+.024*cam),t,.016);
     follow(this.spool.osc.frequency,voice.hybrid?260+f.speed*13:740+load*1470,t,.12);
     follow(this.spool.gain.gain,level*load*(voice.hybrid*.024+voice.turbo*.012),t,.1);
     const idle=this.idle?clamp((1820-rpm)/720):0;
     if(this.idle) {
       follow(this.idle.src.playbackRate,voice.pitch*(.94+.18*f.throttle),t);
-      follow(this.idle.gain.gain,idle*level*.66,t);
+      follow(this.idle.gain.gain,idle*level*.36,t);
     }
     if(this.tires) {
       follow(this.tires.src.playbackRate,.77+clamp(f.slip)*.36+f.speed*.002+.025*Math.sin(t*13),t);
@@ -181,6 +179,7 @@ export class RaceStage {
   }
   get pitch() { return this.voice.pitch; }
   get scrub() { return this.tires ? .18:1; }
+  get inTunnel() { return this.tunnel; }
 
   private space(t:number) {
     const {track,player}=this.world,p=player.phys;
@@ -197,6 +196,7 @@ export class RaceStage {
       else if (edge?.district === 'waterfront' || p.y > 6) echo = .018;
       else echo = edge?.district === 'industrial' ? .09 : .06;
     }
+    this.tunnel=tunnel;
     if(span && !this.nearSpan && p.speed>20)
       tone(this.ctx,this.out,116,.19*AUDIO.ambience*clamp(p.speed/55),.26,34);
     this.nearSpan=span;
@@ -211,20 +211,5 @@ export class RaceStage {
       position(sound,p,q.x,q.y,q.z,q.vx,q.vz,w.drivetrains.get(car)?.rpm??900,
         .06+.085*(w.inputs.get(car)?.throttle??0),t);
     }
-    if(!this.traffic || !w.traffic) return;
-    let closest, dist=50;
-    for(const s of w.traffic.pool.slots) {
-      if(!s.active || s.wreckSleeping) continue;
-      const d=Math.hypot(s.x-p.x,s.z-p.z,s.y-p.y);
-      if(d<dist) { dist=d; closest=s; }
-    }
-    if (!closest) {
-      follow(this.traffic.gain.gain, 0, t);
-      if (this.traffic.exhaust) follow(this.traffic.exhaust.gain.gain, 0, t);
-      return;
-    }
-    const s=closest;
-    position(this.traffic,p,s.x,s.y,s.z,s.speed*Math.sin(s.heading),s.speed*Math.cos(s.heading),
-      950+s.speed*85,.12,t);
   }
 }

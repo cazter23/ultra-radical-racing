@@ -2,15 +2,15 @@
 import {
   createProjection, createSection,
   type Barrier, type BarrierGap, type BarrierPoint, type BarrierRun, type BlockedSideStreet,
-  type FlatSample, type Hint, type JunctionDefinition, type Lane, type NetworkEdgeDefinition,
-  type NetworkRouteDefinition, type PlanSegment, type ProfileKey, type Projection,
-  type RaceRoute, type RoadEdge, type RoadProfile, type RouteTraversal, type Section,
+  type FlatSample, type Hint, type JunctionDefinition, type Lane,
+  type NetworkEdgeDefinition, type NetworkRouteDefinition, type PlanSegment, type ProfileKey,
+  type Projection, type RaceRoute, type RoadEdge, type RoadProfile, type RouteTraversal, type Section,
   type Vec3, type XYZ,
 } from './route';
 import {
   collectCrestReports, collectRouteWarnings, MAX_SEAM_GAP, validateBarrierGapsAndBarricades,
   validateDeckClearances, validateDefinitionStructure, validateJunctionApproaches,
-  validateJunctionPatch, validateLaneConnectors, validateOffRouteReachability,
+  validateJunctionPatch, validateLaneConnectors, validateLegalSplits, validateOffRouteReachability,
   validatePlanSegment, validateSeam, validateShortcutTags, validateVerticalProfile,
   type CompiledRibbonSegment, type ConnectorPlanMetrics, type Pt2, type ValidationReport,
 } from './routeValidator';
@@ -1017,6 +1017,41 @@ export interface RouteJumpRange {
   readonly endU: number;
 }
 
+export interface CompiledLegalSplit {
+  readonly id: string;
+  readonly splitJunctionId: string;
+  readonly rejoinJunctionId: string;
+  readonly mainStartS: number;
+  readonly mainEndS: number;
+  readonly mainLength: number;
+  readonly branchLength: number;
+  readonly mainEdgeIds: readonly string[];
+  readonly branchEdgeIds: readonly string[];
+  readonly segmentCount: number;
+  readonly sampleU: Float64Array;
+  readonly px: Float64Array;
+  readonly py: Float64Array;
+  readonly pz: Float64Array;
+  readonly tx: Float64Array;
+  readonly ty: Float64Array;
+  readonly tz: Float64Array;
+  readonly planTx: Float64Array;
+  readonly planTz: Float64Array;
+  readonly curvature: Float64Array;
+  readonly verticalCurvature: Float64Array;
+  readonly grade: Float64Array;
+  readonly leftWidths: Float64Array;
+  readonly rightWidths: Float64Array;
+  readonly leftBarrierOffsets: Float64Array;
+  readonly rightBarrierOffsets: Float64Array;
+  readonly segEdgeIndex: Int32Array;
+  readonly segEdgeU0: Float64Array;
+  readonly segEdgeU1: Float64Array;
+  readonly segJump: Uint8Array;
+  canonicalToBranchU(s: number): number;
+  branchUToCanonical(u: number): number;
+}
+
 /**
  * Multi-edge 3D road network implementing `RaceRoute` (decisions 0010 & 0011).
  * Compiles all physical edges (route + off-route), junctions, barrier gaps, shared seam vertices,
@@ -1033,6 +1068,7 @@ export class NetworkRoute implements RaceRoute {
   readonly traversals: readonly RouteTraversal[];
   readonly barriers: readonly BarrierRun[];
   readonly occurrences: readonly RouteOccurrence[];
+  readonly legalSplits: readonly CompiledLegalSplit[];
   readonly jumpRanges: readonly RouteJumpRange[];
   readonly validation: ValidationReport;
 
@@ -1056,12 +1092,16 @@ export class NetworkRoute implements RaceRoute {
 
   private readonly edgeMap: ReadonlyMap<string, CompiledEdge>;
   private readonly junctionMap: ReadonlyMap<string, CompiledJunction>;
+  private readonly legalSplitMap = new Map<string, number>();
   private readonly segOccurrence: Int32Array;
   private readonly segLocalIndex: Int32Array;
   private readonly segEdgeU0: Float64Array;
   private readonly segEdgeU1: Float64Array;
   private readonly segJump: Uint8Array;
+  private readonly segSplitIndex: Int32Array;
   private readonly grid = new Map<number, Map<number, Int32Array>>();
+  private readonly branchGrid = new Map<number, Map<number, Int32Array>>();
+  private allBranchPacked = new Int32Array(0);
 
   constructor(readonly definition: NetworkRouteDefinition) {
     validateDefinitionStructure(definition);
@@ -1390,6 +1430,199 @@ export class NetworkRoute implements RaceRoute {
     validateOffRouteReachability(definition);
     // Rule 9: shortcut tag validity.
     validateShortcutTags(definition);
+    // Rule 10: legal dual-branch splits.
+    validateLegalSplits(definition, edgeMap, junctionMap, occurrences);
+
+    // Compile legal dual-branch splits when authored (empty on legacy / single-loop networks).
+    const compiledSplits: CompiledLegalSplit[] = [];
+    this.segSplitIndex = new Int32Array(n).fill(-1);
+    const branchRibbons: { splitIdx: number; seg: number; r: CompiledRibbonSegment }[] = [];
+    for (let sIdx = 0; sIdx < (definition.legalSplits?.length ?? 0); sIdx++) {
+      const splitDef = definition.legalSplits![sIdx];
+      let matchOcc = 0;
+      for (let o = 0; o + splitDef.mainEdgeIds.length <= occCount; o++) {
+        let ok = true;
+        for (let k = 0; k < splitDef.mainEdgeIds.length; k++) {
+          if (occurrences[o + k].edgeId !== splitDef.mainEdgeIds[k]) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) {
+          matchOcc = o;
+          break;
+        }
+      }
+      const mainStartS = occurrences[matchOcc].startS;
+      const mainEndS = occurrences[matchOcc + splitDef.mainEdgeIds.length - 1].endS;
+      const mainLength = mainEndS - mainStartS;
+      for (let k = 0; k < splitDef.mainEdgeIds.length; k++) {
+        const occ = occurrences[matchOcc + k];
+        for (let seg = occ.firstSegment; seg < occ.firstSegment + occ.segmentCount; seg++) {
+          this.segSplitIndex[seg] = sIdx;
+        }
+      }
+
+      let bSegCount = 0;
+      let branchLength = 0;
+      for (const bid of splitDef.branchEdgeIds) {
+        const be = edgeMap.get(bid)!;
+        bSegCount += be.sampleCount - 1;
+        branchLength += be.length;
+      }
+      const bVCount = bSegCount + 1;
+      const bSampleU = new Float64Array(bVCount);
+      const bPx = new Float64Array(bVCount);
+      const bPy = new Float64Array(bVCount);
+      const bPz = new Float64Array(bVCount);
+      const bTx = new Float64Array(bVCount);
+      const bTy = new Float64Array(bVCount);
+      const bTz = new Float64Array(bVCount);
+      const bPlanTx = new Float64Array(bVCount);
+      const bPlanTz = new Float64Array(bVCount);
+      const bCurvature = new Float64Array(bVCount);
+      const bVerticalCurvature = new Float64Array(bVCount);
+      const bGrade = new Float64Array(bVCount);
+      const bLeftWidths = new Float64Array(bVCount);
+      const bRightWidths = new Float64Array(bVCount);
+      const bLeftBarrierOffsets = new Float64Array(bVCount);
+      const bRightBarrierOffsets = new Float64Array(bVCount);
+      const bSegEdgeIndex = new Int32Array(bSegCount);
+      const bSegEdgeU0 = new Float64Array(bSegCount);
+      const bSegEdgeU1 = new Float64Array(bSegCount);
+      const bSegJump = new Uint8Array(bSegCount);
+
+      let vIdx = 0;
+      let accU = 0;
+      const vEvalMid: VerticalEval = { y: 0, grade: 0, verticalCurvature: 0 };
+      for (let bi = 0; bi < splitDef.branchEdgeIds.length; bi++) {
+        const be = edgeMap.get(splitDef.branchEdgeIds[bi])!;
+        const edgeSegs = be.sampleCount - 1;
+        for (let k = 0; k < edgeSegs; k++) {
+          const u0 = be.sampleU[k];
+          const u1 = be.sampleU[k + 1];
+          bSampleU[vIdx] = accU + u0;
+          bPx[vIdx] = be.px[k];
+          bPy[vIdx] = be.py[k];
+          bPz[vIdx] = be.pz[k];
+          bTx[vIdx] = be.tx[k];
+          bTy[vIdx] = be.ty[k];
+          bTz[vIdx] = be.tz[k];
+          bPlanTx[vIdx] = be.planTx[k];
+          bPlanTz[vIdx] = be.planTz[k];
+          bCurvature[vIdx] = be.curvature[k];
+          const dMid = 0.5 * (be.sampleD[k] + be.sampleD[k + 1]);
+          be.evalVerticalAtPlan(dMid, vEvalMid);
+          bVerticalCurvature[vIdx] = vEvalMid.verticalCurvature;
+          bGrade[vIdx] = vEvalMid.grade;
+          writeEdgeProfile(be, definition.profiles, u0, 1, sec, false);
+          bLeftWidths[vIdx] = sec.leftWidth;
+          bRightWidths[vIdx] = sec.rightWidth;
+          bLeftBarrierOffsets[vIdx] = sec.leftBarrier ? sec.leftBarrier.offset : -sec.leftWidth;
+          bRightBarrierOffsets[vIdx] = sec.rightBarrier ? sec.rightBarrier.offset : sec.rightWidth;
+          bSegEdgeIndex[vIdx] = bi;
+          bSegEdgeU0[vIdx] = u0;
+          bSegEdgeU1[vIdx] = u1;
+          const uMid = 0.5 * (u0 + u1);
+          bSegJump[vIdx] = be.jumps.some(j => uMid >= j.startU - 1e-6 && uMid <= j.endU + 1e-6) ? 1 : 0;
+          vIdx++;
+        }
+        if (bi === splitDef.branchEdgeIds.length - 1) {
+          const last = be.sampleCount - 1;
+          bSampleU[vIdx] = branchLength;
+          bPx[vIdx] = be.px[last];
+          bPy[vIdx] = be.py[last];
+          bPz[vIdx] = be.pz[last];
+          bTx[vIdx] = be.tx[last];
+          bTy[vIdx] = be.ty[last];
+          bTz[vIdx] = be.tz[last];
+          bPlanTx[vIdx] = be.planTx[last];
+          bPlanTz[vIdx] = be.planTz[last];
+          bCurvature[vIdx] = be.curvature[last];
+          bVerticalCurvature[vIdx] = vEvalMid.verticalCurvature;
+          bGrade[vIdx] = vEvalMid.grade;
+          writeEdgeProfile(be, definition.profiles, be.length, 1, sec, false);
+          bLeftWidths[vIdx] = sec.leftWidth;
+          bRightWidths[vIdx] = sec.rightWidth;
+          bLeftBarrierOffsets[vIdx] = sec.leftBarrier ? sec.leftBarrier.offset : -sec.leftWidth;
+          bRightBarrierOffsets[vIdx] = sec.rightBarrier ? sec.rightBarrier.offset : sec.rightWidth;
+        }
+        accU += be.length;
+      }
+
+      const compiledSplit: CompiledLegalSplit = {
+        id: splitDef.id,
+        splitJunctionId: splitDef.splitJunctionId,
+        rejoinJunctionId: splitDef.rejoinJunctionId,
+        mainStartS,
+        mainEndS,
+        mainLength,
+        branchLength,
+        mainEdgeIds: splitDef.mainEdgeIds,
+        branchEdgeIds: splitDef.branchEdgeIds,
+        segmentCount: bSegCount,
+        sampleU: bSampleU,
+        px: bPx,
+        py: bPy,
+        pz: bPz,
+        tx: bTx,
+        ty: bTy,
+        tz: bTz,
+        planTx: bPlanTx,
+        planTz: bPlanTz,
+        curvature: bCurvature,
+        verticalCurvature: bVerticalCurvature,
+        grade: bGrade,
+        leftWidths: bLeftWidths,
+        rightWidths: bRightWidths,
+        leftBarrierOffsets: bLeftBarrierOffsets,
+        rightBarrierOffsets: bRightBarrierOffsets,
+        segEdgeIndex: bSegEdgeIndex,
+        segEdgeU0: bSegEdgeU0,
+        segEdgeU1: bSegEdgeU1,
+        segJump: bSegJump,
+        canonicalToBranchU: (s: number) => {
+          const w = wrapPeriodic(s, totalLength);
+          const clamped = Math.min(mainEndS, Math.max(mainStartS, w));
+          return mainLength > 1e-12 ? ((clamped - mainStartS) / mainLength) * branchLength : 0;
+        },
+        branchUToCanonical: (u: number) => {
+          const clamped = Math.min(branchLength, Math.max(0, u));
+          return branchLength > 1e-12 ? mainStartS + (clamped / branchLength) * mainLength : mainStartS;
+        },
+      };
+      compiledSplits.push(compiledSplit);
+      this.legalSplitMap.set(splitDef.id, sIdx);
+
+      for (let i = 0; i < bSegCount; i++) {
+        const j = i + 1;
+        const rx0 = -bPlanTz[i], rz0 = bPlanTx[i];
+        const rx1 = -bPlanTz[j], rz1 = bPlanTx[j];
+        branchRibbons.push({
+          splitIdx: sIdx,
+          seg: i,
+          r: {
+            edgeId: splitDef.branchEdgeIds[bSegEdgeIndex[i]],
+            occurrence: -(sIdx + 2),
+            sMid: -1,
+            slabThickness: 0,
+            lx0: bPx[i] + rx0 * bLeftBarrierOffsets[i],
+            lz0: bPz[i] + rz0 * bLeftBarrierOffsets[i],
+            rx0: bPx[i] + rx0 * bRightBarrierOffsets[i],
+            rz0: bPz[i] + rz0 * bRightBarrierOffsets[i],
+            rx1: bPx[j] + rx1 * bRightBarrierOffsets[j],
+            rz1: bPz[j] + rz1 * bRightBarrierOffsets[j],
+            lx1: bPx[j] + rx1 * bLeftBarrierOffsets[j],
+            lz1: bPz[j] + rz1 * bLeftBarrierOffsets[j],
+            y0: bPy[i],
+            y1: bPy[j],
+            ax: bPx[i], az: bPz[i],
+            bx: bPx[j], bz: bPz[j],
+          },
+        });
+      }
+    }
+    this.legalSplits = compiledSplits;
 
     // 5. Build barriers across all physical edges & junction corners, then run Rule 4.
     const isSimpleRouteOnly = junctions.length === 0 && compiledEdges.length === routeEdgeIds.size
@@ -1418,6 +1651,7 @@ export class NetworkRoute implements RaceRoute {
 
     // 6. Build XZ spatial index for fast 3D race-route projection.
     this.buildProjectionGrid(routeRibbons);
+    if (branchRibbons.length > 0) this.buildBranchGrid(branchRibbons);
   }
 
   /** Returns the compiled physical edge by ID, if present. */
@@ -1428,6 +1662,99 @@ export class NetworkRoute implements RaceRoute {
   /** Returns the compiled junction by ID, if present. */
   junctionById(id: string): CompiledJunction | undefined {
     return this.junctionMap.get(id);
+  }
+
+  /** Returns the compiled legal split by ID, if present. */
+  legalSplitById(id: string): CompiledLegalSplit | undefined {
+    const idx = this.legalSplitMap.get(id);
+    return idx !== undefined ? this.legalSplits[idx] : undefined;
+  }
+
+  /** Returns the split ID encoded in a projection hint, or undefined for canonical route hints. */
+  legalSplitIdForHint(hint: Readonly<Hint>): string | undefined {
+    const idx = -hint.occurrence - 2;
+    return idx >= 0 && idx < this.legalSplits.length ? this.legalSplits[idx].id : undefined;
+  }
+
+  private sampleBranchCompiled<T extends FlatSample>(split: CompiledLegalSplit, u: number, out: T): T & Section {
+    const clampedU = Math.min(split.branchLength, Math.max(0, u));
+    const nSeg = split.segmentCount;
+    let lo = 0, hi = nSeg;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (split.sampleU[mid] <= clampedU) lo = mid;
+      else hi = mid;
+    }
+    const i = lo;
+    const j = i + 1;
+    const span = split.sampleU[j] - split.sampleU[i];
+    const f = span > 1e-12 ? (clampedU - split.sampleU[i]) / span : 0;
+
+    const x = split.px[i] + (split.px[j] - split.px[i]) * f;
+    const y = split.py[i] + (split.py[j] - split.py[i]) * f;
+    const z = split.pz[i] + (split.pz[j] - split.pz[i]) * f;
+
+    let ptx = split.planTx[i] + (split.planTx[j] - split.planTx[i]) * f;
+    let ptz = split.planTz[i] + (split.planTz[j] - split.planTz[i]) * f;
+    const pl = Math.hypot(ptx, ptz) || 1;
+    ptx /= pl;
+    ptz /= pl;
+
+    let tx3 = split.tx[i] + (split.tx[j] - split.tx[i]) * f;
+    let ty3 = split.ty[i] + (split.ty[j] - split.ty[i]) * f;
+    let tz3 = split.tz[i] + (split.tz[j] - split.tz[i]) * f;
+    const l3 = Math.hypot(tx3, ty3, tz3) || 1;
+    tx3 /= l3; ty3 /= l3; tz3 /= l3;
+
+    const p = out as T & Section;
+    p.x = x;
+    p.z = z;
+    p.tx = ptx;
+    p.tz = ptz;
+    this.writeFrame(p, x, y, z, tx3, ty3, tz3, ptx, ptz);
+
+    const edge = this.edgeMap.get(split.branchEdgeIds[split.segEdgeIndex[i]])!;
+    const localU = split.segEdgeU0[i] + (split.segEdgeU1[i] - split.segEdgeU0[i]) * f;
+    writeEdgeProfile(edge, this.definition.profiles, localU, 1, p);
+    p.jump = split.segJump[i] === 1;
+    return p;
+  }
+
+  /** Samples a legal split branch at branch-local distance `u` in [0, branchLength]. */
+  sampleBranchAt<T extends FlatSample>(splitId: string, u: number, out: T): T & Section {
+    const split = this.legalSplitById(splitId);
+    if (!split) throw new Error(`Unknown legalSplit "${splitId}"`);
+    return this.sampleBranchCompiled(split, u, out);
+  }
+
+  /** Samples a legal split branch mapped from canonical route distance `s` in [mainStartS, mainEndS]. */
+  sampleBranchAtCanonicalS<T extends FlatSample>(splitId: string, s: number, out: T): T & Section {
+    const split = this.legalSplitById(splitId);
+    if (!split) throw new Error(`Unknown legalSplit "${splitId}"`);
+    return this.sampleBranchCompiled(split, split.canonicalToBranchU(s), out);
+  }
+
+  /** Signed plan curvature (+ = right) on a legal split branch mapped from canonical `s`. */
+  branchCurvatureAtCanonicalS(splitId: string, s: number): number {
+    const split = this.legalSplitById(splitId);
+    if (!split) throw new Error(`Unknown legalSplit "${splitId}"`);
+    const u = split.canonicalToBranchU(s);
+    let lo = 0, hi = split.segmentCount;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (split.sampleU[mid] <= u) lo = mid;
+      else hi = mid;
+    }
+    return split.curvature[lo];
+  }
+
+  /** Samples either the canonical route or the hinted legal split branch matching `proj`. */
+  sampleForProjection<T extends FlatSample>(proj: Readonly<Projection>, out: T): T & Section {
+    const splitIdx = -proj.hint.occurrence - 2;
+    if (splitIdx >= 0 && splitIdx < this.legalSplits.length) {
+      return this.sampleBranchCompiled(this.legalSplits[splitIdx], proj.u, out);
+    }
+    return this.sampleAt(proj.s, out);
   }
 
   wrapS(s: number): number {
@@ -1530,6 +1857,9 @@ export class NetworkRoute implements RaceRoute {
    * stale hints, uses `y` to disambiguate stacked decks, and allocates nothing when `out` is passed.
    */
   project(x: number, y: number, z: number, hint?: Hint, out?: Projection): Projection | undefined {
+    if (this.legalSplits.length > 0) {
+      return this.projectWithBranches(x, y, z, hint, out);
+    }
     // 1. Try local search around the hinted occurrence & segment when valid.
     if (hint && hint.occurrence >= 0 && hint.occurrence < this.occurrences.length) {
       const occ = this.occurrences[hint.occurrence];
@@ -1546,6 +1876,52 @@ export class NetworkRoute implements RaceRoute {
     const globalBest = this.searchGlobal(x, y, z);
     if (globalBest === null) return undefined;
     return this.writeProjection(globalBest.seg, globalBest.f, globalBest.lateral, globalBest.surfaceY, out);
+  }
+
+  private projectWithBranches(x: number, y: number, z: number, hint?: Hint, out?: Projection): Projection | undefined {
+    if (hint && hint.occurrence <= -2) {
+      const splitIdx = -hint.occurrence - 2;
+      if (splitIdx >= 0 && splitIdx < this.legalSplits.length) {
+        const split = this.legalSplits[splitIdx];
+        if (hint.segment >= 0 && hint.segment < split.segmentCount) {
+          const localBranch = this.searchBranchLocal(x, y, z, splitIdx, hint.segment);
+          if (localBranch !== null) {
+            return this.writeBranchProjection(splitIdx, localBranch.seg, localBranch.f, localBranch.lateral, localBranch.surfaceY, out);
+          }
+        }
+      }
+    } else if (hint && hint.occurrence >= 0 && hint.occurrence < this.occurrences.length) {
+      const occ = this.occurrences[hint.occurrence];
+      if (occ.edgeId === hint.edgeId && hint.segment >= 0 && hint.segment < occ.segmentCount) {
+        const centerSeg = occ.firstSegment + hint.segment;
+        const localBest = this.searchLocal(x, y, z, centerSeg);
+        if (localBest !== null) {
+          if (localBest.latExcess > 0 || this.segSplitIndex[localBest.seg] >= 0) {
+            const branchHit = this.searchBranchGrid(x, y, z, true);
+            if (
+              branchHit !== null
+              && branchHit.tier === 0
+              && (localBest.latExcess > 0 || localBest.planD2 - branchHit.primary > 2.5)
+            ) {
+              return this.writeBranchProjection(branchHit.splitIdx, branchHit.seg, branchHit.f, branchHit.lateral, branchHit.surfaceY, out);
+            }
+          }
+          return this.writeProjection(localBest.seg, localBest.f, localBest.lateral, localBest.surfaceY, out);
+        }
+      }
+    }
+
+    const mainBest = this.searchGlobal(x, y, z);
+    const branchBest = this.searchBranchGrid(x, y, z, false);
+    if (branchBest !== null && (
+      mainBest === null
+      || branchBest.tier < mainBest.tier
+      || (branchBest.tier === mainBest.tier && branchBest.primary < mainBest.primary - 1e-9)
+    )) {
+      return this.writeBranchProjection(branchBest.splitIdx, branchBest.seg, branchBest.f, branchBest.lateral, branchBest.surfaceY, out);
+    }
+    if (mainBest === null) return undefined;
+    return this.writeProjection(mainBest.seg, mainBest.f, mainBest.lateral, mainBest.surfaceY, out);
   }
 
   private writeFrame(
@@ -1845,7 +2221,212 @@ export class NetworkRoute implements RaceRoute {
   }
 
   // Reusable scratch fields so project() allocates zero objects in the hot path.
-  private readonly cand = { seg: -1, f: 0, lateral: 0, surfaceY: 0, tier: 3 };
+  private readonly cand = { seg: -1, f: 0, lateral: 0, surfaceY: 0, tier: 3, primary: Infinity, latExcess: 0, planD2: 0 };
+  private readonly branchCand = { splitIdx: -1, seg: -1, f: 0, lateral: 0, surfaceY: 0, tier: 3, primary: Infinity };
+
+  private buildBranchGrid(items: readonly { splitIdx: number; seg: number; r: CompiledRibbonSegment }[]): void {
+    const margin = 4;
+    const allPacked = new Int32Array(items.length);
+    const buckets = new Map<number, Map<number, number[]>>();
+    for (let i = 0; i < items.length; i++) {
+      const { splitIdx, seg, r } = items[i];
+      const packed = (splitIdx << 20) | seg;
+      allPacked[i] = packed;
+      const cx0 = Math.floor((Math.min(r.lx0, r.rx0, r.rx1, r.lx1) - margin) / GRID_CELL_SIZE);
+      const cx1 = Math.floor((Math.max(r.lx0, r.rx0, r.rx1, r.lx1) + margin) / GRID_CELL_SIZE);
+      const cz0 = Math.floor((Math.min(r.lz0, r.rz0, r.rz1, r.lz1) - margin) / GRID_CELL_SIZE);
+      const cz1 = Math.floor((Math.max(r.lz0, r.rz0, r.rz1, r.lz1) + margin) / GRID_CELL_SIZE);
+      for (let cx = cx0; cx <= cx1; cx++) {
+        let col = buckets.get(cx);
+        if (!col) buckets.set(cx, col = new Map());
+        for (let cz = cz0; cz <= cz1; cz++) {
+          let list = col.get(cz);
+          if (!list) col.set(cz, list = []);
+          list.push(packed);
+        }
+      }
+    }
+    this.allBranchPacked = allPacked;
+    for (const [cx, col] of buckets) {
+      const frozen = new Map<number, Int32Array>();
+      for (const [cz, list] of col) frozen.set(cz, Int32Array.from(list));
+      this.branchGrid.set(cx, frozen);
+    }
+  }
+
+  private searchBranchLocal(x: number, y: number, z: number, splitIdx: number, centerSeg: number): typeof this.branchCand | null {
+    const split = this.legalSplits[splitIdx];
+    const lo = Math.max(0, centerSeg - HINT_LOCAL_WINDOW);
+    const hi = Math.min(split.segmentCount - 1, centerSeg + HINT_LOCAL_WINDOW);
+    let bestSeg = -1;
+    let bestF = 0;
+    let bestLat = 0;
+    let bestY = 0;
+    let bestLatExcess = Infinity;
+    let bestPlanD2 = Infinity;
+    let bestStepDist = Infinity;
+
+    for (let seg = lo; seg <= hi; seg++) {
+      const b = seg + 1;
+      const ax = split.px[seg], ay = split.py[seg], az = split.pz[seg];
+      const dx = split.px[b] - ax, dz = split.pz[b] - az;
+      const lenSq = dx * dx + dz * dz || 1;
+      const f = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / lenSq));
+      const surfaceY = ay + (split.py[b] - ay) * f;
+      const dy = y - surfaceY;
+      if (dy < -HINT_BELOW_TOL || dy > HINT_ABOVE_TOL) continue;
+
+      const cx = ax + dx * f;
+      const cz = az + dz * f;
+      const planD2 = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+      let tx = split.planTx[seg] + (split.planTx[b] - split.planTx[seg]) * f;
+      let tz = split.planTz[seg] + (split.planTz[b] - split.planTz[seg]) * f;
+      const tl = Math.hypot(tx, tz) || 1;
+      tx /= tl; tz /= tl;
+      const lateral = (x - cx) * -tz + (z - cz) * tx;
+
+      const leftBound = split.leftBarrierOffsets[seg] + (split.leftBarrierOffsets[b] - split.leftBarrierOffsets[seg]) * f;
+      const rightBound = split.rightBarrierOffsets[seg] + (split.rightBarrierOffsets[b] - split.rightBarrierOffsets[seg]) * f;
+      const latExcess = lateral < leftBound ? leftBound - lateral : lateral > rightBound ? lateral - rightBound : 0;
+      const alongExcessSq = Math.max(0, planD2 - lateral * lateral);
+      if (latExcess > 0 || alongExcessSq > 0.25) continue;
+
+      const stepDist = Math.abs(seg - centerSeg);
+      const better = bestSeg < 0
+        || (planD2 < bestPlanD2 - 1e-9)
+        || (Math.abs(planD2 - bestPlanD2) <= 1e-9 && stepDist < bestStepDist);
+      if (better) {
+        bestSeg = seg;
+        bestF = f;
+        bestLat = lateral;
+        bestY = surfaceY;
+        bestLatExcess = latExcess;
+        bestPlanD2 = planD2;
+        bestStepDist = stepDist;
+      }
+    }
+
+    if (bestSeg < 0 || bestLatExcess > 0) return null;
+    this.branchCand.splitIdx = splitIdx;
+    this.branchCand.seg = bestSeg;
+    this.branchCand.f = bestF;
+    this.branchCand.lateral = bestLat;
+    this.branchCand.surfaceY = bestY;
+    this.branchCand.tier = 0;
+    this.branchCand.primary = bestPlanD2;
+    return this.branchCand;
+  }
+
+  private searchBranchGrid(x: number, y: number, z: number, cellOnly: boolean): typeof this.branchCand | null {
+    const cell = this.branchGrid.get(Math.floor(x / GRID_CELL_SIZE))?.get(Math.floor(z / GRID_CELL_SIZE));
+    if (cell) {
+      const hit = this.scanBranchList(x, y, z, cell);
+      if (hit !== null && hit.tier <= 1) return hit;
+      if (cellOnly) return hit;
+    } else if (cellOnly) {
+      return null;
+    }
+    return this.scanBranchList(x, y, z, this.allBranchPacked);
+  }
+
+  private scanBranchList(x: number, y: number, z: number, cell: Int32Array): typeof this.branchCand | null {
+    let bestSplit = -1;
+    let bestSeg = -1;
+    let bestTier = 3;
+    let bestPrimary = Infinity;
+    let bestSecondary = Infinity;
+    let bestDy = Infinity;
+    let bestF = 0;
+    let bestLat = 0;
+    let bestY = 0;
+
+    for (let idx = 0; idx < cell.length; idx++) {
+      const packed = cell[idx];
+      const splitIdx = packed >>> 20;
+      const seg = packed & 0xfffff;
+      const split = this.legalSplits[splitIdx];
+      const b = seg + 1;
+      const ax = split.px[seg], ay = split.py[seg], az = split.pz[seg];
+      const dx = split.px[b] - ax, dz = split.pz[b] - az;
+      const lenSq = dx * dx + dz * dz || 1;
+      const f = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / lenSq));
+      const surfaceY = ay + (split.py[b] - ay) * f;
+      const dy = y - surfaceY;
+      if (dy < -GLOBAL_BELOW_TOL || dy > GLOBAL_ABOVE_TOL) continue;
+
+      const cx = ax + dx * f;
+      const cz = az + dz * f;
+      const planD2 = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+      let tx = split.planTx[seg] + (split.planTx[b] - split.planTx[seg]) * f;
+      let tz = split.planTz[seg] + (split.planTz[b] - split.planTz[seg]) * f;
+      const tl = Math.hypot(tx, tz) || 1;
+      tx /= tl; tz /= tl;
+      const lateral = (x - cx) * -tz + (z - cz) * tx;
+
+      const leftBound = split.leftBarrierOffsets[seg] + (split.leftBarrierOffsets[b] - split.leftBarrierOffsets[seg]) * f;
+      const rightBound = split.rightBarrierOffsets[seg] + (split.rightBarrierOffsets[b] - split.rightBarrierOffsets[seg]) * f;
+      const latExcess = lateral < leftBound ? leftBound - lateral : lateral > rightBound ? lateral - rightBound : 0;
+      const alongExcessSq = Math.max(0, planD2 - lateral * lateral);
+      const onRibbon = latExcess === 0 && alongExcessSq <= 0.25;
+
+      const tier = onRibbon && dy <= HINT_ABOVE_TOL ? 0 : onRibbon ? 1 : 2;
+      const primary = tier < 2 ? planD2 : latExcess * latExcess + alongExcessSq + dy * dy;
+      const secondary = tier === 0 ? dy * dy : tier === 1 ? dy : planD2;
+
+      let better = false;
+      if (tier < bestTier) better = true;
+      else if (tier === bestTier) {
+        if (tier === 1) {
+          if (dy < bestDy - 2.0) better = true;
+          else if (dy <= bestDy + 2.0) {
+            better = primary < bestPrimary - 1e-9
+              || (Math.abs(primary - bestPrimary) <= 1e-9 && (secondary < bestSecondary - 1e-9
+                || (Math.abs(secondary - bestSecondary) <= 1e-9 && seg < bestSeg)));
+          }
+        } else {
+          better = primary < bestPrimary - 1e-9
+            || (Math.abs(primary - bestPrimary) <= 1e-9 && (secondary < bestSecondary - 1e-9
+              || (Math.abs(secondary - bestSecondary) <= 1e-9 && seg < bestSeg)));
+        }
+      }
+      if (better) {
+        bestSplit = splitIdx; bestSeg = seg; bestTier = tier;
+        bestPrimary = primary; bestSecondary = secondary; bestDy = dy;
+        bestF = f; bestLat = lateral; bestY = surfaceY;
+      }
+    }
+    if (bestSeg < 0) return null;
+    this.branchCand.splitIdx = bestSplit;
+    this.branchCand.seg = bestSeg;
+    this.branchCand.f = bestF;
+    this.branchCand.lateral = bestLat;
+    this.branchCand.surfaceY = bestY;
+    this.branchCand.tier = bestTier;
+    this.branchCand.primary = bestPrimary;
+    return this.branchCand;
+  }
+
+  private writeBranchProjection(
+    splitIdx: number,
+    seg: number,
+    f: number,
+    lateral: number,
+    surfaceY: number,
+    out?: Projection,
+  ): Projection {
+    const result = out ?? createProjection();
+    const split = this.legalSplits[splitIdx];
+    const branchU = split.sampleU[seg] + f * (split.sampleU[seg + 1] - split.sampleU[seg]);
+    const s = this.wrapS(split.branchUToCanonical(branchU));
+    result.hint.occurrence = -(splitIdx + 2);
+    result.hint.edgeId = split.branchEdgeIds[split.segEdgeIndex[seg]];
+    result.hint.segment = seg;
+    result.s = s;
+    result.u = branchU;
+    result.lateral = lateral;
+    result.surfaceY = surfaceY;
+    return result;
+  }
 
   private searchLocal(x: number, y: number, z: number, centerSeg: number): typeof this.cand | null {
     const n = this.n;
@@ -1906,6 +2487,8 @@ export class NetworkRoute implements RaceRoute {
     this.cand.f = bestF;
     this.cand.lateral = bestLat;
     this.cand.surfaceY = bestY;
+    this.cand.latExcess = bestLatExcess;
+    this.cand.planD2 = bestPlanD2;
     return this.cand;
   }
 
@@ -2021,6 +2604,7 @@ export class NetworkRoute implements RaceRoute {
     this.cand.lateral = bestLat;
     this.cand.surfaceY = bestY;
     this.cand.tier = bestTier;
+    this.cand.primary = bestPrimary;
     return this.cand;
   }
 

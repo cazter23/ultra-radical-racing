@@ -1,6 +1,6 @@
 # 0012: Traffic and crashes
 
-- **Status:** accepted, with review and T1–T5 implementation amendments (marked **Amended** below)
+- **Status:** **Superseded (2026-12-14)** — civilian traffic was purged to focus on pure player-vs-rival street racing (`src/traffic/` and `two-way` removed; racer-vs-racer `carHit` impacts and near-miss nitro/bonuses retained).
 - **Date:** 2026-12-06
 
 ## In short

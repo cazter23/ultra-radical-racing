@@ -11,7 +11,7 @@
 //   with a `barrierGap`; the patch's kerb-return corners carry the walls there.
 // - J1 and J3 patches hold the whole 90° turn. J2, J5 and J6 hold the first 45–53° of the turn and the
 //   outgoing edge starts mid-arc, so the patch stays star-shaped from its centroid (routeValidator Rule 2).
-// - J4 is a straight box on Station Approach where the midtownBranch shortcut merges in from the west.
+// - J4 is a straight box on Station Approach where east and west cross-streets are barricaded off.
 import type {
   AuthoredLandmark, AuthoredOverhead, BlockedSideStreet, JunctionDefinition, LaneConnector,
   NetworkEdgeDefinition, NetworkRouteDefinition, RoadProfile, WaterfrontDefinition,
@@ -20,9 +20,7 @@ import type {
 const barrier = (offset: number) => ({ offset, height: 4, thickness: 3 });
 
 // Forward lane ids persist around the loop: `fwd1` / `fwd2` are the two right-hand forward lanes on
-// every profile, so civilian lane chains (0012 §7) carry across every profile key and seam. Extra
-// forward lanes that exist only on some roads (the boulevard's left pair, the highway's fast lane)
-// use their own ids and get no civilians.
+// every profile, while wider boulevards and highways add extra left-side forward lanes.
 const PROFILES: Record<string, RoadProfile> = {
   /** 16.0 m Start/Finish boulevard: 4 one-way lanes. */
   boulevard4: {
@@ -91,7 +89,7 @@ const PROFILES: Record<string, RoadProfile> = {
     ],
     leftBarrier: barrier(-7.9), rightBarrier: barrier(7.9),
   },
-  /** 13.0 m one-way elevated highway and tunnel: 3 lanes (civilians keep to the right two). */
+  /** 13.0 m one-way elevated highway and tunnel: 3 lanes. */
   highway3: {
     leftWidth: 6.5, rightWidth: 6.5, bank: 0,
     lanes: [
@@ -150,9 +148,7 @@ const J4_LEAD = 20.5; // straight run from the J4 box to the R = 70 sweeper
 const RAMP_APP_LEN = J4_LEAD + (Math.PI / 2) * R.rampApproach;
 const J56_ARC = J56_VIA_SWEEP * R.waterfront;
 const BAYVIEW_LEN = (Math.PI / 2 - J56_VIA_SWEEP) * R.waterfront + 66;
-const BRANCH_START_X = 236;
-const BRANCH_END_X = 412.5;
-const BRANCH_LEN = BRANCH_END_X - BRANCH_START_X;
+const J2_ARM_X = 236;
 
 const flat = { startY: 0, segments: [] } as const;
 const deck = { startY: 9.0, segments: [] } as const;
@@ -178,7 +174,7 @@ const EDGES: NetworkEdgeDefinition[] = [
     ],
   },
   {
-    // J2 via: first 53° of the 90° left, R = 36. Outer (right) side opens to the midtownBranch fork.
+    // J2 via: first 53° of the 90° left, R = 36. Outer (right) side opens onto the barricaded J2-E street arm.
     id: 'j2Turn', district: 'commercial', profile: 'street3w', vertical: flat,
     plan: [{ kind: 'arc', center: [186, -182], radius: R.akiba, startAngle: Math.PI / 2, sweep: -J2_VIA_SWEEP }],
     barrierGaps: [gap(1, J2_ARC, 'J2')],
@@ -212,7 +208,7 @@ const EDGES: NetworkEdgeDefinition[] = [
     ],
   },
   {
-    // J4 via: straight box; midtownBranch merges from the west, the east arm is blocked.
+    // J4 via: straight box; both east and west cross-street arms are blocked.
     id: 'j4Thru', district: 'downtown', profile: 'avenue4', vertical: flat,
     plan: [{ kind: 'line', from: [428, -110 - J4_LEAD - J4_BOX], to: [428, -110 - J4_LEAD] }],
     barrierGaps: [gap(1, J4_BOX, 'J4'), gap(-1, J4_BOX, 'J4')],
@@ -280,8 +276,6 @@ const EDGES: NetworkEdgeDefinition[] = [
       ],
     },
     jumps: [{ startU: 30, endU: 60 }],
-    // Crest, flight and landing apron stay free of traffic (CONCEPT §6, decided).
-    noTrafficSpawn: [{ startU: 20, endU: 300 }],
   },
   {
     id: 'pierHairpin', district: 'waterfront', profile: 'hairpin4', vertical: flat,
@@ -318,17 +312,6 @@ const EDGES: NetworkEdgeDefinition[] = [
       { kind: 'line', from: [0, 266], to: [0, 200] },
     ],
     profileKeys: [{ u: 0, profile: 'avenue4' }, { u: BAYVIEW_LEN - 40, profile: 'avenue4' }, { u: BAYVIEW_LEN, profile: 'boulevard4' }],
-  },
-  {
-    // Off-route T6 branch J2 -> J4, tagged as a possible shortcut. Strict checkpoints by default (0010):
-    // a car that takes it holds its lap at akibaNorth and gets the WRONG WAY warning (race.ts).
-    id: 'midtownBranch', district: 'commercial', profile: 'street3', vertical: flat,
-    plan: [{ kind: 'line', from: [BRANCH_START_X, -146], to: [BRANCH_END_X, -146] }],
-    profileKeys: [
-      { u: 0, profile: 'street3w' }, { u: 20, profile: 'street3w' }, { u: 50, profile: 'street3' },
-      { u: 120, profile: 'street3' }, { u: BRANCH_LEN, profile: 'avenue4' },
-    ],
-    shortcut: { rejoinsAt: 'rampApproach' },
   },
 ];
 
@@ -373,15 +356,12 @@ const JUNCTIONS: JunctionDefinition[] = [
     approaches: [
       { edgeId: 'akibaWest', attach: 'end' },
       { edgeId: 'akibaNorth', attach: 'start' },
-      { edgeId: 'midtownBranch', attach: 'start' },
     ],
-    connectors: [
-      ...throughLanes('J2', 'akibaWest', 'j2Turn', 'akibaNorth'),
-      ...([['fwd1', 0], ['fwd2', 4.5]] as const).map(([lane, lat]): LaneConnector => ({
-        id: `j2-fork-${lane}`, fromEdgeId: 'akibaWest', fromLaneId: lane, toEdgeId: 'midtownBranch', toLaneId: lane, offRoute: true,
-        plan: [{ kind: 'line', from: [186, -146 + lat], to: [BRANCH_START_X, -146 + lat] }],
-      })),
+    blockedArms: [
+      // Barricade the east straight-on street (former midtownBranch) with roadworks + <<< T-wall chevrons.
+      arm('J2-E', [J2_ARM_X, -146], [1, 0], 14.8, 60, 'roadworks'),
     ],
+    connectors: throughLanes('J2', 'akibaWest', 'j2Turn', 'akibaNorth'),
   },
   {
     id: 'J3', y: 0, cornerRadius: 8,
@@ -400,25 +380,13 @@ const JUNCTIONS: JunctionDefinition[] = [
     approaches: [
       { edgeId: 'stationSouth', attach: 'end' },
       { edgeId: 'rampApproach', attach: 'start' },
-      { edgeId: 'midtownBranch', attach: 'end' },
     ],
     blockedArms: [
-      // The CONCEPT's "J4-S" (blocked straight-on street): the race itself now runs south out of the
-      // box, so the blocked continuation is the east arm across from the merging branch.
+      // Both cross-street continuations at Skyway Plaza are barricaded off for pure racing.
       arm('J4-E', [428 + 7.9 + 7.6, -146], [1, 0], 15.8, 55, 'roadworks'),
+      arm('J4-W', [428 - 7.9 - 7.6, -146], [-1, 0], 15.8, 55, 'bollards'),
     ],
-    connectors: [
-      ...throughLanes('J4', 'stationSouth', 'j4Thru', 'rampApproach'),
-      // Right-turn merges from the branch's forward lanes onto the same lanes heading south.
-      ...([['fwd1', 1.875], ['fwd2', 5.625]] as const).map(([lane, lat]): LaneConnector => {
-        const z0 = -146 + lat;
-        const r = -110 - J4_LEAD - z0;
-        return {
-          id: `j4-merge-${lane}`, fromEdgeId: 'midtownBranch', fromLaneId: lane, toEdgeId: 'rampApproach', toLaneId: lane, offRoute: true,
-          plan: [{ kind: 'arc', center: [BRANCH_END_X, z0 + r], radius: r, startAngle: -Math.PI / 2, sweep: Math.PI / 2 }],
-        };
-      }),
-    ],
+    connectors: throughLanes('J4', 'stationSouth', 'j4Thru', 'rampApproach'),
   },
   {
     id: 'J5', y: 0,
@@ -477,6 +445,15 @@ export const SHINKAI_BAY_TRACK: NetworkRouteDefinition = {
   profiles: PROFILES,
   visualOnlyStructures: true,
   presentation: 'city',
+  strictRaceArrows: true,
+  junctionSignVariants: {
+    J1: { primary: 4 },
+    J2: { primary: 5 },
+    J3: { primary: 8 },
+    J4: { primary: 9 },
+    J5: { primary: 10 },
+    J6: { primary: 11 },
+  },
   edges: EDGES,
   route: ROUTE_EDGE_IDS.map(edgeId => ({ edgeId, direction: 1 as const })),
   junctions: JUNCTIONS,
@@ -574,7 +551,7 @@ export const SHINKAI_BAY_TRACK: NetworkRouteDefinition = {
       [24, -87, 28, 14, 32],
       [-27, -165, 23, 14, 18, true],
       [-22, -188, 20, 18, 31, true],
-      [23, -182, 21, 24, 25, true],
+      [23, -182, 16, 24, 25, true],
       [-10, -246, 34, 31, 46, true],
       [-51, -259, 33, 34, 50, true],
       [-94, -238, 31, 32, 39, true],
@@ -604,4 +581,6 @@ export const SHINKAI_BAY_TRACK: NetworkRouteDefinition = {
     { kind: 'plaza', x: 200, z: -352 },
   ],
   waterfront: WATERFRONT,
+  // The oncoming lanes in PROFILES are traffic-era lane metadata; the street itself is raced one-way.
+  paintOneWay: true,
 };

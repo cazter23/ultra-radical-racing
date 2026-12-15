@@ -3,7 +3,8 @@ import { RENDER } from './renderConfig';
 import { CLEAR, DECK, Occupancy, ROAD, STEP, TAKEN, rectPoints } from './cityGrid';
 import { type BarrierPoint, type BarrierRun, type BlockedSideStreet, type StationArea, type DocksArea, type WaterfrontArea } from '../track/route';
 import type { CompiledEdge, NetworkRoute } from '../track/NetworkRoute';
-import type { DistrictKind } from './buildingPrefabs';
+import type { BuildingArchetype, DistrictKind } from './buildingPrefabs';
+import type { BuildingStyle } from './buildingMaterials';
 import type { LandmarkKind } from './landmarks';
 
 // ---- tunables --------------------------------------------------------------------------------------
@@ -79,6 +80,8 @@ export interface PlannedPole {
 }
 
 export interface PlannedBuilding {
+  archetype?: BuildingArchetype;
+  style?: BuildingStyle;
   tower?: 'office' | 'hotel';
   plainRoof?: boolean;
   shop?: ShopType;

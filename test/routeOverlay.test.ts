@@ -13,8 +13,8 @@ function disposeBuild(b: RouteOverlayStaticBuild) {
 }
 
 describe('routeOverlay static geometry builder', () => {
-  it('builds lanes, barriers and start checkpoint on flat routes (legacy, test) without junction layers', () => {
-    for (const id of ['legacy', 'test'] as const) {
+  it('builds lanes, barriers and start checkpoint on flat routes (test) without junction layers', () => {
+    for (const id of ['test'] as const) {
       const route = getTrackDef(id).build();
       const built = buildRouteOverlayStatic(route);
       expect(built.lanes).not.toBeNull();
@@ -66,7 +66,7 @@ describe('routeOverlay static geometry builder', () => {
     disposeBuild(built);
   });
 
-  it('renders oncoming lanes and noTrafficSpawn ranges when authored on a NetworkRoute', () => {
+  it('renders oncoming lanes and jump ranges when authored on a NetworkRoute', () => {
     const barrier = (offset: number) => ({ offset, height: 4, thickness: 3 });
     const def: NetworkRouteDefinition = {
       startS: 20,
@@ -88,7 +88,7 @@ describe('routeOverlay static geometry builder', () => {
           id: 'e1',
           profile: 'twoWay',
           plan: [{ kind: 'line', from: [0, 0], to: [0, 100] }],
-          noTrafficSpawn: [{ startU: 20, endU: 60 }],
+          jumps: [{ startU: 20, endU: 60 }],
         },
         {
           id: 'e2',
@@ -115,7 +115,7 @@ describe('routeOverlay static geometry builder', () => {
     };
     const route = new NetworkRoute(def);
     const built = buildRouteOverlayStatic(route);
-    // 4 occurrence seams + startS (5 × 4 = 20) + noTrafficSpawn rails & ticks.
+    // 4 occurrence seams + startS (5 × 4 = 20) + jump rails & crossbars.
     expect(built.counts.markerSegments).toBeGreaterThan(20);
     // Verify both forward and oncoming lane colors appear in the lanes color attribute.
     const colAttr = built.lanes!.getAttribute('color');

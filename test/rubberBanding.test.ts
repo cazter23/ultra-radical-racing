@@ -14,7 +14,7 @@ function run(seed: number, enabled: boolean, strength = saved.strength) {
   const w = buildRaceWorld(defaultRaceSetup({ trackId: 'c1-shinkai-bay', seed, autopilot: true }));
   try {
     for (const [i, c] of w.cars.entries()) {
-      c.phys.placeAt(w.track.startS + (c === w.player ? 300 : 60 - i * 12), i % 2 ? 3.6 : -3.6);
+      c.phys.placeAt(w.track.startS + (c === w.player ? 420 : 60 - i * 12), i % 2 ? 3.6 : -3.6);
       c.phys.vx = Math.sin(c.phys.heading) * 60; c.phys.vz = Math.cos(c.phys.heading) * 60;
       c.phys.fwdSpeed = 60; c.phys.nitro = 0;
     }

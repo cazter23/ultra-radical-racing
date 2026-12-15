@@ -5,12 +5,11 @@ import type { DrivingRoute } from '../track/DrivingRoute';
 import { ELEVATION_TRACK } from '../track/elevationTrackDef';
 import { FlatRoute } from '../track/FlatRoute';
 import { JUNCTION_TRACK } from '../track/junctionTrackDef';
+import { KUROGANE_RIDGE_TRACK } from '../track/kuroganeRidgeDef';
 import { NetworkRoute } from '../track/NetworkRoute';
 import { SHINKAI_BAY_TRACK } from '../track/shinkaiBayDef';
 import { TEST_TRACK } from '../track/testTrackDef';
-import { Track } from '../track/Track';
 import type { CityDecorator, DistrictPass, DistrictPasses, NetworkRouteDefinition } from '../track/route';
-import { TWO_WAY_TRACK } from '../track/twoWayTrackDef';
 
 export interface TrackDef {
   readonly id: string;
@@ -25,14 +24,10 @@ export interface TrackDef {
   readonly defaultLook?: LookPresetId;
   readonly crewLiveries?: boolean;
   readonly rivalPace?: 'competitive';
-  readonly traffic: {
-    readonly allowed: boolean;
-    readonly densityMul?: number;
-  };
   readonly tags: readonly string[];
 }
 
-export const DEFAULT_TRACK_ID = 'legacy';
+export const DEFAULT_TRACK_ID = 'c1-shinkai-bay';
 
 // Established zoning for the original authored circuit. New circuits declare districtPass on their edges.
 export const SHINKAI_DISTRICT_PASSES = {
@@ -66,23 +61,12 @@ export function cityDecoratorFor(definition: NetworkRouteDefinition): CityDecora
 
 const trackDefs: readonly TrackDef[] = [
   {
-    id: 'legacy',
-    name: 'Legacy Loop',
-    selectable: false, colour: '#256484',
-    description: 'The original street circuit.',
-    build: () => new Track(),
-    defaultLaps: 3,
-    traffic: { allowed: true },
-    tags: [],
-  },
-  {
     id: 'test',
     name: 'Test Track',
     selectable: false, colour: '#755892',
     description: 'A flat handling course.',
     build: () => new FlatRoute(TEST_TRACK),
     defaultLaps: 3,
-    traffic: { allowed: true },
     tags: ['test-fixture'],
   },
   {
@@ -92,7 +76,6 @@ const trackDefs: readonly TrackDef[] = [
     description: 'Climb and cross over the lower road.',
     build: () => new NetworkRoute(ELEVATION_TRACK),
     defaultLaps: 3,
-    traffic: { allowed: true },
     tags: ['test-fixture'],
   },
   {
@@ -102,23 +85,12 @@ const trackDefs: readonly TrackDef[] = [
     description: 'Take the fork and rejoin the main road.',
     build: () => new NetworkRoute(JUNCTION_TRACK),
     defaultLaps: 3,
-    traffic: { allowed: true },
     tags: ['fixture'],
-  },
-  {
-    id: 'two-way',
-    name: 'Two-way Street',
-    selectable: false, colour: '#295593',
-    description: 'Watch for oncoming traffic.',
-    build: () => new FlatRoute(TWO_WAY_TRACK),
-    defaultLaps: 2,
-    traffic: { allowed: true },
-    tags: ['test-fixture'],
   },
   {
     id: 'c1-shinkai-bay',
     name: 'Shinkai Bay',
-    poster: { image: '/circuits/shinkai-bay.webp', subtitle: 'Waterfront circuit' },
+    poster: { image: 'circuits/shinkai-bay.webp', subtitle: 'Waterfront circuit' },
     selectable: true, colour: '#087e9a',
     description: 'Sweep through the city and across the bay.',
     biome: 'neoTokyo',
@@ -127,8 +99,22 @@ const trackDefs: readonly TrackDef[] = [
     rivalPace: 'competitive',
     build: () => new NetworkRoute(SHINKAI_BAY_TRACK),
     defaultLaps: 3,
-    traffic: { allowed: true },
     tags: ['city'],
+  },
+  {
+    id: 'c2-kurogane-ridge',
+    name: 'Kurogane Ridge',
+    poster: { image: 'circuits/kurogane-ridge.webp', subtitle: 'Coastal ridge & viaduct' },
+    selectable: true,
+    colour: '#1e90ff',
+    description: 'Coastal neon touge, dual-branch split and cable-stayed bay span.',
+    biome: 'coastal',
+    defaultLook: 'night',
+    crewLiveries: true,
+    rivalPace: 'competitive',
+    build: () => new NetworkRoute(KUROGANE_RIDGE_TRACK),
+    defaultLaps: 3,
+    tags: ['city', 'coastal'],
   },
 ];
 

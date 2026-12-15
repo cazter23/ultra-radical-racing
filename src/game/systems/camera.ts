@@ -11,31 +11,36 @@ import type { World } from '../world';
  * Frame system 2: chase camera. Wall-hit shake and the phase 1 kicks (upshift, nitro ignition)
  * come from events, player only. Speed shake and acceleration lag live inside the camera.
  */
-export function cameraSystem(world: World<Car>, bus: GameBus, camera: THREE.PerspectiveCamera) {
+export function cameraSystem(
+  world: World<Car>,
+  bus: GameBus,
+  camera: THREE.PerspectiveCamera,
+  targetCar: Car = world.player,
+) {
   const chase = new ChaseCamera(camera);
   bus.on('wallHit', ({ car, impact }) => {
-    if (car === world.player && impact > 3) chase.addShake(Math.min(1, impact / 25));
+    if (car === targetCar && impact > 3) chase.addShake(Math.min(1, impact / 25));
   });
   // Landing is impact feedback like wallHit, so it ignores FX.enabled (decision 0011 §5).
   bus.on('landing', ({ car, impact }) => {
-    if (car === world.player && impact > 3) chase.addShake(Math.min(1, impact / 25));
+    if (car === targetCar && impact > 3) chase.addShake(Math.min(1, impact / 25));
   });
   // Car/traffic crash shake is impact feedback like wallHit/landing (decision 0012 §4).
   bus.on('carHit', ({ a, b, impulse }) => {
-    if ((a === world.player || b === world.player) && impulse > 1.5) chase.addShake(Math.min(1, impulse / 18));
+    if ((a === targetCar || b === targetCar) && impulse > 1.5) chase.addShake(Math.min(1, impulse / 18));
   });
   bus.on('gearShift', ({ car, up }) => {
     chase.effectsOn = FX.enabled;
-    if (car === world.player && up) chase.kick(CAMERA.gearKickFov, CAMERA.gearKickShake, CAMERA.gearKickBack);
+    if (car === targetCar && up) chase.kick(CAMERA.gearKickFov, CAMERA.gearKickShake, CAMERA.gearKickBack);
   });
   bus.on('nitroStart', ({ car }) => {
     chase.effectsOn = FX.enabled;
-    if (car === world.player) chase.kick(CAMERA.nitroKickFov, CAMERA.nitroKickShake, CAMERA.nitroKickBack);
+    if (car === targetCar) chase.kick(CAMERA.nitroKickFov, CAMERA.nitroKickShake, CAMERA.nitroKickBack);
   });
   const system: System = {
     frame(dt) {
       chase.effectsOn = FX.enabled;
-      chase.update(world.player, dt);
+      chase.update(targetCar, dt);
     },
   };
   return { system, chase };

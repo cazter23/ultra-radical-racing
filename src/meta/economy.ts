@@ -11,11 +11,15 @@ export const STARTER_PARTS = [
   'paint:sunset-orange',
   'paint:bay-blue',
   'paint:pearl-white',
+  'finish:stock',
   'wheel:stock',
   'rim:stock',
+  'tyre:stock',
   'caliper:stock',
   'stance:stock',
   'livery:clean', 'livery:apex', 'livery:redshift', 'livery:pixel', 'livery:skyline-twin',
+  'accent:stock',
+  'kit:stock',
   'wing:stock',
   'head:xenon',
   'glow:stock',
@@ -57,11 +61,30 @@ export const PART_PRICES: Record<string, number> = {
   'paint:candy-red': 1600,
   'paint:gold-rush': 1600,
   'paint:midnight-teal': 1600,
+  'paint:obsidian': 1400,
+  'paint:midnight-purple': 2600,
+  'paint:bayside-blue': 1800,
+  'paint:signal-lime': 1200,
+  'paint:deep-emerald': 1800,
+  'paint:copper-bronze': 1600,
+  'paint:hyper-magenta': 2200,
+  'paint:liquid-titanium': 3200,
+  // Paint Finishes
+  'finish:stock': 0,
+  'finish:gloss': 600,
+  'finish:metallic': 900,
+  'finish:satin': 1100,
+  'finish:matte': 1100,
+  'finish:pearl': 1500,
+  'finish:chameleon': 2800,
+  'finish:chrome': 3400,
   // Wheels
   'wheel:stock': 0,
   'wheel:te37': 1800,
   'wheel:dish': 2400,
   'wheel:turbine': 3200,
+  'wheel:mesh': 2800,
+  'wheel:cyber': 3600,
   // Rim finishes
   'rim:stock': 0,
   'rim:gunmetal': 700,
@@ -70,6 +93,17 @@ export const PART_PRICES: Record<string, number> = {
   'rim:bronze': 1100,
   'rim:gold': 1100,
   'rim:chrome': 1100,
+  'rim:bronze-lip': 1500,
+  'rim:black-lip': 1500,
+  'rim:gunmetal-lip': 1500,
+  'rim:gold-lip': 1700,
+  'rim:anodized-cyan': 1900,
+  // Tyre Wall
+  'tyre:stock': 0,
+  'tyre:tread7': 800,
+  'tyre:whitewall': 900,
+  'tyre:neon-cyan': 1600,
+  'tyre:neon-magenta': 1600,
   // Calipers
   'caliper:stock': 0,
   'caliper:red': 500,
@@ -77,6 +111,7 @@ export const PART_PRICES: Record<string, number> = {
   'caliper:cyan': 500,
   'caliper:magenta': 500,
   'caliper:yellow': 500,
+  'caliper:lime': 650,
   // Stance
   'stance:stock': 0,
   'stance:lowered': 1200,
@@ -92,6 +127,25 @@ export const PART_PRICES: Record<string, number> = {
   'livery:heat-split': 2600,
   'livery:cyber-circuit': 3000,
   'livery:kanjo': 3500,
+  'livery:akiba-drift': 3200,
+  'livery:two-tone': 2400,
+  'livery:full-carbon': 3800,
+  // Livery Accent
+  'accent:stock': 0,
+  'accent:cyan': 600,
+  'accent:magenta': 600,
+  'accent:cobalt': 600,
+  'accent:white': 500,
+  'accent:gold': 700,
+  'accent:lime': 700,
+  'accent:crimson': 600,
+  'accent:carbon': 500,
+  'accent:chrome': 900,
+  // Body Kits
+  'kit:stock': 0,
+  'kit:street': 2200,
+  'kit:widebody': 3600,
+  'kit:cyber': 4200,
   // Wings
   'wing:stock': 0,
   'wing:none': 750,
@@ -101,6 +155,8 @@ export const PART_PRICES: Record<string, number> = {
   'head:xenon': 0,
   'head:yellow': 750,
   'head:ice': 750,
+  'head:cyan': 950,
+  'head:violet': 950,
   // Underglow
   'glow:stock': 0,
   'glow:blue': 0,
@@ -154,7 +210,6 @@ export interface RiskBreakdown {
 
 export function computeRisk(opts: {
   difficulty: RaceDifficulty;
-  traffic: boolean;
   look?: LookPresetId;
   rivals: number;
 }): RiskBreakdown {
@@ -167,11 +222,6 @@ export function computeRisk(opts: {
   } else if (opts.difficulty === 'hard') {
     mult += 0.5;
     tags.push({ label: 'Difficulty', detail: 'Hard', delta: 0.5 });
-  }
-
-  if (opts.traffic) {
-    mult += 0.35;
-    tags.push({ label: 'Traffic', detail: 'On', delta: 0.35 });
   }
 
   if (opts.look === 'goldenHour') {
@@ -204,17 +254,62 @@ export function lapPurseScale(laps: number): number {
   return 0.55 + 0.15 * Math.max(1, Math.min(laps, 10));
 }
 
+export function riskDeltaForOption(key: 'difficulty' | 'look' | 'rivals', value: string | number): number {
+  if (key === 'difficulty') {
+    return value === 'easy' ? -0.3 : value === 'hard' ? 0.5 : 0;
+  }
+  if (key === 'look') {
+    return value === 'goldenHour' ? 0.05 : value === 'dusk' ? 0.1 : value === 'night' ? 0.15 : 0;
+  }
+  const n = Number(value);
+  if (n === 0) return -0.4;
+  if (n <= 2) return -0.15;
+  if (n >= 5) return 0.1;
+  return 0;
+}
+
+export function estimatePodiumPurses(opts: {
+  laps: number;
+  difficulty: RaceDifficulty;
+  look?: LookPresetId;
+  rivals: number;
+}): { first: number; second: number; third: number; lapScale: number; multiplier: number } {
+  const lapScale = lapPurseScale(opts.laps);
+  const { multiplier } = computeRisk(opts);
+  const scalePurse = (rawBase: number) => {
+    const basePurse = Math.round((rawBase * lapScale) / 50) * 50;
+    return Math.round((basePurse * multiplier) / 10) * 10;
+  };
+  if (opts.rivals === 0) {
+    return { first: scalePurse(250), second: 0, third: 0, lapScale, multiplier };
+  }
+  return {
+    first: scalePurse(POSITION_PURSES[0]),
+    second: scalePurse(POSITION_PURSES[1]),
+    third: scalePurse(POSITION_PURSES[2]),
+    lapScale,
+    multiplier,
+  };
+}
+
+export function estimateRaceDurationSec(trackLengthMeters: number, laps: number, topSpeedMs: number): number {
+  return Math.round((trackLengthMeters * Math.max(1, laps)) / Math.max(20, topSpeedMs * 0.68));
+}
+
+export function formatDurationApprox(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  return `~${mins}:${String(rem).padStart(2, '0')}`;
+}
+
 export function estimateFirstPlacePurse(opts: {
   laps: number;
   difficulty: RaceDifficulty;
-  traffic: boolean;
   look?: LookPresetId;
   rivals: number;
 }): number {
-  const rawBase = opts.rivals === 0 ? 250 : 1100;
-  const basePurse = Math.round((rawBase * lapPurseScale(opts.laps)) / 50) * 50;
-  const { multiplier } = computeRisk(opts);
-  return Math.round((basePurse * multiplier) / 10) * 10;
+  return estimatePodiumPurses(opts).first;
 }
 
 export interface RaceTelemetrySnapshot {
@@ -377,7 +472,6 @@ export function calculateRacePayout(
   const subtotal = basePurse + styleLines.reduce((sum, line) => sum + line.amount, 0);
   const risk = computeRisk({
     difficulty: setup.difficulty ?? 'normal',
-    traffic: setup.traffic.enabled,
     look: setup.look,
     rivals,
   });

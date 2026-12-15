@@ -483,12 +483,13 @@ const SHUTO_DEF: TransitLineDef = {
   carriageWidth: 2.90,
   carriageHeight: 3.25,
   bogieOffset: 5.5,
-  phaseOffset: 22.0,
+  // Period = 15.0 s so competitive ~44 s laps (crossing Skyway at t = 23-28 s) reliably catch Shuto Express.
+  phaseOffset: 9.5,
   accelDuration: 2.0,
   cruiseSpeed: 42,
   brakeDuration: 2.0,
   dwellDuration: 0,
-  recycleHold: 26.0 - shutoMotionDur,
+  recycleHold: 15.0 - shutoMotionDur,
 };
 
 // World-space routes for the Shinkai city decorator.

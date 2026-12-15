@@ -75,16 +75,45 @@ export interface BlockedBarricadePlacement {
   barricadeSetback: number;
   visualLength: number;
   blockerStyle: 'roadworks' | 'bollards' | 'truck' | 'portGate';
+  /** Set on head-on T-walls: -1 = race turns left, +1 = race turns right. */
+  turnDir?: -1 | 1;
 }
 
 /** Returns exact world barricade placements for every BlockedSideStreet on a NetworkRoute. */
 export function getBlockedBarricadePlacements(route: NetworkRoute): BlockedBarricadePlacement[] {
   const out: BlockedBarricadePlacement[] = [];
+  const raceEdges = new Set(route.occurrences.map(o => o.edgeId));
   for (const junc of route.junctions) {
     for (const arm of junc.blockedArms) {
       const dl = Math.hypot(arm.dirXZ[0], arm.dirXZ[1]) || 1;
       const dx = arm.dirXZ[0] / dl;
       const dz = arm.dirXZ[1] / dl;
+
+      let turnDir: -1 | 1 | undefined;
+      for (const ap of junc.definition.approaches) {
+        if (!raceEdges.has(ap.edgeId) || junc.internalViaEdgeIds.includes(ap.edgeId)) continue;
+        const inEdge = route.edgeById(ap.edgeId);
+        if (!inEdge) continue;
+        const last = inEdge.sampleCount - 1;
+        const inX = ap.attach === 'end' ? inEdge.planTx[last] : -inEdge.planTx[0];
+        const inZ = ap.attach === 'end' ? inEdge.planTz[last] : -inEdge.planTz[0];
+        if (inX * dx + inZ * dz <= 0.65) continue;
+
+        const conn = junc.definition.connectors.find(
+          c => c.fromEdgeId === ap.edgeId && !c.offRoute && raceEdges.has(c.toEdgeId),
+        );
+        const outEdge = conn ? route.edgeById(conn.toEdgeId) : undefined;
+        const outAp = outEdge ? junc.definition.approaches.find(a => a.edgeId === outEdge.id) : undefined;
+        if (!outEdge || !outAp) continue;
+        const outLast = outEdge.sampleCount - 1;
+        const outX = outAp.attach === 'start' ? outEdge.planTx[0] : -outEdge.planTx[outLast];
+        const outZ = outAp.attach === 'start' ? outEdge.planTz[0] : -outEdge.planTz[outLast];
+        const rightDot = outX * -inZ + outZ * inX;
+        if (rightDot > 0.3) turnDir = 1;
+        else if (rightDot < -0.3) turnDir = -1;
+        if (turnDir) break;
+      }
+
       out.push({
         junctionId: junc.id,
         armId: arm.id,
@@ -98,6 +127,7 @@ export function getBlockedBarricadePlacements(route: NetworkRoute): BlockedBarri
         barricadeSetback: arm.barricadeSetback,
         visualLength: arm.visualLength,
         blockerStyle: arm.blockerStyle,
+        ...(turnDir !== undefined ? { turnDir } : {}),
       });
     }
   }
@@ -625,6 +655,15 @@ function appendEdgeStripe(
   }
 }
 
+/** Copy of the lane samples with every lane running forward. For paint only: route and AI lane metadata stay as authored. */
+function oneWayPaintLanes(lanesByEdge: ReadonlyMap<string, readonly (readonly Lane[])[]>) {
+  const painted = new Map<string, readonly (readonly Lane[])[]>();
+  for (const [id, samples] of lanesByEdge) {
+    painted.set(id, samples.map(lanes => lanes.map(l => ({ ...l, direction: 1 as const }))));
+  }
+  return painted;
+}
+
 /** Emits all street road markings: edge lines, white lane dashes, double-yellow opposing dividers, stop bars & stub dashes. */
 function appendAllMarkings(
   route: NetworkRoute,
@@ -1062,7 +1101,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
   const group = new THREE.Group();
   group.name = 'network-city';
 
-  const mats = createStreetMaterials(false);
+  const mats = createStreetMaterials(false, route.definition.cityDecorator === 'kurogane-ridge' ? 'coastal' : 'standard');
   const H = TRACK.wallHeight;
   const placeholderBarricades = options?.placeholderBarricades ?? true;
   const placeholderViaducts = options?.placeholderViaducts ?? true;
@@ -1106,7 +1145,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
   // 3. Markings: yellow left edge + double-yellow opposing dividers; white right edge + dashes + stop bars (2 draw calls)
   const yellowBuilder = new GeoBuilder(false);
   const whiteBuilder = new GeoBuilder(false);
-  appendAllMarkings(route, yellowBuilder, whiteBuilder, lanesByEdge);
+  appendAllMarkings(route, yellowBuilder, whiteBuilder, route.definition.paintOneWay ? oneWayPaintLanes(lanesByEdge) : lanesByEdge);
 
   if (!yellowBuilder.empty) {
     const yellowMesh = new THREE.Mesh(yellowBuilder.build(), mats.yellowMarkMat);

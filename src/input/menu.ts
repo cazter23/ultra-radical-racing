@@ -1,16 +1,32 @@
 export type Device = 'keyboard' | number;
-export type Action = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'start';
+export type Action = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'start' | 'tabPrev' | 'tabNext';
 const keys: Record<string, Action> = {
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
   KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
+  KeyQ: 'tabPrev', KeyE: 'tabNext',
   Enter: 'confirm', NumpadEnter: 'confirm', Space: 'confirm', Escape: 'back', Backspace: 'back',
 };
-const bindings = { confirm: 0, back: 1, start: 9, up: 12, down: 13, left: 14, right: 15 };
+const bindings = { confirm: 0, back: 1, tabPrev: 4, tabNext: 5, start: 9, up: 12, down: 13, left: 14, right: 15 };
 const actions = Object.keys(bindings) as Action[];
+let menuPaused = false;
+
+/** Temporarily yields keyboard/gamepad menu capture (e.g. while listening for a key rebind). */
+export function setMenuInputPaused(paused: boolean) {
+  menuPaused = paused;
+}
 
 /** Capture before the racing keyboard. A held button cannot activate the following screen. */
 export function menuInput(active: () => boolean, send: (action: Action, device: Device) => void) {
   const key = (e: KeyboardEvent) => {
+    if (menuPaused) return;
+    const target = e.target as Element | null;
+    if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || (target as HTMLElement).isContentEditable)) {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        (target as HTMLElement).blur();
+      }
+      return;
+    }
     if (!active() && e.code !== 'Escape') return;
     e.stopImmediatePropagation();
     const action = keys[e.code];
@@ -21,6 +37,10 @@ export function menuInput(active: () => boolean, send: (action: Action, device: 
   const held = new Map<number, number>();
   let raf = 0;
   const poll = () => {
+    if (menuPaused) {
+      raf = requestAnimationFrame(poll);
+      return;
+    }
     const pads = navigator.getGamepads?.() ?? [];
     for (let i = 0; i < pads.length; i++) {
       const pad = pads[i];
@@ -42,6 +62,7 @@ export function menuInput(active: () => boolean, send: (action: Action, device: 
   window.addEventListener('keydown', key, true);
   raf = requestAnimationFrame(poll);
   return () => {
+    menuPaused = false;
     window.removeEventListener('keydown', key, true);
     cancelAnimationFrame(raf);
     held.clear();

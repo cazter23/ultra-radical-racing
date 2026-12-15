@@ -1,6 +1,10 @@
+import type { GarageCue } from '../audio/garageSfx';
+import type { UiCue } from '../audio/uiSfx';
 import type { CarLoadout } from '../car/customization';
-import type { Shot } from '../car/showroom';
+import type { GarageFocus, Shot } from '../car/showroom';
 import type { RaceSetup } from '../game/raceSetup';
+import type { ClientSession } from '../net/ClientSession';
+import type { HostSession } from '../net/HostSession';
 import type { Action, Device } from '../input/menu';
 import type { Mode, Options } from '../meta/catalog';
 import type { GarageState } from '../meta/garage';
@@ -20,11 +24,16 @@ export interface Context {
   settings: Settings;
   garage: GarageState;
   saveGarage(): void;
+  reloadGarage?(): void;
   applySettings(): void;
   preview(loadout: CarLoadout, shot?: Shot): void;
+  setFocus?(focus: GarageFocus): void;
   setLook?(look: LookPresetId): void;
-  start(setup: RaceSetup): void;
-  home(setup?: boolean): void;
+  playGarageSfx?(cue: GarageCue, carId?: string): void;
+  playUiSfx?(cue: UiCue, ratio?: number): void;
+  start(setup: RaceSetup, netSession?: HostSession | ClientSession): void;
+  home(target?: boolean | 'sp' | 'split' | 'garage'): void;
+  leaveOnlineRoom?(): void;
   resume(): void;
   retry(): void;
 }

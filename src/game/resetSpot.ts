@@ -1,6 +1,7 @@
 // Where an R reset puts the player across the road. Node-safe.
 import { CAR_HALF_LENGTH, CAR_HALF_WIDTH } from '../car/carBody';
 import type { CarPhysics } from '../car/CarPhysics';
+import { NetworkRoute } from '../track/NetworkRoute';
 import { createSection } from '../track/route';
 import type { World } from './world';
 
@@ -22,19 +23,22 @@ function nearestGap(world: World, car: CarPhysics, x: number, y: number, z: numb
     best = Math.min(best, Math.hypot(o.x - x, o.z - z));
   };
   for (const o of world.physList) check(o);
-  const traffic = world.traffic?.avoidanceObstacles;
-  if (traffic) for (const o of traffic) check(o.phys);
   return best;
 }
 
 /**
  * Lateral offset for resetting `car` at route distance `s`: the centreline when nothing is within
  * `CLEARANCE`, otherwise the nearest-to-centre clear spot across the road, otherwise the spot farthest
- * from every other entrant, civilian and wreck on the same deck. The reset never changes `s`, so race
+ * from every other entrant on the same deck. The reset never changes `s`, so race
  * progress and checkpoints are unaffected.
  */
 export function resetLateral(world: World, car: CarPhysics, s: number): number {
-  const sec = world.track.sampleAt(s, section);
+  const splitId = world.track instanceof NetworkRoute
+    ? world.track.legalSplitIdForHint(car.routeProjection.hint)
+    : undefined;
+  const sec = splitId
+    ? (world.track as NetworkRoute).sampleBranchAtCanonicalS(splitId, s, section)
+    : world.track.sampleAt(s, section);
   const minLat = -Math.max(0, sec.leftWidth - CAR_HALF_WIDTH - EDGE_MARGIN);
   const maxLat = Math.max(0, sec.rightWidth - CAR_HALF_WIDTH - EDGE_MARGIN);
   const y = sec.position.y;

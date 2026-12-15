@@ -53,11 +53,6 @@ export const DEFAULT_CAR: CarDef = {
   },
 };
 
-export const CIVILIAN_CAR: CarDef = {
-  ...DEFAULT_CAR, id: 'civilian', name: 'Civilian', tagline: 'Built for the daily drive.',
-  stats: { ...DEFAULT_CAR.stats }, paints: [...CAR_COLORS],
-};
-
 const BREAKER_GT: CarDef = {
   ...DEFAULT_CAR,
   id: 'breaker-gt',
@@ -209,7 +204,6 @@ export const CARS: Record<string, CarDef> = {
   [STRADA_EVO.id]: STRADA_EVO,
   [VECTOR_S.id]: VECTOR_S,
   [SOLSTICE_LM.id]: SOLSTICE_LM,
-  [CIVILIAN_CAR.id]: CIVILIAN_CAR,
   // Legacy dev URLs and loadouts.
   default: DEFAULT_CAR,
   'test-quick': BREAKER_GT,

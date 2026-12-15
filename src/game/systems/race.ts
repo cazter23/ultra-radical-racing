@@ -30,16 +30,24 @@ export interface RaceResult {
   readonly lapTimes: readonly number[];
 }
 
+export interface PlayerRaceMeta {
+  wrongWay: boolean;
+  gapAhead: number | null;
+  gapBehind: number | null;
+}
+
 export interface RaceState {
   phase: RacePhase;
   /** Seconds remaining in the countdown (0 once racing). */
   countdownLeft: number;
   /** Race clock in seconds since `raceStart` (0 during countdown). */
   elapsed: number;
-  /** Last measured interval to the adjacent cars in the standings (s), or null without a shared marker. */
+  /** Last measured interval to the adjacent cars in the standings (s) for `world.player`, or null without a shared marker. */
   gapAhead: number | null;
   gapBehind: number | null;
   wrongWay: boolean;
+  /** Per-human-player HUD/status tracking (keyed by player `CarEntity`). */
+  byPlayer: Map<CarEntity, PlayerRaceMeta>;
   /** Per-car race state, keyed by CarEntity. */
   cars: Map<CarEntity, CarRaceState>;
   /** Cars ordered by current standing (index 0 = 1st). */
@@ -111,7 +119,9 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
   const cpSection = createSection();
   /** True when the car's projected lateral lies on the race ribbon at its own route distance. */
   function onOwnRibbon(p: CarPhysics, s: number): boolean {
-    const here = world.track.sampleAt(s, cpSection);
+    const here = world.track instanceof NetworkRoute
+      ? world.track.sampleForProjection(p.routeProjection, cpSection)
+      : world.track.sampleAt(s, cpSection);
     const lat = p.proj.lateral;
     return lat >= -here.leftWidth && lat <= here.rightWidth;
   }
@@ -119,6 +129,13 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
     const lap = Math.floor(progress / L);
     const local = progress - lap * L;
     return lap * L + (checkpoints.find(s => s > local + EPS) ?? L);
+  }
+
+  interface PlayerWrongWay {
+    backwardsFor: number;
+    forwardsFor: number;
+    heldFor: number;
+    meta: PlayerRaceMeta;
   }
 
   let carsMap!: Map<CarEntity, CarRaceState>;
@@ -129,10 +146,7 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
   let markerSpacing = 0;
   let markerFinish = 0;
   let firstMarker = 0;
-  let backwardsFor = 0;
-  let forwardsFor = 0;
-  /** Seconds the player's progress has been held at a checkpoint it has not confirmed (network routes). */
-  let heldFor = 0;
+  const playerTrack = new Map<CarEntity, PlayerWrongWay>();
   const trackerByCar = new Map<CarEntity, CarTracker>();
 
   function resetMarkers(spacing: number, finish: number, time: number) {
@@ -150,6 +164,9 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
       }
     }
     race.gapAhead = race.gapBehind = null;
+    for (const pt of playerTrack.values()) {
+      pt.meta.gapAhead = pt.meta.gapBehind = null;
+    }
   }
 
   function recordMarkers(t: CarTracker, previous: number, ds: number, elapsed: number, dt: number) {
@@ -170,50 +187,64 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
   }
 
   function updateGaps() {
-    const player = trackerByCar.get(world.player)!;
-    const position = player.state.position - 1;
-    const ahead = race.standings[position - 1];
-    const behind = race.standings[position + 1];
-    if (player.state.finishTime !== null) {
-      race.gapAhead = ahead?.finishTime != null ? Math.max(0, player.state.finishTime - ahead.finishTime) : null;
-      race.gapBehind = null;
-    } else {
-      race.gapAhead = ahead ? interval(player, trackerByCar.get(ahead.car)!) : null;
-      race.gapBehind = behind ? interval(trackerByCar.get(behind.car)!, player) : null;
+    for (const playerCar of world.players) {
+      const tracker = trackerByCar.get(playerCar)!;
+      const pt = playerTrack.get(playerCar)!;
+      const position = tracker.state.position - 1;
+      const ahead = race.standings[position - 1];
+      const behind = race.standings[position + 1];
+      if (tracker.state.finishTime !== null) {
+        pt.meta.gapAhead = ahead?.finishTime != null ? Math.max(0, tracker.state.finishTime - ahead.finishTime) : null;
+        pt.meta.gapBehind = null;
+      } else {
+        pt.meta.gapAhead = ahead ? interval(tracker, trackerByCar.get(ahead.car)!) : null;
+        pt.meta.gapBehind = behind ? interval(trackerByCar.get(behind.car)!, tracker) : null;
+      }
+    }
+    const primary = playerTrack.get(world.player)?.meta;
+    if (primary) {
+      race.gapAhead = primary.gapAhead;
+      race.gapBehind = primary.gapBehind;
     }
   }
 
-  function setWrongWay(on: boolean) {
-    if (race.wrongWay === on) return;
-    race.wrongWay = on;
-    bus.emit('wrongWay', { car: world.player, on });
+  function setWrongWay(car: CarEntity, pt: PlayerWrongWay, on: boolean) {
+    if (pt.meta.wrongWay === on) return;
+    pt.meta.wrongWay = on;
+    if (car === world.player) race.wrongWay = on;
+    bus.emit('wrongWay', { car, on });
   }
 
   function updateWrongWay(dt: number) {
-    if (race.phase !== 'racing' || carsMap.get(world.player)!.finishTime !== null) {
-      backwardsFor = forwardsFor = heldFor = 0;
-      setWrongWay(false);
-      return;
+    for (const playerCar of world.players) {
+      const pt = playerTrack.get(playerCar)!;
+      if (race.phase !== 'racing' || carsMap.get(playerCar)!.finishTime !== null) {
+        pt.backwardsFor = pt.forwardsFor = pt.heldFor = 0;
+        setWrongWay(playerCar, pt, false);
+        continue;
+      }
+      // Off course: progress held at a skipped checkpoint (an off-route branch such as Shinkai Bay's
+      // midtownBranch). Driving on never confirms it, so it warns as going backwards does until the
+      // player turns back and crosses the checkpoint on the road.
+      const tracker = trackerByCar.get(playerCar)!;
+      const held = checkpoints.length > 0 && tracker.state.progress >= tracker.nextCheckpoint - EPS;
+      pt.heldFor = held ? pt.heldFor + dt : 0;
+      const offCourse = pt.heldFor + EPS >= RACE.wrongWaySeconds;
+      const p = playerCar.phys;
+      const along = p.vx * p.proj.tx + p.vz * p.proj.tz;
+      if (along < 0 && Math.hypot(p.vx, p.vz) > RACE.wrongWayMinSpeed) {
+        pt.backwardsFor += dt;
+        pt.forwardsFor = 0;
+        if (pt.backwardsFor + EPS >= RACE.wrongWaySeconds) setWrongWay(playerCar, pt, true);
+      } else {
+        pt.backwardsFor = 0;
+        pt.forwardsFor = along > 0 ? pt.forwardsFor + dt : 0;
+        if (!offCourse && pt.forwardsFor + EPS >= RACE.wrongWayClearSeconds) setWrongWay(playerCar, pt, false);
+      }
+      if (offCourse) setWrongWay(playerCar, pt, true);
     }
-    // Off course: progress held at a skipped checkpoint (an off-route branch such as Shinkai Bay's
-    // midtownBranch). Driving on never confirms it, so it warns as going backwards does until the
-    // player turns back and crosses the checkpoint on the road.
-    const tracker = trackerByCar.get(world.player)!;
-    const held = checkpoints.length > 0 && tracker.state.progress >= tracker.nextCheckpoint - EPS;
-    heldFor = held ? heldFor + dt : 0;
-    const offCourse = heldFor + EPS >= RACE.wrongWaySeconds;
-    const p = world.player.phys;
-    const along = p.vx * p.proj.tx + p.vz * p.proj.tz;
-    if (along < 0 && Math.hypot(p.vx, p.vz) > RACE.wrongWayMinSpeed) {
-      backwardsFor += dt;
-      forwardsFor = 0;
-      if (backwardsFor + EPS >= RACE.wrongWaySeconds) setWrongWay(true);
-    } else {
-      backwardsFor = 0;
-      forwardsFor = along > 0 ? forwardsFor + dt : 0;
-      if (!offCourse && forwardsFor + EPS >= RACE.wrongWayClearSeconds) setWrongWay(false);
-    }
-    if (offCourse) setWrongWay(true);
+    const primary = playerTrack.get(world.player)?.meta;
+    if (primary) race.wrongWay = primary.wrongWay;
   }
 
   function initRace() {
@@ -221,7 +252,14 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
     carsMap = new Map<CarEntity, CarRaceState>();
     trackers = [];
     trackerByCar.clear();
-    backwardsFor = forwardsFor = heldFor = 0;
+    playerTrack.clear();
+
+    const byPlayer = new Map<CarEntity, PlayerRaceMeta>();
+    for (const playerCar of world.players) {
+      const meta: PlayerRaceMeta = { wrongWay: false, gapAhead: null, gapBehind: null };
+      byPlayer.set(playerCar, meta);
+      playerTrack.set(playerCar, { backwardsFor: 0, forwardsFor: 0, heldFor: 0, meta });
+    }
 
     for (const car of world.cars) {
       const progress = wrappedDelta(world.track.startS, car.phys.s, L);
@@ -253,6 +291,7 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
       gapAhead: null,
       gapBehind: null,
       wrongWay: false,
+      byPlayer,
       cars: carsMap,
       standings,
       results: null,
@@ -365,7 +404,11 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
           } else if (st.progress + ds >= t.nextCheckpoint - EPS) {
             const checkpointS = world.track.wrapS(world.track.startS + t.nextCheckpoint);
             const distanceAfter = wrappedDelta(checkpointS, s, L);
-            const at = world.track.sampleAt(checkpointS, cpSection);
+            const onBranch = world.track instanceof NetworkRoute
+              && world.track.legalSplitIdForHint(p.routeProjection.hint) !== undefined;
+            const at = onBranch
+              ? (world.track as NetworkRoute).sampleForProjection(p.routeProjection, cpSection)
+              : world.track.sampleAt(checkpointS, cpSection);
             const lat = p.proj.lateral;
             const onRoad = lat >= -(at.leftWidth + CHECKPOINT_LATERAL_MARGIN) && lat <= at.rightWidth + CHECKPOINT_LATERAL_MARGIN;
             if (onRoad && distanceAfter >= -EPS && distanceAfter <= maxStepDist) {
@@ -424,24 +467,40 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
         }
       }
 
-      const playerState = carsMap.get(world.player)!;
-      if (playerState.finishTime !== null) {
-        const allFinished = trackers.every((t) => t.state.finishTime !== null);
-        const graceElapsed = elapsed - playerState.finishTime >= RACE.finishGraceSeconds - EPS;
-        if (allFinished || graceElapsed) {
-          updateStandings(true);
-          updateGaps();
-          race.phase = 'finished';
-          const results: RaceResult[] = race.standings.map((st) => ({
-            car: st.car,
-            position: st.position,
-            finishTime: st.finishTime,
-            progress: st.progress,
-            lapTimes: [...st.lapTimes],
-          }));
-          race.results = results;
-          bus.emit('raceFinish', { results });
+      let shouldFinish = false;
+      if (world.players.length === 1) {
+        const playerState = carsMap.get(world.player)!;
+        if (playerState.finishTime !== null) {
+          const allFinished = trackers.every((t) => t.state.finishTime !== null);
+          const graceElapsed = elapsed - playerState.finishTime >= RACE.finishGraceSeconds - EPS;
+          shouldFinish = allFinished || graceElapsed;
         }
+      } else {
+        let firstHumanFinish: number | null = null;
+        let allHumansFinished = true;
+        for (const p of world.players) {
+          const ft = carsMap.get(p)!.finishTime;
+          if (ft === null) allHumansFinished = false;
+          else if (firstHumanFinish === null || ft < firstHumanFinish) firstHumanFinish = ft;
+        }
+        const allCarsFinished = trackers.every((t) => t.state.finishTime !== null);
+        const graceElapsed = firstHumanFinish !== null && elapsed - firstHumanFinish >= RACE.mpFinishGraceSeconds - EPS;
+        shouldFinish = allCarsFinished || allHumansFinished || graceElapsed;
+      }
+
+      if (shouldFinish) {
+        updateStandings(true);
+        updateGaps();
+        race.phase = 'finished';
+        const results: RaceResult[] = race.standings.map((st) => ({
+          car: st.car,
+          position: st.position,
+          finishTime: st.finishTime,
+          progress: st.progress,
+          lapTimes: [...st.lapTimes],
+        }));
+        race.results = results;
+        bus.emit('raceFinish', { results });
       }
     },
   };

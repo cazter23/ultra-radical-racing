@@ -18,7 +18,7 @@ const opt = (name, dflt) => { const i = args.indexOf(`--${name}`); return i >= 0
 const root = opt('root', fileURLToPath(new URL('../', import.meta.url)));
 const port = Number(opt('port', '5191'));
 const mode = opt('mode', 'igpu');
-const tracks = opt('tracks', 'legacy').split(',');
+const tracks = opt('tracks', 'c1-shinkai-bay').split(',');
 const variants = opt('variants', 'base').split(',');
 const FRAMES = Number(opt('frames', '300'));
 const query = opt('query', '');

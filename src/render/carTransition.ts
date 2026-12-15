@@ -58,11 +58,8 @@ export function carTransition(composer: EffectComposer) {
     pass.enabled = active && t < 1;
     pass.uniforms.progress.value = Math.min(t, 1);
   }
-  function remember(interrupted: boolean) {
-    // Keep the last preview on the GPU before input arrives. Freeze it during a blend,
-    // unless another input needs the current composite as its starting point.
-    if (started === undefined) pass.enabled = false;
-    if (pass.enabled && !interrupted) return;
+  function remember(capture = true) {
+    if (!capture) return;
     const { renderer } = composer;
     const { width, height } = renderer.domElement;
     if (!snapshot || snapshot.image.width !== width || snapshot.image.height !== height) {
@@ -70,10 +67,6 @@ export function carTransition(composer: EffectComposer) {
       snapshot = new THREE.FramebufferTexture(width, height);
       snapshot.minFilter = snapshot.magFilter = THREE.LinearFilter;
       pass.uniforms.previous.value = snapshot;
-      // Warm the shader with an identity frame as the picker opens.
-      pass.uniforms.progress.value = 1;
-      pass.enabled = true;
-      started = undefined;
     }
     renderer.copyFramebufferToTexture(snapshot);
     valid = true;

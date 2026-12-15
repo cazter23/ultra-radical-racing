@@ -27,12 +27,11 @@ A system is `{ step?(dt), frame?(dt, alpha, time), dispose?() }` ([`game/system.
 
 | # | System | Does |
 |---|---|---|
-| 1 | `traffic` | Spawns and updates optional civilians, pooled Rapier bodies and lane occupancy; refreshes reusable avoidance obstacles. No-op without traffic. |
-| 2 | `rivalAssistance` | Updates bounded catch-up modifiers for eligible rivals before they drive. |
-| 3 | `driving` | Sends player or AI `DriveInput` through shared `CarPhysics`; drives active civilians and holds entrants during countdown. |
-| 4 | `physics` | The sole Rapier `world.step()`. With traffic, handles deterministic contacts, wreck transitions, yaw kicks and pool pose sync. |
-| 5 | `nitro` | Fills drift, wall and car near-miss nitro; checks traffic near-misses when enabled. |
-| 6 | `eventDetection` | Converts state transitions and contacts into bus events. |
+| 1 | `rivalAssistance` | Updates bounded catch-up modifiers for eligible rivals before they drive. |
+| 2 | `driving` | Sends player or AI `DriveInput` through shared `CarPhysics`; holds entrants during countdown. |
+| 3 | `physics` | The sole Rapier `world.step()` (`stepCars`) for all race entrants. |
+| 4 | `nitro` | Fills drift, wall and rival car near-miss nitro. |
+| 5 | `eventDetection` | Converts state transitions and entrant contacts into bus events. |
 | 7 | `gears` | Updates cosmetic per-car gears and emits `gearShift`; never feeds physics. |
 | 8 | `race` | Countdown, progress, checkpoints, laps, standings, finish, intervals and wrong-way state. Entrants only. |
 | 9 | `dda` | Records clean player sector pace and updates race-local adaptive assistance telemetry. |
@@ -44,8 +43,7 @@ A system is `{ step?(dt), frame?(dt, alpha, time), dispose?() }` ([`game/system.
 | 1 | `visuals` | Interpolates car pose, slope/flight pitch, landing suspension, wheels and nitro visuals. |
 | 2 | `cityMotion` | Updates rail/transit, grid signals, tunnel lighting and city animation. |
 | 3 | `crowd` | Updates the player-following crowd shader. |
-| 4 | `trafficVisuals` | Optional with traffic: interpolates pooled civilian instanced meshes and wreck lights. |
-| 5 | `camera` | Chase camera, clearance, FOV, speed feel and impact response. |
+| 4 | `camera` | Chase camera, clearance, FOV, speed feel and impact response. |
 | 6 | `nitroFx` | Updates nitro bursts in shared effect pools. |
 | 7 | `windFx` | Spawns/updates wind debris and vapour in shared pools. |
 | 8 | `drivingFx` | Smoke, sparks, exhaust, trails, skids and road/car lighting. |
@@ -75,10 +73,8 @@ Order matters: visuals before camera (the camera follows the interpolated transf
 `game/world.ts` (Node-safe):
 
 ```ts
-World  { track, cars, physList, physics, player, time, contacts, inputs, drivetrains, race, traffic, dda, resetHooks }
+World  { track, cars, physList, physics, player, time, contacts, inputs, drivetrains, race, dda, resetHooks }
 CarEntity { phys: CarPhysics, role: 'player' | 'rival', driver: AIDriver | null }
-TrafficParticipant { phys: CarPhysics, role: 'traffic', slotId: number, generation: number }
-CarHitParticipant = CarEntity | TrafficParticipant
 ```
 
 The browser `Car` (`car/Car.ts`) is a `CarEntity` plus visuals (`vis`). `driver` is null when the keyboard drives the car. `world.cars` and `world.physList` stay strictly scoped to the six race entrants; when traffic is active, `world.traffic` (`TrafficRuntime | null`) holds the pooled civilian `CarPhysics` slots, `TrafficPool`, `TrafficSpawner` and the shared `VehicleLookup` (`id`, `slotId`, `role: 'player' | 'rival' | 'traffic'`, `generation`, `active`, `entrant`, `phys`, collider handle map). `world.physics` is the `PhysicsWorld` every car's body lives in; `createWorld` takes it from the cars and checks they share it. `world.time` is sim seconds, advanced once per fixed step. `world.inputs` holds the `DriveInput` each car used this step (set by `driving`), and `world.drivetrains` the cosmetic gear and rpm per car (owned by `gears`); audio reads both. `world.race` (`RaceState | null`, owned by `race`) holds `phase` (`'countdown' | 'racing' | 'finished'`), `countdownLeft`, `elapsed`, `gapAhead`/`gapBehind` (seconds or null), `wrongWay`, per-car `cars` map (`progress`, `lap`, `lapTimes`, `finishTime`, `position`), live `standings`, and final `results` once finished.
@@ -126,12 +122,13 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 |---|---|---|
 | `*/…Config.ts` | Tunables as mutable objects, one file per area, next to the code they tune (see below) | none |
 | `game/Game.ts` | Builds the race from `RaceSetup`, owns bus, system lists, loop and `dispose()`. Browser-only. | everything |
-| `ui/` | Title/Menu, screen stack, circuit posters, staged race entry and Garage/setup screens. | Game, showroom, input, raceSetup |
+| `ui/` | Title/Menu, screen stack, track atlas (atlas.ts), illustrated grid posters (racePrint.ts, kuroganePrint.ts, circuit.ts), staged race entry and Garage/setup screens. | Game, showroom, input, raceSetup |
 | `meta/garage.ts`, `meta/economy.ts` | `urr.garage.v1` builds, owned content, cash balance, purchases and race payouts. | car/customization, race events |
 | `meta/catalog.ts`, `meta/settings.ts` | Modes, 3 classes, track/car choices and `urr.settings.v1` graphics/audio/camera preferences. | tracks/registry, car/cars, render |
 | `input/menu.ts` | Keyboard/gamepad screen navigation and pause/back actions. | UI screen stack |
-| `car/models/` | Procedural model registry/builders for the six-car roster. | Three.js, car customization |
+| `car/models/` | Procedural model builders (`shapes.ts`, `extraShapes.ts`, `wheels.ts`, `bodyKits.ts`), PBR paint/chrome/glass shaders (`kit.ts`), crew graphics and 1024 px mixed-finish liveries. | Three.js, car customization |
 | `render/carMeetStage.ts`, `render/meet*.ts` | Menu parking area, workshop, display cars, animated guests and wet pavement. Showroom owns visibility, quality swaps and release. | Three.js, car models |
+| `render/garageBay.ts` | Coordinates the Bay 07 shell, lighting, tools, service lift, exterior, crew corner and loadout-driven displays for Garage and car selection. | Three.js, `garage*`, `meetKit`, `meetCars` |
 | `render/fx/`, `render/districtPasses/` | Driving effects and authored Shinkai district content. | Three.js, render config |
 | `game/raceSetup.ts` | `RaceSetup` contract, `defaultRaceSetup()`, `raceSetupFromSearch()`, deterministic seed derivation and Node-safe `buildRaceWorld(setup)`. Node-safe. | tracks/registry, grid, CarPhysics, PhysicsWorld, AIDriver, TrafficRuntime |
 | `tracks/registry.ts` | Track registry including `'legacy'`, `'test'`, `'two-way'`, `'elevation'`, `'junction'`, and `'c1-shinkai-bay'`; `getTrackDef()` / `findTrackDef()`. Node-safe. | Track, FlatRoute, NetworkRoute, track defs |
@@ -174,7 +171,7 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `render/tuningGarages.ts` | Crew headquarters (`REDSHIFT`, `PIXEL RIOT`, `APEX//01`), dedicated workshop atlas, shader-animated Akiba shutter/signage and drift-corner rubber buildup. | Harbour, city plan, crews, meetCars, Three.js |
 | `render/smartInfrastructure.ts` | Shinkai street technology, Shuto Skyway fittings, barrier delineators, overhead sun/shade portals and Bay Tunnel engineered interior with shader-driven fan rotors and travel-direction sequential lights. | Harbour, city plan, networkDecor, Three.js |
 | `render/tunnelLighting.ts` | Node-safe Bay Tunnel spatial sampler driving smooth portal contrast, arch rib rhythm and elevation-local bodywork lighting. | cityPlanning, smartInfrastructure |
-| `car/models/`, `car/customization.ts`, `car/showroom.ts`, `render/modelBackdrop.ts` | Procedural models, loadouts, standalone and menu previews, idle cameras and depth-tested model lettering. | Three.js, RENDER |
+| `car/models/`, `car/customization.ts`, `car/showroom.ts` | Procedural models, wheel/body-kit/paint loadouts, standalone and menu previews, idle/orbit cameras and Bay 07 studio stage. | Three.js, RENDER |
 | `ai/AIDriver.ts` | Pure-pursuit racing AI: per-driver cornering/braking/speed character, side-by-side overtaking with capsule clearance and hysteresis, wall-safe small mistakes, straight-line nitro, stuck reset, per-driver seeded RNG, and traffic/wreck avoidance (`TrafficObstacle`: closing-speed sight distance, rotated footprints, closing-gap prediction, narrow-street squeeze fallback, kinematic braking for both rivals and `?autopilot`; traffic-off paths stay bit-identical) | Track, CarPhysics (read), carBody |
 | `game/systems/dda.ts`, `ai/dda.ts` | After race progress, measures clean sectors against a calibrated Shinkai/default-car reference; publishes per-race requests and diagnostics for bounded rival assistance. | world, events, AI config |
 | `game/systems/rivalAssistance.ts` | Before driving, sends confirmed player-to-rival race gaps to bounded competitive catch-up; reset hooks clear intent. | world, AIDriver |
@@ -185,18 +182,21 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `render/districtPasses/`, `cityPlanning.ts`, `harbourArt.ts`, `stationArt.ts` | Passes keyed by name share district tags. Akiba, boulevard, docks, waterfront and station replace lots. Skyway adds roof equipment and tunnel portals. | cityPlan, authored track areas |
 | `render/districts.ts`, `buildingKit.ts` | Node-safe district rules guide cityPlan placement. The shop kit emits modular frontages, rooftop details, pavement furniture and wired utility poles into shared city batches. | cityPlan, cityKit, streetscape |
 | `render/networkDecor.ts` | C1a-5: places the Shinkai Bay kit (M1–M8: markings, barricades, viaduct, tunnel portals, jump dressing, signs, street props, waterfront) on every 'city' route from route data alone, through `networkCity.ts`'s hooks. | NetworkRoute outputs, cityPlan, city kit emitters |
+| `render/kuroganeKit.ts`, `render/kuroganeMotion.ts` | C2 art kit & competitive-timed transit rig (`c2-kurogane-ridge`): terraced retaining walls, cliff colonnade, split divider/gantry, cable-stayed pylons/stays, 95 m Coastal Observatory Spire, causeway pits, wind turbines, Ridge Coastal Express, and bay ferries. | NetworkRoute outputs, Harbour, cityPlan, cityKit |
+| `render/districtPasses/kurogane*.ts` | C2 area-by-area district passes (`kuroganeArea` whole-footprint zoning/height-caps, `kuroganeTerrain.ts` continuous volcanic ridges, `kuroganeArt.ts` 32-tile canvas atlas, S0 paddock/grandstand/timing tower/cars, S1-S3 retaining works/overlook PA/station/split core/skyline hero towers, S4 terraced village/shopfronts/workshops/stairs/drift rubber, S5-S6 plaza/marina/yachts/hotels/cafés) wired into `cityPlan`, `kuroganeKit`, `kuroganeMotion`, and `networkCity`. | NetworkRoute, cityPlan, Harbour, cityKit, meetCars, meetPeople |
 | `render/` | Look and city art, all visual only. `environment.ts` (sky, lights, fog, ground; builds the city; player-following High sun shadows with texel snapping and race-lifetime cleanup), `lookPresets.ts` (time-of-day and biome presets), `buildingMaterials.ts` / `buildingGeometry.ts` / `buildingPrefabs.ts` (instanced building kit), `landmarks.ts`, `streetscape.ts`, `infrastructure.ts`, `cityProps.ts`, `junctionMarkings.ts`, `barricades.ts`, `viaduct.ts` (emitters), `cityKit.ts` (batching + zero-leak dispose), `city.ts` (flat-route placer), `postfx.ts` (RenderPass → bloom → one output pass doing tone map, sRGB and grade; MSAA depth resolve off; High/Low presets), `gpuClass.ts` (Node-safe GPU classifier and `?gfx` resolution). | Track, `RENDER` |
 | `car/drivetrain.ts` | Cosmetic gear and rpm from speed and throttle. Node-safe. | drivetrainConfig |
 | `audio/audioCurves.ts` | Pure pitch, gain and filter curves. Node-safe. | audioConfig, drivetrainConfig |
 | `audio/evCurves.ts` | Pure electric-car curves: motor and gear whine pitch from road speed, inverter whistle, sport-sound layer, tyre roar, low-speed warning hum; gains from speed and throttle. Node-safe. | audioConfig |
 | `audio/engineMix.ts` | Pure maths for the sampled engine: rpm crossfade weights, playback rate, on/off-load blend. Node-safe. | none |
 | `audio/engineSamples.ts` | Manifest of the engine loops (file, rpm, on/off load) and their load status. Node-safe data. | none |
-| `audio/raceStage.ts`, `roadSounds.ts`, `menuSound.ts`, `nitroSound.ts` | Car voices, spatial mix, reflections, recorded effects, showroom ambience and nitro envelopes. | Web Audio, audioConfig |
+| `audio/raceStage.ts`, `raceMusic.ts`, `raceSfx.ts`, `garageSfx.ts`, `uiSfx.ts`, `roadSounds.ts`, `menuSound.ts`, `nitroSound.ts` | Car voices, spatial mix, reflections, Day/Night race playlist, gameplay SFX, Garage SFX, shell UI/Pause/Results SFX, recorded effects, showroom ambience and nitro envelopes. | Web Audio, audioConfig |
 | `audio/AudioEngine.ts` | The Web Audio graph and one-shots: the three engine voices, loads the engine loops. Browser-only. | audioCurves, evCurves, engineMix, engineSamples |
 | `camera/cameraFx.ts`, `render/speedLineCurves.ts` | Pure shake, lag and speed-line maths. Node-safe. | configs |
 | `debug/devTools.ts` | HUD, lil-gui (edits config live), key toggles | the configs |
 | `debug/routeOverlay.ts` | Dev-only route authoring overlay (`O` key + `Debug → Route overlay (O)`): Node-safe static geometry builder (`buildRouteOverlayStatic`) + lazy browser-only per-frame system (`routeOverlaySystem`) | NetworkRoute, route, world |
-| `input/Keyboard.ts`, `gamepad.ts`, `PlayerInput.ts` | Keyboard and gamepad into one `DriveInput` (`gamepad.ts` is pure and Node-safe); shared press handlers for reset, restart, FX, mute. | inputConfig |
+| `input/Keyboard.ts`, `gamepad.ts`, `PlayerInput.ts`, `splitBindings.ts` | Keyboard, splitscreen P1–P4 key zones, and gamepad into `DriveInput` (`gamepad.ts` and `splitBindings.ts` are pure and Node-safe); shared press handlers for reset, restart, FX, mute. | inputConfig |
+| `net/`, `relay/`, `scripts/mp-relay.mjs` | Host-authoritative Multi-PC netcode: binary codecs, prediction/interpolation, bounded WebSocket connections and room lifecycle; Cloudflare Worker serves the game assets and Durable Object relay at one address, with a separate Node relay for development. | world, CarPhysics, GameBus |
 
 ### Config files
 

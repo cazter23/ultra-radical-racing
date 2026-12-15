@@ -30,7 +30,6 @@ export function carsFor(id: string) {
 
 export interface Options {
   laps: number;
-  traffic: boolean;
   difficulty: RaceDifficulty;
   rivals: number;
   look: LookPresetId;
@@ -74,7 +73,6 @@ export const MODES: Mode[] = [{
   steps: ['track', 'car', 'options'],
   options: [
     { key: 'laps', name: 'Laps', values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], default: 3 },
-    { key: 'traffic', name: 'Traffic', values: [false, true], default: false, available: t => t.traffic.allowed },
     { key: 'difficulty', name: 'Difficulty', values: ['easy', 'normal', 'hard'], default: 'normal' },
     { key: 'rivals', name: 'Rivals', values: [0, 1, 2, 3, 4, 5], default: 5 },
     { key: 'look', name: 'Time of day', values: LOOK_PRESET_IDS, default: 'night' },
@@ -85,10 +83,9 @@ export const MODES: Mode[] = [{
   },
   toRaceSetup({ trackId, players, options }) {
     const track = getTrackDef(trackId);
-    const { laps, difficulty, traffic, rivals, look } = { ...this.defaultsFor(track), ...options };
+    const { laps, difficulty, rivals, look } = { ...this.defaultsFor(track), ...options };
     const setup = defaultRaceSetup({
       trackId, mode: this.id, laps, difficulty, look,
-      traffic: { enabled: track.traffic.allowed && traffic, densityMul: track.traffic.densityMul ?? 1 },
     });
     const playerClass = players[0] ? getCar(players[0].loadout.carId).class : 'street';
     const classCars = carsFor(playerClass);

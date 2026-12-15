@@ -28,7 +28,7 @@ export const CAR_RESTITUTION = 0.3;
  * Soft-CCD prediction distance (m). Larger than a car moves in one step at top speed with nitro,
  * so Rapier catches a contact in the step it happens instead of letting the car sink in first.
  * Every stock car and upgrade build stays below `UPGRADE_BOOST_CEILING` (103 m/s → 0.86 m a step,
- * test/carStats.test.ts). TrafficRuntime raises only oncoming-route participants to at least 2 m (0012 T4).
+ * test/carStats.test.ts).
  */
 export const CAR_CCD_PREDICTION = 1;
 
@@ -42,30 +42,18 @@ export function yawRotation(heading: number) {
   return { x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) };
 }
 
-export interface CarBodyOptions {
-  /** Whether the rigid body and collider start enabled in Rapier (default true). */
-  enabled?: boolean;
-  /** Lock yaw rotation (true for racers whose heading belongs to handling; false for civilians per 0012 §1). */
-  lockYaw?: boolean;
-}
-
 /**
- * A dynamic body with free translation and every rotation locked by default, because heading belongs
+ * A dynamic body with free translation and every rotation locked, because heading belongs
  * to handling. Unit mass, so impulses read as velocity changes (m/s). No friction: a bump only pushes
  * along the contact normal, as before.
- * When `opts` is omitted, runs the exact default racer creation path.
  */
-export function createCarBody(physics: PhysicsWorld, opts?: CarBodyOptions) {
-  const enabled = opts?.enabled ?? true;
-  const lockYaw = opts?.lockYaw ?? true;
+export function createCarBody(physics: PhysicsWorld) {
   const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
-    .enabledTranslations(true, enabled, true)
+    .enabledTranslations(true, true, true)
     .setGravityScale(0)
     .setCanSleep(false)
-    .setSoftCcdPrediction(CAR_CCD_PREDICTION);
-  if (lockYaw) bodyDesc.lockRotations();
-  else bodyDesc.enabledRotations(false, true, false);
-  if (!enabled) bodyDesc.setEnabled(false);
+    .setSoftCcdPrediction(CAR_CCD_PREDICTION)
+    .lockRotations();
 
   const body = physics.world.createRigidBody(bodyDesc);
   const q = Math.SQRT1_2; // capsules run along local Y; turn it to lie along the car (+Z)
@@ -75,7 +63,6 @@ export function createCarBody(physics: PhysicsWorld, opts?: CarBodyOptions) {
     .setMass(1)
     .setFriction(0)
     .setRestitution(CAR_RESTITUTION);
-  if (!enabled) colDesc.setEnabled(false);
   const collider = physics.world.createCollider(colDesc, body);
   return { body, collider };
 }

@@ -17,9 +17,9 @@ const OUT_SVG = resolve(ROOT, 'docs/tracks/city-circuit-1/plan.svg');
 /** Plan-only annotation: names and label nudges for the junction markers (geometry comes from the route). */
 const JUNCTION_LABELS = {
   J1: { name: 'Civic Cross', dx: -96, dy: 24 },
-  J2: { name: 'Akiba Cross (T6 fork)', dx: 12, dy: -16 },
+  J2: { name: 'Akiba Cross', dx: 12, dy: -16 },
   J3: { name: 'North Tech Cross', dx: -112, dy: -14 },
-  J4: { name: 'Skyway Plaza (T6 rejoin)', dx: 18, dy: 4 },
+  J4: { name: 'Skyway Plaza', dx: 18, dy: 4 },
   J5: { name: 'Harbour Gate', dx: -86, dy: -8 },
   J6: { name: 'Bayview Turn', dx: 14, dy: 24 },
 };
@@ -85,7 +85,7 @@ async function main() {
 
     console.log('\n=== CHECKS ===');
     const reg = getTrackDef('c1-shinkai-bay');
-    check(reg.build().length === route.length, `registry builds the same route (${reg.name}, ${reg.defaultLaps} laps, traffic ${reg.traffic.allowed ? 'on' : 'off'})`);
+    check(reg.build().length === route.length, `registry builds the same route (${reg.name}, ${reg.defaultLaps} laps)`);
     check(route.length >= 2600 && route.length <= 2700, `lap length ${route.length.toFixed(1)} m in 2600–2700 m`);
     check(v.maxSeamGap <= 0.001, `max seam gap ${(v.maxSeamGap * 1000).toFixed(4)} mm <= 1 mm (route seams + junction mouths)`);
     check(v.maxSeamVerticalStep <= 0.001, `max seam vertical step ${(v.maxSeamVerticalStep * 1000).toFixed(4)} mm <= 1 mm`);
@@ -147,18 +147,13 @@ async function main() {
       check(land.t < 3 && remaining > brakeTo41, `jump at ${speed.toFixed(1)} m/s lands on harbourJump with braking room for Pier 7`);
     }
 
-    // Shortcut delta: J2 fork connector + branch + J4 merge connector vs the race edges it skips.
-    console.log('\n=== SHORTCUT (midtownBranch, strict by default) ===');
-    const branch = route.edgeById('midtownBranch');
-    const fork = route.junctionById('J2').definition.connectors.find(c => c.toEdgeId === 'midtownBranch' && c.toLaneId === 'fwd1');
-    const merge = route.junctionById('J4').definition.connectors.find(c => c.fromEdgeId === 'midtownBranch' && c.fromLaneId === 'fwd1');
-    const branchPath = planLength(fork.plan) + branch.length + planLength(merge.plan);
-    const firstSkipped = route.occurrences.findIndex(o => o.edgeId === 'j2Turn');
-    const lastSkipped = route.occurrences.findIndex(o => o.edgeId === 'j4Thru');
-    const skipped = route.occurrences.slice(firstSkipped, lastSkipped + 1).reduce((sum, o) => sum + o.length, 0);
-    console.log(`  branch path ${branchPath.toFixed(1)} m (edge ${branch.length.toFixed(1)} m) vs race ${skipped.toFixed(1)} m`);
-    check(branch.definition.shortcut?.rejoinsAt === 'rampApproach', 'midtownBranch tagged shortcut { rejoinsAt: rampApproach }');
-    check(skipped - branchPath > 250, `shortcut saves ${(skipped - branchPath).toFixed(1)} m, so the checkpoint guard matters`);
+    // J2-E barricade check (pure racing: midtownBranch barricaded off at J2 with roadworks + <<< chevrons).
+    console.log('\n=== J2 / J4 BARRICADED CROSS-STREETS ===');
+    const j2East = route.junctionById('J2').blockedArms.find(a => a.id === 'J2-E');
+    const j4West = route.junctionById('J4').blockedArms.find(a => a.id === 'J4-W');
+    check(j2East?.blockerStyle === 'roadworks' && j2East.barricadeSetback === 2.5, 'J2-E barricaded with roadworks (2.5 m setback)');
+    check(j4West?.blockerStyle === 'bollards' && j4West.barricadeSetback === 2.5, 'J4-W barricaded with bollards (2.5 m setback)');
+    check(route.edgeById('midtownBranch') === undefined, 'midtownBranch off-route trap removed from physical edges');
 
     console.log('\n=== OCCURRENCES & CHECKPOINTS ===');
     const checkpoints = [];
@@ -169,7 +164,7 @@ async function main() {
       console.log(`  C${String(occ.occurrence).padEnd(2)} ${occ.edgeId.padEnd(16)} s = [${occ.startS.toFixed(1).padStart(7)}, ${occ.endS.toFixed(1).padStart(7)}]  ${occ.length.toFixed(2).padStart(7)} m  ${district}`);
     }
 
-    const svg = buildSvg(route, def, { branchPath, skipped, checkpoints, branch });
+    const svg = buildSvg(route, def, { checkpoints });
     mkdirSync(dirname(OUT_SVG), { recursive: true });
     writeFileSync(OUT_SVG, svg, 'utf8');
     console.log(`\nWrote ${OUT_SVG} (${svg.length} bytes)`);
@@ -299,9 +294,11 @@ function buildSvg(route, def, info) {
       <text x="${(Number(sx(j.cx)) + lbl.dx).toFixed(1)}" y="${(Number(sy(j.cz)) + lbl.dy).toFixed(1)}" font-size="9.5" font-weight="700" fill="${open ? '#047857' : '#991b1b'}">${esc(lbl.name)}</text></g>`;
   });
 
-  const branchSvg = `<polygon points="${edgeRibbon(info.branch)}" fill="#10b981" fill-opacity="0.35" stroke="#059669" stroke-width="1.8" stroke-dasharray="6,3"/>
+  const branchSvg = info.branch
+    ? `<polygon points="${edgeRibbon(info.branch)}" fill="#10b981" fill-opacity="0.35" stroke="#059669" stroke-width="1.8" stroke-dasharray="6,3"/>
     <path d="${edgeCentre(info.branch)}" fill="none" stroke="#047857" stroke-width="1.5" stroke-dasharray="5,4"/>
-    <text x="${sx(330)}" y="${sy(-128)}" font-size="9.5" font-weight="700" fill="#047857" text-anchor="middle">OPEN T6 BRANCH / SHORTCUT: midtownBranch (${info.branch.length.toFixed(1)} m)</text>`;
+    <text x="${sx(330)}" y="${sy(-128)}" font-size="9.5" font-weight="700" fill="#047857" text-anchor="middle">OPEN T6 BRANCH / SHORTCUT: midtownBranch (${info.branch.length.toFixed(1)} m)</text>`
+    : '';
 
   const water = def.waterfront;
   const waterSvg = water
@@ -405,7 +402,7 @@ function buildSvg(route, def, info) {
       <text x="16" y="286">• Overpass surface gap: ${v.minSurfaceClearance.toFixed(2)} m (≥ 5 m)</text>
       <text x="16" y="302">• Overpass headroom: ${v.minHeadroom.toFixed(2)} m (≥ 3 m)</text>
       <text x="16" y="318">• Warnings: ${v.warnings.length}</text>
-      <text x="16" y="334">• Shortcut: ${info.branchPath.toFixed(1)} m vs ${info.skipped.toFixed(1)} m (strict)</text>
+      <text x="16" y="334">• J2-E / J4-W cross-street: barricaded (pure racing)</text>
       <text x="16" y="350">• Tightest: R = 36 m (J1, J2); hairpin R = 40 m</text>
     </g>
     <text x="16" y="800" font-size="11" font-weight="700" fill="#334155">DRIVING ORDER (${route.occurrences.length} RACE EDGES)</text>

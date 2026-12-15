@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  CALIPERS, CUSTOM_SLOTS, DRIFT_TIERS, ENGINE_TIERS, HEADLIGHTS, LIVERIES,
-  PAINTS, RIM_FINISHES, STANCES, TURBO_TIERS, TYRE_TIERS, UNDERGLOWS, WHEELS, WINGS,
+  BODY_KITS, CALIPERS, CUSTOM_SLOTS, DRIFT_TIERS, ENGINE_TIERS, HEADLIGHTS, LIVERIES,
+  LIVERY_ACCENTS, PAINT_FINISHES, PAINTS, RIM_FINISHES, STANCES, TURBO_TIERS,
+  TYRE_TIERS, TYRE_WALLS, UNDERGLOWS, WHEELS, WINGS,
   defaultSlots, resolveCarStats, resolveLoadout,
 } from '../src/car/customization';
 import { CAR_MODELS, getCarModel } from '../src/car/models';
-import { CAR_LOD } from '../src/car/models/kit';
+import { CAR_LOD, updateCarVisual } from '../src/car/models/kit';
 import { SHAPES, buildGeometry } from '../src/car/models/shapes';
 import { clearCarMaterials, refreshCarMaterials } from '../src/car/carMesh';
 import { anchorsFor } from '../src/render/fx/carAnchors';
@@ -31,8 +32,9 @@ afterEach(clearCarMaterials);
 describe('G4 customization', () => {
   it('has unique, namespaced catalogue ids across all visual and performance slots', () => {
     const groups: [readonly { id: string }[], string][] = [
-      [PAINTS, 'paint:'], [WHEELS, 'wheel:'], [RIM_FINISHES, 'rim:'], [CALIPERS, 'caliper:'],
-      [STANCES, 'stance:'], [LIVERIES, 'livery:'], [WINGS, 'wing:'], [HEADLIGHTS, 'head:'],
+      [PAINTS, 'paint:'], [PAINT_FINISHES, 'finish:'], [WHEELS, 'wheel:'], [RIM_FINISHES, 'rim:'],
+      [TYRE_WALLS, 'tyre:'], [CALIPERS, 'caliper:'], [STANCES, 'stance:'], [LIVERIES, 'livery:'],
+      [LIVERY_ACCENTS, 'accent:'], [BODY_KITS, 'kit:'], [WINGS, 'wing:'], [HEADLIGHTS, 'head:'],
       [UNDERGLOWS, 'glow:'], [ENGINE_TIERS, 'engine:'], [TURBO_TIERS, 'turbo:'],
       [TYRE_TIERS, 'tyres:'], [DRIFT_TIERS, 'drift:'],
     ];
@@ -40,7 +42,7 @@ describe('G4 customization', () => {
       expect(new Set(opts.map(o => o.id)).size).toBe(opts.length);
       expect(opts.every(o => o.id.startsWith(prefix))).toBe(true);
     }
-    expect(new Set(PAINTS.map(p => p.spec.finish)).size).toBe(4);
+    expect(new Set(PAINTS.map(p => p.spec.finish)).size).toBeGreaterThanOrEqual(4);
   });
   it('resolves car and slot defaults, ignores future slots, and returns independent specs', () => {
     const a = resolveLoadout({ carId: 'future', slots: { paint: 'future', horn: 'future' } });
@@ -276,23 +278,49 @@ describe('Shinkai 2045',()=>{
       }
     } finally { physics.free(); FX.enabled=original; }
   });
-  it('builds new street paints, underglows and 256px dual-zone tuner liveries within mesh budget', () => {
-    const tunerLiveries = ['livery:skyline-twin', 'livery:heat-split', 'livery:cyber-circuit', 'livery:midnight-sweep'] as const;
+  it('builds new street paints, finishes, rims, tyre walls, body kits and 1024px dual-zone tuner liveries within mesh budget', () => {
+    const tunerLiveries = [
+      'livery:skyline-twin', 'livery:heat-split', 'livery:cyber-circuit',
+      'livery:midnight-sweep', 'livery:akiba-drift', 'livery:two-tone', 'livery:full-carbon',
+    ] as const;
     for (const livery of tunerLiveries) {
       const { paint, mods } = resolveLoadout({
         carId: 'shinkai-rs',
-        slots: { paint: 'paint:skyline-silver', livery, underglow: 'glow:blue' },
+        slots: {
+          paint: 'paint:skyline-silver',
+          finish: 'finish:chameleon',
+          livery,
+          liveryAccent: 'accent:cyan',
+          wheels: 'wheel:mesh',
+          rimFinish: 'rim:bronze-lip',
+          tyreWall: 'tyre:tread7',
+          bodyKit: 'kit:widebody',
+          underglow: 'glow:blue',
+        },
       });
+      expect(paint.finish).toBe('chameleon');
+      expect(paint.flop).toBeDefined();
+      expect(mods.liveryAccent).toBe(0x00e5ff);
+      expect(mods.rimLipColor).toBe(0xe2e8f0);
       const vis = getCarModel('arcade-coupe').build(paint, mods);
       expect(vis.body.children.filter(o => o instanceof THREE.Mesh).length).toBeLessThanOrEqual(10);
       const paintMat = (vis.body.getObjectByName('body_paint') as THREE.Mesh).material as THREE.MeshPhysicalMaterial;
       expect(paintMat.map?.userData.appLifetime).toBe(true);
-      expect((paintMat.map as THREE.DataTexture).image.width).toBe(256);
+      expect((paintMat.map as THREE.DataTexture).image.width).toBe(1024);
       expect(vis.underglowMat.userData.customColor).toBe(0x1478ff);
       expect(vis.headlightHex).toBe(0xf2f8ff);
       disposeMaterials(vis.root);
     }
-    for (const paintId of ['paint:skyline-silver', 'paint:candy-red', 'paint:gold-rush', 'paint:midnight-teal']) {
+    for (const kit of BODY_KITS) {
+      const { paint, mods } = resolveLoadout({
+        carId: 'vector-s',
+        slots: { bodyKit: kit.id, wheels: 'wheel:cyber', tyreWall: 'tyre:neon-cyan', finish: 'finish:chrome' },
+      });
+      const vis = getCarModel('vector-wedge').build(paint, mods);
+      expect(vis.body.children.filter(o => o instanceof THREE.Mesh).length).toBeLessThanOrEqual(10);
+      disposeMaterials(vis.root);
+    }
+    for (const paintId of ['paint:skyline-silver', 'paint:candy-red', 'paint:gold-rush', 'paint:midnight-teal', 'paint:obsidian', 'paint:midnight-purple']) {
       const { paint, mods } = resolveLoadout({ carId: 'vector-s', slots: { paint: paintId, underglow: 'glow:purple' } });
       const vis = getCarModel('vector-wedge').build(paint, mods);
       const mat = (vis.body.getObjectByName('body_paint') as THREE.Mesh).material as THREE.MeshPhysicalMaterial;
@@ -300,5 +328,26 @@ describe('Shinkai 2045',()=>{
       expect(vis.underglowMat.userData.customColor).toBe(0x9c28ff);
       disposeMaterials(vis.root);
     }
+    const baseLoad = resolveLoadout({
+      carId: 'shinkai-rs',
+      slots: { paint: 'paint:sunset-orange', livery: 'livery:skyline-twin', finish: 'finish:gloss' },
+    });
+    const model = getCarModel(baseLoad.car.model);
+    const patchVis = model.build(baseLoad.paint, baseLoad.mods);
+    const origMat = patchVis.paintMat;
+    const nextLoad = resolveLoadout({
+      carId: 'shinkai-rs',
+      slots: {
+        paint: 'paint:midnight-purple', finish: 'finish:chameleon', livery: 'livery:akiba-drift',
+        liveryAccent: 'accent:lime', rimFinish: 'rim:bronze-lip', stance: 'stance:slammed',
+        headlights: 'head:cyan', underglow: 'glow:magenta',
+      },
+    });
+    expect(updateCarVisual(patchVis, nextLoad.paint, model.style, nextLoad.mods)).toBe(true);
+    expect(patchVis.paintMat).toBe(origMat);
+    expect(patchVis.body.position.y).toBeCloseTo(-0.055, 6);
+    expect(patchVis.headlightHex).toBe(0x00e5ff);
+    expect(patchVis.underglowMat.userData.customColor).toBe(0xff246a);
+    disposeMaterials(patchVis.root);
   });
 });

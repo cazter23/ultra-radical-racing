@@ -29,12 +29,9 @@ const COL_CONN_OFFROUTE = 0xa855f7;
 const COL_SHORTCUT_MARK = 0xd946ef;
 const COL_CHECKPOINT = 0xfacc15;
 const COL_JUMP = 0xec4899;
-const COL_NO_TRAFFIC = 0xfb923c;
 const COL_PIN_PLAYER = 0xffffff;
 const COL_PIN_PLAYER_SEG = 0x00ffff;
 const COL_PIN_RIVAL = 0x38bdf8;
-const COL_PIN_TRAFFIC = 0xfbbf24;
-const COL_PIN_WRECK = 0xef4444;
 
 const _tmpColor = new THREE.Color();
 
@@ -559,13 +556,12 @@ function appendShortcutMarks(
   }
 }
 
-// ---- Layer 4: Race & track markers (checkpoints, jump ranges, noTrafficSpawn ranges)
+// ---- Layer 4: Race & track markers (checkpoints, jump ranges)
 
 function buildMarkersLayer(track: DrivingRoute): LineBuilder {
   const lb = new LineBuilder();
   const cpRgb = hexToRgb(COL_CHECKPOINT);
   const jumpRgb = hexToRgb(COL_JUMP);
-  const noTrafRgb = hexToRgb(COL_NO_TRAFFIC);
   const sec = createSection();
 
   // Checkpoints: start/finish line + every occurrence seam on NetworkRoute (matches race.ts).
@@ -602,10 +598,6 @@ function buildMarkersLayer(track: DrivingRoute): LineBuilder {
     for (const edge of track.compiledEdges) {
       for (const j of edge.jumps) {
         appendEdgeRangeRails(lb, edge, j.startU, j.endU, jumpRgb, true);
-      }
-      // noTrafficSpawn ranges (muted orange edge rails + periodic diagonal ticks).
-      for (const r of edge.definition.noTrafficSpawn ?? []) {
-        appendEdgeRangeRails(lb, edge, r.startU, r.endU, noTrafRgb, false);
       }
     }
   }
@@ -743,8 +735,6 @@ export function routeOverlaySystem(world: World<Car>, scene: THREE.Scene): Route
   const rgbPlayer = hexToRgb(COL_PIN_PLAYER);
   const rgbPlayerSeg = hexToRgb(COL_PIN_PLAYER_SEG);
   const rgbRival = hexToRgb(COL_PIN_RIVAL);
-  const rgbTraffic = hexToRgb(COL_PIN_TRAFFIC);
-  const rgbWreck = hexToRgb(COL_PIN_WRECK);
 
   function ensureBuilt(): void {
     if (built) return;
@@ -793,8 +783,8 @@ export function routeOverlaySystem(world: World<Car>, scene: THREE.Scene): Route
       root.add(mesh);
     }
 
-    // Layer 5: dynamic live cars + traffic pins + player active segment highlight.
-    const maxVehicles = world.cars.length + (world.traffic ? world.traffic.pool.capacity : 0);
+    // Layer 5: dynamic live cars + player active segment highlight.
+    const maxVehicles = world.cars.length;
     dynMaxVerts = maxVehicles * VERTS_PER_VEHICLE + 2;
     dynPos = new Float32Array(dynMaxVerts * 3);
     dynCol = new Float32Array(dynMaxVerts * 3);
@@ -889,21 +879,6 @@ export function routeOverlaySystem(world: World<Car>, scene: THREE.Scene): Route
       const sy = isNetwork ? phys.routeProjection.surfaceY : 0;
       const rgb = car.role === 'player' ? rgbPlayer : rgbRival;
       writeVehiclePin(phys.x, phys.y, phys.z, phys.s, lat, sy, rgb);
-    }
-
-    // Active traffic civilians (zero allocations).
-    const traffic = world.traffic;
-    if (traffic) {
-      const slots = traffic.pool.slots;
-      const vehicles = traffic.vehicles;
-      for (let i = 0; i < slots.length; i++) {
-        const slot = slots[i];
-        if (!slot.active) continue;
-        const phys = vehicles[i];
-        const lat = isNetwork ? phys.routeProjection.lateral : phys.proj.lateral;
-        const sy = isNetwork ? phys.routeProjection.surfaceY : 0;
-        writeVehiclePin(phys.x, phys.y, phys.z, phys.s, lat, sy, slot.wrecked ? rgbWreck : rgbTraffic);
-      }
     }
 
     // Highlight player's active route segment.

@@ -169,7 +169,7 @@ it('rejects uncalibrated tracks gracefully without importing track definitions',
   expect(findTrackReference({ length: shinkai.length, startS: 120, definition: { id: 'unknown-circuit' } }, book)).toBeNull();
   expect(findTrackReference({ length: 1234, startS: 0 }, book)).toBeNull();
 
-  for (const trackId of ['elevation', 'test', 'legacy'] as const) {
+  for (const trackId of ['elevation', 'test'] as const) {
     const w = buildRaceWorld(defaultRaceSetup({ trackId, seed: 42, laps: 3 }));
     const bus = new EventBus<GameEvents>();
     try {

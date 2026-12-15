@@ -291,6 +291,23 @@ describe('C1a-3: buildNetworkCityMesh and presentation dispatch', () => {
     expect(centerWhite).toBe(0);
   });
 
+  it('paintOneWay swaps the double yellow for white dashes without touching route lane metadata', () => {
+    const def = buildFeatureRichCityRoute().definition;
+    const route = new NetworkRoute({ ...def, paintOneWay: true });
+    const lanesBefore = JSON.stringify(route.compiledEdges.map(e => e.profileAt(0).lanes));
+    const group = buildNetworkCityMesh(route);
+    const centreVerts = (name: string) => {
+      const pos = (group.getObjectByName(name) as THREE.Mesh).geometry.getAttribute('position');
+      let n = 0;
+      for (let i = 0; i < pos.count; i++) if (pos.getZ(i) > 10 && pos.getZ(i) < 150 && Math.abs(pos.getX(i)) < 0.3) n++;
+      return n;
+    };
+    expect(centreVerts('network-yellow-markings')).toBe(0);
+    expect(centreVerts('network-white-markings')).toBeGreaterThan(20);
+    expect(JSON.stringify(route.compiledEdges.map(e => e.profileAt(0).lanes))).toBe(lanesBefore);
+    expect(route.compiledEdges.some(e => e.profileAt(0).lanes.some(l => l.direction === -1))).toBe(true);
+  });
+
   it('builds translucent soundwall glass, sunlit concrete viaducts, and elevated start gantry, and updates live via refreshTrackMaterials()', () => {
     const richRoute = buildFeatureRichCityRoute();
     const group = buildNetworkCityMesh(richRoute);

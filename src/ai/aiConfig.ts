@@ -43,7 +43,7 @@ export const AI = {
   followGap: 6.5, // m centre-to-centre safe following gap when unable to pass (> 3.0 m capsule length)
   yieldRange: 19.0, // m distance at which a blocked rival starts matching the car ahead
   brakeMargin: 4.0, // m/s over corner target before brakes engage
-  yieldBrakeMargin: 0.8, // m/s over traffic yield cap before brakes engage
+  yieldBrakeMargin: 0.8, // m/s over yield cap before brakes engage
   brakeRamp: 10.0, // m/s excess speed for full brake
 
   // Small mistakes (rivals only; strictly clamped away from walls)
@@ -62,23 +62,13 @@ export const AI = {
   nitroBurstMax: 0.95, // s max continuous boost burst so rivals spread nitro across laps
   nitroCooldown: 3.5, // s minimum gap between rival nitro bursts
   nitroInitialDelayMax: 30, // s cap on seeded initial readiness delay
-
-  // Traffic & wreck avoidance (read only when world.traffic is active; traffic-off path untouched)
-  oncomingReturnTime: 1.6, // s reserved to clear an opposing lane before a meeting
-  trafficBrakeDecel: 34, // m/s² conservative decel used for closing-speed sight distance & braking
-  trafficSightTime: 0.75, // s lead time × closing speed for early lane changes around traffic/wrecks
-  trafficMaxLookAhead: 145, // m max forward sight distance for stopped wrecks at top/nitro speed
-  trafficNitroClearAhead: 75, // m clear ahead of civilians/wrecks before starting/holding AI nitro
-  trafficTightWallMargin: 2.0, // m fallback wall margin only when normal margin leaves no passing room
-  trafficTightPassGap: 0.55, // m minimum extra body-to-body gap in narrow-street squeeze fallback
-  trafficFunnelStoppedSpeed: 2, // m/s; on network routes a traffic obstacle this slow (or wrecked) is passed at a crawl, never yielded behind in a narrow funnel (T5)
 };
 
 // Opt-in pace for authored circuits; all values are live planning controls, not physical bonuses.
 export const COMPETITIVE_AI = {
   lateralGrip: 110,
   cornerBudgetMax: 113, // planning ceiling, including positive DDA
-  sustainedCornerBudget: 82, // long turns must remain within ordinary steering authority
+  sustainedCornerBudget: 83, // long turns must remain within ordinary steering authority
   sustainedTurnAngle: 2, // radians of continuous same-radius turn
   lookAheadPerSpeed: 0.55,
   steerGain: 2.8,
@@ -89,11 +79,11 @@ export const COMPETITIVE_AI = {
   sideClearance: 4,
   passClearance: 4.2,
   jumpRacerClearAhead: 100, // m: do not boost into a landing encounter, even from another lane
-  topSpeedBase: 0.96,
-  topSpeedSpread: 0.45,
-  cornerSkillSpread: 0.5,
+  topSpeedBase: 0.975,
+  topSpeedSpread: 0.35,
+  cornerSkillSpread: 0.4,
   brakePointSpread: 0.8,
-  mistakeRate: 0.6,
+  mistakeRate: 0.3,
   nitroMinTank: 0.04,
   nitroMinSpeed: 34,
   nitroPlanAhead: 340, // m scanned for a usable boost followed by safe braking
@@ -109,24 +99,41 @@ export const COMPETITIVE_AI = {
   pursuitResponseTime: 3, // s to move from zero to full pressure (and back)
   pursuitMistakeReduction: 0.65, // fewer deliberate mistakes, never extra grip/thrust/fuel
   pursuitCooldownReduction: 0.5,
+  // Car-aware cornering capability scaling (B1; competitive rivals only)
+  gripScaleMin: 0.72,
+  gripScaleMax: 1.0,
+  lowGripThreshold: 21, // stats.grip below this gets extra outside-wall buffer on sharp bends
+  lowGripCurv: 0.022, // 1/m (R < 45 m)
+  lowGripOutsideBuffer: 0.55, // m extra outside-wall margin
+  // Bounded hairpin handbrake drift (B2; competitive rivals only, disabled on flat routes)
+  driftMinCurv: 0.030, // 1/m (R <= 33 m)
+  driftMinSpeed: 28, // m/s
+  driftMaxAngle: 0.42, // rad slip ceiling
+  driftTargetSlip: 0.27, // rad slip to release initiation pulse
+  driftHoldMax: 0.42, // s max continuous handbrake pulse
+  driftCooldown: 1.0, // s minimum gap between drift pulses
+  driftMinHeadingErr: 0.14, // rad heading error into corner required to trigger
+  driftWallClearance: 4.5, // m minimum distance to either road edge
 };
 
 export type RaceDifficulty = 'easy' | 'normal' | 'hard';
 type PacePreset = Pick<typeof COMPETITIVE_AI,
   'lateralGrip' | 'cornerBudgetMax' | 'sustainedCornerBudget' | 'topSpeedBase'
   | 'topSpeedSpread' | 'cornerSkillSpread' | 'mistakeRate' | 'lookAheadPerSpeed'
-  | 'steerGain' | 'wallMargin'>;
+  | 'steerGain' | 'wallMargin' | 'closeRacingBudget' | 'closeSustainedBudget'>;
 /** Per-race selection; keep live references so simultaneous worlds never mutate each other's pace. */
 export const COMPETITIVE_PACES: Record<RaceDifficulty, PacePreset> = {
   easy: {
     lateralGrip: 82, cornerBudgetMax: 85, sustainedCornerBudget: 76,
-    topSpeedBase: 0.92, topSpeedSpread: 0.6, cornerSkillSpread: 0.65,
-    mistakeRate: 2, lookAheadPerSpeed: 0.5, steerGain: 2.6, wallMargin: 3,
+    closeRacingBudget: 82, closeSustainedBudget: 70,
+    topSpeedBase: 0.93, topSpeedSpread: 0.55, cornerSkillSpread: 0.60,
+    mistakeRate: 1.75, lookAheadPerSpeed: 0.5, steerGain: 2.6, wallMargin: 3,
   },
   normal: COMPETITIVE_AI,
   hard: {
-    lateralGrip: 126, cornerBudgetMax: 129, sustainedCornerBudget: 82,
-    topSpeedBase: 1.0, topSpeedSpread: 0.16, cornerSkillSpread: 0.18,
+    lateralGrip: 129, cornerBudgetMax: 132, sustainedCornerBudget: 83,
+    closeRacingBudget: 83, closeSustainedBudget: 71,
+    topSpeedBase: 1.0, topSpeedSpread: 0.14, cornerSkillSpread: 0.16,
     mistakeRate: 0, lookAheadPerSpeed: 0.55, steerGain: 2.8, wallMargin: 4.0,
   },
 };

@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+import { createVariantBoxGeometry } from '../src/render/cityProps';
 import { describe, expect, it } from 'vitest';
 import { createCityBatches } from '../src/render/cityKit';
 import { emitCrosswalk, emitLaneArrow, ROAD_DECAL_LIFT } from '../src/render/junctionMarkings';
@@ -11,6 +13,7 @@ import {
 import { emitJumpDressing, emitNeonTunnel, emitWaterfrontBay, type RouteFrame } from '../src/render/infrastructure';
 import {
   createParkedCarGeometry,
+  emitCornerChevron,
   emitDoubleCornerChevron,
   emitForkOverheadGantry,
   emitHarbourFloodlight,
@@ -133,6 +136,46 @@ describe('Shinkai Bay Tier 1 emitters (M1–M8)', () => {
     expect(b.signs.length).toBeGreaterThanOrEqual(8);
     b.customMeshes[0].geometry.dispose();
     (b.customMeshes[0].material as { dispose(): void }).dispose();
+  });
+
+  it('corner chevrons show drivers >>> on right turns and <<< on left turns, with an opaque plate hiding the far face', () => {
+    for (const emit of [emitCornerChevron, emitDoubleCornerChevron]) {
+      for (const turnSign of [1, -1] as const) {
+        for (const yaw of [0, 1.1, -2.4]) {
+          const b = createCityBatches();
+          emit(b, 3, 0, -7, yaw, turnSign, 0x00e8ff);
+          const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+          const right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
+          const geo = createVariantBoxGeometry(b.signs.map(s => s.variant));
+          const { position, normal, uv } = geo.attributes;
+          for (const s of b.signs) {
+            const world = new THREE.Matrix4().compose(
+              new THREE.Vector3(s.x, s.y, s.z),
+              new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.yaw),
+              new THREE.Vector3(s.sx, s.sy, s.sz),
+            );
+            // The atlas arrow points toward +U, so find which way U runs on the face nearest the driver.
+            const at = (u: number, nz: number) => {
+              for (let i = 0; i < position.count; i++) {
+                if (Math.abs(normal.getZ(i) - nz) < 1e-6 && uv.getX(i) === u) return new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(world);
+              }
+              throw new Error('face vertex not found');
+            };
+            const faceDepth = (nz: number) => at(0, nz).add(at(1, nz)).multiplyScalar(0.5).dot(fwd);
+            const near = faceDepth(-1) < faceDepth(1) ? -1 : 1;
+            expect(Math.sign(at(1, near).sub(at(0, near)).dot(right))).toBe(turnSign);
+
+            const plate = b.dark.find(d => d.y === s.y && d.sx > 3)!;
+            const axis = new THREE.Vector3(Math.sin(s.yaw), 0, Math.cos(s.yaw));
+            const offset = new THREE.Vector3(plate.x - s.x, 0, plate.z - s.z).dot(axis);
+            expect(offset - plate.sz / 2).toBeGreaterThan(-s.sz / 2 + 0.05); // clear of the driver's face
+            expect(offset - plate.sz / 2).toBeLessThan(s.sz / 2); // in front of the far face...
+            expect(offset + plate.sz / 2).toBeGreaterThan(s.sz / 2); // ...and around it
+          }
+          geo.dispose();
+        }
+      }
+    }
   });
 
   it('M6, M7 & M8: signage, friction props, parked cars & bay waterfront emit cleanly', () => {

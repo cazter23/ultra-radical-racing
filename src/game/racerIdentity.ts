@@ -21,9 +21,25 @@ export function racerIdentity(index: number, mods?: Pick<CarMods, 'livery' | 'cr
 }
 
 export function gridIdentities(world: World<Car>) {
-  let index = 0;
-  return new Map(world.cars.map(car =>
-    [car, racerIdentity(car === world.player ? -1 : index++, liveries.get(car))] as const));
+  let rivalIndex = 0;
+  let playerPos = 0;
+  const isMp = world.players.length > 1;
+  return new Map(world.cars.map(car => {
+    if (car.role === 'player') {
+      if (!isMp && car === world.player) {
+        return [car, racerIdentity(-1, liveries.get(car))] as const;
+      }
+      const pIdx = car.playerIndex ?? playerPos++;
+      const crewMods = liveries.get(car);
+      const crew = CREWS.find(c => c.id === crewMods?.livery);
+      return [car, {
+        name: car.label ?? `P${pIdx + 1}`,
+        crew,
+        number: crew ? crewMods?.crewNumber ?? crew.numbers[0] : '',
+      }] as const;
+    }
+    return [car, racerIdentity(rivalIndex++, liveries.get(car))] as const;
+  }));
 }
 
 export function paintBadge(el: HTMLElement, car: Car, identity: ReturnType<typeof racerIdentity>) {

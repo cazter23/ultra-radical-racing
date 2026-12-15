@@ -13,6 +13,7 @@ export const RENDER = {
   gfxPreset: 'high' as GfxPreset,
 
   // Bloom & tone mapping (threshold > 1 by day so sunlit surfaces never bloom; lower at night for neon)
+  bloomEnabled: true,
   bloomStrength: 0.36,
   bloomRadius: 0.28,
   bloomThreshold: 1.2,
@@ -25,6 +26,7 @@ export const RENDER = {
   shadowCool: 0.22, // split-tone shadow lift strength
   highlightWarm: 0.08, // soft warm sunlight/neon kiss in highlights
   shadowTint: '#064454', // coastal teal-cyan split-tone tint in shadows
+  vignetteEnabled: true,
   vignetteStrength: 0.32, // subtle radial edge framing
 
   // Sky dome, sun & atmospheric haze (render/environment.ts)

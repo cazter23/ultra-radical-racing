@@ -12,7 +12,6 @@ import { createWorld } from '../src/game/world';
 import { emptyInput } from '../src/input/Keyboard';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { Track } from '../src/track/Track';
-import { attachTraffic } from '../src/traffic/TrafficRuntime';
 import { DT } from './harness';
 
 const defaults = { ...NITRO };
@@ -152,15 +151,13 @@ describe('drift fill speed gate', () => {
 });
 
 describe('real fixed-step refill paths', () => {
-  it('detects entrant and civilian near-misses for player and rival without refilling boost', () => {
+  it('detects entrant near-misses for player and rival without refilling boost', () => {
     const track = new Track();
     const physics = new PhysicsWorld(track);
     const player = { phys: new CarPhysics(track, physics), role: 'player' as const, driver: null };
     const rival = { phys: new CarPhysics(track, physics), role: 'rival' as const, driver: null };
     const world = createWorld(track, [player, rival]);
-    const traffic = attachTraffic(world, { capacity: 1, seedInitial: false });
     try {
-      if (!traffic) throw new Error('Legacy traffic should be supported');
       player.phys.placeAt(60, 0);
       rival.phys.placeAt(60, -3);
       for (const c of world.cars) {
@@ -174,27 +171,9 @@ describe('real fixed-step refill paths', () => {
       for (const c of world.cars) {
         expect(c.phys.nearMissCar).toBe(true);
         expect(c.phys.nitro).toBe(0);
-      }
-      const id = traffic.activateAtLane(traffic.laneIds[0], 60, 15);
-      expect(id).toBeGreaterThanOrEqual(0);
-      // Put both racers beside the civilian, with clearance and enough relative speed to qualify.
-      const civ = traffic.vehicles[id];
-      for (const c of world.cars) {
-        c.phys.placeAt(60, civ.proj.lateral + 3);
-        c.phys.fwdSpeed = 70;
-        c.phys.vx = Math.sin(c.phys.heading) * 70;
-        c.phys.vz = Math.cos(c.phys.heading) * 70;
-        c.phys.boosting = true;
-        c.phys.nitro = 0;
-        c.phys.nearMissCar = false;
-      }
-      traffic.senseNearMiss(world, DT);
-      for (const c of world.cars) {
-        expect(c.phys.nearMissCar).toBe(true);
-        expect(c.phys.nitro).toBe(0);
         c.phys.boosting = false;
       }
-      traffic.senseNearMiss(world, DT);
+      senseCars(world.physList, DT);
       for (const c of world.cars) expect(c.phys.nitro).toBeCloseTo(NITRO.carNearMissFill * DT, 12);
     } finally { physics.free(); }
   });

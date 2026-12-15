@@ -6,18 +6,26 @@ import * as THREE from 'three';
 import { RENDER } from './renderConfig';
 import { seeded } from './buildingMaterials';
 
-export type GantryVariant = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type GantryVariant = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
 export type PropVariant = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 const GANTRY_QUADS: readonly (readonly [number, number])[] = [
-  [0.0, 0.0],  // 0: SKYLINE DIST / DOWNTOWN LOOP (legacy/test unchanged)
-  [0.25, 0.0], // 1: HARBOR EXPY / BAYVIEW DR (legacy/test unchanged)
-  [0.5, 0.0],  // 2: MIDTOWN CTR / CIVIC PLAZA (legacy/test unchanged)
-  [0.75, 0.0], // 3: METRO RING / WATERFRONT (legacy/test unchanged)
-  [0.0, 0.5],  // 4: M6 SHARP RIGHT -> AKIBA WEST / CIVIC
-  [0.25, 0.5], // 5: M6 SHARP LEFT -> CIRCUIT / AKIBA NORTH (J2 fork)
-  [0.5, 0.5],  // 6: M6 HIGHWAY ON-RAMP -> SHUTO SKYWAY / BAY TUNNEL
-  [0.75, 0.5], // 7: M6 HAIRPIN / WATERFRONT -> PIER 7 / SHINKAI BLVD
+  [0.0, 0.0],   // 0: SKYLINE DIST / DOWNTOWN LOOP (legacy/test unchanged)
+  [0.25, 0.0],  // 1: HARBOR EXPY / BAYVIEW DR (legacy/test unchanged)
+  [0.5, 0.0],   // 2: MIDTOWN CTR / CIVIC PLAZA (legacy/test unchanged)
+  [0.75, 0.0],  // 3: METRO RING / WATERFRONT (legacy/test unchanged)
+  [0.0, 0.25],  // 4: J1 AKIBA WEST / TURN R / CIVIC CROSS
+  [0.25, 0.25], // 5: J2 AKIBA NORTH / RACE L / KEEP LEFT
+  [0.5, 0.25],  // 6: E1 SHUTO SKYWAY / RAMP / BAY TUNNEL
+  [0.75, 0.25], // 7: P7 PIER 7 HAIRPIN / 180° / SHINKAI BLVD
+  [0.0, 0.5],   // 8: J3 METRO NORTH / TURN R / STATION QTR
+  [0.25, 0.5],  // 9: J4 SHUTO RAMP / AHEAD / SKYWAY ACCESS
+  [0.5, 0.5],   // 10: J5 WATERFRONT / TURN R / PROMENADE
+  [0.75, 0.5],  // 11: J6 BAYVIEW / TURN L / FINISH BLVD
+  [0.0, 0.75],  // 12: XX MIDTOWN BYPASS / OFF-ROUTE / DO NOT ENTER (amber warning)
+  [0.25, 0.75], // 13: R> NEXT SECTOR / TURN R / KEEP RIGHT
+  [0.5, 0.75],  // 14: <L NEXT SECTOR / TURN L / KEEP LEFT
+  [0.75, 0.75], // 15: ^^ RACE ROUTE / AHEAD / STAY ON LINE
 ] as const;
 
 const HOLO_QUADS: readonly (readonly [number, number])[] = [
@@ -98,14 +106,15 @@ export function createCurvedBillboardGeometry(variants: PropVariant[], segs = 8)
   return geo;
 }
 
-// ---- 1. Green Highway Gantry Signboards (2×2 atlas, 1024×512) -----------------------------------
+// ---- 1. Green & Hazard Highway Gantry Signboards (4×4 atlas, 2048×1024) -----------------------
 
 interface GantryCopy {
   route: string;
   line1: string;
   dist1: string;
   line2: string;
-  arrow2: 'up' | 'diag' | 'right' | 'left' | 'hairpin';
+  arrow2: 'up' | 'diag' | 'right' | 'left' | 'hairpin' | 'cross';
+  style?: 'green' | 'amber-warn';
 }
 
 const GANTRY_COPY: readonly GantryCopy[] = [
@@ -114,19 +123,48 @@ const GANTRY_COPY: readonly GantryCopy[] = [
   { route: '42', line1: 'MIDTOWN CTR', dist1: '0.8 MI', line2: 'CIVIC PLAZA', arrow2: 'up' },
   { route: '88', line1: 'METRO RING', dist1: '3.2 MI', line2: 'WATERFRONT', arrow2: 'diag' },
   { route: 'J1', line1: 'AKIBA WEST', dist1: 'TURN R', line2: 'CIVIC CROSS', arrow2: 'right' },
-  { route: 'J2', line1: 'CIRCUIT NORTH', dist1: 'TURN L', line2: 'MIDTOWN BYPASS', arrow2: 'left' },
+  { route: 'J2', line1: 'AKIBA NORTH', dist1: 'RACE L', line2: 'KEEP LEFT', arrow2: 'left' },
   { route: 'E1', line1: 'SHUTO SKYWAY', dist1: 'RAMP', line2: 'BAY TUNNEL', arrow2: 'diag' },
   { route: 'P7', line1: 'PIER 7 HAIRPIN', dist1: '180°', line2: 'SHINKAI BLVD', arrow2: 'hairpin' },
+  { route: 'J3', line1: 'METRO NORTH', dist1: 'TURN R', line2: 'STATION QTR', arrow2: 'right' },
+  { route: 'J4', line1: 'SHUTO RAMP', dist1: 'AHEAD', line2: 'SKYWAY ACCESS', arrow2: 'up' },
+  { route: 'J5', line1: 'WATERFRONT', dist1: 'TURN R', line2: 'PROMENADE', arrow2: 'right' },
+  { route: 'J6', line1: 'BAYVIEW', dist1: 'TURN L', line2: 'FINISH BLVD', arrow2: 'left' },
+  { route: 'XX', line1: 'MIDTOWN BYPASS', dist1: 'OFF-ROUTE', line2: 'DO NOT ENTER', arrow2: 'cross', style: 'amber-warn' },
+  { route: 'R>', line1: 'NEXT SECTOR', dist1: 'TURN R', line2: 'KEEP RIGHT', arrow2: 'right' },
+  { route: '<L', line1: 'NEXT SECTOR', dist1: 'TURN L', line2: 'KEEP LEFT', arrow2: 'left' },
+  { route: '^^', line1: 'RACE ROUTE', dist1: 'AHEAD', line2: 'STAY ON LINE', arrow2: 'up' },
 ];
 
-function drawArrow(g: CanvasRenderingContext2D, cx: number, cy: number, size: number, kind: GantryCopy['arrow2'] | boolean) {
+function drawArrow(
+  g: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  size: number,
+  kind: GantryCopy['arrow2'] | boolean,
+  color = '#f4f8fc',
+) {
   g.save();
   g.translate(cx, cy);
+  if (kind === 'cross') {
+    g.strokeStyle = color;
+    g.lineWidth = 8;
+    g.lineCap = 'square';
+    const r = size * 0.68;
+    g.beginPath();
+    g.moveTo(-r, -r);
+    g.lineTo(r, r);
+    g.moveTo(r, -r);
+    g.lineTo(-r, r);
+    g.stroke();
+    g.restore();
+    return;
+  }
   if (kind === true || kind === 'diag') g.rotate(Math.PI / 4);
   else if (kind === 'right') g.rotate(Math.PI / 2);
   else if (kind === 'left') g.rotate(-Math.PI / 2);
   else if (kind === 'hairpin') g.rotate(-Math.PI * 0.75);
-  g.fillStyle = '#f4f8fc';
+  g.fillStyle = color;
   g.beginPath();
   g.moveTo(0, -size);
   g.lineTo(size * 0.72, -size * 0.15);
@@ -141,65 +179,65 @@ function drawArrow(g: CanvasRenderingContext2D, cx: number, cy: number, size: nu
 }
 
 function paintGantryTile(g: CanvasRenderingContext2D, ox: number, oy: number, w: number, h: number, copy: GantryCopy) {
+  const warn = copy.style === 'amber-warn';
   const grad = g.createLinearGradient(ox, oy, ox, oy + h);
-  grad.addColorStop(0, '#18755b');
-  grad.addColorStop(1, '#125e49');
+  grad.addColorStop(0, warn ? '#3a250c' : '#18755b');
+  grad.addColorStop(1, warn ? '#221406' : '#125e49');
   g.fillStyle = grad;
   g.fillRect(ox, oy, w, h);
 
-  g.strokeStyle = '#f2f7fb';
+  const ink = warn ? '#ffc65c' : '#f2f7fb';
+  const subInk = warn ? '#ffe3a8' : '#d8f4ea';
+  g.strokeStyle = ink;
   g.lineWidth = 8;
   g.strokeRect(ox + 14, oy + 14, w - 28, h - 28);
 
-  g.fillStyle = 'rgba(242, 247, 251, 0.35)';
+  g.fillStyle = warn ? 'rgba(255, 180, 56, 0.42)' : 'rgba(242, 247, 251, 0.35)';
   g.fillRect(ox + 28, oy + h * 0.54, w - 56, 3);
 
-  g.fillStyle = '#f4f8fc';
+  g.fillStyle = ink;
   g.fillRect(ox + 34, oy + 38, 68, 56);
-  g.fillStyle = '#125e49';
+  g.fillStyle = warn ? '#261808' : '#125e49';
   g.fillRect(ox + 39, oy + 43, 58, 12);
-  g.fillStyle = '#0e362c';
+  g.fillStyle = warn ? '#241404' : '#0e362c';
   g.font = 'bold 30px sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(copy.route, ox + 68, oy + 76);
+  g.fillText(copy.route, ox + 68, oy + 76, 56);
 
-  g.fillStyle = '#f6faff';
-  g.font = 'bold 34px sans-serif';
+  g.fillStyle = warn ? '#ffe7b3' : '#f6faff';
+  g.font = 'bold 33px sans-serif';
   g.textAlign = 'left';
   g.textBaseline = 'middle';
-  g.fillText(copy.line1, ox + 118, oy + 68);
-  g.font = 'bold 26px sans-serif';
+  g.fillText(copy.line1, ox + 118, oy + 68, w - 270);
+  g.font = 'bold 24px sans-serif';
   g.textAlign = 'right';
-  g.fillStyle = '#d8f4ea';
-  g.fillText(copy.dist1, ox + w - 34, oy + 68);
+  g.fillStyle = subInk;
+  g.fillText(copy.dist1, ox + w - 32, oy + 68, 130);
 
-  drawArrow(g, ox + 68, oy + h * 0.77, 22, copy.arrow2);
-  g.fillStyle = '#f6faff';
+  drawArrow(g, ox + 68, oy + h * 0.77, 22, copy.arrow2, ink);
+  g.fillStyle = warn ? '#ffe7b3' : '#f6faff';
   g.font = 'bold 31px sans-serif';
   g.textAlign = 'left';
-  g.fillText(copy.line2, ox + 118, oy + h * 0.77);
+  g.fillText(copy.line2, ox + 118, oy + h * 0.77, w - 210);
 
-  drawArrow(g, ox + w - 54, oy + h * 0.77, 18, false);
+  drawArrow(g, ox + w - 54, oy + h * 0.77, 18, copy.arrow2, ink);
 }
 
 function gantrySignAtlasTexture() {
   const tw = 512;
   const th = 256;
   const c = document.createElement('canvas');
-  c.width = tw * 4;  // 2048×512 (4×2 = 8 variants; 0–3 match legacy 2×2 identically)
-  c.height = th * 2;
+  c.width = tw * 4;  // 2048×1024 (4×4 = 16 variants; 0–3 match legacy bottom row)
+  c.height = th * 4;
   const g = c.getContext('2d')!;
 
-  // Bottom row (oy = th) maps to UV v = 0..0.5; top row (oy = 0) maps to UV v = 0.5..1.0
-  paintGantryTile(g, 0, th, tw, th, GANTRY_COPY[0]);
-  paintGantryTile(g, tw, th, tw, th, GANTRY_COPY[1]);
-  paintGantryTile(g, tw * 2, th, tw, th, GANTRY_COPY[2]);
-  paintGantryTile(g, tw * 3, th, tw, th, GANTRY_COPY[3]);
-  paintGantryTile(g, 0, 0, tw, th, GANTRY_COPY[4]);
-  paintGantryTile(g, tw, 0, tw, th, GANTRY_COPY[5]);
-  paintGantryTile(g, tw * 2, 0, tw, th, GANTRY_COPY[6]);
-  paintGantryTile(g, tw * 3, 0, tw, th, GANTRY_COPY[7]);
+  // WebGL flipY=true: row 0 (oy = 3*th) -> UV v = 0..0.25 ... row 3 (oy = 0) -> UV v = 0.75..1.0
+  for (let i = 0; i < 16; i++) {
+    const col = i % 4;
+    const row = Math.floor(i / 4);
+    paintGantryTile(g, col * tw, (3 - row) * th, tw, th, GANTRY_COPY[i]);
+  }
 
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
@@ -434,7 +472,7 @@ export function createCityPropMaterials() {
   const gantryTex = gantrySignAtlasTexture();
   const streetTex = streetSignAtlasTexture();
 
-  // 1. Overhead green highway gantry signs (2×2 atlas)
+  // 1. Overhead green/warning highway gantry signs (4×4 atlas) + galvanized corrugated steel backs
   const gantryUniforms = {
     uGantryBright: { value: RENDER.gantrySignBrightness },
   };
@@ -447,13 +485,15 @@ export function createCityPropMaterials() {
         `#include <common>
         attribute vec2 aVariant;
         varying vec2 vSignUv;
-        varying float vFrontFace;`,
+        varying vec2 vLocalUv;
+        varying float vFaceKind;`,
       )
       .replace(
         '#include <uv_vertex>',
         `#include <uv_vertex>
-        vSignUv = aVariant + vec2(0.002, 0.004) + uv * vec2(0.246, 0.492);
-        vFrontFace = step(0.5, abs(normal.z));`,
+        vSignUv = aVariant + vec2(0.002, 0.002) + uv * vec2(0.246, 0.246);
+        vLocalUv = uv;
+        vFaceKind = normal.z < -0.5 ? -1.0 : (normal.z > 0.5 ? 1.0 : 0.0);`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -461,22 +501,31 @@ export function createCityPropMaterials() {
         `#include <common>
         uniform float uGantryBright;
         varying vec2 vSignUv;
-        varying float vFrontFace;`,
+        varying vec2 vLocalUv;
+        varying float vFaceKind;`,
       )
       .replace(
         '#include <map_fragment>',
         `#ifdef USE_MAP
-          if (vFrontFace > 0.5) {
+          if (vFaceKind < -0.5) {
             diffuseColor *= texture2D(map, vSignUv);
+          } else if (vFaceKind > 0.5) {
+            float rib = 0.5 + 0.5 * sin(vLocalUv.y * 32.0);
+            float strut = step(abs(vLocalUv.x - 0.24), 0.025) + step(abs(vLocalUv.x - 0.76), 0.025);
+            vec3 steel = mix(vec3(0.16, 0.20, 0.24), vec3(0.24, 0.28, 0.33), rib * 0.65);
+            steel = mix(steel, vec3(0.30, 0.34, 0.39), clamp(strut, 0.0, 1.0));
+            diffuseColor.rgb *= steel;
           } else {
-            diffuseColor.rgb *= vec3(0.03, 0.14, 0.10);
+            diffuseColor.rgb *= vec3(0.08, 0.14, 0.13);
           }
         #endif`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        diffuseColor.rgb *= uGantryBright;`,
+        if (vFaceKind < -0.5) {
+          diffuseColor.rgb *= uGantryBright;
+        }`,
       );
   };
 

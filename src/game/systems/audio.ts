@@ -2,11 +2,14 @@ import { presentationSpeed } from '../../car/drivetrain';
 import { AUDIO, ENGINE_VOICES } from '../../audio/audioConfig';
 import { carCrunchStrength, downshiftBlip, shiftDip, wallCrunchStrength, whooshStrength } from '../../audio/audioCurves';
 import { AudioEngine, createAudioFrame } from '../../audio/AudioEngine';
+import type { RaceMusicOptions } from '../../audio/raceMusic';
+import { NITRO_FULL_THRESHOLD, NITRO_REARM_THRESHOLD, WRONG_WAY_INTERVAL } from '../../audio/raceSfx';
 import { AUDIO_STATUS } from '../../audio/audioStatus';
 import type { Car } from '../../car/Car';
 import type { Keyboard } from '../../input/Keyboard';
 import { FX } from '../fx';
 import type { GameBus } from '../events';
+import { RACE } from '../raceConfig';
 import type { System } from '../system';
 import type { World } from '../world';
 
@@ -25,7 +28,15 @@ export interface PadGestureSource {
   pollPadGesture(): boolean;
 }
 
-export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?: PadGestureSource): System & { pause(): void; resume(): void } {
+export function audioSystem(
+  world: World<Car>,
+  bus: GameBus,
+  kb: Keyboard,
+  pad?: PadGestureSource,
+  musicOptions?: RaceMusicOptions,
+  localCars?: ReadonlySet<Car>,
+): System & { pause(): void; resume(): void; resetCar(): void } {
+  const isLocal = (car: Car) => localCars ? localCars.has(car) : car === world.player;
   let engine: AudioEngine | null = null;
   const frame = createAudioFrame();
 
@@ -36,6 +47,9 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
   let boosting = false;
   let sinceShift = Infinity;
   let lastShiftUp = true;
+  let wrongWay = false;
+  let wrongWayTimer = 0;
+  let nitroArmed = world.player.phys.nitro < NITRO_REARM_THRESHOLD;
 
   world.resetHooks.push(() => {
     engine?.stage.reset();
@@ -46,6 +60,9 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
     boosting = false;
     sinceShift = Infinity;
     lastShiftUp = true;
+    wrongWay = false;
+    wrongWayTimer = 0;
+    nitroArmed = world.player.phys.nitro < NITRO_REARM_THRESHOLD;
   });
 
   let paused = false;
@@ -53,7 +70,7 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
     if (paused) return;
     if (!engine) {
       try {
-        engine = new AudioEngine(world);
+        engine = new AudioEngine(world, musicOptions);
       } catch {
         return; // no Web Audio: stay silent
       }
@@ -81,12 +98,15 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
   kb.onPress('KeyE', () => {
     AUDIO.engineVoice = ENGINE_VOICES[(ENGINE_VOICES.indexOf(AUDIO.engineVoice) + 1) % ENGINE_VOICES.length];
   });
+  kb.onPress('KeyN', () => {
+    engine?.music.next();
+  });
 
   const live = () => engine !== null && FX.enabled && !AUDIO.muted && engine.ctx.state === 'running';
 
   bus.on('countdown', () => { if (live()) engine!.cue('countdown'); });
   bus.on('raceStart', () => { if (live()) engine!.cue('go'); });
-  bus.on('carFinished', ({ car }) => { if (car === world.player && live()) engine!.cue('finish'); });
+  bus.on('carFinished', ({ car }) => { if (isLocal(car as Car) && live()) engine!.cue('finish'); });
   bus.on('gearShift', ({ car, up }) => {
     if (car !== world.player) return;
     if (live()) engine!.stage.shift(up);
@@ -109,15 +129,35 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
     if (car === world.player && live()) engine!.whoosh(whooshStrength(kind));
   });
   bus.on('wallHit', ({ car, impact }) => {
-    if (car === world.player && live()) engine!.crunch(wallCrunchStrength(impact));
+    if (!isLocal(car as Car) || !live()) return;
+    engine!.crunch(wallCrunchStrength(impact) * (car === world.player ? 1 : 0.7));
   });
   bus.on('carHit', ({ a, b, impulse }) => {
-    if ((a === world.player || b === world.player) && live()) engine!.crunch(carCrunchStrength(impulse));
+    const involvesPrimary = a === world.player || b === world.player;
+    const involvesLocal = involvesPrimary || isLocal(a as Car) || isLocal(b as Car);
+    if (involvesLocal && live()) engine!.crunch(carCrunchStrength(impulse) * (involvesPrimary ? 1 : 0.7));
+  });
+  bus.on('takeoff', ({ car }) => {
+    if (car === world.player && live()) engine!.sfx.takeoff();
+  });
+  bus.on('landing', ({ car, impact, airTime }) => {
+    if (car === world.player && live()) engine!.sfx.landing(impact, airTime);
+  });
+  bus.on('lapComplete', ({ car, lap }) => {
+    const totalLaps = Math.max(1, Math.round(RACE.laps));
+    if (isLocal(car as Car) && lap < totalLaps && live()) engine!.sfx.lap(lap + 1 === totalLaps);
+  });
+  bus.on('wrongWay', ({ car, on }) => {
+    if (car !== world.player) return;
+    wrongWay = on;
+    wrongWayTimer = 0;
+    if (on && live()) engine!.sfx.wrongWayPulse();
   });
 
   return {
     pause() { paused = true; void engine?.ctx.suspend().catch(() => {}); },
     resume() { paused = false; engine?.resume(); },
+    resetCar() { if (live()) engine!.sfx.resetCar(); },
     frame(dt) {
       if (pad) {
         const running = () => engine !== null && engine.ctx.state === 'running';
@@ -128,6 +168,18 @@ export function audioSystem(world: World<Car>, bus: GameBus, kb: Keyboard, pad?:
       const p = world.player.phys;
       const dt1 = Math.min(dt, 0.1);
       sinceShift += dt1;
+      if (wrongWay && live()) {
+        wrongWayTimer += dt1;
+        if (wrongWayTimer >= WRONG_WAY_INTERVAL) {
+          wrongWayTimer -= WRONG_WAY_INTERVAL;
+          engine.sfx.wrongWayPulse();
+        }
+      }
+      if (p.nitro <= NITRO_REARM_THRESHOLD) nitroArmed = true;
+      else if (nitroArmed && p.nitro >= NITRO_FULL_THRESHOLD) {
+        nitroArmed = false;
+        if (live()) engine.sfx.nitroFull();
+      }
 
       const dr = world.drivetrains.get(world.player);
       const targetThrottle = world.inputs.get(world.player)?.throttle ?? 0;

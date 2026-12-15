@@ -51,6 +51,8 @@ export function supportPitchRoll(
 export class Car implements CarEntity {
   readonly phys: CarPhysics;
   readonly vis: CarVisual;
+  playerIndex?: number;
+  label?: string;
   input!: DriveInput;
   boostVis = 0; // smoothed 0..1 for visuals/camera
   private roll = 0;

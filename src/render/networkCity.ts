@@ -20,7 +20,6 @@ import type { NetworkRoute } from '../track/NetworkRoute';
 import { cityDecoratorFor } from '../tracks/registry';
 import { cityAccent, seeded } from './buildingMaterials';
 import { emitNeoTokyoBuilding, emitTransitSkytube, NEON_PALETTE } from './buildingPrefabs';
-import type { GantryVariant } from './cityProps';
 import { assembleCityGroup, createCityBatches, type CityBatches, type CityKitResources } from './cityKit';
 import { emitLandmark } from './landmarks';
 import {
@@ -33,6 +32,9 @@ import {
 } from './streetscape';
 import { emitHarbourIndustrialYard, emitMonorailViaduct, emitNeonTunnel, emitPedestrianSkybridge } from './infrastructure';
 import { emitAkibaRailViaduct } from './transitArt';
+import { emitKuroganeKit, reserveKurogane } from './kuroganeKit';
+import { kuroganePaddockCars, kuroganeSpectators } from './districtPasses/kuroganePaddock';
+import { kuroganeOverlookCars } from './districtPasses/kuroganeRidge';
 import { planNetworkCity, type NetworkCityPlan, type NetworkCityPlanOptions, type PavementStrip } from './cityPlan';
 import { createNetworkDecor, type DecorProp } from './networkDecor';
 
@@ -52,7 +54,9 @@ export interface NetworkCityOptions extends NetworkCityPlanOptions {
 }
 
 function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number, route: NetworkRoute) {
-  const shinkai = cityDecoratorFor(route.definition) === 'shinkai-bay';
+  const decorator = cityDecoratorFor(route.definition);
+  const shinkai = decorator === 'shinkai-bay';
+  const kurogane = decorator === 'kurogane-ridge';
   const area = plan.boulevard ? route.definition.startArea : undefined;
   // Tunnels (authored edge.tunnels with true 3D frames, or a guessed showcase tunnel). Authored tunnels get
   // the M4 architectural portals and a lane board with one arrow per lane (C1a-5).
@@ -80,13 +84,14 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
     else emitPedestrianSkybridge(batches, o.span);
   }
 
-  // Sign gantries (same boxes as the flat placer).
+  // Sign gantries (open steel trusses matching M6b fork gantries, never flat black slabs).
+  const tiles = route.definition.guessedGantries || ([0, 1, 2, 3] as const);
   for (const g of plan.gantries) {
     const H = g.height;
-    for (const [px, pz] of g.pillars) batches.dark.push({ x: px, y: H / 2, z: pz, yaw: g.yaw, sx: 0.8, sy: H, sz: 0.8 });
+    for (const [px, pz] of g.pillars) batches.trusses.push({ x: px, y: H / 2, z: pz, yaw: g.yaw, sx: 0.72, sy: H, sz: 0.72 });
     const mid = (g.R - g.L) / 2;
     const span = g.L + g.R;
-    batches.dark.push({ x: g.x + g.rx * mid, y: H, z: g.z + g.rz * mid, yaw: g.yaw, sx: span + 0.8, sy: 0.9, sz: 0.9 });
+    batches.trusses.push({ x: g.x + g.rx * mid, y: H, z: g.z + g.rz * mid, yaw: g.yaw, sx: span + 0.8, sy: 0.85, sz: 0.72 });
     batches.glow.push({ x: g.x + g.rx * mid, y: H - 0.5, z: g.z + g.rz * mid, yaw: g.yaw, sx: span, sy: 0.12, sz: 0.14, color: neon(rnd, g.x, g.z) });
     const panels = span > 32 ? 3 : 2;
     for (let k = 0; k < panels; k++) {
@@ -99,7 +104,7 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
         sx: Math.min(5.6, span / panels - 1.1),
         sy: 1.95,
         sz: 0.18,
-        variant: ((g.index * 2 + k) % 4) as GantryVariant,
+        variant: tiles[(g.index * 2 + k) % tiles.length],
       });
     }
   }
@@ -140,6 +145,8 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
       continue;
     }
     emitNeoTokyoBuilding(retained.has(b) ? batches : scratch, {
+      archetype: b.archetype,
+      style: b.style,
       cx: b.cx,
       y0: b.y0,
       cz: b.cz,
@@ -172,8 +179,11 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   if (shinkai && area) emitBoulevard(batches,area);
   for (const p of plan.poles) emitPole(batches, p);
 
-  // Hero landmarks.
-  for (const lm of plan.landmarks) emitLandmark(batches, { daylightSpire: plan.boulevard, kind: lm.kind, x: lm.x, y0: lm.y0, z: lm.z, yaw: lm.yaw, scale: lm.scale });
+  // Hero landmarks (kurogane-ridge renders its bespoke Observatory Spire inside kuroganeKit).
+  for (const lm of plan.landmarks) {
+    if (kurogane && lm.kind === 'broadcastSpire') continue;
+    emitLandmark(batches, { daylightSpire: plan.boulevard, kind: lm.kind, x: lm.x, y0: lm.y0, z: lm.z, yaw: lm.yaw, scale: lm.scale });
+  }
 
   // Eye-level streetscape.
   const occupied = area ? [...area.meet.cars,...area.meet.tents,area.meet.truck,area.meet.booth] : [];
@@ -248,10 +258,12 @@ function pavementGeometry(strips: readonly PavementStrip[]) {
 export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitResources, options: NetworkCityOptions = {}) {
   const seed = options.seed ?? RENDER.citySeed;
   const decor = createNetworkDecor(route, seed);
+  const kurogane = cityDecoratorFor(route.definition) === 'kurogane-ridge';
   const plan = planNetworkCity(route, {
     ...options,
     reserve: (grid, roads) => {
       decor.reserve(grid, roads);
+      if (kurogane) reserveKurogane(route, grid, roads);
       options.reserve?.(grid, roads);
     },
   });
@@ -269,9 +281,10 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     upgradedUtilities = decor.plan.props.filter((_, i) => upgradeSet.has(i));
     decor.plan.props = decor.plan.props.filter((_, i) => !upgradeSet.has(i));
   }
-  decor.decorate(batches, plan);
-  options.decorate?.(batches, plan, route);
   const low = RENDER.gfxPreset === 'low';
+  decor.decorate(batches, plan);
+  if (kurogane) emitKuroganeKit(batches, route, low, plan);
+  options.decorate?.(batches, plan, route);
   const splitDynamic = Boolean(shinkai && !low);
   const harbour = plan.docks || plan.promenade
     ? harbourMesh(harbourGeometry(batches, plan.docks, plan.promenade, decor.plan?.waterfront?.waterY, splitDynamic))
@@ -294,6 +307,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     area,
     waterY: decor.plan?.waterfront?.waterY,
     skywayEdgeId: route.definition.skywayArea?.tunnel,
+    route,
   });
   group.userData.motion = motion;
   if (sites.length) group.add(futureArchitecture(sites, motion.clock, low));
@@ -305,6 +319,14 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     motion.parked=meetCars(area,[...culture.cars,...garages.cars]);
     group.add(people, ...motion.parked, meetProps(area),culture.mesh,garages.group,infra);
     group.userData.crowdState = people.userData.crowdState;
+  } else if (kurogane) {
+    motion.parked = meetCars(undefined, [...kuroganePaddockCars(), ...kuroganeOverlookCars(route)]);
+    group.add(...motion.parked);
+    if (!low) {
+      const people = crowdMesh(kuroganeSpectators(low), low);
+      group.add(people);
+      group.userData.crowdState = people.userData.crowdState;
+    }
   } else if (route.definition.startArea) {
     const festival = new Harbour();
     startFestival(festival, route.definition.startArea, start);

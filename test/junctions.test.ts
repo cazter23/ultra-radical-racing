@@ -607,16 +607,14 @@ describe('C1a-1: all 9 extended validator rules (passing & failing cases)', () =
     expect(() => new NetworkRoute(wrongTarget)).toThrow(/legal LaneConnector entering/i);
   });
 
-  it('stores optional edge metadata (noTrafficSpawn, tunnels, district, visualBarrierStyle) without error', () => {
+  it('stores optional edge metadata (tunnels, district, visualBarrierStyle) without error', () => {
     const def = cloneDef(JUNCTION_TRACK);
     const e = def.edges.find(x => x.id === 'startStraight')! as NetworkEdgeDefinition;
-    e.noTrafficSpawn = [{ startU: 0, endU: 30 }];
     e.tunnels = [{ startU: 40, endU: 90 }];
     e.district = 'downtown';
     e.visualBarrierStyle = 'soundwall';
     const route = new NetworkRoute(def);
     const compiled = route.edgeById('startStraight')!;
-    expect(compiled.definition.noTrafficSpawn).toEqual([{ startU: 0, endU: 30 }]);
     expect(compiled.definition.tunnels).toEqual([{ startU: 40, endU: 90 }]);
     expect(compiled.definition.district).toBe('downtown');
     expect(compiled.definition.visualBarrierStyle).toBe('soundwall');

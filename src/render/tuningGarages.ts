@@ -40,10 +40,10 @@ export function pixelShop(plan: NetworkCityPlan): PlannedBuilding | undefined {
 }
 
 export function apexLab(plan: NetworkCityPlan): PlannedBuilding | undefined {
-  return plan.buildings.find(
-    b => b.kind === 'building' && b.row === 0 && !b.shop && !b.tower && !b.midrise
-      && b.cx > 335 && b.cx < 370 && b.cz > -35 && b.cz < -15 && b.w >= 20 && b.d >= 10,
-  );
+  const isCandidate = (b: PlannedBuilding) =>
+    b.kind === 'building' && b.row === 0 && !b.shop && !b.tower && !b.midrise && b.w >= 20 && b.d >= 10;
+  return plan.buildings.find(b => isCandidate(b) && b.cx > 335 && b.cx < 370 && b.cz > -35 && b.cz < -15)
+    ?? plan.buildings.find(b => isCandidate(b) && b.cx > 410 && b.cx < 460 && b.cz > -130 && b.cz < -40);
 }
 
 export function garageSites(plan: NetworkCityPlan) {

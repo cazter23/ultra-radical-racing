@@ -1,5 +1,58 @@
 // Input and gamepad rumble tuning. Mutable so the lil-gui panel can edit values live;
 // always read `INPUT.x` at the point of use. Node-safe.
+
+export type GamepadLayout = 'standard' | 'classic' | 'bumperNitro';
+export const GAMEPAD_LAYOUTS: readonly GamepadLayout[] = ['standard', 'classic', 'bumperNitro'];
+
+export type KeyAction =
+  | 'throttle'
+  | 'brake'
+  | 'steerLeft'
+  | 'steerRight'
+  | 'nitro'
+  | 'handbrake'
+  | 'reset'
+  | 'fx'
+  | 'mute'
+  | 'engineVoice';
+
+export const KEY_ACTIONS: readonly KeyAction[] = [
+  'throttle',
+  'brake',
+  'steerLeft',
+  'steerRight',
+  'handbrake',
+  'nitro',
+  'reset',
+  'fx',
+  'mute',
+  'engineVoice',
+];
+
+export type KeyBindings = Record<KeyAction, string>;
+
+export const DEFAULT_KEY_BINDINGS: Readonly<KeyBindings> = {
+  throttle: 'KeyW',
+  brake: 'KeyS',
+  steerLeft: 'KeyA',
+  steerRight: 'KeyD',
+  handbrake: 'ShiftLeft',
+  nitro: 'Space',
+  reset: 'KeyR',
+  fx: 'KeyF',
+  mute: 'KeyM',
+  engineVoice: 'KeyE',
+};
+
+export const ARROW_KEY_BINDINGS: Readonly<KeyBindings> = {
+  ...DEFAULT_KEY_BINDINGS,
+  throttle: 'ArrowUp',
+  brake: 'ArrowDown',
+  steerLeft: 'ArrowLeft',
+  steerRight: 'ArrowRight',
+  handbrake: 'ShiftRight',
+};
+
 export const INPUT = {
   /** Left-stick radial deadzone (0..0.5). Deflections inside this circle read as 0. */
   stickDeadzone: 0.12,
@@ -7,6 +60,10 @@ export const INPUT = {
   steerCurve: 1.6,
   /** Trigger deadzone for LT (brake/reverse) and RT (throttle). */
   triggerDeadzone: 0.05,
+  /** Active gamepad button preset. */
+  gamepadLayout: 'standard' as GamepadLayout,
+  /** Active keyboard bindings (KeyboardEvent.code strings). */
+  keyBindings: { ...DEFAULT_KEY_BINDINGS } as KeyBindings,
 
   /** Global gamepad vibration switch. */
   rumbleEnabled: true,

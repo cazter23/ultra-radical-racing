@@ -194,7 +194,7 @@ describe('C1a-5 Shinkai Bay kit placement (networkDecor)', () => {
       expect(j.spec.approachFrames.length).toBe(3);
       expect(j.spec.landingFrames.length).toBe(6);
       const b = createCityBatches();
-      emitNetworkDecor(b, { ...decor, jumps: [j], crosswalks: [], arrows: [], barricades: [], piers: [], girders: [], abutments: [], retaining: [], signs: [], forks: [], props: [], waterfront: null });
+      emitNetworkDecor(b, { ...decor, jumps: [j], crosswalks: [], arrows: [], barricades: [], piers: [], girders: [], abutments: [], retaining: [], signs: [], forks: [], brakingBoards: [], props: [], waterfront: null });
       expect(b.fins.length).toBe(2); // lip pylons
       expect(b.signs.length).toBe(3 * 2 + 2); // boards both sides + lip holo signs
       expect(b.containers.length).toBe(6 * 2); // landing pylons
@@ -268,6 +268,30 @@ describe('C1a-5 Shinkai Bay kit placement (networkDecor)', () => {
     const signs = decor.signs.map(s => `${s.junctionId}/${s.edgeId}/${s.variant}`).sort();
     expect(signs).toEqual(['J1/startStraight/2', 'J2/shortcutBranch/4', 'J2/westApproach/2']);
     expect(decor.forks.map(f => `${f.junctionId}/${f.edgeId}/${f.leftVariant}/${f.rightVariant}`)).toEqual(['J1/startStraight/2/4']);
+  });
+
+  it('T-wall barricades emit directional chevron LEDs aligned with turnDir without crossing the collider face', () => {
+    const base = {
+      junctionId: 'JT', armId: 'JT-N', x: 0, y: 0, z: -20,
+      dirX: 0, dirZ: -1, yaw: Math.PI, width: 15.8,
+      barricadeSetback: 2.5, visualLength: 60,
+    };
+    for (const blockerStyle of ['roadworks', 'bollards', 'truck', 'portGate'] as const) {
+      for (const turnDir of [-1, 1] as const) {
+        const b = createCityBatches();
+        emitBlockedStreetBarricade(b, { ...base, blockerStyle, turnDir });
+        // Inspect LED chevron pixels on the raised directional board (y > 2.0 m clears low vehicle lights).
+        const boardLeds = b.glow.filter(g => g.y > 2.0 && g.sy < 0.27);
+        expect(boardLeds.length).toBeGreaterThanOrEqual(15);
+        const glowLatMean = boardLeds.reduce((sum, g) => sum + g.x, 0) / boardLeds.length;
+        // Local +lat points along (-dirZ, dirX) = (+1, 0), so tip offset shifts mean glow X toward turnDir.
+        expect(Math.sign(glowLatMean)).toBe(turnDir);
+        for (const box of [...b.dark, ...b.glow, ...b.containers]) {
+          // Box must stay on or behind the front-face plane z = -20 along outward dir (0, -1).
+          expect(boxSpan(box, 0, -20, 0, -1)[0]).toBeGreaterThanOrEqual(-0.05);
+        }
+      }
+    }
   });
 
   it('elevation: piers, box girder, abutments and retaining walls replace the placeholder viaduct', () => {

@@ -18,7 +18,14 @@ export function canvasMap(w: number, h: number, draw: (c: CanvasRenderingContext
 }
 
 // Build-time transforms only. Each rigid assembly becomes one shaded and one emissive batch.
-export function meetKit(root: T.Group, low: boolean) {
+export function meetKit(root: T.Group, low: boolean, finishes?:Map<'machined'|'matte',Set<number>>, atlasRows = 32) {
+  const surfaces = new Map<number,T.BufferGeometry[]>();
+  const batches = new Map<'machined'|'matte',T.BufferGeometry[]>();
+  finishes?.forEach((colors,finish)=>{
+    const list:T.BufferGeometry[]=[];
+    batches.set(finish,list);
+    colors.forEach(color=>surfaces.set(color,list));
+  });
   const lit = new T.MeshStandardMaterial({ vertexColors: true, roughness: .63, metalness: .14 });
   const bright = new T.MeshBasicMaterial({ vertexColors: true });
   const ticks: Tick[] = [];
@@ -30,7 +37,9 @@ export function meetKit(root: T.Group, low: boolean) {
   };
   const parts = new Map<T.Group, [T.BufferGeometry[], T.BufferGeometry[]]>();
   const labels: T.BufferGeometry[] = [];
-  const atlas = canvasMap(2048,2048,()=>{});
+  const atlasH = atlasRows * 64;
+  const maxSlots = atlasRows * 4;
+  const atlas = canvasMap(2048, atlasH, ()=>{});
   const pen = (atlas.image as HTMLCanvasElement).getContext('2d')!;
   const slots = new Map<string,number>();
   const place = new T.Object3D(), rgb = new T.Color();
@@ -58,6 +67,8 @@ export function meetKit(root: T.Group, low: boolean) {
       rgb.setHex(color).multiplyScalar(gain || 1);
       for(let i=0;i<n;i++) rgb.toArray(colors,i*3);
       geo.setAttribute('color',new T.BufferAttribute(colors,3));
+      const surface = !moving && !gain && surfaces.get(color);
+      if(surface){surface.push(geo);return;}
       if (!parts.has(batch)) parts.set(batch,[[],[]]);
       parts.get(batch)![gain ? 1 : 0].push(geo);
     }
@@ -84,7 +95,7 @@ export function meetKit(root: T.Group, low: boolean) {
     function label(text:string,x:number,y:number,z:number,w:number,h:number,bg='#122134',fg='#ffffff',ry=0,rx=0) {
       const key = text+bg+fg;
       const index = slots.get(key) ?? slots.size;
-      if (index >= 128) throw new Error('Meet sign atlas full');
+      if (index >= maxSlots) throw new Error('Meet sign atlas full');
       const u = index%4 * 512, v = Math.floor(index/4)*64;
       if (!slots.has(key)) {
         slots.set(key,index);
@@ -97,7 +108,7 @@ export function meetKit(root: T.Group, low: boolean) {
       }
       const geo=transformPlane(x,y,z,w,h,rx,ry);
       const uv=geo.attributes.uv;
-      for(let i=0;i<4;i++) uv.setXY(i,(u+4+504*uv.getX(i))/2048,1-(v+60-56*uv.getY(i))/2048);
+      for(let i=0;i<4;i++) uv.setXY(i,(u+4+504*uv.getX(i))/2048,1-(v+60-56*uv.getY(i))/atlasH);
       labels.push(geo);
     }
     function pool(x:number,z:number,w:number,d:number,color=0,y=.014) {
@@ -112,12 +123,20 @@ export function meetKit(root: T.Group, low: boolean) {
     const mesh=new T.Mesh(mergeGeometries(list),mat);
     if (parent!==root && parent.position.y>5) mesh.layers.set(1);
     mesh.userData.noShadowCast=true;
-    mesh.receiveShadow=mat===lit;
+    mesh.receiveShadow=mat instanceof T.MeshStandardMaterial;
     parent.add(mesh); list.forEach(g=>g.dispose());
   }
   function finish(){
     parts.forEach(([a,b],group)=>{ merge(group,a,lit); merge(group,b,bright); });
     parts.clear();
+    batches.forEach((list,finish)=>{
+      if(!list.length)return;
+      const brushed=finish==='machined';
+      merge(root,list,new T.MeshStandardMaterial({
+        vertexColors:true,roughness:brushed ? .37 : .9,metalness:brushed ? .71 : .015,
+      }));
+      list.length=0;
+    });
     merge(root,labels,new T.MeshBasicMaterial({map:atlas,color:new T.Color(1.03,1.03,1.03)}));
     labels.length=0;
     washes.forEach((list,color)=>merge(root,list,new T.MeshBasicMaterial({

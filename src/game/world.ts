@@ -7,30 +7,22 @@ import type { DrivetrainState } from '../car/drivetrain';
 import type { DriveInput } from '../input/Keyboard';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { DrivingRoute } from '../track/DrivingRoute';
-import type { TrafficRuntime } from '../traffic/TrafficRuntime';
 import type { RaceState } from './systems/race';
 
-/** What a car is for. Traffic joins this union in phase 4. */
+/** What a car is for. */
 export type CarRole = 'player' | 'rival';
 
 /** The sim-side view of a car. The browser `Car` adds visuals on top (`vis`). */
 export interface CarEntity {
   readonly phys: CarPhysics;
   readonly role: CarRole;
-  /** AI driver, or null when the keyboard drives it. */
+  /** AI driver, or null when a human player drives it. */
   readonly driver: AIDriver | null;
+  /** 0-based human player index when `role === 'player'`. */
+  playerIndex?: number;
+  /** Display label for multiplayer grids/HUD (e.g. `P1`, `P2`, or peer name). */
+  label?: string;
 }
-
-/** Traffic endpoint in `carHit` events (decision 0012 §4). Narrow on `role === 'traffic'`. */
-export interface TrafficParticipant {
-  readonly phys: CarPhysics;
-  readonly role: 'traffic';
-  readonly slotId: number;
-  readonly generation: number;
-}
-
-/** Any vehicle endpoint in a `carHit` event: an entrant `CarEntity` or a `TrafficParticipant`. */
-export type CarHitParticipant = CarEntity | TrafficParticipant;
 
 export interface World<C extends CarEntity = CarEntity> {
   track: DrivingRoute;
@@ -39,7 +31,10 @@ export interface World<C extends CarEntity = CarEntity> {
   physList: CarPhysics[];
   /** The Rapier world every car's body lives in (taken from the cars). */
   physics: PhysicsWorld;
+  /** Primary / local human player car (`players[0]` in single-player and splitscreen). */
   player: C;
+  /** All human player cars in the race, ordered by `playerIndex` (or grid order when omitted). */
+  readonly players: C[];
   /** Sim seconds, advanced once per fixed step (never by frame time). */
   time: number;
   /** Car-vs-car bumps from this step's physics system; read by event detection. */
@@ -50,17 +45,22 @@ export interface World<C extends CarEntity = CarEntity> {
   drivetrains: Map<CarEntity, DrivetrainState>;
   /** Race phase, progress, laps, standings and results, owned by the race system. */
   race: RaceState | null;
-  /** Pooled civilian traffic runtime when enabled on a flat route, else null. */
-  traffic: TrafficRuntime | null;
   /** Read-only telemetry owned by the DDA system. */
   dda: Readonly<DdaDiagnostics>;
   /** Callbacks invoked by `restartRace(world)` after resetting physics and cars, so systems clear closure state. */
   resetHooks: (() => void)[];
 }
 
-export function createWorld<C extends CarEntity>(track: DrivingRoute, cars: C[]): World<C> {
-  const player = cars.find((c) => c.role === 'player');
-  if (!player) throw new Error('World needs a player car');
+export function createWorld<C extends CarEntity>(
+  track: DrivingRoute,
+  cars: C[],
+  localPlayerIndex = 0,
+): World<C> {
+  const players = cars
+    .filter((c) => c.role === 'player')
+    .sort((a, b) => (a.playerIndex ?? 0) - (b.playerIndex ?? 0));
+  if (players.length === 0) throw new Error('World needs a player car');
+  const player = players[localPlayerIndex] ?? players[0];
   const physics = player.phys.physics;
   if (cars.some((c) => c.phys.physics !== physics)) throw new Error('Every car must live in the same PhysicsWorld');
   return {
@@ -69,12 +69,12 @@ export function createWorld<C extends CarEntity>(track: DrivingRoute, cars: C[])
     physList: cars.map((c) => c.phys),
     physics,
     player,
+    players,
     time: 0,
     contacts: [],
     inputs: new Map(),
     drivetrains: new Map(),
     race: null,
-    traffic: null,
     dda: newDdaDiagnostics(),
     resetHooks: [],
   };

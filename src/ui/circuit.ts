@@ -1,36 +1,107 @@
+import { kuroganePrint } from './kuroganePrint';
+import { racePrint } from './racePrint';
 import { getCar } from '../car/cars';
-import type { RaceSetup } from '../game/raceSetup';
+import { resolveLoadout } from '../car/customization';
+import { entrantPaint, type RaceSetup } from '../game/raceSetup';
+import { NetworkRoute } from '../track/NetworkRoute';
 import type { TrackDef } from '../tracks/registry';
+import { gridGraphics } from '../car/crews';
+import { racerIdentity } from '../game/racerIdentity';
 import { el } from './widgets';
 import type { Screen } from './stack';
 
 const outlines = new WeakMap<TrackDef, ReturnType<typeof outline>>();
+const LOOK_NAMES: Record<string, string> = {
+  night: 'Night',
+  daylight: 'Daylight',
+  goldenHour: 'Golden Hour',
+  dusk: 'Dusk',
+};
+
+export interface LoadingScreen extends Screen {
+  setStage(label: string, progress: number): void;
+}
 
 /** Sample in race order, starting exactly at the timing line. Keep the aspect ratio intact. */
 export function outline(def: TrackDef) {
   const track = def.build();
   const points = Array.from({ length: 480 }, (_, i) => {
-    const { x, z } = track.sampleAt(track.wrapS(track.startS + track.length * i / 480), { x: 0, z: 0, tx: 0, tz: 0 });
-    return { x, z };
+    const s = track.wrapS(track.startS + track.length * i / 480);
+    const out = { x: 0, z: 0, tx: 0, tz: 0 };
+    if ('compiledEdges' in track) {
+      const { x, z, position } = track.sampleAt(s, out);
+      return { x, z, y: position.y };
+    }
+    const { x, z } = track.sampleAt(s, out);
+    return { x, z, y: 0 };
   });
-  const xs = points.map(p => p.x), zs = points.map(p => p.z);
+  const branchSamples: { x: number; z: number }[][] = [];
+  if (track instanceof NetworkRoute && track.legalSplits.length > 0) {
+    const sec = { x: 0, z: 0, tx: 0, tz: 0 };
+    for (const split of track.legalSplits) {
+      const pts: { x: number; z: number }[] = [];
+      for (let k = 0; k < 48; k++) {
+        track.sampleBranchAt(split.id, (split.branchLength * k) / 47, sec);
+        pts.push({ x: sec.x, z: sec.z });
+      }
+      branchSamples.push(pts);
+    }
+  }
+  const allPts = branchSamples.length ? [...points, ...branchSamples.flat()] : points;
+  const xs = allPts.map(p => p.x), zs = allPts.map(p => p.z);
   const left = Math.min(...xs), top = Math.min(...zs);
   const w = Math.max(...xs) - left, h = Math.max(...zs) - top;
   const scale = 280 / Math.max(w, h);
-  const path = points.map(p => [
-    (150 + (p.x - left - w / 2) * scale).toFixed(1),
-    (150 + (p.z - top - h / 2) * scale).toFixed(1),
-  ]);
-  return { path: 'M' + path.join(' ') + 'Z', points: path, start: path[0], km: (track.length / 1000).toFixed(2) };
+  const project = (x: number, z: number) => [
+    (150 + (x - left - w / 2) * scale).toFixed(1),
+    (150 + (z - top - h / 2) * scale).toFixed(1),
+  ];
+  const path = points.map(p => project(p.x, p.z));
+  const branches = branchSamples.map(pts => 'M' + pts.map(p => project(p.x, p.z)).join(' '));
+  const streets: string[] = [];
+  const tunnels: number[][] = [];
+  const edges = new Map<string, number>();
+  let coast = '';
+  if ('compiledEdges' in track) {
+    const def = track.definition;
+    const index = (s: number) => Math.round(track.wrapS(s - track.startS) * path.length / track.length);
+    for (const o of track.occurrences) edges.set(o.edgeId, index(o.startS));
+    coast = def.waterfront?.water.map(([x,z]) => project(x,z)).join(' ') ?? '';
+    for (const edge of track.compiledEdges) {
+      streets.push('M' + Array.from(edge.px, (x,i) => project(x,edge.pz[i])).join(' '));
+      for (const t of edge.definition.tunnels ?? []) {
+        for (const o of track.occurrences.filter(o => o.edgeId === edge.id)) {
+          const at = (u: number) => index(o.startS + (o.direction === 1 ? u : o.length - u));
+          tunnels.push([at(t.startU), at(t.endU)].sort((a,b) => a-b));
+        }
+      }
+    }
+    for (const j of def.junctions ?? []) for (const arm of j.blockedArms ?? []) {
+      const [x,,z] = arm.origin, [dx,dz] = arm.dirXZ;
+      streets.push('M' + project(x,z) + ' ' + project(x + dx * arm.visualLength, z + dz * arm.visualLength));
+    }
+  }
+  return { edges, streets, tunnels, coast, heights: points.map(p => p.y), path: 'M' + path.join(' ') + 'Z', points: path, branches, start: path[0], km: (track.length / 1000).toFixed(2) };
+}
+
+export function layout(def: TrackDef) {
+  const data = outlines.get(def) ?? outline(def);
+  outlines.set(def, data);
+  return data;
 }
 
 export function circuit(def: TrackDef, animate = false) {
-  const data = outlines.get(def) ?? outline(def);
-  outlines.set(def, data);
+  const data = layout(def);
   const box = el('div', 'circuit');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 300 300');
   svg.setAttribute('aria-hidden', 'true');
+  for (const branchPath of data.branches) {
+    const branch = document.createElementNS(svg.namespaceURI, 'path');
+    branch.setAttribute('d', branchPath);
+    branch.classList.add('branch');
+    svg.append(branch);
+  }
   const route = document.createElementNS(svg.namespaceURI, 'path');
   route.setAttribute('d', data.path);
   route.setAttribute('pathLength', '1');
@@ -61,26 +132,140 @@ export function artwork(node: HTMLElement, def: TrackDef) {
   if (def.poster) node.style.backgroundImage = 'url("' + def.poster.image + '")';
 }
 
-export function loading(def: TrackDef, setup: RaceSetup): Screen {
-  const player = setup.entrants.find(e => e.driver === 'player');
-  const car = getCar(player?.loadout?.carId ?? player?.carId);
+export function wordmark(def: TrackDef) {
+  const word = el('div','event-type');
+  if (def.id === 'c1-shinkai-bay') {
+    const tag = el('div','c1-tag');
+    tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
+    <path stroke="#061826" stroke-width="2" fill="none" d="M8 23H49M17 31V5Q29 31 41 5V31M12 16L17 6M46 15L41 6"/>
+    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C1</text></svg>`;
+    tag.append(el('span','','新海湾　高速環状線'));
+    word.append(tag,el('strong','','Shinkai'),el('strong','','Bay'));
+    return word;
+  }
+  if (def.id === 'c2-kurogane-ridge') {
+    const tag = el('div','c1-tag');
+    tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
+    <path stroke="#061826" stroke-width="2" fill="none" d="M8 25H48M15 25L24 7L33 25M24 7V25M17 17L24 7L31 17M34 25L41 11L47 25"/>
+    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C2</text></svg>`;
+    tag.append(el('span','','黒鉄峠　湾岸高架線'));
+    word.append(tag,el('strong','','Kurogane'),el('strong','','Ridge'));
+    return word;
+  }
+  word.append(el('strong','',def.name));
+  return word;
+}
+
+export function startingGrid(def:TrackDef, setup: RaceSetup) {
+  let rival = 0;
+  return setup.entrants.map((e,i) => {
+    const player = e.driver === 'player';
+    const resolved = e.loadout && resolveLoadout(e.loadout);
+    const graphics = !player && def.crewLiveries && !e.loadout?.slots.livery ? gridGraphics(rival) : resolved?.mods;
+    const identity = racerIdentity(player ? -1 : rival++, graphics);
+    return { ...identity, player, car:resolved?.car ?? getCar(e.carId), paint:resolved?.paint.base ?? entrantPaint(e,i).base };
+  });
+}
+
+const roofs: Record<string,string> = {
+  'shinkai-rs':'L35 6H57L76 15', 'breaker-gt':'L32 5H63L76 13H88V9H92',
+  'kanjo-r':'L31 4H71L80 8L84 15', 'strada-evo':'L33 5H63L74 13H87V8H93',
+  'vector-s':'L44 7H62L87 15', 'solstice-lm':'L43 8H55L77 13H89V5H93',
+};
+const hex = (n:number) => '#' + n.toString(16).padStart(6,'0');
+
+function lineup(def:TrackDef,setup:RaceSetup) {
+  const grid = el('div','start-strip');
+  startingGrid(def,setup).forEach(({car,player,crew,number,name,paint},i)=>{
+    const cell = el('div',player?'entry local':'entry');
+    const badge = el('span','rh-badge',number);
+    badge.dataset.crew = crew?.id ?? '';
+    badge.style.setProperty('--badge',hex(crew?.primary ?? paint));
+    badge.title = crew?.name ?? car.name;
+    const driver = el('div');
+    driver.append(el('small','',String(i+1).padStart(2,'0')),el('b','',name),badge);
+    const machine = el('div');
+    machine.innerHTML = `<svg viewBox="0 0 100 32" aria-hidden="true">
+      <path fill="${hex(paint)}" stroke="#ffffff94" d="M3 25L5 18L23 15${roofs[car.id] ?? roofs['shinkai-rs']}L96 16V26H3Z"/>
+      <path fill="#102334" d="M31 15L41 9H50V15ZM53 9H59L67 15H53Z"/>
+      <g fill="#081320" stroke="#d1dce5" stroke-width="2"><circle cx="21" cy="24" r="6"/><circle cx="78" cy="24" r="6"/></g></svg>`;
+    machine.append(el('span','',car.name));
+    cell.append(driver,machine);
+    grid.append(cell);
+  });
+  return grid;
+}
+
+const advice = [
+  'Straighten up before the harbour jump. Save the turn for the landing.',
+  'Brake early for Pier 7. A clean exit sets up the run along the waterfront.',
+  'Use the tunnel lights to judge your closing speed on the Skyway.',
+];
+
+const kuroganeAdvice = [
+  'Take the upper left ridge split for the tight apex, or dive right for two-wide braking.',
+  'Tap Shift into the S4 switchbacks — rotating the rear beats pure grip on exit.',
+  'Boost the Kurogane Span crest carefully: the coastal turn arrives fast below the Spire.',
+];
+
+
+export function loading(def: TrackDef, setup: RaceSetup): LoadingScreen {
+  const look = setup.look ?? def.defaultLook ?? 'daylight';
+  let host: HTMLElement | null = null;
+  let status: HTMLElement | null = null;
+  let label = 'Receiving event data', fraction = .14;
+  const update = () => {
+    if (!host || !status) return;
+    status.textContent = label;
+    host.style.setProperty('--progress', String(fraction));
+    host.classList.toggle('ready',fraction===1);
+  };
   return {
-    mount(root) {
-      root.className = 'poster';
-      const body = el('article');
-      artwork(body, def);
-      const title = el('h1');
-      for (const word of def.name.split(' ')) title.append(el('span', '', word));
-      const info = el('section');
-      const count = (n: number, unit: string) => String(n).padStart(2, '0') + ' ' + unit + (n === 1 ? '' : 's');
-      info.append(el('span', '', count(setup.laps, 'lap')), el('span', '', count(setup.entrants.length, 'driver')),
-        el('span', '', car.class), el('span', '', car.name), el('strong', '', 'Loading'));
-      info.setAttribute('role', 'status');
-      body.append(el('span', 'emblem', 'URR'), title, el('p', '', def.poster?.subtitle ?? def.description),
-        circuit(def, true), info);
-      root.append(body, el('div', 'wipe'));
+    setStage(text, progress) {
+      label = text;
+      fraction = Math.max(0,Math.min(1,progress));
+      update();
     },
-    unmount() {},
+    mount(root) {
+      host=root;
+      root.className='poster';
+      root.dataset.look=look;
+      const body=el('article','poster-stage');
+      const shinkai = def.id==='c1-shinkai-bay';
+      const kurogane = def.id==='c2-kurogane-ridge';
+      if (shinkai) body.insertAdjacentHTML('afterbegin',racePrint(look));
+      else if (kurogane) body.insertAdjacentHTML('afterbegin',kuroganePrint(look));
+      else artwork(body,def);
+      const header=el('header','poster-top');
+      header.append(el('span','emblem','URR'),el('span','',def.poster?.subtitle ?? 'Street circuit'),
+        el('b','',LOOK_NAMES[look]+'   /   '+setup.laps+(setup.laps===1?' lap':' laps')+'   /   '+layout(def).km+' km per lap'));
+      const note=el('section','local-note');
+      const tips = shinkai ? advice : def.id === 'c2-kurogane-ridge' ? kuroganeAdvice : null;
+      if (tips) {
+        const i = Math.floor(performance.now() / 1000) % tips.length;
+        note.append(el('b','','Local knowledge   /   0'+(i+1)),el('p','',tips[i]));
+      } else note.append(el('p','',def.description));
+      const foot=el('section','poster-bar');
+      const stats=el('div','grid-meta');
+      status=el('strong');
+      status.setAttribute('role','status');
+      const field = setup.entrants.length === 1 ? 'Solo' : setup.entrants.length + ' cars';
+      stats.append(el('span','','Starting grid   /   '+(setup.difficulty ?? 'normal')+'   /   '+field),status);
+      const rail=el('div','rev-rail');
+      rail.append(el('div'));
+      foot.append(stats,lineup(def,setup),rail);
+      body.append(header,wordmark(def),circuit(def,true),note,foot,el('div','grid-stamp','Grid ready'));
+      root.append(body);
+      update();
+    },
+    unmount() {
+      if(host) {
+        delete host.dataset.look;
+        host.style.removeProperty('--progress');
+        host.classList.remove('ready','reveal');
+      }
+      host=status=null;
+    },
     onInput() {},
   };
 }

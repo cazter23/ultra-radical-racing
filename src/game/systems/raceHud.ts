@@ -7,7 +7,7 @@ import { DRIVETRAIN } from '../../car/drivetrainConfig';
 import type { DrivingRoute } from '../../track/DrivingRoute';
 import type { GameBus } from '../events';
 import { FX } from '../fx';
-import { RACE } from '../raceConfig';
+import { HUD, RACE, type SpeedUnit } from '../raceConfig';
 import { trackDefForRoute } from '../../tracks/registry';
 import type { System } from '../system';
 import type { World } from '../world';
@@ -39,6 +39,10 @@ const GAP_REFRESH_INTERVAL = 0.25;
 const LAP_ROW_FLASH_SEC = 1.6;
 const NITRO_GAIN_FLASH_SEC = 0.45;
 const SHIFT_POP_SEC = 0.12;
+
+export function convertSpeed(mps: number, unit: SpeedUnit = HUD.speedUnit): number {
+  return unit === 'mph' ? mps * 2.23693629 : mps * 3.6;
+}
 
 export function ordinal(n: number): string {
   const mod100 = n % 100;
@@ -146,20 +150,38 @@ export function selectRacerLapDisplay(
 
 /** The track ribbon as an SVG path in minimap space, plus the fit and the start point. */
 export function minimapOutline(track: DrivingRoute, samples = MAP_SAMPLES) {
-  const xs = new Float64Array(samples);
-  const zs = new Float64Array(samples);
+  const xs = new Array<number>(samples);
+  const zs = new Array<number>(samples);
   const out = { x: 0, z: 0, tx: 0, tz: 0 };
   for (let i = 0; i < samples; i++) {
     track.sampleAt(track.wrapS(track.startS + (track.length * i) / samples), out);
     xs[i] = out.x;
     zs[i] = out.z;
   }
-  const fit = fitMinimap(xs, zs, MAP_SIZE, MAP_PAD);
+  const branchPts: { x: number; z: number }[][] = [];
+  const allX = [...xs];
+  const allZ = [...zs];
+  if (track instanceof NetworkRoute && track.legalSplits.length > 0) {
+    for (const split of track.legalSplits) {
+      const pts: { x: number; z: number }[] = [];
+      for (let k = 0; k < 48; k++) {
+        track.sampleBranchAt(split.id, (split.branchLength * k) / 47, out);
+        pts.push({ x: out.x, z: out.z });
+        allX.push(out.x);
+        allZ.push(out.z);
+      }
+      branchPts.push(pts);
+    }
+  }
+  const fit = fitMinimap(allX, allZ, MAP_SIZE, MAP_PAD);
   let d = '';
   for (let i = 0; i < samples; i++) {
     d += `${i ? 'L' : 'M'}${minimapX(fit, xs[i]).toFixed(1)} ${minimapY(fit, zs[i]).toFixed(1)}`;
   }
-  return { d: d + 'Z', fit, startX: minimapX(fit, xs[0]), startY: minimapY(fit, zs[0]) };
+  const branches = branchPts.map((pts) =>
+    pts.map((pt, k) => `${k ? 'L' : 'M'}${minimapX(fit, pt.x).toFixed(1)} ${minimapY(fit, pt.z).toFixed(1)}`).join(''),
+  );
+  return { d: d + 'Z', branches, fit, startX: minimapX(fit, xs[0]), startY: minimapY(fit, zs[0]) };
 }
 
 function hexColor(hex: number): string {
@@ -194,8 +216,11 @@ function createMinimap(world: World<Car>) {
     svgEl('stop', '', { offset: '100%', 'stop-color': '#ffcf33', 'stop-opacity': '0' }),
   );
   defs.append(grad);
+  svg.append(defs);
+  for (const branchD of outline.branches) {
+    svg.append(svgEl('path', 'rh-map-under', { d: branchD }), svgEl('path', 'rh-map-road', { d: branchD }));
+  }
   svg.append(
-    defs,
     svgEl('path', 'rh-map-under', { d: outline.d }),
     svgEl('path', 'rh-map-road', { d: outline.d }),
   );
@@ -639,6 +664,8 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
   let lastAheadCs = NaN;
   let lastBehindCs = NaN;
   let lastSpeed = NaN;
+  let lastUnit: SpeedUnit | '' = '';
+  let lastLayout = '';
   let lastGear = '';
   let lastNitroStep = -1;
 
@@ -746,8 +773,17 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
   }
 
   function updateCluster(dt: number) {
+    if (HUD.layout !== lastLayout) {
+      lastLayout = HUD.layout;
+      root.dataset.layout = lastLayout;
+    }
+    if (HUD.speedUnit !== lastUnit) {
+      lastUnit = HUD.speedUnit;
+      cluster.setUnit(lastUnit === 'mph' ? 'MPH' : 'KM/H');
+      lastSpeed = NaN;
+    }
     const p = world.player.phys;
-    const speed = Math.round(presentationSpeed(p.speed, p.stats) * 3.6);
+    const speed = Math.round(convertSpeed(presentationSpeed(p.speed, p.stats), HUD.speedUnit));
     if (speed !== lastSpeed) {
       lastSpeed = speed;
       cluster.updateSpeed(speed);

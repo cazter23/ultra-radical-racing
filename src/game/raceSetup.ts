@@ -1,6 +1,6 @@
 import { PAINTS, resolveLoadout, type CarLoadout, type CarMods, type PaintSpec } from '../car/customization';
 import { LOOK_PRESET_IDS, type LookPresetId } from '../render/lookPresets';
-// Node-safe race setup: the single input describing a race (track, mode, laps, entrants, traffic,
+// Node-safe race setup: the single input describing a race (track, mode, laps, entrants,
 // optional seed and autopilot flag). URL flags are a dev shortcut that builds a RaceSetup.
 import { AI, type RaceDifficulty } from '../ai/aiConfig';
 import { AIDriver } from '../ai/AIDriver';
@@ -9,9 +9,7 @@ import { CarPhysics } from '../car/CarPhysics';
 import { getCar, type CarDef } from '../car/cars';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { DrivingRoute } from '../track/DrivingRoute';
-import { DEFAULT_TRACK_ID, findTrackDef, getTrackDef, type TrackDef } from '../tracks/registry';
-import { attachTraffic, type TrafficRuntimeOptions } from '../traffic/TrafficRuntime';
-import { TRAFFIC } from '../traffic/trafficConfig';
+import { DEFAULT_TRACK_ID, findTrackDef, getTrackDef } from '../tracks/registry';
 import { gridSlot } from './grid';
 import { RACE } from './raceConfig';
 import { createWorld, type CarEntity, type CarRole, type World } from './world';
@@ -24,16 +22,13 @@ export interface RaceEntrant {
   driver: EntrantDriver;
   /** Omitted for legacy single-player setups. */
   playerIndex?: number;
+  /** Display label for multiplayer grids/HUD (e.g. `P1`, `P2`, or peer name). */
+  label?: string;
   /** Car registry id (src/car/cars.ts); omitted or unknown ids use the default car. */
   carId?: string;
   /** Optional paint hex; defaults to CAR_COLORS grid palette when omitted. */
   paint?: number;
   loadout?: CarLoadout;
-}
-
-export interface RaceTrafficSetup {
-  enabled: boolean;
-  densityMul: number;
 }
 
 export interface RaceSetup {
@@ -45,11 +40,16 @@ export interface RaceSetup {
   look?: LookPresetId;
   laps: number;
   entrants: RaceEntrant[];
-  traffic: RaceTrafficSetup;
-  /** Optional u32 seed: when provided, derives AI driver seeds/phases and traffic seed deterministically. */
+  /** Optional u32 seed: when provided, derives AI driver seeds/phases deterministically. */
   seed?: number;
   /** Dev/test flag: hands the player's car to AI (?autopilot) while keeping it as `world.player`. */
   autopilot?: boolean;
+  /** Allow AI catch-up in multiplayer against the lead human (defaults to false). */
+  mpCatchup?: boolean;
+  /** Which human player index is locally controlled (`0` default; Multi-PC guests set their own). */
+  localPlayerIndex?: number;
+  /** Splitscreen arrangement when 2 local players share a screen (defaults to 'horizontal'). */
+  splitLayout?: 'horizontal' | 'vertical';
 }
 
 /** Default grid paint hex for entrant index `k` (reproduces today's CAR_COLORS assignment). */
@@ -63,7 +63,7 @@ export function entrantPaint(entrant: RaceEntrant, index: number): PaintSpec {
     : { base: entrant.paint ?? defaultEntrantPaint(index, entrant.driver === 'player'), finish: 'gloss' };
 }
 
-/** Builds today's default field: AI.count rivals + 1 player, skills from gridSlot, RACE.laps, traffic off. */
+/** Builds today's default field: AI.count rivals + 1 player, skills from gridSlot, RACE.laps. */
 export function defaultRaceSetup(overrides: Partial<RaceSetup> = {}): RaceSetup {
   const trackId = overrides.trackId ?? DEFAULT_TRACK_ID;
   const total = AI.count + 1;
@@ -86,16 +86,12 @@ export function defaultRaceSetup(overrides: Partial<RaceSetup> = {}): RaceSetup 
     ...(overrides.look ? { look: overrides.look } : {}),
     laps: overrides.laps ?? RACE.laps,
     entrants,
-    traffic: {
-      enabled: overrides.traffic?.enabled ?? false,
-      densityMul: overrides.traffic?.densityMul ?? 1,
-    },
     ...(overrides.seed !== undefined ? { seed: overrides.seed } : {}),
     ...(overrides.autopilot !== undefined ? { autopilot: overrides.autopilot } : {}),
   };
 }
 
-/** Parses URL query parameters (?track, ?difficulty, ?laps, ?traffic, ?autopilot, ?seed) into a RaceSetup. */
+/** Parses URL query parameters (?track, ?difficulty, ?laps, ?autopilot, ?seed) into a RaceSetup. */
 export function raceSetupFromSearch(search: string): RaceSetup {
   const params = new URLSearchParams(search);
   const trackParam = params.get('track');
@@ -109,19 +105,35 @@ export function raceSetupFromSearch(search: string): RaceSetup {
   const difficulty = difficultyParam === 'easy' || difficultyParam === 'hard' ? difficultyParam : 'normal';
   const lookParam = params.get('look');
   const look = LOOK_PRESET_IDS.includes(lookParam as LookPresetId) ? (lookParam as LookPresetId) : undefined;
+  const playersParam = Number(params.get('players'));
+  const rivalsParam = Number(params.get('rivals'));
+  const splitParam = params.get('split') === 'vertical' ? 'vertical' : 'horizontal';
 
-  const setup = defaultRaceSetup({
-    trackId: trackDef.id,
-    difficulty,
-    ...(look ? { look } : {}),
-    laps,
-    traffic: {
-      enabled: params.has('traffic'),
-      densityMul: 1,
-    },
-    autopilot: params.has('autopilot'),
-    seed,
-  });
+  let setup: RaceSetup;
+  if (Number.isInteger(playersParam) && playersParam > 1) {
+    const count = Math.min(4, Math.max(2, playersParam));
+    const aiCount = Number.isInteger(rivalsParam) && rivalsParam >= 0 ? rivalsParam : Math.max(0, 4 - count);
+    setup = buildMultiplayerSetup({
+      trackId: trackDef.id,
+      players: Array.from({ length: count }, (_, i) => ({ label: `P${i + 1}` })),
+      aiCount,
+      laps,
+      difficulty,
+      ...(look ? { look } : {}),
+      seed,
+      splitLayout: splitParam,
+    });
+    if (params.has('autopilot')) setup.autopilot = true;
+  } else {
+    setup = defaultRaceSetup({
+      trackId: trackDef.id,
+      difficulty,
+      ...(look ? { look } : {}),
+      laps,
+      autopilot: params.has('autopilot'),
+      seed,
+    });
+  }
   // ?car=<id> picks the player's car (G2). Unknown ids fall back to the default car in getCar().
   const carParam = params.get('car');
   if (carParam) {
@@ -159,21 +171,65 @@ export function deriveDriverSeed(setupSeed: number, entrantIndex: number): Deriv
   };
 }
 
-/** Derives a deterministic u32 traffic seed from a master `setupSeed`. */
-export function deriveTrafficSeed(setupSeed: number): number {
-  return mixU32(setupSeed, 0x54524146);
+/** Builds a multiplayer race setup (1..4 humans + 0..6 AI, capped at 8 total grid cars). Node-safe. */
+export interface MultiplayerSetupPlayer {
+  carId?: string;
+  loadout?: CarLoadout;
+  paint?: number;
+  label?: string;
 }
 
-/** Builds `TrafficRuntimeOptions` from a `RaceSetup` (or returns null when traffic should stay off). */
-export function trafficOptionsFromSetup(setup: RaceSetup, trackDef: TrackDef): TrafficRuntimeOptions | null {
-  if (!setup.traffic.enabled || !trackDef.traffic.allowed) return null;
-  const opts: TrafficRuntimeOptions = {};
-  if (setup.seed !== undefined) opts.seed = deriveTrafficSeed(setup.seed);
-  const densityMul = setup.traffic.densityMul;
-  if (densityMul !== 1) {
-    opts.capacity = Math.max(0, Math.floor(TRAFFIC.maxActive * densityMul));
+export function buildMultiplayerSetup(opts: {
+  trackId: string;
+  players: MultiplayerSetupPlayer[];
+  aiCount: number;
+  laps: number;
+  difficulty: RaceDifficulty;
+  look?: LookPresetId;
+  seed?: number;
+  mpCatchup?: boolean;
+  localPlayerIndex?: number;
+  splitLayout?: 'horizontal' | 'vertical';
+}): RaceSetup {
+  const humanCount = Math.max(1, Math.min(4, opts.players.length));
+  const aiCount = Math.max(0, Math.min(6, 8 - humanCount, Math.round(opts.aiCount)));
+  const total = aiCount + humanCount;
+  const entrants: RaceEntrant[] = [];
+
+  for (let k = 0; k < aiCount; k++) {
+    const slot = gridSlot(k, total, 0, humanCount);
+    entrants.push({
+      driver: { ai: { skill: slot.skill } },
+      paint: defaultEntrantPaint(k, false),
+      loadout: { carId: 'default', slots: { paint: PAINTS[(k + 1) % PAINTS.length].id } },
+    });
   }
-  return opts;
+
+  for (let p = 0; p < humanCount; p++) {
+    const pl = opts.players[p] ?? {};
+    const carId = pl.loadout?.carId ?? pl.carId ?? 'default';
+    entrants.push({
+      driver: 'player',
+      playerIndex: p,
+      label: pl.label ?? `P${p + 1}`,
+      carId,
+      ...(pl.paint !== undefined ? { paint: pl.paint } : { paint: defaultEntrantPaint(p, p === 0) }),
+      ...(pl.loadout ? { loadout: pl.loadout } : {}),
+    });
+  }
+
+  return {
+    trackId: opts.trackId,
+    mode: 'race',
+    difficulty: opts.difficulty,
+    ...(opts.look ? { look: opts.look } : {}),
+    laps: opts.laps,
+    entrants,
+    ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
+    mpCatchup: opts.mpCatchup ?? false,
+    ...(opts.localPlayerIndex !== undefined ? { localPlayerIndex: opts.localPlayerIndex } : {}),
+    ...(opts.splitLayout ? { splitLayout: opts.splitLayout } : {}),
+  };
 }
 
 interface EntrantBuild {
@@ -200,13 +256,16 @@ export function buildRaceWorld(setup: RaceSetup, options?: RaceWorldOptions<CarE
   const track = options?.track ?? trackDef.build();
   const physics = new PhysicsWorld(track);
   const total = setup.entrants.length;
+  const humanCount = setup.entrants.filter((e) => e.driver === 'player').length;
   const autopilot = setup.autopilot ?? false;
   const cars: CarEntity[] = [];
+  let nextPlayerIdx = 0;
 
   for (let k = 0; k < total; k++) {
     const entrant = setup.entrants[k];
-    const slot = gridSlot(k, total, track.startS);
+    const slot = gridSlot(k, total, track.startS, humanCount);
     const isPlayer = entrant.driver === 'player';
+    const playerIndex = isPlayer ? (entrant.playerIndex ?? nextPlayerIdx++) : undefined;
     const aiDriven = !isPlayer || autopilot;
     const skill = entrant.driver === 'player' ? 1 : entrant.driver.ai.skill;
     const derived = aiDriven && setup.seed !== undefined ? deriveDriverSeed(setup.seed, k) : undefined;
@@ -223,12 +282,13 @@ export function buildRaceWorld(setup: RaceSetup, options?: RaceWorldOptions<CarE
           mods: resolved?.mods,
         })
       : { phys: new CarPhysics(track, physics, definition.stats), role, driver };
+    if (isPlayer) {
+      if (car.playerIndex === undefined) car.playerIndex = playerIndex;
+      if (car.label === undefined && entrant.label !== undefined) car.label = entrant.label;
+    }
     car.phys.placeAt(track.wrapS(slot.s), slot.lane);
     cars.push(car);
   }
 
-  const world = createWorld(track, cars);
-  const trafficOpts = trafficOptionsFromSetup(setup, trackDef);
-  if (trafficOpts) attachTraffic(world, trafficOpts);
-  return world;
+  return createWorld(track, cars, setup.localPlayerIndex ?? 0);
 }

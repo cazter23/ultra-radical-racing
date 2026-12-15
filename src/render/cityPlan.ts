@@ -12,6 +12,7 @@ import { stationPlot, station } from './districtPasses/station';
 import { skyway } from './districtPasses/skyway';
 import { waterfrontPlot, waterfront } from './districtPasses/waterfront';
 import { rebuiltAt, boulevard, boulevardPlot, reserveBoulevard } from './districtPasses/boulevard';
+import { applyKuroganeDistrictPass, pruneKuroganeProps } from './districtPasses/kuroganePlan';
 import {
   GROUND_MAX_Y, CLEAR_DECK, LAMP_HEIGHT, GANTRY_HEIGHT, SIGNAL_HEIGHT, SHELTER_HEIGHT,
   GUARDRAIL_HEIGHT, CHEVRON_HEIGHT, TUNNEL_APEX, LAMP_COOL, LAMP_WARM, seededRandom,
@@ -183,6 +184,7 @@ function streetRow(ctx: Ctx, run: BarrierRun, row: 0 | 1) {
 /** Overhead sign gantries over ground-level straights of the race route. */
 function gantries(ctx: Ctx, archS: number[]) {
   const { route, grid, roads, plan } = ctx;
+  if (route.definition.guessedGantries === false) return [];
   const placed: number[] = [];
   for (let s = route.startS + 60; s < route.startS + route.length - 60; s += 10) {
     if (nearAnyS(route, s, placed, RENDER.gantrySpacing) || nearAnyS(route, s, archS, 45)) continue;
@@ -730,10 +732,11 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   // 3. Start gantry, sign gantries, guessed infrastructure.
   const startFrame = route.sampleAt(route.startS, sec);
   ctx.avoid.push({ x: startFrame.position.x, z: startFrame.position.z, r: Math.max(startFrame.leftWidth, startFrame.rightWidth) + 4 });
+  const kurogane = route.definition.cityDecorator === 'kurogane-ridge';
   const archS = [route.wrapS(route.startS)];
   const gantryS = gantries(ctx, archS);
-  const infraS = authoredOh.length ? [] : guessedOverheads(ctx, [...archS, ...gantryS]);
-  if (!hasAuthoredTunnels) {
+  const infraS = authoredOh.length || kurogane ? [] : guessedOverheads(ctx, [...archS, ...gantryS]);
+  if (!hasAuthoredTunnels && !kurogane) {
     const ts = guessedTunnel(ctx, [...archS, ...gantryS, ...infraS]);
     if (ts >= 0) infraS.push(ts);
   }
@@ -766,6 +769,7 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   if (layers >= 2) for (const run of runs) streetRow(ctx, run, 1);
   if (layers >= 2 && detail && RENDER.landmarks && !authoredLm.length) guessedLandmarks(ctx);
   if (layers >= 3) skyline(ctx);
+  if (route.definition.kuroganeArea) applyKuroganeDistrictPass(ctx);
 
   function dressStreets() {
     if (RENDER.streetscape && detail) {
@@ -802,6 +806,7 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   }
 
   if (!active.includes('boulevard')) dressStreets();
+  if (route.definition.kuroganeArea) pruneKuroganeProps(ctx);
   pavement(ctx, runs);
   return plan;
 }

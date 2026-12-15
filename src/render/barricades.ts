@@ -29,6 +29,56 @@ function localToWorld(p: BlockedBarricadePlacement, lat: number, ly: number, dep
 }
 
 /**
+ * High-contrast T-junction LED chevron board mounted on head-on barricades (`p.turnDir` = -1 left / +1 right).
+ * Backing sits behind the collider plane (`depth >= 0.8`) so the board never crosses `depth = 0`.
+ */
+function emitDirectionalChevronBoard(
+  out: CityBatches,
+  p: BlockedBarricadePlacement,
+  centerY: number,
+  depth: number,
+  boardW = 5.4,
+  withPosts = false,
+) {
+  const boardH = 1.55;
+  const dir = p.turnDir ?? 1;
+  const amber = glow(0xff9a28, RENDER.neonBrightness * 1.65);
+
+  if (withPosts) {
+    const postH = centerY + boardH * 0.5 + 0.15;
+    const postHalf = boardW * 0.48;
+    for (const s of [-1, 1]) {
+      const post = localToWorld(p, s * postHalf, postH * 0.5, depth + 0.12);
+      out.dark.push({ x: post.x, y: post.y, z: post.z, yaw: p.yaw, sx: 0.2, sy: postH, sz: 0.2 });
+    }
+  }
+
+  const board = localToWorld(p, 0, centerY, depth);
+  out.dark.push({ x: board.x, y: board.y, z: board.z, yaw: p.yaw, sx: boardW, sy: boardH, sz: 0.22 });
+
+  const spacing = boardW * 0.3;
+  for (const cLat of [-spacing, 0, spacing]) {
+    // 5-pixel bold '>' or '<' chevron pointed cleanly toward the turn direction
+    const pts: readonly [number, number][] = [
+      [cLat + dir * 0.42, centerY],
+      [cLat + dir * 0.08, centerY + 0.28],
+      [cLat + dir * 0.08, centerY - 0.28],
+      [cLat - dir * 0.26, centerY + 0.54],
+      [cLat - dir * 0.26, centerY - 0.54],
+    ];
+    for (const [lx, ly] of pts) {
+      const led = localToWorld(p, lx, ly, depth - 0.14);
+      out.glow.push({ x: led.x, y: led.y, z: led.z, yaw: p.yaw, sx: 0.34, sy: 0.26, sz: 0.08, color: amber });
+    }
+  }
+
+  for (const s of [-boardW * 0.44, boardW * 0.44]) {
+    const beacon = localToWorld(p, s, centerY + boardH * 0.5 + 0.2, depth);
+    out.glow.push({ x: beacon.x, y: beacon.y, z: beacon.z, yaw: p.yaw, sx: 0.28, sy: 0.28, sz: 0.28, color: amber });
+  }
+}
+
+/**
  * M2a: Roadworks barricade — alternating red/white interlocking water-filled barriers at front face,
  * steel A-frame sign gantry, flashing amber LED directional arrow board, and traffic cones.
  */
@@ -56,7 +106,7 @@ export function emitRoadworksBarricade(out: CityBatches, p: BlockedBarricadePlac
   }
 
   // Steel A-frame sign gantry behind the barriers (depth = 1.6 m)
-  const gantryW = Math.min(w * 0.65, 7.2);
+  const gantryW = Math.max(Math.min(w * 0.65, 7.2), p.turnDir ? 6.2 : 0);
   const gantryH = 3.8;
   for (const s of [-0.5, 0.5]) {
     const post = localToWorld(p, s * gantryW, gantryH * 0.5, 1.7);
@@ -67,18 +117,21 @@ export function emitRoadworksBarricade(out: CityBatches, p: BlockedBarricadePlac
   const beam = localToWorld(p, 0, gantryH - 0.2, 1.7);
   out.dark.push({ x: beam.x, y: beam.y, z: beam.z, yaw: p.yaw, sx: gantryW + 0.6, sy: 0.24, sz: 0.24 });
 
-  // Dark arrow-board panel + bright amber LED directional arrow strip
-  const board = localToWorld(p, 0, 2.65, 1.55);
-  out.dark.push({ x: board.x, y: board.y, z: board.z, yaw: p.yaw, sx: 3.6, sy: 1.35, sz: 0.22 });
-  const amber = glow(0xff9a28, RENDER.neonBrightness * 1.45);
-  for (let k = -2; k <= 2; k++) {
-    const led = localToWorld(p, k * 0.55, 2.65, 1.41);
-    out.glow.push({ x: led.x, y: led.y, z: led.z, yaw: p.yaw, sx: 0.26, sy: 0.26, sz: 0.08, color: amber });
-  }
-  // Warning beacons on top corners of the board
-  for (const s of [-1.6, 1.6]) {
-    const beacon = localToWorld(p, s, 3.45, 1.55);
-    out.glow.push({ x: beacon.x, y: beacon.y, z: beacon.z, yaw: p.yaw, sx: 0.26, sy: 0.26, sz: 0.26, color: amber });
+  if (p.turnDir) {
+    emitDirectionalChevronBoard(out, p, 2.75, 1.55, Math.min(gantryW - 0.8, 5.4));
+  } else {
+    // Dark arrow-board panel + flat amber LED strip for side-arm closures
+    const board = localToWorld(p, 0, 2.65, 1.55);
+    out.dark.push({ x: board.x, y: board.y, z: board.z, yaw: p.yaw, sx: 3.6, sy: 1.35, sz: 0.22 });
+    const amber = glow(0xff9a28, RENDER.neonBrightness * 1.45);
+    for (let k = -2; k <= 2; k++) {
+      const led = localToWorld(p, k * 0.55, 2.65, 1.41);
+      out.glow.push({ x: led.x, y: led.y, z: led.z, yaw: p.yaw, sx: 0.26, sy: 0.26, sz: 0.08, color: amber });
+    }
+    for (const s of [-1.6, 1.6]) {
+      const beacon = localToWorld(p, s, 3.45, 1.55);
+      out.glow.push({ x: beacon.x, y: beacon.y, z: beacon.z, yaw: p.yaw, sx: 0.26, sy: 0.26, sz: 0.26, color: amber });
+    }
   }
 
   // Flanking orange traffic cones behind barriers
@@ -136,19 +189,23 @@ export function emitBollardsBarricade(out: CityBatches, p: BlockedBarricadePlace
     });
   }
 
-  // Floating magenta holographic chevron sign centred above bollards
-  const sign = localToWorld(p, 0, 2.35, 1.75);
-  out.signs.push({
-    x: sign.x,
-    y: sign.y,
-    z: sign.z,
-    yaw: p.yaw + Math.PI,
-    sx: 3.4,
-    sy: 1.15,
-    sz: 0.14,
-    color: cityAccent(0xff36c6),
-    variant: 4,
-  });
+  if (p.turnDir) {
+    emitDirectionalChevronBoard(out, p, 2.65, 1.75, Math.min(w * 0.62, 5.2), true);
+  } else {
+    // Floating magenta holographic chevron sign centred above side-street bollards
+    const sign = localToWorld(p, 0, 2.35, 1.75);
+    out.signs.push({
+      x: sign.x,
+      y: sign.y,
+      z: sign.z,
+      yaw: p.yaw + Math.PI,
+      sx: 3.4,
+      sy: 1.15,
+      sz: 0.14,
+      color: cityAccent(0xff36c6),
+      variant: 4,
+    });
+  }
 }
 
 /**
@@ -242,6 +299,18 @@ export function emitTruckBarricade(out: CityBatches, p: BlockedBarricadePlacemen
     const c1 = localToWorld(p, edgeLat - side * 1.1, 0.38, 0.45);
     out.containers.push({ x: c1.x, y: c1.y, z: c1.z, yaw: p.yaw, sx: 0.36, sy: 0.76, sz: 0.36, color: CONE_ORANGE });
   }
+
+  if (p.turnDir) {
+    // Portal-mounted LED chevron board straddling clear above the box truck cargo roof (3.0 m)
+    const spanW = Math.min(w * 0.72, 7.2);
+    for (const s of [-0.5, 0.5]) {
+      const post = localToWorld(p, s * spanW, 2.35, 1.65);
+      out.dark.push({ x: post.x, y: post.y, z: post.z, yaw: p.yaw, sx: 0.22, sy: 4.7, sz: 0.22 });
+    }
+    const bar = localToWorld(p, 0, 3.85, 1.65);
+    out.dark.push({ x: bar.x, y: bar.y, z: bar.z, yaw: p.yaw, sx: spanW + 0.4, sy: 0.24, sz: 0.24 });
+    emitDirectionalChevronBoard(out, p, 3.85, 1.5, Math.min(spanW - 1.2, 5.2));
+  }
 }
 
 /**
@@ -308,6 +377,10 @@ export function emitPortGateBarricade(out: CityBatches, p: BlockedBarricadePlace
   out.containers.push({ x: c1.x, y: c1.y, z: c1.z, yaw: p.yaw, sx: Math.min(w * 0.55, 6.2), sy: 2.6, sz: 2.45, color: PORT_CYAN });
   const c2 = localToWorld(p, 1.5, 3.9, 3.25);
   out.containers.push({ x: c2.x, y: c2.y, z: c2.z, yaw: p.yaw, sx: Math.min(w * 0.48, 5.6), sy: 2.6, sz: 2.45, color: PORT_OCHRE });
+
+  if (p.turnDir) {
+    emitDirectionalChevronBoard(out, p, 3.05, 1.2, Math.min(w * 0.44, 5.0), true);
+  }
 }
 
 /** Dispatches a `BlockedBarricadePlacement` to the matching M2 barricade emitter. */

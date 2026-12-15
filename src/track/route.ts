@@ -1,4 +1,6 @@
 /** Road authoring and route query contracts. Plain data; safe in Node. See decision 0010. */
+import type { GantryVariant } from '../render/cityProps';
+
 export interface Vec3 { x: number; y: number; z: number }
 export interface Lane { id: string; centre: number; direction: 1 | -1 }
 /** Signed offset of the inner face along the section's right vector. */
@@ -65,7 +67,7 @@ export interface LaneConnector {
   fromLaneId: string;
   toEdgeId: string;
   toLaneId: string;
-  /** Connecting curve edge id (compiled in edges[], may be traversed by route[] or off-route traffic). */
+  /** Connecting curve edge id (compiled in edges[], may be traversed by route[] or off-route branches). */
   viaEdgeId?: string;
   /** Optional explicit plan curve when the connector lives purely inside the junction patch (no separate ribbon edge). */
   plan?: readonly PlanSegment[];
@@ -93,7 +95,7 @@ export interface JunctionDefinition {
   y: number;
   /** Incident physical edges in counter-clockwise angular order around the junction centre. */
   approaches: readonly JunctionApproach[];
-  /** Legal directed lane transitions (read by T6 traffic & debug overlay; validated by routeValidator). */
+  /** Legal directed lane transitions (read by debug overlay; validated by routeValidator). */
   connectors: readonly LaneConnector[];
   /** Optional blocked cross-street arms radiating from this junction. */
   blockedArms?: readonly BlockedSideStreet[];
@@ -102,7 +104,7 @@ export interface JunctionDefinition {
 }
 export type DistrictPass = 'akiba' | 'boulevard' | 'docks' | 'waterfront' | 'station' | 'skyway';
 export type DistrictPasses = Partial<Record<DistrictPass, true | number>>;
-export type CityDecorator = 'shinkai-bay';
+export type CityDecorator = 'shinkai-bay' | 'kurogane-ridge';
 
 /** One physical road edge in a multi-edge 3D road network. */
 export interface NetworkEdgeDefinition {
@@ -124,8 +126,6 @@ export interface NetworkEdgeDefinition {
   districtPass?: DistrictPass | DistrictPasses;
   /** Optional covered tunnel interval(s) along the edge (metres u). */
   tunnels?: readonly { startU: number; endU: number }[];
-  /** Optional traffic spawn suppression ranges (e.g. jump crest/landing apron). */
-  noTrafficSpawn?: readonly { startU: number; endU: number }[];
   /** Optional shortcut tag for an off-route branch. */
   shortcut?: ShortcutTag;
   /** Optional opt-out from T6 off-route reachability dead-end validation. */
@@ -183,6 +183,15 @@ export interface WaterfrontDefinition {
   /** Promenade (seawall top) height (m). Defaults to 0. */
   promenadeY?: number;
 }
+export interface LegalSplitDefinition {
+  readonly id: string;
+  readonly splitJunctionId: string;
+  readonly rejoinJunctionId: string;
+  /** Contiguous race-route edge IDs forming the canonical main leg of the split. */
+  readonly mainEdgeIds: readonly string[];
+  /** Ordered physical edge IDs forming the alternate branch leg (direction +1). */
+  readonly branchEdgeIds: readonly string[];
+}
 /** Multi-edge 3D road network with one closed race route traversal list. */
 export interface NetworkRouteDefinition {
   /** Start/finish distance in route metres, in [0, length). */
@@ -192,6 +201,8 @@ export interface NetworkRouteDefinition {
   route: readonly RouteTraversal[];
   /** Optional authored intersections with shared patches, lane links, and blocked arms. */
   junctions?: readonly JunctionDefinition[];
+  /** Optional legal alternate branch routes between split and rejoin junctions. */
+  legalSplits?: readonly LegalSplitDefinition[];
   /** Optional flag marking elevated slabs/piers visual-only (no Rapier structure colliders). */
   visualOnlyStructures?: boolean;
   /** Optional visual presentation mode for NetworkRoute meshes. Defaults to 'fixture'. */
@@ -215,6 +226,47 @@ export interface NetworkRouteDefinition {
   shopCorners?: readonly { kind: 'billboard' | 'plaza'; x: number; z: number }[];
   /** Optional bay water + seawall for 'city' presentation (C1a-5, M8). Visual only. */
   waterfront?: WaterfrontDefinition;
+  /** Optional explicit gantry tile overrides per junction (`primary`, `forkLeft`, `forkRight`). Visual only. */
+  junctionSignVariants?: Readonly<Record<string, { primary?: number; forkLeft?: number; forkRight?: number }>>;
+  /**
+   * Ground-level overhead gantries the city planner guesses on straights. `false` disables them; a list
+   * restricts their sign tiles. Omitted = the generic tiles 0-3. Visual only.
+   */
+  guessedGantries?: false | readonly GantryVariant[];
+  /** Paint every lane as one-way (dashed white dividers, no double yellow), whatever `Lane.direction` says. Visual only. */
+  paintOneWay?: boolean;
+  /** When true, lane turn arrows omit off-route bypass connectors if a legal race connector exists on that lane. */
+  strictRaceArrows?: boolean;
+  /** Optional Kurogane Ridge district zoning, sightline height caps, and paddock/station anchors. */
+  kuroganeArea?: KuroganeArea;
+}
+
+export interface KuroganeRect {
+  readonly id: string;
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
+export interface KuroganeHeightCap extends KuroganeRect {
+  readonly maxH: number;
+}
+
+export interface KuroganeArea {
+  readonly downtownCluster: {
+    readonly minX: number;
+    readonly maxX: number;
+    readonly minZ: number;
+    readonly maxZ: number;
+    readonly minH: number;
+    readonly maxH: number;
+  };
+  readonly suppressRects: readonly KuroganeRect[];
+  readonly heightCaps: readonly KuroganeHeightCap[];
+  readonly gallery: { readonly edgeId: string; readonly startU: number; readonly endU: number };
+  readonly paddock: { readonly minZ: number; readonly maxZ: number; readonly grandstandZ: number; readonly gatewayZ: number };
+  readonly station: { readonly x: number; readonly z: number; readonly y: number; readonly length: number };
 }
 /** One periodic physical edge, with explicit tangent-controlled spans and metre-based overrides. */
 export interface FlatRouteDefinition {
