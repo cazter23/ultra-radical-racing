@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { tenants } from '../src/render/districtPasses/yotsubaShops';
+import { Harbour } from '../src/render/harbourArt';
+import { emitYotsubaConcourseAndPlaza } from '../src/render/districtPasses/yotsubaConcourse';
 import { createCityBatches } from '../src/render/cityKit';
 import { planNetworkCity } from '../src/render/cityPlan';
 import { createNetworkDecor } from '../src/render/networkDecor';
@@ -79,6 +82,20 @@ describe('C5 Milestone 2: Yotsuba Metro golden-hour art kit, stacked split clear
 
   afterEach(() => {
     while (disposables.length) disposables.pop()!.dispose();
+  });
+
+  it('keeps a different business at every market frontage on both presets', () => {
+    const route = new NetworkRoute(YOTSUBA_METRO_TRACK);
+    for (const low of [true, false]) {
+      const h = new Harbour();
+      emitYotsubaConcourseAndPlaza(h, createCityBatches(), route, low);
+      const { geometry, tiles } = h.finish();
+      geometry.dispose();
+      const signs = tiles.filter(tile => tile.startsWith('MARKET_SHOP_'));
+      expect(signs).toHaveLength(26);
+      expect(new Set(tenants.map(t => t[1])).size).toBe(signs.length);
+      expect(tiles.filter(tile => tile.startsWith('BLADE_'))).toHaveLength(13);
+    }
   });
 
   it('registers yotsuba-metro decorator, yotsubaArea, guessedGantries=false, and 1080p loading poster', () => {

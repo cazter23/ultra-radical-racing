@@ -195,7 +195,7 @@ export function emitMinatoKit(batches: CityBatches, route: NetworkRoute, low: bo
   // Restrain additive lamp pools so sunlit concrete never washes out and night tarmac stays crisp
   for (const pool of batches.pools) pool.color?.multiplyScalar(0.32);
 
-  const data = h.finish();
+  const data = h.finish({ constantBlankUV: true });
   const atlas = acquireMinatoAtlas(data.tiles);
   const atlasRows = minatoAtlasRows(data.tiles.length);
   if (atlasRows !== 8) {

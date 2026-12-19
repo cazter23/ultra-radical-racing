@@ -5,6 +5,7 @@
 //       shop fascias & warm evening lanterns framing narrow alleys while opening at 17.5 m plaza corners
 // - Y5: S5–S6 Civic Plaza curbing, olive-foliage planters, glazed plaza transit kiosks & bollards
 // Pure Node-safe geometry batched into the shared Harbour mesh + CityBatches.
+import { emitMarketShop, tenants } from './yotsubaShops';
 import type { NetworkRoute } from '../../track/NetworkRoute';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
@@ -38,11 +39,21 @@ function addGlassConcourse(h: Harbour, batches: CityBatches, low: boolean): void
     const px = side * (colX + 2.4);
     h.box(px, 0.32, 0, 5.4, 0.94, spanLen + 8, P.limestoneWarm);
     h.box(px - side * 2.2, colTopY + 0.15, 0, 1.1, 0.52, spanLen + 6, P.steelBrushed);
-    // Warm golden side platform dado walls & glazed arcade screens
-    if (!low) {
-      h.box(px + side * 2.1, 3.6, 0, 0.85, 6.2, spanLen + 4, P.slateShadow);
-      h.box(px + side * 1.55, 4.4, 0, 0.16, 3.6, spanLen, P.concourseGlass);
+    for (let z = -70; z <= 70; z += 5) {
+      h.box(side * 17.58, 3.8, z, 0.26, 6.1, 0.24, P.steelDark);
+      if (z % 20 === 0) {
+        h.box(side * 17.34, 2.42, z - 2.5, 0.48, 3.28, 4.76, P.slateDeep);
+        for (const s of [-1, 1]) h.box(side * 17.05, 2.3, z - 2.5 + s, 0.14, 2.82, 1.9, P.warmWindow);
+        h.box(side * 16.22, 4.26, z - 2.5, 3.18, 0.34, 5.1, P.brassTrim);
+        if (!low) for (let j = -1; j <= 1; j++) {
+          h.box(side * 15.55, 1.33, z - 2.5 + j * 1.48, 1.68, 1.12, 0.4, P.steelBrushed);
+          h.box(side * 15.55, 1.91, z - 2.5 + j * 1.48, 1.7, 0.12, 0.44, P.emeraldShop);
+        }
+      }
     }
+    // Warm golden side platform dado walls & glazed arcade screens
+    h.box(px + side * 2.1, 3.6, 0, 0.85, 6.2, spanLen + 4, P.slateShadow);
+    h.box(px + side * 1.55, 4.4, 0, 0.16, 3.6, spanLen, P.concourseGlass);
   }
 
   // Stepped longitudinal translucent glazed roof panels & steel ridge purlins clear above Start portal (y >= 11.4 m)
@@ -73,6 +84,11 @@ function addGlassConcourse(h: Harbour, batches: CityBatches, low: boolean): void
       h.box(cx, 0.65, 0, 1.45, 1.5, 1.65, P.limestoneMid);
       h.box(cx, colTopY * 0.5 + 0.6, 0, 0.88, colTopY + 0.4, 1.05, P.steelBrushed);
       h.box(cx - side * 0.7, colTopY, 0, 1.6, 0.55, 0.9, P.brassTrim);
+      h.beam([cx, 6.3, 0], [side * 6.4, 13.3, 0], 0.22, P.steelDark);
+      if (!low) for (let j = 1; j <= 4; j++) {
+        const x = colX - j * 1.4;
+        h.box(side * x, 7.4 + j * 1.25, 0, 0.12, 1.78, 0.16, P.steelLight);
+      }
       // 3-segment vaulted arch haunch -> shoulder -> crown
       h.beam([cx, colTopY, 0], [side * 10.8, 11.3, 0], 0.58, P.steelBrushed, 0.68);
       h.beam([side * 10.8, 11.3, 0], [side * 6.4, 13.35, 0], 0.54, P.steelLight, 0.64);
@@ -106,17 +122,13 @@ function addArcadeGridStorefronts(h: Harbour, batches: CityBatches, route: Netwo
   const s1 = route.edgeById('s1ArcadeEsses');
   if (!s1) return;
 
-  const shopSigns = ['MARKET_SHOP_A', 'MARKET_SHOP_B', 'MARKET_SHOP_C'] as const;
-  const wallPalette = [P.creamPlaster, P.limestoneWarm, P.terracotta, P.slateShadow] as const;
-  const canopyPalette = [P.terracotta, P.slateDeep, P.emeraldShop, P.amberGlow] as const;
-
   // Alley straight segments along s1ArcadeEsses: A1 [66..148], A2 [242..276], A3 [394..438]
   const intervals: readonly [number, number][] = [
     [68, 146],
     [244, 274],
     [396, 434],
   ];
-  const step = low ? 18 : 13;
+  const step = 13;
   let idx = 0;
 
   for (const [u0, u1] of intervals) {
@@ -126,7 +138,7 @@ function addArcadeGridStorefronts(h: Harbour, batches: CityBatches, route: Netwo
       for (const side of [-1, 1] as const) {
         const outer = side < 0 ? f.leftOuter : f.rightOuter;
         const depth = 6.2;
-        const width = step - 1.6;
+        const width = step - 1.2 - (idx % 4) * 0.44;
         const canopyOut = outer + 1.85;
         const facadeLat = outer + 2.7;
         const bodyLat = outer + 2.7 + depth * 0.5;
@@ -139,32 +151,15 @@ function addArcadeGridStorefronts(h: Harbour, batches: CityBatches, route: Netwo
         if (!isClearOfYotsubaRoads(route, cx, 2.0, cz, depth * 0.5 + 1.2, 6.0)) continue;
         if (!isClearOfYotsubaRoads(route, canX, 2.0, canZ, 1.35, 6.0)) continue;
 
-        // Recall Harbour local +X is -right (`side = -1`), local -X is +right (`side = +1`)
-        const lxSign = -side;
-        const faceYaw = side < 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
-        const hShop = 7.4 + (idx % 3) * 2.2;
-        const wallHex = wallPalette[idx % wallPalette.length];
-        const canHex = canopyPalette[idx % canopyPalette.length];
-        const signLabel = shopSigns[idx % shopSigns.length];
-
-        h.at(f.x, f.z, yaw);
-        // Main upper market shophouse mass + roof cornice
-        h.box(lxSign * bodyLat, hShop * 0.5, 0, depth, hShop, width, wallHex);
-        h.box(lxSign * bodyLat, hShop + 0.25, 0, depth + 0.5, 0.5, width + 0.4, P.slateDeep);
-        // Dark storefront ground arcade + warm illuminated lower shop window band
-        h.box(lxSign * (facadeLat + 0.35), 1.9, 0, 0.65, 3.8, width - 0.8, P.charcoalTrim);
-        h.box(lxSign * (facadeLat + 0.1), 1.85, 0, 0.2, 2.1, width - 2.2, P.warmWindow);
-        // Projecting overhanging market street canopy (`outer + 1.85`, clear of barrier!)
-        h.box(lxSign * canopyOut, 3.95, 0, 2.2, 0.28, width - 0.4, canHex);
-        h.box(lxSign * (outer + 0.88), 3.92, 0, 0.18, 0.42, width - 0.4, P.brassTrim);
-        // Crisp shopfront fascia panel & warm early-evening LED trim strip
-        h.panel(lxSign * (facadeLat - 0.05), 5.25, 0, width - 2.0, 1.85, signLabel, 0xffffff, faceYaw);
-
-        const glowHex = idx % 2 === 0 ? P.amberGlow : P.tealAccent;
+        h.at(f.x + f.rx * side * facadeLat, f.z + f.rz * side * facadeLat, yaw + (side < 0 ? Math.PI : 0));
+        emitMarketShop(h, idx, width, low);
+        const [kind] = tenants[idx];
+        const glowHex = kind % 2 === 0 ? P.amberGlow : P.tealAccent;
+        const lightLat = facadeLat - 0.83;
         batches.glow.push({
-          x: f.x + f.rx * side * (outer + 1.05),
-          y: 3.75,
-          z: f.z + f.rz * side * (outer + 1.05),
+          x: f.x + f.rx * side * lightLat,
+          y: kind === 1 || kind === 7 ? 3.56 : 3.79,
+          z: f.z + f.rz * side * lightLat,
           yaw,
           sx: 0.16,
           sy: 0.14,
@@ -182,6 +177,23 @@ function addArcadeGridStorefronts(h: Harbour, batches: CityBatches, route: Netwo
  * `s5PlazaChicane` and `s6TwilightReturn`.
  */
 function addPlazaChicaneDressing(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  // Paved tram stops around the park, with glazed windbreaks, timber seats and timetable panels.
+  for (const [x, z, yaw] of [[176, 74, 0.3], [130, 106, -0.7], [120, 144, 0.7], [63, 156, 1.4]]) {
+    if (!isClearOfYotsubaRoads(route, x, 2, z, 11, 6)) continue;
+    h.at(x, z, yaw);
+    h.box(0, -0.04, 0, 9, 0.42, 16, P.limestoneMid);
+    for (let j = -3; j <= 3; j++) h.box(0, 0.18, j * 2, 8.94, 0.04, 1.93, P.copingStone);
+    h.box(0, 3.82, 0, 6.3, 0.45, 12.6, P.slateDeep);
+    h.box(0, 4.1, 0, 6.41, 0.18, 12.71, P.clockGold);
+    h.box(-1.72, 1.96, 0, 0.13, 3.08, 10, P.skyDeckGlass);
+    for (const dz of [-5, -2.5, 0, 2.5, 5]) h.box(-1.72, 1.96, dz, 0.36, 3.7, 0.2, P.steelDark);
+    for (const side of [-1, 1]) {
+      h.box(-0.75, 0.72, side * 2.8, 0.94, 0.22, 3.8, P.sleeperWood);
+      h.box(-0.75, 0.39, side * 2.8, 0.59, 0.48, 3.1, P.steelDark);
+    }
+    h.box(1.7, 1.94, 0, 0.42, 3.47, 1.62, P.steelDark);
+    h.panel(1.93, 2.16, 0, 1.48, 1.14, 'METRO_EXIT', 0xffffff, Math.PI / 2);
+  }
   const s5 = route.edgeById('s5PlazaChicane');
   if (s5) {
     const step = low ? 26 : 16;
@@ -199,6 +211,11 @@ function addPlazaChicaneDressing(h: Harbour, batches: CityBatches, route: Networ
         h.box(0, 0.78, 0, 2.4, 0.16, 6.4, P.copingStone);
         emitStreetTree(batches, px - f.tx * 1.6, 0.75, pz - f.tz * 1.6, yaw, 0.78);
         if (!low) emitStreetTree(batches, px + f.tx * 1.6, 0.75, pz + f.tz * 1.6, yaw + 1.2, 0.72);
+        h.box(-side * 1.38, 0.46, 0, 0.25, 1.02, 0.25, P.steelDark);
+        if (!low) {
+          h.box(-side * 1.39, 0.51, 1.95, 0.56, 0.14, 2.05, P.sleeperWood);
+          for (const dz of [1.15, 2.75]) h.box(-side * 1.39, 0.19, dz, 0.34, 0.56, 0.15, P.steelDark);
+        }
         // Warm illuminated low civic plaza bollard lamp
         batches.glow.push({
           x: px - f.rx * side * 1.38,

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { Harbour } from '../src/render/harbourArt';
+import { emitMinatoLogistics } from '../src/render/districtPasses/minatoLogistics';
 import { createCityBatches } from '../src/render/cityKit';
 import { planNetworkCity, polygonSignedDistance } from '../src/render/cityPlan';
 import { emitMinatoKit, reserveMinato } from '../src/render/minatoKit';
@@ -85,6 +87,25 @@ describe('C3 Milestone 2: Minato Freight & Interchange daylight harbour art kit 
 
   afterEach(() => {
     while (disposables.length) disposables.pop()!.dispose();
+  });
+
+  it('keeps loading bays and parked freight clear of the live siding and harbour on both presets', () => {
+    const route = new NetworkRoute(MINATO_INTERCHANGE_TRACK);
+    const water = route.definition.waterfront!.water;
+    for (const low of [false, true]) {
+      const h = new Harbour();
+      emitMinatoLogistics(h, route, low);
+      const { geometry, tiles } = h.finish();
+      const p = geometry.attributes.position;
+      let conflicts = 0;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), z = p.getZ(i);
+        if (pointInPolygon(water, x, z) || (z >= -152 && z <= 175 && Math.abs(x - 104) < 3)) conflicts++;
+      }
+      geometry.dispose();
+      expect(tiles).toEqual(expect.arrayContaining(['SHUTTER_PORT', 'CARGO_RUST', 'CARGO_TEAL']));
+      expect(conflicts).toBe(0);
+    }
   });
 
   it('registers minato-interchange decorator, minatoArea, waterfront, guessedGantries=false, and 1080p poster', () => {
@@ -191,6 +212,10 @@ describe('C3 Milestone 2: Minato Freight & Interchange daylight harbour art kit 
         expect(m.userData.disposeMaterial).toBe(true);
         if (m.name === 'minato-structures') {
           const uv = m.geometry.attributes.uv;
+          // The inspection portal starts with untextured steel. All its faces
+          // sample a single white texel without changing the adjacent signs.
+          expect(uv.getX(0)).toBe(0.125);
+          expect(uv.getY(0)).toBe(0.9375);
           for (let i = 0; i < uv.count; i++) {
             if (uv.getY(i) < 0 || uv.getY(i) > 1) throw new Error('atlas V out of range');
           }

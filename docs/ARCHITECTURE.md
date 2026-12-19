@@ -129,7 +129,7 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `car/models/` | Procedural model builders (`shapes.ts`, `extraShapes.ts`, `wheels.ts`, `bodyKits.ts`), PBR paint/chrome/glass shaders (`kit.ts`), crew graphics and 1024 px mixed-finish liveries. | Three.js, car customization |
 | `render/carMeetStage.ts`, `render/meet*.ts` | Menu parking area, workshop, display cars, animated guests and wet pavement. Showroom owns visibility, quality swaps and release. | Three.js, car models |
 | `render/garageBay.ts` | Coordinates the Bay 07 shell, lighting, tools, service lift, exterior, crew corner and loadout-driven displays for Garage and car selection. | Three.js, `garage*`, `meetKit`, `meetCars` |
-| `render/fx/`, `render/districtPasses/` | Driving effects and authored Shinkai district content. | Three.js, render config |
+| `render/fx/`, `render/districtPasses/` | Driving effects and authored district scenery including `minatoLogistics` freight compounds and `yotsubaShops` modular market fronts. | Three.js, render config |
 | `game/raceSetup.ts` | `RaceSetup` contract, `defaultRaceSetup()`, `raceSetupFromSearch()`, deterministic seed derivation and Node-safe `buildRaceWorld(setup)`. Node-safe. | tracks/registry, grid, CarPhysics, PhysicsWorld, AIDriver, TrafficRuntime |
 | `tracks/registry.ts` | Track registry including `'legacy'`, `'test'`, `'two-way'`, `'elevation'`, `'junction'`, and `'c1-shinkai-bay'`; `getTrackDef()` / `findTrackDef()`. Node-safe. | Track, FlatRoute, NetworkRoute, track defs |
 | `game/world.ts`, `events.ts`, `system.ts`, `stepSystems.ts`, `systems/` | World, bus, system interface, fixed-step systems and the per-frame ones | CarPhysics, PhysicsWorld, AIDriver, Track |

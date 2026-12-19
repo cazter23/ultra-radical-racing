@@ -21,7 +21,7 @@ import {
 } from './districtPasses/arashiCommon';
 import { emitArashiDamStructures } from './districtPasses/arashiDamStructures';
 import { emitArashiTerrain, emitArashiWater } from './districtPasses/arashiTerrain';
-import { addArashiDriftRubberMesh, emitArashiTunnelsAndWalls } from './districtPasses/arashiTunnels';
+import { bakeBoreCoordinates, addArashiDriftRubberMesh, emitArashiTunnelsAndWalls } from './districtPasses/arashiTunnels';
 
 function edgeCurveSign(e: CompiledEdge, u: number): 1 | -1 | 0 {
   const f0 = edgeFrame(e, Math.max(0, u - 2.5), 0, 0);
@@ -172,12 +172,13 @@ export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: bo
   const h = new Harbour();
   registerArashiSurfaces(h);
   emitArashiDamStructures(h, batches, route, low);
-  emitArashiTunnelsAndWalls(h, batches, route, low);
+  const bays = emitArashiTunnelsAndWalls(h, batches, route, low);
 
   // Tone down additive ground lamp pools so dusk road reflections stay crisp without washout.
   for (const pool of batches.pools) pool.color?.multiplyScalar(0.45);
 
-  const data = h.finish();
+  const data = h.finish({ constantBlankUV: true });
+  bakeBoreCoordinates(data.geometry, bays);
   const atlas = acquireArashiAtlas(data.tiles);
   const atlasRows = arashiAtlasRows(data.tiles.length);
   if (atlasRows !== 8) {
@@ -198,17 +199,18 @@ export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: bo
   structMat.onBeforeCompile = shader => {
     shader.uniforms.uNightGlow = arashiUniforms.uNightGlow;
     shader.vertexShader =
-      'attribute vec2 pbr;\nvarying vec2 vPbr;\nvarying vec2 vArashiUv;\nvarying vec3 vArashiWorldPos;\nvarying vec3 vArashiWorldNorm;\n' +
+      'attribute vec3 bore;\nvarying vec3 vBore;\nattribute vec2 pbr;\nvarying vec2 vPbr;\nvarying vec2 vArashiUv;\nvarying vec3 vArashiWorldPos;\nvarying vec3 vArashiWorldNorm;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+        vBore = bore;
         vPbr = pbr;
         vArashiUv = uv;
         vArashiWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
         vArashiWorldNorm = normalize(mat3(modelMatrix) * objectNormal);`,
       );
     shader.fragmentShader =
-      'uniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vArashiUv;\nvarying vec3 vArashiWorldPos;\nvarying vec3 vArashiWorldNorm;\n' +
+      'varying vec3 vBore;\nuniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vArashiUv;\nvarying vec3 vArashiWorldPos;\nvarying vec3 vArashiWorldNorm;\n' +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
@@ -226,7 +228,7 @@ export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: bo
                 // Weathered hydroelectric concrete formwork lifts, vertical monolith joints & water-stain streaks
                 float liftH = 1.0 - 0.10 * (1.0 - smoothstep(0.0, 0.055, abs(fract(vArashiWorldPos.y * 0.28) - 0.5)));
                 float jointV = 1.0 - 0.08 * (1.0 - smoothstep(0.0, 0.035, abs(fract(horiz * 0.16) - 0.5)));
-                float wallMask = (1.0 - abs(wn.y)) * smoothstep(0.93, 0.85, vPbr.x);
+                float wallMask = (1.0 - abs(wn.y)) * (1.0 - smoothstep(0.85, 0.93, vPbr.x));
                 float formJoint = mix(1.0, liftH * jointV, wallMask);
                 float strata = sin(vArashiWorldPos.y * 0.44 + vArashiWorldPos.x * 0.06 + vArashiWorldPos.z * 0.06);
                 float stain = pow(max(0.0, sin(horiz * 1.45 + vArashiWorldPos.x * 0.35)), 10.0) * 0.10 * (1.0 - abs(wn.y));
@@ -240,6 +242,18 @@ export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: bo
           `#include <emissivemap_fragment>
           {
             bool isBlankTile = vArashiUv.x < 0.25 && vArashiUv.y > ${(1 - 1 / atlasRows).toFixed(6)};
+            vec3 surface = diffuseColor.rgb;
+            if (vBore.z > 0.5) {
+              float dz = abs(mod(vBore.x + 5.0, 10.0) - 5.0);
+              float dy = vBore.y - 6.5;
+              float lamp = exp(-0.145 * dz * dz - 0.048 * dy * dy);
+              float bounce = smoothstep(0.0, 3.0, vBore.y);
+              vec3 wash = vec3(0.22,0.26,0.36) + vec3(1.65,0.84,0.28) * (0.12 + lamp);
+              totalEmissiveRadiance += surface * wash * (0.68 + 0.32 * bounce);
+            } else if (isBlankTile) {
+              float sky = 0.65 + 0.35 * max(0.0, vArashiWorldNorm.y);
+              totalEmissiveRadiance += surface * vec3(0.19,0.22,0.34) * sky * uNightGlow;
+            }
             if (!isBlankTile) {
               float ng = clamp(uNightGlow, 0.0, 1.0);
               float peak = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));

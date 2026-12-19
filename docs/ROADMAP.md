@@ -2,6 +2,8 @@
 
 Each phase should end with something you can drive and judge. Status: ⬜ not started, 🟨 in progress, ✅ done. Keep this file short: **one line per step** (what's done, and what's next). Measurements, screenshots and long explanations go in the task's summary or commit message, not here. The detailed history up to 2026-12-07 is in git: `git show def4f71:docs/ROADMAP.md`.
 
+✅ C3–C5 scenery pass adds Minato freight yards, Arashi canyon and bore lighting, and Yotsuba transit architecture with 26 individually branded market shops. Next, review the alternate routes at race pace.
+
 ✅ Distinct arcade and radio posters, garage model lettering, lobby driver passes and circuit newspaper results. Next, create headlines with new circuit prints.
 
 ✅ Menu performance pass: paused 3D showroom behind opaque 2D screens, eliminated Time-of-Day/Home shader compile stalls, throttled puddle & garage reflectors, simplified parked display car wheels & light count, hydrated Circuit Select tickets lazily, and removed wasted CSS blur / `<foreignObject>` repaints. Next, verify live feel on high-DPI and integrated GPUs.

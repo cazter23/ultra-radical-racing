@@ -89,6 +89,11 @@ function addMooredContainerShip(h: Harbour, batches: CityBatches, route: Network
     }
   }
   // Crimson & navy funnel casing + exhaust stacks + radar mast (`y = 44 m`)
+  for (let x = -17; x <= 17; x += 2) h.box(x, 30.4, bZ - 4.33, 0.19, 1.57, 0.18, P.windowFrame);
+  if (!low) for (const s of [-1, 1]) {
+    h.box(s * 15.6, 9.58, -14, 0.11, 0.12, 175.8, P.shipWhite);
+    for (let z = -101; z <= 73; z += 4) h.box(s * 15.6, 9, z, 0.11, 1.18, 0.12, P.shipWhite);
+  }
   h.box(0, 34.5, bZ + 4.8, 6.2, 8.8, 7.6, P.craneRed);
   h.box(0, 39.2, bZ + 4.8, 6.4, 1.8, 7.8, P.steelDark);
   h.box(0, 36.2, bZ - 2.0, 1.6, 11.0, 1.6, P.shipWhite);
@@ -133,6 +138,14 @@ function addQuayGantryCranes(h: Harbour, batches: CityBatches, low: boolean): vo
       h.box(0, 11.5, side * 6.2, 13.6, 1.15, 1.15, P.craneRed);
     }
     // Apex crossbeam, white machinery house, boom tip beam & operator control cab
+    h.box(-7.6, H - 1.35, -6, 3.2, 3.7, 4.25, P.craneOrange);
+    h.box(-7.6, H - 1.04, -6, 3.31, 2.04, 4.38, P.vtsGlass);
+    h.box(-7.6, H + 0.55, -6, 3.76, 0.25, 4.72, P.shipWhite);
+    if (!low) {
+      h.box(0, H + 2.54, -16.86, 11.4, 1.62, 0.22, P.glassDark);
+      for (let x = -5; x <= 5; x += 2) h.box(x, H + 2.54, -17, 0.18, 1.8, 0.18, P.steelMid);
+      for (let z = -18; z < tip - 4; z += 4) h.beam([-6.8, H, z], [6.8, H, z + 4], 0.24, P.craneOrange);
+    }
     h.box(0, apex, 2.5, 14.4, 1.6, 1.9, P.craneRed);
     h.box(0, H + 2.4, -12.0, 13.6, 4.6, 9.6, P.shipWhite);
     h.box(0, H, tip, 14.2, 1.5, 1.4, P.craneRed);
@@ -151,9 +164,27 @@ function addQuayGantryCranes(h: Harbour, batches: CityBatches, low: boolean): vo
  */
 function addBargeSlipAndJumpStructure(h: Harbour, route: NetworkRoute, low: boolean): void {
   // North bulkhead of the barge slip (`z = 312`, `x = 30..73`) with QUAY_05 header board
+  // East berth coping, fender piles, mooring heads and recessed rescue ladders.
+  h.at(155.4, -22);
+  h.box(0, -1, 0, 1.8, 2.7, 226, P.concreteWet);
+  h.box(0, 0.36, 0, 2.1, 0.42, 226, P.concreteLight);
+  for (let z = -108; z <= 108; z += 12) {
+    h.box(0.97, -0.52, z, 0.76, 2.14, 2.28, P.steelDark);
+    h.cylinder(-0.46, 0.88, z, 0.54, 0.74, P.steelMid);
+    h.cylinder(-0.46, 1.26, z, 0.78, 0.18, P.safetyYellow);
+    if (!low && z % 36 === 0) {
+      for (const k of [-0.43, 0.43]) h.box(1.14, -0.42, z + 4 + k, 0.13, 3.8, 0.11, P.safetyYellow);
+      for (let j = -2; j <= 2; j++) h.box(1.15, j * 0.5, z + 4, 0.12, 0.1, 0.88, P.steelLight);
+    }
+  }
   h.at(51.5, 311.5, 0);
   h.box(0, -0.4, 0, 45.0, 3.0, 2.4, P.concreteMid);
   h.box(0, 1.25, 0, 45.4, 0.35, 2.8, P.safetyYellow);
+  for (const s of [-1, 1]) {
+    h.box(s * 6.4, 2.44, -1, 0.38, 2.32, 0.38, P.steelMid);
+    h.box(s * 21.42, -0.88, 20, 1.31, 2.87, 40, P.concreteWet);
+    h.box(s * 21.42, 0.58, 20, 1.58, 0.32, 40, P.concreteLight);
+  }
   h.box(0, 3.6, -1.0, 14.5, 2.8, 0.4, P.steelDark);
   h.panel(0, 3.6, -0.74, 14.0, 2.5, 'QUAY_05', 0xffffff, 0);
 
@@ -179,6 +210,10 @@ function addBargeSlipAndJumpStructure(h: Harbour, route: NetworkRoute, low: bool
       const topY = f.y - 1.05;
       if (topY < 1.0) continue;
       h.at(f.x, f.z, yaw);
+      for (const s of [-1, 1]) {
+        h.box(s * (spanW / 2 - 0.48), topY / 2 - 0.56, 0, 0.8, topY + 1.1, 4.27, P.concreteMid);
+        h.box(s * (spanW / 2 - 0.48), topY - 0.56, 0, 0.85, 0.4, 4.39, P.safetyYellow);
+      }
       h.box(0, topY - 0.45, 0, spanW, 0.9, 3.6, P.concreteMid);
       h.box(0, (topY - 2.6) * 0.5, 0, spanW - 0.8, topY + 2.2, 2.8, P.concreteDark);
     }
@@ -215,6 +250,11 @@ function addPortControlTower(batches: CityBatches, low: boolean): void {
   h.box(0, 5.6, 0, 22.0, 8.2, 20.0, P.concreteBright);
   h.box(0, 9.85, 0, 23.6, 0.65, 21.6, P.steelDark);
   // Glazed operations lobby strip + steel sunshades
+  for (const s of [-1, 1]) {
+    for (let x = -8; x <= 8; x += 2) h.box(x, 5.36, s * 10.21, 0.22, 3.68, 0.26, P.windowFrame);
+    h.box(s * 11, 5.4, 0, 0.25, 3.4, 16, P.vtsGlass);
+    for (let z = -8; z <= 8; z += 2) h.box(s * 11.15, 5.36, z, 0.24, 3.68, 0.21, P.windowFrame);
+  }
   h.box(0, 5.4, 10.08, 17.5, 3.4, 0.2, P.vtsGlass);
   h.box(0, 7.4, 10.6, 18.8, 0.35, 1.4, P.concreteLight);
   h.box(0, 5.4, -10.08, 17.5, 3.4, 0.2, P.vtsGlass);
