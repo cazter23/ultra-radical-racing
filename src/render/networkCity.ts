@@ -37,6 +37,7 @@ import { emitKuroganeKit, reserveKurogane } from './kuroganeKit';
 import { emitMinatoKit, reserveMinato } from './minatoKit';
 import { emitYotsubaKit, reserveYotsuba } from './yotsubaKit';
 import { emitTatsumiKit, reserveTatsumi } from './tatsumiKit';
+import { emitSakuragiKit, reserveSakuragi } from './sakuragiKit';
 import { kuroganePaddockCars, kuroganeSpectators } from './districtPasses/kuroganePaddock';
 import { kuroganeOverlookCars } from './districtPasses/kuroganeRidge';
 import { planNetworkCity, type NetworkCityPlan, type NetworkCityPlanOptions, type PavementStrip } from './cityPlan';
@@ -64,6 +65,7 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   const minato = decorator === 'minato-interchange';
   const arashi = decorator === 'arashi-dam';
   const yotsuba = decorator === 'yotsuba-metro';
+  const sakuragi = decorator === 'sakuragi-canal';
   const area = plan.boulevard ? route.definition.startArea : undefined;
   // Tunnels (authored edge.tunnels with true 3D frames, or a guessed showcase tunnel). Authored tunnels get
   // the M4 architectural portals and a lane board with one arrow per lane (C1a-5).
@@ -189,7 +191,7 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
 
   // Hero landmarks (kurogane-ridge, minato-interchange, arashi-dam & yotsuba-metro render their bespoke towers inside their kits).
   for (const lm of plan.landmarks) {
-    if ((kurogane || minato || arashi || yotsuba) && lm.kind === 'broadcastSpire') continue;
+    if ((kurogane || minato || arashi || yotsuba || sakuragi) && lm.kind === 'broadcastSpire') continue;
     emitLandmark(batches, { daylightSpire: plan.boulevard, kind: lm.kind, x: lm.x, y0: lm.y0, z: lm.z, yaw: lm.yaw, scale: lm.scale });
   }
 
@@ -271,6 +273,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
   const arashi = cityDecoratorFor(route.definition) === 'arashi-dam';
   const yotsuba = cityDecoratorFor(route.definition) === 'yotsuba-metro';
   const tatsumi = cityDecoratorFor(route.definition) === 'tatsumi-wangan';
+  const sakuragi = cityDecoratorFor(route.definition) === 'sakuragi-canal';
   const plan = planNetworkCity(route, {
     ...options,
     reserve: (grid, roads) => {
@@ -280,6 +283,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
       if (arashi) reserveArashi(route, grid, roads);
       if (yotsuba) reserveYotsuba(route, grid, roads);
       if (tatsumi) reserveTatsumi(route, grid, roads);
+      if (sakuragi) reserveSakuragi(route, grid, roads);
       options.reserve?.(grid, roads);
     },
   });
@@ -319,6 +323,12 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
       p => p.kind !== 'canopy' && p.x <= 18 && !(p.x >= -525 && p.x <= -135 && p.z >= 170 && p.z <= 350),
     );
   }
+  if (sakuragi && decor.plan) {
+    // Keep S0 tramway, S2 Market Arcade canopy & Main Canal basin clear of generic neon canopies/kiosks.
+    decor.plan.props = decor.plan.props.filter(
+      p => p.kind !== 'canopy' && !(p.x >= -20 && p.x <= -8 && p.z >= -205 && p.z <= -8) && !(p.x >= 18 && p.x <= 58 && p.z >= -30 && p.z <= 155),
+    );
+  }
   const low = RENDER.gfxPreset === 'low';
   decor.decorate(batches, plan);
   if (kurogane) emitKuroganeKit(batches, route, low, plan);
@@ -326,6 +336,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
   if (arashi) emitArashiKit(batches, route, low, plan);
   if (yotsuba) emitYotsubaKit(batches, route, low, plan);
   if (tatsumi) emitTatsumiKit(batches, route, low, plan);
+  if (sakuragi) emitSakuragiKit(batches, route, low, plan);
   options.decorate?.(batches, plan, route);
   const splitDynamic = Boolean(shinkai && !low);
   const harbour = plan.docks || plan.promenade

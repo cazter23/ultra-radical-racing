@@ -2,6 +2,7 @@ import { arashiPrint, minatoPrint, yotsubaPrint } from './coursePrints';
 import { kuroganePrint } from './kuroganePrint';
 import { racePrint } from './racePrint';
 import { tatsumiPrint } from './tatsumiPrint';
+import { sakuragiPrint } from './sakuragiPrint';
 import { getCar } from '../car/cars';
 import { resolveLoadout } from '../car/customization';
 import { entrantPaint, type RaceSetup } from '../game/raceSetup';
@@ -31,6 +32,7 @@ export function circuitPrintSvg(trackId: string, look: LookPresetId): string | n
   if (trackId === 'c4-arashi-dam') return arashiPrint(look);
   if (trackId === 'c5-yotsuba-metro') return yotsubaPrint(look);
   if (trackId === 'c6-tatsumi-wangan') return tatsumiPrint(look);
+  if (trackId === 'c7-sakuragi-canal') return sakuragiPrint(look);
   return null;
 }
 
@@ -208,6 +210,15 @@ export function wordmark(def: TrackDef) {
     word.append(tag,el('strong','','Yotsuba'),el('strong','','Metro Circuit'));
     return word;
   }
+  if (def.id === 'c7-sakuragi-canal') {
+    const tag = el('div','c1-tag');
+    tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
+    <path stroke="#061826" stroke-width="2" fill="none" d="M8 25H48M14 25V12A10 10 0 0 1 34 12V25M12 10H36M38 25L43 9L48 25"/>
+    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C7</text></svg>`;
+    tag.append(el('span','','桜木旧市街　運河通り'));
+    word.append(tag,el('strong','','Sakuragi'),el('strong','','Old Town & Canal'));
+    return word;
+  }
   word.append(el('strong','',def.name));
   return word;
 }
@@ -299,6 +310,12 @@ const tatsumiAdvice = [
   'At the late-lap fork, thread the narrow ETC Toll Express for solo speed or sweep wide past Tatsumi PA to slipstream.',
 ];
 
+const sakuragiAdvice = [
+  'Two splits in one lap: thread the narrow Market Arcade or sweep the wide Canal Bank, then pick Underpass or Truss Overpass.',
+  'Watch the barricaded old-town crossroads at J1 and J2 — brake early by the 75 m boards to keep exit speed clean.',
+  'Aim straight at the Red-Brick Tram Depot Clock Archway over Sakuragi Drawbridge, then tap Shift to rotate the Depot Hairpin.',
+];
+
 const TIPS_BY_TRACK: Record<string, readonly string[]> = {
   'c1-shinkai-bay': advice,
   'c2-kurogane-ridge': kuroganeAdvice,
@@ -306,6 +323,7 @@ const TIPS_BY_TRACK: Record<string, readonly string[]> = {
   'c4-arashi-dam': arashiAdvice,
   'c5-yotsuba-metro': yotsubaAdvice,
   'c6-tatsumi-wangan': tatsumiAdvice,
+  'c7-sakuragi-canal': sakuragiAdvice,
 };
 
 

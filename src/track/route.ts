@@ -104,7 +104,7 @@ export interface JunctionDefinition {
 }
 export type DistrictPass = 'akiba' | 'boulevard' | 'docks' | 'waterfront' | 'station' | 'skyway';
 export type DistrictPasses = Partial<Record<DistrictPass, true | number>>;
-export type CityDecorator = 'shinkai-bay' | 'kurogane-ridge' | 'minato-interchange' | 'arashi-dam' | 'yotsuba-metro' | 'tatsumi-wangan';
+export type CityDecorator = 'shinkai-bay' | 'kurogane-ridge' | 'minato-interchange' | 'arashi-dam' | 'yotsuba-metro' | 'tatsumi-wangan' | 'sakuragi-canal';
 
 /** One physical road edge in a multi-edge 3D road network. */
 export interface NetworkEdgeDefinition {
@@ -249,6 +249,8 @@ export interface NetworkRouteDefinition {
   yotsubaArea?: YotsubaArea;
   /** Optional Tatsumi Wangan Loop district zoning, height caps, and bay skyline band. Visual only. */
   tatsumiArea?: TatsumiArea;
+  /** Optional Sakuragi Old Town & Canal district zoning, height caps, and outer skyline band. Visual only. */
+  sakuragiArea?: SakuragiArea;
 }
 
 export interface YotsubaArea {
@@ -457,6 +459,19 @@ export interface StartArea {
 }
 
 export interface TatsumiArea {
+  readonly skylineBand: {
+    readonly minX: number;
+    readonly maxX: number;
+    readonly minZ: number;
+    readonly maxZ: number;
+    readonly minH: number;
+    readonly maxH: number;
+  };
+  readonly suppressRects: readonly KuroganeRect[];
+  readonly heightCaps: readonly KuroganeHeightCap[];
+}
+
+export interface SakuragiArea {
   readonly skylineBand: {
     readonly minX: number;
     readonly maxX: number;

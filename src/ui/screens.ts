@@ -336,6 +336,7 @@ export function results(
       'c4-arashi-dam': ['Canyon crown', 'Canyon podium', 'Through the canyon'],
       'c5-yotsuba-metro': ['Metro champion', 'Metro podium', 'After the last train'],
       'c6-tatsumi-wangan': ['Wangan champion', 'Wangan podium', 'Sunset over Tatsumi'],
+      'c7-sakuragi-canal': ['Canal champion', 'Canal podium', 'Across the drawbridge'],
     };
     const tier = summary.isWin ? 0 : summary.place <= 3 ? 1 : 2;
     const headline = titles[trackId ?? '']?.[tier] ?? ['Victory', 'Podium', 'Finish'][tier];
