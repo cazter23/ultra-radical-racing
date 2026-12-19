@@ -19,7 +19,7 @@ interface AtlasConfig {
   readonly dashed: (data: ReturnType<typeof layout>) => number[][];
 }
 
-const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-interchange' | 'c4-arashi-dam' | 'c5-yotsuba-metro', AtlasConfig> = {
+const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-interchange' | 'c4-arashi-dam' | 'c5-yotsuba-metro' | 'c7-sakuragi-canal', AtlasConfig> = {
   'c1-shinkai-bay': {
     code: 'C1',
     aria: 'Shinkai Bay driving direction and districts',
@@ -110,6 +110,24 @@ const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-i
       const jr = data.edges.get('jRejoinMain') ?? 190;
       return [[tr, Math.min(data.points.length - 1, jr)]];
     },
+  },
+  'c7-sakuragi-canal': {
+    code: 'C7',
+    aria: 'Sakuragi Old Town & Canal driving direction and sectors',
+    ratings: { speed: 3, technicality: 5, elevation: 3, tightness: 4 },
+    stops: [
+      ['sakuragi-market', 'Market & Canal Split', 'M0 5V0M0 0L-4-5M0 0L4-5'],
+      ['sakuragi-canal-split', '3D Canal Lock Split', 'M-6 3H6M-4 3L0-4L4 3M-5-4H5'],
+      ['sakuragi-drawbridge', 'Drawbridge & Tram Depot', 'M-6 4L0-1L6 4M-3 4V-5H3V4'],
+    ],
+    arrows: [24, 96, 168, 240, 312, 384, 444],
+    cuts: data => [0, data.edges.get('j6SplitMain')!, data.edges.get('s5DrawbridgeJump')!, data.points.length],
+    pins: data => [
+      Math.min(data.points.length - 1, (data.edges.get('marketArcade') ?? 80) + 16),
+      Math.min(data.points.length - 1, (data.edges.get('canalUnderpass') ?? 240) + 24),
+      Math.min(data.points.length - 1, (data.edges.get('s5DrawbridgeJump') ?? 320) + 38),
+    ],
+    dashed: data => data.tunnels,
   },
 };
 

@@ -23,6 +23,10 @@ const prints = {
     name: ['YOTSUBA', 'METRO CIRCUIT'], kana: '四葉メトロ　立体環状', ink: '#ffca45', spot: '#2ee2d8',
     line: 'Drop into the rail trench or hold the upper glass deck.', type: 'Metro circuit',
   },
+  'c7-sakuragi-canal': {
+    name: ['SAKURAGI', 'OLD TOWN & CANAL'], kana: '桜木旧市街　運河通り', ink: '#ff785a', spot: '#22c9b8',
+    line: 'Two splits, barricaded crossroads, and a sunlit leap across the canal.', type: 'Street & canal',
+  },
 };
 
 export function edition(def: TrackDef) {
@@ -184,6 +188,25 @@ function metro() {
   <path stroke="#8ef2ec" stroke-width="4" fill="none" d="M560 436L1420 373"/>`;
 }
 
+function canal() {
+  return `<path fill="#1b8e96" d="M0 486H1600V720H0Z"/>
+  ${repeat(28, i => `<path stroke="#8af5eb" opacity=".45" stroke-width="${(i % 3) + 1}" d="M${(i * 233) % 1420} ${498 + i * 5}h${24 + (i % 6) * 20}"/>`)}
+  ${repeat(20, i => {
+    const h = 48 + (i * 61) % 76;
+    const fill = i % 3 === 0 ? '#9c3e2e' : i % 3 === 1 ? '#d4c2a3' : '#5e2c26';
+    return `<g transform="translate(${i * 82} ${486 - h})"><path fill="${fill}" d="M0 0H74V${h}H0Z"/>
+    <path fill="#2d3b4a" d="M-4 2L37 -16L78 2Z"/><path stroke="#ffe9ad" stroke-width="3" stroke-dasharray="6 6" d="M8 16H64M8 32H64"/></g>`;
+  })}
+  <g transform="translate(360 225)"><path fill="#8c3428" d="M-95 262V122H95V262Z"/>
+    <path fill="#d8ccb4" d="M-36 122V56H36V122Z"/><path fill="#4b998b" d="M-44 56L0 8L44 56Z"/>
+    <circle cx="0" cy="88" r="18" fill="#fbf3de" stroke="#2d8780" stroke-width="4"/>
+    <path fill="#141e2b" d="M-28 262V188A28 28 0 0 1 28 188V262Z"/></g>
+  <path stroke="#268078" stroke-width="11" fill="none" d="M680 438L1480 372M680 384L1480 318"/>
+  <path stroke="#268078" stroke-width="5" fill="none" d="M720 434L790 374L860 422L930 362L1000 410L1070 350L1140 398L1210 338L1280 386L1350 326"/>
+  <path fill="#162230" d="M0 518L760 468L1600 508V590H0Z"/>
+  <path stroke="#ff785a" stroke-width="7" fill="none" d="M0 518L760 468L1600 508"/>`;
+}
+
 // One inline print per screen. The landscape is independent of the loading-grid car artwork.
 export function panorama(def: TrackDef, look: LookPresetId = def.defaultLook ?? 'night') {
   const sky = {
@@ -194,6 +217,7 @@ export function panorama(def: TrackDef, look: LookPresetId = def.defaultLook ?? 
   const dam = def.id === 'c4-arashi-dam';
   const port = def.id === 'c3-minato-interchange';
   const rail = def.id === 'c5-yotsuba-metro';
+  const sakuragi = def.id === 'c7-sakuragi-canal';
   if (!(def.id in prints)) return '';
   return `<svg class="landscape" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs><linearGradient id="sky-ink" x2="0" y2="1">
@@ -203,7 +227,7 @@ export function panorama(def: TrackDef, look: LookPresetId = def.defaultLook ?? 
     <circle cx="890" cy="280" r="${city?139:195}" fill="${look==='daylight'?'#ffffdb':city?'#ff6485':dam||rail?'#ffd983':'#ff733b'}"/>
     ${repeat(12,i=>`<path stroke="${sky[1]}" stroke-width="${i+1}" d="M685 ${300+i*14}h410"/>`)}
     <path fill="#ffead2" opacity=".62" d="M425 184L711 163L633 178L809 184ZM826 232L1132 190L1045 214L1355 222ZM99 322L674 230L540 277Z"/>
-    ${city ? harbour() : port ? freight() : rail ? metro() : ridge(dam)}
+    ${city ? harbour() : port ? freight() : rail ? metro() : sakuragi ? canal() : ridge(dam)}
     ${tarmac()}
   </svg>`;
 }

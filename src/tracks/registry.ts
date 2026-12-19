@@ -12,6 +12,7 @@ import { NetworkRoute } from '../track/NetworkRoute';
 import { SHINKAI_BAY_TRACK } from '../track/shinkaiBayDef';
 import { TEST_TRACK } from '../track/testTrackDef';
 import { YOTSUBA_METRO_TRACK } from '../track/yotsubaMetroDef';
+import { SAKURAGI_CANAL_TRACK } from '../track/sakuragiCanalDef';
 import type { CityDecorator, DistrictPass, DistrictPasses, NetworkRouteDefinition } from '../track/route';
 
 export interface TrackDef {
@@ -161,6 +162,21 @@ const trackDefs: readonly TrackDef[] = [
     rivalPace: 'competitive',
     build: () => new NetworkRoute(YOTSUBA_METRO_TRACK),
     defaultLaps: 4,
+    tags: ['city', 'technical'],
+  },
+  {
+    id: 'c7-sakuragi-canal',
+    name: 'Sakuragi Old Town & Canal',
+    poster: { image: 'circuits/sakuragi-canal.webp', subtitle: 'Daylight old town & canal' },
+    selectable: true,
+    colour: '#ff785a',
+    description: 'Sunlit street grid with barricaded crossroads, dual legal splits, canal underpass and drawbridge hop.',
+    biome: 'neoTokyo',
+    defaultLook: 'daylight',
+    crewLiveries: true,
+    rivalPace: 'competitive',
+    build: () => new NetworkRoute(SAKURAGI_CANAL_TRACK),
+    defaultLaps: 3,
     tags: ['city', 'technical'],
   },
 ];
