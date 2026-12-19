@@ -16,6 +16,7 @@ import { applyArashiDistrictPass, pruneArashiProps } from './districtPasses/aras
 import { applyKuroganeDistrictPass, pruneKuroganeProps } from './districtPasses/kuroganePlan';
 import { applyMinatoDistrictPass, pruneMinatoProps } from './districtPasses/minatoPlan';
 import { applyYotsubaDistrictPass, pruneYotsubaProps } from './districtPasses/yotsubaPlan';
+import { applyTatsumiDistrictPass, pruneTatsumiProps } from './districtPasses/tatsumiPlan';
 import {
   GROUND_MAX_Y, CLEAR_DECK, LAMP_HEIGHT, GANTRY_HEIGHT, SIGNAL_HEIGHT, SHELTER_HEIGHT,
   GUARDRAIL_HEIGHT, CHEVRON_HEIGHT, TUNNEL_APEX, LAMP_COOL, LAMP_WARM, seededRandom,
@@ -779,6 +780,7 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   if (route.definition.minatoArea) applyMinatoDistrictPass(ctx);
   if (route.definition.arashiArea) applyArashiDistrictPass(ctx);
   if (route.definition.yotsubaArea) applyYotsubaDistrictPass(ctx);
+  if (route.definition.tatsumiArea) applyTatsumiDistrictPass(ctx);
 
   function dressStreets() {
     if (RENDER.streetscape && detail) {
@@ -819,6 +821,7 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   if (route.definition.minatoArea) pruneMinatoProps(ctx);
   if (route.definition.arashiArea) pruneArashiProps(ctx);
   if (route.definition.yotsubaArea) pruneYotsubaProps(ctx);
+  if (route.definition.tatsumiArea) pruneTatsumiProps(ctx);
   pavement(ctx, runs);
   return plan;
 }

@@ -11,6 +11,7 @@ import { createArashiMotionRig } from './arashiMotion';
 import { createKuroganeMotionRig } from './kuroganeMotion';
 import { createMinatoMotionRig } from './minatoMotion';
 import { createYotsubaMotionRig } from './yotsubaMotion';
+import { createTatsumiMotionRig } from './tatsumiMotion';
 import { kuroganeGalleryFrames } from './districtPasses/kuroganeRidge';
 import { expresswayInfrastructure, tunnelSequenceIntensity } from './smartInfrastructure';
 import { gridLights, gridSignal, type StartPose } from './startFestival';
@@ -136,6 +137,8 @@ export function cityMotion(
     state.tunnelWarm = true;
   } else if (decorator === 'yotsuba-metro' && route) {
     state.transit = createYotsubaMotionRig(group, route, low);
+  } else if (decorator === 'tatsumi-wangan' && route) {
+    state.transit = createTatsumiMotionRig(group, route, low);
   }
   const arashi = decorator === 'arashi-dam';
   for (const tunnel of plan.tunnels) {

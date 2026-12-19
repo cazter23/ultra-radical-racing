@@ -19,7 +19,7 @@ interface AtlasConfig {
   readonly dashed: (data: ReturnType<typeof layout>) => number[][];
 }
 
-const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-interchange' | 'c4-arashi-dam' | 'c5-yotsuba-metro', AtlasConfig> = {
+const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-interchange' | 'c4-arashi-dam' | 'c5-yotsuba-metro' | 'c6-tatsumi-wangan', AtlasConfig> = {
   'c1-shinkai-bay': {
     code: 'C1',
     aria: 'Shinkai Bay driving direction and districts',
@@ -110,6 +110,24 @@ const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-i
       const jr = data.edges.get('jRejoinMain') ?? 190;
       return [[tr, Math.min(data.points.length - 1, jr)]];
     },
+  },
+  'c6-tatsumi-wangan': {
+    code: 'C6',
+    aria: 'Tatsumi Wangan Loop driving direction and sectors',
+    ratings: { speed: 5, technicality: 3, elevation: 4, tightness: 3 },
+    stops: [
+      ['tatsumi-viaduct', 'Rainbow Viaduct & Hop', 'M-6 4H6M-4 4L-2-5L0 4M4 4L2-5'],
+      ['tatsumi-tube', 'Immersed Bay Tube', 'M-6 4V0Q0-5 6 0V4M-3 4V1H3V4'],
+      ['tatsumi-pa-split', 'Toll / Tatsumi PA Split', 'M0 5V0M0 0L-4-5M0 0L4-5'],
+    ],
+    arrows: [24, 96, 166, 232, 300, 368, 436],
+    cuts: data => [0, data.edges.get('s3ImmersedTube')!, data.edges.get('jSplitMain')!, data.points.length],
+    pins: data => [
+      Math.min(data.points.length - 1, (data.edges.get('s2BayHop') ?? 140) + 12),
+      Math.min(data.points.length - 1, (data.edges.get('s3ImmersedTube') ?? 210) + 40),
+      Math.min(data.points.length - 1, (data.edges.get('jSplitMain') ?? 360) + 18),
+    ],
+    dashed: data => data.tunnels,
   },
 };
 
