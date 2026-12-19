@@ -13,6 +13,7 @@ const SLOW_TESTS = [
   'test/yotsubaMetro.test.ts',
   'test/tatsumiWangan.test.ts',
   'test/sakuragiCanal.test.ts',
+  'test/kazanSteelworks.test.ts',
 ];
 
 export default defineConfig({

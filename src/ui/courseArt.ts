@@ -31,6 +31,10 @@ const prints = {
     name: ['SAKURAGI', 'OLD TOWN & CANAL'], kana: '桜木旧市街　運河通り', ink: '#ff785a', spot: '#22c9b8',
     line: 'Two splits, barricaded crossroads, and a sunlit leap across the canal.', type: 'Street & canal',
   },
+  'c8-kazan-steelworks': {
+    name: ['KAZAN', 'STEELWORKS & QUARRY'], kana: '火山製鉄所　採石場環状', ink: '#ff8a3d', spot: '#58e0ff',
+    line: 'Leap the molten slag canal or carve the curved furnace bore.', type: 'Steelworks & quarry',
+  },
 };
 
 export function edition(def: TrackDef) {
@@ -79,6 +83,7 @@ const letters: Record<string, string> = {
   S:'M0 7L7 0H34L40 6V18H25V12H15V22L34 26L40 32V53L33 60H6L0 54V41H15V48H25V38L6 34L0 28Z',
   U:'M0 0H15V48H25V0H40V52L32 60H8L0 52Z',
   Y:'M0 0H16L21 24L26 0H41L28 38V60H13V38Z',
+  Z:'M0 0H40V14L17 46H40V60H0V46L23 14H0Z',
 };
 
 export function cut(text: string) {
@@ -227,6 +232,19 @@ function canal() {
   <path stroke="#ff785a" stroke-width="7" fill="none" d="M0 518L760 468L1600 508"/>`;
 }
 
+function steelworks() {
+  return `<path fill="#1b1f2e" d="M0 445H250V395H470V345H760V380H1080V320H1360V275H1600V590H0Z"/>
+  <path fill="#292d40" d="M0 495H360V452H680V418H1050V448H1390V395H1600V620H0Z"/>
+  ${[[640, 170, 1], [940, 195, 0.88]].map(([x, y, s]) => `<g transform="translate(${x} ${y}) scale(${s})">
+    <path fill="#121622" d="M-48 340V110L-32 22H32L48 110V340Z"/>
+    <path fill="#1e2436" d="M-84 340V152A18 18 0 0 1 -48 152V340ZM48 340V162A18 18 0 0 1 84 162V340Z"/>
+    <path stroke="#ff8a3d" stroke-width="5" d="M-34 115H34M-40 205H40"/>
+    <path fill="#ff6a18" d="M-24 275H24V298H-24Z"/></g>`).join('')}
+  <path stroke="#101522" stroke-width="18" fill="none" d="M220 426L1540 296M520 398V560M820 368V560M1140 338V560"/>
+  <path stroke="#58e0ff" stroke-width="5" fill="none" d="M220 416L1540 286"/>
+  <path stroke="#ff8a3d" stroke-width="5" fill="none" d="M220 436L1540 306"/>`;
+}
+
 // One inline print per screen. The landscape is independent of the loading-grid car artwork.
 export function panorama(def: TrackDef, look: LookPresetId = def.defaultLook ?? 'night') {
   const sky = {
@@ -239,16 +257,17 @@ export function panorama(def: TrackDef, look: LookPresetId = def.defaultLook ?? 
   const rail = def.id === 'c5-yotsuba-metro';
   const bay = def.id === 'c6-tatsumi-wangan';
   const sakuragi = def.id === 'c7-sakuragi-canal';
+  const foundry = def.id === 'c8-kazan-steelworks';
   if (!(def.id in prints)) return '';
   return `<svg class="landscape" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs><linearGradient id="sky-ink" x2="0" y2="1">
       <stop stop-color="${sky[0]}"/><stop offset=".57" stop-color="${sky[1]}"/><stop offset="1" stop-color="${sky[2]}"/>
     </linearGradient></defs>
     <path fill="url(#sky-ink)" d="M0 0H1600V550H0Z"/>
-    <circle cx="890" cy="280" r="${city?139:195}" fill="${look==='daylight'?'#ffffdb':city?'#ff6485':dam||rail||bay?'#ffd983':'#ff733b'}"/>
+    <circle cx="890" cy="280" r="${city?139:195}" fill="${look==='daylight'?'#ffffdb':city?'#ff6485':dam||rail||bay?'#ffd983':foundry?'#ff8a3d':'#ff733b'}"/>
     ${repeat(12,i=>`<path stroke="${sky[1]}" stroke-width="${i+1}" d="M685 ${300+i*14}h410"/>`)}
     <path fill="#ffead2" opacity=".62" d="M425 184L711 163L633 178L809 184ZM826 232L1132 190L1045 214L1355 222ZM99 322L674 230L540 277Z"/>
-    ${city ? harbour() : port ? freight() : rail ? metro() : bay ? wangan() : sakuragi ? canal() : ridge(dam)}
+    ${city ? harbour() : port ? freight() : rail ? metro() : bay ? wangan() : sakuragi ? canal() : foundry ? steelworks() : ridge(dam)}
     ${tarmac()}
   </svg>`;
 }

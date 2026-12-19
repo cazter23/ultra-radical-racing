@@ -13,6 +13,7 @@ import { createMinatoMotionRig } from './minatoMotion';
 import { createYotsubaMotionRig } from './yotsubaMotion';
 import { createTatsumiMotionRig } from './tatsumiMotion';
 import { createSakuragiMotionRig } from './sakuragiMotion';
+import { createKazanMotionRig } from './kazanMotion';
 import { kuroganeGalleryFrames } from './districtPasses/kuroganeRidge';
 import { expresswayInfrastructure, tunnelSequenceIntensity } from './smartInfrastructure';
 import { gridLights, gridSignal, type StartPose } from './startFestival';
@@ -142,15 +143,19 @@ export function cityMotion(
     state.transit = createTatsumiMotionRig(group, route, low);
   } else if (decorator === 'sakuragi-canal' && route) {
     state.transit = createSakuragiMotionRig(group, route, low);
+  } else if (decorator === 'kazan-steelworks' && route) {
+    state.transit = createKazanMotionRig(group, route, low);
+    state.tunnelWarm = true;
   }
   const arashi = decorator === 'arashi-dam';
+  const kazan = decorator === 'kazan-steelworks';
   for (const tunnel of plan.tunnels) {
     if (!tunnel.authored || tunnel.frames.length < 2) continue;
     if (shinkai && tunnel.edgeId === skywayEdgeId && !state.tunnel) {
       state.tunnel = tunnel.frames;
       expresswayInfrastructure(group, tunnel.frames, state.clock, low);
     } else {
-      tunnelWaves.push(tunnelWave(group, tunnel.frames, low, !(arashi && tunnel.edgeId === 'damTunnelWest')));
+      tunnelWaves.push(tunnelWave(group, tunnel.frames, low, !(arashi && tunnel.edgeId === 'damTunnelWest') && !(kazan && tunnel.edgeId === 'slagTunnel')));
     }
   }
   return state;

@@ -14,6 +14,7 @@ import { TEST_TRACK } from '../track/testTrackDef';
 import { YOTSUBA_METRO_TRACK } from '../track/yotsubaMetroDef';
 import { TATSUMI_WANGAN_TRACK } from '../track/tatsumiWanganDef';
 import { SAKURAGI_CANAL_TRACK } from '../track/sakuragiCanalDef';
+import { KAZAN_STEELWORKS_TRACK } from '../track/kazanSteelworksDef';
 import type { CityDecorator, DistrictPass, DistrictPasses, NetworkRouteDefinition } from '../track/route';
 
 export interface TrackDef {
@@ -194,6 +195,21 @@ const trackDefs: readonly TrackDef[] = [
     build: () => new NetworkRoute(SAKURAGI_CANAL_TRACK),
     defaultLaps: 3,
     tags: ['city', 'technical'],
+  },
+  {
+    id: 'c8-kazan-steelworks',
+    name: 'Kazan Steelworks & Quarry',
+    poster: { image: 'circuits/kazan-steelworks.webp', subtitle: 'Dusk steelworks & quarry' },
+    selectable: true,
+    colour: '#ff8a3d',
+    description: 'Twilight blast furnaces, 28 m vertical range, airborne ore-conveyor jump vs curved furnace tunnel split, and open-pit basalt quarry.',
+    biome: 'harbour',
+    defaultLook: 'dusk',
+    crewLiveries: true,
+    rivalPace: 'competitive',
+    build: () => new NetworkRoute(KAZAN_STEELWORKS_TRACK),
+    defaultLaps: 3,
+    tags: ['city', 'harbour'],
   },
 ];
 

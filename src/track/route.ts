@@ -104,7 +104,7 @@ export interface JunctionDefinition {
 }
 export type DistrictPass = 'akiba' | 'boulevard' | 'docks' | 'waterfront' | 'station' | 'skyway';
 export type DistrictPasses = Partial<Record<DistrictPass, true | number>>;
-export type CityDecorator = 'shinkai-bay' | 'kurogane-ridge' | 'minato-interchange' | 'arashi-dam' | 'yotsuba-metro' | 'tatsumi-wangan' | 'sakuragi-canal';
+export type CityDecorator = 'shinkai-bay' | 'kurogane-ridge' | 'minato-interchange' | 'arashi-dam' | 'yotsuba-metro' | 'tatsumi-wangan' | 'sakuragi-canal' | 'kazan-steelworks';
 
 /** One physical road edge in a multi-edge 3D road network. */
 export interface NetworkEdgeDefinition {
@@ -251,6 +251,8 @@ export interface NetworkRouteDefinition {
   tatsumiArea?: TatsumiArea;
   /** Optional Sakuragi Old Town & Canal district zoning, height caps, and outer skyline band. Visual only. */
   sakuragiArea?: SakuragiArea;
+  /** Optional Kazan Steelworks & Quarry district zoning, quarry/foundry suppression rects, and height caps. Visual only. */
+  kazanArea?: KazanArea;
 }
 
 export interface YotsubaArea {
@@ -480,6 +482,11 @@ export interface SakuragiArea {
     readonly minH: number;
     readonly maxH: number;
   };
+  readonly suppressRects: readonly KuroganeRect[];
+  readonly heightCaps: readonly KuroganeHeightCap[];
+}
+
+export interface KazanArea {
   readonly suppressRects: readonly KuroganeRect[];
   readonly heightCaps: readonly KuroganeHeightCap[];
 }

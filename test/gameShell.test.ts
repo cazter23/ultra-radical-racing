@@ -112,7 +112,7 @@ it('filters classes by both mode and event, and matches AI rivals to player clas
   expect(carsFor('tuner').map(c => c.id)).toEqual(['breaker-gt', 'strada-evo']);
   expect(carsFor('super').map(c => c.id)).toEqual(['vector-s', 'solstice-lm']);
   expect(carsFor('sport')).toEqual([]);
-  expect(TRACKS.filter(t => t.selectable).map(t => t.id)).toEqual(['c1-shinkai-bay', 'c2-kurogane-ridge', 'c3-minato-interchange', 'c4-arashi-dam', 'c5-yotsuba-metro', 'c6-tatsumi-wangan', 'c7-sakuragi-canal']);
+  expect(TRACKS.filter(t => t.selectable).map(t => t.id)).toEqual(['c1-shinkai-bay', 'c2-kurogane-ridge', 'c3-minato-interchange', 'c4-arashi-dam', 'c5-yotsuba-metro', 'c6-tatsumi-wangan', 'c7-sakuragi-canal', 'c8-kazan-steelworks']);
 
   const superSetup = mode.toRaceSetup(choices);
   const superRivals = superSetup.entrants.filter(e => e.driver !== 'player');
