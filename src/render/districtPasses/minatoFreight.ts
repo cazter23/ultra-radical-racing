@@ -4,6 +4,7 @@
 // - Sunlit Container-Stack Yards (rust-red, cobalt, ochre, marine teal & cream 40 ft ISO containers)
 // - S4 Drydock Hull Frames (graving dock caissons, keel blocks, ribbed steel vessel hull & shipyard jib crane)
 // Visual only, Node-safe, baked into shared Minato Harbour mesh + CityBatches.
+import { emitMinatoLogistics } from './minatoLogistics';
 import type { NetworkRoute } from '../../track/NetworkRoute';
 import { glow } from '../../track/trackMesh';
 import type { CityBatches } from '../cityKit';
@@ -73,6 +74,14 @@ function emitContainerBlock(
         const colIdx = Math.floor(minatoHash(r + t * 5, c + seed, cx) * CARGO_COLORS.length);
         const col = CARGO_COLORS[colIdx];
         h.box(lx, y, lz, 2.48, 2.58, 12.1, col);
+        if (!low && (c === 0 || c === cols - 1)) {
+          const end = lz + (c === 0 ? -6.09 : 6.09);
+          h.box(lx, y, end, 0.075, 2.49, 0.08, P.steelDark);
+          for (const s of [-1, 1]) {
+            h.box(lx + s * 0.72, y, end, 0.068, 2.48, 0.12, P.galvanized);
+            h.box(lx + s * 0.57, y - 0.46, end, 0.36, 0.105, 0.16, P.steelDark);
+          }
+        }
         // Painted corrugated brand panels on the outer row faces only (keeps tri count lean!)
         if (!low && (r === 0 || r === rows - 1)) {
           const side = r === 0 ? -1 : 1;
@@ -190,6 +199,15 @@ function addSplitPortalAndRailSiding(h: Harbour, batches: CityBatches, route: Ne
   for (const sz of [-15, 78]) {
     if (!isClearOfAllEdges(route, 126, sz, 6.0) || minatoWaterClearance(route, 126, sz) < 8.0) continue;
     h.at(126, sz, 0);
+    for (const side of [-1, 1]) {
+      h.box(side * 7.04, 6.94, 0, 0.22, 2.15, 40, P.vtsGlass);
+      for (let z = -20; z <= 20; z += 5) {
+        h.box(side * 7.18, 6.9, z, 0.28, 2.34, 0.24, P.windowFrame);
+        if (z % 10 !== 0) h.box(side * 7.28, 2.86, z, 0.64, 6.05, 0.45, P.steelMid);
+      }
+      for (const z of [-21, 21]) h.beam([0, 12.4, z], [side * 7.42, 9.6, z], 0.38, P.steelLight, 0.42);
+      h.beam([0, 12.48, 0], [side * 7.42, 9.68, 0], 0.24, P.steelMid, 43.2);
+    }
     h.box(0, 4.6, 0, 14.0, 9.4, 42.0, P.galvanized);
     h.box(0, 9.5, 0, 15.0, 0.5, 43.2, P.steelDark);
     h.box(0, 8.7, 0, 14.4, 0.65, 42.4, P.cargoTeal);
@@ -261,6 +279,17 @@ function addDrydockHullFrames(h: Harbour, batches: CityBatches, route: NetworkRo
       h.box(0, 1.2, kz, 4.2, 1.4, 2.2, P.concreteDark);
     }
     // Massive dark-steel & rust-oxide vessel hull lower shell + internal structural steel hull ribs!
+    for (const side of [-1, 1]) {
+      const x = side * 9.3;
+      for (const y of [4.1, 8.6, 13.1]) {
+        h.box(x, y, 0, 2.16, 0.22, 57, P.steelLight);
+        h.box(x + side, y + 1, 0, 0.13, 0.14, 57, P.safetyYellow);
+      }
+      for (let z = -28; z <= 28; z += 7) {
+        h.box(x + side, 7.5, z, 0.2, 13.5, 0.2, P.steelMid);
+        if (!low && z < 28) h.beam([x + side, 4.1, z], [x + side, 8.6, z + 7], 0.14, P.galvanized);
+      }
+    }
     h.box(0, 3.6, 0, 14.2, 3.8, 56.0, P.drydockRust);
     h.box(0, 6.2, 0, 15.8, 1.8, 58.0, P.drydockSteel);
     const ribStep = low ? 9 : 5.5;
@@ -332,6 +361,7 @@ function addDrydockHullFrames(h: Harbour, batches: CityBatches, route: NetworkRo
  */
 export function emitMinatoFreight(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
   addSplitPortalAndRailSiding(h, batches, route, low);
+  emitMinatoLogistics(h, route, low);
   addContainerYards(h, route, low);
   addDrydockHullFrames(h, batches, route, low);
 }

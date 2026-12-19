@@ -22,11 +22,11 @@ interface Pt {
   z: number;
 }
 
-const C_SHADOW = new THREE.Color(0x1f2536);
-const C_BASALT = new THREE.Color(0x32394c);
-const C_FACE = new THREE.Color(0x4b5368);
-const C_CAP = new THREE.Color(0x646b7f);
-const C_LICHEN = new THREE.Color(0x3e4d46);
+const C_SHADOW = new THREE.Color(0x404456);
+const C_BASALT = new THREE.Color(0x565d70);
+const C_FACE = new THREE.Color(0x747a89);
+const C_CAP = new THREE.Color(0x959798);
+const C_LICHEN = new THREE.Color(0x56695e);
 const C_TMP = new THREE.Color();
 const V_AB = new THREE.Vector3();
 const V_AC = new THREE.Vector3();
@@ -130,12 +130,26 @@ function buildCliffWall(
   pos: number[],
   norm: number[],
   col: number[],
-  spine: readonly (readonly [number, number, number])[],
+  low: boolean,
+  anchors: readonly (readonly [number, number, number])[],
   outSign: 1 | -1,
   baseY: number,
   depth: number,
   salt: number,
 ): void {
+  // Keep the large outline fixed across presets. Subdivide the long spans with
+  // fractured buttresses and ledges instead of stretching a single triangular face.
+  const spine: [number, number, number][] = [];
+  for (let j = 1; j < anchors.length; j++) {
+    const [x, z, h] = anchors[j - 1];
+    const [dx, dz, dh] = anchors[j];
+    const count = Math.ceil(Math.hypot(dx - x, dz - z) / (low ? 18 : 9));
+    for (let k = 0; k < count; k++) {
+      const t = k / count;
+      spine.push([x + t * (dx - x), z + t * (dz - z), h + t * (dh - h)]);
+    }
+  }
+  spine.push([...anchors[anchors.length - 1]]);
   const rings: Pt[][] = [];
   for (let i = 0; i < spine.length; i++) {
     const [x, z, peak] = spine[i];
@@ -149,16 +163,19 @@ function buildCliffWall(
     const nx = -tz * outSign;
     const nz = tx * outSign;
 
-    const isEnd = i === 0 || i === spine.length - 1;
-    const sc = isEnd ? 0.18 : 1.0;
-    const n1 = fbm(i * 38, salt);
-    const n2 = fbm(i * 38, salt + 4.3);
-    const h = peak * sc * (0.9 + n1 * 0.16);
+    const sc = 0.25 + 0.75 * Math.min(1, i / 3, (spine.length - 1 - i) / 3);
+    const n1 = fbm(x + z * 0.67, salt);
+    const n2 = fbm(z - x * 0.49, salt + 4.3);
+    const notch = arashiHash(x, z, salt) - 0.5;
+    const h = peak * sc * (0.94 + n1 * 0.19 + notch * 0.11);
     const pt = (d: number, y: number): Pt => ({ x: x + nx * d, y, z: z + nz * d });
 
     rings.push([
       pt(0, baseY),
-      pt(depth * 0.08 + n2 * 2.5, baseY + h * 0.42),
+      pt(depth * (0.055 + n2 * 0.038), baseY + h * (0.22 + n1 * 0.09)),
+      pt(depth * (0.102 + n2 * 0.042), baseY + h * (0.25 + n1 * 0.09)),
+      pt(depth * (0.115 + notch * 0.085), baseY + h * (0.54 + n2 * 0.08)),
+      pt(depth * (0.19 + notch * 0.08), baseY + h * (0.58 + n2 * 0.08)),
       pt(depth * 0.24 + n1 * 4.5, baseY + h * 0.78),
       pt(depth * 0.48 + n2 * 6.0, baseY + h),
       pt(depth * 0.76 + n1 * 6.0, baseY + h * 0.56),
@@ -231,7 +248,57 @@ function buildTunnelMountainMantles(pos: number[], norm: number[], col: number[]
   }
 }
 
-/** Emits Custom Mesh #2 (`arashi-terrain`): sculpted volcanic canyon rim & mountain massifs. */
+/** Shore profiles and low-poly conifers share the terrain's vertex colours. */
+function addRockBanks(pos: number[], norm: number[], col: number[], route: NetworkRoute, low: boolean): void {
+  // Irregular interlocking talus at the two water levels. Keep the spillway outfall
+  // open and taper the far shore down below the waterline.
+  for (const [poly, water] of [[ARASHI_UPPER_RESERVOIR_POLY, 20], [ARASHI_GORGE_RIVER_POLY, -1.6]] as const) {
+    const upper = water > 0;
+    for (let i = 0; i < poly.length; i++) {
+      const [x, z] = poly[i], [x1, z1] = poly[(i + 1) % poly.length];
+      const len = Math.hypot(x1 - x, z1 - z);
+      const count = Math.ceil(len / (low ? 12 : 6));
+      const nx = (z - z1) / len, nz = (x1 - x) / len;
+      const rings: Pt[][] = [];
+      for (let j = 0; j <= count; j++) {
+        const px = x + (x1 - x) * j / count, pz = z + (z1 - z) * j / count;
+        const n = arashiHash(px, pz, 9);
+        const crest = upper ? water + (i < 4 ? 1 : 4 + 9 * n) : 0.5 + 2.8 * n;
+        const width = isClearOfAllEdges(route, px, pz, 13) ? 10 : 2.4;
+        const pt = (d: number, y: number) => ({ x: px + nx * d, z: pz + nz * d, y });
+        rings.push([pt(-width, -4), pt(-width * 0.56, crest - 0.35), pt(-n, crest),
+          pt(0.4 + n, water + 0.18), pt(1.7 + n, water - 1.2)]);
+      }
+      emitRibbon(pos, norm, col, rings, true, -4);
+    }
+  }
+
+  // Sparse conifer groups rooted on dry gorge shelves. Build them into the same
+  // terrain buffer so trunks and foliage add no new material or draw call.
+  for (const [x, z] of [[37,-167],[61,-234],[133,-296],[-47,-226],[-26,-62],
+    [-123,131],[-163,173],[-291,191],[-8,248],[352,-542],[299,-529],[-410,-44]]) {
+    for (let j = 0; j < (low ? 5 : 12); j++) {
+      const px = x + (arashiHash(x, j) - 0.5) * 27, pz = z + (arashiHash(z, j) - 0.5) * 26;
+      if (!isClearOfAllEdges(route, px, pz, 4)) continue;
+      const height = 5 + arashiHash(px, pz) * 9;
+      for (let k = 0; k < 3; k++) {
+        const y = k ? height * (k === 1 ? 0.23 : 0.46) : -0.6;
+        const radius = k ? height * (k === 1 ? 0.24 : 0.18) : 0.26;
+        const tip = { x: px, y: height * [0.72, 0.82, 1][k], z: pz };
+        const rim = (a: number) => ({ x: px + Math.cos(a) * radius, y, z: pz + Math.sin(a) * radius });
+        for (let m = 0; m < 6; m++) {
+          pushFlatTri(pos, norm, col, rim(m * Math.PI / 3), tip, rim((m + 1) * Math.PI / 3));
+          for (let v = col.length - 9; v < col.length; v += 3) {
+            col[v] *= k ? 0.31 : 0.45;
+            col[v + 1] *= k ? 0.66 : 0.32;
+            col[v + 2] *= k ? 0.36 : 0.22;
+          }
+        }
+      }
+    }
+  }
+}
+
 export function emitArashiTerrain(batches: CityBatches, route: NetworkRoute, low: boolean): void {
   const pos: number[] = [];
   const norm: number[] = [];
@@ -239,7 +306,7 @@ export function emitArashiTerrain(batches: CityBatches, route: NetworkRoute, low
 
   // 1. East Canyon Rim Massif behind S0/S1 & wrapping around S2a Intake Switchback (x > +120..+430)
   buildCliffWall(
-    pos, norm, col,
+    pos, norm, col, low,
     [
       [48, -110, 42],
       [115, -245, 58],
@@ -255,7 +322,7 @@ export function emitArashiTerrain(batches: CityBatches, route: NetworkRoute, low
 
   // 2. North Upper Reservoir Mountain Backdrop framing the twilight horizon behind Arashi Dam (z = -690..-860)
   buildCliffWall(
-    pos, norm, col,
+    pos, norm, col, low,
     [
       [240, -640, 72],
       [195, -770, 92],
@@ -270,7 +337,7 @@ export function emitArashiTerrain(batches: CityBatches, route: NetworkRoute, low
 
   // 3. West Canyon Wall flanking S3b, S4 tunnels & S4b->S5 approach (strictly west of x = -490)
   buildCliffWall(
-    pos, norm, col,
+    pos, norm, col, low,
     [
       [-240, -510, 72],
       [-370, -445, 80],
@@ -284,7 +351,7 @@ export function emitArashiTerrain(batches: CityBatches, route: NetworkRoute, low
 
   // 4. South Gorge Bluff behind S6a Hairpin & framing the 68 m Relay Mast silhouette
   buildCliffWall(
-    pos, norm, col,
+    pos, norm, col, low,
     [
       [-345, 220, 56],
       [-225, 290, 66],
@@ -299,8 +366,21 @@ export function emitArashiTerrain(batches: CityBatches, route: NetworkRoute, low
   // 5. Rock-cut overburden mantles sweeping cleanly over damTunnelWest & damTunnelEast
   buildTunnelMountainMantles(pos, norm, col, route, low);
 
-  // Filter safeguard: verify zero vertices exist in an unexpected degenerate state
-  void isClearOfAllEdges;
+  // Near ridges carry the two shoulders of the dam down into the valley.
+  buildCliffWall(pos, norm, col, low, [
+    [93,-405,24], [118,-415,44], [138,-425,49], [159,-430,38],
+  ], 1, -4, 21, 8);
+  buildCliffWall(pos, norm, col, low, [
+    [-129,-425,32], [-156,-409,58], [-173,-367,52], [-198,-311,38],
+  ], 1, -4, 27, 19);
+  buildCliffWall(pos, norm, col, low, [
+    [-49,-216,22], [-54,-150,37], [-66,-71,30], [-96,10,26],
+  ], 1, -4, 30, 4);
+  buildCliffWall(pos, norm, col, low, [
+    [-335,-126,38], [-285,-76,57], [-220,-55,44], [-198,-124,53], [-208,-195,22],
+  ], 1, -4, 46, 3);
+
+  addRockBanks(pos, norm, col, route, low);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -328,8 +408,12 @@ export function emitArashiTerrain(batches: CityBatches, route: NetworkRoute, low
     shader.fragmentShader =
       'uniform float uNightGlow;\nvarying vec3 vArashiPos;\nvarying vec3 vArashiNorm;\n' +
       shader.fragmentShader.replace(
-        '#include <lights_fragment_end>',
-        `#include <lights_fragment_end>
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        float rockHeight = vArashiPos.y + 1.3*sin(vArashiPos.x*0.067) + 0.8*sin(vArashiPos.z*0.09);
+        float seam = smoothstep(0.0, 0.11, abs(fract(rockHeight*0.23)-0.5));
+        float grain = sin(dot(vArashiPos, vec3(0.61,1.8,0.43))) * sin(rockHeight*2.3);
+        diffuseColor.rgb *= 0.84 + 0.16*seam + 0.055*grain;
         {
           float ng = clamp(uNightGlow, 0.0, 1.0);
           if (ng > 0.001) {
@@ -341,7 +425,9 @@ export function emitArashiTerrain(batches: CityBatches, route: NetworkRoute, low
             vec3 sunsetRim = vec3(0.28, 0.14, 0.16) * rimKey;
             float gorgeBand = exp(-max(0.0, vArashiPos.y - 24.0) * 0.045);
             vec3 sodiumBounce = vec3(0.11, 0.075, 0.04) * gorgeBand * (1.0 - abs(wn.y) * 0.5);
-            reflectedLight.indirectDiffuse += diffuseColor.rgb * (twilightSky * 0.48 + sunsetRim * 0.72 + sodiumBounce) * ng;
+            float depth = smoothstep(65.0, 430.0, distance(cameraPosition, vArashiPos));
+            totalEmissiveRadiance += (diffuseColor.rgb * (twilightSky * 1.62 + sunsetRim * 1.48 + sodiumBounce)
+                + vec3(0.016,0.018,0.046) * depth) * ng;
           }
         }`,
       );
@@ -350,6 +436,7 @@ export function emitArashiTerrain(batches: CityBatches, route: NetworkRoute, low
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'arashi-terrain';
   mesh.userData.disposeMaterial = true;
+  mesh.userData.noShadowCast = true;
   mesh.castShadow = false;
   mesh.receiveShadow = true;
   mesh.onBeforeRender = () => {
@@ -412,7 +499,8 @@ export function emitArashiWater(batches: CityBatches): void {
 
   const normalMap = createWaterNormalTexture(256);
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x18384a,
+    color: 0x315c71,
+    emissive: 0x102438,
     roughness: 0.16,
     metalness: 0.32,
     normalMap,
@@ -423,6 +511,7 @@ export function emitArashiWater(batches: CityBatches): void {
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'arashi-water';
+  mesh.userData.noShadowCast = true;
   mesh.userData.disposeMaterial = true;
   mesh.receiveShadow = true;
   batches.customMeshes.push(mesh);

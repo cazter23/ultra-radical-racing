@@ -51,6 +51,9 @@ export class Harbour {
     return this;
   }
 
+  /** Mark a range for district-specific vertex attributes before finishing the batch. */
+  get vertexCount() { return this.positions.length / 3; }
+
   at(x:number,z:number,yaw=0) {
     this.frame.makeRotationY(yaw).setPosition(x,0,z);
   }
@@ -120,7 +123,16 @@ export class Harbour {
     this.sheets.push([first,this.indices.length-first]);
   }
 
-  finish() {
+  finish({ constantBlankUV = false } = {}) {
+    // Plain painted faces can share one white texel. Keep full UVs for kits
+    // which also use these coordinates for procedural surface details.
+    if (constantBlankUV) {
+      for (let i = 0; i < this.uv.length; i += 2) {
+        if (this.uv[i] >= 0.25 || this.uv[i + 1] <= 0.875) continue;
+        this.uv[i] = 0.125;
+        this.uv[i + 1] = 0.9375;
+      }
+    }
     this.canopy.dispose();
     this.cube.dispose();
     this.drum.dispose();

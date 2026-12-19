@@ -66,53 +66,74 @@ function addSplitSignageAndProw(h: Harbour, batches: CityBatches, route: Network
  * portals with `'WEST BORE'` signage, rhythmic warm amber sodium ceiling light rings, and 5 recessed
  * ceiling ventilation jet-fan housings (`headroom >= 7.2 m`, strictly clear of cars & camera).
  */
-function addWestBoreTunnel(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+function addWestBoreTunnel(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean, bays: BoreBay[]): void {
   const west = route.edgeById('damTunnelWest');
   if (!west) return;
 
   const tDef = west.definition.tunnels?.[0];
   const uStart = tDef ? Math.max(0, tDef.startU) : 14;
   const uEnd = tDef ? Math.min(west.length, tDef.endU) : west.length - 14;
-  const segStep = low ? 16 : 11;
+  const segStep = 10;
   const clearH = 8.4; // generous 8.4 m ceiling apex (clears 6.5 m test + chase camera comfortably!)
 
   for (let u = uStart; u < uEnd - 0.5; u += segStep) {
-    const segLen = Math.min(segStep + 1.1, uEnd - u + 0.8);
+    const segLen = Math.min(segStep, uEnd - u);
     const uMid = Math.min(uEnd, u + segLen * 0.5);
     const f = edgeFrame(west, uMid, 0.56, 0.56);
     const yaw = headingOf(f.tx, f.tz);
     const halfSpan = Math.max(f.leftOuter, f.rightOuter) + 1.45; // ~7.65 m outside 6.2 m barrier
-    h.at(f.x, f.z, yaw);
+    // Lay the bay out in local coordinates, then sweep it onto the road at bake time.
+    h.at(0, 0);
 
+    const start = h.vertexCount;
+    const ringZ = -segLen * 0.44;
+    const bay = Math.floor((u - uStart) / segStep);
     // Dark rock-bored basalt tunnel side walls (local ±X, strictly outside road barriers!)
     for (const side of [-1, 1]) {
       const wx = side * (halfSpan + 0.9);
-      h.box(wx, f.y + 3.2, 0, 2.0, 8.6, segLen, P.basaltDark);
+      h.box(wx, f.y + 3.2, 0, 2.0, 8.6, segLen, P.basaltFace);
+      const face = side * (halfSpan - 0.12);
+      h.box(face, f.y + 1.06, 0, 0.22, 2.26, segLen, P.damConcreteMid);
+      h.box(face, f.y + 2.15, 0, 0.27, 0.22, segLen, P.hazardYellow);
+      h.box(face, f.y + 5.82, 0, 0.44, 0.22, segLen, P.steelMid);
+      h.box(side * (halfSpan - 1.35), f.y + clearH - 1.27, ringZ, 1.84, 0.29, 0.52, P.steelDark);
+      h.beam([side * (halfSpan + 0.1), f.y + 6.28, ringZ],
+        [side * (halfSpan - 2.6), f.y + clearH + 0.18, ringZ], 0.68, P.damConcrete, 0.94);
+      if (bay % 4 === (side < 0 ? 1 : 3)) {
+        h.box(face, f.y + 1.65, 1.5, 0.54, 2.46, 1.56, P.steelDark);
+        h.box(face - side * 0.29, f.y + 1.65, 1.5, 0.11, 2.26, 1.34, P.beaconRed);
+        h.box(face - side * 0.36, f.y + 2.13, 1.5, 0.05, 0.24, 0.85, P.mastSteel);
+      }
+      if (!low) {
+        for (const y of [4.92, 5.24]) h.box(face, f.y + y, 0, 0.24, 0.17, segLen, P.cableSteel);
+        for (const z of [-2.2, 2.2]) h.box(face - side * 0.12, f.y + 5.31, z, 0.19, 1.21, 0.18, P.steelDark);
+      }
       // Angled volcanic rock-cut upper haunch chamfer transitioning smoothly into roof crown
-      h.beam([side * (halfSpan + 0.2), f.y + 6.4, 0], [side * (halfSpan - 2.6), f.y + clearH + 0.4, 0], 1.5, P.basaltShadow, segLen);
+      h.beam([side * (halfSpan + 0.2), f.y + 6.4, 0], [side * (halfSpan - 2.6), f.y + clearH + 0.4, 0], 1.5, P.basaltMid, segLen);
       // Heavy precast concrete horseshoe structural rib every bay
       h.box(side * (halfSpan + 0.12), f.y + 3.6, -segLen * 0.44, 0.65, 7.6, 0.9, P.damConcreteDark);
     }
     // Thick rock-cut concrete roof crown spanning overhead (bottom at f.y + clearH = f.y + 8.4 m)
-    h.box(0, f.y + clearH + 0.95, 0, halfSpan * 2 + 2.8, 1.9, segLen, P.basaltShadow);
+    h.box(0, f.y + clearH + 0.95, 0, halfSpan * 2 + 2.8, 1.9, segLen, P.basaltFace);
     h.box(0, f.y + clearH + 0.1, -segLen * 0.44, halfSpan * 1.45, 0.55, 0.95, P.damConcreteDark);
 
     // Rhythmic warm amber sodium light ring tucked beneath each rib (classic Japanese hydro-tunnel strobe!)
     const ringCol = glow(P.sodium, RENDER.neonBrightness * 1.38);
     const warmCol = glow(P.sodiumWarm, RENDER.neonBrightness * 1.15);
-    const ringZ = -segLen * 0.44;
-    const rxW = f.x + f.tx * ringZ;
-    const rzW = f.z + f.tz * ringZ;
+    h.box(0, f.y + clearH - 0.19, ringZ, halfSpan + 0.46, 0.26, 0.6, P.steelDark);
+    bays.push({ start, end: h.vertexCount, west, uMid, floor: f.y, ringZ });
+    const lamp = edgeFrame(west, uMid + ringZ, 0.56, 0.56);
+    const lampYaw = headingOf(lamp.tx, lamp.tz);
     // Crown sodium bar
     batches.glow.push({
-      x: rxW, y: f.y + clearH - 0.35, z: rzW, yaw, sx: halfSpan * 0.95, sy: 0.18, sz: 0.34,
+      x: lamp.x, y: lamp.y + clearH - 0.35, z: lamp.z, yaw: lampYaw, sx: halfSpan * 0.95, sy: 0.18, sz: 0.34,
       color: ringCol,
     });
     // Left & right angled shoulder sodium strips
     for (const side of [-1, 1]) {
       const lat = side * (halfSpan - 1.35);
       batches.glow.push({
-        x: rxW + f.rx * lat, y: f.y + clearH - 1.45, z: rzW + f.rz * lat, yaw,
+        x: lamp.x + lamp.rx * lat, y: lamp.y + clearH - 1.45, z: lamp.z + lamp.rz * lat, yaw: lampYaw,
         sx: 1.55, sy: 0.16, sz: 0.28, color: warmCol,
       });
       // Low wall-skimming amber road-edge reflectors
@@ -131,6 +152,9 @@ function addWestBoreTunnel(h: Harbour, batches: CityBatches, route: NetworkRoute
     h.at(f.x, f.z, yaw);
 
     for (const side of [-1, 1]) {
+      h.box(side * (halfSpan + 0.65), f.y + 4.3, isEntry ? -2.17 : 2.17, 0.85, 8.6, 0.32, P.damStain);
+      for (let i = 0; i < 4; i++) h.box(side * (halfSpan + 0.65), f.y + 1.1 + i * 0.84,
+        isEntry ? -2.36 : 2.36, 0.86, 0.43, 0.09, P.hazardYellow);
       h.box(side * (halfSpan + 1.6), f.y + 5.6, 0, 3.2, 13.8, 4.2, P.damConcreteMid);
     }
     // Massive concrete portal lintel beam (bottom at f.y + clearH = f.y + 8.4 m!)
@@ -151,6 +175,7 @@ function addWestBoreTunnel(h: Harbour, batches: CityBatches, route: NetworkRoute
   for (const u of ARASHI_TUNNEL_FAN_US) {
     const f = edgeFrame(west, u, 0.56, 0.56);
     h.at(f.x, f.z, headingOf(f.tx, f.tz));
+    h.cylinder(0, f.y + 8.23, 0, 1.36, 0.65, P.steelMid);
     h.cylinder(0, f.y + 7.75, 0, 2.6, 0.55, P.steelDark);
     h.cylinder(0, f.y + 7.45, 0, 2.15, 0.22, P.steelMid);
   }
@@ -200,6 +225,12 @@ function addEastOpenArchGallery(h: Harbour, batches: CityBatches, route: Network
     // Low outer canyon parapet beam leaving the full vista open above eye level
     h.box(colX, f.y + 0.45, 0, 1.15, 0.9, segLen, P.damConcreteMid);
 
+    h.box(-rOff + 0.16, f.y + 2.1, 0, 0.24, 0.36, segLen, P.hazardYellow);
+    h.box(-rOff + 0.19, f.y + 5.25, 0, 0.34, 0.22, segLen, P.cableSteel);
+    h.box(colX, f.y + 1.72, 0, 0.18, 0.16, segLen, P.mastSteel);
+    if (!low) for (const k of [-0.27, 0, 0.27]) {
+      h.box(colX, f.y + 1.31, segLen * k, 0.13, 0.88, 0.13, P.steelMid);
+    }
     // Alternating warm sodium gallery ceiling luminaires & restrained cyan gallery rib accents
     const lampHex = Math.floor((u - uStart) / segStep) % 2 === 0 ? P.sodiumWarm : P.cyanHazard;
     batches.glow.push({
@@ -403,10 +434,45 @@ export function addArashiDriftRubberMesh(batches: CityBatches, route: NetworkRou
   batches.customMeshes.push(mesh);
 }
 
+interface BoreBay {
+  start: number;
+  end: number;
+  west: CompiledEdge;
+  uMid: number;
+  floor: number;
+  ringZ: number;
+}
+
+// In each bay the shader interpolates distance along the bore relative to its own
+// lamp rib, plus height above the sloping floor. Other structures keep a zero mask.
+export function bakeBoreCoordinates(geometry: THREE.BufferGeometry, bays: BoreBay[]): void {
+  const p = geometry.attributes.position;
+  const coords = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3);
+  for (const { start, end, west, uMid, floor, ringZ } of bays) {
+    const frames = new Map<number, ReturnType<typeof edgeFrame>>();
+    for (let i = start; i < end; i++) {
+      const z = p.getZ(i), x = p.getX(i), y = p.getY(i) - floor;
+      let frame = frames.get(z);
+      if (!frame) {
+        frame = edgeFrame(west, uMid + z, 0.56, 0.56);
+        frames.set(z, frame);
+      }
+      p.setXYZ(i, frame.x - frame.rx * x, frame.y + y, frame.z - frame.rz * x);
+      coords.setXYZ(i, z - ringZ, y, 1);
+      const normal = geometry.attributes.normal;
+      const nx = normal.getX(i), nz = normal.getZ(i);
+      normal.setXYZ(i, frame.tx * nz - frame.rx * nx, normal.getY(i), frame.tz * nz - frame.rz * nx);
+    }
+  }
+  geometry.setAttribute('bore', coords);
+}
+
 /** Emits all A2, A4 & A6 twin tunnel structures and rock-bolt retaining works into `Harbour` + batches. */
-export function emitArashiTunnelsAndWalls(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+export function emitArashiTunnelsAndWalls(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): BoreBay[] {
+  const bays: BoreBay[] = [];
   addSplitSignageAndProw(h, batches, route);
-  addWestBoreTunnel(h, batches, route, low);
+  addWestBoreTunnel(h, batches, route, low, bays);
   addEastOpenArchGallery(h, batches, route, low);
   addRockBoltRetainingWalls(h, route, low);
+  return bays;
 }

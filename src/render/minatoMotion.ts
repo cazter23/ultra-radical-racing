@@ -94,6 +94,12 @@ function buildTugboatGeo(low: boolean): THREE.BufferGeometry {
   h.cylinder(0, 4.8, -3.4, 1.5, 3.2, P.safetyYellow);
   h.cylinder(0, 6.1, -3.4, 1.56, 0.75, P.steelDark);
   h.cylinder(0, 5.9, 1.8, 0.24, 2.6, P.shipWhite);
+  if (!low) for (const s of [-1, 1]) {
+    for (let z = -0.8; z < 4.4; z += 1.2) h.box(s * 2.29, 3.8, z, 0.12, 1.14, 0.11, P.windowFrame);
+    for (let z = -7; z <= 7; z += 2) h.box(s * 2.85, 2.38, z, 0.1, 0.82, 0.1, P.shipWhite);
+    h.box(s * 2.85, 2.78, 0, 0.1, 0.1, 14, P.shipWhite);
+    h.cylinder(s * 1.6, 2.35, -6.74, 0.8, 0.68, P.steelMid);
+  }
   // Subtle port/starboard bridge wing lamps
   h.box(-2.45, 4.6, 2.2, 0.3, 0.3, 0.35, P.beaconRed);
   h.box(2.45, 4.6, 2.2, 0.3, 0.3, 0.35, 0x28ff88);

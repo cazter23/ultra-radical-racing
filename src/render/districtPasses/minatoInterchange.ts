@@ -69,6 +69,18 @@ function addCustomsStraightAndPortal(h: Harbour, batches: CityBatches, route: Ne
       h.box(9.6, 2.8, bz, 0.55, 5.6, 0.55, P.steelDark);
       h.box(9.6, 0.6, bz, 0.9, 1.2, 0.9, P.safetyYellow);
     }
+    for (const z of [-20, 20]) {
+      h.box(-3, 5.74, z * 1.105, 10.82, 2.08, 0.25, P.vtsGlass);
+      for (let x = -8; x <= 2; x += 2) h.box(x, 5.74, z * 1.113, 0.18, 2.38, 0.23, P.steelDark);
+      h.beam([3.68, 7, z], [10.24, 5.71, z], 0.2, P.steelMid);
+    }
+    for (let z = 8; z <= 18; z += 2) h.box(3.72, 11.2, z, 0.18, 2.12, 0.15, P.steelDark);
+    for (const z of [-12, 0]) {
+      h.box(12, 0.3, z, 9, 0.06, 0.22, P.safetyYellow);
+      h.box(6, 1.68, z, 2.3, 2.94, 2.44, P.concreteLight);
+      h.box(6, 2.35, z, 2.4, 1.36, 2.56, P.vtsGlass);
+      h.box(6, 3.22, z, 2.83, 0.24, 2.94, P.cargoCobalt);
+    }
     // Corrugated loading bay shutters & crisp CUSTOMS_BAY header signage facing East (+X toward S0)
     const bayStep = low ? 18 : 12;
     for (let bz = -15; bz <= 15; bz += bayStep) {
@@ -129,6 +141,10 @@ function addThreeTierInterchange(h: Harbour, batches: CityBatches, route: Networ
     const yaw = headingOf(f.tx, f.tz);
     h.at(0, MINATO_HUB_Z, yaw);
     // Clean soffit collar at y = 7.90..8.12 m (>= 7.85 m headroom above S0 y = 0!)
+    for (const x of [-6.4, -3.2, 0, 3.2, 6.4]) {
+      h.box(x, 7.87, 0, 0.38, 0.14, 25.9, P.steelMid);
+      h.box(x, 7.82, 0, 0.76, 0.06, 25.9, P.steelDark);
+    }
     h.box(0, 7.98, 0, 14.8, 0.22, 26.0, P.concreteMid);
     h.box(0, 8.18, 0, 13.6, 0.25, 24.0, P.concreteDark);
   }
@@ -178,7 +194,14 @@ function addThreeTierInterchange(h: Harbour, batches: CityBatches, route: Networ
       h.box(0, 0.9 + stemH * 0.5, 0, 2.7, stemH - 0.4, 0.9, P.concreteBright);
       // Flared T-pier haunched arms & concrete crosshead cap supporting the box girder
       h.box(0, topY - 0.42, 0, capW, 0.85, 2.2, P.concreteMid);
-      if (!low && topY > 6.5) {
+      if (!low) {
+        h.cylinder(1.16, topY / 2, 1.25, 0.24, topY, P.steelMid);
+        for (let y = 2.4; y < topY - 1.2; y += 2.8) {
+          h.box(0, y, 0, 2.57, 0.09, 2.36, P.concreteMid);
+          h.box(1.16, y, 1.22, 0.36, 0.14, 0.38, P.steelDark);
+        }
+      }
+      if (topY > 6.5) {
         h.beam([-1.1, topY - 2.6, 0], [-capW * 0.44, topY - 0.45, 0], 0.95, P.concreteLight, 1.8);
         h.beam([1.1, topY - 2.6, 0], [capW * 0.44, topY - 0.45, 0], 0.95, P.concreteLight, 1.8);
       }

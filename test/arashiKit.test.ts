@@ -200,8 +200,20 @@ describe('C4 Milestone 2: Arashi Dam & Canyon dusk art kit, clearances, tunnel l
       const verts: number[] = [];
       for (const m of batches.customMeshes) {
         expect(m.userData.disposeMaterial).toBe(true);
+        if (m.name === 'arashi-water' || m.name === 'arashi-terrain') expect(m.userData.noShadowCast).toBe(true);
         verts.push(m.geometry.attributes.position.count);
         if (m.name === 'arashi-structures') {
+          const bore = m.geometry.attributes.bore;
+          expect(bore.count).toBe(m.geometry.attributes.position.count);
+          let lamps = 0, walls = 0;
+          for (let i = 0; i < bore.count; i++) {
+            if (!bore.getZ(i)) continue;
+            if (Math.abs(bore.getX(i)) < 0.5 && bore.getY(i) > 7) lamps++;
+            if (bore.getY(i) < 2) walls++;
+          }
+          expect(lamps).toBeGreaterThan(0);
+          expect(walls).toBeGreaterThan(0);
+          expect(bore.getZ(0)).toBe(0); // powerhouse has no tunnel wash
           const uv = m.geometry.attributes.uv;
           for (let i = 0; i < uv.count; i++) {
             if (uv.getY(i) < 0 || uv.getY(i) > 1) throw new Error('atlas V out of range');

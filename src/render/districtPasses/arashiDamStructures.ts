@@ -45,6 +45,11 @@ function addPowerhouseAndGateway(h: Harbour, batches: CityBatches, low: boolean)
     h.box(10.1, 4.6, bz, 0.8, 8.2, 22.0, P.steelDark);
     h.box(10.4, 11.4, bz, 0.5, 3.6, 22.0, duskMix > 0.15 ? P.warmWindow : P.smokedGlass);
     // Horizontal steel sun-louvers & turbine gantry rail across facade
+    for (let j = -10; j <= 10; j += 2) {
+      h.box(10.74, 11.4, bz + j, 0.24, 4.26, 0.18, P.turbineTrim);
+      if (!low) h.box(10.62, 4.65, bz + j, 0.32, 8.18, 0.17, P.steelMid);
+    }
+    h.box(10.84, 11.38, bz, 0.16, 0.16, 22, P.turbineTrim);
     h.box(10.6, 9.2, bz, 1.1, 0.45, 24.0, P.steelMid);
     h.box(10.6, 13.5, bz, 1.1, 0.45, 24.0, P.steelMid);
     // Warm sodium clerestory glow & ground wash on dusk/night
@@ -66,6 +71,8 @@ function addPowerhouseAndGateway(h: Harbour, batches: CityBatches, low: boolean)
   for (let i = 0; i <= 4; i++) {
     const pz = -64 + i * 32;
     h.box(10.3, 8.6, pz, 2.2, 17.2, 3.6, P.damConcrete);
+    h.cylinder(11.65, 8.2, pz, 0.6, 16.4, P.cableSteel);
+    for (const y of [3, 7, 11, 15]) h.box(11.58, y, pz, 0.96, 0.18, 1.1, P.steelDark);
     h.box(11.6, 1.2, pz, 2.2, 2.4, 4.2, P.damConcreteDark);
     // Vertical dusk floodlight accent on each pilaster
     batches.glow.push({
@@ -93,6 +100,16 @@ function addPowerhouseAndGateway(h: Harbour, batches: CityBatches, low: boolean)
   h.box(0, -0.35, 0, 11.2, 1.2, 142.0, P.damConcreteMid);
   h.box(-5.2, 0.65, 0, 0.9, 1.1, 142.0, P.damConcrete);
   // Concrete race-control hydro booth at the start line (z = -110)
+  for (const y of [1.65, 2.14]) h.box(-5.2, y, 0, 0.14, 0.12, 142, P.mastSteel);
+  for (let z = -70; z <= 70; z += 5) h.box(-5.2, 1.54, z, 0.12, 1.36, 0.12, P.steelMid);
+  for (let z = -62; z < 0; z += 14) {
+    h.box(1.4, 0.52, z, 7.8, 0.64, 7, P.damConcreteDark);
+    for (const dz of [-2.5, 0, 2.5]) {
+      h.cylinder(1, 2.61, z + dz, 1.68, 3.64, P.spillwaySteel);
+      h.cylinder(1, 4.46, z + dz, 1.91, 0.33, P.hazardYellow);
+      h.beam([1, 3.64, z + dz], [5.8, 0.4, z + dz], 0.94, P.steelMid);
+    }
+  }
   h.box(1.5, 3.4, 20.0, 6.4, 6.2, 18.0, P.turbineWall);
   h.box(-1.8, 4.4, 20.0, 0.24, 2.1, 14.0, duskMix > 0.15 ? P.warmWindow : P.smokedGlass);
   h.box(1.5, 6.8, 20.0, 7.6, 0.6, 19.6, P.steelDark);
@@ -223,6 +240,14 @@ function addFootbridgeAndCableway(h: Harbour, batches: CityBatches, route: Netwo
       const w = 5.0 * (1 - f) + 1.8 * f;
       h.box(0, cy, 0, w, 0.38, w, P.steelDark);
     }
+    for (const s of [-1, 1]) {
+      h.cylinder(s * 1.4, ty + 0.98, 0, 1.38, 0.42, P.hazardYellow);
+      if (!low) for (let y = 3; y + 6 < topY; y += 6) {
+        const a = 2.5 - 1.6 * (y - 2) / (topY - 2);
+        const b = 2.5 - 1.6 * (y + 4) / (topY - 2);
+        h.beam([-a, y, s * a], [b, y + 6, s * b], 0.18, P.cableSteel);
+      }
+    }
     // Cross-arm sheave bar carrying twin haul cables
     h.box(0, ty + 0.6, 0, 5.4, 0.65, 1.2, P.steelDark);
     batches.glow.push({
@@ -277,6 +302,11 @@ function addArashiArchDam(h: Harbour, batches: CityBatches, route: NetworkRoute,
     // Downstream concrete parapet coping & upstream crest rail strictly outside barriers (±6.7 m)
     h.box(7.35, 24.45, 0, 0.9, 0.9, len, P.damConcrete);
     h.box(-7.35, 24.45, 0, 0.9, 0.9, len, P.damConcrete);
+    h.box(13.42, 12.86, 0, 2.17, 0.48, len, P.damStain);
+    h.box(14.36, 14.14, 0, 0.15, 0.15, len, P.mastSteel);
+    for (const z of [-0.3, 0.3]) h.box(14.36, 13.61, len * z, 0.17, 1.19, 0.17, P.steelDark);
+    h.box(-7.34, 25.78, 0, 0.12, 0.16, len, P.mastSteel);
+    for (const z of [-0.34, 0, 0.34]) h.box(-7.34, 25.34, len * z, 0.12, 1, 0.12, P.steelDark);
     // Vertical arch monolith joint buttresses on downstream face (reads as monumental hydro dam from S0!)
     if (!low) {
       h.box(9.8, 11.2, -len * 0.45, 1.8, 23.6, 1.2, P.damConcreteMid);
@@ -302,12 +332,28 @@ function addArashiArchDam(h: Harbour, batches: CityBatches, route: NetworkRoute,
       });
     }
 
+    for (const s of [-1, 1]) {
+      h.box(13.45, 26.4, s * 10.5, 3.92, 4.2, 3.28, P.steelMid);
+      h.box(15.48, 26.6, s * 10.5, 0.26, 1.52, 2.68, P.warmWindow);
+      h.box(13.45, 28.56, s * 10.5, 4.31, 0.25, 3.82, P.damConcrete);
+      h.box(13.45, 23.27, s * 7.86, 0.24, 8.34, 0.3, P.cableSteel);
+      h.beam([11.48, 16.9, s * 7.86], [13.45, 19.25, s * 7.86], 0.54, P.steelMid);
+    }
+    h.box(13.45, 27.51, 0, 1.9, 0.85, 20.7, P.hazardYellow);
+    for (let j = -8; j <= 8; j += 2) h.box(11.62, 17.61, j, 0.38, 5.88, 0.22, P.cableSteel);
     // Recessed weathered steel radial Tainter spillway gate + concrete lip & ski-jump chute
     h.box(9.6, 17.6, 0, 3.2, 6.2, 17.6, P.spillwaySteel);
     h.box(11.3, 18.8, 0, 0.45, 0.45, 17.2, P.steelDark);
     h.box(11.3, 16.4, 0, 0.45, 0.45, 17.2, P.steelDark);
     // Sloped concrete spillway apron chute descending from y = 15 m down to plunge pool (y = -1.6 m)
     h.beam([10.0, 14.5, 0], [18.8, -1.2, 0], 1.8, P.damStain, 17.4);
+    if (idx === 1 || idx === 2) {
+      h.beam([11.26, 14.62, 0], [20.12, -0.32, 0], 0.32, 0x548ea1, 15.4);
+      for (let j = -6; j <= 6; j += low ? 3 : 1.5) {
+        h.beam([11.48, 14.6, j], [20.31, -0.22, j], 0.11, 0x9ebfcb, 0.27);
+        h.box(20.5 + Math.cos(j), -0.02, j, 3.2, 0.4, 1.44, 0xafccd3);
+      }
+    }
     // Flip-bucket ski-jump deflector lip at toe of chute
     h.box(19.2, -0.6, 0, 3.6, 2.4, 18.2, P.damConcreteDark);
 
@@ -342,6 +388,12 @@ function addArashiArchDam(h: Harbour, batches: CityBatches, route: NetworkRoute,
     h.box(tx + 2.4, 24.1, 0, 2.2, 0.6, 3.2, P.steelMid);
     // Glazed control slot facing the road
     h.box(tx + 3.45, 32.5, 0, 0.16, 1.2, 4.4, P.warmWindow);
+    for (const s of [-1, 1]) {
+      h.box(tx + 3.56, 32.5, s * 1.13, 0.19, 1.36, 0.13, P.turbineTrim);
+      h.box(tx, 32.5, s * 3.44, 4.64, 1.33, 0.17, P.smokedGlass);
+    }
+    h.cylinder(tx, 30.84, 0, 7.52, 0.46, P.damConcreteMid);
+    if (!low) for (let i = 0; i < 11; i++) h.box(tx, 24.5 + i * 0.57, -3.19, 1.36, 0.1, 0.22, P.mastSteel);
     // Warm sodium winch-house uplight
     const wx = f.x - f.rx * tx;
     const wz = f.z - f.rz * tx;
@@ -398,6 +450,9 @@ function addSpillwayViaductAndRelayMast(h: Harbour, batches: CityBatches, route:
       }
       // Cross-strut midway up tall gorge piers
       if (topY > 9.0) {
+        for (const s of [-1, 1]) {
+          h.beam([s * capW * 0.34, topY * 0.45, 0], [0, topY - 0.8, 0], 0.48, P.spillwaySteel, 1.15);
+        }
         h.box(0, topY * 0.45, 0, capW * 0.72, 0.9, 1.6, P.damConcreteDark);
       }
     }
@@ -431,6 +486,11 @@ function addSpillwayViaductAndRelayMast(h: Harbour, batches: CityBatches, route:
 
   // Grounded volcanic basalt cliff plinth + stepped concrete hydro substation terrace (y = -3.0..4.0 m)
   h.cylinder(0, 0.2, 0, 23.0, 7.6, P.basaltDark);
+  h.box(0, my0 / 2 - 0.62, 0, 17.8, my0 + 0.84, 15.8, P.damConcreteDark);
+  for (const side of [-1, 1]) {
+    for (let z = -7; z <= 7; z += 2) h.box(side * 8.84, my0 + 1.21, z, 0.12, 2.16, 0.12, P.mastSteel);
+    h.box(side * 8.84, my0 + 2.21, 0, 0.16, 0.14, 14, P.cableSteel);
+  }
   h.box(0, my0 - 0.35, 0, 18.0, 1.2, 16.0, P.damConcreteMid);
 
   // Substation switchgear control building + transformer bank + RELAY 04 plaque
