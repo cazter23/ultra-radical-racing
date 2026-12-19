@@ -1,5 +1,6 @@
 import { arashiPrint, minatoPrint, yotsubaPrint } from './coursePrints';
 import { kuroganePrint } from './kuroganePrint';
+import { kazanPrint } from './kazanPrint';
 import { racePrint } from './racePrint';
 import { getCar } from '../car/cars';
 import { resolveLoadout } from '../car/customization';
@@ -29,6 +30,7 @@ export function circuitPrintSvg(trackId: string, look: LookPresetId): string | n
   if (trackId === 'c3-minato-interchange') return minatoPrint(look);
   if (trackId === 'c4-arashi-dam') return arashiPrint(look);
   if (trackId === 'c5-yotsuba-metro') return yotsubaPrint(look);
+  if (trackId === 'c8-kazan-steelworks') return kazanPrint(look);
   return null;
 }
 
@@ -206,6 +208,15 @@ export function wordmark(def: TrackDef) {
     word.append(tag,el('strong','','Yotsuba'),el('strong','','Metro Circuit'));
     return word;
   }
+  if (def.id === 'c8-kazan-steelworks') {
+    const tag = el('div','c1-tag');
+    tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
+    <path stroke="#061826" stroke-width="2" fill="none" d="M10 27V12L15 7H22L27 12V27M31 27V14L35 9H41L45 14V27M8 18H47"/>
+    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C8</text></svg>`;
+    tag.append(el('span','','火山製鉄所　採石場環状'));
+    word.append(tag,el('strong','','Kazan'),el('strong','','Steelworks & Quarry'));
+    return word;
+  }
   word.append(el('strong','',def.name));
   return word;
 }
@@ -291,12 +302,19 @@ const yotsubaAdvice = [
   'Line up straight for the Golden Overpass hop; the 62 m Clock Tower marks the braking zone beyond the crest.',
 ];
 
+const kazanAdvice = [
+  'Choose left at the Furnace Split to launch across the molten Slag Canal, or dive right into the wide Slag Tunnel.',
+  'Tap Shift through both opposing R=28 m hairpins — right at the Ore Crusher (+12 m), left on the -8 m quarry floor.',
+  'Carry clean exit drive out of the open-pit floor up the 28 m climb into the Twin Blast-Furnace finish straight.',
+];
+
 const TIPS_BY_TRACK: Record<string, readonly string[]> = {
   'c1-shinkai-bay': advice,
   'c2-kurogane-ridge': kuroganeAdvice,
   'c3-minato-interchange': minatoAdvice,
   'c4-arashi-dam': arashiAdvice,
   'c5-yotsuba-metro': yotsubaAdvice,
+  'c8-kazan-steelworks': kazanAdvice,
 };
 
 

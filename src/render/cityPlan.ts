@@ -16,6 +16,7 @@ import { applyArashiDistrictPass, pruneArashiProps } from './districtPasses/aras
 import { applyKuroganeDistrictPass, pruneKuroganeProps } from './districtPasses/kuroganePlan';
 import { applyMinatoDistrictPass, pruneMinatoProps } from './districtPasses/minatoPlan';
 import { applyYotsubaDistrictPass, pruneYotsubaProps } from './districtPasses/yotsubaPlan';
+import { applyKazanDistrictPass, pruneKazanProps } from './districtPasses/kazanPlan';
 import {
   GROUND_MAX_Y, CLEAR_DECK, LAMP_HEIGHT, GANTRY_HEIGHT, SIGNAL_HEIGHT, SHELTER_HEIGHT,
   GUARDRAIL_HEIGHT, CHEVRON_HEIGHT, TUNNEL_APEX, LAMP_COOL, LAMP_WARM, seededRandom,
@@ -739,10 +740,11 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   const arashi = route.definition.cityDecorator === 'arashi-dam';
   const minato = route.definition.cityDecorator === 'minato-interchange';
   const yotsuba = route.definition.cityDecorator === 'yotsuba-metro';
+  const kazan = route.definition.cityDecorator === 'kazan-steelworks';
   const archS = [route.wrapS(route.startS)];
   const gantryS = gantries(ctx, archS);
-  const infraS = authoredOh.length || kurogane || arashi || minato || yotsuba ? [] : guessedOverheads(ctx, [...archS, ...gantryS]);
-  if (!hasAuthoredTunnels && !kurogane && !arashi && !minato && !yotsuba) {
+  const infraS = authoredOh.length || kurogane || arashi || minato || yotsuba || kazan ? [] : guessedOverheads(ctx, [...archS, ...gantryS]);
+  if (!hasAuthoredTunnels && !kurogane && !arashi && !minato && !yotsuba && !kazan) {
     const ts = guessedTunnel(ctx, [...archS, ...gantryS, ...infraS]);
     if (ts >= 0) infraS.push(ts);
   }
@@ -779,6 +781,7 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   if (route.definition.minatoArea) applyMinatoDistrictPass(ctx);
   if (route.definition.arashiArea) applyArashiDistrictPass(ctx);
   if (route.definition.yotsubaArea) applyYotsubaDistrictPass(ctx);
+  if (route.definition.kazanArea) applyKazanDistrictPass(ctx);
 
   function dressStreets() {
     if (RENDER.streetscape && detail) {
@@ -819,6 +822,7 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   if (route.definition.minatoArea) pruneMinatoProps(ctx);
   if (route.definition.arashiArea) pruneArashiProps(ctx);
   if (route.definition.yotsubaArea) pruneYotsubaProps(ctx);
+  if (route.definition.kazanArea) pruneKazanProps(ctx);
   pavement(ctx, runs);
   return plan;
 }

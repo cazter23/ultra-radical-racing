@@ -1,0 +1,501 @@
+// K0–K6 Bespoke dusk steelworks & quarry structures, blast-furnace tunnel, slag canal truss,
+// ore crusher house, quarry sump station, harbour ore cranes, retaining works & drift rubber
+// for Course 8 ("Kazan Steelworks & Quarry", `c8-kazan-steelworks`). Node-safe, zero colliders.
+import * as THREE from 'three';
+import type { CompiledEdge, NetworkRoute } from '../../track/NetworkRoute';
+import { glow } from '../../track/trackMesh';
+import { cityAccent } from '../buildingMaterials';
+import type { CityBatches } from '../cityKit';
+import { edgeFrame } from '../cityPlanning';
+import type { Harbour } from '../harbourArt';
+import { RENDER } from '../renderConfig';
+import { emitForkOverheadGantry } from '../streetscape';
+import {
+  headingOf,
+  isClearOfAllEdges,
+  KAZAN_CRUSHER_POS,
+  KAZAN_FURNACE_TOWERS,
+  KAZAN_PALETTE as P,
+  KAZAN_SLAG_CONVEYOR_PATH,
+  KAZAN_SUMP_POS,
+  KAZAN_TUNNEL_FAN_US,
+} from './kazanCommon';
+
+/**
+ * K0: Foundry Yard Start/Finish Portal (`z = -105`), overhead industrial pipe-bridges (`z = -56, -158`),
+ * monumental Twin Blast Furnace Towers #1 & #2 flanking S0, and Cooling Stack #3 framing S6 return.
+ */
+function addFoundryYardAndFurnaces(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  const s0 = route.edgeById('s0FoundryStraight');
+  if (!s0) return;
+
+  // 1. Heavy riveted steel Foundry Yard Portal at z = -192 (ahead of the z = -105 start arch, framing the +20 m viaduct!)
+  const fStart = edgeFrame(s0, 192, 0.56, 0.56);
+  const startHalf = Math.max(fStart.leftOuter, fStart.rightOuter) + 2.2; // ~11.2 m
+  h.at(fStart.x, fStart.z, headingOf(fStart.tx, fStart.tz));
+  for (const side of [-1, 1]) {
+    const px = side * startHalf;
+    h.box(px, 5.8, 0, 2.2, 11.6, 3.2, P.steelDark);
+    h.box(px, 11.9, 0, 2.7, 0.6, 3.6, P.rustSteel);
+    h.box(px, 1.4, 0, 2.8, 2.8, 3.8, P.concreteMid);
+  }
+  // Overhead steel box-truss gantry (bottom at y = 8.8 m)
+  h.box(0, 10.1, 0, startHalf * 2 + 2.8, 2.6, 2.4, P.steelDark);
+  h.box(0, 11.6, 0, startHalf * 2 + 3.2, 0.45, 2.8, P.steelMid);
+  h.panel(0, 10.1, -1.26, 11.2, 2.2, 'KAZAN STEEL', 0xffffff, Math.PI);
+  h.panel(0, 10.1, 1.26, 11.2, 2.2, 'KAZAN STEEL', 0xffffff, 0);
+  const amber = glow(P.sodiumAmber, RENDER.neonBrightness * 1.45);
+  const cyan = cityAccent(P.cyanTelemetry, RENDER.neonBrightness * 1.35, 0, -192);
+  batches.glow.push(
+    { x: 0, y: 8.65, z: -192, yaw: 0, sx: startHalf * 1.75, sy: 0.22, sz: 0.32, color: amber },
+    { x: 0, y: 11.45, z: -192, yaw: 0, sx: startHalf * 1.75, sy: 0.18, sz: 0.28, color: cyan },
+  );
+
+  // 2. Overhead industrial pipe-bridge & ore-conveyor truss spanning S0 between BF-01 & BF-02 at z = -158 (bottom y = 12.2 m)
+  //    (Conveyor hopper buckets in kazanMotion.ts ride along y = 14.4 m right atop this truss!)
+  h.at(0, -158, 0);
+  for (const px of [-24, -13.5, 13.5, 24]) {
+    h.box(px, 6.2, 0, 1.6, 12.4, 2.2, P.steelDark);
+  }
+  h.box(1, 13.0, 0, 76, 1.6, 3.4, P.steelMid);
+  h.box(1, 15.8, 0, 76, 0.55, 3.6, P.steelDark);
+  if (!low) {
+    for (let x = -34; x <= 32; x += 8) {
+      h.beam([x, 12.4, -1.5], [x + 6, 15.6, -1.5], 0.22, P.rustSteel);
+      h.beam([x, 12.4, 1.5], [x + 6, 15.6, 1.5], 0.22, P.rustSteel);
+    }
+  }
+  // Twin hot-blast gas pipes running parallel at z = -54 (bottom y = 11.2 m)
+  h.at(0, -54, 0);
+  for (const side of [-1, 1]) {
+    h.box(side * 12.8, 6.0, 0, 1.5, 12.0, 2.0, P.steelDark);
+  }
+  h.box(0, 12.0, -0.7, 29.0, 1.35, 1.2, P.rustSteel);
+  h.box(0, 12.0, 0.7, 29.0, 1.35, 1.2, P.steelLight);
+
+  // 3. Monumental Twin Blast Furnace Towers #1 & #2 + Cooling Stack #3 (bespoke Kazan skyline landmarks!)
+  for (const bf of KAZAN_FURNACE_TOWERS) {
+    h.at(bf.x, bf.z, bf.yaw);
+    const H = bf.height;
+    // Heavy reinforced concrete blast-furnace hearth pedestal & cast-house hall
+    h.box(0, bf.y0 + 7.5, 0, 24, 15, 22, P.concreteDark);
+    h.box(0, bf.y0 + 15.6, 0, 25.5, 1.2, 23.5, P.steelDark);
+    // Primary cylindrical furnace shaft + stepped steel jacket rings (flush on pedestal/ground)
+    h.cylinder(0, bf.y0 + H * 0.44, 0, 13.2, H * 0.72, P.steelDark);
+    h.cylinder(0, bf.y0 + H * 0.78, 0, 10.6, H * 0.22, P.rustSteel);
+    h.cylinder(0, bf.y0 + H * 0.92, 0, 7.6, H * 0.16, P.steelMid);
+    // Bleeder flare crown at top of stack
+    h.box(0, bf.y0 + H + 1.4, 0, 11.5, 1.4, 11.5, P.steelDark);
+    // Flanking Cowper hot-blast stoves seated flush onto ground y = bf.y0 - 0.4 m
+    for (const sz of [-13.5, 13.5]) {
+      const stoveH = H * 0.64;
+      h.cylinder(-7.5, bf.y0 + stoveH * 0.5 - 0.4, sz, 6.4, stoveH, P.rustSteel);
+      h.cylinder(-7.5, bf.y0 + stoveH - 0.6, sz, 6.8, 1.8, P.steelLight);
+    }
+    // External structural gantry legs & horizontal inspection catwalks
+    if (!low) {
+      for (const sx of [-9.0, 9.0]) {
+        for (const sz of [-9.0, 9.0]) {
+          h.box(sx, bf.y0 + H * 0.5, sz, 1.2, H * 0.94, 1.2, P.steelMid);
+        }
+      }
+      for (const catY of [24, 38, 52]) {
+        if (catY < H - 4) h.box(0, bf.y0 + catY, 0, 19.6, 0.75, 19.6, P.steelLight);
+      }
+    }
+    // Illuminated `'BLAST FURNACE'` plaque facing S0 Foundry Yard
+    h.box(0, bf.y0 + 11.8, 11.3, 12.6, 3.0, 0.35, P.steelDark);
+    h.panel(0, bf.y0 + 11.8, 11.55, 12.0, 2.6, 'BLAST FURNACE', 0xffffff, 0);
+    // Glowing molten furnace-hearth cast-house windows & vertical warning strips
+    const furnaceGlow = glow(P.moltenOrange, RENDER.neonBrightness * 1.55);
+    batches.glow.push(
+      { x: bf.x, y: bf.y0 + 5.8, z: bf.z + (bf.x < 0 ? 11.3 : -11.3), yaw: bf.yaw, sx: 14.5, sy: 1.6, sz: 0.4, color: furnaceGlow },
+      { x: bf.x, y: bf.y0 + H * 0.64, z: bf.z, yaw: bf.yaw, sx: 15.2, sy: 0.45, sz: 15.2, color: amber },
+    );
+  }
+
+  // 4. Heavy steel truss support piers flanking S0 where `s2bViaductClimb` spans overhead at z ~ -225 (y = +20 m)
+  const s2b = route.edgeById('s2bViaductClimb');
+  if (s2b) {
+    const fCross = edgeFrame(s2b, 392, 0.56, 0.56);
+    for (const dAlong of [-22, 22]) {
+      const px = fCross.x + fCross.tx * dAlong;
+      const pz = fCross.z + fCross.tz * dAlong;
+      if (!isClearOfAllEdges(route, px, pz, 2.0)) continue;
+      h.at(px, pz, headingOf(fCross.tx, fCross.tz));
+      for (const side of [-1, 1]) {
+        h.box(side * 6.8, 9.4, 0, 1.8, 18.8, 2.2, P.steelDark);
+      }
+      h.box(0, 18.2, 0, 16.0, 1.4, 2.6, P.steelMid);
+      if (!low) {
+        h.beam([-6.4, 2.0, 0], [6.4, 17.6, 0], 0.45, P.rustSteel);
+        h.beam([6.4, 2.0, 0], [-6.4, 17.6, 0], 0.45, P.rustSteel);
+      }
+    }
+  }
+}
+
+/**
+ * K2: Ore Crusher House & Screening Tower anchored outside S2a Crusher Switchback (`y = +12.0 m`).
+ */
+function addOreCrusherHouse(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  const [cx, cy, cz] = KAZAN_CRUSHER_POS;
+  const s2a = route.edgeById('s2aCrusherHairpin');
+  const fMid = s2a ? edgeFrame(s2a, s2a.length * 0.5, 0, 0) : null;
+  const yaw = fMid ? Math.atan2(fMid.x - cx, fMid.z - cz) : -Math.PI * 0.5;
+
+  h.at(cx, cz, yaw);
+  // Concrete plinth anchoring down into the East Quarry Rim slope
+  h.box(0, cy - 6.0, 0, 32, 14.0, 26, P.concreteDark);
+  // Heavy corrugated steel crusher house + upper grizzly screening hopper tower
+  h.box(0, cy + 9.0, 0, 28, 18.0, 22, P.steelMid);
+  h.box(0, cy + 23.0, -2.0, 18, 12.0, 16, P.rustSteel);
+  h.box(0, cy + 31.5, -2.0, 12, 5.5, 12, P.steelDark);
+  // Twin raw-ore surge silos beside the crusher
+  for (const sx of [-19, 19]) {
+    h.cylinder(sx, cy + 12.0, -3.0, 10.5, 24.0, P.concreteLight);
+    h.cylinder(sx, cy + 24.8, -3.0, 11.2, 1.8, P.steelDark);
+  }
+  if (!low) {
+    h.box(0, cy + 18.4, 0, 29.4, 0.9, 23.4, P.hazardYellow);
+  }
+  // High-visibility `'ORE CRUSHER'` board facing S2a drivers
+  h.box(0, cy + 14.5, 11.2, 14.0, 3.2, 0.35, P.steelDark);
+  h.panel(0, cy + 14.5, 11.45, 13.4, 2.8, 'ORE CRUSHER', 0xffffff, 0);
+
+  const warm = glow(P.sodiumAmber, RENDER.neonBrightness * 1.45);
+  batches.glow.push(
+    { x: cx, y: cy + 18.8, z: cz, yaw, sx: 22, sy: 0.45, sz: 22, color: warm },
+    { x: cx, y: cy + 29.5, z: cz, yaw, sx: 14, sy: 0.45, sz: 14, color: glow(P.moltenOrange, RENDER.neonBrightness * 1.4) },
+  );
+}
+
+/**
+ * K3: `J1_FURNACE_SPLIT` fork gantry & prow, `conveyorJump` Ore-Conveyor Steel Truss Bridge,
+ * and `slagTunnel` curved Blast-Furnace Tunnel with warm amber light rings & ceiling fan housings.
+ */
+function addFurnaceSplitStructures(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  // 1. J1_FURNACE_SPLIT overhead fork gantry (`<L KEEP LEFT` Conveyor Jump / `R> KEEP RIGHT` Slag Tunnel)
+  const s2b = route.edgeById('s2bViaductClimb');
+  if (s2b) {
+    const f = edgeFrame(s2b, s2b.length - 36, 0.35, 0.35);
+    emitForkOverheadGantry(
+      batches, f.x, f.y + 0.6, f.z, headingOf(f.tx, f.tz), f.rx, f.rz,
+      f.leftOuter + 0.5, f.rightOuter + 0.5, 14, 13, 6.6,
+    );
+  }
+
+  // Split divider prow between jSplitMain and jSplitBranch (strictly clear of both legs)
+  const jm = route.edgeById('jSplitMain');
+  const jb = route.edgeById('jSplitBranch');
+  if (jm && jb) {
+    const fm = edgeFrame(jm, jm.length - 4, 0.56, 0.56);
+    const fb = edgeFrame(jb, jb.length - 4, 0.56, 0.56);
+    const px = (fm.x + fb.x) * 0.5;
+    const pz = (fm.z + fb.z) * 0.5;
+    const py = (fm.y + fb.y) * 0.5;
+    const yaw = headingOf((fm.tx + fb.tx) * 0.5, (fm.tz + fb.tz) * 0.5);
+    if (isClearOfAllEdges(route, px, pz, 2.2)) {
+      h.at(px, pz, yaw);
+      h.box(0, py + 1.5, 0, 2.4, 3.0, 5.4, P.concreteMid);
+      h.box(0, py + 3.2, 0, 2.8, 0.45, 5.8, P.steelDark);
+      const cyan = cityAccent(P.cyanTelemetry, RENDER.neonBrightness * 1.4, px, pz);
+      const amber = glow(P.moltenOrange, RENDER.neonBrightness * 1.45);
+      for (let k = 0; k < 3; k++) {
+        const yy = py + 1.1 + k * 0.68;
+        batches.glow.push(
+          { x: px - fm.rx * 1.1, y: yy, z: pz - fm.rz * 1.1, yaw: yaw - 0.18, sx: 0.22, sy: 0.22, sz: 2.8, color: cyan },
+          { x: px + fm.rx * 1.1, y: yy, z: pz + fm.rz * 1.1, yaw: yaw + 0.18, sx: 0.22, sy: 0.22, sz: 2.8, color: amber },
+        );
+      }
+    }
+  }
+
+  // 2. `conveyorJump` Entry Portal (`'CONVEYOR JUMP'`) + Warren Steel Truss Side Walls (strictly outside barriers!)
+  const jump = route.edgeById('conveyorJump');
+  if (jump) {
+    const fEnt = edgeFrame(jump, 36, 0.56, 0.56);
+    const entHalf = Math.max(fEnt.leftOuter, fEnt.rightOuter) + 1.55;
+    const entYaw = headingOf(fEnt.tx, fEnt.tz);
+    h.at(fEnt.x, fEnt.z, entYaw);
+    for (const side of [-1, 1]) {
+      h.box(side * entHalf, fEnt.y + 6.4, 0, 1.8, 12.8, 2.4, P.steelDark);
+    }
+    // Overhead portal lintel at y = fEnt.y + 11.4 m (clears >= 10.5 m jump headroom!)
+    h.box(0, fEnt.y + 12.2, 0, entHalf * 2 + 2.4, 2.4, 2.2, P.steelDark);
+    h.panel(0, fEnt.y + 12.2, -1.16, 10.2, 2.0, 'CONVEYOR JUMP', 0xffffff, Math.PI);
+    batches.glow.push({
+      x: fEnt.x, y: fEnt.y + 10.85, z: fEnt.z, yaw: entYaw,
+      sx: entHalf * 1.75, sy: 0.22, sz: 0.28, color: cityAccent(P.cyanTelemetry, RENDER.neonBrightness * 1.45, fEnt.x, fEnt.z),
+    });
+
+    // Warren side truss spans along the narrow 11.5 m takeoff & mid-air canal crossing (u = 42..166 m, open overhead!)
+    const bayStep = low ? 22 : 16;
+    for (let u = 42; u <= 166; u += bayStep) {
+      const f = edgeFrame(jump, u, 0.56, 0.56);
+      const yaw = headingOf(f.tx, f.tz);
+      const half = Math.max(f.leftOuter, f.rightOuter) + 1.35;
+      h.at(f.x, f.z, yaw);
+      for (const side of [-1, 1]) {
+        const sx = side * half;
+        h.box(sx, f.y + 2.6, 0, 0.72, 5.2, 0.72, P.steelMid);
+        h.box(sx, f.y + 5.2, bayStep * 0.5, 0.62, 0.55, bayStep, P.rustSteel);
+        if (!low) {
+          h.beam([sx, f.y + 0.6, 0], [sx, f.y + 5.1, bayStep * 0.5], 0.24, P.steelLight);
+          h.beam([sx, f.y + 5.1, bayStep * 0.5], [sx, f.y + 0.6, bayStep], 0.24, P.steelLight);
+        }
+      }
+      // Subtle cyan/amber takeoff edge markers leading up to the jump crest (u = 130 m)
+      if (u >= 90 && u <= 150) {
+        const col = glow(u >= 120 ? P.moltenOrange : P.cyanTelemetry, RENDER.neonBrightness * 1.35);
+        for (const side of [-1, 1]) {
+          batches.glow.push({
+            x: f.x + f.rx * side * (half - 0.1), y: f.y + 3.2, z: f.z + f.rz * side * (half - 0.1),
+            yaw, sx: 0.22, sy: 0.22, sz: 3.2, color: col,
+          });
+        }
+      }
+    }
+
+    // Parallel elevated steel ore-conveyor truss gallery along KAZAN_SLAG_CONVEYOR_PATH (for animated buckets)
+    for (let i = 0; i + 1 < KAZAN_SLAG_CONVEYOR_PATH.length; i++) {
+      const [x0, y0, z0] = KAZAN_SLAG_CONVEYOR_PATH[i];
+      const [x1, y1, z1] = KAZAN_SLAG_CONVEYOR_PATH[i + 1];
+      h.at(0, 0, 0);
+      h.beam([x0, y0 - 1.1, z0], [x1, y1 - 1.1, z1], 1.15, P.steelDark, 2.2);
+      h.beam([x0, y0 + 1.2, z0], [x1, y1 + 1.2, z1], 0.45, P.rustSteel, 2.4);
+      if (isClearOfAllEdges(route, x0, z0, 3.0)) {
+        h.box(x0, (y0 - 1.5) * 0.5, z0, 1.6, y0 - 1.5, 1.6, P.steelMid);
+      }
+    }
+  }
+
+  // 3. `slagTunnel` Curved Dark Blast-Furnace Tunnel (`u = 107..297 m`, `clearH = 8.4 m`)
+  const tun = route.edgeById('slagTunnel');
+  if (tun) {
+    const tDef = tun.definition.tunnels?.[0];
+    const uStart = tDef ? Math.max(0, tDef.startU) : 107;
+    const uEnd = tDef ? Math.min(tun.length, tDef.endU) : 297;
+    const segStep = low ? 18 : 12;
+    const clearH = 8.4;
+
+    for (let u = uStart; u < uEnd - 0.5; u += segStep) {
+      const segLen = Math.min(segStep + 1.1, uEnd - u + 0.8);
+      const uMid = Math.min(uEnd, u + segLen * 0.5);
+      const f = edgeFrame(tun, uMid, 0.56, 0.56);
+      const yaw = headingOf(f.tx, f.tz);
+      const halfSpan = Math.max(f.leftOuter, f.rightOuter) + 1.5; // strictly outside barrier
+      h.at(f.x, f.z, yaw);
+
+      for (const side of [-1, 1]) {
+        const wx = side * (halfSpan + 0.9);
+        h.box(wx, f.y + 3.4, 0, 2.0, 8.8, segLen, P.refractoryDark);
+        h.beam([side * (halfSpan + 0.2), f.y + 6.4, 0], [side * (halfSpan - 2.6), f.y + clearH + 0.4, 0], 1.5, P.steelDark, segLen);
+        // Heavy riveted furnace-arch rib every bay
+        h.box(side * (halfSpan + 0.12), f.y + 3.8, -segLen * 0.44, 0.7, 7.8, 0.95, P.rustDark);
+      }
+      // Heavy refractory steel-plate roof crown (bottom at f.y + clearH = f.y + 8.4 m!)
+      h.box(0, f.y + clearH + 0.95, 0, halfSpan * 2 + 2.8, 1.9, segLen, P.steelDark);
+      h.box(0, f.y + clearH + 0.1, -segLen * 0.44, halfSpan * 1.5, 0.55, 1.0, P.rustSteel);
+
+      // Rhythmic molten-orange blast-furnace ceiling light rings & warm road-edge reflectors
+      const ringCol = glow(P.moltenOrange, RENDER.neonBrightness * 1.42);
+      const warmCol = glow(P.sodiumWarm, RENDER.neonBrightness * 1.18);
+      const ringZ = -segLen * 0.44;
+      const rxW = f.x + f.tx * ringZ;
+      const rzW = f.z + f.tz * ringZ;
+      batches.glow.push({
+        x: rxW, y: f.y + clearH - 0.35, z: rzW, yaw, sx: halfSpan * 0.95, sy: 0.18, sz: 0.36, color: ringCol,
+      });
+      for (const side of [-1, 1]) {
+        const lat = side * (halfSpan - 1.35);
+        batches.glow.push(
+          { x: rxW + f.rx * lat, y: f.y + clearH - 1.45, z: rzW + f.rz * lat, yaw, sx: 1.55, sy: 0.16, sz: 0.28, color: warmCol },
+          { x: f.x + f.rx * (side * (halfSpan - 0.25)), y: f.y + 1.55, z: f.z + f.rz * (side * (halfSpan - 0.25)), yaw, sx: 0.12, sy: 0.14, sz: 2.2, color: ringCol },
+        );
+      }
+    }
+
+    // Heavy industrial steel/concrete tunnel portals at uStart & uEnd with `'SLAG TUNNEL'` board
+    for (const [uPortal, isEntry] of [[uStart, true], [uEnd, false]] as const) {
+      const f = edgeFrame(tun, uPortal, 0.56, 0.56);
+      const yaw = headingOf(f.tx, f.tz);
+      const halfSpan = Math.max(f.leftOuter, f.rightOuter) + 1.5;
+      h.at(f.x, f.z, yaw);
+      for (const side of [-1, 1]) {
+        h.box(side * (halfSpan + 1.6), f.y + 5.6, 0, 3.2, 13.8, 4.2, P.concreteMid);
+      }
+      h.box(0, f.y + clearH + 2.1, 0, halfSpan * 2 + 6.6, 4.2, 4.2, P.steelDark);
+      h.box(0, f.y + clearH + 4.35, 0, halfSpan * 2 + 7.2, 0.65, 4.7, P.rustSteel);
+      if (isEntry) {
+        h.box(0, f.y + clearH + 1.85, -2.22, 10.0, 2.2, 0.28, P.steelDark);
+        h.panel(0, f.y + clearH + 1.85, -2.4, 9.6, 1.98, 'SLAG TUNNEL', 0xffffff, Math.PI);
+      }
+      const pCol = glow(P.moltenOrange, RENDER.neonBrightness * 1.48);
+      batches.glow.push({
+        x: f.x - f.tx * (isEntry ? 2.15 : -2.15), y: f.y + clearH - 0.15, z: f.z - f.tz * (isEntry ? 2.15 : -2.15),
+        yaw, sx: halfSpan * 1.85, sy: 0.26, sz: 0.26, color: pCol,
+      });
+    }
+
+    // Five recessed ceiling exhaust fan housings at KAZAN_TUNNEL_FAN_US (rotors animated in kazanMotion.ts!)
+    for (const u of KAZAN_TUNNEL_FAN_US) {
+      const f = edgeFrame(tun, u, 0.56, 0.56);
+      h.at(f.x, f.z, headingOf(f.tx, f.tz));
+      h.cylinder(0, f.y + 7.75, 0, 2.6, 0.55, P.steelDark);
+      h.cylinder(0, f.y + 7.45, 0, 2.15, 0.22, P.steelMid);
+    }
+  }
+}
+
+/**
+ * K4/K5/K6: Open-Pit Quarry Sump Pump Station & Floodlight Mast (`y = -8.0 m`),
+ * retaining walls along S1/S4/S6 grades, and distant East Harbour Ore Pier & Unloader Cranes.
+ */
+function addQuarrySumpAndHarbourPier(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  // 1. Quarry Sump Pump Station & Floodlight Mast inside S5 Pit-Floor Hairpin (`y = -8.0 m`)
+  const [sx, sy, sz] = KAZAN_SUMP_POS;
+  h.at(sx, sz, Math.PI * 0.75);
+  h.box(0, sy + 2.4, 0, 14, 5.2, 12, P.concreteMid);
+  h.box(0, sy + 6.4, -1.0, 10, 3.2, 8, P.steelMid);
+  // Twin vertical dewatering pump discharge pipes climbing toward the quarry rim
+  for (const px of [-3.2, 3.2]) {
+    h.cylinder(px, sy + 8.0, 3.6, 1.35, 16.0, P.rustSteel);
+  }
+  // Tall 28 m Quarry Floodlight Lattice Tower illuminating the entire -8 m open-pit amphitheatre
+  h.box(0, sy + 14.0, 0, 2.4, 28.0, 2.4, P.steelDark);
+  h.box(0, sy + 28.2, 0, 7.6, 1.4, 2.4, P.steelLight);
+  h.box(0, sy + 4.2, 6.2, 9.6, 2.2, 0.3, P.steelDark);
+  h.panel(0, sy + 4.2, 6.45, 9.2, 1.9, 'QUARRY PIT', 0xffffff, 0);
+  const floodCol = glow(P.sodiumWarm, RENDER.neonBrightness * 1.65);
+  batches.glow.push(
+    { x: sx, y: sy + 27.6, z: sz, yaw: Math.PI * 0.75, sx: 7.0, sy: 0.9, sz: 2.8, color: floodCol },
+    { x: sx, y: sy + 6.8, z: sz, yaw: Math.PI * 0.75, sx: 9.2, sy: 0.32, sz: 8.4, color: glow(P.moltenOrange, RENDER.neonBrightness * 1.25) },
+  );
+
+  // 2. Heavy industrial concrete retaining toes flanking S1 climb & S4/S6 quarry ramps
+  const wallSpecs: readonly [string, number, number, -1 | 1][] = [
+    ['s1QuarryClimb', 75, 285, -1],
+    ['s4QuarryPlunge', 110, 285, 1],
+    ['s6PitExitReturn', 18, 175, 1],
+  ];
+  const wStep = low ? 22 : 14;
+  for (const [edgeId, u0, u1, side] of wallSpecs) {
+    const e = route.edgeById(edgeId);
+    if (!e) continue;
+    for (let u = u0; u < Math.min(u1, e.length - 6); u += wStep) {
+      const f = edgeFrame(e, u + wStep * 0.5, 0.56, 0.56);
+      const out = (side < 0 ? f.leftOuter : f.rightOuter) + 2.4;
+      const wx = f.x + f.rx * side * out;
+      const wz = f.z + f.rz * side * out;
+      if (!isClearOfAllEdges(route, wx, wz, 1.1)) continue;
+      h.at(wx, wz, headingOf(f.tx, f.tz));
+      h.box(0, f.y + 1.8, 0, 1.8, 7.2, wStep + 0.8, P.concreteDark);
+      h.box(0, f.y + 5.5, 0, 2.2, 0.45, wStep + 0.8, P.steelDark);
+    }
+  }
+
+  // 3. Distant East Harbour Ore Pier, Unloader Gantry Cranes & Bulk Ore Carrier (`x ~ +275..+365`)
+  h.at(292, 160, 0);
+  h.box(0, -0.5, 0, 28, 2.4, 340, P.concreteMid); // coastal ore quay deck
+  h.box(-14, 0.8, 0, 1.2, 0.8, 340, P.hazardYellow);
+  for (const cz of [40, 145, 250]) {
+    h.at(294, cz, Math.PI * 0.5);
+    // Heavy steel-framed ship-to-shore ore unloader crane (44 m tall silhouette against dusk horizon)
+    for (const lx of [-8.5, 8.5]) {
+      for (const lz of [-6.5, 6.5]) {
+        h.box(lx, 18.0, lz, 1.6, 36.0, 1.6, P.craneOrange);
+      }
+    }
+    h.box(0, 26.0, 0, 20.0, 2.2, 15.0, P.steelDark);
+    h.box(0, 35.5, 6.0, 5.2, 3.6, 56.0, P.craneOrange); // cantilevered ship-unloader boom over harbour water
+    if (!low) {
+      h.box(0, 42.0, -4.0, 16.0, 1.8, 8.0, P.steelLight);
+      h.beam([0, 42.5, -4.0], [0, 36.5, 31.0], 0.32, P.galvSteel);
+      h.beam([0, 42.5, -4.0], [0, 36.5, -19.0], 0.32, P.galvSteel);
+    }
+    batches.glow.push({
+      x: 294, y: 43.2, z: cz, yaw: 0, sx: 1.4, sy: 1.4, sz: 1.4,
+      color: glow(P.beaconRed, RENDER.neonBrightness * 1.4),
+    });
+  }
+  // Moored bulk iron-ore carrier silhouette alongside East Ore Pier (`x = 342, z = 145`)
+  h.at(342, 145, 0);
+  h.box(0, 2.6, 0, 28, 9.0, 175, P.rustDark);
+  h.box(0, 7.6, 0, 26, 1.4, 168, P.steelDark);
+  for (const hz of [-48, -16, 16, 48]) {
+    h.box(0, 9.2, hz, 18, 2.2, 22, P.oreOchre); // raw iron-ore cargo hatches
+  }
+  h.box(0, 16.5, -66, 22, 17.0, 24, P.concreteLight); // aft bridge superstructure
+}
+
+/** Emits all static Kazan steelworks & quarry structures into the shared `Harbour` builder. */
+export function emitKazanStructures(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  addFoundryYardAndFurnaces(h, batches, route, low);
+  addOreCrusherHouse(h, batches, route, low);
+  addFurnaceSplitStructures(h, batches, route, low);
+  addQuarrySumpAndHarbourPier(h, batches, route, low);
+}
+
+/**
+ * Emits Custom Mesh #4 (`kazan-drift-rubber`): dark tire-rubber skid decals hugging the racing line
+ * through both opposing `R = 28 m` drift hairpins (`s2aCrusherHairpin` right / `s5PitHairpin` left).
+ */
+export function addKazanDriftRubberMesh(batches: CityBatches, route: NetworkRoute): void {
+  const pos: number[] = [];
+  const idx: number[] = [];
+
+  const appendStrip = (edge: CompiledEdge, u0: number, u1: number, lat: number, halfW: number) => {
+    const steps = Math.max(8, Math.ceil((u1 - u0) / 3.5));
+    const base = pos.length / 3;
+    for (let k = 0; k <= steps; k++) {
+      const u = u0 + ((u1 - u0) * k) / steps;
+      const f = edgeFrame(edge, u, 0, 0);
+      const y = f.y + 0.035;
+      const lx = f.x + f.rx * (lat - halfW);
+      const lz = f.z + f.rz * (lat - halfW);
+      const rx = f.x + f.rx * (lat + halfW);
+      const rz = f.z + f.rz * (lat + halfW);
+      pos.push(lx, y, lz, rx, y, rz);
+    }
+    for (let k = 0; k < steps; k++) {
+      const a = base + k * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  };
+
+  const s2a = route.edgeById('s2aCrusherHairpin');
+  if (s2a) {
+    for (const offset of [-0.95, 0.95]) {
+      appendStrip(s2a, 14, s2a.length - 12, 2.8 + offset, 0.24);
+      appendStrip(s2a, 18, s2a.length - 14, 0.2 + offset, 0.20);
+    }
+  }
+  const s5 = route.edgeById('s5PitHairpin');
+  if (s5) {
+    for (const offset of [-0.95, 0.95]) {
+      appendStrip(s5, 14, s5.length - 12, -2.8 + offset, 0.24);
+      appendStrip(s5, 18, s5.length - 14, -0.2 + offset, 0.20);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x0b0d12,
+    transparent: true,
+    opacity: 0.44,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'kazan-drift-rubber';
+  mesh.userData.disposeMaterial = true;
+  mesh.userData.noShadowCast = true;
+  batches.customMeshes.push(mesh);
+}

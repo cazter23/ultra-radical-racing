@@ -1,0 +1,249 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { createCityBatches } from '../src/render/cityKit';
+import { planNetworkCity } from '../src/render/cityPlan';
+import {
+  KAZAN_HARBOUR_WATER_POLY,
+  KAZAN_SLAG_CANAL_POLY,
+  kazanSlagTunnelFrames,
+} from '../src/render/districtPasses/kazanCommon';
+import { emitKazanKit, reserveKazan } from '../src/render/kazanKit';
+import { createKazanMotionRig } from '../src/render/kazanMotion';
+import { LOOK_PRESET_IDS } from '../src/render/lookPresets';
+import { createNetworkDecor } from '../src/render/networkDecor';
+import { sampleTunnelLight } from '../src/render/tunnelLighting';
+import { KAZAN_STEELWORKS_TRACK } from '../src/track/kazanSteelworksDef';
+import { NetworkRoute } from '../src/track/NetworkRoute';
+import { getTrackDef } from '../src/tracks/registry';
+import { circuitPrintSvg } from '../src/ui/circuit';
+import { edition, panorama } from '../src/ui/courseArt';
+
+function pointInPolygon(poly: readonly (readonly [number, number])[], x: number, z: number) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i];
+    const [xj, zj] = poly[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Full-vertex road, tunnel & jump headroom clearance check across every compiled edge of Kazan Steelworks.
+ * Enforces >= 6.0 m clearance on normal roads, >= 6.5 m inside slagTunnel, and >= 10.0 m over conveyorJump.
+ */
+function checkGeometryRoadClearance(
+  route: NetworkRoute,
+  geo: THREE.BufferGeometry,
+  label: string,
+) {
+  const pos = geo.attributes.position;
+  if (!pos || pos.count === 0) return;
+  const bad = new Set<string>();
+  const p = new THREE.Vector3();
+
+  const edgeBounds = route.compiledEdges.map(e => {
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxOff = 0;
+    for (let i = 0; i < e.sampleCount; i++) {
+      const x = e.px[i], z = e.pz[i];
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+      const off = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
+      if (off > maxOff) maxOff = off;
+    }
+    const pad = maxOff + 2.0;
+    return { e, minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
+  });
+
+  for (let vi = 0; vi < pos.count; vi++) {
+    p.fromBufferAttribute(pos, vi);
+    const x = p.x, y = p.y, z = p.z;
+    for (const eb of edgeBounds) {
+      if (x < eb.minX || x > eb.maxX || z < eb.minZ || z > eb.maxZ) continue;
+      const e = eb.e;
+      for (let i = 0; i < e.sampleCount - 1; i++) {
+        const ax = e.px[i], az = e.pz[i], bx = e.px[i + 1], bz = e.pz[i + 1];
+        const dx = bx - ax, dz = bz - az;
+        const len = Math.hypot(dx, dz) || 1;
+        const tx = dx / len, tz = dz / len;
+        const px = x - ax, pz = z - az;
+        const along = px * tx + pz * tz;
+        if (along < -0.5 || along > len + 0.5) continue;
+        const lat = -px * tz + pz * tx;
+        const lo = Math.abs(e.leftRibbonOffsets[i]);
+        const ro = Math.abs(e.rightRibbonOffsets[i]);
+        const roadY = Math.max(e.py[i], e.py[i + 1]);
+        const minHeadroom =
+          e.id === 'conveyorJump'
+            ? roadY + 10.0
+            : e.id === 'slagTunnel'
+              ? roadY + 6.5
+              : roadY + 6.0;
+        if (lat > -lo + 0.05 && lat < ro - 0.05 && y >= roadY - 0.25 && y < minHeadroom) {
+          bad.add(`${label}@${e.id}(${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)})`);
+        }
+      }
+    }
+  }
+  expect([...bad].slice(0, 8)).toEqual([]);
+}
+
+describe('C8 Milestone 2: Kazan Steelworks & Quarry dusk art kit, clearances, motion & UI prints', () => {
+  const disposables: { dispose(): void }[] = [];
+
+  afterEach(() => {
+    while (disposables.length) disposables.pop()!.dispose();
+  });
+
+  it('registers selectable kazan-steelworks decorator, kazanArea, poster, edition, panorama & 4-look kazanPrint', () => {
+    const def = getTrackDef('c8-kazan-steelworks');
+    expect(def.selectable).toBe(true);
+    expect(def.poster?.image).toBe('circuits/kazan-steelworks.webp');
+    expect(KAZAN_STEELWORKS_TRACK.cityDecorator).toBe('kazan-steelworks');
+    expect(KAZAN_STEELWORKS_TRACK.kazanArea).toBeDefined();
+    expect(KAZAN_STEELWORKS_TRACK.guessedGantries).toBe(false);
+    expect((KAZAN_STEELWORKS_TRACK.landmarks ?? []).some(lm => lm.kind === 'broadcastSpire')).toBe(false);
+
+    const ed = edition(def);
+    expect(ed.kana).toBe('火山製鉄所　採石場環状');
+    expect(ed.ink).toBe('#ff8a3d');
+    for (const look of LOOK_PRESET_IDS) {
+      const print = circuitPrintSvg(def.id, look);
+      expect(print, `kazanPrint(${look})`).toContain('class="race-print"');
+      expect(print).toContain('</svg>');
+      expect(panorama(def, look)).toContain('class="landscape"');
+    }
+  });
+
+  it('keeps Slag Canal strictly beneath elevated conveyorJump and Harbour Water strictly clear of roads', () => {
+    const route = new NetworkRoute(KAZAN_STEELWORKS_TRACK);
+    let jumpOverSlag = 0;
+    let jumpMinYOverSlag = Infinity;
+    for (const edge of route.compiledEdges) {
+      for (let i = 0; i < edge.sampleCount; i++) {
+        const x = edge.px[i];
+        const y = edge.py[i];
+        const z = edge.pz[i];
+        expect(pointInPolygon(KAZAN_HARBOUR_WATER_POLY, x, z), `${edge.id} in harbour water`).toBe(false);
+        if (pointInPolygon(KAZAN_SLAG_CANAL_POLY, x, z)) {
+          expect(edge.id).toBe('conveyorJump');
+          if (i > 0) jumpOverSlag += edge.sampleU[i] - edge.sampleU[i - 1];
+          jumpMinYOverSlag = Math.min(jumpMinYOverSlag, y);
+        }
+      }
+    }
+    expect(jumpOverSlag).toBeGreaterThanOrEqual(40);
+    expect(jumpMinYOverSlag).toBeGreaterThanOrEqual(8.0);
+  });
+
+  it('applies K0 zoning, zero Shinkai gantries, zero guessed overheads, zero buildings in quarry cutout, and zero warnings', () => {
+    const route = new NetworkRoute(KAZAN_STEELWORKS_TRACK);
+    const decor = createNetworkDecor(route, 1234);
+    const plan = planNetworkCity(route, {
+      seed: 1234,
+      reserve: (grid, roads) => {
+        decor.reserve(grid, roads);
+        reserveKazan(route, grid, roads);
+      },
+    });
+
+    expect(plan.warnings).toHaveLength(0);
+    expect(plan.gantries).toHaveLength(0);
+    expect(plan.overheads).toHaveLength(0);
+    expect(plan.tunnels).toHaveLength(1);
+    expect(plan.tunnels[0].edgeId).toBe('slagTunnel');
+
+    const area = KAZAN_STEELWORKS_TRACK.kazanArea!;
+    const cutout = KAZAN_STEELWORKS_TRACK.groundCutouts![0];
+    for (const b of plan.buildings) {
+      expect(b.row).toBeLessThan(2);
+      expect(b.h).toBeLessThanOrEqual(14.0);
+      expect(pointInPolygon(cutout, b.cx, b.cz)).toBe(false);
+      expect(pointInPolygon(KAZAN_HARBOUR_WATER_POLY, b.cx, b.cz)).toBe(false);
+      for (const r of area.suppressRects) {
+        expect(b.cx >= r.minX && b.cx <= r.maxX && b.cz >= r.minZ && b.cz <= r.maxZ).toBe(false);
+      }
+    }
+  });
+
+  it('emits static Kazan kit with <= 4 disposable custom meshes, full-vertex road/tunnel/jump clearance, and deterministic output', () => {
+    const route = new NetworkRoute(KAZAN_STEELWORKS_TRACK);
+    const decor = createNetworkDecor(route, 1234);
+    const plan = planNetworkCity(route, {
+      seed: 1234,
+      reserve: (grid, roads) => {
+        decor.reserve(grid, roads);
+        reserveKazan(route, grid, roads);
+      },
+    });
+
+    const snapshots: { low: boolean; verts: number[]; glow: number; signs: number }[] = [];
+    for (const low of [false, true]) {
+      const batches = createCityBatches();
+      emitKazanKit(batches, route, low, plan);
+      expect(batches.customMeshes.length).toBeLessThanOrEqual(4);
+      expect(batches.customMeshes.length).toBeGreaterThanOrEqual(3);
+      expect(batches.gantrySigns.length).toBe(2); // J1_FURNACE_SPLIT fork gantry
+      expect(batches.glow.length).toBeGreaterThan(70);
+      expect(batches.signs.length).toBeGreaterThan(12); // braking boards + backed corner chevrons
+
+      const verts: number[] = [];
+      for (const m of batches.customMeshes) {
+        expect(m.userData.disposeMaterial).toBe(true);
+        verts.push(m.geometry.attributes.position.count);
+        if (m.name === 'kazan-structures') {
+          const uv = m.geometry.attributes.uv;
+          for (let i = 0; i < uv.count; i++) {
+            if (uv.getY(i) < 0 || uv.getY(i) > 1) throw new Error('atlas V out of range');
+          }
+        }
+        if (m.name === 'kazan-structures' || m.name === 'kazan-terrain') {
+          checkGeometryRoadClearance(route, m.geometry, m.name);
+        }
+        disposables.push(m.geometry);
+        if (m.material instanceof THREE.Material) disposables.push(m.material);
+      }
+      snapshots.push({ low, verts, glow: batches.glow.length, signs: batches.signs.length });
+    }
+
+    // Deterministic output check: second High build matches vertex counts and batch sizes identically.
+    const repeat = createCityBatches();
+    emitKazanKit(repeat, route, false, plan);
+    expect(repeat.glow.length).toBe(snapshots[0].glow);
+    expect(repeat.signs.length).toBe(snapshots[0].signs);
+    expect(repeat.customMeshes.map(m => m.geometry.attributes.position.count)).toEqual(snapshots[0].verts);
+    for (const m of repeat.customMeshes) {
+      disposables.push(m.geometry);
+      if (m.material instanceof THREE.Material) disposables.push(m.material);
+    }
+  });
+
+  it('samples warm tunnelLighting inside slagTunnel and runs kazanMotion cleanly on High and Low', () => {
+    const route = new NetworkRoute(KAZAN_STEELWORKS_TRACK);
+    const frames = kazanSlagTunnelFrames(route);
+    expect(frames.length).toBeGreaterThanOrEqual(40);
+    const seg = [frames[0], frames[12]];
+    const mid = frames[6];
+    expect(sampleTunnelLight(mid.x, mid.y, mid.z, 12.0, seg).level).toBeGreaterThan(0.8);
+    expect(sampleTunnelLight(0, 0, -105, 12.0, seg).level).toBe(0);
+
+    for (const low of [false, true]) {
+      const group = new THREE.Group();
+      const rig = createKazanMotionRig(group, route, low);
+      expect(group.children.length).toBe(low ? 3 : 4);
+      rig.update(0);
+      rig.update(14.5);
+      rig.update(0); // clean reset to t = 0
+      group.traverse(obj => {
+        if (obj instanceof THREE.Mesh) {
+          disposables.push(obj.geometry);
+          if (obj.material instanceof THREE.Material && obj.userData.disposeMaterial) {
+            disposables.push(obj.material);
+          }
+        }
+      });
+    }
+  });
+});

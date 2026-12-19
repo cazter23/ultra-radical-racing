@@ -19,7 +19,7 @@ interface AtlasConfig {
   readonly dashed: (data: ReturnType<typeof layout>) => number[][];
 }
 
-const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-interchange' | 'c4-arashi-dam' | 'c5-yotsuba-metro', AtlasConfig> = {
+const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-interchange' | 'c4-arashi-dam' | 'c5-yotsuba-metro' | 'c8-kazan-steelworks', AtlasConfig> = {
   'c1-shinkai-bay': {
     code: 'C1',
     aria: 'Shinkai Bay driving direction and districts',
@@ -110,6 +110,24 @@ const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-i
       const jr = data.edges.get('jRejoinMain') ?? 190;
       return [[tr, Math.min(data.points.length - 1, jr)]];
     },
+  },
+  'c8-kazan-steelworks': {
+    code: 'C8',
+    aria: 'Kazan Steelworks & Quarry driving direction and sectors',
+    ratings: { speed: 4, technicality: 5, elevation: 5, tightness: 4 },
+    stops: [
+      ['kazan-foundry', 'Foundry & Furnaces', 'M-5 5V-2L-2-5H2L5-2V5M-2 5V1H2V5'],
+      ['kazan-furnace-split', 'Jump / Slag Split', 'M0 5V0M0 0L-4-5M0 0L4-5'],
+      ['kazan-quarry', 'Open-Pit Quarry', 'M-6 4H6M-5 1H5M-4-2H4M-3-5H3'],
+    ],
+    arrows: [24, 92, 162, 228, 294, 362, 430],
+    cuts: data => [0, data.edges.get('jSplitMain')!, data.edges.get('s4QuarryPlunge')!, data.points.length],
+    pins: data => [
+      8,
+      Math.min(data.points.length - 1, (data.edges.get('conveyorJump') ?? 205) + 28),
+      Math.min(data.points.length - 1, (data.edges.get('s5PitHairpin') ?? 348) + 8),
+    ],
+    dashed: () => [],
   },
 };
 

@@ -36,6 +36,7 @@ import { emitArashiKit, reserveArashi } from './arashiKit';
 import { emitKuroganeKit, reserveKurogane } from './kuroganeKit';
 import { emitMinatoKit, reserveMinato } from './minatoKit';
 import { emitYotsubaKit, reserveYotsuba } from './yotsubaKit';
+import { emitKazanKit, reserveKazan } from './kazanKit';
 import { kuroganePaddockCars, kuroganeSpectators } from './districtPasses/kuroganePaddock';
 import { kuroganeOverlookCars } from './districtPasses/kuroganeRidge';
 import { planNetworkCity, type NetworkCityPlan, type NetworkCityPlanOptions, type PavementStrip } from './cityPlan';
@@ -63,11 +64,13 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   const minato = decorator === 'minato-interchange';
   const arashi = decorator === 'arashi-dam';
   const yotsuba = decorator === 'yotsuba-metro';
+  const kazan = decorator === 'kazan-steelworks';
   const area = plan.boulevard ? route.definition.startArea : undefined;
   // Tunnels (authored edge.tunnels with true 3D frames, or a guessed showcase tunnel). Authored tunnels get
   // the M4 architectural portals and a lane board with one arrow per lane (C1a-5).
   for (const t of plan.tunnels) {
     if (arashi && t.edgeId === 'damTunnelWest') continue;
+    if (kazan && t.edgeId === 'slagTunnel') continue;
     if (!t.authored || !t.edgeId) {
       emitNeonTunnel(batches, t.frames, 0x00e8ff, 0xff36c6);
       continue;
@@ -188,7 +191,7 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
 
   // Hero landmarks (kurogane-ridge, minato-interchange, arashi-dam & yotsuba-metro render their bespoke towers inside their kits).
   for (const lm of plan.landmarks) {
-    if ((kurogane || minato || arashi || yotsuba) && lm.kind === 'broadcastSpire') continue;
+    if ((kurogane || minato || arashi || yotsuba || kazan) && lm.kind === 'broadcastSpire') continue;
     emitLandmark(batches, { daylightSpire: plan.boulevard, kind: lm.kind, x: lm.x, y0: lm.y0, z: lm.z, yaw: lm.yaw, scale: lm.scale });
   }
 
@@ -269,6 +272,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
   const minato = cityDecoratorFor(route.definition) === 'minato-interchange';
   const arashi = cityDecoratorFor(route.definition) === 'arashi-dam';
   const yotsuba = cityDecoratorFor(route.definition) === 'yotsuba-metro';
+  const kazan = cityDecoratorFor(route.definition) === 'kazan-steelworks';
   const plan = planNetworkCity(route, {
     ...options,
     reserve: (grid, roads) => {
@@ -277,6 +281,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
       if (minato) reserveMinato(route, grid, roads);
       if (arashi) reserveArashi(route, grid, roads);
       if (yotsuba) reserveYotsuba(route, grid, roads);
+      if (kazan) reserveKazan(route, grid, roads);
       options.reserve?.(grid, roads);
     },
   });
@@ -308,12 +313,21 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
       p => p.kind !== 'canopy' && !(p.x >= -20 && p.x <= 20 && p.z >= -180 && p.z <= -10) && !(p.x >= 320 && p.x <= 435 && p.z >= -340 && p.z <= -120),
     );
   }
+  if (kazan && decor.plan) {
+    // Keep Kazan Steelworks & open-pit quarry free of generic urban kiosks/canopies/parked cars & floating rim masts.
+    decor.plan.props = decor.plan.props.filter(
+      p => (p.kind === 'floodlight' || p.kind === 'utility')
+        && !(p.x > -24 && p.x < 24 && p.z > -255 && p.z < -20)
+        && !(p.x >= -520 && p.x <= 20 && p.z >= 100 && p.z <= 580),
+    );
+  }
   const low = RENDER.gfxPreset === 'low';
   decor.decorate(batches, plan);
   if (kurogane) emitKuroganeKit(batches, route, low, plan);
   if (minato) emitMinatoKit(batches, route, low, plan);
   if (arashi) emitArashiKit(batches, route, low, plan);
   if (yotsuba) emitYotsubaKit(batches, route, low, plan);
+  if (kazan) emitKazanKit(batches, route, low, plan);
   options.decorate?.(batches, plan, route);
   const splitDynamic = Boolean(shinkai && !low);
   const harbour = plan.docks || plan.promenade

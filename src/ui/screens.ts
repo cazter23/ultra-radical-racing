@@ -335,6 +335,7 @@ export function results(
       'c3-minato-interchange': ['Port champion', 'Port podium', 'Last freight'],
       'c4-arashi-dam': ['Canyon crown', 'Canyon podium', 'Through the canyon'],
       'c5-yotsuba-metro': ['Metro champion', 'Metro podium', 'After the last train'],
+      'c8-kazan-steelworks': ['Foundry champion', 'Foundry podium', 'Out of the quarry'],
     };
     const tier = summary.isWin ? 0 : summary.place <= 3 ? 1 : 2;
     const headline = titles[trackId ?? '']?.[tier] ?? ['Victory', 'Podium', 'Finish'][tier];
