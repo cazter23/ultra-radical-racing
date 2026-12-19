@@ -7,8 +7,26 @@ import { NetworkRoute } from '../track/NetworkRoute';
 import type { TrackDef } from '../tracks/registry';
 import { gridGraphics } from '../car/crews';
 import { racerIdentity } from '../game/racerIdentity';
+import type { LookPresetId } from '../render/lookPresets';
 import { el } from './widgets';
 import type { Screen } from './stack';
+
+/** Fictional marque SVG crests shared by Garage and Multiplayer bays. */
+export const MARQUES: Record<string, readonly [name: string, path: string]> = {
+  'shinkai-rs': ['Aomi', 'M0 30 28 2H46L18 30ZM25 30 48 7 65 30H49L46 24H34Z'],
+  'kanjo-r': ['Kuroi', 'M0 2H16V14L36 2H56L30 17L58 32H38L16 19V32H0Z'],
+  'breaker-gt': ['Redline Works', 'M0 4H63L55 12H36L32 17H51L36 32H22L28 24H13L21 14H9Z'],
+  'strada-evo': ['Kazan', 'M4 32L24 2H40L60 32H44L32 13L20 32ZM24 22H40L32 32Z'],
+  'vector-s': ['Velora', 'M0 1H19L30 20 45 1H64L36 31H25ZM24 1H40L31 13Z'],
+  'solstice-lm': ['Velora', 'M0 1H19L30 20 45 1H64L36 31H25ZM24 1H40L31 13Z'],
+};
+
+/** Screen-printed SVG illustration for a circuit + time-of-day look, when available. */
+export function circuitPrintSvg(trackId: string, look: LookPresetId): string | null {
+  if (trackId === 'c1-shinkai-bay') return racePrint(look);
+  if (trackId === 'c2-kurogane-ridge') return kuroganePrint(look);
+  return null;
+}
 
 const outlines = new WeakMap<TrackDef, ReturnType<typeof outline>>();
 const LOOK_NAMES: Record<string, string> = {
@@ -152,6 +170,33 @@ export function wordmark(def: TrackDef) {
     word.append(tag,el('strong','','Kurogane'),el('strong','','Ridge'));
     return word;
   }
+  if (def.id === 'c3-minato-interchange') {
+    const tag = el('div','c1-tag');
+    tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
+    <path stroke="#061826" stroke-width="2" fill="none" d="M8 26H48M8 18H48M8 10H48M17 28V8M39 28V8"/>
+    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C3</text></svg>`;
+    tag.append(el('span','','港貨物　立体交差'));
+    word.append(tag,el('strong','','Minato'),el('strong','','Freight & Interchange'));
+    return word;
+  }
+  if (def.id === 'c4-arashi-dam') {
+    const tag = el('div','c1-tag');
+    tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
+    <path stroke="#061826" stroke-width="2" fill="none" d="M8 10H48M10 26H46M14 10V26M24 10V26M34 10V26M44 10V26"/>
+    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C4</text></svg>`;
+    tag.append(el('span','','嵐ダム　渓谷道路'));
+    word.append(tag,el('strong','','Arashi'),el('strong','','Dam & Canyon'));
+    return word;
+  }
+  if (def.id === 'c5-yotsuba-metro') {
+    const tag = el('div','c1-tag');
+    tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
+    <path stroke="#061826" stroke-width="2" fill="none" d="M8 26Q22 7 36 26M14 13H44M14 23H44M39 7V28"/>
+    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C5</text></svg>`;
+    tag.append(el('span','','四葉メトロ　立体環状'));
+    word.append(tag,el('strong','','Yotsuba'),el('strong','','Metro Circuit'));
+    return word;
+  }
   word.append(el('strong','',def.name));
   return word;
 }
@@ -174,6 +219,20 @@ const roofs: Record<string,string> = {
 };
 const hex = (n:number) => '#' + n.toString(16).padStart(6,'0');
 
+/** Paint-tinted side-profile SVG for any roster car (reused by loading grid and splitscreen bays). */
+export function carProfileSvg(carId: string, paintHexColor: string): string {
+  return `<svg viewBox="0 0 100 32" aria-hidden="true">
+    <path fill="${paintHexColor}" stroke="#ffffff94" d="M3 25L5 18L23 15${roofs[carId] ?? roofs['shinkai-rs']}L96 16V26H3Z"/>
+    <path fill="#102334" d="M31 15L41 9H50V15ZM53 9H59L67 15H53Z"/>
+    <path fill="#061527" opacity=".47" d="M3 24L37 21H72L96 18V26H3Z"/>
+    <path fill="#fff7cc" d="M5 18L17 17L14 20H5ZM32 24H68V25H32Z"/>
+    <path fill="#ff3559" d="M87 17H96V20H91Z"/>
+    <path fill="#9fdbe8" d="M31 15L41 9H44L36 15ZM54 9H57L61 15H58Z"/>
+    ${[21,78].map(x => `<g transform="translate(${x} 24)">
+      <circle r="7.5" fill="#080e18"/><circle r="5.1" fill="#202b3a" stroke="#c4c7be"/>
+      <path d="M-4 0H4M0 -4V4M-3 -3L3 3M-3 3L3 -3" stroke="#abbaca"/><circle r="1.7" fill="#061022"/></g>`).join('')}</svg>`;
+}
+
 function lineup(def:TrackDef,setup:RaceSetup) {
   const grid = el('div','start-strip');
   startingGrid(def,setup).forEach(({car,player,crew,number,name,paint},i)=>{
@@ -185,10 +244,7 @@ function lineup(def:TrackDef,setup:RaceSetup) {
     const driver = el('div');
     driver.append(el('small','',String(i+1).padStart(2,'0')),el('b','',name),badge);
     const machine = el('div');
-    machine.innerHTML = `<svg viewBox="0 0 100 32" aria-hidden="true">
-      <path fill="${hex(paint)}" stroke="#ffffff94" d="M3 25L5 18L23 15${roofs[car.id] ?? roofs['shinkai-rs']}L96 16V26H3Z"/>
-      <path fill="#102334" d="M31 15L41 9H50V15ZM53 9H59L67 15H53Z"/>
-      <g fill="#081320" stroke="#d1dce5" stroke-width="2"><circle cx="21" cy="24" r="6"/><circle cx="78" cy="24" r="6"/></g></svg>`;
+    machine.innerHTML = carProfileSvg(car.id, hex(paint));
     machine.append(el('span','',car.name));
     cell.append(driver,machine);
     grid.append(cell);
@@ -206,6 +262,18 @@ const kuroganeAdvice = [
   'Take the upper left ridge split for the tight apex, or dive right for two-wide braking.',
   'Tap Shift into the S4 switchbacks — rotating the rear beats pure grip on exit.',
   'Boost the Kurogane Span crest carefully: the coastal turn arrives fast below the Spire.',
+];
+
+const minatoAdvice = [
+  'Take the narrow right-hand Port Flyover for the shorter line, or plunge left into the wide Rail Yard.',
+  'Line up straight down the S5 container canyon before the quay jump — the Control Tower marks the hairpin.',
+  'Brake hard on touchdown after Quay 05 and tap Shift to rotate around the Terminal Hairpin.',
+];
+
+const arashiAdvice = [
+  'Stay narrow across the 11.5 m dam crest, then choose the tight West Bore or wide East Cliff Gallery.',
+  'Tap Shift to rotate through both opposing canyon hairpins — right at S2 Intake, left at S6 Gorge.',
+  'Line up straight toward the 68 m Relay Mast over the Spillway Plunge and brake hard on touchdown.',
 ];
 
 
@@ -240,7 +308,7 @@ export function loading(def: TrackDef, setup: RaceSetup): LoadingScreen {
       header.append(el('span','emblem','URR'),el('span','',def.poster?.subtitle ?? 'Street circuit'),
         el('b','',LOOK_NAMES[look]+'   /   '+setup.laps+(setup.laps===1?' lap':' laps')+'   /   '+layout(def).km+' km per lap'));
       const note=el('section','local-note');
-      const tips = shinkai ? advice : def.id === 'c2-kurogane-ridge' ? kuroganeAdvice : null;
+      const tips = shinkai ? advice : kurogane ? kuroganeAdvice : def.id === 'c3-minato-interchange' ? minatoAdvice : def.id === 'c4-arashi-dam' ? arashiAdvice : null;
       if (tips) {
         const i = Math.floor(performance.now() / 1000) % tips.length;
         note.append(el('b','','Local knowledge   /   0'+(i+1)),el('p','',tips[i]));

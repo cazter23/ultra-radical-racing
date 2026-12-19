@@ -2,6 +2,16 @@
 
 Each phase should end with something you can drive and judge. Status: ⬜ not started, 🟨 in progress, ✅ done. Keep this file short: **one line per step** (what's done, and what's next). Measurements, screenshots and long explanations go in the task's summary or commit message, not here. The detailed history up to 2026-12-07 is in git: `git show def4f71:docs/ROADMAP.md`.
 
+✅ Distinct arcade and radio posters, garage model lettering, lobby driver passes and circuit newspaper results. Next, create headlines with new circuit prints.
+
+✅ Garage catalogue, relay lobby, illustrated settings, pause timing and results prints. Next, verify a full online room with live peers.
+
+✅ Home cover navigation and illustrated Local / Online Battle posters. Next, carry the print treatment into the garage.
+
+✅ Solo and local circuit selectors share custom landscape prints, lettering and route previews. Next, add a print when each new course lands.
+
+✅ Local Battle adds seat assignment, illustrated independent car picks, Ready and a shared circuit/rules screen. Next, verify with physical controllers.
+
 ## ✅ Phase 0: Prototype
 Loop track, arcade car with drift and nitro, 5 AI, chase camera, bloom, headless tests and agent docs.
 
@@ -100,3 +110,16 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ C1/C2 polish Part A ([C1-C2-POLISH-SPEC.md](tracks/C1-C2-POLISH-SPEC.md)): opaque-backed directional chevrons, no Shinkai gantry copy on Kurogane, feathered lighthouse beam, lit `J2_REJOIN` truss arch and one-way Shinkai lane paint; A6 skyline trim skipped (too little to gain). Next: Part B (Lane 3 AI and route polish).
 - ✅ C1/C2 polish Part B ([C1-C2-POLISH-SPEC.md](tracks/C1-C2-POLISH-SPEC.md)): car-aware competitive AI cornering (`B1`, 0 wall hits across all 6 stock ROSTER cars on easy/normal/hard), bounded hairpin handbrake drift pulses (`B2`, deterministic `S4a`/`S4c` slides with 0 walls and 0 rival contacts), barricaded Shinkai `J2-E` roadworks + `<<<` chevrons (`B3-1`), and tuned Kurogane `s5BridgeJump` `+7.5%` launch ramp (`B4`, ~1.10 s unboosted air with >= 95 m boosted braking runout). Next: human cold-lap sign-off.
 - ✅ Pre-race menus Pass 1: open center 3D showroom viewport on Solo Options & MP screens, responsive 2-column grid with anchored primary CTA and focus help bar, inline Risk badges & podium/duration payout breakdown, paint swatches, compact 3–4P splitscreen grid, and redesigned Online Guest layout; next is Pass 2 (Risk presets & MP Match/Rules grouping).
+
+## ✅ Phase 9: Course Three — Minato Freight & Interchange
+- ✅ C3 Milestone 1: `c3-minato-interchange` greybox (`2.94 km`, 3-tier `0 / +9 / +18 m` vertical stack with `7.91 m` headroom, 8 sharp corners `50.0% L / 50.0% R`, asymmetric `portFlyover`/`portRailYard` legal split, S5 Container Quay jump + 75 m proxy Port Control Tower), planner (`plan-course-3.mjs` + `plan.svg`), and telemetry/sightline gate. Next: Milestone 2 `minato-interchange` daylight harbour art pass.
+- ✅ C3 Milestone 2: `minatoKit.ts`, `minatoMotion.ts`, and `districtPasses/minato*.ts` daylight harbour art pass (3-tier concrete interchange girders/T-piers, Customs bays, S3 split portal & parallel rail siding/loco, sunlit container yards, S4 drydock hull frames, moored 210 m cargo ship, 5 quay gantry cranes + sliding trolleys, barge slip + tugboat under S5 jump, 75 m Port Control Tower + radar dish, backed chevrons & braking boards), C3 Atlas/wordmark + 4 `.webp` posters, 4-look/Low visual & GPU sign-off. Next: human cold-lap playtest.
+
+## ✅ Phase 9: Course Four — Arashi Dam & Canyon
+- ✅ C4 Milestone 1: `c4-arashi-dam` greybox (`2.72 km`, `0 -> +24.0 m`, 9 corners `51.7% L / 48.3% R`, opposing S2/S6 drift hairpins, `damTunnelWest`/`damTunnelEast` twin tunnel split, S5 spillway jump + proxy 68 m Relay Mast), planner (`plan-course-4.mjs` + `plan.svg`), and telemetry/sightline gate. Next: Milestone 2 `arashi-dam` dusk dam & canyon art pass (`arashiKit.ts`, `arashiMotion.ts`, `A0`–`A6`).
+- ✅ C4 Milestone 2: `arashiKit.ts`, `arashiMotion.ts`, and `districtPasses/arashi*.ts` dusk dam & canyon art pass (curved +24 m Concrete Arch Dam with 4 spillway bays & UV-scrolling foam ribbons, crest intake towers + beacons, S0 Powerhouse Turbine Hall & gateway, S1 Gorge Suspension Footbridge + dusk aerial cable-car, twin `damTunnelWest` sodium rock bore + `tunnelLighting` sweep & fans vs open-arch `damTunnelEast`, 68 m Relay Mast & substation, rock-bolt retaining walls, S2/S6 drift rubber, backed chevrons & braking boards), C4 Atlas/wordmark + 4 `.webp` shots, 4-look/Low visual & GPU sign-off. Next: human cold-lap playtest.
+- ✅ SP Track Selector & Local Splitscreen redesign: scalable left vertical circuit index with tag filters, hover preview, and fallback blueprint maps (`atlas.ts`); stylized Local Splitscreen setup with circuit poster/print cards, segmented match controls, shared garage builds, and visual P1–P4 splitscreen bays (`splitSetup.ts`). Next: extend custom `wordmark`/poster art to additional circuits.
+
+## ✅ Phase 10: Course Five — Yotsuba Metro Circuit
+- ✅ C5 Milestone 1: `NetworkRoute.projectWithBranches()` airborne tier-1 deck preference + `test/legalSplits.test.ts` §5.4 verification, `c5-yotsuba-metro` greybox (`2.22 km`, `-6.00 -> +7.97 m`, 10 balanced corners `50.0% L / 50.0% R`, `28.7%` narrow, 3D-stacked `trenchLower`/`arcadeUpper` split with `8.82 m` headroom, S4 viaduct jump + proxy 62 m Clock Tower, `groundCutouts`), planner (`plan-course-5.mjs` + `plan.svg`), telemetry & `goldenHour` sightline gate. Next: Milestone 2 `yotsuba-metro` golden-hour art pass (`yotsubaKit.ts`, `yotsubaMotion.ts`, `Y0`–`Y6`).
+- ✅ C5 Milestone 2: `yotsubaKit.ts`, `yotsubaMotion.ts`, and `districtPasses/yotsuba*.ts` golden-hour metro art pass (S0 vaulted Glass Concourse + swaying banners + departure tickers, S1 sunlit market storefronts & canopies, S2 sunken dual-track rail trench/catenary + opposing commuter trains beneath `arcadeUpper` glass sky-deck & J1 split portal, S3 Central Station + S3/S5 drift rubber, Golden Skybridge, 62 m Clock Tower, plaza tree planters, backed chevrons & braking boards), C5 Atlas/wordmark/panorama + 4 `.webp` shots, 4-look/Low visual & GPU sign-off (`753k` tris, `356` calls, `4.02 ms` med on RTX 3060 vs C4 `5.20 ms`). Next: human cold-lap playtest.

@@ -18,6 +18,7 @@ export class GroundIndex {
   private readonly always: Triangle[] = [];
   private nextTriangle = 0;
   private maxY = -Infinity;
+  private minY = Infinity;
 
   /** Copies the f32 vertex values into owned triangle records; all grid allocation happens here. */
   addGround(vertices: Float32Array, indices: Uint32Array): void {
@@ -36,10 +37,12 @@ export class GroundIndex {
       nz = nz / length || 0;
       // Conservative ceiling, including the barycentric fringe and f64 arithmetic rounding.
       // Exactly zero for an all-y=0 mesh, so the first hit in index order can end that query.
-      const ceiling = Math.max(ay, vertices[b + 1], vertices[c + 1])
-        + (Math.abs(uy) + Math.abs(vy)) * EDGE_EPS
+      const fringe = (Math.abs(uy) + Math.abs(vy)) * EDGE_EPS
         + (Math.abs(ay) + Math.abs(uy) + Math.abs(vy)) * Number.EPSILON * 8;
+      const ceiling = Math.max(ay, vertices[b + 1], vertices[c + 1]) + fringe;
+      const floorBound = Math.min(ay, vertices[b + 1], vertices[c + 1]) - fringe;
       this.maxY = Math.max(this.maxY, ceiling);
+      this.minY = Math.min(this.minY, floorBound);
       const triangle: Triangle = { index, ax, ay, az, ux, uz, vx, vz, invDet: 1 / det, nx, ny, nz };
       // Include the tiny barycentric fringe even when an edge falls exactly on a cell boundary.
       const padX = (Math.abs(ux) + Math.abs(vx)) * EDGE_EPS;
@@ -94,5 +97,25 @@ export class GroundIndex {
     out.ny = best.ny;
     out.nz = best.nz;
     return true;
+  }
+
+  private containsBelow(list: readonly Triangle[] | undefined, x: number, maxY: number, z: number): boolean {
+    if (!list) return false;
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      const dx = x - t.ax, dz = z - t.az;
+      const u = (dx * t.vz - dz * t.vx) * t.invDet;
+      const v = (t.ux * dz - t.uz * dx) * t.invDet;
+      if (u < -EDGE_EPS || v < -EDGE_EPS || u + v > 1 + EDGE_EPS) continue;
+      if (t.ay - (t.nx * dx + t.nz * dz) / t.ny < maxY) return true;
+    }
+    return false;
+  }
+
+  /** True if any containing triangle at (x, z) lies strictly below `maxY`. */
+  hasSurfaceBelow(x: number, maxY: number, z: number): boolean {
+    if (this.minY >= maxY) return false;
+    const cell = this.cells.get(Math.floor(x / CELL_SIZE))?.get(Math.floor(z / CELL_SIZE));
+    return this.containsBelow(cell, x, maxY, z) || this.containsBelow(this.always, x, maxY, z);
   }
 }

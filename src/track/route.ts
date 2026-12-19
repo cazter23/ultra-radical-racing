@@ -104,7 +104,7 @@ export interface JunctionDefinition {
 }
 export type DistrictPass = 'akiba' | 'boulevard' | 'docks' | 'waterfront' | 'station' | 'skyway';
 export type DistrictPasses = Partial<Record<DistrictPass, true | number>>;
-export type CityDecorator = 'shinkai-bay' | 'kurogane-ridge';
+export type CityDecorator = 'shinkai-bay' | 'kurogane-ridge' | 'minato-interchange' | 'arashi-dam' | 'yotsuba-metro';
 
 /** One physical road edge in a multi-edge 3D road network. */
 export interface NetworkEdgeDefinition {
@@ -226,6 +226,8 @@ export interface NetworkRouteDefinition {
   shopCorners?: readonly { kind: 'billboard' | 'plaza'; x: number; z: number }[];
   /** Optional bay water + seawall for 'city' presentation (C1a-5, M8). Visual only. */
   waterfront?: WaterfrontDefinition;
+  /** Optional ground-plane cutout polygons (XZ) for sunken trenches/cuttings (y < 0); cuts both visual floor and y=0 fallback. */
+  groundCutouts?: readonly (readonly XZ[])[];
   /** Optional explicit gantry tile overrides per junction (`primary`, `forkLeft`, `forkRight`). Visual only. */
   junctionSignVariants?: Readonly<Record<string, { primary?: number; forkLeft?: number; forkRight?: number }>>;
   /**
@@ -239,6 +241,30 @@ export interface NetworkRouteDefinition {
   strictRaceArrows?: boolean;
   /** Optional Kurogane Ridge district zoning, sightline height caps, and paddock/station anchors. */
   kuroganeArea?: KuroganeArea;
+  /** Optional Minato Freight & Interchange district zoning, sightline height caps, and skyline anchors. */
+  minatoArea?: MinatoArea;
+  /** Optional Arashi Dam & Canyon gorge suppression rects and canyon-rim height caps. Visual only. */
+  arashiArea?: ArashiArea;
+  /** Optional Yotsuba Metro Circuit district zoning, height caps, and outer skyline band. Visual only. */
+  yotsubaArea?: YotsubaArea;
+}
+
+export interface YotsubaArea {
+  readonly skylineBand: {
+    readonly minX: number;
+    readonly maxX: number;
+    readonly minZ: number;
+    readonly maxZ: number;
+    readonly minH: number;
+    readonly maxH: number;
+  };
+  readonly suppressRects: readonly KuroganeRect[];
+  readonly heightCaps: readonly KuroganeHeightCap[];
+}
+
+export interface ArashiArea {
+  readonly suppressRects: readonly KuroganeRect[];
+  readonly heightCaps: readonly KuroganeHeightCap[];
 }
 
 export interface KuroganeRect {
@@ -267,6 +293,19 @@ export interface KuroganeArea {
   readonly gallery: { readonly edgeId: string; readonly startU: number; readonly endU: number };
   readonly paddock: { readonly minZ: number; readonly maxZ: number; readonly grandstandZ: number; readonly gatewayZ: number };
   readonly station: { readonly x: number; readonly z: number; readonly y: number; readonly length: number };
+}
+
+export interface MinatoArea {
+  readonly portSkyline: {
+    readonly minX: number;
+    readonly maxX: number;
+    readonly minZ: number;
+    readonly maxZ: number;
+    readonly minH: number;
+    readonly maxH: number;
+  };
+  readonly suppressRects: readonly KuroganeRect[];
+  readonly heightCaps: readonly KuroganeHeightCap[];
 }
 /** One periodic physical edge, with explicit tangent-controlled spans and metre-based overrides. */
 export interface FlatRouteDefinition {

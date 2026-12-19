@@ -362,7 +362,7 @@ export class Game {
         cams[playerIndex]?.chase.snap(pCar);
         if (playerIndex === 0) this.sound?.resetCar();
       };
-      const mpInput = (this.input = new MultiPlayerInput(kb, world.players.length, resetPlayer, [padIndex, 1, 2, 3]));
+      const mpInput = (this.input = new MultiPlayerInput(kb, world.players.length, resetPlayer, setup.localPads ?? [padIndex, 1, 2, 3]));
       if (hint) hint.innerHTML = 'P1: WASD + LShift + Space (R reset) · P2: Arrows + RShift + Enter (Bksp reset) · Esc pause';
 
       this.stepSystems = createStepSystems(world, this.bus, (idx) => mpInput.read(idx), {

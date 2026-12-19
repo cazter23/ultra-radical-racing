@@ -72,9 +72,16 @@
   background: radial-gradient(ellipse 85% 80% at 78% 28%, #0b0d1258, #0b0d1200 72%);
 }
 .rh-pos { position: relative; display: flex; align-items: flex-start; width: max-content }
-.rh-pos-num { font: 400 6.6em/.78 var(--num) }
+.rh-pos-num {
+  font: 600 6.6em/.78 var(--num); transform: skew(-9deg);
+  text-shadow: .035em .035em #111427, .055em .055em var(--accent), 0 .04em .16em #000c;
+}
 .rh-pos-side { display: grid; gap: .3em; margin: .3em 0 0 .3em }
-.rh-pos-ord { font-size: 1.25em; letter-spacing: .1em }
+.rh-pos-ord, .rh-top-right > .rh-micro {
+  width: max-content; transform: skew(-10deg); padding: .09em .36em;
+  font: 800 1.18em/1 'Barlow Condensed'; letter-spacing: .07em;
+  background: var(--accent); color: var(--shade); text-shadow: none; opacity: 1;
+}
 .rh-pos-total { font: 300 2em/.8 var(--num); opacity: .84 }
 .rh-pos.rh-pass::after {
   content: attr(data-gain); position: absolute; left: 100%; top: 0; margin-left: .3em;
@@ -98,6 +105,11 @@
 .rh-tname { letter-spacing: .07em; white-space: nowrap }
 .rh-ttime { font: 300 1.3em/1 var(--num); padding-top: .12em }
 .rh-trow.rh-you { color: var(--accent); box-shadow: inset .2em 0 var(--accent); background: linear-gradient(90deg, #0b0d12e2, #0b0d12b8 86%, #0b0d1200 100%) }
+.rh-you .rh-tpos {
+  background: var(--accent); color: var(--shade); text-shadow: none;
+  transform: skew(-10deg); font-weight: 600;
+}
+.rh-you .rh-tname { font-weight: 800; font-style: italic }
 .rh-trow.rh-flash { background: linear-gradient(90deg, #ffffff60, #ffffff30 72%, #fff0) }
 .rh-tfl { margin-left: .4em; padding: .05em .25em; font-size: .72em; color: var(--accent); box-shadow: inset 0 0 0 1px currentColor }
 .rh-dim { opacity: .65 }
@@ -114,7 +126,7 @@
 
 /* Lap and times */
 .rh-top-right { top: var(--edge); right: var(--edge); display: grid; justify-items: end; gap: .25em }
-.rh-lap-val { font: 300 4.4em/.8 var(--num) }
+.rh-lap-val { font: 400 4.4em/.8 var(--num); transform: skew(-7deg) }
 .rh-lap-clock { font: 400 2.1em/1 var(--num); margin-top: .2em }
 .rh-best-wrap { display: flex; align-items: baseline; gap: .6em }
 .rh-best-val { font: 300 1.45em/1 var(--num) }
@@ -127,7 +139,12 @@
   background: radial-gradient(circle, #0b0d12a0 0 60%, #0b0d1250 70%, #0b0d1200 71%);
   box-shadow: inset 0 0 0 .08em #ffffff50;
 }
-.rh-map-name { order: 2; font-size: .9em; letter-spacing: .24em; opacity: .85 }
+.rh-map-name {
+  order: 2; text-align: center; font: italic 700 .96em/1.12 'Barlow Condensed';
+  letter-spacing: .12em; padding: .25em .65em; background: #0b0d12cf;
+  border-left: .24em solid var(--accent); transform: skew(-6deg);
+}
+.rh-map-name:empty { display: none }
 .rh-map-under { fill: none; stroke: #000c; stroke-width: 9 }
 .rh-map-road { fill: none; stroke: #fff; stroke-width: 3.4 }
 .rh-map-rival { stroke: #000b; stroke-width: 1.5 }
@@ -176,7 +193,7 @@
 }
 .rh-call.rh-on, .rh-drift-live { display: flex }
 .rh-call.rh-on { animation: rh-in 1.6s both }
-.rh-call b { font-weight: 500 }
+.rh-call b { font-weight: 700; font-style: italic; letter-spacing: .08em }
 .rh-call span:not(:empty) { color: var(--accent); font: 400 1.3em/1 var(--num); letter-spacing: .04em }
 .rh-k-best b { color: var(--accent) }
 @keyframes rh-in {
@@ -191,7 +208,17 @@
 .rh-festival .rh-center:is(.rh-mode-countdown,.rh-mode-go) { top: 16% }
 .rh-center-main { font: 600 4.6em/1 'Barlow Condensed'; letter-spacing: .16em; text-shadow: 0 2px 3px #000c, 0 0 20px #000a, 0 0 48px #0007 }
 .rh-mode-countdown .rh-center-main { font: 300 9em/1 var(--num); letter-spacing: 0 }
-.rh-mode-go .rh-center-main, .rh-mode-final .rh-center-main { color: var(--accent) }
+/* Match the stamped headlines on the timing sheet. Keep the road clear between calls. */
+.rh-center:is(.rh-mode-go,.rh-mode-final,.rh-mode-finish) .rh-center-main {
+  width: max-content; margin: auto; padding: 0 .35em .06em;
+  font-weight: 800; letter-spacing: .015em; transform: rotate(-3deg) skew(-10deg);
+  background: var(--accent); color: var(--shade); text-shadow: none;
+  box-shadow: .06em .06em var(--shade);
+}
+.rh-mode-finish .rh-center-main::after {
+  content: ''; position: absolute; left: 100%; top: 0; width: 1.06em; height: 100%;
+  background: repeating-conic-gradient(#111427 0 25%,#fff4d9 0 50%) 0 0 / 50% 50%;
+}
 .rh-mode-go .rh-center-main { font-size: 6em }
 .rh-start-label { display: none }
 .rh-mode-go .rh-start-label { display: block; width: 4.6em; margin: .1em auto 0; color: #fff; opacity: .8 }

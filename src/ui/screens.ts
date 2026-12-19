@@ -1,3 +1,5 @@
+import { cut, edition, panorama } from './courseArt';
+import { MARQUES } from './circuit';
 import { resultsTier } from '../audio/uiSfx';
 import { gridIdentities, paintBadge } from '../game/racerIdentity';
 import type { Car } from '../car/Car';
@@ -15,7 +17,7 @@ import { getActiveRelay, launchOnlineRace, mpLobbyScreen } from './screens/mpLob
 import { mpMenu } from './screens/mpMenu';
 import { settings } from './settingsScreen';
 import { picker, setup } from './setup';
-import { button, content, el, list, roll, screen } from './widgets';
+import { button, content, el, list, printMenu, roll, screen } from './widgets';
 
 function logo() {
   return el('h1', 'logo', 'Ultra Radical Racing');
@@ -58,7 +60,16 @@ export function mainMenu() {
       const idx = el('small', 'idx', String(items.length + 1).padStart(2, '0'));
       idx.setAttribute('aria-hidden', 'true');
       btn.style.setProperty('--i', String(items.length));
+      const icon = el('span', 'cover-icon');
+      const paths = [
+        'M4 30L10 3M10 5Q16 0 22 5T34 4L31 18Q25 23 19 18T7 18M15 5L12 16M26 8L23 19M10 10L31 13',
+        'M3 6H17L13 18H2ZM21 13H35L31 25H17ZM6 23H12M23 7H29',
+        'M3 22L7 13L12 7H26L32 14L35 23H3ZM7 14H31M8 19H12M26 19H30M7 24V28M31 24V28',
+        'M4 7H32M4 16H32M4 25H32M12 3V11M24 12V20M16 21V29',
+      ];
+      icon.innerHTML = `<svg aria-hidden="true" viewBox="0 0 38 32" stroke="currentColor" stroke-width="3" fill="none"><path d="${paths[items.length] ?? ''}"/></svg>`;
       btn.prepend(idx);
+      btn.append(icon);
       items.push(btn);
       return btn;
     };
@@ -94,12 +105,7 @@ export function mainMenu() {
     prefs.onfocus = () => setHint('Settings', 'Graphics, audio mix, chase camera, controls & save data');
     setHint(soloContext, soloDesc);
 
-    const menu = list(...buttons);
-    menu.addEventListener('pointermove', e => {
-      if (!e.movementX && !e.movementY) return;
-      const target = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('button:enabled') : null;
-      if (target && document.activeElement !== target) target.focus({ preventScroll: true });
-    });
+    const menu = printMenu(...buttons);
 
     const nav = el('div', 'home-nav');
     nav.append(menu, hintEl);
@@ -110,16 +116,35 @@ export function mainMenu() {
       el('strong', '', ctx.freeAll ? 'Unlocked' : formatCash(ctx.garage.cash)),
     );
 
+    const make = MARQUES[resolved.car.id];
+    const plate = el('span', 'cover-plate');
+    plate.append(el('small', '', make?.[0] ?? 'P1'), el('strong', '', resolved.car.name));
+    cashPill.prepend(plate);
     body.append(logo(), nav, cashPill);
   }, ctx => ctx.nav.replace(title()), { backLabel: 'Title' });
 }
 
 export { settings };
 
-export function pause(isOnline = false) {
+export function pause(isOnline = false, world?: World<Car>) {
   return screen('board pause', isOnline ? 'Race Live' : 'Paused', (body, ctx) => {
     if (isOnline) {
       body.append(el('p', 'mp-live-note', 'Online race stays live in the background — press Esc to return to track.'));
+    }
+    if (world) {
+      const strip = el('div', 'race-interrupt');
+      strip.append(el('strong', '', trackDefForRoute(world.track)?.name ?? 'Circuit'));
+      const race = world.race;
+      if (race && !isOnline) {
+        for (const player of world.players) {
+          const status = race.cars.get(player);
+          if (!status) continue;
+          const driver = world.players.length > 1 ? `P${(player.playerIndex ?? 0) + 1}  /  ` : '';
+          strip.append(el('span', '', `${driver}${ordinal(status.position)}  ·  Lap ${status.lap}`));
+        }
+        strip.append(el('b', '', formatTime(race.elapsed)));
+      }
+      body.append(strip);
     }
     const resumeBtn = button('Resume', ctx.resume);
     resumeBtn.dataset.noUiConfirm = '1';
@@ -196,7 +221,8 @@ export function results(
     winnerName: identities.get(winner.car as Car)?.name ?? 'Player',
     bestHumanPosition: isFinite(bestHumanPosition) ? bestHumanPosition : playerResult.position,
   });
-  const trackId = trackDefForRoute(world.track)?.id;
+  const circuit = trackDefForRoute(world.track);
+  const trackId = circuit?.id;
   const carId = world.player.definition.id;
   let progress: ReturnType<typeof recordRaceProgress> | undefined;
   for (const r of order) {
@@ -248,12 +274,6 @@ export function results(
     if (hasRecord) {
       setTimeout(() => { if (body.isConnected) ctx.playUiSfx?.('record'); }, hasPayout ? 740 : 400);
     }
-    const podium = el('h1', 'podium');
-    podium.append(
-      el('strong', '', String(summary.place)),
-      el('sup', '', ordinal(summary.place).replace(/^\d+/, '')),
-      el('em', '', summary.label),
-    );
     let rewardEl: HTMLElement;
     if (payout) {
       const box = el('section', 'payout');
@@ -300,7 +320,41 @@ export function results(
       rewardEl = reward;
     }
     const best = !isMp && trackId ? personalBestLine(ctx.garage.bestTimes[trackId]?.[carId], playerResult.lapTimes.length) : '';
-    body.append(podium, el('h2', '', 'Results'), el('p', '', track), table);
+    const victor = winner.car as Car;
+    const cover = el('div', 'finish-print');
+    const scene = el('div', 'finish-scene');
+    if (circuit) scene.innerHTML = panorama(circuit, 'dusk');
+    const mast = el('div', 'press-name', 'Midnight Press');
+    mast.append(el('small', '', circuit ? edition(circuit).kana || track : track));
+    const place = el('h1', 'ink-place');
+    place.setAttribute('aria-label', ordinal(summary.place) + ' ' + summary.label);
+    place.innerHTML = cut(String(summary.place).padStart(2, '0'));
+    const titles: Record<string, string[]> = {
+      'c1-shinkai-bay': ['Bay champion', 'Bay podium', 'Bay after dark'],
+      'c2-kurogane-ridge': ['Ridge king', 'Ridge podium', 'Over the ridge'],
+      'c3-minato-interchange': ['Port champion', 'Port podium', 'Last freight'],
+      'c4-arashi-dam': ['Canyon crown', 'Canyon podium', 'Through the canyon'],
+    };
+    const tier = summary.isWin ? 0 : summary.place <= 3 ? 1 : 2;
+    const headline = titles[trackId ?? '']?.[tier] ?? ['Victory', 'Podium', 'Finish'][tier];
+    const stamp = el('span', 'ink-stamp', isMp && !isOnline ? summary.label : headline);
+    const winnerTime = winner.finishTime === null ? '—' : formatTime(winner.finishTime);
+    const ticker = el('div', 'press-ticker');
+    ticker.append(el('b', '', `Winner / ${identities.get(victor)?.name}`), el('span', '', victor.definition.name),
+      el('b', '', winnerTime));
+    cover.append(scene, mast, place, stamp, ticker);
+    if (isMp && !isOnline) {
+      const places = el('div', 'local-places');
+      for (const result of order.slice(0, 3)) {
+        const car = result.car as Car;
+        const tile = el('span', '', `${ordinal(result.position)}  /  ${identities.get(car)?.name}`);
+        if (car.role === 'player') tile.style.borderColor = PLAYER_ACCENTS[car.playerIndex ?? 0];
+        places.append(tile);
+      }
+      cover.append(places);
+    }
+    body.dataset.finish = summary.isWin ? 'win' : summary.place <= 3 ? 'podium' : 'finish';
+    body.append(cover, el('h2', '', 'Results'), el('p', '', track), table);
     if (best) {
       const records = progress?.lapImproved || progress?.raceImproved;
       const record = el('p', 'reward', best);

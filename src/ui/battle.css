@@ -1,0 +1,165 @@
+/* A two-colour racing broadside, with one printing ink per seat. */
+#shell.battle { background:#090e1c; color:#fff4db; --paper:#fff4db; --black:#090e1c }
+#shell.battle article { display:block; padding:0; overflow:hidden; isolation:isolate }
+#shell.battle h1 {
+  position:absolute; inset:0 4vw auto; display:flex; align-items:center; gap:1.5vw;
+  height:10vh; font-size:var(--item); letter-spacing:.01em
+}
+.battle-step { font:600 var(--small)/1 var(--type); letter-spacing:.13em; color:#ffcf40; margin-right:auto }
+#shell.battle .emblem { width:min(10vh,7vw) }
+#shell.battle.assemble {
+  background:radial-gradient(circle at 1px 1px,#fff2 1px,transparent 1.5px) 0 0/5px 5px,
+    linear-gradient(108deg,#111c30 0 44%,#090e1c 44% 45%,#ff3359 45% 46%,#090e1c 46%);
+}
+#shell.assemble article::before {
+  content:'LOCAL'; position:absolute; font:italic 800 61vh/.9 var(--type); color:#fff1; z-index:-1;
+  top:3vh; left:-8vw; transform:rotate(-8deg); letter-spacing:-.05em
+}
+#shell.assemble .battle-options, .seat-list { position:absolute; display:grid; gap:1.4vh; width:33vw; top:23vh; left:6vw }
+.seat-list { width:42vw; left:52vw; top:16vh; gap:1.8vh }
+#shell.assemble .option { background:#101626; border:0; border-left:.45vw solid var(--seat,#ffcf40); transform:skew(-6deg); padding:1.4vh 1vw }
+#shell.assemble .option:focus, #shell.assemble .option:hover { color:#090e1c; background:var(--seat,#ffcf40); box-shadow:none }
+#shell.assemble .option b { color:var(--seat,#ffcf40) }
+#shell.assemble .option:is(:focus,:hover) b { color:inherit }
+#shell.assemble .option[hidden] { display:none }
+#shell.assemble .primary { position:absolute; top:68vh; left:6vw; width:33vw; transform:skew(-7deg); background:var(--paper); box-shadow:none }
+#shell.assemble .primary:focus { background:#ffcf40; box-shadow:.55vw .8vh #ff3359 }
+.seat-row { display:grid; gap:.75vh }
+.seat-row>span { font-size:var(--small); text-transform:none }
+#shell .battle-help { font-size:var(--small); line-height:1.2; text-transform:none; color:#dadfe7; margin-top:1vh }
+#shell.faceoff .arena {
+  position:absolute; inset:10vh 3.5vw 6vh; display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:.8vw; transform:skew(-5deg);
+}
+.arena[data-count="3"] { grid-template-columns:repeat(3,minmax(0,1fr))!important }
+.arena[data-count="4"] { grid-template-rows:repeat(2,minmax(0,1fr)) }
+.fighter {
+  isolation:isolate; position:relative; overflow:hidden; background:var(--seat);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.15vh;
+  --ink-dark:color-mix(in srgb,var(--seat) 25%,#070d20);
+  --cut:polygon(0 6%,83% 6%,56% 41%,96% 38%,0 100%,38% 53%,4% 55%,42% 12%);
+}
+.fighter::before, .fighter::after { position:absolute; content:''; inset:0; z-index:-2; pointer-events:none }
+.fighter::before {
+  background:radial-gradient(circle,#11182b66 1px,transparent 1.6px) 0 0/5px 5px, linear-gradient(165deg,transparent 52%,var(--ink-dark) 52.2%,#101529 80%);
+}
+.fighter::after {
+  content:'0' attr(data-seat); color:#fff4de66; font:italic 800 min(55vh,35vw)/.86 var(--type);
+  left:5%; top:6%; letter-spacing:-.08em; z-index:-1
+}
+.fighter>* { transform:skew(5deg) }
+.fighter .fighter-meta {
+  color:var(--black); display:flex; align-items:center; gap:.8vw; width:82%; justify-content:flex-start;
+  text-shadow:0 1px #fff3
+}
+.fighter-crest { display:flex; gap:.4vw; align-items:center; font:italic 800 var(--value)/1 var(--type); letter-spacing:-.02em }
+.fighter-crest svg { width:2em; height:1em; fill:currentColor }
+.seat-number { font:italic 800 var(--item)/1 var(--type); background:#080d1c; color:var(--seat); padding:.02em .25em; transform:skew(-7deg) }
+.fighter-spec { margin-left:auto; font-size:var(--small); letter-spacing:.08em }
+.fighter-car { position:relative; width:100%; height:31vh; pointer-events:none; z-index:0 }
+.fighter-car::before { content:''; position:absolute; inset:-6% -5%; background:#070e2677; clip-path:var(--cut); z-index:-1 }
+.fighter[data-seat="2"] .fighter-car::before {
+  clip-path:polygon(0 30%,100% 0,45% 25%,100% 15%,10% 55%,100% 28%,0 100%);
+  background:repeating-linear-gradient(-12deg,#11163199 0 7px,transparent 7px 11px)
+}
+.fighter[data-seat="3"] .fighter-car::before {
+  clip-path:none; transform:rotate(-8deg) skew(-16deg); background:repeating-conic-gradient(#09122560 0 25%,transparent 25% 50%) 0 0/5vw 5vw
+}
+.fighter[data-seat="4"] .fighter-car::before {
+  clip-path:none; transform:rotate(-10deg); background:repeating-linear-gradient(110deg,transparent 0 10px,#090e2166 10px 20px) 0 30%/100% 36% no-repeat,
+  repeating-linear-gradient(70deg,transparent 0 10px,#090e2166 10px 20px) 0 75%/100% 36% no-repeat
+}
+.fighter-car svg { display:block; margin:auto; height:100%; width:93%; filter:drop-shadow(0 .7vh 0 #090d1d60) }
+.fighter:nth-child(even) .fighter-car svg { scale:-1 1 }
+#shell.faceoff .fighter .option {
+  display:grid; grid-template-columns:auto 1fr auto; align-items:center; width:73%; padding:.2vh .5vw;
+  border:0; box-shadow:none; color:var(--paper); background:#090e1ce8; transform:skew(-3deg);
+}
+#shell.faceoff .fighter .option b { display:none }
+#shell.faceoff .fighter .option strong { font:italic 800 var(--menu)/.97 var(--type); letter-spacing:-.045em }
+#shell.faceoff .fighter .option span { color:var(--seat); line-height:.8 }
+#shell.faceoff .fighter .option+.option { background:#141b2b; color:var(--seat) }
+#shell.faceoff .fighter .option+.option strong { font-size:var(--body); letter-spacing:.02em }
+#shell.faceoff .fighter .option:is(:focus-visible,:hover):enabled { box-shadow:inset 0 -.3vh var(--seat) }
+#shell.faceoff .fighter .option:disabled { opacity:1 }
+.fighter-inks, .fighter-stats { display:flex; width:73%; gap:.24vw }
+#shell.faceoff .fighter-inks button { flex:1; background:var(--chip); height:1.8vh; padding:0; border:0; box-shadow:none; transform:skew(-11deg) }
+#shell.faceoff .fighter-inks .chosen, #shell.faceoff .fighter-inks button:hover { outline:2px solid var(--paper); z-index:1 }
+.fighter-stats { gap:.8vw; font-size:var(--micro); letter-spacing:.06em }
+.fighter-stats span { flex:1; border-bottom:.4vh solid; border-image:linear-gradient(90deg,var(--seat) var(--rating),#ffffff21 var(--rating)) 1; padding-bottom:.35vh }
+#shell .fighter .fighter-ready {
+  width:42%; text-align:center; padding:.55vh .3vw; background:var(--seat); border:none;
+  color:#080d19; font-size:var(--body); transform:skew(-7deg); box-shadow:none;
+}
+#shell .fighter .fighter-ready:is(:focus-visible,:hover) { background:var(--paper) }
+.fighter-keys { font-size:var(--micro); letter-spacing:.1em }
+.fighter.locked .fighter-car::after {
+  position:absolute; content:'READY'; color:#fff7d7; background:#0b1022e6; border:.5vh double; font:italic 800 var(--menu)/1 var(--type);
+  right:15%; bottom:6%; transform:rotate(-11deg); padding:.05em .3em; box-shadow:.35vw .45vh var(--seat)
+}
+.vs-ink { position:absolute; left:50%; top:41%; transform:translate(-50%,-50%) skew(5deg); width:min(13vw,23vh); pointer-events:none }
+.vs-ink svg { display:block; width:100% }
+#shell .battle-guide { position:absolute; text-align:center; width:100%; bottom:1.8vh; font-size:var(--small); letter-spacing:.085em }
+.arena[data-count="3"] .fighter-car { height:24vh }
+.arena[data-count="3"] .fighter:nth-child(2) { margin:1vh 0 0 }
+.arena[data-count="3"] .vs-ink { top:0; width:6vw; left:33.3% }
+.arena[data-count="3"] .fighter-meta { width:90% }
+.arena[data-count="3"] .fighter-spec { font-size:var(--micro) }
+#shell .arena[data-count="3"] .fighter .option strong { font-size:var(--item) }
+.arena[data-count="4"] .vs-ink { width:min(9vw,14vh); top:50% }
+.arena[data-count="4"] .fighter {
+  display:grid; grid-template-columns:45% 45%; grid-template-rows:5vh 5vh 4vh 2vh 3.5vh 4vh 2vh;
+  gap:1vh 1vw; align-content:center; justify-items:center
+}
+.arena[data-count="4"] .fighter::after { font-size:min(28vh,23vw) }
+.arena[data-count="4"] .fighter-meta { grid-column:1/-1; width:94% }
+.arena[data-count="4"] .fighter-car { grid-column:1; grid-row:2/7; height:100% }
+.arena[data-count="4"] .fighter-car svg { width:100% }
+.arena[data-count="4"] .fighter>:is(.option,.fighter-inks,.fighter-stats,.fighter-ready) { grid-column:2 }
+#shell.faceoff .arena[data-count="4"] .fighter .option, .arena[data-count="4"] :is(.fighter-inks,.fighter-stats) { width:100% }
+#shell.faceoff .arena[data-count="4"] .fighter .option strong { font-size:var(--value) }
+#shell.faceoff .arena[data-count="4"] .fighter .option+.option strong { font-size:var(--small) }
+#shell.faceoff .arena[data-count="4"] .fighter-ready { width:95%; font-size:var(--small) }
+.arena[data-count="4"] .fighter-keys { grid-column:1/-1; color:#fff; text-shadow:0 1px 3px #000 }
+.arena[data-count="4"] .fighter-stats, .arena[data-count="4"] .fighter-keys { background:var(--black); padding:0 .25vw }
+.arena[data-count="4"] .fighter.locked .fighter-car::after { font-size:var(--value) }
+#shell.local-grid .atlas-stops, #shell.local-grid .atlas-best { display:none }
+#shell.local-grid .atlas-map { bottom:18vh }
+.grid-rules { position:absolute; left:4vw; right:4vw; bottom:17vh; display:flex; gap:.6vw; align-items:center; padding:1vh 0; background:#081021e6 }
+.grid-rules>b { color:var(--ink); font-size:var(--small); padding:0 .6vw }
+#shell.local-grid .grid-rules .option { display:grid; grid-template-columns:auto auto 1fr auto; flex:1; gap:.3vw; padding:.65vh .4vw; background:#192338; border:0; box-shadow:none }
+#shell.local-grid .grid-rules .option b { font-size:var(--micro); letter-spacing:.04em }
+#shell.local-grid .grid-rules .option strong { font-size:var(--small) }
+#shell.local-grid .grid-rules .option span { font-size:var(--body); color:var(--ink) }
+#shell.local-grid .grid-rules .option:is(:hover,:focus) { background:var(--ink); color:#071323 }
+#shell.local-grid .grid-rules .option:is(:hover,:focus) span { color:inherit }
+@media(prefers-reduced-motion:no-preference) {
+  .fighter-car svg { animation:plate-in .21s ease-out }
+  .fighter.locked .fighter-car::after,.all-ready .vs-ink svg { animation:stamp-in .23s ease-out }
+  @keyframes plate-in { from { translate:-12% 0; opacity:.3 } }
+  @keyframes stamp-in { from { scale:1.65; opacity:.25 } }
+}
+
+#shell.assemble .option { grid-template-columns:1fr auto 52% auto }
+#shell.assemble .option strong { font-size:var(--body) }
+#shell.assemble .seat-row .option { width:100% }
+#shell.local-grid .battle-step { margin-right:0; color:var(--ink) }
+#shell.local-grid .atlas-counter { margin-left:auto }
+#shell.local-grid .atlas-filters { left:48vw; width:36vw }
+.fighter .model-badge {
+  display:inline-block; margin-left:.21em; padding:.03em .24em; color:var(--seat); font-size:.8em!important;
+  font-style:italic; line-height:1!important; transform:skew(-9deg); letter-spacing:-.035em;
+}
+.fighter[data-car="shinkai-rs"] .model-badge { background:var(--seat); color:#080e1c }
+.fighter[data-car="kanjo-r"] .model-badge { transform:skew(-18deg) rotate(-8deg); text-shadow:.06em .045em #e22346 }
+.fighter[data-car="strada-evo"] .model-badge { border-bottom:.09em double; font-size:.65em!important; letter-spacing:.045em }
+.fighter[data-car="breaker-gt"] .model-badge { -webkit-text-stroke:.035em; letter-spacing:.04em; border-inline:.06em solid }
+.fighter[data-car="vector-s"] .model-badge { background:repeating-linear-gradient(0deg,var(--seat) 0 4px,transparent 4px 5px); color:transparent; background-clip:text }
+.fighter[data-car="solstice-lm"] .model-badge { border-top:.06em solid; letter-spacing:.055em }
+#shell.faceoff .fighter .option strong .model-badge { color:var(--seat); padding:.02em .15em }
+#shell.faceoff .fighter[data-car="shinkai-rs"] .option strong .model-badge { color:#080e1c }
+#shell.faceoff .fighter[data-car="vector-s"] .option strong .model-badge { color:transparent }
+#shell.faceoff .arena[data-count="3"] .fighter .option+.option strong { font-size:var(--small) }
+#shell.faceoff .arena[data-count="3"] .fighter .option strong { font-size:min(4.5vh,2.55vw) }
+#shell.faceoff .arena[data-count="4"] .fighter .option strong { font-size:min(3.5vh,1.8vw) }
+#shell.faceoff .arena[data-count="4"] .fighter .option span { font-size:var(--body) }

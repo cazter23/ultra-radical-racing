@@ -1,0 +1,224 @@
+/* Bay 07 — dark parts book, orange index tabs and carbon-copy order slip. */
+#shell.picker .picker-panel {
+  --cyan: #ff793d;
+  --magenta: #ffb168;
+  --yellow: #ffe2a3;
+  background: linear-gradient(115deg,#151e2afa,#090e18eb);
+  border: 0;
+  border-left: .4vh solid #ff6735;
+  padding: 1.3vh 1vw;
+  scrollbar-width: thin;
+  scrollbar-color: #ff7436 #182334;
+  gap: .32vh;
+}
+#shell.picker h1 {
+  display: flex; align-items: center; justify-content: space-between;
+  font: italic 800 5vh/.95 var(--type);
+  color: #fff4d7;
+}
+#shell.picker h1::after {
+  content: 'BAY 07';
+  font: 800 italic 2.6vh/1 var(--type);
+  background: #ff753d; color: #111526; padding: .3vh .65vw; transform: skew(-9deg);
+}
+#shell.picker .bars { gap: .45vh .6vw }
+#shell.picker .bars > i { height: 1.15vh }
+#shell.picker .mod-tabs button { padding-block: .7vh }
+#shell.picker .mod-tabs button.active { background: #ff7737; color: #100f1a }
+#shell.picker .option { padding-block: .6vh }
+#shell.picker .swatches button { height: 3.1vh; box-shadow: inset 0 0 0 1px #fff3 }
+#shell.picker .swatches small.price { inset: auto 0 0 auto; padding: 0 .18vw; color: #fff5cd }
+#shell.picker .swatches button.chosen { outline-color: #fff3c8; transform: translateY(-.25vh) }
+#shell.picker .mod-panel[data-section=tune] {
+  background: repeating-linear-gradient(90deg,#7bffd216 0 1px,transparent 1px 5%), #081e22;
+  padding: 1vh .4vw; --cyan: #68ffc6;
+}
+#shell.picker .mod-panel[data-section=tune]::before {
+  content: 'ECU   /   PERFORMANCE';
+  font: 700 var(--small)/1 var(--type); color: var(--cyan); letter-spacing: .14em;
+}
+#shell.picker .option :is(.rim-print,.body-print) {
+  display: inline-block; width: 4.7vh; vertical-align: middle; margin-right: .3vw;
+}
+#shell.picker .option .body-print { width: 4.4vw }
+#shell.picker :is(.rim-print,.body-print) svg { display: block; width: 100% }
+#shell.picker .cards button { --brand: #56eeff; --angle: -10deg }
+#shell.picker .cards #kanjo-r { --brand: #ff5269; --angle: -19deg }
+#shell.picker .cards #breaker-gt { --brand: #ff853d; --angle: 0deg }
+#shell.picker .cards #strada-evo { --brand: #ffe448; --angle: -15deg }
+#shell.picker .cards :is(#vector-s,#solstice-lm) { --brand: #c1afff; --angle: -6deg }
+#shell.picker .cards .make-badge {
+  width: min(5vw,9vh); padding: .5vh .4vw; color: #101525; background: var(--brand);
+  clip-path: polygon(10% 0,100% 0,90% 100%,0 100%);
+}
+.make-badge svg, .model-name svg { width: 100%; display: block }
+#shell.picker .cards .model-lettering { display: grid; gap: .35vh; text-align: left; min-width: 0 }
+#shell.picker .cards .model-lettering small { font: 700 1.8vh/1 var(--type); letter-spacing: .22em }
+.model-name { display: block; width: min(10.5vw,18vh); transform: skew(var(--angle)) }
+.model-name svg { height: 3.6vh }
+#breaker-gt .model-name svg { height: 3.2vh }
+#kanjo-r .model-name { transform: rotate(-5deg) skew(var(--angle)); width: min(8vw,14vh) }
+#solstice-lm .model-name { transform: scaleY(.8) skew(var(--angle)) }
+#shell.picker .model-series {
+  align-self: center; color: var(--brand); border-bottom: .45vh solid;
+  font: italic 800 3.8vh/.9 var(--type); transform: skew(-9deg);
+}
+#shell.picker .cards button.chosen :is(.make-badge,.model-series) { color: #111424 }
+#shell.picker .cards button.chosen .make-badge { background: #fff5dc }
+#shell.picker .cards button { min-width: 0; padding-inline: 1vw; font-style: italic }
+#shell.picker .cards button.chosen { background: var(--brand); color: #141320; box-shadow: none }
+#shell.picker .cards button:focus { outline: .36vh solid #fff3c9; outline-offset: -.36vh }
+#shell.picker .cards .price { transform: rotate(-4deg); background: #fff1bc; color: #161329 }
+#shell.picker .cards::before { display: none }
+#shell.picker .primary { background: #fff2cd; color: #111525 }
+#shell.picker .primary:focus { background: #ff7536; color: #141525 }
+.work-order, .paid-mark {
+  position: absolute; top: 12vh; right: 2vw; padding: 1.3vh 1vw;
+  color: #11172a; background: #fff2cf; transform: rotate(2deg);
+  box-shadow: 0 1vh 2vh #03071c55; font: 600 var(--small)/1.3 var(--type);
+}
+.work-order { width: 19vw; max-height: 32vh; overflow-y: auto; scrollbar-width: thin }
+.work-order:empty { display: none }
+.work-order strong { font: italic 800 var(--value)/1 var(--type) }
+.work-order div { display: flex; justify-content: space-between; gap: .4vw }
+.work-order div:last-child { border-top: 1px dashed; padding-top: .6vh; margin-top: .6vh }
+.paid-mark { color: #c83819; border: .6vh double; font-size: 5vh; transform: rotate(-9deg) }
+
+/* Receiver and room roster */
+#shell:is(.mp-online,.mp-lobby) { --cyan: #8cffed; --magenta: #477bff }
+#shell:is(.mp-online,.mp-lobby) h1 {
+  font-style: italic; border: 0; padding-left: 0; letter-spacing: -.03em;
+}
+#shell.mp-online .list { padding: 1.8vh 1vw; background: #050d22ee; border-bottom: .6vh solid #377dff }
+#shell.mp-online aside.mp-card {
+  background: linear-gradient(150deg,#173c83,#0a1736 60%); border: 0; border-top: .65vh solid #8cffed;
+  overflow-y: auto; max-height: 76vh; scrollbar-width: thin;
+}
+#shell.mp-online aside.mp-card .relay-wave { display: block; color: #8cffed }
+.relay-wave svg { width: 100%; height: 13vh; display: block }
+#shell.mp-lobby .mp-code-hero strong { font-family: monospace; color: #aaffcb; letter-spacing: .16em }
+#shell.mp-lobby aside.mp-card .mp-player-row {
+  background: linear-gradient(105deg,color-mix(in srgb,var(--p-accent) 20%,#071329),#081022);
+  border-left: .45vh solid var(--p-accent);
+}
+#shell.mp-lobby .driver-pass {
+  display: inline-flex; align-items: center; gap: .5vw; color: var(--p-accent);
+  font: italic 800 4vh/1 var(--type); border-right: .2vh dashed; padding-right: .6vw;
+}
+.driver-pass svg { width: 3.9vh }
+#shell.mp-lobby .mp-player-head .mp-peer-meta { margin-left: auto }
+#shell.mp-lobby .mp-track-preview { position: relative; isolation: isolate; overflow: hidden }
+#shell.mp-lobby .relay-course { position: absolute; inset: 0; z-index: -1; opacity: .55 }
+#shell.mp-lobby .relay-course svg { width: 100%; height: 100% }
+#shell.mp-lobby .mp-track-meta { text-shadow: 0 1px 4px #000, 0 0 8px #000 }
+#shell.mp-lobby .ready-pill.ready { transform: rotate(-4deg); border: 2px solid; border-radius: 0 }
+
+/* Dash-mounted controls */
+#shell.settings { --cyan: #9bffce; --magenta: #ff7e3a }
+#shell.settings h1 { border: 0; padding: 0; font-style: italic; letter-spacing: -.04em }
+#shell.settings .settings-tabs button.active { background: #a4ffcc; color: #0b1a1d }
+#shell.settings aside.settings-detail {
+  border: .55vh solid #263343; border-radius: 1vh; background: #0b201ff5;
+  box-shadow: inset 0 0 0 .28vh #070d18,0 1vh 3vh #0006; max-height: 58vh;
+  overflow-y: auto; scrollbar-width: thin; scrollbar-color: #85edc9 #16272b;
+}
+#shell.settings .instrument {
+  display: block; color: #99ffd2;
+  background: repeating-linear-gradient(#9affd311 0 1px,transparent 1px 1.4vh),
+              repeating-linear-gradient(90deg,#9affd311 0 1px,transparent 1px 1.4vh),#071619;
+}
+.instrument svg { width: 100%; height: 14vh; display: block }
+#shell.settings .option.metered::after {
+  mask-image: repeating-linear-gradient(90deg,black 0 .7vw, transparent .7vw .84vw);
+}
+#shell.settings .settings-panel { scrollbar-width: thin; scrollbar-color: #9bffce #142126 }
+
+/* Race interruption */
+#shell.pause {
+  backdrop-filter: saturate(.38);
+  background: radial-gradient(#060a1670 .8px, transparent 1px) 0 0 / 4px 4px,
+              linear-gradient(104deg,#090c1cf7 5%,#090d1dda 42%,transparent 42.2%);
+}
+#shell.pause h1 {
+  background: #eeff40; color: #111526; font: italic 800 min(10vw,16vh)/.86 var(--type);
+  transform: rotate(-3deg); padding: .5vh 2vw 1.5vh 1vw; border: 0; text-shadow: none;
+  clip-path: polygon(2% 0,100% 0,94% 100%,0 100%);
+}
+#shell.pause:has(.mp-live-note) h1 { background: #ff5635 }
+#shell.pause .mp-live-note { max-width: 31vw; font-size: var(--body) }
+.race-interrupt { display: flex; gap: .4vw 1vw; flex-wrap: wrap; max-width: 33vw; font: 600 var(--value)/1 var(--type) }
+.race-interrupt strong { width: 100%; font-style: italic; color: var(--cyan) }
+#shell.pause .list { gap: 1vh }
+
+/* Finish edition */
+#shell.results article { --paper: #ccfaff; gap: 1vh }
+#shell.results article[data-finish=win] { --paper: #ffdb42 }
+#shell.results article[data-finish=podium] { --paper: #ff9564 }
+.finish-print {
+  position: absolute; inset: 0 100% 0 auto; width: 51vw; overflow: hidden;
+  isolation: isolate; background: #f7edd4; color: #131426;
+}
+.finish-scene { position: absolute; inset: 40% 0 0; background: #222442; z-index: -2 }
+.finish-scene svg { filter: saturate(.7) contrast(1.15) }
+.finish-print::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: radial-gradient(#12162940 .85px,transparent 1px) 0 0 / 4px 4px;
+}
+.press-name {
+  position: absolute; left: 5%; top: 3%; width: 90%; display: flex; align-items: center;
+  justify-content: space-between; padding-bottom: .5vh; border-block: .55vh solid;
+  font: italic 800 min(4vw,7vh)/1 var(--type); letter-spacing: -.05em;
+}
+#shell .press-name small { max-width: 37%; text-align: right; font: 900 min(1.25vw,2.2vh)/1.2 sans-serif }
+#shell.results .ink-place {
+  position: absolute; left: 9%; top: 15%; width: 58%; transform: skew(-11deg);
+  padding: 0; color: #101323; filter: drop-shadow(.8vh .8vh 0 var(--paper));
+}
+.ink-place svg { width: 100%; display: block; height: 38vh }
+.ink-place::after {
+  content: ''; position: absolute; inset: 0 -60% 0 105%;
+  background: repeating-conic-gradient(#14162a 0 25%,transparent 0 50%) 0 0 / 6vh 6vh;
+  mask-image: linear-gradient(140deg,#000 15%,transparent 66%);
+}
+.ink-stamp {
+  position: absolute; left: 39%; top: 47%; transform: rotate(-9deg);
+  background: var(--paper); border: .85vh double; padding: .5vh 1vw;
+  font: italic 800 min(3.55vw,6.2vh)/1 var(--type); box-shadow: .55vh .6vh #101323;
+}
+[data-finish=podium] .finish-scene { top: 28%; clip-path: polygon(0 29%,100% 0,100% 100%,0 100%) }
+#shell.results [data-finish=podium] .ink-place { left: 32%; transform: rotate(4deg) skew(-9deg) }
+[data-finish=podium] .ink-stamp { left: 7%; top: 43% }
+[data-finish=finish] .finish-scene { top: 15% }
+#shell.results [data-finish=finish] .ink-place { top: 35%; width: 45%; color: #fff1cc; filter: drop-shadow(.7vh .7vh #14162a) }
+[data-finish=finish] .ink-stamp { top: 63%; transform: rotate(-4deg) }
+.press-ticker {
+  position: absolute; bottom: 4%; width: 92%; left: 4%; padding: 1vh 1vw;
+  background: #fff1d6; display: flex; justify-content: space-between;
+  border-block: .4vh dashed; font: 700 min(1.9vw,3.3vh)/1 var(--type);
+}
+.finish-print:has(.local-places) .press-ticker { bottom: 12% }
+.finish-print .local-places { position: absolute; bottom: 0; width: 100%; justify-content: center; color: white }
+#shell.results h2 { font-style: italic; color: var(--paper) }
+#shell.results .payout { border: none; border-top: .3vh dashed #111a29; background: #fff3d5; color: #111a29 }
+#shell.results .payout :is(strong,b,.payout-total,.payout-bank) { color: #131b30 }
+#shell.results .payout-risk .pos { color: #007052 }
+#shell.results .payout-risk .neg { color: #bf361d }
+#shell.results .reward .stamp { transform: rotate(-3deg); background: var(--paper) }
+#shell.results article .list { gap: 2vw; flex-wrap: wrap }
+
+#shell.picker .buy-bar:empty { display: none }
+#shell.picker .buy-bar:not(:empty) {
+  position: sticky; bottom: 0; z-index: 2; padding-block: .4vh; background: #101624;
+}
+#shell.settings .option[data-toggle] strong::before {
+  content: ''; display: inline-block; width: 2.5vh; height: 1.2vh;
+  margin-right: .5vw; border: 1px solid currentColor;
+  background: linear-gradient(90deg,currentColor 45%, transparent 45%);
+}
+#shell.settings .option[data-toggle=true] strong::before {
+  background: linear-gradient(90deg,transparent 55%, currentColor 55%);
+}
+#shell.settings .option[data-toggle=true]:not(:focus) strong { color: #9bffce }
+#shell.settings .settings-detail:has(.settings-controls-ref:not([hidden])) .instrument svg { height: 8vh }
+.local-places { display: flex; gap: 1vw; margin-bottom: 1.6vh; font: italic 800 var(--value)/1 var(--type) }
+.local-places span { background: #0b1022; padding: .5vh 1vw; border-bottom: .6vh solid #fff2d6 }

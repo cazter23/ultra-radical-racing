@@ -122,6 +122,20 @@ function detectKeyPreset(b: KeyBindings): KeyPreset {
   return 'custom';
 }
 
+function instrument(tab: SettingsTabId) {
+  const drawings = {
+    graphics: '<path d="M20 12H280V85H20ZM119 94H181M150 85V94M20 70L108 28L162 62L204 39L280 69M85 85L145 52M224 85L159 56"/><circle cx="239" cy="31" r="11"/>',
+    audio: Array.from({ length: 30 }, (_, i) => {
+      const h = 10 + 54 * Math.abs(Math.sin(i * .37) * Math.cos(i * .71));
+      return `<path stroke-width="6" stroke-dasharray="4 3" d="M${20 + i * 9} 84v-${h}"/>`;
+    }).join(''),
+    camera: '<path d="M15 17H51V42H15ZM51 24L64 17V42L51 35M65 31L211 66M65 31L212 10M165 79V61L195 55L213 36H248L263 56L286 64V79H268M234 79H202M205 55H256"/><circle cx="188" cy="78" r="12"/><circle cx="253" cy="78" r="12"/>',
+    controls: '<path d="M8 24H151V82H8ZM15 36H142M15 52H142M15 68H142" stroke-dasharray="11 3"/><path d="M190 29Q198 12 218 25H252Q272 12 280 29L291 75Q289 96 265 72L257 62H213L203 75Q179 96 180 73ZM199 42H221M210 31V53"/><circle cx="256" cy="48" r="4"/><circle cx="268" cy="37" r="4"/>',
+    gameplay: '<path d="M19 87A78 78 0 0 1 175 87M97 87L149 41M31 85H45M97 21V36M48 39L60 51M153 85H163M201 19V91M201 20H278L264 38L278 55H201M220 20V55M242 20V55M201 38H264"/>',
+  };
+  return `<svg viewBox="0 0 300 100" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">${drawings[tab]}</svg>`;
+}
+
 export function settings() {
   let activeTab: SettingsTabId = 'graphics';
   let cancelListen: (() => void) | null = null;
@@ -168,7 +182,8 @@ export function settings() {
     const detailDesc = el('p', 'settings-desc', '');
     const detailNote = el('p', 'settings-note', '');
     const controlsWrap = el('div', 'settings-controls-ref');
-    detail.append(detailTitle, detailDesc, detailNote, controlsWrap);
+    const diagram = el('span', 'instrument');
+    detail.append(diagram, detailTitle, detailDesc, detailNote, controlsWrap);
 
     const setDetail = (title: string, desc: string, note = '') => {
       detailTitle.textContent = title;
@@ -187,11 +202,13 @@ export function settings() {
       note = '',
     ) => {
       const opt = option(name, values, current, v => {
+        if (typeof v === 'boolean') opt.dataset.toggle = String(v);
         applyValue(v);
         ctx.applySettings();
         ctx.playUiSfx?.('step', ratio(values, v));
         setDetail(name, desc, note);
       }, label);
+      if (typeof current === 'boolean') opt.dataset.toggle = String(current);
       opt.addEventListener('focus', () => setDetail(name, desc, note));
       opt.addEventListener('pointerenter', () => setDetail(name, desc, note));
       return opt;
@@ -509,6 +526,7 @@ export function settings() {
         btn.classList.toggle('active', isActive);
         btn.setAttribute('aria-selected', String(isActive));
       }
+      diagram.innerHTML = instrument(activeTab);
       panel.replaceChildren(list(...buildRows(activeTab)));
       controlsWrap.hidden = activeTab !== 'controls';
       if (activeTab === 'controls') renderControlsRef();

@@ -1,3 +1,5 @@
+import { CREWS } from '../../car/crews';
+import { MARQUES } from '../circuit';
 import { carRatings, getCar, ROSTER } from '../../car/cars';
 import { PAINTS, resolveLoadout, type CarLoadout } from '../../car/customization';
 import { buildMultiplayerSetup } from '../../game/raceSetup';
@@ -140,7 +142,7 @@ export function onlineRoomScreen(initialNotice = '', initialCode = ''): Screen {
   let probeRevision = 0;
   let probeAbort: AbortController | null = null;
   const prefillCode = normalizeRoomCode(initialCode);
-  const scr = screen('board mp-online', 'Online / Lab Room', (body, ctx) => {
+  const scr = screen('board mp-online', 'Online Battle', (body, ctx) => {
     closeActiveRelay();
     mounted = true;
     busy = false;
@@ -348,8 +350,14 @@ export function onlineRoomScreen(initialNotice = '', initialCode = ''): Screen {
     });
     advancedBtn.setAttribute('aria-expanded', 'false');
     const card = el('aside', 'mp-card');
-    card.append(
-      el('h2', '', 'Multi-PC Room Code'),
+    const radio = el('span', 'relay-wave');
+    radio.innerHTML = `<svg viewBox="0 0 300 78" aria-hidden="true">
+      <g fill="none" stroke="currentColor" stroke-width="2">
+      ${[12,23,34].map(r => `<path d="M${150-r*.7} ${36-r*.7}a${r} ${r} 0 0 0 0 ${r*1.4}M${150+r*.7} ${36-r*.7}a${r} ${r} 0 0 1 0 ${r*1.4}"/>`).join('')}
+      <path d="M0 42H31L37 32L42 51L49 18L56 64L62 36L67 42H105M195 42H225L232 18L239 62L244 35L250 46L256 42H300M134 77L150 36L166 77M139 64H161"/>
+      </g><circle cx="150" cy="36" r="5" fill="#ff6239"/></svg>`;
+    card.append(radio,
+      el('h2', '', 'Room channel'),
       el('p', 'mp-note', 'Everyone opens this website. Host a room, share the code, and have your friends join. Up to 4 players, each on their own computer.'),
       el('p', 'mp-note', 'Host: keep this game tab open during the race. If the school blocks the connection, ask school IT to allow the site.'),
       retryBtn, advancedBtn, advanced,
@@ -638,7 +646,7 @@ export function mpLobbyScreen(relay: RelayClient): Screen {
       const pingEl = el('small', 'mp-ping', '');
       pingEl.hidden = true;
       peerMeta.append(readyPill, pingEl);
-      head.append(badge, peerMeta);
+      head.append(el('span', 'driver-pass'), badge, peerMeta);
       row.append(head);
 
       const miniStats = createCarMiniStats();
@@ -743,6 +751,23 @@ export function mpLobbyScreen(relay: RelayClient): Screen {
           carId: p.loadout?.carId ?? roster[0].id,
           slots: { ...p.loadout?.slots, paint: p.loadout?.slots?.paint ?? paintIds[0] },
         };
+        const pass = handle.row.querySelector<HTMLElement>('.driver-pass')!;
+        const crew = CREWS.find(c => 'livery:' + c.id === peerLoadout.slots.livery);
+        const key = idx + ':' + (crew?.id ?? peerLoadout.carId);
+        if (pass.dataset.key !== key) {
+          pass.dataset.key = key;
+          const marks = {
+            apex: 'M0 31L23 1H34L13 31ZM20 31L40 1H48L65 31H51L43 17L34 31Z',
+            redshift: 'M0 31L16 1H29L13 31ZM18 31L34 1H47L31 31ZM36 31L52 1H65L49 31Z',
+            pixel: 'M1 1H17V12H28V1H39V12H50V1H65V31H50V21H39V31H28V21H17V31H1Z',
+          };
+          const make = MARQUES[peerLoadout.carId];
+          const path = crew ? marks[crew.id] : make?.[1];
+          pass.title = crew?.name ?? make?.[0] ?? 'Independent';
+          pass.textContent = String(idx + 1).padStart(2, '0');
+          if (path) pass.insertAdjacentHTML('beforeend',
+            `<svg viewBox="0 0 66 34" fill="currentColor" aria-hidden="true"><path d="${path}"/></svg>`);
+        }
         handle.miniStats.update(peerLoadout, fair);
 
         if (isSelf) {

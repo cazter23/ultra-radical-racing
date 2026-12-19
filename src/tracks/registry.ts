@@ -2,13 +2,16 @@
 // Mesh selection (buildTrackMesh vs buildNetworkMesh) stays keyed off the returned route type.
 import type { BiomeThemeId, LookPresetId } from '../render/lookPresets';
 import type { DrivingRoute } from '../track/DrivingRoute';
+import { ARASHI_DAM_TRACK } from '../track/arashiDamDef';
 import { ELEVATION_TRACK } from '../track/elevationTrackDef';
 import { FlatRoute } from '../track/FlatRoute';
 import { JUNCTION_TRACK } from '../track/junctionTrackDef';
 import { KUROGANE_RIDGE_TRACK } from '../track/kuroganeRidgeDef';
+import { MINATO_INTERCHANGE_TRACK } from '../track/minatoInterchangeDef';
 import { NetworkRoute } from '../track/NetworkRoute';
 import { SHINKAI_BAY_TRACK } from '../track/shinkaiBayDef';
 import { TEST_TRACK } from '../track/testTrackDef';
+import { YOTSUBA_METRO_TRACK } from '../track/yotsubaMetroDef';
 import type { CityDecorator, DistrictPass, DistrictPasses, NetworkRouteDefinition } from '../track/route';
 
 export interface TrackDef {
@@ -115,6 +118,50 @@ const trackDefs: readonly TrackDef[] = [
     build: () => new NetworkRoute(KUROGANE_RIDGE_TRACK),
     defaultLaps: 3,
     tags: ['city', 'coastal'],
+  },
+  {
+    id: 'c3-minato-interchange',
+    name: 'Minato Freight & Interchange',
+    poster: { image: 'circuits/minato-interchange.webp', subtitle: 'Daylight harbour interchange' },
+    selectable: true,
+    colour: '#f59e0b',
+    description: 'Three-tier sunlit harbour interchange, rail-yard vs flyover split and container quay jump.',
+    biome: 'harbour',
+    defaultLook: 'daylight',
+    crewLiveries: true,
+    rivalPace: 'competitive',
+    build: () => new NetworkRoute(MINATO_INTERCHANGE_TRACK),
+    defaultLaps: 3,
+    tags: ['city', 'harbour'],
+  },
+  {
+    id: 'c4-arashi-dam',
+    name: 'Arashi Dam & Canyon',
+    poster: { image: 'circuits/arashi-dam.webp', subtitle: 'Dusk hydro-dam & canyon' },
+    selectable: true, colour: '#7c5cff',
+    description: 'High-altitude canyon climb, narrow hydro-dam crest, twin split tunnels and spillway plunge.',
+    biome: 'coastal',
+    defaultLook: 'dusk',
+    crewLiveries: true,
+    rivalPace: 'competitive',
+    build: () => new NetworkRoute(ARASHI_DAM_TRACK),
+    defaultLaps: 3,
+    tags: ['city', 'coastal'],
+  },
+  {
+    id: 'c5-yotsuba-metro',
+    name: 'Yotsuba Metro Circuit',
+    poster: { image: 'circuits/yotsuba-metro.webp', subtitle: 'Golden-hour metro & rail trench' },
+    selectable: true,
+    colour: '#eab308',
+    description: 'Tight golden-hour street & rail-trench circuit, 3D-stacked split, Central Station hairpin and Golden Overpass hop.',
+    biome: 'neoTokyo',
+    defaultLook: 'goldenHour',
+    crewLiveries: true,
+    rivalPace: 'competitive',
+    build: () => new NetworkRoute(YOTSUBA_METRO_TRACK),
+    defaultLaps: 4,
+    tags: ['city', 'technical'],
   },
 ];
 

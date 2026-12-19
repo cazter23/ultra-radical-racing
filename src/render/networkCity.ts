@@ -32,7 +32,10 @@ import {
 } from './streetscape';
 import { emitHarbourIndustrialYard, emitMonorailViaduct, emitNeonTunnel, emitPedestrianSkybridge } from './infrastructure';
 import { emitAkibaRailViaduct } from './transitArt';
+import { emitArashiKit, reserveArashi } from './arashiKit';
 import { emitKuroganeKit, reserveKurogane } from './kuroganeKit';
+import { emitMinatoKit, reserveMinato } from './minatoKit';
+import { emitYotsubaKit, reserveYotsuba } from './yotsubaKit';
 import { kuroganePaddockCars, kuroganeSpectators } from './districtPasses/kuroganePaddock';
 import { kuroganeOverlookCars } from './districtPasses/kuroganeRidge';
 import { planNetworkCity, type NetworkCityPlan, type NetworkCityPlanOptions, type PavementStrip } from './cityPlan';
@@ -57,10 +60,14 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   const decorator = cityDecoratorFor(route.definition);
   const shinkai = decorator === 'shinkai-bay';
   const kurogane = decorator === 'kurogane-ridge';
+  const minato = decorator === 'minato-interchange';
+  const arashi = decorator === 'arashi-dam';
+  const yotsuba = decorator === 'yotsuba-metro';
   const area = plan.boulevard ? route.definition.startArea : undefined;
   // Tunnels (authored edge.tunnels with true 3D frames, or a guessed showcase tunnel). Authored tunnels get
   // the M4 architectural portals and a lane board with one arrow per lane (C1a-5).
   for (const t of plan.tunnels) {
+    if (arashi && t.edgeId === 'damTunnelWest') continue;
     if (!t.authored || !t.edgeId) {
       emitNeonTunnel(batches, t.frames, 0x00e8ff, 0xff36c6);
       continue;
@@ -179,9 +186,9 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   if (shinkai && area) emitBoulevard(batches,area);
   for (const p of plan.poles) emitPole(batches, p);
 
-  // Hero landmarks (kurogane-ridge renders its bespoke Observatory Spire inside kuroganeKit).
+  // Hero landmarks (kurogane-ridge, minato-interchange, arashi-dam & yotsuba-metro render their bespoke towers inside their kits).
   for (const lm of plan.landmarks) {
-    if (kurogane && lm.kind === 'broadcastSpire') continue;
+    if ((kurogane || minato || arashi || yotsuba) && lm.kind === 'broadcastSpire') continue;
     emitLandmark(batches, { daylightSpire: plan.boulevard, kind: lm.kind, x: lm.x, y0: lm.y0, z: lm.z, yaw: lm.yaw, scale: lm.scale });
   }
 
@@ -259,11 +266,17 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
   const seed = options.seed ?? RENDER.citySeed;
   const decor = createNetworkDecor(route, seed);
   const kurogane = cityDecoratorFor(route.definition) === 'kurogane-ridge';
+  const minato = cityDecoratorFor(route.definition) === 'minato-interchange';
+  const arashi = cityDecoratorFor(route.definition) === 'arashi-dam';
+  const yotsuba = cityDecoratorFor(route.definition) === 'yotsuba-metro';
   const plan = planNetworkCity(route, {
     ...options,
     reserve: (grid, roads) => {
       decor.reserve(grid, roads);
       if (kurogane) reserveKurogane(route, grid, roads);
+      if (minato) reserveMinato(route, grid, roads);
+      if (arashi) reserveArashi(route, grid, roads);
+      if (yotsuba) reserveYotsuba(route, grid, roads);
       options.reserve?.(grid, roads);
     },
   });
@@ -281,9 +294,26 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     upgradedUtilities = decor.plan.props.filter((_, i) => upgradeSet.has(i));
     decor.plan.props = decor.plan.props.filter((_, i) => !upgradeSet.has(i));
   }
+  if (arashi && decor.plan) {
+    // Keep Arashi Dam's mountain hydro canyon free of generic urban kiosks/canopies/parked cars,
+    // and clear S0 Powerhouse straight of extra floodlight masts so the Arch Dam vista stays clean.
+    decor.plan.props = decor.plan.props.filter(
+      p => (p.kind === 'floodlight' || p.kind === 'utility') && !(p.x > -24 && p.x < 24 && p.z > -255 && p.z < -25),
+    );
+  }
+  if (yotsuba && decor.plan) {
+    // Keep S0 concourse & S2 sunken rail cutting clear of generic sidewalk canopies/kiosks,
+    // and strip generic neon canopies across S1 market storefronts & S5 plaza planters.
+    decor.plan.props = decor.plan.props.filter(
+      p => p.kind !== 'canopy' && !(p.x >= -20 && p.x <= 20 && p.z >= -180 && p.z <= -10) && !(p.x >= 320 && p.x <= 435 && p.z >= -340 && p.z <= -120),
+    );
+  }
   const low = RENDER.gfxPreset === 'low';
   decor.decorate(batches, plan);
   if (kurogane) emitKuroganeKit(batches, route, low, plan);
+  if (minato) emitMinatoKit(batches, route, low, plan);
+  if (arashi) emitArashiKit(batches, route, low, plan);
+  if (yotsuba) emitYotsubaKit(batches, route, low, plan);
   options.decorate?.(batches, plan, route);
   const splitDynamic = Boolean(shinkai && !low);
   const harbour = plan.docks || plan.promenade

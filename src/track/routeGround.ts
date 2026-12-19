@@ -2,6 +2,9 @@
 import type { NetworkRoute } from './NetworkRoute';
 
 const BLOCKED_APRON_EXTRA = 2.0; // m ground apron past barricadeSetback (C1A-DESIGN §1.3)
+const TWIST_SUBDIVIDE_TRIGGER = 0.01; // subdivide curved sloped edges when quad slope twist > 1.0%
+const TARGET_STRIP_TWIST = 0.003; // target <= 0.3% slope twist per strip
+const MAX_CROSS_STRIPS = 16;
 
 export interface GroundTriangles {
   vertices: Float32Array;
@@ -116,31 +119,74 @@ export function buildRouteGroundMesh(route: NetworkRoute): GroundTriangles {
     if (internalViaEdges.has(edge.id)) continue;
     const mouthSamples = mouthSampleByEdge.get(edge.id);
     const m = edge.sampleCount;
-    const vLeft = new Uint32Array(m);
-    const vRight = new Uint32Array(m);
 
+    let maxTwist = 0;
+    for (let i = 0; i < m - 1; i++) {
+      const dy = Math.abs(edge.py[i + 1] - edge.py[i]);
+      if (dy <= 1e-6) continue;
+      const ds = Math.hypot(edge.px[i + 1] - edge.px[i], edge.pz[i + 1] - edge.pz[i]);
+      if (ds <= 1e-6) continue;
+      const dTheta = Math.hypot(-edge.planTz[i + 1] + edge.planTz[i], edge.planTx[i + 1] - edge.planTx[i]);
+      const w = Math.max(
+        edge.rightRibbonOffsets[i] - edge.leftRibbonOffsets[i],
+        edge.rightRibbonOffsets[i + 1] - edge.leftRibbonOffsets[i + 1],
+      );
+      const twist = (dy / ds) * ((w * dTheta) / ds);
+      if (twist > maxTwist) maxTwist = twist;
+    }
+    const strips = maxTwist > TWIST_SUBDIVIDE_TRIGGER
+      ? Math.min(MAX_CROSS_STRIPS, Math.max(2, Math.ceil(maxTwist / TARGET_STRIP_TWIST)))
+      : 1;
+
+    const rows = new Array<Uint32Array>(m);
     for (let i = 0; i < m; i++) {
       const px = edge.px[i], py = edge.py[i], pz = edge.pz[i];
       const rx = -edge.planTz[i], rz = edge.planTx[i];
-      const lx = px + rx * edge.leftRibbonOffsets[i];
-      const lz = pz + rz * edge.leftRibbonOffsets[i];
-      const rpx = px + rx * edge.rightRibbonOffsets[i];
-      const rpz = pz + rz * edge.rightRibbonOffsets[i];
-
+      const leftOff = edge.leftRibbonOffsets[i];
+      const rightOff = edge.rightRibbonOffsets[i];
       const isSeam = i === 0 || i === m - 1 || (mouthSamples?.has(i) ?? false);
-      const vl = isSeam ? addSeamVertex(lx, py, lz) : addRawVertex(lx, py, lz);
-      const vr = isSeam ? addSeamVertex(rpx, py, rpz) : addRawVertex(rpx, py, rpz);
-      vLeft[i] = vl;
-      vRight[i] = vr;
-      if (isSeam) {
-        edgeCornerIdx.set(`${edge.id}:${i}:left`, vl);
-        edgeCornerIdx.set(`${edge.id}:${i}:right`, vr);
+
+      if (isSeam || strips === 1) {
+        const lx = px + rx * leftOff;
+        const lz = pz + rz * leftOff;
+        const rpx = px + rx * rightOff;
+        const rpz = pz + rz * rightOff;
+        const vl = isSeam ? addSeamVertex(lx, py, lz) : addRawVertex(lx, py, lz);
+        const vr = isSeam ? addSeamVertex(rpx, py, rpz) : addRawVertex(rpx, py, rpz);
+        rows[i] = new Uint32Array([vl, vr]);
+        if (isSeam) {
+          edgeCornerIdx.set(`${edge.id}:${i}:left`, vl);
+          edgeCornerIdx.set(`${edge.id}:${i}:right`, vr);
+        }
+      } else {
+        const row = new Uint32Array(strips + 1);
+        for (let k = 0; k <= strips; k++) {
+          const off = leftOff + (rightOff - leftOff) * (k / strips);
+          row[k] = addRawVertex(px + rx * off, py, pz + rz * off);
+        }
+        rows[i] = row;
       }
     }
 
     for (let i = 0; i < m - 1; i++) {
-      // Upward (+Y) counter-clockwise winding viewed from +Y: (L0, R0, L1) and (R0, R1, L1).
-      indexList.push(vLeft[i], vRight[i], vLeft[i + 1], vRight[i], vRight[i + 1], vLeft[i + 1]);
+      const rowA = rows[i];
+      const rowB = rows[i + 1];
+      if (rowA.length === rowB.length) {
+        for (let k = 0; k < rowA.length - 1; k++) {
+          // Upward (+Y) counter-clockwise winding viewed from +Y: (L0, R0, L1) and (R0, R1, L1).
+          indexList.push(rowA[k], rowA[k + 1], rowB[k], rowA[k + 1], rowB[k + 1], rowB[k]);
+        }
+      } else if (rowA.length === 2) {
+        const l0 = rowA[0], r0 = rowA[1], kMax = rowB.length - 1, mid = kMax >> 1;
+        for (let k = 0; k < mid; k++) indexList.push(l0, rowB[k + 1], rowB[k]);
+        indexList.push(l0, r0, rowB[mid]);
+        for (let k = mid; k < kMax; k++) indexList.push(r0, rowB[k + 1], rowB[k]);
+      } else {
+        const l1 = rowB[0], r1 = rowB[1], kMax = rowA.length - 1, mid = kMax >> 1;
+        for (let k = 0; k < mid; k++) indexList.push(rowA[k], rowA[k + 1], l1);
+        indexList.push(rowA[mid], r1, l1);
+        for (let k = mid; k < kMax; k++) indexList.push(rowA[k], rowA[k + 1], r1);
+      }
     }
   }
 

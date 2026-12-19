@@ -1,0 +1,295 @@
+// Dynamic dusk motion rig for Arashi Dam & Canyon (`c4-arashi-dam`):
+// - Dusk aerial cable-car gliding across the gorge above S0/S1 at t ~ 16-22 s
+// - Animated intake warning beacons atop the 4 S3 Dam Crest intake towers
+// - Rotating ceiling ventilation fans inside `damTunnelWest`
+// - Lightweight UV-scrolling spillway water-foam ribbons down the 4 dam spillway chutes (zero particles)
+// Visual only, Node-safe, zero per-frame allocations, clean GPU disposal via `disposeCityGroup`.
+import * as THREE from 'three';
+import type { NetworkRoute } from '../track/NetworkRoute';
+import { edgeFrame } from './cityPlanning';
+import { Harbour } from './harbourArt';
+import { RENDER } from './renderConfig';
+import type { TransitRig } from './transitArt';
+import {
+  ARASHI_CABLEWAY_PATH,
+  ARASHI_INTAKE_TOWER_US,
+  ARASHI_PALETTE as P,
+  ARASHI_SPILLWAY_US,
+  ARASHI_TUNNEL_FAN_US,
+  headingOf,
+} from './districtPasses/arashiCommon';
+
+interface PathSeg {
+  x0: number;
+  y0: number;
+  z0: number;
+  dx: number;
+  dy: number;
+  dz: number;
+  len: number;
+  dStart: number;
+}
+
+function compilePath(pts: readonly (readonly [number, number, number])[]) {
+  const segs: PathSeg[] = [];
+  let total = 0;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [x0, y0, z0] = pts[i];
+    const [x1, y1, z1] = pts[i + 1];
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dz = z1 - z0;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    segs.push({ x0, y0, z0, dx, dy, dz, len, dStart: total });
+    total += len;
+  }
+  return { segs, total };
+}
+
+function samplePathInto(path: { segs: PathSeg[]; total: number }, dist: number, outPos: THREE.Vector3): number {
+  const d = Math.max(0, Math.min(path.total, dist));
+  for (const s of path.segs) {
+    if (d <= s.dStart + s.len || s === path.segs[path.segs.length - 1]) {
+      const f = (d - s.dStart) / s.len;
+      outPos.set(s.x0 + s.dx * f, s.y0 + s.dy * f, s.z0 + s.dz * f);
+      return Math.atan2(s.dx, s.dz);
+    }
+  }
+  return 0;
+}
+
+/** Mountain ropeway cable-car cabin hanging beneath its twin haul-cable hanger arm. */
+function buildCableCarGeo(low: boolean): THREE.BufferGeometry {
+  const h = new Harbour();
+  const crimson = 0xc8323c;
+  const cream = 0xe8e4d8;
+  const warmGlass = 0xffcf7a;
+
+  // Overhead trolley carriage riding on cables (y = +0.55 m) & tubular hanger arm down to cabin roof
+  h.box(0, 0.6, 0, 3.1, 0.42, 3.8, P.steelDark);
+  h.beam([0, 0.5, -1.1], [0, -2.2, -0.5], 0.24, P.steelMid);
+  h.beam([0, 0.5, 1.1], [0, -2.2, 0.5], 0.24, P.steelMid);
+  // Panoramic alpine cable-car cabin suspended below haul cables (y = -2.2 .. -5.2 m)
+  h.box(0, -2.25, 0, 3.2, 0.42, 6.2, P.steelDark);
+  h.box(0, -3.7, 0, 3.4, 2.5, 6.6, crimson);
+  h.box(0, -3.1, 0, 3.5, 1.05, 6.0, warmGlass);
+  h.box(0, -4.65, 0, 3.45, 0.45, 6.5, cream);
+  if (!low) {
+    for (const dz of [-2.2, 0, 2.2]) {
+      h.box(0, -3.1, dz, 3.56, 1.1, 0.22, P.steelDark);
+    }
+  }
+  return h.finish().geometry;
+}
+
+/** Four-blade tunnel ceiling jet-fan rotor (spins around local Y axis). */
+function buildTunnelFanRotorGeo(): THREE.BufferGeometry {
+  const h = new Harbour();
+  h.cylinder(0, 0, 0, 0.52, 0.22, P.sodium);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    h.beam([Math.sin(a) * 0.2, 0, Math.cos(a) * 0.2], [Math.sin(a) * 1.05, 0, Math.cos(a) * 1.05], 0.26, P.mastSteel, 0.06);
+  }
+  return h.finish().geometry;
+}
+
+/** Procedural Node-safe seamless vertical foam-streak texture for spillway water ribbons. */
+function createSpillwayFoamTexture(size = 64): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      // Softly tapered sides (u near 0 or 1 fades out) + vertical flowing whitewater streaks
+      const edgeFade = Math.sin(u * Math.PI);
+      const streak1 = 0.5 + 0.5 * Math.sin(u * Math.PI * 10 + Math.sin(v * Math.PI * 2) * 1.2);
+      const streak2 = 0.5 + 0.5 * Math.sin(u * Math.PI * 18 - v * Math.PI * 4);
+      const foam = 0.55 + 0.45 * Math.sin(v * Math.PI * 6 + streak1 * 2.5);
+      const intensity = Math.min(1, (0.35 + 0.45 * streak1 + 0.2 * streak2) * foam);
+      const alpha = Math.max(0, Math.min(1, edgeFade * (0.28 + 0.68 * intensity)));
+      const k = (y * size + x) * 4;
+      data[k] = Math.round(175 + 80 * intensity);
+      data[k + 1] = Math.round(218 + 37 * intensity);
+      data[k + 2] = Math.round(235 + 20 * intensity);
+      data[k + 3] = Math.round(alpha * 255);
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 2.2);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Builds one merged 4-chute spillway water-foam ribbon geometry hugging the downstream dam face. */
+function buildSpillwayFoamGeo(route: NetworkRoute): THREE.BufferGeometry | null {
+  const s3 = route.edgeById('s3DamCrest');
+  if (!s3) return null;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const halfW = 7.4;
+  const steps = 8;
+
+  for (const u of ARASHI_SPILLWAY_US) {
+    const f = edgeFrame(s3, u, 0.56, 0.56);
+    const base = pos.length / 3;
+    // Remember: -f.rx/-f.rz points downstream (South toward S0).
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      // Smoothly curves from spillway gate crest (out=10.6, y=15.6) down ski-jump chute to plunge pool (out=20.6, y=-1.0)
+      const out = 10.6 + t * 10.0 + Math.sin(t * Math.PI) * 0.45;
+      const y = 15.6 * (1 - t) + -1.0 * t + Math.sin(t * Math.PI) * 0.55;
+      const cx = f.x - f.rx * out;
+      const cz = f.z - f.rz * out;
+      pos.push(cx - f.tx * halfW, y, cz - f.tz * halfW, cx + f.tx * halfW, y, cz + f.tz * halfW);
+      uv.push(0, t, 1, t);
+    }
+    for (let s = 0; s < steps; s++) {
+      const a = base + s * 2;
+      idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Builds the Arashi Dam & Canyon motion rig: aerial cable-car, intake tower warning beacons,
+ * `damTunnelWest` spinning ventilation fans, and UV-scrolling spillway foam ribbons.
+ */
+export function createArashiMotionRig(group: THREE.Group, route: NetworkRoute, low: boolean): TransitRig {
+  const sharedMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.38,
+    metalness: 0.26,
+  });
+
+  // 1. Dusk Aerial Cable-Car Gondola (crosses gorge above S0/S1 at t ~ 16-22 s on Lap 1 & every 45 s)
+  const cablePath = compilePath(ARASHI_CABLEWAY_PATH);
+  const cableCar = new THREE.Mesh(buildCableCarGeo(low), sharedMat);
+  cableCar.name = 'Arashi Gorge Cable Car';
+  cableCar.userData.disposeMaterial = true;
+  cableCar.frustumCulled = false;
+  cableCar.castShadow = !low;
+  cableCar.receiveShadow = true;
+  group.add(cableCar);
+
+  // 2. Rotating Ventilation Fans inside `damTunnelWest` (single InstancedMesh, 1 draw call)
+  const west = route.edgeById('damTunnelWest');
+  const fanAnchors: { x: number; y: number; z: number }[] = west
+    ? ARASHI_TUNNEL_FAN_US.map(u => {
+        const f = edgeFrame(west, u, 0.56, 0.56);
+        return { x: f.x, y: f.y + 7.25, z: f.z };
+      })
+    : [];
+  let fansMesh: THREE.InstancedMesh | null = null;
+  if (fanAnchors.length > 0) {
+    fansMesh = new THREE.InstancedMesh(buildTunnelFanRotorGeo(), sharedMat, fanAnchors.length);
+    fansMesh.name = 'Arashi Tunnel West Ventilation Fans';
+    fansMesh.userData.noShadowCast = true;
+    fansMesh.frustumCulled = false;
+    group.add(fansMesh);
+  }
+
+  // 3. Animated Intake Warning Beacons atop the 4 S3 Dam Crest intake towers (1 draw call)
+  const s3 = route.edgeById('s3DamCrest');
+  let beaconsMesh: THREE.InstancedMesh | null = null;
+  if (s3) {
+    const beaconGeo = new THREE.BoxGeometry(0.85, 0.65, 0.85);
+    const beaconMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    beaconsMesh = new THREE.InstancedMesh(beaconGeo, beaconMat, ARASHI_INTAKE_TOWER_US.length);
+    beaconsMesh.name = 'Arashi Dam Intake Warning Beacons';
+    beaconsMesh.userData.disposeMaterial = true;
+    beaconsMesh.userData.noShadowCast = true;
+    const mat4 = new THREE.Matrix4();
+    ARASHI_INTAKE_TOWER_US.forEach((u, i) => {
+      const f = edgeFrame(s3, u, 0.56, 0.56);
+      const lat = f.rightOuter + 4.4;
+      mat4.makeRotationY(headingOf(f.tx, f.tz));
+      mat4.setPosition(f.x + f.rx * lat, 35.15, f.z + f.rz * lat);
+      beaconsMesh!.setMatrixAt(i, mat4);
+    });
+    beaconsMesh.computeBoundingSphere();
+    group.add(beaconsMesh);
+  }
+
+  // 4. Lightweight UV-Scrolling Spillway Water-Foam Ribbons down the 4 dam spillway chutes (1 draw call)
+  const foamGeo = buildSpillwayFoamGeo(route);
+  let foamTex: THREE.DataTexture | null = null;
+  if (foamGeo) {
+    foamTex = createSpillwayFoamTexture(64);
+    const foamMat = new THREE.MeshBasicMaterial({
+      map: foamTex,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    foamMat.addEventListener('dispose', () => foamTex?.dispose());
+    const foamMesh = new THREE.Mesh(foamGeo, foamMat);
+    foamMesh.name = 'Arashi Dam Spillway Foam Ribbons';
+    foamMesh.userData.disposeMaterial = true;
+    foamMesh.userData.noShadowCast = true;
+    group.add(foamMesh);
+  }
+
+  // Pre-allocated scratch objects — zero per-frame allocations!
+  const scratchPos = new THREE.Vector3();
+  const scratchObj = new THREE.Object3D();
+  const scratchCol = new THREE.Color();
+
+  function update(time: number): void {
+    // Aerial cable-car: 45 s smooth ping-pong cycle, crossing center gorge (x ~ -30 m) right at t = 16..22 s!
+    const cycle = (((time - 7.75) % 45) + 45) % 45;
+    const uNorm = cycle < 22.5 ? cycle / 22.5 : (45 - cycle) / 22.5;
+    const ease = 0.08 + 0.84 * (uNorm * uNorm * (3 - 2 * uNorm));
+    const yaw = samplePathInto(cablePath, ease * cablePath.total, scratchPos);
+    cableCar.position.copy(scratchPos);
+    cableCar.rotation.set(0, yaw, Math.sin(time * 0.7) * 0.025);
+
+    // Spinning ventilation fans inside damTunnelWest
+    if (fansMesh) {
+      for (let i = 0; i < fanAnchors.length; i++) {
+        const a = fanAnchors[i];
+        scratchObj.position.set(a.x, a.y, a.z);
+        scratchObj.rotation.set(0, time * (7.5 + (i % 2) * 1.4) + i * 0.9, 0);
+        scratchObj.scale.set(1, 1, 1);
+        scratchObj.updateMatrix();
+        fansMesh.setMatrixAt(i, scratchObj.matrix);
+      }
+      fansMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // Staggered dusk intake warning beacons
+    if (beaconsMesh) {
+      const glowScale = 0.65 + 1.15 * Math.min(1, RENDER.nightGlow);
+      for (let i = 0; i < ARASHI_INTAKE_TOWER_US.length; i++) {
+        const pulse = 0.25 + 0.75 * Math.max(0, Math.sin(time * 3.2 - i * 0.95)) ** 2;
+        if (i % 2 === 0) {
+          scratchCol.setRGB(1.0, 0.62, 0.16).multiplyScalar(glowScale * pulse);
+        } else {
+          scratchCol.setRGB(0.18, 0.92, 1.0).multiplyScalar(glowScale * pulse);
+        }
+        beaconsMesh.setColorAt(i, scratchCol);
+      }
+      if (beaconsMesh.instanceColor) beaconsMesh.instanceColor.needsUpdate = true;
+    }
+
+    // UV-scrolling spillway foam ribbons (zero allocations)
+    if (foamTex) {
+      foamTex.offset.y = -((time * 0.95) % 1);
+    }
+  }
+
+  update(0);
+  return { update };
+}

@@ -7,7 +7,10 @@ import type { CityDecorator, StartArea } from '../track/route';
 import type { NetworkRoute } from '../track/NetworkRoute';
 import type { NetworkCityPlan, PlanFrame } from './cityPlanning';
 import { createShinkaiCityActivity, type CityActivityRig } from './cityActivity';
+import { createArashiMotionRig } from './arashiMotion';
 import { createKuroganeMotionRig } from './kuroganeMotion';
+import { createMinatoMotionRig } from './minatoMotion';
+import { createYotsubaMotionRig } from './yotsubaMotion';
 import { kuroganeGalleryFrames } from './districtPasses/kuroganeRidge';
 import { expresswayInfrastructure, tunnelSequenceIntensity } from './smartInfrastructure';
 import { gridLights, gridSignal, type StartPose } from './startFestival';
@@ -103,6 +106,8 @@ export interface CityAnimationState {
   parked: THREE.InstancedMesh[];
   tunnel?: PlanFrame[];
   tunnelWaves?: TunnelWave[];
+  /** Warm sodium bodywork sweep tint inside hydro-canyon rock tunnels (`arashi-dam`). */
+  tunnelWarm?: boolean;
 }
 
 export function cityMotion(
@@ -124,14 +129,22 @@ export function cityMotion(
     state.transit = createKuroganeMotionRig(group, route, low);
     const galleryFrames = kuroganeGalleryFrames(route);
     if (galleryFrames.length >= 2) tunnelWaves.push(tunnelWave(group, galleryFrames, low, false));
+  } else if (decorator === 'minato-interchange' && route) {
+    state.transit = createMinatoMotionRig(group, route, low);
+  } else if (decorator === 'arashi-dam' && route) {
+    state.transit = createArashiMotionRig(group, route, low);
+    state.tunnelWarm = true;
+  } else if (decorator === 'yotsuba-metro' && route) {
+    state.transit = createYotsubaMotionRig(group, route, low);
   }
+  const arashi = decorator === 'arashi-dam';
   for (const tunnel of plan.tunnels) {
     if (!tunnel.authored || tunnel.frames.length < 2) continue;
     if (shinkai && tunnel.edgeId === skywayEdgeId && !state.tunnel) {
       state.tunnel = tunnel.frames;
       expresswayInfrastructure(group, tunnel.frames, state.clock, low);
     } else {
-      tunnelWaves.push(tunnelWave(group, tunnel.frames, low));
+      tunnelWaves.push(tunnelWave(group, tunnel.frames, low, !(arashi && tunnel.edgeId === 'damTunnelWest')));
     }
   }
   return state;
@@ -174,15 +187,29 @@ export function cityMotionSystem(world: World<Car>, bus: GameBus, getState: () =
           su.uTunnelWave.value = 0.45 * tunnelSample.wave + 0.55 * tunnelSample.rib;
           su.uTunnelPortal.value = tunnelSample.portal;
           const p = tunnelSample.portal;
-          su.uTunnelColor.value.setRGB(
-            0.12 + p * 0.88,
-            0.85 + p * 0.09,
-            1.0 - p * 0.18,
-          );
+          if (state.tunnelWarm) {
+            su.uTunnelColor.value.setRGB(
+              1.0,
+              0.70 + p * 0.24,
+              0.24 + p * 0.44,
+            );
+          } else {
+            su.uTunnelColor.value.setRGB(
+              0.12 + p * 0.88,
+              0.85 + p * 0.09,
+              1.0 - p * 0.18,
+            );
+          }
         }
         const stripLift = tunnelSample.level * (0.45 + 0.35 * tunnelSample.wave);
-        car.vis.stripMat.color.g += stripLift * 0.85;
-        car.vis.stripMat.color.b += stripLift;
+        if (state.tunnelWarm) {
+          car.vis.stripMat.color.r += stripLift;
+          car.vis.stripMat.color.g += stripLift * 0.68;
+          car.vis.stripMat.color.b += stripLift * 0.22;
+        } else {
+          car.vis.stripMat.color.g += stripLift * 0.85;
+          car.vis.stripMat.color.b += stripLift;
+        }
       }
     },
   };

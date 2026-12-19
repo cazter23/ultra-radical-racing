@@ -155,7 +155,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     if (state?.kind !== 'race' || nav.top || pending) return;
     if (!state.game.isOnline) suspend(state.game);
     uiSfx?.play('pause');
-    nav.push(pause(state.game.isOnline));
+    nav.push(pause(state.game.isOnline, state.game.world));
   }
   function release() {
     ambience?.dispose();
@@ -320,7 +320,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       if (action === 'start' && document.getElementById('shell')?.classList.contains('pause')) ctx.resume();
       else nav.top.onInput(action);
     } else pauseRace();
-  });
+  }, (code, repeat) => nav.top?.onSeatKey?.(code, repeat) ?? false);
   // A hidden tab suspends rAF but not Web Audio or vibration: pause properly in offline mode.
   const hidden = () => { if (document.hidden && !(state?.kind === 'race' && state.game.isOnline)) pauseRace(); };
   const contextLost = () => pauseRace();

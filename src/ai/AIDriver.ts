@@ -717,6 +717,13 @@ export class AIDriver {
       ? cornerApproachSpeed(curvView, s, effectiveHorizon, v, car.stats.brake, effectiveGrip,
           sustainedBudget * cornerShare)
       : Math.sqrt(effectiveGrip / Math.max(maxC, 1e-4));
+    if (this.competitive && car.grounded && car.y < -0.1 && nearMaxC > AI.tightCornerCurv && minLeftW + minRightW <= 12.5) {
+      const n = car.support;
+      const slopeFwd = -(n.nx * Math.sin(car.heading) + n.nz * Math.cos(car.heading)) / n.ny;
+      if (slopeFwd < -0.03) {
+        cornerTarget = Math.min(cornerTarget, (car.stats.steerRateHigh / nearMaxC) * 1.04);
+      }
+    }
     if (this.mistakeT > 0) {
       if (this.mistakeKind === 'earlyBrake') {
         cornerTarget *= Math.max(0.88, 1 - 0.06 * AI.mistakeStrength);

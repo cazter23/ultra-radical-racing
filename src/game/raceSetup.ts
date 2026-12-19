@@ -49,6 +49,8 @@ export interface RaceSetup {
   /** Which human player index is locally controlled (`0` default; Multi-PC guests set their own). */
   localPlayerIndex?: number;
   /** Splitscreen arrangement when 2 local players share a screen (defaults to 'horizontal'). */
+  /** Browser pad index per local seat. -1 leaves a seat keyboard-only. */
+  localPads?: readonly number[];
   splitLayout?: 'horizontal' | 'vertical';
 }
 

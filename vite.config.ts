@@ -8,6 +8,9 @@ const SLOW_TESTS = [
   'test/rubberBanding.test.ts',
   'test/shinkaiBay.test.ts',
   'test/kuroganeRidge.test.ts',
+  'test/minatoInterchange.test.ts',
+  'test/arashiDam.test.ts',
+  'test/yotsubaMetro.test.ts',
 ];
 
 export default defineConfig({

@@ -16,7 +16,8 @@ export function setMenuInputPaused(paused: boolean) {
 }
 
 /** Capture before the racing keyboard. A held button cannot activate the following screen. */
-export function menuInput(active: () => boolean, send: (action: Action, device: Device) => void) {
+export function menuInput(active: () => boolean, send: (action: Action, device: Device) => void,
+  seatKey?: (code: string, repeat: boolean) => boolean) {
   const key = (e: KeyboardEvent) => {
     if (menuPaused) return;
     const target = e.target as Element | null;
@@ -29,6 +30,10 @@ export function menuInput(active: () => boolean, send: (action: Action, device: 
     }
     if (!active() && e.code !== 'Escape') return;
     e.stopImmediatePropagation();
+    if (seatKey?.(e.code, e.repeat)) {
+      e.preventDefault();
+      return;
+    }
     const action = keys[e.code];
     if (!action) return;
     e.preventDefault();

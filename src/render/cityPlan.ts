@@ -12,7 +12,10 @@ import { stationPlot, station } from './districtPasses/station';
 import { skyway } from './districtPasses/skyway';
 import { waterfrontPlot, waterfront } from './districtPasses/waterfront';
 import { rebuiltAt, boulevard, boulevardPlot, reserveBoulevard } from './districtPasses/boulevard';
+import { applyArashiDistrictPass, pruneArashiProps } from './districtPasses/arashiPlan';
 import { applyKuroganeDistrictPass, pruneKuroganeProps } from './districtPasses/kuroganePlan';
+import { applyMinatoDistrictPass, pruneMinatoProps } from './districtPasses/minatoPlan';
+import { applyYotsubaDistrictPass, pruneYotsubaProps } from './districtPasses/yotsubaPlan';
 import {
   GROUND_MAX_Y, CLEAR_DECK, LAMP_HEIGHT, GANTRY_HEIGHT, SIGNAL_HEIGHT, SHELTER_HEIGHT,
   GUARDRAIL_HEIGHT, CHEVRON_HEIGHT, TUNNEL_APEX, LAMP_COOL, LAMP_WARM, seededRandom,
@@ -393,7 +396,7 @@ function lamps(ctx: Ctx, runs: readonly BarrierRun[]) {
       const i = walk.atInside(s);
       const p = run.points[i];
       if (!run.closed && (walk.L[i] < walk.start || walk.L[i] > walk.end)) continue;
-      if (p.y > GROUND_MAX_Y) continue;
+      if (p.y > GROUND_MAX_Y || p.y < -GROUND_MAX_Y) continue;
       if (nearAvoid(ctx, p.x, p.z, 8)) continue;
       const reach = p.thickness + 0.6;
       const bx = p.x + p.nx * reach;
@@ -551,7 +554,7 @@ function streetscape(ctx: Ctx, runs: readonly BarrierRun[]) {
       const i = walk.atInside(s);
       const p = run.points[i];
       if (!run.closed && (walk.L[i] < walk.start || walk.L[i] > walk.end)) continue;
-      if (p.y > GROUND_MAX_Y) continue;
+      if (p.y > GROUND_MAX_Y || p.y < -GROUND_MAX_Y) continue;
       if (nearAvoid(ctx, p.x, p.z, 14)) continue;
       const dist = districtAt(ctx, p.x, p.z);
       const rules = originalRules(dist);
@@ -615,7 +618,7 @@ function pavement(ctx: Ctx, runs: readonly BarrierRun[]) {
   for (const run of runs) {
     const pts = run.points;
     const n = pts.length;
-    const ground = pts.map(p => p.y <= GROUND_MAX_Y);
+    const ground = pts.map(p => Math.abs(p.y) <= GROUND_MAX_Y);
     const allGround = ground.every(Boolean);
     const emit = (idx: number[]) => {
       if (idx.length < 2) return;
@@ -733,10 +736,13 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   const startFrame = route.sampleAt(route.startS, sec);
   ctx.avoid.push({ x: startFrame.position.x, z: startFrame.position.z, r: Math.max(startFrame.leftWidth, startFrame.rightWidth) + 4 });
   const kurogane = route.definition.cityDecorator === 'kurogane-ridge';
+  const arashi = route.definition.cityDecorator === 'arashi-dam';
+  const minato = route.definition.cityDecorator === 'minato-interchange';
+  const yotsuba = route.definition.cityDecorator === 'yotsuba-metro';
   const archS = [route.wrapS(route.startS)];
   const gantryS = gantries(ctx, archS);
-  const infraS = authoredOh.length || kurogane ? [] : guessedOverheads(ctx, [...archS, ...gantryS]);
-  if (!hasAuthoredTunnels && !kurogane) {
+  const infraS = authoredOh.length || kurogane || arashi || minato || yotsuba ? [] : guessedOverheads(ctx, [...archS, ...gantryS]);
+  if (!hasAuthoredTunnels && !kurogane && !arashi && !minato && !yotsuba) {
     const ts = guessedTunnel(ctx, [...archS, ...gantryS, ...infraS]);
     if (ts >= 0) infraS.push(ts);
   }
@@ -770,6 +776,9 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   if (layers >= 2 && detail && RENDER.landmarks && !authoredLm.length) guessedLandmarks(ctx);
   if (layers >= 3) skyline(ctx);
   if (route.definition.kuroganeArea) applyKuroganeDistrictPass(ctx);
+  if (route.definition.minatoArea) applyMinatoDistrictPass(ctx);
+  if (route.definition.arashiArea) applyArashiDistrictPass(ctx);
+  if (route.definition.yotsubaArea) applyYotsubaDistrictPass(ctx);
 
   function dressStreets() {
     if (RENDER.streetscape && detail) {
@@ -807,6 +816,9 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
 
   if (!active.includes('boulevard')) dressStreets();
   if (route.definition.kuroganeArea) pruneKuroganeProps(ctx);
+  if (route.definition.minatoArea) pruneMinatoProps(ctx);
+  if (route.definition.arashiArea) pruneArashiProps(ctx);
+  if (route.definition.yotsubaArea) pruneYotsubaProps(ctx);
   pavement(ctx, runs);
   return plan;
 }

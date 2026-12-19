@@ -1,3 +1,4 @@
+import { panorama } from '../courseArt';
 import { carRatings, getCar } from '../../car/cars';
 import { CUSTOM_SLOTS, PAINTS, resolveLoadout, type CarLoadout } from '../../car/customization';
 import { classesFor } from '../../meta/catalog';
@@ -95,7 +96,8 @@ export function createTrackPreview() {
   const stats = el('small', 'mp-track-stats', '');
   const lookPill = el('span', 'mp-track-look', '');
   meta.append(title, stats, lookPill);
-  root.append(svgWrap, meta);
+  const print = el('span', 'relay-course');
+  root.append(print, svgWrap, meta);
 
   let lastKey = '';
   const update = (trackId: string, look: LookPresetId) => {
@@ -103,6 +105,7 @@ export function createTrackPreview() {
     if (key === lastKey) return;
     lastKey = key;
     const def = getTrackDef(trackId);
+    print.innerHTML = panorama(def, look);
     const data = layout(def);
     const high = Math.max(...data.heights);
     const low = Math.min(...data.heights);

@@ -21,6 +21,22 @@ export function content(kind: ContentKind, id: string, b: HTMLButtonElement, ctx
   return b;
 }
 
+// Retain the selected print when the browser window loses focus.
+export function printMenu(...buttons: HTMLButtonElement[]) {
+  const menu = list(...buttons);
+  const select = (target: HTMLButtonElement) => {
+    for (const btn of buttons) btn.classList.toggle('print-active', btn === target);
+  };
+  select(buttons[0]);
+  for (const btn of buttons) btn.addEventListener('focus', () => select(btn));
+  menu.addEventListener('pointermove', e => {
+    if (!e.movementX && !e.movementY) return;
+    const target = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('button:enabled') : null;
+    if (target && document.activeElement !== target) target.focus({ preventScroll: true });
+  });
+  return menu;
+}
+
 export function list(...buttons: HTMLButtonElement[]) {
   const box = el('section', 'list');
   box.append(...buttons);

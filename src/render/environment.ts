@@ -199,8 +199,16 @@ let env: EnvState | null = null;
  * plain PlaneGeometry (flat routes are unchanged).
  */
 export function floorGeometry(track: DrivingRoute, cx: number, cz: number) {
-  const water = track instanceof NetworkRoute && track.definition.presentation === 'city' ? track.definition.waterfront?.water : undefined;
-  if (!water || water.length < 3) return new THREE.PlaneGeometry(6000, 6000);
+  const isCityNet = track instanceof NetworkRoute && track.definition.presentation === 'city';
+  const holes: (readonly (readonly [number, number])[])[] = [];
+  if (isCityNet) {
+    const water = track.definition.waterfront?.water;
+    if (water && water.length >= 3) holes.push(water);
+    for (const poly of track.definition.groundCutouts ?? []) {
+      if (poly.length >= 3) holes.push(poly);
+    }
+  }
+  if (holes.length === 0) return new THREE.PlaneGeometry(6000, 6000);
   // Local XY of the floor mesh (rotation.x = -PI/2 at (cx, cz)): local (x, y) = world (x - cx, -(z - cz)).
   const shape = new THREE.Shape([
     new THREE.Vector2(-3000, -3000),
@@ -208,7 +216,9 @@ export function floorGeometry(track: DrivingRoute, cx: number, cz: number) {
     new THREE.Vector2(3000, 3000),
     new THREE.Vector2(-3000, 3000),
   ]);
-  shape.holes.push(new THREE.Path(water.map(([x, z]) => new THREE.Vector2(x - cx, -(z - cz)))));
+  for (const hole of holes) {
+    shape.holes.push(new THREE.Path(hole.map(([x, z]) => new THREE.Vector2(x - cx, -(z - cz)))));
+  }
   const geo = new THREE.ShapeGeometry(shape);
   // Same 0..1 UVs as the 6000 m PlaneGeometry, so the ground texture repeat is unchanged.
   const p = geo.getAttribute('position');

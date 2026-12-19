@@ -195,8 +195,8 @@ body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, #split-hud, .lil-gui)
   gap: 2.2vh;
   transition: opacity 220ms ease-out, transform 220ms ease-out;
 }
-#shell.home .list button:focus::after { animation: strike 160ms ease-out; transform-origin: left }
-@keyframes strike { from { transform: scaleX(.08) } 70% { transform: scaleX(1.12) } }
+
+
 #shell:is(.home,.pause,.results) .list { gap: .7vh; width: auto }
 #shell:is(.home,.pause,.results) .list button {
   padding: .7vh 0;
@@ -250,28 +250,30 @@ body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, #split-hud, .lil-gui)
   transition: transform 130ms ease-out, opacity 130ms ease-out;
   animation: menu-in 180ms ease-out calc(var(--i, 0) * 35ms) backwards;
 }
-#shell.home .list button:hover { color: var(--white) }
-#shell.home .list button:focus {
+#shell.home .list button { padding: .7vh 1.6vw .7vh .8vw; align-items: center; line-height: 1 }
+#shell.home .list .idx { font: italic 800 var(--small)/1 var(--type); color: var(--cyan) }
+#shell.home .cover-icon { display: none; width: .95em }
+#shell.home .cover-icon svg { display: block }
+#shell.home .list button:is(:focus,.print-active) {
   font-size: var(--menu);
-  opacity: 1;
-  animation: menu-in 180ms ease-out calc(var(--i, 0) * 35ms) backwards;
-}
-#shell.home .list button:focus::after { filter: drop-shadow(0 0 8px rgba(0, 229, 255, 0.55)) }
-#shell.home .list .idx {
-  font: 600 var(--small)/1 var(--type);
-  letter-spacing: .04em;
-  color: var(--cyan);
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
-  transform: translateY(-.18em);
-}
-#shell.home .list button:focus .idx {
-  background: var(--magenta);
-  color: var(--white);
+  background: #edff38;
+  color: #090d1e;
   text-shadow: none;
-  padding: .14em .32em .08em;
-  transform: translateY(-.16em) skewX(var(--skew));
-  box-shadow: 0 0 12px rgba(255, 36, 106, 0.45);
+  clip-path: polygon(3% 0,100% 0,96% 70%,100% 68%,92% 100%,0 100%);
+  transform: translateX(-1vw) rotate(-2deg) scale(1.09);
+  padding-right: 1em;
+  opacity: 1;
 }
+#shell.home .list button:is(:focus,.print-active) .idx { color: inherit; border-bottom: .2em solid #ff3954 }
+#shell.home .list button:is(:focus,.print-active) .cover-icon { display: block }
+#shell.home .list button:is(:focus,.print-active)::before, #shell.home .list button:is(:focus,.print-active)::after { content: none }
+#shell.home .cover-plate {
+  grid-area: 1 / 1 / 3 / 2; display: grid; border-right: 1px solid #ffffff69;
+  padding-right: 1.4vw; margin-right: 1.4vw; gap: .2vh;
+}
+#shell.home .cash-pill { background: #080c1ce6; transform: skew(-6deg); padding-left: 1.4vw }
+#shell.home .cash-pill > :is(small,strong) { grid-column: 2 }
+#shell.home .cover-plate small { color: var(--cyan) }
 #shell.home .home-hint {
   display: flex;
   flex-wrap: wrap;
@@ -1326,15 +1328,55 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
 .mp-code-hero strong { font: 800 italic var(--heading)/1 var(--type); letter-spacing: .12em; color: var(--cyan) }
 #shell aside.mp-card .mp-inline-actions,
 .mp-inline-actions { display: flex; gap: .8vw; flex-wrap: wrap }
-#shell.mp-hub .mp-mode-btn {
-  display: grid;
-  gap: .35vh;
+/* Multiplayer screen prints */
+#shell.mp-hub article { padding: 0; align-items: center; gap: 4vh }
+#shell.mp-hub h1 { border: none; padding: 0; margin: 0; font-size: 8vh }
+#shell.mp-hub .list { width: min(84vw, 150vh); grid-template-columns: repeat(2,1fr); gap: 3vw }
+#shell.mp-hub .list .mp-mode-btn {
+  --ink: #ff592c;
+  --paper: #fff1ce;
+  --paint: #ff4921;
+  padding: .55vh;
+  border: none;
+  background: var(--paper);
+  color: #0c1021;
   text-align: left;
-  padding: 1.4vh 1.4vw;
+  box-shadow: 0 1vh 2vh #0008;
+  transform: rotate(-2deg) scale(.94);
+  filter: saturate(.58) brightness(.8);
+  transition: transform 180ms ease-out, filter 180ms;
+  animation: none;
 }
-#shell.mp-hub .mp-mode-btn strong { font: italic 800 var(--item)/1 var(--type); letter-spacing: .02em }
-#shell.mp-hub .mp-mode-btn small { font-size: var(--small); opacity: .78; letter-spacing: .06em }
-#shell.mp-hub .mp-mode-btn:focus small { opacity: .92 }
+#shell.mp-hub .list .mp-mode-btn:last-child {
+  --ink: #2073fb;
+  --paper: #deeff7;
+  --paint: #38e5ff;
+  transform: rotate(2deg) scale(.94);
+}
+#shell.mp-hub .list .mp-mode-btn:is(:focus,.print-active) {
+  transform: scale(1.035);
+  filter: none;
+  outline: .45vh solid #faff43;
+  outline-offset: .55vh;
+}
+#shell.mp-hub .list button:focus::before { content: none }
+.duel-print { display: block; position: relative; overflow: hidden; background: var(--ink) }
+.duel-print svg { display: block; width: 100% }
+.duel-print svg { transition: transform 240ms ease-out }
+.mp-mode-btn.print-active .duel-print svg { transform: scale(1.025) }
+.duel-print::after {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(#08092638 .8px, transparent 1px) 0 0 / 4px 4px;
+}
+#shell.mp-hub .mp-mode-btn strong {
+  display: block; margin: 1vh 3% .5vh; font: italic 800 min(6vw,10vh)/.94 var(--type);
+  letter-spacing: -.035em;
+}
+#shell.mp-hub .mp-mode-btn small {
+  display: block; padding: .8vh 3%; background: #101326; color: var(--paper);
+  font-size: min(2.8vw, 3vh); letter-spacing: .12em;
+}
+#shell.mp-hub .battle-entry { font: 600 min(3vw, 3vh)/1 var(--type); letter-spacing: .13em; text-transform: uppercase }
 #shell aside.mp-card .mp-pill {
   display: inline-block;
   width: max-content;
@@ -1402,7 +1444,9 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
   gap: .35vw;
   font-size: var(--micro);
   opacity: .72;
+  white-space: nowrap;
 }
+#shell aside.mp-card .mp-col-hint kbd { white-space: nowrap }
 #shell aside.mp-card .mp-badge-group { display: inline-flex; align-items: center; gap: .45vw }
 #shell aside.mp-card .mp-preview-tag {
   padding: .15vh .45vw;
@@ -1723,3 +1767,8 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
     grid-column: 2;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  #shell.mp-hub .list .mp-mode-btn, .duel-print svg { transition: none }
+}
+.reduced-motion #shell.mp-hub .list .mp-mode-btn, .reduced-motion .duel-print svg { transition: none }

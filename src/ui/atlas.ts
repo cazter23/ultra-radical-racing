@@ -1,16 +1,17 @@
 import { formatTime } from '../game/systems/raceHud';
 import type { TrackDef } from '../tracks/registry';
+import type { LookPresetId } from '../render/lookPresets';
 import type { Context } from './stack';
-import { artwork, circuit, layout, wordmark } from './circuit';
+import { artwork, layout } from './circuit';
+import { edition, panorama, tint, titleArt } from './courseArt';
 import { button, content, el } from './widgets';
 
-const inks = ['#40f2dc', '#ffae51', '#ef7897'] as const;
+const inks = ['var(--ink)', '#fff4dc', 'var(--spot)'] as const;
 
 interface AtlasConfig {
   readonly code: string;
   readonly aria: string;
-  readonly blurb: string;
-  readonly ratings: readonly (readonly [string, number])[];
+  readonly ratings?: { readonly speed: number; readonly technicality: number; readonly elevation: number; readonly tightness: number };
   readonly stops: readonly (readonly [file: string, label: string, iconPath: string])[];
   readonly arrows: readonly number[];
   readonly cuts: (data: ReturnType<typeof layout>) => number[];
@@ -18,12 +19,10 @@ interface AtlasConfig {
   readonly dashed: (data: ReturnType<typeof layout>) => number[][];
 }
 
-const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge', AtlasConfig> = {
+const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-interchange' | 'c4-arashi-dam' | 'c5-yotsuba-metro', AtlasConfig> = {
   'c1-shinkai-bay': {
     code: 'C1',
     aria: 'Shinkai Bay driving direction and districts',
-    blurb: 'Launch downtown. Climb the Shuto Skyway, clear the harbour jump and brake for the Pier 7 hairpin.',
-    ratings: [['Speed', 5], ['Technicality', 3], ['Elevation', 3], ['Tightness', 4]],
     stops: [
       ['downtown', 'Downtown', 'M-5 4V-3H-1V4M1 4V-6H5V4'],
       ['skyway', 'Shuto Skyway', 'M-6 1H6M-4 5V-5Q0 2 4-5V5'],
@@ -37,8 +36,6 @@ const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge', AtlasConfig> 
   'c2-kurogane-ridge': {
     code: 'C2',
     aria: 'Kurogane Ridge driving direction and sectors',
-    blurb: 'Launch off the causeway. Thread the cliff gallery, split the elevated ridge, drift the switchbacks and fly the bay span.',
-    ratings: [['Speed', 4], ['Technicality', 5], ['Elevation', 5], ['Tightness', 4]],
     stops: [
       ['kurogane-gallery', 'Cliff Gallery & PA', 'M-5 3H5M-4 3V-3Q0-6 4-3V3M-1 3V-1H1V3'],
       ['kurogane-ridge-split', 'Ridge Split & Stn', 'M0 5V0M0 0L-4-5M0 0L4-5'],
@@ -56,108 +53,304 @@ const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge', AtlasConfig> 
       return [[s2, Math.min(data.points.length - 1, s2 + 19)]];
     },
   },
+  'c3-minato-interchange': {
+    code: 'C3',
+    aria: 'Minato Freight & Interchange driving direction and sectors',
+    ratings: { speed: 5, technicality: 4, elevation: 5, tightness: 3 },
+    stops: [
+      ['minato-freight', '3-Tier Interchange', 'M-6 4H6M-6 0H6M-6-4H6M-3 5V-5M3 5V-5'],
+      ['minato-split', 'Flyover / Rail Split', 'M0 5V0M0 0L-4-5M0 0L4-5'],
+      ['minato-quay-jump', 'Quay Jump & Tower', 'M-6 4L0-1L6 4M3 4V-5H5V4'],
+    ],
+    arrows: [24, 96, 168, 232, 304, 376, 438],
+    cuts: data => [0, data.edges.get('jSplitFlyover')!, data.edges.get('s5QuayJump')!, data.points.length],
+    pins: data => [
+      Math.min(data.points.length - 1, data.edges.get('s2bHelicalClimb') ?? 98),
+      Math.min(data.points.length - 1, (data.edges.get('jSplitFlyover') ?? 182) + 8),
+      Math.min(data.points.length - 1, (data.edges.get('s5QuayJump') ?? 308) + 34),
+    ],
+    dashed: () => [],
+  },
+  'c4-arashi-dam': {
+    code: 'C4',
+    aria: 'Arashi Dam & Canyon driving direction and sectors',
+    ratings: { speed: 4, technicality: 5, elevation: 5, tightness: 5 },
+    stops: [
+      ['arashi-dam-crest', 'Arashi Dam Crest', 'M-6 4H6M-5-2H5M-4 4V-2M0 4V-2M4 4V-2'],
+      ['arashi-split-tunnels', 'Twin Split Tunnels', 'M0 5V0M0 0L-4-5M0 0L4-5'],
+      ['arashi-spillway-jump', 'Spillway Plunge', 'M-6 4L0-1L6 4M3 4V-5H5V4'],
+    ],
+    arrows: [24, 96, 162, 224, 290, 356, 430],
+    cuts: data => [0, data.edges.get('s3DamCrest')!, data.edges.get('s5SpillwayJump')!, data.points.length],
+    pins: data => [
+      Math.min(data.points.length - 1, (data.edges.get('s3DamCrest') ?? 175) + 24),
+      Math.min(data.points.length - 1, (data.edges.get('jSplitMain') ?? 244) + 18),
+      Math.min(data.points.length - 1, (data.edges.get('s5SpillwayJump') ?? 332) + 28),
+    ],
+    dashed: data => data.tunnels,
+  },
+  'c5-yotsuba-metro': {
+    code: 'C5',
+    aria: 'Yotsuba Metro Circuit driving direction and sectors',
+    ratings: { speed: 3, technicality: 5, elevation: 4, tightness: 5 },
+    stops: [
+      ['yotsuba-concourse', 'Glass Concourse', 'M-6 4V-1Q0-6 6-1V4M-3 4V0M3 4V0'],
+      ['yotsuba-trench-split', '3D Stacked Split', 'M0 5V0M0 0L-4-5M0 0L4-5'],
+      ['yotsuba-plaza', 'Overpass & Clock Plaza', 'M-6 4L0-1L6 4M-2 4V-6H2V4'],
+    ],
+    arrows: [24, 92, 165, 224, 290, 355, 428],
+    cuts: data => [0, data.edges.get('jSplitMain')!, data.edges.get('s4OverpassJump')!, data.points.length],
+    pins: data => [
+      6,
+      Math.min(data.points.length - 1, (data.edges.get('trenchLower') ?? 140) + 22),
+      Math.min(data.points.length - 1, (data.edges.get('s4OverpassJump') ?? 228) + 64),
+    ],
+    dashed: data => {
+      const tr = data.edges.get('trenchLower') ?? 140;
+      const jr = data.edges.get('jRejoinMain') ?? 190;
+      return [[tr, Math.min(data.points.length - 1, jr)]];
+    },
+  },
 };
 
-function diagram(def: TrackDef, cfg: AtlasConfig) {
+function trackCode(def: TrackDef, index: number): string {
+  const cfg = ATLAS_CONFIG[def.id as keyof typeof ATLAS_CONFIG];
+  if (cfg) return cfg.code;
+  const match = def.id.match(/^([a-z]\d+)-/i);
+  return match ? match[1].toUpperCase() : String(index + 1).padStart(2, '0');
+}
+
+function bestLapFor(ctx: Context, trackId: string): number | undefined {
+  const laps = Object.values(ctx.garage.bestTimes[trackId] ?? {}).flatMap(b => (b.lap ? [b.lap] : []));
+  return laps.length ? Math.min(...laps) : undefined;
+}
+
+function diagram(def: TrackDef, code: string, cfg?: AtlasConfig) {
   const data = layout(def);
   const box = el('section', 'atlas-map');
   const { points, heights } = data;
   const high = Math.max(...heights), low = Math.min(...heights);
   const section = (a: number, b: number) => 'M' + [...points, data.start].slice(a, b + 1).join(' ');
-  const cuts = cfg.cuts(data);
+  const cuts = cfg ? cfg.cuts(data) : [0, Math.floor(points.length / 3), Math.floor((points.length * 2) / 3), points.length];
   const sectors = inks.map((color, i) =>
     `<path stroke="${color}" d="${section(cuts[i], cuts[i + 1])}"/>`).join('');
   const branchCasings = data.branches.map(d => `<path stroke="#02101e" stroke-width="8" d="${d}"/>`).join('');
   const branchPaths = data.branches.map(d => `<path stroke="#ffae51" stroke-width="4" d="${d}"/>`).join('');
-  const arrows = cfg.arrows.map(i => {
+  const arrowIndices = cfg
+    ? cfg.arrows
+    : Array.from({ length: 6 }, (_, i) => Math.floor(((i + 0.5) * points.length) / 6));
+  const arrows = arrowIndices.map(i => {
     const [x, y] = points[i].map(Number), [u, v] = points[(i + 1) % points.length].map(Number);
     return `<path transform="translate(${x} ${y}) rotate(${Math.atan2(v - y, u - x) * 180 / Math.PI})" d="M-3-3L2 0L-3 3"/>`;
   }).join('');
-  const pins = cfg.pins(data, cuts).map((j, i) => {
-    const [x, y] = points[j];
-    return `<g transform="translate(${x} ${y})"><circle r="10" fill="#051828" stroke="${inks[i]}"/>
-      <path stroke="${inks[i]}" stroke-width="1.4" d="${cfg.stops[i][2]}"/></g>`;
-  }).join('');
+  const pins = cfg
+    ? cfg.pins(data, cuts).map((j, i) => {
+      const [x, y] = points[j];
+      return `<g transform="translate(${x} ${y})"><circle r="10" fill="#051828" stroke="${inks[i]}"/>
+        <path stroke="${inks[i]}" stroke-width="1.4" d="${cfg.stops[i][2]}"/></g>`;
+    }).join('')
+    : '';
+  const dashed = (cfg ? cfg.dashed(data) : data.tunnels)
+    .map(([a, b]) => `<path d="${section(a, b)}" stroke="#071728" stroke-width="6" stroke-dasharray="3 3"/>`).join('');
   const grade = heights.map((h, i) => [i, 31 - 27 * (h - low) / Math.max(high - low, 1)]).join(' ');
-  box.append(el('strong', '', `${cfg.code}   /   ${data.km} km`));
+  box.append(el('strong', '', `${code}   /   ${data.km} km`));
   const chart = el('div', 'chart');
-  chart.innerHTML = `<svg viewBox="-12 -10 324 320" fill="none" aria-label="${cfg.aria}">
-    <polygon points="${data.coast}" fill="#0c4355" stroke="#247289"/>
-    <path d="${data.streets.join('')}" stroke="#416073" stroke-width="4"/>
+  chart.innerHTML = `<svg viewBox="-12 -10 324 320" fill="none" aria-label="${cfg?.aria ?? def.name + ' circuit layout'}">
+
+    <path d="${data.streets.join('')}" stroke="#344152" stroke-width="4"/>
     ${branchCasings}
-    <path d="${data.path}" stroke="#02101e" stroke-width="10"/>
+    <path d="${data.path}" stroke="#020712" stroke-width="11"/>
     ${branchPaths}
-    <g stroke-width="5" stroke-linejoin="round">${sectors}</g>
+    <path class="lap-trace" pathLength="1" d="${data.path}"/><g stroke-width="6" stroke-linejoin="round">${sectors}</g>
     <g stroke="#071728" stroke-width="2">${arrows}</g>
-    ${cfg.dashed(data).map(([a, b]) => `<path d="${section(a, b)}" stroke="#071728" stroke-width="6" stroke-dasharray="3 3"/>`).join('')}
+    ${dashed}
     <g transform="translate(${data.start})"><path fill="white" d="M-10-4H10V4H-10Z"/>
     <path fill="#071723" d="M-10-4h4v4h4v4h-4V0h-4ZM-2-4h4v4h4v4H2V0h-4ZM6-4h4V0H6Z"/></g>
     ${pins}</svg>`;
   const profile = el('div', 'grade');
   profile.append(el('span', '', 'Elevation'), el('b', '', Math.round(high - low) + ' m range'));
   profile.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 480 34" preserveAspectRatio="none">
-    <polygon fill="#40f2dc25" points="0,34 ${grade} 480,34"/>
-    <polyline fill="none" points="${grade}" stroke="#40f2dc" stroke-width="2"/></svg>`);
+    <polygon fill="var(--ink)" opacity=".18" points="0,34 ${grade} 480,34"/>
+    <polyline fill="none" points="${grade}" stroke="var(--ink)" stroke-width="2"/></svg>`);
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const dot = el('i', 'lap-dot');
+    dot.style.offsetPath = 'path("' + data.path + '")';
+    const layer = document.createElementNS('http://www.w3.org/2000/svg', 'foreignObject');
+    layer.setAttribute('width','300');
+    layer.setAttribute('height','300');
+    layer.append(dot);
+    chart.querySelector('svg')!.append(layer);
+  }
   box.append(chart, profile);
   return box;
 }
 
-function feature(def: TrackDef, ctx: Context, cfg: AtlasConfig) {
+function feature(def: TrackDef, code: string, ctx: Context, cfg?: AtlasConfig, look?: LookPresetId) {
   const panel = el('section', 'atlas-feature');
-  artwork(panel, def);
+  const art = panorama(def,look);
+  if (art) panel.innerHTML = art;
+  else artwork(panel, def);
   const info = el('div', 'atlas-info');
-  info.append(wordmark(def), el('p', '', cfg.blurb));
-  const meters = el('div', 'atlas-meters');
-  // Art-directed course ratings, independent of race settings.
-  for (const [label, level] of cfg.ratings) {
-    const row = el('span', '', label);
-    row.setAttribute('aria-label', label + ' ' + level + ' of 5');
-    for (let i = 0; i < 5; i++) row.append(el('i', i < level ? 'lit' : ''));
-    meters.append(row);
+  const print = edition(def);
+  const tag = el('div', 'course-tag');
+  tag.append(el('b', '', code), el('span', '', print.kana || print.type));
+  const best = bestLapFor(ctx, def.id);
+  const record = el('div', 'atlas-best');
+  record.append(el('span', '', 'Best lap'), el('b', '', best === undefined ? '— : — . —' : formatTime(best)));
+  info.append(tag, titleArt(def), el('p','',print.line), record);
+  panel.append(info);
+  if (cfg) {
+    const strip = el('div', 'atlas-stops');
+    cfg.stops.forEach(([, label], i) => {
+      const stop = el('span','',label);
+      stop.style.color = inks[i];
+      strip.append(stop);
+    });
+    panel.append(strip);
   }
-  const laps = Object.values(ctx.garage.bestTimes[def.id] ?? {}).flatMap(b => b.lap ? [b.lap] : []);
-  info.append(meters, el('strong', 'atlas-best', 'Personal best   /   ' + (laps.length ? formatTime(Math.min(...laps)) : 'No lap recorded')));
-  const photos = el('div', 'atlas-photos');
-  cfg.stops.forEach(([file, label], i) => {
-    const frame = el('figure'), image = el('img');
-    image.src = 'circuits/' + file + '.webp';
-    image.alt = '';
-    frame.style.setProperty('--ink', inks[i]);
-    frame.append(image, el('figcaption', '', '0' + (i + 1) + '   /   ' + label));
-    photos.append(frame);
-  });
-  panel.append(info, photos, diagram(def, cfg));
+  panel.append(diagram(def, code, cfg));
   return panel;
 }
 
-export function atlas(body: HTMLElement, tracks: TrackDef[], ctx: Context, next: () => void) {
+export function atlas(body: HTMLElement, tracks: TrackDef[], ctx: Context, next: () => void,
+  local?: { trackId?: string; look: LookPresetId; preview: (id: string) => void }) {
   body.classList.add('atlas');
+  const heading = body.querySelector('h1')!;
+  if (!local) heading.prepend(el('span','emblem','URR'));
+  const indexCol = el('div', 'atlas-index');
+  const counterEl = el('span', 'atlas-counter', '');
+  heading.append(counterEl);
+
+  // Filters become useful once the tickets fill the rail.
+  const allTags = Array.from(new Set(
+    tracks.flatMap(t => t.tags).filter(tag => tag !== 'test-fixture' && tag !== 'fixture'),
+  ));
+  let activeTag = 'all';
+
+  const filterBar = el('div', 'atlas-filters');
   const rail = el('nav', 'atlas-rail');
+  const confirmBtn = button('', () => {
+    if (!current || rowById.get(current.id)?.disabled) return;
+    ctx.trackId = current.id;
+    next();
+  }, 'primary atlas-confirm');
+
   let current: TrackDef | undefined;
-  const display = (t: TrackDef) => {
-    if (t === current) return;
-    current = t;
-    body.querySelector('.atlas-feature')?.remove();
-    const cfg = ATLAS_CONFIG[t.id as keyof typeof ATLAS_CONFIG];
-    if (cfg) body.prepend(feature(t, ctx, cfg));
-    else {
-      const panel = el('section', 'atlas-feature');
-      artwork(panel, t);
-      const info = el('div', 'atlas-info');
-      info.append(wordmark(t), el('p', '', t.description + ' · ' + layout(t).km + ' km'));
-      panel.append(info, circuit(t));
-      body.prepend(panel);
+  let visibleTracks: TrackDef[] = tracks;
+  const rowById = new Map<string, HTMLButtonElement>();
+
+  const updateSelectionChrome = (t: TrackDef) => {
+    const pos = Math.max(0, visibleTracks.indexOf(t));
+    counterEl.textContent = `${String(pos + 1).padStart(2, '0')} / ${String(visibleTracks.length).padStart(2, '0')}`;
+    confirmBtn.disabled = !!rowById.get(t.id)?.disabled;
+    confirmBtn.textContent = local ? 'Start race ↗' : 'Select   ↗';
+    for (const [id, btn] of rowById) {
+      btn.classList.toggle('selected', id === t.id);
+      btn.setAttribute('aria-pressed', String(id === t.id));
     }
   };
-  for (const t of tracks) {
-    const b = content('track',t.id,button(tracks.length===1?'Select '+t.name+'   ›':t.name,()=>{
-      ctx.trackId=t.id;
-      next();
-    },'track'),ctx);
-    b.autofocus = ctx.trackId === t.id;
-    b.onfocus = () => { display(t); b.scrollIntoView({block:'nearest',inline:'nearest'}); };
-    rail.append(b);
+
+  const display = (t: TrackDef) => {
+    if (t === current) {
+      updateSelectionChrome(t);
+      return;
+    }
+    if (current) ctx.playUiSfx?.('step', tracks.indexOf(t) / Math.max(1, tracks.length - 1));
+    current = t;
+    body.querySelector('.atlas-feature')?.remove();
+    const fullIdx = Math.max(0, tracks.indexOf(t));
+    const code = trackCode(t, fullIdx);
+    const cfg = ATLAS_CONFIG[t.id as keyof typeof ATLAS_CONFIG];
+    tint(body,t);
+    local?.preview(t.id);
+    body.prepend(feature(t, code, ctx, cfg, local?.look));
+    updateSelectionChrome(t);
+  };
+
+  const renderList = () => {
+    visibleTracks = activeTag === 'all' ? tracks : tracks.filter(t => t.tags.includes(activeTag));
+    if (!visibleTracks.length) visibleTracks = tracks;
+    rail.replaceChildren();
+    rowById.clear();
+
+    visibleTracks.forEach((t) => {
+      const fullIdx = Math.max(0, tracks.indexOf(t));
+      const code = trackCode(t, fullIdx);
+      const best = bestLapFor(ctx, t.id);
+      const data = layout(t);
+
+      const b = content('track', t.id, button('', () => {}, 'track'), ctx);
+      b.onclick = (event) => {
+        if (local) {
+          display(t);
+          if (!event.detail) confirmBtn.focus();
+          return;
+        }
+        // Mouse click on an unselected row previews first; keyboard Enter/Space or second click confirms.
+        if (event.detail > 0 && current !== t) {
+          display(t);
+          return;
+        }
+        ctx.trackId = t.id;
+        next();
+      };
+      tint(b,t);
+      const stub = el('span','ticket-stub',code);
+      const map = el('span','ticket-map');
+      map.innerHTML = `<svg viewBox="-4 -4 308 308" fill="none" stroke="currentColor" stroke-width="17" stroke-linejoin="round" aria-hidden="true"><path d="${data.path}${data.branches.join('')}"/></svg>`;
+      const label = el('span','ticket-text');
+      label.append(el('b','',t.name), el('span','',data.km+' km  /  '+(best === undefined ? edition(t).type : formatTime(best))));
+      b.append(stub,label,map);
+      b.autofocus = (current?.id ?? local?.trackId ?? ctx.trackId) === t.id;
+      b.onfocus = () => {
+        display(t);
+        b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      };
+      rail.append(b);
+      rowById.set(t.id, b);
+    });
+
+    const target = visibleTracks.find(t => t.id === (current?.id ?? local?.trackId ?? ctx.trackId)) ?? visibleTracks[0];
+    display(target);
+  };
+
+  rail.addEventListener('pointermove', (e) => {
+    if (!e.movementX && !e.movementY) return;
+    const target = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('button.track:enabled') : null;
+    if (target && document.activeElement !== target) target.focus({ preventScroll: true });
+  });
+
+  rail.addEventListener('wheel', e => {
+    if (rail.scrollWidth <= rail.clientWidth || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    rail.scrollLeft += e.deltaY;
+  }, { passive: false });
+  if (tracks.length > 5 && allTags.length > 1) {
+    const mkFilter = (tag: string, label: string) => {
+      const fb = button(label, () => {
+        activeTag = tag;
+        filterBar.querySelectorAll('button').forEach(x => x.classList.toggle('active', x.dataset.tag === activeTag));
+        renderList();
+      }, 'atlas-filter');
+      fb.dataset.tag = tag;
+      fb.classList.toggle('active', tag === activeTag);
+      return fb;
+    };
+    filterBar.append(mkFilter('all', `All (${tracks.length})`));
+    for (const tag of allTags) filterBar.append(mkFilter(tag, tag));
+    heading.before(filterBar);
   }
-  body.append(rail);
-  display(tracks.find(t=>t.id===ctx.trackId) ?? tracks[0]);
+  indexCol.append(rail, confirmBtn);
+  body.append(indexCol);
+  renderList();
+  return (look: LookPresetId) => {
+    if (!current || !local) return;
+    local.look = look;
+    const panel = body.querySelector('.atlas-feature');
+    const svg = panorama(current, look);
+    if (panel && svg) {
+      panel.querySelector('.landscape')?.remove();
+      panel.insertAdjacentHTML('afterbegin', svg);
+    }
+  };
 }

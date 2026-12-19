@@ -41,6 +41,7 @@ export interface Screen {
   mount(root: HTMLElement, ctx: Context): void;
   unmount(): void;
   onInput(action: Action): void;
+  onSeatKey?(code: string, repeat: boolean): boolean;
 }
 
 export class ScreenStack {

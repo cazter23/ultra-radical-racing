@@ -176,3 +176,23 @@ it('runs two probes with persistent outputs, and releases support on a miss', ()
     query.mockRestore();
   } finally { physics.free(); }
 });
+
+it('suppresses the y=0 fallback floor over sunken ground and restores it outside, before and after reset', () => {
+  const physics = new PhysicsWorld(null);
+  try {
+    // Descend triangle: z=0 at y=-0.1, z=4 at y=-0.1; plus sunken pit at x in [10,14], y=-6.
+    physics.addGround(new Float32Array([0, -0.1, 0, 4, -0.1, 0, 0, -0.1, 4]), new Uint32Array([0, 1, 2]));
+    physics.addGround(new Float32Array([10, -6, 0, 14, -6, 0, 10, -6, 4]), new Uint32Array([0, 1, 2]));
+    const hit = { ...flat, y: 99 };
+    for (let pass = 0; pass < 2; pass++) {
+      if (pass > 0) physics.reset();
+      expect(physics.groundBelow(1, 1.5, 1, 1.75, hit)).toBe(true);
+      expect(hit.y).toBeCloseTo(-0.1, 6);
+      expect(physics.groundBelow(11, 1.5, 1, 1.75, hit)).toBe(false);
+      expect(physics.groundBelow(11, -4.5, 1, 1.75, hit)).toBe(true);
+      expect(hit.y).toBeCloseTo(-6, 6);
+      expect(physics.groundBelow(50, 1.5, 50, 1.75, hit)).toBe(true);
+      expect(hit).toEqual(flat);
+    }
+  } finally { physics.free(); }
+});

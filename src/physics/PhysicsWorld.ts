@@ -3,7 +3,7 @@
 import { WALL_GROUPS } from './collisionGroups';
 import { RAPIER } from './rapier';
 import { wallMesh } from './trackWalls';
-import { groundMesh, worldFloor, WORLD_FLOOR_EXTENT } from './trackGround';
+import { groundMesh, WORLD_FLOOR_EXTENT } from './trackGround';
 import { GroundIndex, type GroundHit } from './groundIndex';
 import type { DrivingRoute } from '../track/DrivingRoute';
 import { NetworkRoute } from '../track/NetworkRoute';
@@ -42,9 +42,16 @@ export class PhysicsWorld {
   private readonly colliderY = new Map<number, number>();
 
   private readonly groundMeshes: { vertices: Float32Array; indices: Uint32Array }[] = [];
+  private readonly floorCutouts: {
+    poly: readonly (readonly [number, number])[];
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+  }[] = [];
   private ground = new GroundIndex();
   private allGroundAtFloor = true;
-  lowestGroundY = Infinity;
+  lowestGroundY = 0;
 
   /**
    * `walls: false` leaves the track's walls out (open-ground handling tests). Otherwise each wall is
@@ -66,8 +73,20 @@ export class PhysicsWorld {
       const { vertices, indices } = track instanceof NetworkRoute ? buildRouteGroundMesh(track) : groundMesh(track);
       this.addGround(vertices, indices);
     }
-    const floor = worldFloor();
-    this.addGround(floor.vertices, floor.indices);
+    if (track instanceof NetworkRoute && track.definition.groundCutouts) {
+      for (const poly of track.definition.groundCutouts) {
+        if (poly.length < 3) continue;
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (let i = 0; i < poly.length; i++) {
+          const px = poly[i][0], pz = poly[i][1];
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (pz < minZ) minZ = pz;
+          if (pz > maxZ) maxZ = pz;
+        }
+        this.floorCutouts.push({ poly, minX, maxX, minZ, maxZ });
+      }
+    }
   }
 
   private buildWorld(): RAPIER.World {
@@ -103,16 +122,42 @@ export class PhysicsWorld {
     this.ground.addGround(mesh.vertices, mesh.indices);
   }
 
+  private inFloorCutout(x: number, z: number): boolean {
+    for (let c = 0; c < this.floorCutouts.length; c++) {
+      const fc = this.floorCutouts[c];
+      if (x < fc.minX || x > fc.maxX || z < fc.minZ || z > fc.maxZ) continue;
+      const poly = fc.poly;
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i][0], zi = poly[i][1];
+        const xj = poly[j][0], zj = poly[j][1];
+        if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) {
+          inside = !inside;
+        }
+      }
+      if (inside) return true;
+    }
+    return false;
+  }
+
   /** Highest ground straight down. Caller owns out; no allocation or Rapier queries. */
   groundBelow(x: number, yTop: number, z: number, maxDrop: number, out: GroundHit): boolean {
     // Inside the permanent floor, every candidate has the same height and normal when
-    // all mesh vertices are at zero. Elevated geometry immediately invalidates this shortcut.
-    if (this.allGroundAtFloor && Math.abs(x) <= WORLD_FLOOR_EXTENT && Math.abs(z) <= WORLD_FLOOR_EXTENT) {
+    // all mesh vertices are at zero and no cutout exists.
+    if (this.allGroundAtFloor && this.floorCutouts.length === 0
+      && Math.abs(x) <= WORLD_FLOOR_EXTENT && Math.abs(z) <= WORLD_FLOOR_EXTENT) {
       if (yTop < 0 || yTop - maxDrop > 0) return false;
       out.y = 0; out.nx = 0; out.ny = 1; out.nz = 0;
       return true;
     }
-    return this.ground.groundBelow(x, yTop, z, maxDrop, out);
+    if (this.ground.groundBelow(x, yTop, z, maxDrop, out)) return true;
+    if (Math.abs(x) > WORLD_FLOOR_EXTENT || Math.abs(z) > WORLD_FLOOR_EXTENT) return false;
+    if (yTop < 0 || yTop - maxDrop > 0) return false;
+    // Suppress the y = 0 fallback floor over sunken roads or ground cutouts so cars/cameras never float at y = 0.
+    if (this.lowestGroundY < 0 && this.ground.hasSurfaceBelow(x, 0, z)) return false;
+    if (this.floorCutouts.length > 0 && this.inFloorCutout(x, z)) return false;
+    out.y = 0; out.nx = 0; out.ny = 1; out.nz = 0;
+    return true;
   }
 
   /**

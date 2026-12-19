@@ -1,3 +1,4 @@
+import { cut } from './courseArt';
 import { garageCueForSlot } from '../audio/garageSfx';
 import { carRatings, getCar } from '../car/cars';
 import {
@@ -24,19 +25,9 @@ import type { LookPresetId } from '../render/lookPresets';
 import type { GarageFocus } from '../car/showroom';
 import { getTrackDef, TRACKS } from '../tracks/registry';
 import { atlas } from './atlas';
-import { layout } from './circuit';
+import { layout, MARQUES, carProfileSvg } from './circuit';
 import type { Context, Player, Screen } from './stack';
 import { bars, button, content, el, grid, list, option, roll, screen, tabs } from './widgets';
-
-// Fictional marque artwork is presentation-only. Unbranded cars still use the class strip.
-const marques: Record<string, [string, string]> = {
-  'shinkai-rs': ['Aomi', 'M0 30 28 2H46L18 30ZM25 30 48 7 65 30H49L46 24H34Z'],
-  'kanjo-r': ['Kuroi', 'M0 2H16V14L36 2H56L30 17L58 32H38L16 19V32H0Z'],
-  'breaker-gt': ['Redline Works', 'M0 4H63L55 12H36L32 17H51L36 32H22L28 24H13L21 14H9Z'],
-  'strada-evo': ['Kazan', 'M4 32L24 2H40L60 32H44L32 13L20 32ZM24 22H40L32 32Z'],
-  'vector-s': ['Velora', 'M0 1H19L30 20 45 1H64L36 31H25ZM24 1H40L31 13Z'],
-  'solstice-lm': ['Velora', 'M0 1H19L30 20 45 1H64L36 31H25ZM24 1H40L31 13Z'],
-};
 
 type ModTab = 'paint' | 'wheels' | 'body' | 'tune';
 const MOD_TABS: readonly { id: ModTab; label: string }[] = [
@@ -48,7 +39,7 @@ const MOD_TABS: readonly { id: ModTab; label: string }[] = [
 
 function imprint(id: string, index: number, count: number) {
   const line = el('div', 'imprint');
-  const make = marques[id];
+  const make = MARQUES[id];
   if (make) {
     const badge = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     badge.setAttribute('viewBox', '0 0 65 34');
@@ -63,7 +54,7 @@ function imprint(id: string, index: number, count: number) {
 }
 
 function track(next: () => void) {
-  return screen('destination', 'Select track', (body, ctx) => {
+  return screen('destination', 'Circuit select', (body, ctx) => {
     atlas(body, TRACKS.filter(t => t.selectable || ctx.dev), ctx, next);
   });
 }
@@ -156,6 +147,13 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         const owned = isSlotOwned(ctx.garage, previewCarId, key, id, ctx.freeAll);
         return owned ? baseName : `${baseName} · ${unlockLabel(slotContentKind(key), id)}`;
       });
+      if (activeTab === 'body') {
+        const tech = el('span', 'body-print');
+        const point = { bodyKit: [44, 26], wing: [92, 13], headlights: [9, 19], underglow: [50, 28] }[key];
+        tech.innerHTML = carProfileSvg(previewCarId, '#739db7').replace('</svg>',
+          `<circle cx="${point?.[0]}" cy="${point?.[1]}" r="5" fill="#ff4f29" stroke="white"/></svg>`);
+        row.querySelector('b')?.prepend(tech);
+      }
       row.onfocus = () => ctx.setFocus?.(focusForKey(key));
       activeRows.push({ row, key });
       return row;
@@ -164,6 +162,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     let swatches: HTMLElement | null = null;
     function renderTab() {
       for (const [id, b] of tabButtons) b.classList.toggle('active', id === activeTab);
+      modPanel.dataset.section = activeTab;
       swatches = null;
       activeRows = [];
       if (activeTab === 'paint') {
@@ -242,6 +241,14 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       }
     }
 
+    const order = el('section', 'work-order');
+    order.setAttribute('aria-live', 'polite');
+    function stamp() {
+      const mark = el('span', 'paid-mark', 'Paid');
+      body.append(mark);
+      setTimeout(() => mark.remove(), 1450);
+    }
+
     let specsKey = '';
     function update() {
       const carId = previewCarId;
@@ -259,6 +266,16 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         const val = resolved.slots[key];
         const owned = isSlotOwned(ctx.garage, carId, key, val, ctx.freeAll);
         const price = itemPrice(key, val);
+        if (key === 'wheels') {
+          const rim = row.querySelector('.rim-print') ?? el('span', 'rim-print');
+          const count = [5, 6, 4, 16, 10, 3][WHEELS.findIndex(w => w.id === val)] ?? 5;
+          const spokes = Array.from({ length: count }, (_, i) =>
+            `<path transform="rotate(${i * 360 / count})" d="M-2 0L${count === 16 ? 3 : -3} -18H${count === 3 ? 14 : 2}L2 0Z"/>`);
+          rim.innerHTML = `<svg viewBox="-24 -24 48 48" aria-hidden="true" fill="currentColor">
+            <circle r="20" stroke="currentColor" stroke-width="${count === 4 ? 6 : 2}" fill="#12172a"/>
+            ${spokes.join('')}<circle r="5"/><circle r="2" fill="#12172a"/></svg>`;
+          row.querySelector('b')?.prepend(rim);
+        }
         row.classList.toggle('unowned', !owned);
         row.classList.toggle('cant-afford', !owned && price > ctx.garage.cash);
       }
@@ -284,6 +301,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         }
       }
 
+      order.replaceChildren();
       if (!carOwned) {
         const price = carPrice(carId);
         const canAfford = price > 0 && ctx.garage.cash >= price;
@@ -294,6 +312,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         confirm.onclick = () => {
           if (!buyCar(ctx.garage, carId)) { ctx.playGarageSfx?.('reject'); return; }
           ctx.playGarageSfx?.('buyCar', carId);
+          stamp();
           player.loadout = loadoutFor(ctx.garage, carId);
           previewSlots = { ...player.loadout.slots };
           ctx.saveGarage();
@@ -313,6 +332,16 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         confirm.onclick = () => finish();
         if (pending.length > 0) {
           const total = pending.reduce((sum, item) => sum + item.price, 0);
+          order.append(el('strong', '', 'Bay 07 / Work order'));
+          for (const item of pending) {
+            const part = CUSTOM_SLOTS[item.slotKey].options.find(o => o.id === item.id);
+            const line = el('div', '', part && 'name' in part ? String(part.name) : item.slotKey);
+            line.append(el('b', '', item.price ? formatCash(item.price) : 'Locked'));
+            order.append(line);
+          }
+          const due = el('div', '', total > ctx.garage.cash ? 'Short by' : 'Balance after');
+          due.append(el('b', '', formatCash(Math.abs(ctx.garage.cash - total))));
+          order.append(due);
           const reward = pending.find(item => item.price <= 0);
           const canAfford = !reward && ctx.garage.cash >= total;
           const label = canAfford
@@ -321,6 +350,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
           const buyBtn = button(label, () => {
             if (!buyParts(ctx.garage, carId, pending)) { ctx.playGarageSfx?.('reject'); return; }
             ctx.playGarageSfx?.('buyPart');
+            stamp();
             player.loadout = loadoutFor(ctx.garage, carId);
             previewSlots = { ...player.loadout.slots };
             ctx.saveGarage();
@@ -394,13 +424,26 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
           }
         };
         b.id = car.id;
+        const make = MARQUES[car.id];
+        if (make) {
+          const [model, series] = car.name.toUpperCase().split(' ');
+          const badge = el('span', 'make-badge');
+          badge.innerHTML = `<svg viewBox="0 0 66 34" fill="currentColor" aria-hidden="true"><path d="${make[1]}"/></svg>`;
+          const word = el('span', 'model-lettering');
+          word.append(el('small', '', make[0]));
+          const type = el('span', 'model-name');
+          type.innerHTML = cut(model);
+          word.append(type);
+          b.setAttribute('aria-label', make[0] + ' ' + car.name + (owned ? '' : ' ' + unlockLabel('car', car.id)));
+          b.replaceChildren(badge, word, el('em', 'model-series', series));
+        }
         if (!owned) {
           b.classList.add('locked');
           b.append(el('small', 'price', unlockLabel('car', car.id)));
         }
         b.onfocus = () => selectCar(car.id);
         b.autofocus = previewCarId === car.id;
-        b.prepend(el('small', '', String(cards.childElementCount + 1).padStart(2, '0')));
+
         cards.append(b);
       }
       cards.style.setProperty('--count', String(Math.max(1, cards.childElementCount)));
@@ -423,7 +466,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     pickerPanel.append(strip, byline, specs, modTabs, modPanel, buyBar);
     const topbar = el('div', 'garage-topbar');
     topbar.append(lookToggle, cashPill);
-    body.append(pickerPanel, topbar, cards, confirm);
+    body.append(pickerPanel, topbar, cards, confirm, order);
     showGroup();
   }, backCtx => {
     player.loadout = loadoutFor(backCtx.garage, backCtx.garage.activeCarId);

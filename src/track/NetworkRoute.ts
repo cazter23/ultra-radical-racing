@@ -1913,12 +1913,23 @@ export class NetworkRoute implements RaceRoute {
 
     const mainBest = this.searchGlobal(x, y, z);
     const branchBest = this.searchBranchGrid(x, y, z, false);
-    if (branchBest !== null && (
-      mainBest === null
-      || branchBest.tier < mainBest.tier
-      || (branchBest.tier === mainBest.tier && branchBest.primary < mainBest.primary - 1e-9)
-    )) {
-      return this.writeBranchProjection(branchBest.splitIdx, branchBest.seg, branchBest.f, branchBest.lateral, branchBest.surfaceY, out);
+    let preferBranch = false;
+    if (branchBest !== null) {
+      if (mainBest === null || branchBest.tier < mainBest.tier) {
+        preferBranch = true;
+      } else if (branchBest.tier === mainBest.tier) {
+        if (branchBest.tier === 1) {
+          const bDy = y - branchBest.surfaceY;
+          const mDy = y - mainBest.surfaceY;
+          if (bDy < mDy - 2.0) preferBranch = true;
+          else if (mDy >= bDy - 2.0 && branchBest.primary < mainBest.primary - 1e-9) preferBranch = true;
+        } else if (branchBest.primary < mainBest.primary - 1e-9) {
+          preferBranch = true;
+        }
+      }
+    }
+    if (preferBranch) {
+      return this.writeBranchProjection(branchBest!.splitIdx, branchBest!.seg, branchBest!.f, branchBest!.lateral, branchBest!.surfaceY, out);
     }
     if (mainBest === null) return undefined;
     return this.writeProjection(mainBest.seg, mainBest.f, mainBest.lateral, mainBest.surfaceY, out);

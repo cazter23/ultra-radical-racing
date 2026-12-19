@@ -9,6 +9,7 @@ export type GarageCue =
   | 'buyPart'
   | 'buyCar'
   | 'selectCar'
+  | 'blip'
   | 'reject'
   | 'revert';
 
@@ -250,7 +251,13 @@ export class GarageSfx {
       return;
     }
 
-    if (cue === 'selectCar') {
+    if (cue === 'blip' && this.rev) {
+      const src = this.clip(this.rev, 0.25 * v, pitch, 0.05, 0.36, 0.015, 0.1, 'car');
+      src?.playbackRate.linearRampToValueAtTime(pitch * 1.42, this.ctx.currentTime + 0.15);
+      src?.playbackRate.linearRampToValueAtTime(pitch * 0.92, this.ctx.currentTime + 0.35);
+      return;
+    }
+    if (cue === 'selectCar' || cue === 'blip') {
       if (this.door) {
         this.clip(this.door.buffer, 0.36 * v, 0.92 + 0.14 * pitch, this.door.offset, 0.42, 0.006, 0.07, 'car');
       } else if (this.impact) {
