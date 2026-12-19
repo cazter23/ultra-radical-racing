@@ -12,6 +12,7 @@ import { NetworkRoute } from '../track/NetworkRoute';
 import { SHINKAI_BAY_TRACK } from '../track/shinkaiBayDef';
 import { TEST_TRACK } from '../track/testTrackDef';
 import { YOTSUBA_METRO_TRACK } from '../track/yotsubaMetroDef';
+import { TATSUMI_WANGAN_TRACK } from '../track/tatsumiWanganDef';
 import type { CityDecorator, DistrictPass, DistrictPasses, NetworkRouteDefinition } from '../track/route';
 
 export interface TrackDef {
@@ -162,6 +163,21 @@ const trackDefs: readonly TrackDef[] = [
     build: () => new NetworkRoute(YOTSUBA_METRO_TRACK),
     defaultLaps: 4,
     tags: ['city', 'technical'],
+  },
+  {
+    id: 'c6-tatsumi-wangan',
+    name: 'Tatsumi Wangan Loop',
+    poster: { image: 'circuits/tatsumi-wangan.webp', subtitle: 'Golden-hour bay expressway' },
+    selectable: true,
+    colour: '#ffbe46',
+    description: 'High-speed golden-hour bay expressway, curved immersed tube, island hop and late-lap Toll vs PA split.',
+    biome: 'coastal',
+    defaultLook: 'goldenHour',
+    crewLiveries: true,
+    rivalPace: 'competitive',
+    build: () => new NetworkRoute(TATSUMI_WANGAN_TRACK),
+    defaultLaps: 3,
+    tags: ['city', 'coastal'],
   },
 ];
 

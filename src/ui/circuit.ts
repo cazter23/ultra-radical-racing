@@ -1,6 +1,7 @@
 import { arashiPrint, minatoPrint, yotsubaPrint } from './coursePrints';
 import { kuroganePrint } from './kuroganePrint';
 import { racePrint } from './racePrint';
+import { tatsumiPrint } from './tatsumiPrint';
 import { getCar } from '../car/cars';
 import { resolveLoadout } from '../car/customization';
 import { entrantPaint, type RaceSetup } from '../game/raceSetup';
@@ -29,6 +30,7 @@ export function circuitPrintSvg(trackId: string, look: LookPresetId): string | n
   if (trackId === 'c3-minato-interchange') return minatoPrint(look);
   if (trackId === 'c4-arashi-dam') return arashiPrint(look);
   if (trackId === 'c5-yotsuba-metro') return yotsubaPrint(look);
+  if (trackId === 'c6-tatsumi-wangan') return tatsumiPrint(look);
   return null;
 }
 
@@ -291,12 +293,19 @@ const yotsubaAdvice = [
   'Line up straight for the Golden Overpass hop; the 62 m Clock Tower marks the braking zone beyond the crest.',
 ];
 
+const tatsumiAdvice = [
+  'Carry full speed across the Rainbow Viaduct and pitch straight into the fast right-hander beneath the Refinery Gate.',
+  'Use the pulsing blue-gold light rings inside the 300 m Immersed Bay Tube to hold your arc at 270+ km/h.',
+  'At the late-lap fork, thread the narrow ETC Toll Express for solo speed or sweep wide past Tatsumi PA to slipstream.',
+];
+
 const TIPS_BY_TRACK: Record<string, readonly string[]> = {
   'c1-shinkai-bay': advice,
   'c2-kurogane-ridge': kuroganeAdvice,
   'c3-minato-interchange': minatoAdvice,
   'c4-arashi-dam': arashiAdvice,
   'c5-yotsuba-metro': yotsubaAdvice,
+  'c6-tatsumi-wangan': tatsumiAdvice,
 };
 
 

@@ -23,6 +23,10 @@ const prints = {
     name: ['YOTSUBA', 'METRO CIRCUIT'], kana: '四葉メトロ　立体環状', ink: '#ffca45', spot: '#2ee2d8',
     line: 'Drop into the rail trench or hold the upper glass deck.', type: 'Metro circuit',
   },
+  'c6-tatsumi-wangan': {
+    name: ['TATSUMI', 'WANGAN LOOP'], kana: '辰巳湾岸　高速環状線', ink: '#ffbe46', spot: '#32e8f4',
+    line: 'Flat out over Tokyo Bay. Choose ETC Express or Tatsumi PA at the finish.', type: 'Bay expressway',
+  },
 };
 
 export function edition(def: TrackDef) {
@@ -184,6 +188,22 @@ function metro() {
   <path stroke="#8ef2ec" stroke-width="4" fill="none" d="M560 436L1420 373"/>`;
 }
 
+function wangan() {
+  return `<path fill="#1e4d68" d="M0 492H1600V820H0Z"/>
+  ${repeat(42, i => `<path stroke="#ffcf74" opacity=".44" stroke-width="${(i % 3) + 1}" d="M${(i * 251) % 1420} ${504 + i * 4}h${28 + (i % 6) * 22}"/>`)}
+  <g fill="#162238"><circle cx="430" cy="466" r="34"/><circle cx="512" cy="472" r="28"/><path d="M370 492V404H390V492ZM546 492V388H562V492ZM356 436H576V448H356Z"/></g>
+  <g stroke="#0c172a" fill="none">
+    <path stroke-width="14" d="M210 518Q790 422 1600 374"/>
+    ${repeat(12, i => `<path stroke-width="2.2" d="M880 ${178 + i * 16}L${710 + i * 12} 458M912 ${178 + i * 16}L${1030 - i * 8} 444M1196 ${214 + i * 13}L${1080 + i * 8} 436M1222 ${214 + i * 13}L${1356 - i * 10} 422"/>`)}
+  </g>
+  <g fill="#0c172a">
+    <path d="M862 496L878 148H914L930 496H910L900 256H892L882 496ZM872 204H920V220H872ZM868 334H924V350H868Z"/>
+    <path d="M1180 496L1194 188H1224L1238 496H1220L1212 288H1206L1198 496ZM1188 236H1230V252H1188ZM1184 352H1234V368H1184Z"/>
+  </g>
+  <path stroke="#ffbe46" stroke-width="4" d="M878 160V326M914 160V326M1194 198V346M1224 198V346"/>
+  <path stroke="#32e8f4" stroke-width="4" fill="none" d="M210 508Q790 412 1600 364"/>`;
+}
+
 // One inline print per screen. The landscape is independent of the loading-grid car artwork.
 export function panorama(def: TrackDef, look: LookPresetId = def.defaultLook ?? 'night') {
   const sky = {
@@ -194,16 +214,17 @@ export function panorama(def: TrackDef, look: LookPresetId = def.defaultLook ?? 
   const dam = def.id === 'c4-arashi-dam';
   const port = def.id === 'c3-minato-interchange';
   const rail = def.id === 'c5-yotsuba-metro';
+  const bay = def.id === 'c6-tatsumi-wangan';
   if (!(def.id in prints)) return '';
   return `<svg class="landscape" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs><linearGradient id="sky-ink" x2="0" y2="1">
       <stop stop-color="${sky[0]}"/><stop offset=".57" stop-color="${sky[1]}"/><stop offset="1" stop-color="${sky[2]}"/>
     </linearGradient></defs>
     <path fill="url(#sky-ink)" d="M0 0H1600V550H0Z"/>
-    <circle cx="890" cy="280" r="${city?139:195}" fill="${look==='daylight'?'#ffffdb':city?'#ff6485':dam||rail?'#ffd983':'#ff733b'}"/>
+    <circle cx="890" cy="280" r="${city?139:195}" fill="${look==='daylight'?'#ffffdb':city?'#ff6485':dam||rail||bay?'#ffd983':'#ff733b'}"/>
     ${repeat(12,i=>`<path stroke="${sky[1]}" stroke-width="${i+1}" d="M685 ${300+i*14}h410"/>`)}
     <path fill="#ffead2" opacity=".62" d="M425 184L711 163L633 178L809 184ZM826 232L1132 190L1045 214L1355 222ZM99 322L674 230L540 277Z"/>
-    ${city ? harbour() : port ? freight() : rail ? metro() : ridge(dam)}
+    ${city ? harbour() : port ? freight() : rail ? metro() : bay ? wangan() : ridge(dam)}
     ${tarmac()}
   </svg>`;
 }

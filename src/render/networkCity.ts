@@ -36,6 +36,7 @@ import { emitArashiKit, reserveArashi } from './arashiKit';
 import { emitKuroganeKit, reserveKurogane } from './kuroganeKit';
 import { emitMinatoKit, reserveMinato } from './minatoKit';
 import { emitYotsubaKit, reserveYotsuba } from './yotsubaKit';
+import { emitTatsumiKit, reserveTatsumi } from './tatsumiKit';
 import { kuroganePaddockCars, kuroganeSpectators } from './districtPasses/kuroganePaddock';
 import { kuroganeOverlookCars } from './districtPasses/kuroganeRidge';
 import { planNetworkCity, type NetworkCityPlan, type NetworkCityPlanOptions, type PavementStrip } from './cityPlan';
@@ -269,6 +270,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
   const minato = cityDecoratorFor(route.definition) === 'minato-interchange';
   const arashi = cityDecoratorFor(route.definition) === 'arashi-dam';
   const yotsuba = cityDecoratorFor(route.definition) === 'yotsuba-metro';
+  const tatsumi = cityDecoratorFor(route.definition) === 'tatsumi-wangan';
   const plan = planNetworkCity(route, {
     ...options,
     reserve: (grid, roads) => {
@@ -277,6 +279,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
       if (minato) reserveMinato(route, grid, roads);
       if (arashi) reserveArashi(route, grid, roads);
       if (yotsuba) reserveYotsuba(route, grid, roads);
+      if (tatsumi) reserveTatsumi(route, grid, roads);
       options.reserve?.(grid, roads);
     },
   });
@@ -308,12 +311,21 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
       p => p.kind !== 'canopy' && !(p.x >= -20 && p.x <= 20 && p.z >= -180 && p.z <= -10) && !(p.x >= 320 && p.x <= 435 && p.z >= -340 && p.z <= -120),
     );
   }
+  if (tatsumi && decor.plan) {
+    // Keep East Tokyo Bay water, S3 immersed tube cutting, and S5 PA/ETC plazas clear of generic urban props,
+    // and suppress generic Shinkai fork gantries (tatsumiKit authors dedicated J1/J2 Wangan split portals).
+    decor.plan.forks = [];
+    decor.plan.props = decor.plan.props.filter(
+      p => p.kind !== 'canopy' && p.x <= 18 && !(p.x >= -525 && p.x <= -135 && p.z >= 170 && p.z <= 350),
+    );
+  }
   const low = RENDER.gfxPreset === 'low';
   decor.decorate(batches, plan);
   if (kurogane) emitKuroganeKit(batches, route, low, plan);
   if (minato) emitMinatoKit(batches, route, low, plan);
   if (arashi) emitArashiKit(batches, route, low, plan);
   if (yotsuba) emitYotsubaKit(batches, route, low, plan);
+  if (tatsumi) emitTatsumiKit(batches, route, low, plan);
   options.decorate?.(batches, plan, route);
   const splitDynamic = Boolean(shinkai && !low);
   const harbour = plan.docks || plan.promenade
