@@ -43,6 +43,11 @@ export function persistedSettings(settings: Settings, savedGfx?: GfxPreset): Set
   return savedGfx === undefined ? { ...settings } : { ...settings, gfx: savedGfx };
 }
 
+/** Screens whose opaque 2D layout completely covers the WebGL canvas, so the 3D showroom can pause. */
+export function isOpaqueMenuScreen(className: string): boolean {
+  return /\b(destination|battle|poster)\b/.test(className);
+}
+
 export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, overrideGfx: boolean) {
   const debug = window as unknown as { urr: Record<string, unknown> };
   const settings = loadSettings(RENDER.gfxPreset);
@@ -56,7 +61,9 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   let last: RaceSetup;
   let shown = '';
   let pending: AbortController | undefined;
-  const nav: ScreenStack = new ScreenStack(() => ctx);
+  const nav: ScreenStack = new ScreenStack(() => ctx, style => {
+    if (state?.kind === 'menu') state.showroom.setPaused(isOpaqueMenuScreen(style));
+  });
   const freeAll = params.has('dev') || params.has('unlockAll');
   const ctx: Context = {
     nav, settings, garage, device: 'keyboard', dev: params.has('dev'), freeAll, mode: MODES[0], options: {},

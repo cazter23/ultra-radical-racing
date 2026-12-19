@@ -1,3 +1,4 @@
+import { arashiPrint, minatoPrint, yotsubaPrint } from './coursePrints';
 import { kuroganePrint } from './kuroganePrint';
 import { racePrint } from './racePrint';
 import { getCar } from '../car/cars';
@@ -25,6 +26,9 @@ export const MARQUES: Record<string, readonly [name: string, path: string]> = {
 export function circuitPrintSvg(trackId: string, look: LookPresetId): string | null {
   if (trackId === 'c1-shinkai-bay') return racePrint(look);
   if (trackId === 'c2-kurogane-ridge') return kuroganePrint(look);
+  if (trackId === 'c3-minato-interchange') return minatoPrint(look);
+  if (trackId === 'c4-arashi-dam') return arashiPrint(look);
+  if (trackId === 'c5-yotsuba-metro') return yotsubaPrint(look);
   return null;
 }
 
@@ -99,7 +103,11 @@ export function outline(def: TrackDef) {
       streets.push('M' + project(x,z) + ' ' + project(x + dx * arm.visualLength, z + dz * arm.visualLength));
     }
   }
-  return { edges, streets, tunnels, coast, heights: points.map(p => p.y), path: 'M' + path.join(' ') + 'Z', points: path, branches, start: path[0], km: (track.length / 1000).toFixed(2) };
+  return { edges, streets, tunnels, coast, heights: points.map(p => p.y), path: 'M' + path.join(' ') + 'Z', points: path, branches, start: path[0], length: track.length, km: (track.length / 1000).toFixed(2) };
+}
+
+export function cachedLayout(def: TrackDef) {
+  return outlines.get(def);
 }
 
 export function layout(def: TrackDef) {
@@ -152,6 +160,7 @@ export function artwork(node: HTMLElement, def: TrackDef) {
 
 export function wordmark(def: TrackDef) {
   const word = el('div','event-type');
+  word.dataset.course = def.id;
   if (def.id === 'c1-shinkai-bay') {
     const tag = el('div','c1-tag');
     tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
@@ -276,6 +285,20 @@ const arashiAdvice = [
   'Line up straight toward the 68 m Relay Mast over the Spillway Plunge and brake hard on touchdown.',
 ];
 
+const yotsubaAdvice = [
+  'Drop into the sunken rail trench for the shorter inside line, or hold the upper glass deck for clean carry speed.',
+  'Tap Shift early into Central Station Hairpin — tight exit rotation beats late braking on the narrow streets.',
+  'Line up straight for the Golden Overpass hop; the 62 m Clock Tower marks the braking zone beyond the crest.',
+];
+
+const TIPS_BY_TRACK: Record<string, readonly string[]> = {
+  'c1-shinkai-bay': advice,
+  'c2-kurogane-ridge': kuroganeAdvice,
+  'c3-minato-interchange': minatoAdvice,
+  'c4-arashi-dam': arashiAdvice,
+  'c5-yotsuba-metro': yotsubaAdvice,
+};
+
 
 export function loading(def: TrackDef, setup: RaceSetup): LoadingScreen {
   const look = setup.look ?? def.defaultLook ?? 'daylight';
@@ -299,16 +322,15 @@ export function loading(def: TrackDef, setup: RaceSetup): LoadingScreen {
       root.className='poster';
       root.dataset.look=look;
       const body=el('article','poster-stage');
-      const shinkai = def.id==='c1-shinkai-bay';
-      const kurogane = def.id==='c2-kurogane-ridge';
-      if (shinkai) body.insertAdjacentHTML('afterbegin',racePrint(look));
-      else if (kurogane) body.insertAdjacentHTML('afterbegin',kuroganePrint(look));
+      body.dataset.course=def.id;
+      const printSvg = circuitPrintSvg(def.id, look);
+      if (printSvg) body.insertAdjacentHTML('afterbegin', printSvg);
       else artwork(body,def);
       const header=el('header','poster-top');
       header.append(el('span','emblem','URR'),el('span','',def.poster?.subtitle ?? 'Street circuit'),
         el('b','',LOOK_NAMES[look]+'   /   '+setup.laps+(setup.laps===1?' lap':' laps')+'   /   '+layout(def).km+' km per lap'));
       const note=el('section','local-note');
-      const tips = shinkai ? advice : kurogane ? kuroganeAdvice : def.id === 'c3-minato-interchange' ? minatoAdvice : def.id === 'c4-arashi-dam' ? arashiAdvice : null;
+      const tips = TIPS_BY_TRACK[def.id] ?? null;
       if (tips) {
         const i = Math.floor(performance.now() / 1000) % tips.length;
         note.append(el('b','','Local knowledge   /   0'+(i+1)),el('p','',tips[i]));

@@ -495,7 +495,6 @@ const OPTION_HELP: Record<keyof Options | 'start', string> = {
 function options(mode: Mode, next: () => void) {
   return screen('board pre-race solo-options', 'Race Setup', (body, ctx) => {
     const route = getTrackDef(ctx.trackId);
-    const routeBuilt = route.build();
     const mapData = layout(route);
     const className = (id: string) => classesFor().find(c => c.id === getCar(id).class)?.name ?? getCar(id).class;
 
@@ -545,7 +544,7 @@ function options(mode: Mode, next: () => void) {
       const risk = computeRisk(riskOpts);
       const purses = estimatePodiumPurses(riskOpts);
       const approxDur = formatDurationApprox(
-        estimateRaceDurationSec(routeBuilt.length, merged.laps, resolvedCar.stats.maxSpeed),
+        estimateRaceDurationSec(mapData.length, merged.laps, resolvedCar.stats.maxSpeed),
       );
       const rivalTuneLabel = merged.difficulty === 'easy'
         ? 'Relaxed pace'

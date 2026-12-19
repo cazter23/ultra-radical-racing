@@ -47,7 +47,7 @@ export interface Screen {
 export class ScreenStack {
   private screens: Screen[] = [];
   private root = document.createElement('main');
-  constructor(private context: () => Context) {
+  constructor(private context: () => Context, private onScreenChange?: (style: string) => void) {
     this.root.id = 'shell';
     document.body.append(this.root);
     this.root.hidden = true;
@@ -65,6 +65,7 @@ export class ScreenStack {
       delete this.root.dataset.screen;
     }
     this.top?.mount(this.root, this.context());
+    this.onScreenChange?.(this.root.hidden ? '' : this.root.className);
   }
   push(screen: Screen) { this.change(0, screen); }
   pop() { if (this.screens.length > 1) this.change(1); }

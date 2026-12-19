@@ -4,6 +4,7 @@
   --magenta: #ffb168;
   --yellow: #ffe2a3;
   background: linear-gradient(115deg,#151e2afa,#090e18eb);
+  backdrop-filter: none;
   border: 0;
   border-left: .4vh solid #ff6735;
   padding: 1.3vh 1vw;
@@ -69,8 +70,9 @@
 #shell.picker .cards button.chosen { background: var(--brand); color: #141320; box-shadow: none }
 #shell.picker .cards button:focus { outline: .36vh solid #fff3c9; outline-offset: -.36vh }
 #shell.picker .cards .price { transform: rotate(-4deg); background: #fff1bc; color: #161329 }
+#shell.picker .cards { backdrop-filter: none }
 #shell.picker .cards::before { display: none }
-#shell.picker .primary { background: #fff2cd; color: #111525 }
+#shell.picker .primary { background: #fff2cd; backdrop-filter: none; color: #111525 }
 #shell.picker .primary:focus { background: #ff7536; color: #141525 }
 .work-order, .paid-mark {
   position: absolute; top: 12vh; right: 2vw; padding: 1.3vh 1vw;
@@ -119,6 +121,7 @@
 #shell.settings .settings-tabs button.active { background: #a4ffcc; color: #0b1a1d }
 #shell.settings aside.settings-detail {
   border: .55vh solid #263343; border-radius: 1vh; background: #0b201ff5;
+  backdrop-filter: none;
   box-shadow: inset 0 0 0 .28vh #070d18,0 1vh 3vh #0006; max-height: 58vh;
   overflow-y: auto; scrollbar-width: thin; scrollbar-color: #85edc9 #16272b;
 }

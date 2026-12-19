@@ -198,14 +198,12 @@ export function panorama(def: TrackDef, look: LookPresetId = def.defaultLook ?? 
   return `<svg class="landscape" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs><linearGradient id="sky-ink" x2="0" y2="1">
       <stop stop-color="${sky[0]}"/><stop offset=".57" stop-color="${sky[1]}"/><stop offset="1" stop-color="${sky[2]}"/>
-    </linearGradient><pattern id="press-dot" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
-      <circle cx="2" cy="2" r="1.1" fill="#070d23"/></pattern></defs>
+    </linearGradient></defs>
     <path fill="url(#sky-ink)" d="M0 0H1600V550H0Z"/>
     <circle cx="890" cy="280" r="${city?139:195}" fill="${look==='daylight'?'#ffffdb':city?'#ff6485':dam||rail?'#ffd983':'#ff733b'}"/>
     ${repeat(12,i=>`<path stroke="${sky[1]}" stroke-width="${i+1}" d="M685 ${300+i*14}h410"/>`)}
     <path fill="#ffead2" opacity=".62" d="M425 184L711 163L633 178L809 184ZM826 232L1132 190L1045 214L1355 222ZM99 322L674 230L540 277Z"/>
     ${city ? harbour() : port ? freight() : rail ? metro() : ridge(dam)}
     ${tarmac()}
-    <path fill="url(#press-dot)" opacity=".52" d="M0 0H1600V900H0Z"/>
   </svg>`;
 }

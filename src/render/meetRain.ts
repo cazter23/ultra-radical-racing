@@ -116,7 +116,16 @@ function puddles(camera:T.Camera) {
       vec3 col=texture2D(tDiffuse,uv).rgb*.4+.3*(texture2D(tDiffuse,uv+d).rgb+texture2D(tDiffuse,uv-d).rgb);
       gl_FragColor=vec4(col, (.12+.38*wet)*smoothstep(-13.,-8.,ground.y));
     }`;
-  return mirror;
+  let dirty = true;
+  let frameTick = 0;
+  const baseRender = mirror.onBeforeRender.bind(mirror);
+  mirror.onBeforeRender = (renderer, scene, cam, geo, material, group) => {
+    // Slow-drifting camera + gritty blurred puddle shader: 20 Hz updates look identical at 1/3 the GPU cost.
+    if (!dirty && (frameTick++ % 3) !== 0) return;
+    dirty = false;
+    baseRender(renderer, scene, cam, geo, material, group);
+  };
+  return Object.assign(mirror, { markDirty() { dirty = true; frameTick = 0; } });
 }
 
 export function rain(kit:Kit,_scene:T.Group,camera:T.Camera) {
@@ -167,10 +176,13 @@ export function rain(kit:Kit,_scene:T.Group,camera:T.Camera) {
       drops.instanceMatrix.needsUpdate=true;
     });
   }
-  return ()=>{
-    if(mirror) {
-      mirror.removeFromParent();
-      mirror.dispose(); mirror.geometry.dispose();
-    }
+  return {
+    markDirty() { mirror?.markDirty(); },
+    dispose() {
+      if(mirror) {
+        mirror.removeFromParent();
+        mirror.dispose(); mirror.geometry.dispose();
+      }
+    },
   };
 }

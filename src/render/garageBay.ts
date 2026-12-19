@@ -96,12 +96,6 @@ export function buildGarageBay(scene: T.Scene, low: boolean, camera: T.Camera) {
   rearFill.position.set(-2.5, 2.4, 5.8);
   root.add(flankLight, benchLight, cyanBounce, rearFill);
 
-  const outside = new T.PointLight(0xffc080, 13, 8, 1.7);
-  outside.position.set(-4.5,3,10.8);
-  const rack = new T.PointLight(0xe9f5ff, 4.5, 5, 1.65);
-  rack.position.set(-6.9,3.65,.4);
-  root.add(outside,rack);
-
   const nightEnv = studioEnvironment(false);
   const dayEnv = studioEnvironment(true);
   let baseEnv = scene.environment;
@@ -109,13 +103,11 @@ export function buildGarageBay(scene: T.Scene, low: boolean, camera: T.Camera) {
   function refreshLook() {
     const isDay = RENDER.nightGlow < 0.35;
     daylight(isDay);
-    outside.color.setHex(isDay?0xe0f3ff:0xffb672);
-    outside.intensity=isDay?32:13;
     overhead.intensity = isDay ? 2.15 : 1.55;
     flankLight.intensity = isDay ? 16 : 12;
     benchLight.intensity = isDay ? 8 : 16;
     cyanBounce.intensity = isDay ? 5 : 9;
-    rearFill.intensity = isDay ? 14 : 10;
+    rearFill.intensity = isDay ? 16 : 11;
     clerestoryMat.color.setHex(isDay ? 0xd8eeff : 0x1d5d7a);
     if (scene.environment !== nightEnv && scene.environment !== dayEnv) {
       baseEnv = scene.environment;

@@ -2,7 +2,7 @@ import { formatTime } from '../game/systems/raceHud';
 import type { TrackDef } from '../tracks/registry';
 import type { LookPresetId } from '../render/lookPresets';
 import type { Context } from './stack';
-import { artwork, layout } from './circuit';
+import { artwork, cachedLayout, layout } from './circuit';
 import { edition, panorama, tint, titleArt } from './courseArt';
 import { button, content, el } from './widgets';
 
@@ -173,13 +173,11 @@ function diagram(def: TrackDef, code: string, cfg?: AtlasConfig) {
     <polygon fill="var(--ink)" opacity=".18" points="0,34 ${grade} 480,34"/>
     <polyline fill="none" points="${grade}" stroke="var(--ink)" stroke-width="2"/></svg>`);
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const dot = el('i', 'lap-dot');
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    dot.setAttribute('class', 'lap-dot');
+    dot.setAttribute('r', '5');
     dot.style.offsetPath = 'path("' + data.path + '")';
-    const layer = document.createElementNS('http://www.w3.org/2000/svg', 'foreignObject');
-    layer.setAttribute('width','300');
-    layer.setAttribute('height','300');
-    layer.append(dot);
-    chart.querySelector('svg')!.append(layer);
+    chart.querySelector('svg')!.append(dot);
   }
   box.append(chart, profile);
   return box;
@@ -267,17 +265,26 @@ export function atlas(body: HTMLElement, tracks: TrackDef[], ctx: Context, next:
     updateSelectionChrome(t);
   };
 
+  let hydrateRaf = 0;
   const renderList = () => {
+    if (hydrateRaf) { cancelAnimationFrame(hydrateRaf); hydrateRaf = 0; }
     visibleTracks = activeTag === 'all' ? tracks : tracks.filter(t => t.tags.includes(activeTag));
     if (!visibleTracks.length) visibleTracks = tracks;
     rail.replaceChildren();
     rowById.clear();
 
+    const target = visibleTracks.find(t => t.id === (current?.id ?? local?.trackId ?? ctx.trackId)) ?? visibleTracks[0];
+    const pendingHydrate: { def: TrackDef; map: HTMLElement; sub: HTMLElement; best: number | undefined }[] = [];
+    const fillTicket = (def: TrackDef, map: HTMLElement, sub: HTMLElement, best: number | undefined, data: ReturnType<typeof layout>) => {
+      map.innerHTML = `<svg viewBox="-4 -4 308 308" fill="none" stroke="currentColor" stroke-width="17" stroke-linejoin="round" aria-hidden="true"><path d="${data.path}${data.branches.join('')}"/></svg>`;
+      sub.textContent = data.km + ' km  /  ' + (best === undefined ? edition(def).type : formatTime(best));
+    };
+
     visibleTracks.forEach((t) => {
       const fullIdx = Math.max(0, tracks.indexOf(t));
       const code = trackCode(t, fullIdx);
       const best = bestLapFor(ctx, t.id);
-      const data = layout(t);
+      const data = t === target ? layout(t) : cachedLayout(t);
 
       const b = content('track', t.id, button('', () => {}, 'track'), ctx);
       b.onclick = (event) => {
@@ -297,11 +304,13 @@ export function atlas(body: HTMLElement, tracks: TrackDef[], ctx: Context, next:
       tint(b,t);
       const stub = el('span','ticket-stub',code);
       const map = el('span','ticket-map');
-      map.innerHTML = `<svg viewBox="-4 -4 308 308" fill="none" stroke="currentColor" stroke-width="17" stroke-linejoin="round" aria-hidden="true"><path d="${data.path}${data.branches.join('')}"/></svg>`;
       const label = el('span','ticket-text');
-      label.append(el('b','',t.name), el('span','',data.km+' km  /  '+(best === undefined ? edition(t).type : formatTime(best))));
+      const sub = el('span','', best === undefined ? edition(t).type : formatTime(best));
+      label.append(el('b','',t.name), sub);
+      if (data) fillTicket(t, map, sub, best, data);
+      else pendingHydrate.push({ def: t, map, sub, best });
       b.append(stub,label,map);
-      b.autofocus = (current?.id ?? local?.trackId ?? ctx.trackId) === t.id;
+      b.autofocus = target.id === t.id;
       b.onfocus = () => {
         display(t);
         b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -310,8 +319,17 @@ export function atlas(body: HTMLElement, tracks: TrackDef[], ctx: Context, next:
       rowById.set(t.id, b);
     });
 
-    const target = visibleTracks.find(t => t.id === (current?.id ?? local?.trackId ?? ctx.trackId)) ?? visibleTracks[0];
     display(target);
+
+    // Hydrate non-selected ticket minimaps one per frame so opening Circuit Select never freezes for 150+ ms.
+    const hydrateNext = () => {
+      hydrateRaf = 0;
+      if (!rail.isConnected || !pendingHydrate.length) return;
+      const item = pendingHydrate.shift()!;
+      fillTicket(item.def, item.map, item.sub, item.best, layout(item.def));
+      if (pendingHydrate.length) hydrateRaf = requestAnimationFrame(hydrateNext);
+    };
+    if (pendingHydrate.length) hydrateRaf = requestAnimationFrame(hydrateNext);
   };
 
   rail.addEventListener('pointermove', (e) => {

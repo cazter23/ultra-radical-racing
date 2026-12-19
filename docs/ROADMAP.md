@@ -4,6 +4,10 @@ Each phase should end with something you can drive and judge. Status: ⬜ not st
 
 ✅ Distinct arcade and radio posters, garage model lettering, lobby driver passes and circuit newspaper results. Next, create headlines with new circuit prints.
 
+✅ Menu performance pass: paused 3D showroom behind opaque 2D screens, eliminated Time-of-Day/Home shader compile stalls, throttled puddle & garage reflectors, simplified parked display car wheels & light count, hydrated Circuit Select tickets lazily, and removed wasted CSS blur / `<foreignObject>` repaints. Next, verify live feel on high-DPI and integrated GPUs.
+
+✅ Courses 3–5 UI & print parity: 4-look screen-printed loading posters (`coursePrints.ts`), clean car-free/HUD-free landscape `.webp` shots, C3–C5 loading wordmark & C5 Circuit Select title/tips/headlines fixes. Next, human cold-lap playtest across all five circuits.
+
 ✅ Garage catalogue, relay lobby, illustrated settings, pause timing and results prints. Next, verify a full online room with live peers.
 
 ✅ Home cover navigation and illustrated Local / Online Battle posters. Next, carry the print treatment into the garage.

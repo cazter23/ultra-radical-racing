@@ -328,8 +328,7 @@ body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, #split-hud, .lil-gui)
   gap: .55em;
   margin: 2vh 0 0 1vw;
   padding: 1.2vh 2.2vw;
-  background: rgba(7, 14, 24, 0.74);
-  backdrop-filter: blur(12px);
+  background: rgba(7, 14, 24, 0.86);
   color: var(--white);
   border: 1px solid var(--cyan);
   border-bottom: 3px solid var(--magenta);

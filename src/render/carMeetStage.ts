@@ -64,7 +64,7 @@ export function buildCarMeetStage(scene:T.Scene,low:boolean,camera:T.Camera) {
   scene.add(stage);
   camera.layers.enable(1);
   const kit=meetKit(meet,low);
-  const releaseRain=rain(kit,stage,camera);
+  const rainCtrl=rain(kit,stage,camera);
   const fitShadow=contactShadow(stage);
   venue(kit);
   workshop(kit);
@@ -72,10 +72,10 @@ export function buildCarMeetStage(scene:T.Scene,low:boolean,camera:T.Camera) {
   gathering(kit);
   kit.finish();
 
+  // Three key workshop/bay point lights (foreground hero/apron is lit by showroom key/rim/fill + ground light pools).
   for(const [x,y,z,color,intensity,range] of [
-    [-8,3,-16,0xffb567,33,11],[-1,3,-16,0xffddb0,36,12],[6,3,-14,0xb4f6ff,29,10],
-    [-4,3,-4,0x85caff,12,8],[4,3,-6,0xff8750,15,9],
-  ].slice(0,low?3:5)){
+    [-8,3,-16,0xffb567,35,13],[-1,3,-16,0xffddb0,38,14],[6,3,-14,0xb4f6ff,31,12],
+  ]){
     const fill=new T.PointLight(color,intensity,range);
     fill.position.set(x,y,z); meet.add(fill);
   }
@@ -87,12 +87,14 @@ export function buildCarMeetStage(scene:T.Scene,low:boolean,camera:T.Camera) {
     heroPaint=paint;
     fitShadow(car);
     refreshCars(id,paint);
+    rainCtrl.markDirty();
   }
   function refreshLook(){
     refreshCars(heroId,heroPaint);
     if(scene.environment!==panorama) base=scene.environment;
     scene.environment=meet.visible?panorama:base;
-    scene.environmentIntensity=meet.visible ? .85 : RENDER.envIntensity;
+    scene.environmentIntensity=meet.visible ? .96 : RENDER.envIntensity;
+    rainCtrl.markDirty();
   }
   function setVisible(active:boolean) {
     meet.visible=active;
@@ -103,10 +105,10 @@ export function buildCarMeetStage(scene:T.Scene,low:boolean,camera:T.Camera) {
   }
   refreshLook();
   update(0);
-  return {stage,low,setHero,update,setVisible,refreshLook,dispose(){
+  return {stage,low,setHero,update,setVisible,refreshLook,markReflectionDirty(){ rainCtrl.markDirty(); },dispose(){
     setVisible(false);
     kit.ticks.length=0;
-    releaseRain();
+    rainCtrl.dispose();
     panorama.dispose();
     camera.layers.disable(1);
     stage.removeFromParent();

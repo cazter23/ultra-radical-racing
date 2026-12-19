@@ -13,6 +13,11 @@
   content:''; position:absolute; left:-.08em; top:.24em; width:52%; height:.47em;
   transform:skew(-22deg); background:linear-gradient(var(--orange) 45%,transparent 45% 55%,var(--orange) 55% 78%,transparent 78% 88%,var(--orange) 88%);
 }
+.event-type:is([data-course="c3-minato-interchange"],[data-course="c4-arashi-dam"],[data-course="c5-yotsuba-metro"]) strong+strong {
+  text-align:left; font-size:.66em; line-height:.92; margin-top:.08em; letter-spacing:-.025em;
+}
+.event-type[data-course="c3-minato-interchange"] strong+strong { font-size:.48em }
+.event-type:is([data-course="c3-minato-interchange"],[data-course="c4-arashi-dam"],[data-course="c5-yotsuba-metro"]) strong+strong::before { display:none }
 .c1-tag { display:flex; align-items:center; gap:1em; color:var(--mint); font:900 .155em/1 sans-serif; letter-spacing:.12em; margin:0 0 .45em 1.1em }
 .c1-tag svg { width:4.6em; height:1.72em }
 .local-note p { text-transform:none; font:600 min(2.5vh,1.65vw)/1.16 'Barlow Condensed'; max-width:25em }
@@ -87,7 +92,8 @@
 .atlas-feature .landscape { z-index:-2; transform-origin:55% 52% }
 .atlas-feature::before {
   z-index:-1; background:linear-gradient(90deg,#080e21ee 0%,#090d2099 26%,transparent 48%),
-  linear-gradient(0deg,#080e20 0%,transparent 27%),linear-gradient(180deg,#090f22aa,transparent 18%);
+  linear-gradient(0deg,#080e20 0%,transparent 27%),linear-gradient(180deg,#090f22aa,transparent 18%),
+  radial-gradient(#070d2360 1.05px,transparent 1.2px) 0 0 / 5px 5px;
 }
 .atlas-feature::after {
   content:''; position:absolute; inset:0; z-index:-1;
@@ -110,8 +116,8 @@
 [data-course="c2-kurogane-ridge"] .course-title { transform:skew(-6deg) rotate(-2deg) }
 [data-course="c2-kurogane-ridge"] .course-title span { width:54% }
 [data-course="c2-kurogane-ridge"] .course-title span::before { width:80%; clip-path:polygon(0 100%,37% 20%,50% 49%,70% 0,100% 100%,70% 36%,49% 81%,37% 59%) }
-:is([data-course="c4-arashi-dam"],[data-course="c3-minato-interchange"]) .course-title span { width:auto; text-align:right; font-size:.91em; letter-spacing:-.035em }
-:is([data-course="c4-arashi-dam"],[data-course="c3-minato-interchange"]) .course-title span::before { display:none }
+:is([data-course="c4-arashi-dam"],[data-course="c3-minato-interchange"],[data-course="c5-yotsuba-metro"]) .course-title span { width:auto; text-align:right; font-size:.91em; letter-spacing:-.035em }
+:is([data-course="c4-arashi-dam"],[data-course="c3-minato-interchange"],[data-course="c5-yotsuba-metro"]) .course-title span::before { display:none }
 #shell .atlas-info p { font:600 var(--body)/1.1 var(--type); text-shadow:0 2px 3px #070b19; text-transform:none }
 .atlas-best { display:flex; align-items:center; gap:1vw; margin-top:3vh; width:max-content; transform:skew(-9deg); background:#080e21e6; padding:.48vh .8vw; border-left:.25vw solid var(--spot) }
 .atlas-best span { font-size:var(--micro); letter-spacing:.12em }
@@ -156,7 +162,7 @@
   .atlas-map, .atlas-stops { animation:ink-in .24s .07s backwards }
   .atlas-rail .track { transition:transform .14s }
   .lap-trace { display:block; stroke:white; stroke-width:10; stroke-dasharray:1; animation:draw-lap .68s ease-out forwards }
-  .lap-dot { display:block; width:10px; height:10px; border-radius:50%; background:white; box-shadow:0 0 0 3px #080f25; animation:follow-road 16s linear infinite }
+  .lap-dot { display:block; fill:white; stroke:#080f25; stroke-width:3; animation:follow-road 16s linear infinite }
 }
 @keyframes draw-lap { from { stroke-dashoffset:1 } 79% { opacity:1 } to { stroke-dashoffset:0; opacity:0 } }
 @keyframes follow-road { to { offset-distance:100% } }
@@ -172,3 +178,4 @@
   .atlas-stops,.grade,.ticket-text span,.course-tag { font-size:2.1vw }
 }
 [data-course="c3-minato-interchange"] .course-title span { font-size:.62em; letter-spacing:-.02em }
+[data-course="c5-yotsuba-metro"] .course-title span { font-size:.82em; letter-spacing:-.03em }

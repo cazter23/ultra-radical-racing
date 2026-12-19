@@ -1,4 +1,3 @@
-import * as T from 'three';
 import { seeded } from './city';
 import { distantCar } from './meetLineup';
 import { amber, ice, ink, red, silver, steel, warm, type Kit } from './meetKit';
@@ -153,6 +152,4 @@ export function venue(kit:Kit) {
     box(x,.012,-3,.78,.025,.48,ink);
     for(let j=0;j<10;j++) box(x-.35+j*.078,.03,-3,.036,.018,.44,steel);
   }
-  const light=new T.HemisphereLight(0xc7dfff,0x847381,.62);
-  kit.root.add(light);
 }

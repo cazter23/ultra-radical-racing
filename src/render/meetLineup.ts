@@ -94,11 +94,12 @@ export function parkCars(kit:Kit) {
     const {car,paint,mods}=resolveLoadout(spec);
     const lift = i===4?1.05:0;
     const f=kit.frame(kit.root,x,lift,z,yaw);
-    if(i>=9 || (kit.low && i>=5)) {
+    if(i>=5) {
       const crew=CREWS.find(c=>c.id===mods.livery);
       baked.push({x,y:0,z,yaw,modelId:car.model,wing:mods.wing,groupKey:'parking',
         crew:{...(crew ?? CREWS[0]), primary:paint.base, accent:crew?.accent ?? paint.accent ?? silver} as DisplayCar['crew']});
       f.pool(0,0,3.6,6.5);
+      if (mods.underglowColor) f.pool(0, 0, 2.7, 5.1, mods.underglowColor, .016);
     } else {
       const v=getCarModel(car.model).build(paint,mods);
       f.node.add(v.root);

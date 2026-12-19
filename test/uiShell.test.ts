@@ -15,7 +15,11 @@ import { exportGarage, importGarage, loadGarage, resetGarageState } from '../src
 import { applySettingsConfig, defaultSettings, loadSettings, saveSettings } from '../src/meta/settings';
 import { DRIVING_FX } from '../src/render/fx/drivingFxConfig';
 import { MOTION_BLUR, RENDER } from '../src/render/renderConfig';
-import { launchesRace, persistedSettings } from '../src/ui/app';
+import { LOOK_PRESET_IDS } from '../src/render/lookPresets';
+import { TRACKS } from '../src/tracks/registry';
+import { isOpaqueMenuScreen, launchesRace, persistedSettings } from '../src/ui/app';
+import { cachedLayout, circuitPrintSvg, layout } from '../src/ui/circuit';
+import { edition, panorama } from '../src/ui/courseArt';
 import { resolveResultsSummary } from '../src/ui/screens';
 import { buildRoomInviteUrl, launchOnlineRace, normalizeRoomCode, roomCodeFromSearch } from '../src/ui/screens/mpLobby';
 import {
@@ -438,4 +442,37 @@ it('computes pre-race podium purses, inline risk deltas, race duration strings, 
   expect(formatDurationApprox(65)).toBe('~1:05');
   expect(paintHex('paint:sunset-orange')).toMatch(/^#[0-9a-f]{6}$/i);
   expect(paintHex('paint:missing')).toBe('#8899aa');
+});
+
+it('identifies opaque 2D menu screens that pause showroom rendering and caches track length in layout', () => {
+  expect(isOpaqueMenuScreen('destination')).toBe(true);
+  expect(isOpaqueMenuScreen('destination local-grid')).toBe(true);
+  expect(isOpaqueMenuScreen('battle assemble')).toBe(true);
+  expect(isOpaqueMenuScreen('battle faceoff')).toBe(true);
+  expect(isOpaqueMenuScreen('poster')).toBe(true);
+  expect(isOpaqueMenuScreen('title')).toBe(false);
+  expect(isOpaqueMenuScreen('home')).toBe(false);
+  expect(isOpaqueMenuScreen('picker')).toBe(false);
+  expect(isOpaqueMenuScreen('board pre-race solo-options')).toBe(false);
+  expect(isOpaqueMenuScreen('board settings')).toBe(false);
+
+  const def = TRACKS.find((t) => t.id === 'c1-shinkai-bay')!;
+  const built = layout(def);
+  expect(cachedLayout(def)).toBe(built);
+  expect(built.length).toBeGreaterThan(2000);
+});
+
+it('provides 4-look loading prints, panoramas, and editions for every selectable circuit', () => {
+  const selectable = TRACKS.filter((t) => t.selectable);
+  expect(selectable.length).toBeGreaterThanOrEqual(5);
+  for (const def of selectable) {
+    expect(edition(def).kana.length).toBeGreaterThan(0);
+    for (const look of LOOK_PRESET_IDS) {
+      const print = circuitPrintSvg(def.id, look);
+      expect(print, `${def.id} (${look}) loading print`).toContain('class="race-print"');
+      expect(print).toContain('</svg>');
+      const pano = panorama(def, look);
+      expect(pano, `${def.id} (${look}) panorama`).toContain('class="landscape"');
+    }
+  }
 });
