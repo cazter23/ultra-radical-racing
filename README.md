@@ -1,19 +1,25 @@
 # Ultra Radical Racing
 
-A 3D browser street racer built with **Three.js**, **TypeScript**, **Vite** and **Rapier**. Race five AI rivals around Shinkai Bay, drift through a detailed daytime city and chain near-misses to charge nitro.
+**Arcade 3D street racing right in your browser.** Throw your car sideways through neon-lit bay circuits, sunlit harbour interchanges, alpine dam canyons, and steelworks quarries—chain drifts and airtime to charge nitro, customize 15 machines in Bay 07 Garage, and race AI rivals or up to 4 friends locally or online.
 
-## Features
+![Shinkai Bay — Ultra Radical Racing](public/circuits/shinkai-bay.webp)
 
-- Arcade handling, civilian traffic, seeded races and a fixed 120 Hz simulation.
-- Shinkai Bay: a 2.65 km circuit with junctions, a shortcut, elevated skyway, tunnel and Harbour Jump.
-- Six cars across three classes: Street (`shinkai-rs`, `kanjo-r`), Tuner (`breaker-gt`, `strada-evo`) and Super (`vector-s`, `solstice-lm`), each with a procedural model and distinct handling.
-- Garage customization with 13 loadout slots, upgrade tiers, saved builds and a cash economy with race payouts and style bonuses.
-- Game shell with Title, race setup, Garage, Settings, pause and results screens.
-- Daylight, golden hour, dusk and night looks; adaptive graphics presets.
+---
 
-## Getting started
+## Highlights
 
-You need [Node.js](https://nodejs.org/) 22 or newer.
+- **8 handcrafted 3D circuits** with bridges, elevation changes, tunnels, split routes, and big jumps—each playable in **Daylight**, **Golden Hour**, **Dusk**, or **Night**.
+- **15 distinct cars across 3 classes** (*Street*, *Tuner*, *Super*), each with its own body, handling character, and tuning potential.
+- **Bay 07 Garage & cash economy:** Earn cash from podium finishes and style bonuses (drifts, airtime, clean racing) to unlock new rides, visual mods, and 4 tiers of performance upgrades.
+- **Solo, Splitscreen & Online Multiplayer:** Race up to 5 AI rivals, share a screen with 2–4 players locally, or host a 2–4 player online room with a 4-letter code—no accounts required.
+- **Keyboard & Gamepad ready:** Full Xbox/PlayStation controller support, rebindable controls, and adaptive graphics presets that run smoothly on laptops and desktops alike.
+- **12-track soundtrack** with time-of-day playlists (`N` skips to the next track anytime).
+
+---
+
+## Play Locally in 30 Seconds
+
+You need [Node.js](https://nodejs.org/) 22 or newer and a modern browser with WebGL.
 
 ```bash
 git clone https://github.com/cazter23/ultra-radical-racing.git
@@ -22,58 +28,134 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173.
+Open **http://localhost:5173** and hit the grid.
+
+> **Want to host it online for friends?** You can deploy both the game and its online multiplayer room server together on a free Cloudflare Workers account—see [relay/README.md](relay/README.md) for the 4-command setup.
+
+---
+
+## The 8 Circuits
+
+Every circuit features alternate legal splits, elevation changes, and signature jumps.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="public/circuits/shinkai-bay.webp" alt="Shinkai Bay" width="100%" /><br />
+      <strong>1. Shinkai Bay</strong> · <em>Night</em><br />
+      Neon waterfront loop through Akiba neon corridors, an elevated skyway, bay tunnel, and the Harbour Jump.
+    </td>
+    <td width="50%" valign="top">
+      <img src="public/circuits/kurogane-ridge.webp" alt="Kurogane Ridge" width="100%" /><br />
+      <strong>2. Kurogane Ridge</strong> · <em>Night</em><br />
+      Coastal cliffside touge with a dual-branch ridge split, illuminated rock galleries, and a cable-stayed bay bridge.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="public/circuits/minato-interchange.webp" alt="Minato Freight &amp; Interchange" width="100%" /><br />
+      <strong>3. Minato Freight &amp; Interchange</strong> · <em>Daylight</em><br />
+      Three-tier sunlit port interchange featuring a rail-yard vs. flyover split, container cranes, and a quay jump.
+    </td>
+    <td width="50%" valign="top">
+      <img src="public/circuits/arashi-dam.webp" alt="Arashi Dam &amp; Canyon" width="100%" /><br />
+      <strong>4. Arashi Dam &amp; Canyon</strong> · <em>Dusk</em><br />
+      High-altitude alpine climb across a narrow hydro-dam crest, twin canyon split tunnels, and a dramatic spillway plunge.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="public/circuits/yotsuba-metro.webp" alt="Yotsuba Metro Circuit" width="100%" /><br />
+      <strong>5. Yotsuba Metro Circuit</strong> · <em>Golden Hour</em><br />
+      Tight urban street and rail-trench circuit with a 3D-stacked split, Central Station hairpin, and Golden Overpass hop.
+    </td>
+    <td width="50%" valign="top">
+      <img src="public/circuits/tatsumi-wangan.webp" alt="Tatsumi Wangan Loop" width="100%" /><br />
+      <strong>6. Tatsumi Wangan Loop</strong> · <em>Golden Hour</em><br />
+      High-speed bay expressway through a curved immersed tube, island hop, and a late-lap Toll vs. Parking Area split.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="public/circuits/sakuragi-canal.webp" alt="Sakuragi Old Town &amp; Canal" width="100%" /><br />
+      <strong>7. Sakuragi Old Town &amp; Canal</strong> · <em>Daylight</em><br />
+      Technical sunlit street grid with barricaded crossroads, dual legal splits, a canal underpass, and a drawbridge hop.
+    </td>
+    <td width="50%" valign="top">
+      <img src="public/circuits/kazan-steelworks.webp" alt="Kazan Steelworks &amp; Quarry" width="100%" /><br />
+      <strong>8. Kazan Steelworks &amp; Quarry</strong> · <em>Dusk</em><br />
+      Twilight blast furnaces with 28 m of vertical drop, an airborne ore-conveyor jump vs. furnace tunnel split, and an open-pit quarry.
+    </td>
+  </tr>
+</table>
+
+---
+
+## 15 Cars & Bay 07 Garage
+
+Pick a machine to match your driving style—from nimble hot-hatches and drift fastbacks to electric hyper-GTs and longtail prototypes:
+
+| Class | Cars |
+|---|---|
+| **Street** | **Shinkai RS** · **Kanjo R** · **Kitsune** · **Sora Spyder** · **Bayside 280** |
+| **Tuner** | **Breaker GT** · **Strada EVO** · **Ronin RX** · **Kurogane Tourer** · **Koru Spec-V** |
+| **Super** | **Vector S** · **Solstice LM** · **Sirocco** · **Velune 45** · **Helios-9** |
+
+Make every car yours in **Bay 07 Garage**:
+- **Visual Customization:** 24 paints & 8 finishes (*Gloss, Metallic, Satin, Matte, Pearl, Color-Shift, Liquid Chrome*), 6 wheel styles & 12 rim finishes, tyre walls, brake calipers, ride stance, liveries & crew decals, 4 body kits (*Stock, Street Aero, Widebody, 2045 Cyber*), aero wings, headlight tints, and underglow.
+- **Performance Upgrades:** Upgrade **Engine**, **Turbo**, **Tyres**, and **Drift** across 4 tiers (*Stock → Street → Pro → Radical*). Your saved builds carry straight into races.
+
+---
+
+## Ways to Play
+
+- **Solo Race:** Pick any circuit, lap count (1–10), time of day, and up to 5 AI rivals on **Easy**, **Normal**, or **Hard**.
+- **Local Splitscreen (2–4 Players):** Go to **Multiplayer → Local Splitscreen** to race on one PC using shared keyboard presets and/or connected gamepads, with horizontal, vertical, or quad layouts and optional Fair Play / catch-up toggles.
+- **Online / Lab Room (2–4 Players):** Go to **Multiplayer → Online / Lab Room** to create a room and share the 4-character code with friends—no login needed.
+
+---
 
 ## Controls
 
-| Keyboard | Gamepad | Action |
+Controls can be rebound in **Settings**, and Xbox/PlayStation controllers work automatically over USB or Bluetooth.
+
+| Action | Keyboard | Gamepad |
 |---|---|---|
-| WASD / arrows | Left stick, RT, LT | Drive |
-| Shift | B / Circle or RB / R1 | Drift |
-| Space | A / Cross | Nitro |
-| R | View / Select | Reset car |
-| Enter / Escape | Start / Options | Pause race; Escape also backs out of menus |
-| M | | Mute (when race audio is enabled) |
-| F | Y / Triangle | Speed effects on/off |
+| **Drive / Steer** | `W A S D` or Arrow keys | Left Stick · `RT`/`R2` Gas · `LT`/`L2` Brake |
+| **Drift** | `Shift` | `B` / `Circle` or `RB` / `R1` |
+| **Nitro Boost** | `Space` | `A` / `Cross` |
+| **Reset Car** | `R` | `View` / `Select` / `Share` |
+| **Pause / Back** | `Enter` / `Escape` | `Start` / `Options` |
+| **Speed FX On/Off** | `F` | `Y` / `Triangle` |
+| **Next Music Track** | `N` | — |
+| **Mute Audio** | `M` | — |
+| **Cycle Engine Voice** | `E` | — |
 
-All controls and dev hooks are in [docs/CONTROLS.md](docs/CONTROLS.md).
+### Driving Tips
+- **Tap `Shift` entering corners** to kick the tail out and hold a clean drift—drifting builds your nitro meter fast.
+- **Save `Space` (Nitro) for corner exits and long straights** (or before a ramp to clear jumps cleanly).
+- **Watch for split routes:** Most circuits have faster risk/reward branches alongside safer main lines.
+- **Running on a laptop or integrated GPU?** Graphics automatically scale to Low for smooth framerates, and you can also toggle presets in **Settings** or open the game with `/?gfx=low`.
 
-## URL flags
+---
 
-| Flag | What it does |
-|---|---|
-| `?track=c1-shinkai-bay` | Pick a track: `legacy`, `test`, `two-way`, `elevation`, `junction`, `c1-shinkai-bay` |
-| `?car=shinkai-rs` | Pick any roster car: `shinkai-rs`, `kanjo-r`, `breaker-gt`, `strada-evo`, `vector-s`, `solstice-lm` |
-| `?difficulty=easy` | Select AI planning pace: `easy`, `normal`, `hard` |
-| `?look=night` | Select look: `daylight`, `goldenHour`, `dusk`, `night` |
-| `?traffic`, `?autopilot` | Enable civilian traffic or drive the player with AI |
-| `?laps=N`, `?seed=N` | Set lap count or repeatable race seed |
-| `?gfx=low` or `?gfx=high` | Force a graphics preset |
-| `?menu` | Keep the Title/menu shell open even with race flags |
-| `?dev`, `?unlockAll` | Enable developer tools or unlock all cars/parts |
-| `?showroom` | Open a standalone car preview (unless `?menu` is also set) |
+<details>
+<summary><strong>For Developers &amp; Contributors</strong></summary>
 
-Race flags bypass Title by default. For example: `http://localhost:5173/?track=c1-shinkai-bay&car=breaker-gt&traffic&mute`.
-
-## Scripts
+Built with **Three.js**, **TypeScript**, **Vite**, and **Rapier** (fixed 120 Hz physics simulation).
 
 ```bash
-npm run dev        # dev server
-npm run build      # type-check and production build
-npm test           # fast suite (~30 s)
-npm run test:full  # all tests, including long race simulations (~120–135 s)
+npm run dev        # Vite dev server (http://localhost:5173)
+npm run build      # TypeScript check + production build
+npm test           # Fast Vitest suite (~30 s)
+npm run test:full  # Full suite including seeded race simulations
+npm run deploy     # Build + deploy game & Cloudflare Workers relay
 ```
 
-## Project layout
+- **Agent & contributor guide:** [AGENTS.md](AGENTS.md)
+- **URL flags, shortcuts & dev hooks:** [docs/CONTROLS.md](docs/CONTROLS.md)
+- **Architecture:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- **Roadmap:** [docs/ROADMAP.md](docs/ROADMAP.md)
+- **Online relay setup:** [relay/README.md](relay/README.md)
 
-```
-src/main.ts -> ui/app.ts   boot and app routing
-src/ui/                    menus, screen stack, garage/setup screens
-src/meta/                  saves, catalog, classes and cash economy
-src/game/                  race lifecycle, systems and rules
-src/car/                   physics, handling, customization and models
-src/ai/, traffic/, track/  drivers, civilian traffic and route definitions
-src/render/                city, fx/, districtPasses/, lighting and post-processing
-test/                      Vitest suites
-docs/                      vision, roadmap, architecture, tuning and decisions
-```
+</details>
