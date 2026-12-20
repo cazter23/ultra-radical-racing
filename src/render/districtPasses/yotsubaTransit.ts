@@ -25,6 +25,7 @@ import {
   YOTSUBA_TRENCH_TRACK_LATS,
   YOTSUBA_TRENCH_U_RANGE,
 } from './yotsubaCommon';
+import { emitYotsubaUrbanBackdrop } from './yotsubaHorizon';
 
 /**
  * Y2a: `J1_METRO_SPLIT` overhead brushed-steel fork portal along `s1ArcadeEsses` (`u = 446 m`,
@@ -609,4 +610,5 @@ export function emitYotsubaTransitAndLandmarks(
   addCentralStationHairpin(h, batches, route, low);
   addSkybridgeOffices(h, route, low);
   addOverpassSkybridgeAndClockTower(h, batches, route, low);
+  emitYotsubaUrbanBackdrop(h, batches, route, low);
 }

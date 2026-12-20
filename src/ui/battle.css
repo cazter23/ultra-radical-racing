@@ -145,7 +145,6 @@
 #shell.assemble .seat-row .option { width:100% }
 #shell.local-grid .battle-step { margin-right:0; color:var(--ink) }
 #shell.local-grid .atlas-counter { margin-left:auto }
-#shell.local-grid .atlas-filters { left:48vw; width:36vw }
 .fighter .model-badge {
   display:inline-block; margin-left:.21em; padding:.03em .24em; color:var(--seat); font-size:.8em!important;
   font-style:italic; line-height:1!important; transform:skew(-9deg); letter-spacing:-.035em;

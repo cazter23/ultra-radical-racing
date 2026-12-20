@@ -47,8 +47,9 @@ function buildSolo(carId: string, difficulty: RaceDifficulty, seed: number) {
 describe('C5 Milestone 1: Yotsuba Metro Circuit multi-car pack, cross-class pace & determinism', () => {
   for (const seed of SEEDS) {
     it(`completes a 4-lap 6-class pack race cleanly with stacked split usage and multi-sector winners (seed=${seed})`, () => {
-      const total = ROSTER.length;
-      const entrants = ROSTER.map((carId, k) => {
+      const PACK_CARS = ['shinkai-rs', 'kanjo-r', 'breaker-gt', 'strada-evo', 'vector-s', 'solstice-lm'];
+      const total = PACK_CARS.length;
+      const entrants = PACK_CARS.map((carId, k) => {
         const slot = gridSlot(k, total, route.startS, 1);
         return {
           driver: slot.isPlayer ? ('player' as const) : ({ ai: { skill: slot.skill } } as const),
@@ -145,7 +146,7 @@ describe('C5 Milestone 1: Yotsuba Metro Circuit multi-car pack, cross-class pace
       }
 
       expect(world.race?.phase).toBe('finished');
-      expect(world.race?.results?.length).toBe(ROSTER.length);
+      expect(world.race?.results?.length).toBe(6);
       expect(wallHits).toBe(0);
       expect(carHits).toBe(0);
       expect(resets).toBe(0);
@@ -236,7 +237,7 @@ describe('C5 Milestone 1: Yotsuba Metro Circuit multi-car pack, cross-class pace
       expect(resets, `${carId} (${diff}) resets`).toBe(0);
       expect(physics.wallContact(world.player.phys.collider)).toBeNull();
     }
-  }, 90_000);
+  }, 180_000);
 
   it('keeps Kanjo R, Breaker GT and Strada EVO within 1.8 s of Solstice LM over clean competitive laps', () => {
     const testedIds = ['kanjo-r', 'breaker-gt', 'strada-evo', 'solstice-lm'] as const;

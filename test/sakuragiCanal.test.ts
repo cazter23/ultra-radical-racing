@@ -47,8 +47,9 @@ function buildSolo(carId: string, difficulty: RaceDifficulty, seed: number) {
 describe('C7 Milestone 1: Sakuragi Old Town & Canal multi-car pack, dual splits & determinism', () => {
   for (const seed of SEEDS) {
     it(`completes a 3-lap 6-class pack race cleanly with BOTH splits exercised and 0 contacts/walls/resets (seed=${seed})`, () => {
-      const total = ROSTER.length;
-      const entrants = ROSTER.map((carId, k) => {
+      const PACK_CARS = ['shinkai-rs', 'kanjo-r', 'breaker-gt', 'strada-evo', 'vector-s', 'solstice-lm'];
+      const total = PACK_CARS.length;
+      const entrants = PACK_CARS.map((carId, k) => {
         const slot = gridSlot(k, total, route.startS, 1);
         return {
           driver: slot.isPlayer ? ('player' as const) : ({ ai: { skill: slot.skill } } as const),
@@ -145,7 +146,7 @@ describe('C7 Milestone 1: Sakuragi Old Town & Canal multi-car pack, dual splits 
       }
 
       expect(world.race?.phase).toBe('finished');
-      expect(world.race?.results?.length).toBe(ROSTER.length);
+      expect(world.race?.results?.length).toBe(6);
       expect(wallHits, `seed=${seed} wallHits`).toBe(0);
       expect(carHits, `seed=${seed} carHits`).toBe(0);
       expect(resets, `seed=${seed} resets`).toBe(0);
@@ -241,7 +242,7 @@ describe('C7 Milestone 1: Sakuragi Old Town & Canal multi-car pack, dual splits 
       expect(resets, `${carId} (${diff}) resets`).toBe(0);
       expect(physics.wallContact(world.player.phys.collider)).toBeNull();
     }
-  }, 90_000);
+  }, 180_000);
 
   it('replays deterministically across AIDriver.reset(false) on dual-split 3D network route', () => {
     const { physics, phys, driver, world } = buildSolo('shinkai-rs', 'normal', 7777);

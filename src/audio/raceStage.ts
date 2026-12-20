@@ -134,7 +134,8 @@ export class RaceStage {
     if(AUDIO.engineVoice!=='samples') return;
     this.hit('shift',.32*AUDIO.engine,up?1.58:1.25);
     if(up && this.load>.52) this.release();
-    if(!up || this.world.player.definition.id==='strada-evo') {
+    const carId=this.world.player.definition.id;
+    if(!up || carId==='strada-evo' || carId==='koru-spec-v') {
       tone(this.ctx,this.induction,149,.13*AUDIO.engine,.11,42,.035);
       this.hit('impact',.07*AUDIO.engine,2.6);
     }
@@ -156,7 +157,8 @@ export class RaceStage {
       this.releasing=false;
     }
     this.load=load;
-    const cam=world.player.definition.id==='kanjo-r'?clamp((rpm-5300)/400):0;
+    const carId=world.player.definition.id;
+    const cam=carId==='kanjo-r'||carId==='ronin-rx'?clamp((rpm-5300)/400):0;
     follow(this.induction.frequency,650+voice.cutoff*(.23+.77*load)+cam*1350,t);
     follow(this.order.osc.frequency,rpm*voice.cylinders/120,t,.018);
     follow(this.order.gain.gain,level*(.015+.062*load+.024*cam),t,.016);

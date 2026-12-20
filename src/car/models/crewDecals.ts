@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import type { CrewDefinition } from '../crews';
 import type { Parts } from './kit';
 import type { CarModelId } from './index';
+import { STREET_DECAL_PANELS, STREET_PLATE_CODES } from './streetShapes';
+import { SUPER_DECAL_PANELS, SUPER_PLATE_CODES } from './superShapes';
+import { TUNER_DECAL_PANELS, TUNER_PLATE_CODES } from './tunerShapes';
 
 type PanelRow = readonly [number,number,number,number,number,number,number];
 
 // Each row gives door centre Z, width, lower edge, height, roof centre Z,
 // roof length and the height of the rear-quarter sponsor on that shell.
-const panels: Record<CarModelId, PanelRow> = {
+const panels: Partial<Record<CarModelId, PanelRow>> = {
   'arcade-coupe': [-0.02,1.66,0.39,0.38,-0.38,0.86,0.65],
   'bay-muscle': [-0.04,1.63,0.41,0.44,-1.08,0.68,0.71],
   'kanjo-hatch': [0,1.68,0.39,0.39,-0.84,1.45,0.65],
@@ -30,17 +33,31 @@ const glyph: Record<string,string> = {
 
 const cache = new Map<string,THREE.DataTexture>();
 
-const plateCodes: Record<CarModelId,string> = {
+const plateCodes: Partial<Record<CarModelId,string>> = {
   'arcade-coupe':'RS','bay-muscle':'GT','kanjo-hatch':'R',
   'rally-sedan':'EVO','vector-wedge':'S','solstice-gt':'LM',
 };
-const known = (id:string): id is CarModelId => Object.hasOwn(panels,id);
+// Merged lazily on first use so ESM imports stay free of circular TDZ with shapes.ts.
+let allPanels: Record<string, PanelRow> | null = null;
+let allPlateCodes: Record<string, string> | null = null;
+function getPanels(): Record<string, PanelRow> {
+  if (!allPanels) allPanels = { ...panels, ...STREET_DECAL_PANELS, ...TUNER_DECAL_PANELS, ...SUPER_DECAL_PANELS };
+  return allPanels;
+}
+function getPlateCodes(): Record<string, string> {
+  if (!allPlateCodes) allPlateCodes = { ...plateCodes, ...STREET_PLATE_CODES, ...TUNER_PLATE_CODES, ...SUPER_PLATE_CODES };
+  return allPlateCodes;
+}
 /** An unlisted model gets its initials (e.g. 'neo-coupe' -> 'NC') and the hero coupe's panel layout. */
 function codeFor(id:string) {
-  if(known(id)) return plateCodes[id];
+  const codes = getPlateCodes();
+  if(Object.hasOwn(codes,id)) return codes[id];
   return id.split(/[^a-z0-9]+/i).map(w=>w[0]?.toUpperCase() ?? '').filter(c=>glyph[c]).join('').slice(0,3);
 }
-const panelsFor = (id:string): PanelRow => known(id) ? panels[id] : panels['arcade-coupe'];
+const panelsFor = (id:string): PanelRow => {
+  const map = getPanels();
+  return Object.hasOwn(map,id) ? map[id] : map['arcade-coupe'];
+};
 
 // Raised lettering on the stock plate shares the carbon draw call. Merge
 // horizontal runs so even the longest model code only needs a few bars.

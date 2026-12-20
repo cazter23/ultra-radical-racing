@@ -205,5 +205,5 @@ describe('B1: all 6 stock ROSTER cars finish 3 solo laps cleanly on Shinkai Bay'
       expect(walls, `${carId} (${difficulty}) wall hits`).toBe(0);
       expect(resets, `${carId} (${difficulty}) resets`).toBe(0);
     }
-  }, 60_000);
+  }, 150_000);
 });

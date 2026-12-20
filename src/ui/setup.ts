@@ -5,9 +5,11 @@ import {
   BODY_KITS, CALIPERS, CUSTOM_SLOTS, DRIFT_TIERS, ENGINE_TIERS, HEADLIGHTS,
   LIVERIES, LIVERY_ACCENTS, PAINT_FINISHES, PAINTS, RIM_FINISHES, STANCES,
   TURBO_TIERS, TYRE_TIERS, TYRE_WALLS, UNDERGLOWS, WHEELS, WINGS,
-  resolveLoadout, type CarLoadout,
+  resolveLoadout, type CarLoadout, type LiveryPattern,
 } from '../car/customization';
-import { formatTime } from '../game/systems/raceHud';
+import type { CarStats } from '../car/carStats';
+import { HUD } from '../game/raceConfig';
+import { convertSpeed, formatTime } from '../game/systems/raceHud';
 import { isUnlocked, unlockLabel, unlockRequirement } from '../meta/access';
 import { carsFor, classesFor, MODES, type Mode, type Options } from '../meta/catalog';
 import {
@@ -29,7 +31,65 @@ import { layout, MARQUES, carProfileSvg } from './circuit';
 import type { Context, Player, Screen } from './stack';
 import { bars, button, content, el, grid, list, option, roll, screen, tabs } from './widgets';
 
+const ACCENT_LIVERIES = new Set<LiveryPattern>([
+  'stripes', 'kanjo', 'skyline-twin', 'heat-split', 'cyber-circuit',
+  'midnight-sweep', 'akiba-drift', 'two-tone',
+]);
+
+/** Whether a livery pattern actually renders the Vinyl Color (`liveryAccent`) slot. */
+export function liveryUsesAccent(pattern: LiveryPattern): boolean {
+  return ACCENT_LIVERIES.has(pattern);
+}
+
+/** Real equilibrium top speed, boosted cap, and full-tank nitro duration for Garage telemetry. */
+export function garageTelemetry(stats: CarStats, speedUnit: 'kmh' | 'mph' = HUD.speedUnit) {
+  const a = stats.accel / (stats.maxSpeed * stats.maxSpeed);
+  const b = stats.drag;
+  const topMs = (-b + Math.sqrt(b * b + 4 * a * stats.accel)) / (2 * a);
+  const boostMs = stats.maxSpeed * stats.speedMult;
+  const unit = speedUnit === 'mph' ? 'mph' : 'km/h';
+  const topVal = Math.round(convertSpeed(topMs, speedUnit));
+  const boostVal = Math.round(convertSpeed(boostMs, speedUnit));
+  const boostSec = (1 / Math.max(0.05, stats.drainRate)).toFixed(1);
+  return {
+    topSpeed: `${topVal} ${unit}`,
+    boostSpeed: `${boostVal} ${unit}`,
+    boostSec: `${boostSec}s`,
+  };
+}
+
+function formatCompactPrice(price: number): string {
+  if (price >= 1000) {
+    const k = price / 1000;
+    return `$${Number.isInteger(k) ? k : k.toFixed(1)}k`;
+  }
+  return formatCash(price);
+}
+
+export function garageBuildSummary(slots: Record<string, string>): string {
+  const tierNames = ['Stock', 'Street', 'Pro', 'Radical'] as const;
+  const tierMap: Record<string, number> = { stock: 0, street: 1, pro: 2, radical: 3 };
+  let maxTier = 0;
+  let tunedCount = 0;
+  for (const key of ['engine', 'turbo', 'tyres', 'drift']) {
+    const suffix = slots[key]?.split(':')[1] ?? 'stock';
+    const level = tierMap[suffix] ?? 0;
+    if (level > 0) tunedCount++;
+    if (level > maxTier) maxTier = level;
+  }
+  const tags: string[] = [];
+  if (tunedCount > 0) tags.push(tunedCount === 4 ? `${tierNames[maxTier]} Tune` : `${tierNames[maxTier]} (${tunedCount}/4)`);
+  const kit = BODY_KITS.find(k => k.id === slots.bodyKit);
+  if (kit && kit.style !== 'stock') tags.push(kit.name);
+  const wing = WINGS.find(w => w.id === slots.wing);
+  if (wing && wing.style !== 'stock') tags.push(wing.name);
+  const livery = LIVERIES.find(l => l.id === slots.livery);
+  if (livery && livery.pattern !== 'clean') tags.push(livery.name);
+  return tags.length > 0 ? tags.join(' · ') : 'Stock build';
+}
+
 type ModTab = 'paint' | 'wheels' | 'body' | 'tune';
+type PickerView = 'browse' | 'customize';
 const MOD_TABS: readonly { id: ModTab; label: string }[] = [
   { id: 'paint', label: 'Paint' },
   { id: 'wheels', label: 'Wheels' },
@@ -63,7 +123,12 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
   const classes = classesFor(...(mode ? [mode] : []));
   let group = classes.find(c => c.id === getCar(player.loadout.carId).class) ?? classes[0];
   let activeTab: ModTab = 'paint';
+  let view: PickerView = 'browse';
+  let exitCustomize = () => false;
+  let cleanupLookKey = () => {};
   return screen('picker', mode ? 'Select car' : 'Garage', (body, ctx) => {
+    view = 'browse';
+    body.dataset.view = view;
     const cards = grid();
     const byline = el('div', 'byline');
     byline.setAttribute('aria-live', 'polite');
@@ -76,6 +141,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     const previewLoadout = (): CarLoadout => ({ carId: previewCarId, slots: previewSlots });
 
     const finish = () => {
+      cleanupLookKey();
       player.loadout = loadoutFor(ctx.garage, ctx.garage.activeCarId);
       // Drop unbought previewed parts or cars from the showroom car behind the next screen.
       ctx.setFocus?.('overview');
@@ -85,13 +151,29 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     };
 
     let studioLook: LookPresetId = 'night';
-    const lookToggle = button('Bay · Night', () => {
+    const toggleStudioLook = () => {
       studioLook = studioLook === 'night' ? 'daylight' : 'night';
-      lookToggle.textContent = studioLook === 'night' ? 'Bay · Night' : 'Bay · Day';
+      lookToggle.replaceChildren(
+        document.createTextNode(studioLook === 'night' ? 'Bay · Night ' : 'Bay · Day '),
+        el('kbd', 'key', 'L'),
+      );
       ctx.setLook?.(studioLook);
-    }, 'studio-look-toggle');
+    };
+    const lookToggle = button('', toggleStudioLook, 'studio-look-toggle');
+    lookToggle.replaceChildren(document.createTextNode('Bay · Night '), el('kbd', 'key', 'L'));
+    lookToggle.title = 'Toggle Bay Lighting (L)';
     lookToggle.tabIndex = -1;
     lookToggle.onmousedown = e => e.preventDefault();
+    const onLookKey = (e: KeyboardEvent) => {
+      if (!body.isConnected) { cleanupLookKey(); return; }
+      if (e.code === 'KeyL' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        toggleStudioLook();
+      }
+    };
+    cleanupLookKey();
+    if (typeof window !== 'undefined') window.addEventListener('keydown', onLookKey);
+    cleanupLookKey = () => { if (typeof window !== 'undefined') window.removeEventListener('keydown', onLookKey); };
 
     const cashPill = el('div', 'cash-pill');
     const cashValue = el('strong', '');
@@ -104,6 +186,20 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     const modTabs = el('nav', 'mod-tabs');
     const modPanel = el('div', 'mod-panel');
     const buyBar = el('div', 'buy-bar');
+    const workshopHead = el('div', 'workshop-head');
+    const workshopTitle = el('div', 'workshop-title');
+    const workshopCar = el('strong', '');
+    const workshopMeta = el('small', '');
+    workshopTitle.append(workshopCar, workshopMeta);
+    const backToCarsBtn = button('← Change Car', () => setView('browse', 'card'), 'back-cars-btn');
+    workshopHead.append(backToCarsBtn, workshopTitle);
+
+    const browseActions = el('div', 'browse-actions');
+    const buildBadge = el('div', 'build-summary');
+    const customizeBtn = button('Customize & Tune', () => setView('customize', 'first'), 'customize-btn');
+    browseActions.append(buildBadge, customizeBtn);
+
+    let setView = (_next: PickerView, _focus?: 'first' | 'card') => {};
     const focusForKey = (key: string): GarageFocus =>
       key === 'headlights' ? 'headlights'
       : key === 'underglow' ? 'underglow'
@@ -160,10 +256,98 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     }
 
     let swatches: HTMLElement | null = null;
+    interface SwatchSpec {
+      id: string;
+      name: string;
+      color?: number | null;
+      lipColor?: number;
+      off?: boolean;
+      auto?: boolean;
+      glow?: boolean;
+    }
+    let miniStrips: { key: string; box: HTMLElement; items: SwatchSpec[] }[] = [];
+    let tierStrips: { key: string; box: HTMLElement; options: readonly { id: string; name: string }[] }[] = [];
+    let accentRowEl: HTMLButtonElement | null = null;
+    let accentStripEl: HTMLElement | null = null;
+    let accentHintEl: HTMLElement | null = null;
+
+    function miniSwatchStrip(
+      key: string,
+      row: ReturnType<typeof option<string>>,
+      items: SwatchSpec[],
+    ) {
+      const box = el('div', 'mini-swatches');
+      const current = previewSlots[key] ?? CUSTOM_SLOTS[key].default;
+      for (const item of items) {
+        const owned = isSlotOwned(ctx.garage, previewCarId, key, item.id, ctx.freeAll);
+        const price = itemPrice(key, item.id);
+        const b = button('', () => {
+          row.focus();
+          row.select(item.id);
+        });
+        b.dataset.id = item.id;
+        b.tabIndex = -1;
+        b.title = item.name + (owned ? '' : ` · ${formatCash(price)}`);
+        b.setAttribute('aria-label', b.title);
+        if (item.off) {
+          b.classList.add('swatch-off');
+        } else if (item.auto || item.color === undefined || item.color === null) {
+          b.classList.add('swatch-auto');
+        } else {
+          b.style.backgroundColor = '#' + item.color.toString(16).padStart(6, '0');
+          if (item.glow) b.classList.add('swatch-glow');
+        }
+        if (item.lipColor !== undefined) {
+          b.style.setProperty('--lip', '#' + item.lipColor.toString(16).padStart(6, '0'));
+          b.classList.add('swatch-lip');
+        }
+        b.classList.toggle('chosen', item.id === current);
+        b.classList.toggle('unowned', !owned);
+        box.append(b);
+      }
+      miniStrips.push({ key, box, items });
+      return box;
+    }
+
+    function tierStrip(
+      key: string,
+      row: ReturnType<typeof option<string>>,
+      options: readonly { id: string; name: string }[],
+    ) {
+      const box = el('div', 'tier-strip');
+      const current = previewSlots[key] ?? CUSTOM_SLOTS[key].default;
+      for (const opt of options) {
+        const owned = isSlotOwned(ctx.garage, previewCarId, key, opt.id, ctx.freeAll);
+        const price = itemPrice(key, opt.id);
+        const b = button('', () => {
+          row.focus();
+          row.select(opt.id);
+        });
+        b.dataset.id = opt.id;
+        b.tabIndex = -1;
+        b.append(
+          el('span', '', opt.name),
+          el('small', '', owned ? (price === 0 ? 'Base' : '✓') : formatCompactPrice(price)),
+        );
+        b.classList.toggle('chosen', opt.id === current);
+        b.classList.toggle('owned', owned);
+        b.classList.toggle('unowned', !owned);
+        b.classList.toggle('cant-afford', !owned && price > ctx.garage.cash);
+        box.append(b);
+      }
+      tierStrips.push({ key, box, options });
+      return box;
+    }
+
     function renderTab() {
       for (const [id, b] of tabButtons) b.classList.toggle('active', id === activeTab);
       modPanel.dataset.section = activeTab;
       swatches = null;
+      miniStrips = [];
+      tierStrips = [];
+      accentRowEl = null;
+      accentStripEl = null;
+      accentHintEl = null;
       activeRows = [];
       if (activeTab === 'paint') {
         const currentPaint = previewSlots.paint ?? CUSTOM_SLOTS.paint.default;
@@ -209,34 +393,64 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
           swatchBox.append(b);
         }
         swatches = swatchBox;
+        const accentRow = slotRow('Vinyl Color', 'liveryAccent', LIVERY_ACCENTS);
+        const accentStrip = miniSwatchStrip('liveryAccent', accentRow, LIVERY_ACCENTS.map(a => ({
+          id: a.id, name: a.name, color: a.color, auto: a.color === undefined,
+        })));
+        const accentHint = el('small', 'slot-hint', 'Pick a tuner livery above to tint vinyl');
+        accentRowEl = accentRow;
+        accentStripEl = accentStrip;
+        accentHintEl = accentHint;
         modPanel.replaceChildren(
           paintRow,
           swatchBox,
           slotRow('Finish', 'finish', PAINT_FINISHES),
           slotRow('Livery', 'livery', LIVERIES),
-          slotRow('Vinyl Color', 'liveryAccent', LIVERY_ACCENTS),
+          accentRow,
+          accentStrip,
+          accentHint,
         );
       } else if (activeTab === 'wheels') {
+        const rimFinishRow = slotRow('Rim Finish', 'rimFinish', RIM_FINISHES);
+        const caliperRow = slotRow('Calipers', 'caliper', CALIPERS);
         modPanel.replaceChildren(
           slotRow('Rim Style', 'wheels', WHEELS),
-          slotRow('Rim Finish', 'rimFinish', RIM_FINISHES),
+          rimFinishRow,
+          miniSwatchStrip('rimFinish', rimFinishRow, RIM_FINISHES.map(r => ({
+            id: r.id, name: r.name, color: r.color, lipColor: r.lipColor, auto: r.color === undefined,
+          }))),
           slotRow('Tyre Wall', 'tyreWall', TYRE_WALLS),
-          slotRow('Calipers', 'caliper', CALIPERS),
+          caliperRow,
+          miniSwatchStrip('caliper', caliperRow, CALIPERS.map(c => ({
+            id: c.id, name: c.name, color: c.color, auto: c.color === undefined,
+          }))),
           slotRow('Stance', 'stance', STANCES),
         );
       } else if (activeTab === 'body') {
+        const headRow = slotRow('Headlights', 'headlights', HEADLIGHTS);
+        const glowRow = slotRow('Underglow', 'underglow', UNDERGLOWS);
         modPanel.replaceChildren(
           slotRow('Body Kit', 'bodyKit', BODY_KITS),
           slotRow('Rear Wing', 'wing', WINGS),
-          slotRow('Headlights', 'headlights', HEADLIGHTS),
-          slotRow('Underglow', 'underglow', UNDERGLOWS),
+          headRow,
+          miniSwatchStrip('headlights', headRow, HEADLIGHTS.map(h => ({
+            id: h.id, name: h.name, color: h.color, glow: true,
+          }))),
+          glowRow,
+          miniSwatchStrip('underglow', glowRow, UNDERGLOWS.map(u => ({
+            id: u.id, name: u.name, color: u.color, off: u.id === 'glow:off', auto: u.color === null, glow: u.color !== null && u.id !== 'glow:off',
+          }))),
         );
       } else {
+        const engRow = slotRow('Engine', 'engine', ENGINE_TIERS);
+        const trbRow = slotRow('Turbo', 'turbo', TURBO_TIERS);
+        const tyrRow = slotRow('Tyres', 'tyres', TYRE_TIERS);
+        const drfRow = slotRow('Drift Kit', 'drift', DRIFT_TIERS);
         modPanel.replaceChildren(
-          slotRow('Engine', 'engine', ENGINE_TIERS),
-          slotRow('Turbo', 'turbo', TURBO_TIERS),
-          slotRow('Tyres', 'tyres', TYRE_TIERS),
-          slotRow('Drift Kit', 'drift', DRIFT_TIERS),
+          engRow, tierStrip('engine', engRow, ENGINE_TIERS),
+          trbRow, tierStrip('turbo', trbRow, TURBO_TIERS),
+          tyrRow, tierStrip('tyres', tyrRow, TYRE_TIERS),
+          drfRow, tierStrip('drift', drfRow, DRIFT_TIERS),
         );
       }
     }
@@ -258,9 +472,44 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       const validClass = car.class === group?.id && isUnlocked('class', car.class, ctx.garage, ctx.freeAll);
       const carOwned = isCarOwned(ctx.garage, carId, ctx.freeAll);
 
-      for (const b of cards.children) b.classList.toggle('chosen', b.id === carId);
+      for (const b of cards.children) {
+        b.classList.toggle('chosen', b.id === carId);
+        b.classList.toggle('equipped', b.id === ctx.garage.activeCarId);
+      }
       if (swatches) {
         paints.forEach((p, i) => swatches!.children[i]?.classList.toggle('chosen', p.id === resolved.slots.paint));
+      }
+      for (const { key, box, items } of miniStrips) {
+        const val = resolved.slots[key];
+        items.forEach((item, i) => {
+          const btn = box.children[i];
+          if (!btn) return;
+          const owned = isSlotOwned(ctx.garage, carId, key, item.id, ctx.freeAll);
+          btn.classList.toggle('chosen', item.id === val);
+          btn.classList.toggle('unowned', !owned);
+          btn.classList.toggle('cant-afford', !owned && itemPrice(key, item.id) > ctx.garage.cash);
+        });
+      }
+      for (const { key, box, options } of tierStrips) {
+        const val = resolved.slots[key];
+        options.forEach((opt, i) => {
+          const btn = box.children[i];
+          if (!btn) return;
+          const owned = isSlotOwned(ctx.garage, carId, key, opt.id, ctx.freeAll);
+          const price = itemPrice(key, opt.id);
+          btn.classList.toggle('chosen', opt.id === val);
+          btn.classList.toggle('owned', owned);
+          btn.classList.toggle('unowned', !owned);
+          btn.classList.toggle('cant-afford', !owned && price > ctx.garage.cash);
+          const tag = btn.querySelector('small');
+          if (tag) tag.textContent = owned ? (price === 0 ? 'Base' : '✓') : formatCompactPrice(price);
+        });
+      }
+      if (accentRowEl && accentStripEl && accentHintEl) {
+        const active = liveryUsesAccent(resolved.mods.livery);
+        accentRowEl.classList.toggle('inactive-slot', !active);
+        accentStripEl.classList.toggle('inactive-slot', !active);
+        accentHintEl.hidden = active;
       }
       for (const { row, key } of activeRows) {
         const val = resolved.slots[key];
@@ -286,12 +535,29 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         cards.style.setProperty('--selected', String(index));
         byline.replaceChildren(imprint(carId, index, cards.childElementCount));
       }
-      const nextSpecs = `${carId}:${resolved.slots.engine}:${resolved.slots.turbo}:${resolved.slots.tyres}:${resolved.slots.drift}`;
+      const activeId = ctx.garage.activeCarId;
+      const compareActive = carId !== activeId ? resolveLoadout(loadoutFor(ctx.garage, activeId)) : null;
+      const nextSpecs = `${carId}:${activeId}:${HUD.speedUnit}:${resolved.slots.engine}:${resolved.slots.turbo}:${resolved.slots.tyres}:${resolved.slots.drift}`;
       if (specsKey !== nextSpecs) {
         specsKey = nextSpecs;
         const baseRatings = carRatings(car);
         const tunedRatings = carRatings({ ...car, stats: resolved.stats });
-        specs.replaceChildren(bars(tunedRatings, baseRatings), el('p', '', car.tagline));
+        const compareRatings = compareActive
+          ? carRatings({ ...compareActive.car, stats: compareActive.stats })
+          : undefined;
+        const tel = garageTelemetry(resolved.stats, HUD.speedUnit);
+        const telRow = el('div', 'spec-telemetry');
+        telRow.append(
+          el('span', '', `Top ${tel.topSpeed}`),
+          el('span', '', `Boost ${tel.boostSpeed}`),
+          el('span', '', `Nitro ${tel.boostSec}`),
+        );
+        const nodes: HTMLElement[] = [bars(tunedRatings, baseRatings, compareRatings), telRow];
+        if (compareActive) {
+          nodes.push(el('small', 'compare-note', `Comparing vs equipped ${compareActive.car.name}`));
+        }
+        nodes.push(el('p', '', car.tagline));
+        specs.replaceChildren(...nodes);
       }
 
       const pending: { slotKey: string; id: string; price: number }[] = [];
@@ -302,6 +568,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       }
 
       order.replaceChildren();
+      confirm.classList.remove('has-pending');
       if (!carOwned) {
         const price = carPrice(carId);
         const canAfford = price > 0 && ctx.garage.cash >= price;
@@ -317,16 +584,38 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
           previewSlots = { ...player.loadout.slots };
           ctx.saveGarage();
           updateCash();
+          updateClassTabCounts();
           showGroup();
           cards.querySelector<HTMLButtonElement>(`button[id="${carId}"]`)?.focus();
         };
+        const activeCar = getCar(ctx.garage.activeCarId);
+        const returnBtn = button(`Back to ${activeCar.name}`, () => {
+          const targetGroup = classes.find(c => c.id === activeCar.class);
+          if (targetGroup && targetGroup !== group) {
+            group = targetGroup;
+            previewCarId = activeCar.id;
+            previewSlots = { ...loadoutFor(ctx.garage, activeCar.id).slots };
+            showGroup();
+          } else {
+            selectCar(activeCar.id);
+          }
+          cards.querySelector<HTMLButtonElement>(`button[id="${activeCar.id}"]`)?.focus();
+        }, 'revert-btn');
         if (pending.length > 0) {
-          buyBar.replaceChildren(el('span', 'buy-note', 'Buy car to install parts'));
+          buyBar.replaceChildren(el('span', 'buy-note', 'Buy car to install parts'), returnBtn);
         } else {
-          buyBar.replaceChildren();
+          buyBar.replaceChildren(returnBtn);
         }
       } else {
-        confirm.textContent = mode ? 'Continue' : 'Done';
+        if (pending.length > 0) {
+          confirm.classList.add('has-pending');
+          confirm.replaceChildren(
+            el('span', '', mode ? 'Continue' : 'Done'),
+            el('small', 'pending-warn', `Drops ${pending.length} unbought`),
+          );
+        } else {
+          confirm.textContent = mode ? 'Continue' : 'Done';
+        }
         confirm.disabled = !validClass;
         delete confirm.dataset.noUiConfirm;
         confirm.onclick = () => finish();
@@ -335,8 +624,24 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
           order.append(el('strong', '', 'Bay 07 / Work order'));
           for (const item of pending) {
             const part = CUSTOM_SLOTS[item.slotKey].options.find(o => o.id === item.id);
-            const line = el('div', '', part && 'name' in part ? String(part.name) : item.slotKey);
-            line.append(el('b', '', item.price ? formatCash(item.price) : 'Locked'));
+            const partName = part && 'name' in part ? String(part.name) : item.slotKey;
+            const line = el('div', 'work-order-line');
+            const rm = button('×', () => {
+              ctx.playGarageSfx?.('revert');
+              const saved = loadoutFor(ctx.garage, carId).slots[item.slotKey] ?? CUSTOM_SLOTS[item.slotKey].default;
+              previewSlots[item.slotKey] = saved;
+              renderTab();
+              update();
+              refocus();
+            }, 'work-order-remove');
+            rm.tabIndex = -1;
+            rm.title = `Revert ${partName}`;
+            rm.setAttribute('aria-label', `Revert ${partName}`);
+            line.append(
+              el('span', '', partName),
+              el('b', '', item.price ? formatCash(item.price) : 'Locked'),
+              rm,
+            );
             order.append(line);
           }
           const due = el('div', '', total > ctx.garage.cash ? 'Short by' : 'Balance after');
@@ -360,7 +665,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
             refocus();
           }, 'buy-btn');
           buyBtn.disabled = !canAfford;
-          const revertBtn = button('Revert', () => {
+          const revertBtn = button('Revert All', () => {
             ctx.playGarageSfx?.('revert');
             previewSlots = { ...loadoutFor(ctx.garage, carId).slots };
             renderTab();
@@ -375,8 +680,48 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         }
       }
 
+      workshopCar.textContent = car.name;
+      const clsName = classes.find(c => c.id === car.class)?.name ?? car.class;
+      workshopMeta.textContent = `${clsName} · ${carOwned ? 'Owned' : unlockLabel('car', carId)}`;
+      buildBadge.textContent = carOwned ? garageBuildSummary(resolved.slots) : `Locked · ${unlockLabel('car', carId)}`;
+      customizeBtn.textContent = carOwned ? 'Customize & Tune' : 'Preview Mods';
+      customizeBtn.classList.toggle('secondary-preview', !carOwned);
+
       if (validClass) ctx.preview(loadout, mode ? 'picker' : 'garage');
     }
+
+    setView = (next: PickerView, focusTarget?: 'first' | 'card') => {
+      view = next;
+      body.dataset.view = next;
+      const isCustom = next === 'customize';
+      strip.hidden = isCustom;
+      byline.hidden = isCustom;
+      cards.hidden = isCustom;
+      browseActions.hidden = isCustom;
+      workshopHead.hidden = !isCustom;
+      modTabs.hidden = !isCustom;
+      modPanel.hidden = !isCustom;
+      if (isCustom) {
+        ctx.setFocus?.(activeTab);
+        renderTab();
+        update();
+        if (focusTarget === 'first') {
+          (activeRows[0]?.row ?? tabButtons.get(activeTab))?.focus();
+        }
+      } else {
+        previewSlots = { ...loadoutFor(ctx.garage, previewCarId).slots };
+        ctx.setFocus?.('overview');
+        update();
+        if (focusTarget === 'card') {
+          cards.querySelector<HTMLButtonElement>(`button[id="${previewCarId}"]`)?.focus();
+        }
+      }
+    };
+    exitCustomize = () => {
+      if (view !== 'customize') return false;
+      setView('browse', 'card');
+      return true;
+    };
 
     function selectCar(carId: string) {
       const changed = previewCarId !== carId;
@@ -420,13 +765,15 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
               if (!confirm.disabled) confirm.focus();
               else ctx.playGarageSfx?.('reject');
             } else if (mode) finish();
-            else refocus();
+            else setView('customize', 'first');
           }
         };
         b.id = car.id;
         const make = MARQUES[car.id];
         if (make) {
-          const [model, series] = car.name.toUpperCase().split(' ');
+          const parts = car.name.toUpperCase().split(/\s+/);
+          const model = parts[0];
+          const series = parts.slice(1).join(' ');
           const badge = el('span', 'make-badge');
           badge.innerHTML = `<svg viewBox="0 0 66 34" fill="currentColor" aria-hidden="true"><path d="${make[1]}"/></svg>`;
           const word = el('span', 'model-lettering');
@@ -435,11 +782,14 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
           type.innerHTML = cut(model);
           word.append(type);
           b.setAttribute('aria-label', make[0] + ' ' + car.name + (owned ? '' : ' ' + unlockLabel('car', car.id)));
-          b.replaceChildren(badge, word, el('em', 'model-series', series));
+          if (series.length > 0) b.replaceChildren(badge, word, el('em', 'model-series', series));
+          else b.replaceChildren(badge, word);
         }
         if (!owned) {
           b.classList.add('locked');
           b.append(el('small', 'price', unlockLabel('car', car.id)));
+        } else {
+          b.append(el('small', 'equipped-tag', 'Equipped'));
         }
         b.onfocus = () => selectCar(car.id);
         b.autofocus = previewCarId === car.id;
@@ -450,6 +800,20 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       renderTab();
       update();
     }
+    const updateClassTabCounts = () => {
+      for (const c of classes) {
+        const b = classButtons.get(c.id);
+        if (!b) continue;
+        const list = carsFor(c.id);
+        const ownedCount = list.filter(car => isCarOwned(ctx.garage, car.id, ctx.freeAll)).length;
+        let badge = b.querySelector<HTMLElement>('.tab-count');
+        if (!badge) {
+          badge = el('small', 'tab-count');
+          b.append(badge);
+        }
+        badge.textContent = `${ownedCount}/${list.length}`;
+      }
+    };
     const strip = tabs(...classes.map(c => {
       const b = content('class', c.id, button(c.name, () => {
         group = c;
@@ -459,16 +823,20 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       classButtons.set(c.id, b);
       return b;
     }));
+    updateClassTabCounts();
     strip.prepend(el('span', '', 'P' + (player.index + 1)));
     const pickerPanel = el('section', 'picker-panel');
     const heading = body.querySelector('h1');
     if (heading) pickerPanel.append(heading);
-    pickerPanel.append(strip, byline, specs, modTabs, modPanel, buyBar);
+    pickerPanel.append(strip, byline, workshopHead, specs, browseActions, modTabs, modPanel, buyBar);
     const topbar = el('div', 'garage-topbar');
     topbar.append(lookToggle, cashPill);
     body.append(pickerPanel, topbar, cards, confirm, order);
     showGroup();
+    setView('browse');
   }, backCtx => {
+    if (exitCustomize()) return;
+    cleanupLookKey();
     player.loadout = loadoutFor(backCtx.garage, backCtx.garage.activeCarId);
     backCtx.setFocus?.('overview');
     backCtx.setLook?.('night');

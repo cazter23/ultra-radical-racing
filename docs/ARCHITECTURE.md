@@ -122,11 +122,11 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 |---|---|---|
 | `*/…Config.ts` | Tunables as mutable objects, one file per area, next to the code they tune (see below) | none |
 | `game/Game.ts` | Builds the race from `RaceSetup`, owns bus, system lists, loop and `dispose()`. Browser-only. | everything |
-| `ui/` | Title/Menu, screen stack, track atlas (atlas.ts), illustrated grid posters (racePrint.ts, kuroganePrint.ts, circuit.ts), staged race entry and Garage/setup screens. | Game, showroom, input, raceSetup |
+| `ui/` | Title/Menu, screen stack, track atlas (atlas.ts, landscapes.ts), illustrated grid posters (circuit.ts and the Print modules), shared SVG drawing helpers (printInk.ts), staged race entry and Garage/setup screens. | Game, showroom, input, raceSetup |
 | `meta/garage.ts`, `meta/economy.ts` | `urr.garage.v1` builds, owned content, cash balance, purchases and race payouts. | car/customization, race events |
 | `meta/catalog.ts`, `meta/settings.ts` | Modes, 3 classes, track/car choices and `urr.settings.v1` graphics/audio/camera preferences. | tracks/registry, car/cars, render |
 | `input/menu.ts` | Keyboard/gamepad screen navigation and pause/back actions. | UI screen stack |
-| `car/models/` | Procedural model builders (`shapes.ts`, `extraShapes.ts`, `wheels.ts`, `bodyKits.ts`), PBR paint/chrome/glass shaders (`kit.ts`), crew graphics and 1024 px mixed-finish liveries. | Three.js, car customization |
+| `car/models/` | Procedural model builders (`shapes.ts`, `extraShapes.ts`, `streetShapes.ts`, `tunerShapes.ts`, `superShapes.ts`, `wheels.ts`, `bodyKits.ts`), PBR paint/chrome/glass shaders (`kit.ts`), crew graphics and 1024 px mixed-finish liveries. | Three.js, car customization |
 | `render/carMeetStage.ts`, `render/meet*.ts` | Menu parking area, workshop, display cars, animated guests and wet pavement. Showroom owns visibility, quality swaps and release. | Three.js, car models |
 | `render/garageBay.ts` | Coordinates the Bay 07 shell, lighting, tools, service lift, exterior, crew corner and loadout-driven displays for Garage and car selection. | Three.js, `garage*`, `meetKit`, `meetCars` |
 | `render/fx/`, `render/districtPasses/` | Driving effects and authored district scenery including `minatoLogistics` freight compounds and `yotsubaShops` modular market fronts. | Three.js, render config |

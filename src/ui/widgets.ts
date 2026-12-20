@@ -57,17 +57,29 @@ export function roll(text: string) {
   box.append(el('span', '', text));
   return box;
 }
-export function bars(stats: Record<string, number>, baseStats?: Record<string, number>) {
+export function bars(
+  stats: Record<string, number>,
+  baseStats?: Record<string, number>,
+  compareStats?: Record<string, number>,
+) {
   const box = el('div', 'bars');
   for (const [name, rating] of Object.entries(stats)) {
     const base = baseStats?.[name] ?? rating;
+    const compare = compareStats?.[name];
     const bar = el('i');
     for (let i = 0; i < 10; i++) {
-      const cls = i < rating ? (i >= base ? 'filled boosted' : 'filled') : '';
+      let cls = i < rating ? (i >= base ? 'filled boosted' : 'filled') : '';
+      if (compare !== undefined) {
+        if (i < compare && i >= rating) cls = 'compare-loss';
+        else if (i >= compare && i < rating) cls = cls ? `${cls} compare-gain` : 'compare-gain';
+      }
       bar.append(el('i', cls));
     }
     const num = roll(String(rating));
     if (rating > base) num.classList.add('boosted');
+    if (compare !== undefined && rating !== compare) {
+      num.classList.add(rating > compare ? 'compare-up' : 'compare-down');
+    }
     box.append(el('span', '', name), bar, num);
   }
   return box;
@@ -140,9 +152,11 @@ function footer(back: () => void, picker: boolean, backLabel = 'Back', hints?: r
     }
   }
   if (picker) {
-    foot.append(prompt('↑', '↑', 'Customize', () => {
-      document.querySelector<HTMLButtonElement>('#shell .mod-tabs button, #shell .option')?.focus();
-    }), el('span', 'drag-hint', 'Drag to orbit'));
+    const cust = prompt('↑', '↑', 'Customize', () => {
+      document.querySelector<HTMLButtonElement>('#shell .customize-btn:enabled, #shell .mod-tabs button:enabled, #shell .option:enabled')?.focus();
+    });
+    cust.classList.add('customize-prompt');
+    foot.append(cust, el('span', 'drag-hint', 'Drag to orbit · Scroll to zoom'));
   }
   foot.append(el('span', 'emblem', 'URR'));
   return foot;
@@ -191,6 +205,8 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
         const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('button') : null;
         if (!btn || btn.disabled || btn.classList.contains('option') || btn.dataset.noUiConfirm !== undefined) return;
         if (style === 'picker' && (btn.closest('.cards') || btn.closest('.swatches')
+          || btn.closest('.mini-swatches') || btn.closest('.tier-strip')
+          || btn.classList.contains('work-order-remove')
           || btn.classList.contains('buy-btn') || btn.classList.contains('revert-btn'))) return;
         ctx.playUiSfx?.('confirm');
       });
@@ -270,10 +286,11 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
       if (style === 'picker') {
         const cards = all.filter(b => b.closest('.cards'));
         const classTabs = all.filter(b => b.closest('.tabs'));
-        const rail = all.filter(b => !!b.closest('.mod-tabs, .mod-panel, .buy-bar'));
+        const rail = all.filter(b => !!b.closest('.workshop-head, .browse-actions, .mod-tabs, .mod-panel, .buy-bar'));
         if (classTabs.includes(active)) {
           if (action === 'down') {
-            return (body.querySelector<HTMLButtonElement>('.mod-tabs button.active:enabled')
+            return (body.querySelector<HTMLButtonElement>('.customize-btn:enabled')
+              ?? body.querySelector<HTMLButtonElement>('.mod-tabs button.active:enabled')
               ?? body.querySelector<HTMLButtonElement>('.mod-tabs button:enabled')
               ?? rail[0])?.focus();
           }
@@ -284,7 +301,8 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
         }
         if (cards.includes(active)) {
           if (action === 'up') {
-            return (body.querySelector<HTMLButtonElement>('.option:enabled')
+            return (body.querySelector<HTMLButtonElement>('.customize-btn:enabled')
+              ?? body.querySelector<HTMLButtonElement>('.option:enabled')
               ?? body.querySelector<HTMLButtonElement>('.mod-tabs button:enabled'))?.focus();
           }
           const primary = body.querySelector<HTMLButtonElement>('.primary:enabled');
@@ -301,22 +319,30 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
           return modTabs[wrap(modTabs.indexOf(active) + (action === 'left' ? -1 : 1), modTabs.length)].focus();
         }
         if (action === 'up' && active.matches('.primary')) {
-          return cards.find(b => b.matches('.chosen'))?.focus();
+          return (cards.find(b => b.matches('.chosen')) ?? rail.at(-1))?.focus();
         }
         if (rail.includes(active) && (action === 'up' || action === 'down')) {
           const idx = rail.indexOf(active);
+          if (active.closest('.workshop-head')) {
+            if (action === 'down') {
+              return (body.querySelector<HTMLButtonElement>('.mod-tabs button.active:enabled') ?? rail[idx + 1])?.focus();
+            }
+            return body.querySelector<HTMLButtonElement>('.primary:enabled')?.focus();
+          }
           if (active.closest('.mod-tabs')) {
             if (action === 'down') {
-              return (rail.find(b => !b.closest('.mod-tabs'))
+              return (rail.find(b => !b.closest('.mod-tabs, .workshop-head'))
                 ?? cards.find(b => b.matches('.chosen')))?.focus();
             }
-            return (body.querySelector<HTMLButtonElement>('.tabs button.active:enabled')
+            return (body.querySelector<HTMLButtonElement>('.back-cars-btn:enabled')
+              ?? body.querySelector<HTMLButtonElement>('.tabs button.active:enabled')
               ?? classTabs[0])?.focus();
           }
           if (action === 'down') {
             const next = rail[idx + 1];
             if (next && !active.closest('.buy-bar')) return next.focus();
-            return cards.find(b => b.matches('.chosen'))?.focus();
+            return (cards.find(b => b.matches('.chosen'))
+              ?? body.querySelector<HTMLButtonElement>('.primary:enabled'))?.focus();
           }
           const prev = rail[idx - 1];
           if (prev?.closest('.mod-tabs')) {

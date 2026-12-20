@@ -337,12 +337,149 @@ function addPortControlTower(batches: CityBatches, low: boolean): void {
 }
 
 /**
+ * Emits distant offshore harbour landmarks (East/South concrete breakwaters with maritime
+ * channel lighthouses + 3 anchored offshore cargo/tanker vessels) and an inland North/West
+ * industrial horizon silhouette ring (grain silos, oil tanks, distant cranes & logistics sheds)
+ * so both the ocean and inland rims read as a bustling port without extra draw calls.
+ */
+function addHarbourBackdropAndHorizon(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  // 1. Offshore concrete armour breakwaters & maritime channel lighthouses (deep in bay water)
+  const breakwaters: readonly { x: number; z: number; yaw: number; len: number; lightHex: number; stripe: number }[] = [
+    { x: 465, z: -20, yaw: 0.08, len: 290, lightHex: 0x28ff88, stripe: P.cargoGreen },
+    { x: 185, z: 585, yaw: Math.PI * 0.5 - 0.12, len: 320, lightHex: P.beaconRed, stripe: P.craneRed },
+    { x: -245, z: 575, yaw: Math.PI * 0.5 + 0.10, len: 260, lightHex: P.beaconAmber, stripe: P.craneOrange },
+  ];
+  for (const bw of breakwaters) {
+    if (minatoWaterClearance(route, bw.x, bw.z) > -18) continue;
+    h.at(bw.x, bw.z, bw.yaw);
+    // Broad sloped armour base + concrete caisson parapet wall
+    h.box(0, -1.2, 0, 14.0, 2.8, bw.len, P.concreteWet);
+    h.box(0, 0.8, 0, 8.6, 2.2, bw.len - 6, P.concreteMid);
+    h.box(-2.2, 2.1, 0, 2.4, 1.4, bw.len - 10, P.concreteLight);
+    // Striped harbour entrance lighthouse tower at the channel tip (+local Z)
+    const tipZ = bw.len * 0.5 - 5;
+    h.cylinder(0, 4.4, tipZ, 3.2, 5.2, P.concreteDark);
+    h.cylinder(0, 11.4, tipZ, 2.2, 9.2, P.shipWhite);
+    h.cylinder(0, 11.4, tipZ, 2.28, 2.4, bw.stripe);
+    h.cylinder(0, 16.6, tipZ, 2.5, 1.4, P.steelDark);
+    h.cylinder(0, 17.9, tipZ, 1.4, 1.8, P.vtsGlass);
+    h.cylinder(0, 19.2, tipZ, 1.7, 0.7, bw.stripe);
+    const lx = bw.x + Math.sin(bw.yaw) * tipZ;
+    const lz = bw.z + Math.cos(bw.yaw) * tipZ;
+    batches.glow.push({
+      x: lx, y: 18.0, z: lz, yaw: 0,
+      sx: 1.8, sy: 1.6, sz: 1.8,
+      color: glow(bw.lightHex, Math.max(1.2, RENDER.neonBrightness * 1.45)),
+    });
+  }
+
+  // 2. Three anchored offshore freighters / tankers dotting the East & South shipping lanes
+  const offshoreShips: readonly { x: number; z: number; yaw: number; len: number; beam: number; tanker: boolean }[] = [
+    { x: 385, z: -245, yaw: 0.28, len: 148, beam: 24, tanker: false },
+    { x: 520, z: 245, yaw: -0.35, len: 165, beam: 26, tanker: true },
+    { x: -65, z: 655, yaw: 1.42, len: 152, beam: 24, tanker: false },
+  ];
+  for (let si = 0; si < offshoreShips.length; si++) {
+    const sh = offshoreShips[si];
+    if (low && si === 1) continue;
+    if (minatoWaterClearance(route, sh.x, sh.z) > -20) continue;
+    h.at(sh.x, sh.z, sh.yaw);
+    h.box(0, -0.7, 0, sh.beam, 2.4, sh.len, P.hullBootRed);
+    h.box(0, 3.2, 0, sh.beam + 0.6, 5.6, sh.len + 2, P.hullNavy);
+    h.box(0, 6.2, 0, sh.beam - 0.8, 0.5, sh.len - 2, P.concreteMid);
+    // Tapered bow
+    h.box(0, 3.6, -sh.len * 0.5 - 6, sh.beam * 0.56, 6.0, 14, P.hullNavy);
+    // Aft white bridge tower + funnel
+    const aftZ = sh.len * 0.34;
+    h.box(0, 13.0, aftZ, sh.beam * 0.78, 13.5, 13, P.shipWhite);
+    h.box(0, 21.2, aftZ - 1.5, sh.beam * 0.96, 2.4, 5.0, P.shipWhite);
+    h.box(0, 21.3, aftZ - 4.05, sh.beam * 0.88, 1.1, 0.2, P.vtsGlass);
+    h.box(0, 23.6, aftZ + 3.8, 4.6, 6.4, 5.6, sh.tanker ? P.craneOrange : P.craneRed);
+    h.box(0, 27.0, aftZ + 3.8, 4.8, 1.2, 5.8, P.steelDark);
+    if (sh.tanker) {
+      // LNG spherical containment domes along the deck
+      for (const dz of [-42, -16, 10]) {
+        h.cylinder(0, 9.5, dz, 7.6, 6.8, P.shipWhite);
+        h.cylinder(0, 13.5, dz, 5.2, 2.2, P.galvanized);
+      }
+    } else {
+      // Low-poly container deck stacks
+      for (let hi = 0; hi < 4; hi++) {
+        const hz = -sh.len * 0.34 + hi * 22;
+        const col = CARGO_COLORS[(si * 2 + hi) % CARGO_COLORS.length];
+        h.box(-sh.beam * 0.22, 9.8, hz, sh.beam * 0.36, 7.2, 16, col);
+        h.box(sh.beam * 0.22, 10.6, hz, sh.beam * 0.36, 8.8, 16, CARGO_COLORS[(si + hi + 2) % CARGO_COLORS.length]);
+      }
+    }
+    const mx = sh.x + Math.sin(sh.yaw) * aftZ;
+    const mz = sh.z + Math.cos(sh.yaw) * aftZ;
+    batches.glow.push({
+      x: mx, y: 28.4, z: mz, yaw: 0,
+      sx: 0.75, sy: 0.75, sz: 0.75,
+      color: glow(P.beaconRed, RENDER.neonBrightness * 1.35),
+    });
+  }
+
+  // 3. Distant North & West inland industrial port horizon band (silos, logistics sheds & distant port towers)
+  // Positioned cleanly outside the circuit perimeter (z < -360 or x < -350) to frame the flat horizon.
+  const inlandClusters: readonly { x: number; z: number; yaw: number; kind: 'silo' | 'hall' | 'tower'; scale: number }[] = [
+    // North logistics & grain-silo rim behind S1/S2 interchange
+    { x: -310, z: -435, yaw: 0.05, kind: 'silo', scale: 1.15 },
+    { x: -185, z: -465, yaw: 0.0, kind: 'hall', scale: 1.2 },
+    { x: -55, z: -480, yaw: 0.08, kind: 'tower', scale: 1.1 },
+    { x: 75, z: -470, yaw: -0.04, kind: 'silo', scale: 1.05 },
+    { x: 165, z: -445, yaw: 0.0, kind: 'hall', scale: 1.0 },
+    // Far West port-city & refinery rim behind West Port Logistics Skyline
+    { x: -425, z: -310, yaw: 0.0, kind: 'tower', scale: 1.25 },
+    { x: -455, z: -170, yaw: 0.12, kind: 'silo', scale: 1.2 },
+    { x: -445, z: -35, yaw: 0.0, kind: 'tower', scale: 1.3 },
+    { x: -435, z: 105, yaw: -0.06, kind: 'hall', scale: 1.15 },
+    { x: -415, z: 215, yaw: 0.05, kind: 'silo', scale: 1.0 },
+  ];
+  for (let i = 0; i < inlandClusters.length; i++) {
+    const c = inlandClusters[i];
+    if (low && i % 2 === 1) continue;
+    if (minatoWaterClearance(route, c.x, c.z) < 16) continue;
+    if (!isClearOfAllEdges(route, c.x, c.z, 26)) continue;
+    const s = c.scale;
+    h.at(c.x, c.z, c.yaw);
+    if (c.kind === 'silo') {
+      h.box(0, 0.3, 0, 52 * s, 1.0, 24 * s, P.apronGrey);
+      for (let k = -2; k <= 2; k++) {
+        h.cylinder(k * 9.2 * s, 14 * s, -4 * s, 4.1 * s, 28 * s, P.concreteLight);
+        h.cylinder(k * 9.2 * s, 14 * s, 5 * s, 4.1 * s, 28 * s, P.concreteMid);
+      }
+      // Conveyor headhouse perched along silo tops
+      h.box(0, 29.8 * s, 0.5 * s, 46 * s, 3.6 * s, 6.2 * s, P.steelMid);
+      h.box(0, 32.0 * s, 0.5 * s, 47 * s, 0.6 * s, 6.8 * s, P.cargoCobalt);
+    } else if (c.kind === 'hall') {
+      h.box(0, 8.5 * s, 0, 68 * s, 17 * s, 28 * s, P.galvanized);
+      h.box(0, 15.8 * s, 0, 68.8 * s, 1.8 * s, 28.8 * s, i % 2 === 0 ? P.cargoTeal : P.craneOrange);
+      h.box(0, 17.6 * s, 0, 70 * s, 1.0 * s, 30 * s, P.steelDark);
+      h.box(-18 * s, 22 * s, -4 * s, 16 * s, 11 * s, 14 * s, P.concreteBright);
+      h.box(-18 * s, 22 * s, 3.1 * s, 13 * s, 4.2 * s, 0.3, P.vtsGlass);
+    } else {
+      // Stepped maritime corporate tower silhouette
+      h.box(0, 24 * s, 0, 28 * s, 48 * s, 24 * s, P.concreteLight);
+      h.box(0, 52 * s, 0, 22 * s, 10 * s, 18 * s, P.concreteBright);
+      h.box(0, 48 * s, 0, 29 * s, 1.2 * s, 25 * s, P.steelDark);
+      for (let f = 1; f <= 4; f++) {
+        h.box(0, f * 9.5 * s, 12.1 * s, 24 * s, 3.2 * s, 0.25, P.vtsGlass);
+      }
+      h.cylinder(5 * s, 62 * s, 0, 0.65, 11 * s, P.steelLight);
+    }
+  }
+}
+
+/**
  * Emits M5–M6 static harbour heroes: moored 210 m Container Cargo Ship, 5 Quay Gantry Cranes,
- * recessed Barge Slip under S5 jump, and bespoke 75 m Minato Port Control Tower (`minato-tower`).
+ * recessed Barge Slip under S5 jump, offshore breakwaters/ships/horizon silhouettes,
+ * and bespoke 75 m Minato Port Control Tower (`minato-tower`).
  */
 export function emitMinatoHarbour(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
   addMooredContainerShip(h, batches, route, low);
   addQuayGantryCranes(h, batches, low);
   addBargeSlipAndJumpStructure(h, route, low);
+  addHarbourBackdropAndHorizon(h, batches, route, low);
   addPortControlTower(batches, low);
 }

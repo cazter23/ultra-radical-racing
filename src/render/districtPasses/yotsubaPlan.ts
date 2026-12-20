@@ -76,13 +76,13 @@ export function applyYotsubaDistrictPass(ctx: Ctx): void {
   for (const b of plan.buildings) {
     // Strip all generic row=2 skyline towers (replaced by distance-capped outer skyline below)
     if (b.row >= 2) continue;
-    // Strip buildings too far outside the compact 450 m circuit footprint
-    if (b.cx < -110 || b.cx > 500 || b.cz < -500 || b.cz > 260) continue;
+    // Strip buildings too far outside the compact circuit perimeter
+    if (b.cx < -190 || b.cx > 550 || b.cz < -540 || b.cz > 320) continue;
     if (area.suppressRects.some(r => footprintTouchesRect(b, r, 2))) continue;
     if (nearTrench(b.cx, b.cz)) continue;
 
-    // Keep row=0 street fronts tight & vivid, and decimate row=1 to safeguard tri/overdraw budget
-    if (b.row === 1 && row1Count++ % 3 !== 0) continue;
+    // Keep row=0 street fronts tight & vivid, and keep two-thirds of row=1 for grounded urban depth
+    if (b.row === 1 && row1Count++ % 3 === 2) continue;
 
     let h = Math.min(b.h, 28);
     for (const cap of area.heightCaps) {
@@ -102,11 +102,11 @@ export function applyYotsubaDistrictPass(ctx: Ctx): void {
 
   plan.buildings = kept;
 
-  // Compose a crisp, distance-capped outer golden-hour skyline (<= 14 towers >= 38 m off-road)
+  // Compose a crisp, distance-capped outer golden-hour skyline (<= 20 towers >= 38 m off-road)
   const band = area.skylineBand;
   const rng = seededRandom(0x594f5453);
   let added = 0;
-  for (let tries = 0; tries < 260 && added < 14; tries++) {
+  for (let tries = 0; tries < 380 && added < 20; tries++) {
     const x = band.minX + 18 + rng() * (band.maxX - band.minX - 36);
     const z = band.minZ + 18 + rng() * (band.maxZ - band.minZ - 36);
     // Keep away from core inner loop center and keep S4 -> Clock Tower landing vista open

@@ -103,12 +103,12 @@ export function applyMinatoDistrictPass(ctx: Ctx): void {
   }
   plan.buildings = kept;
 
-  // Compose a compact West Port Authority & Logistics Skyline (14 mid-rise port offices/silos)
+  // Compose a denser West Port Authority & Logistics Skyline (22 mid-rise port offices/silos)
   const clMidX = (cluster.minX + cluster.maxX) * 0.5;
   const clMidZ = (cluster.minZ + cluster.maxZ) * 0.5;
   const rng = seededRandom(0x4d494e41);
   let added = 0;
-  for (let tries = 0; tries < 220 && added < 14; tries++) {
+  for (let tries = 0; tries < 320 && added < 22; tries++) {
     const x = cluster.minX + 12 + rng() * (cluster.maxX - cluster.minX - 24);
     const z = cluster.minZ + 12 + rng() * (cluster.maxZ - cluster.minZ - 24);
     if (wXs && wZs && polygonSignedDistance(wXs, wZs, x, z) <= 14) continue;

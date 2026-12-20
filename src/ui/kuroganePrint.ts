@@ -251,6 +251,14 @@ function oncomingHeroCar(p: Pal) {
     <path fill="#eaffff" d="M260 208L360 206L352 218L256 220Z"/>
     <path stroke="${p.beam}" stroke-width="4" d="M262 213L356 211"/>
 
+    <path fill="#08162c" d="M188 147L284 141L252 175L171 172ZM403 136L423 111H458L453 126L413 142Z"/>
+    <path stroke="${p.accent}" stroke-width="4" d="M182 164L249 165M192 155H258"/>
+    <g transform="translate(532 174) skewY(-14)">
+      <circle r="32" fill="#fff1ce"/>
+      <text x="-20" y="14" font-weight="900" font-size="39" fill="#101629">02</text>
+    </g>
+    <path fill="#11172a" d="M135 226L151 202L225 208L247 235Z"/>
+    ${[158,188,218].map(x=>`<circle cx="${x}" cy="220" r="12" fill="#fff9bd" stroke="#091828" stroke-width="3"/>`).join('')}
     <!-- Turned front wheel (showing glowing-hot amber brake rotor inside!) -->
     <g transform="translate(462 236) rotate(8)">
       <ellipse rx="44" ry="66" fill="#040c18"/>
@@ -282,9 +290,10 @@ export function kuroganePrint(look: Look) {
     <path fill="url(#k-bg)" d="M0 0H1600V900H0Z"/>
     ${topoContours(p)}
     ${lookBackdrop(look, p)}
+    ${Array.from({length:28},(_,i)=>`<path transform="translate(${342+i*49} ${422-i*3}) scale(${.5+i%5*.13})" fill="#081322" d="M-57 6L-25-56H-41L-12-123H-26L0-197L26-123H12L41-56H25L57 6Z"/>`).join('')}
     ${switchbackDeck(p)}
     <g transform="translate(888 334) scale(.62) rotate(-5)" color="${p.rival}">${upperRival}</g>
-    <g transform="translate(756 322) scale(.96) rotate(-4)" color="${p.car}">${oncomingHeroCar(p)}</g>
+    <g transform="translate(717 302) scale(1.09) rotate(-6)" color="${p.car}">${oncomingHeroCar(p)}</g>
     <path fill="url(#k-grain)" d="M0 0H1600V900H0Z"/>
   </svg>`;
 }

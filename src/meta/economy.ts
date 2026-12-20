@@ -37,10 +37,19 @@ export function isTuneSlot(slotKey: string): boolean {
 export const CAR_PRICES: Record<string, number> = {
   'shinkai-rs': 0,
   'kanjo-r': 9000,
+  'kitsune': 7500,
+  'sora-spyder': 11000,
+  'bayside-280': 13500,
   'breaker-gt': 18000,
   'strada-evo': 28000,
+  'ronin-rx': 24000,
+  'kurogane-tourer': 31000,
+  'koru-spec-v': 36000,
   'vector-s': 45000,
   'solstice-lm': 75000,
+  'sirocco': 54000,
+  'velune-45': 64000,
+  'helios-9': 85000,
 };
 
 export const PART_PRICES: Record<string, number> = {

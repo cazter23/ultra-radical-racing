@@ -1,6 +1,9 @@
 import type { BodyKitStyle } from '../customization';
 import { box, profile, type ModelStyle, type Parts } from './kit';
 import { axleArch, block, neutralUv, planarUv, rail } from './shapes';
+import { STREET_KIT_SPECS } from './streetShapes';
+import { SUPER_KIT_SPECS } from './superShapes';
+import { TUNER_KIT_SPECS } from './tunerShapes';
 
 interface KitSpec {
   frontFlare: number;
@@ -26,6 +29,15 @@ const KIT_SPECS: Record<string, KitSpec> = {
   'rally-sedan': { frontFlare: 1.07, rearFlare: 1.08, noseZ: 2.26, chinY: 0.258, hoodZ0: 1.06, hoodZ1: 1.58, hoodY0: 0.90, hoodY1: 0.82, hoodW: 0.74, roofZ: -1.32, roofY: 1.42, diffuserY: 0.30 },
   'solstice-gt': { frontFlare: 1.04, rearFlare: 1.12, noseZ: 2.28, chinY: 0.224, hoodZ0: 1.44, hoodZ1: 1.88, hoodY0: 0.66, hoodY1: 0.55, hoodW: 0.64, roofZ: -0.56, roofY: 1.16, diffuserY: 0.28 },
 };
+
+// Merged lazily on first use so ESM imports stay free of circular TDZ with shapes.ts.
+let allKitSpecs: Record<string, KitSpec> | null = null;
+function kitSpecFor(modelId: string): KitSpec {
+  if (!allKitSpecs) {
+    allKitSpecs = { ...KIT_SPECS, ...STREET_KIT_SPECS, ...TUNER_KIT_SPECS, ...SUPER_KIT_SPECS };
+  }
+  return allKitSpecs[modelId] ?? allKitSpecs['arcade-coupe'];
+}
 
 function addOverfender(
   p: Parts,
@@ -59,7 +71,7 @@ function addOverfender(
 /** Applies Street Aero, Widebody, or 2045 Cyber kit upgrades on top of any base shell. */
 export function applyBodyKit(p: Parts, modelId: string, style: ModelStyle, bodyKit: BodyKitStyle) {
   if (bodyKit === 'stock') return;
-  const spec = KIT_SPECS[modelId] ?? KIT_SPECS['arcade-coupe'];
+  const spec = kitSpecFor(modelId);
   const rearArch = axleArch(style, 'rear');
   const frontArch = axleArch(style, 'front');
   const isWide = bodyKit === 'widebody' || bodyKit === 'cyber';

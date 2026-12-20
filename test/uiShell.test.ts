@@ -32,6 +32,8 @@ import {
 } from '../src/meta/economy';
 import { applyFairPlayLoadout, carSpecSummary, connectedGamepadIndices, paintHex } from '../src/ui/screens/mpWidgets';
 import { getSplitSetupDraft, resetSplitSetupDraft } from '../src/ui/screens/splitSetup';
+import { DEFAULT_CAR } from '../src/car/cars';
+import { garageBuildSummary, garageTelemetry, liveryUsesAccent } from '../src/ui/setup';
 import { wrap } from '../src/ui/widgets';
 
 function memoryStorage() {
@@ -467,12 +469,45 @@ it('provides 4-look loading prints, panoramas, and editions for every selectable
   expect(selectable.length).toBeGreaterThanOrEqual(5);
   for (const def of selectable) {
     expect(edition(def).kana.length).toBeGreaterThan(0);
+    const posters = new Set<string>();
+    const landscapes = new Set<string>();
     for (const look of LOOK_PRESET_IDS) {
       const print = circuitPrintSvg(def.id, look);
       expect(print, `${def.id} (${look}) loading print`).toContain('class="race-print"');
       expect(print).toContain('</svg>');
       const pano = panorama(def, look);
       expect(pano, `${def.id} (${look}) panorama`).toContain('class="landscape"');
+      expect(pano + print).not.toMatch(/NaN|undefined|Infinity/);
+      posters.add(print!);
+      landscapes.add(pano);
     }
+    expect(posters.size).toBe(LOOK_PRESET_IDS.length);
+    expect(landscapes.size).toBe(LOOK_PRESET_IDS.length);
   }
+});
+
+it('computes Garage telemetry in km/h or mph and identifies liveries that use Vinyl Color', () => {
+  const kmh = garageTelemetry(DEFAULT_CAR.stats, 'kmh');
+  expect(kmh.topSpeed).toMatch(/^22[23] km\/h$/);
+  expect(kmh.boostSpeed).toBe('340 km/h');
+  expect(kmh.boostSec).toBe('3.0s');
+
+  const mph = garageTelemetry(DEFAULT_CAR.stats, 'mph');
+  expect(mph.topSpeed).toMatch(/^13[89] mph$/);
+  expect(mph.boostSpeed).toBe('211 mph');
+  expect(mph.boostSec).toBe('3.0s');
+
+  expect(liveryUsesAccent('clean')).toBe(false);
+  expect(liveryUsesAccent('apex')).toBe(false);
+  expect(liveryUsesAccent('full-carbon')).toBe(false);
+  expect(liveryUsesAccent('stripes')).toBe(true);
+  expect(liveryUsesAccent('skyline-twin')).toBe(true);
+  expect(liveryUsesAccent('akiba-drift')).toBe(true);
+
+  expect(garageBuildSummary({})).toBe('Stock build');
+  expect(garageBuildSummary({ engine: 'engine:pro', bodyKit: 'kit:widebody', wing: 'wing:gt' })).toBe('Pro (1/4) · Widebody · GT Wing');
+  expect(garageBuildSummary({
+    engine: 'engine:radical', turbo: 'turbo:radical', tyres: 'tyres:radical', drift: 'drift:radical',
+    livery: 'livery:kanjo',
+  })).toBe('Radical Tune · Kanjo Slash');
 });

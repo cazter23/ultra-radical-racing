@@ -38,11 +38,20 @@ function straight(stats: CarStats) {
 }
 
 const variants = [
+  { id: 'kitsune', topKmh: [218, 221], zero100: [0.65, 0.95], radius: [13, 17] },
+  { id: 'sora-spyder', topKmh: [216, 219], zero100: [0.6, 0.9], radius: [12, 16] },
+  { id: 'bayside-280', topKmh: [223, 226], zero100: [0.7, 1.0], radius: [16, 20] },
   { id: 'breaker-gt', topKmh: [230, 233], zero100: [0, 0.85], radius: [13, 17] },
+  { id: 'ronin-rx', topKmh: [235, 238], zero100: [0.6, 0.9], radius: [12, 16] },
+  { id: 'kurogane-tourer', topKmh: [234, 237], zero100: [0.55, 0.85], radius: [14, 18] },
+  { id: 'koru-spec-v', topKmh: [243, 246], zero100: [0.55, 0.85], radius: [14, 18] },
   { id: 'vector-s', topKmh: [248, 252], zero100: [0.7, 0.9], radius: [16, 20] },
   { id: 'kanjo-r', topKmh: [212, 215], zero100: [0.65, 0.9], radius: [12, 16] },
   { id: 'strada-evo', topKmh: [240, 243], zero100: [0.55, 0.8], radius: [13, 17] },
   { id: 'solstice-lm', topKmh: [253, 256], zero100: [0.6, 0.85], radius: [13, 17] },
+  { id: 'sirocco', topKmh: [252, 255], zero100: [0.6, 0.85], radius: [13, 17] },
+  { id: 'velune-45', topKmh: [249, 252], zero100: [0.5, 0.8], radius: [13, 17] },
+  { id: 'helios-9', topKmh: [255, 258], zero100: [0.65, 0.95], radius: [15, 20] },
 ];
 
 function handbrakeTurn(stats: CarStats) {
@@ -197,12 +206,22 @@ it('gives the three original cars distinct straight-line, cornering and drift tr
 });
 
 it('provides ordered car-select options and ratings across all three classes', () => {
-  expect(ROSTER).toEqual(['shinkai-rs', 'kanjo-r', 'breaker-gt', 'strada-evo', 'vector-s', 'solstice-lm']);
+  expect(ROSTER).toEqual([
+    'shinkai-rs', 'kanjo-r', 'kitsune', 'sora-spyder', 'bayside-280',
+    'breaker-gt', 'strada-evo', 'ronin-rx', 'kurogane-tourer', 'koru-spec-v',
+    'vector-s', 'solstice-lm', 'sirocco', 'velune-45', 'helios-9',
+  ]);
   const defs = ROSTER.map(getCar);
   expect(defs.map(def => def.id)).toEqual(ROSTER);
-  expect(defs.map(def => def.class)).toEqual(['street', 'street', 'tuner', 'tuner', 'super', 'super']);
+  expect(defs.map(def => def.class)).toEqual([
+    'street', 'street', 'street', 'street', 'street',
+    'tuner', 'tuner', 'tuner', 'tuner', 'tuner',
+    'super', 'super', 'super', 'super', 'super',
+  ]);
   expect(defs.map(def => def.model)).toEqual([
-    'arcade-coupe', 'kanjo-hatch', 'bay-muscle', 'rally-sedan', 'vector-wedge', 'solstice-gt',
+    'arcade-coupe', 'kanjo-hatch', 'kitsune-fastback', 'sora-spyder', 'bayside-gt',
+    'bay-muscle', 'rally-sedan', 'ronin-coupe', 'kurogane-wagon', 'koru-gt',
+    'vector-wedge', 'solstice-gt', 'sirocco-gt', 'velune-gt', 'helios-lt',
   ]);
   const byId = Object.fromEntries(defs.map(def => [def.id, carRatings(def)]));
   for (const value of Object.values(byId).flatMap(entry => Object.values(entry))) {
@@ -267,37 +286,40 @@ it('uses the live player reference for presentation and safely resolves dev ids'
   expect(getCar('unknown')).toBe(DEFAULT_CAR);
 });
 
-it('finishes a seeded mixed-car two-lap AI field without stuck resets', () => {
+it('finishes seeded two-lap AI class heats covering all 15 cars without stuck resets', () => {
   vi.spyOn(Math, 'random').mockImplementation(seededRandom(1234));
   RACE.laps = 2;
   RACE.finishGraceSeconds = 120;
-  const track = getTrack(), physics = newPhysics(track);
-  try {
-    let resets = 0;
-    const ids = [...ROSTER];
-    const cars: CarEntity[] = ids.map((id, k) => {
-      const slot = gridSlot(k, ids.length, track.startS);
-      const phys = new CarPhysics(track, physics, getCar(id).stats);
-      phys.placeAt(track.wrapS(slot.s), slot.lane);
-      const place = phys.placeAt.bind(phys);
-      phys.placeAt = (s, lane) => { resets++; place(s, lane); };
-      return { phys, role: slot.isPlayer ? 'player' : 'rival', driver: new AIDriver(track, slot.aiLane, slot.skill) };
-    });
-    const world = createWorld(track, cars);
-    const systems = createStepSystems(world, new EventBus<GameEvents>(), emptyInput);
-    const peak = cars.map(() => 0);
-    for (let i = 0; i < 250 / DT && world.race?.phase !== 'finished'; i++) {
-      stepWorld(world, systems, DT);
-      cars.forEach((c, k) => { peak[k] = Math.max(peak[k], c.phys.speed); });
-    }
-    expect(world.race!.phase).toBe('finished');
-    expect(world.race!.results).toHaveLength(cars.length);
-    expect([...world.race!.cars.values()].every(c => c.finishTime !== null)).toBe(true);
-    expect(resets).toBe(0);
-    cars.forEach((c, k) => {
-      expect(peak[k]).toBeLessThanOrEqual(c.phys.stats.maxSpeed * c.phys.stats.speedMult + 0.1);
-      expect(peak[k]).toBeGreaterThan(c.phys.stats.maxSpeed * 0.75);
-    });
-    console.log('mixed field', { seconds: world.time, resets, peak });
-  } finally { physics.free(); }
-}, 30000);
+  const heats = [ROSTER.slice(0, 5), ROSTER.slice(5, 10), ROSTER.slice(10, 15)];
+  const track = getTrack();
+  for (const ids of heats) {
+    const physics = newPhysics(track);
+    try {
+      let resets = 0;
+      const cars: CarEntity[] = ids.map((id, k) => {
+        const slot = gridSlot(k, ids.length, track.startS);
+        const phys = new CarPhysics(track, physics, getCar(id).stats);
+        phys.placeAt(track.wrapS(slot.s), slot.lane);
+        const place = phys.placeAt.bind(phys);
+        phys.placeAt = (s, lane) => { resets++; place(s, lane); };
+        return { phys, role: slot.isPlayer ? 'player' : 'rival', driver: new AIDriver(track, slot.aiLane, slot.skill) };
+      });
+      const world = createWorld(track, cars);
+      const systems = createStepSystems(world, new EventBus<GameEvents>(), emptyInput);
+      const peak = cars.map(() => 0);
+      for (let i = 0; i < 250 / DT && world.race?.phase !== 'finished'; i++) {
+        stepWorld(world, systems, DT);
+        cars.forEach((c, k) => { peak[k] = Math.max(peak[k], c.phys.speed); });
+      }
+      expect(world.race!.phase).toBe('finished');
+      expect(world.race!.results).toHaveLength(cars.length);
+      expect([...world.race!.cars.values()].every(c => c.finishTime !== null)).toBe(true);
+      expect(resets).toBe(0);
+      cars.forEach((c, k) => {
+        expect(peak[k]).toBeLessThanOrEqual(c.phys.stats.maxSpeed * c.phys.stats.speedMult + 0.1);
+        expect(peak[k]).toBeGreaterThan(c.phys.stats.maxSpeed * 0.75);
+      });
+      console.log('class heat', { ids, seconds: world.time, resets, peak });
+    } finally { physics.free(); }
+  }
+}, 60000);

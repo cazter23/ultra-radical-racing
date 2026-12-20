@@ -203,12 +203,13 @@ describe('B1 & B2: Kurogane 6-car solo cleanliness, S4 hairpin drifting and dete
     if (difficulty !== 'easy') {
       expect(totalDriftL2 / ROSTER.length, `${difficulty} mean 6-car driftSecL2`).toBeGreaterThan(0.4);
     }
-  }, 60_000);
+  }, 150_000);
 
   it('drifts S4a/S4c cleanly across 3 pack seeds with 0 wall hits, 0 rival contacts and bit-identical reset(false) replay', () => {
+    const PACK_CARS = ['shinkai-rs', 'kanjo-r', 'breaker-gt', 'strada-evo', 'vector-s', 'solstice-lm'];
     for (const seed of [1234, 5678, 991122] as const) {
       const setup = defaultRaceSetup({ trackId: 'c2-kurogane-ridge', laps: LAPS, seed, autopilot: true, difficulty: 'normal' });
-      setup.entrants = setup.entrants.map((e, idx) => ({ ...e, carId: ROSTER[idx % ROSTER.length] }));
+      setup.entrants = setup.entrants.map((e, idx) => ({ ...e, carId: PACK_CARS[idx % PACK_CARS.length] }));
       const world = buildRaceWorld(setup);
       worlds.push(world.physics);
       RACE.finishGraceSeconds = 60;

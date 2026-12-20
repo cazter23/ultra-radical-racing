@@ -2,6 +2,10 @@
 
 Each phase should end with something you can drive and judge. Status: ⬜ not started, 🟨 in progress, ✅ done. Keep this file short: **one line per step** (what's done, and what's next). Measurements, screenshots and long explanations go in the task's summary or commit message, not here. The detailed history up to 2026-12-07 is in git: `git show def4f71:docs/ROADMAP.md`.
 
+✅ C3–C5 background & midground detail pass adds Minato interchange tank/RTG staging yards, offshore breakwaters/vessels and customs crowds, Arashi canyon boulders, denser alpine groves, outer ridges and hydro transmission pylons, plus Yotsuba Civic Plaza park/fountains, mid-rise urban infill, 360° golden-hour skyline ring and concourse/plaza crowds. Next, apply the parallel detail pass to C6–C8.
+
+✅ C1–C8 have individual circuit panoramas, revised race posters and 32 fresh in-game images. Next, review the artwork on handheld displays.
+
 ✅ C3–C5 scenery pass adds Minato freight yards, Arashi canyon and bore lighting, and Yotsuba transit architecture with 26 individually branded market shops. Next, review the alternate routes at race pace.
 
 ✅ Distinct arcade and radio posters, garage model lettering, lobby driver passes and circuit newspaper results. Next, create headlines with new circuit prints.
@@ -63,6 +67,8 @@ Cars are Rapier bodies with arcade handling on top ([0009](decisions/0009-rapier
 - ✅ Race reset and teardown cleanup: deterministic rerolls, teleport-safe state, FX gating and shared world construction. Next: verify the finish-to-restart transition in a playtest.
 - ✅ G7: Title/Menu, track/car/setup flow, Garage, Settings, pause, results, loading posters and Shinkai Summer identity.
 - ✅ Six-car, three-class roster with class-matched rivals, Garage navigation and car-select ratings; Garage 2.0 adds Paint/Wheels/Body/Tune categories, loadout parts and performance tiers.
+- ✅ Fifteen-car roster expansion (5 per class: Street, Tuner, Super) adds 9 procedural models (`streetShapes.ts`, `tunerShapes.ts`, `superShapes.ts`), distinct engine voices, marque crests, 3/4 Local Battle prints, vinyl glyphs, and compact 5-card Garage trays (5 distinct rivals per class). Next: human feel pass and custom paint/body-kit gallery review across all 9 new cars.
+- ✅ Garage 2-stage flow & UX polish: separated Car Bay (`browse` with compact spec panel, build summary, class counts, comparison ghost bars, live telemetry & `Customize & Tune` CTA) from Bay 07 Workshop (`customize` full-height mod panel with hidden car tray, `← Change Car` / `Esc` step-back, 4-step Tune tier strips, mini color/glow swatches, context-aware Vinyl Color hint, per-item Work Order `×` revert, honest pending-discard CTA, and `[L]` lighting shortcut). Next: human playtest with keyboard and gamepad.
 - ✅ Cash economy: starting balance, race purses, style bonuses, risk multipliers, and car/part/tune purchases.
 - ✅ In-race HUD ("Shinkai Street Spec"): swept segmented SVG tach/speedo/nitro cluster, borderless floating minimap with car-colored rivals, kinetic rank/callouts, and a top-right live lap timing tower for player and rivals.
 - ✅ Settings redesign (Phases 1–3): tabbed Settings screen (`Graphics`, `Audio`, `Camera & HUD`, `Controls`, `Gameplay`) with Q/E + LB/RB tab switching, fullscreen, speed units (`KM/H`/`MPH`), HUD layout, FPS counter, reduced motion, Quick Race defaults, save export/import/reset, gamepad layout presets, and click-to-rebind keyboard controls.

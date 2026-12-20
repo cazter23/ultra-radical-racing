@@ -19,10 +19,19 @@ import type { Screen } from './stack';
 export const MARQUES: Record<string, readonly [name: string, path: string]> = {
   'shinkai-rs': ['Aomi', 'M0 30 28 2H46L18 30ZM25 30 48 7 65 30H49L46 24H34Z'],
   'kanjo-r': ['Kuroi', 'M0 2H16V14L36 2H56L30 17L58 32H38L16 19V32H0Z'],
+  'kitsune': ['Kuroi', 'M0 2H16V14L36 2H56L30 17L58 32H38L16 19V32H0Z'],
+  'sora-spyder': ['Aomi', 'M0 30 28 2H46L18 30ZM25 30 48 7 65 30H49L46 24H34Z'],
+  'bayside-280': ['Shuto Motors', 'M0 10H28L23 16H4ZM38 10H66L62 16H43ZM33 3L43 17L33 31L23 17Z'],
   'breaker-gt': ['Redline Works', 'M0 4H63L55 12H36L32 17H51L36 32H22L28 24H13L21 14H9Z'],
   'strada-evo': ['Kazan', 'M4 32L24 2H40L60 32H44L32 13L20 32ZM24 22H40L32 32Z'],
+  'ronin-rx': ['Koru', 'M4 2H18L13 32H0ZM24 2H42L27 16L40 32H22L14 17ZM48 2H64L50 17L62 32H46L34 17Z'],
+  'kurogane-tourer': ['Kazan', 'M4 32L24 2H40L60 32H44L32 13L20 32ZM24 22H40L32 32Z'],
+  'koru-spec-v': ['Koru', 'M4 2H18L13 32H0ZM24 2H42L27 16L40 32H22L14 17ZM48 2H64L50 17L62 32H46L34 17Z'],
   'vector-s': ['Velora', 'M0 1H19L30 20 45 1H64L36 31H25ZM24 1H40L31 13Z'],
   'solstice-lm': ['Velora', 'M0 1H19L30 20 45 1H64L36 31H25ZM24 1H40L31 13Z'],
+  'sirocco': ['Scuderia Veloce', 'M0 6L24 6L30 16L18 16ZM42 6L66 6L48 16L36 16ZM16 20H50L33 33Z'],
+  'velune-45': ['Velune', 'M2 30L20 2H34L16 30ZM26 30L42 12L32 12L46 2H64L42 20L52 20L38 32Z'],
+  'helios-9': ['Velora', 'M0 1H19L30 20 45 1H64L36 31H25ZM24 1H40L31 13Z'],
 };
 
 /** Screen-printed SVG illustration for a circuit + time-of-day look, when available. */
@@ -249,6 +258,15 @@ const roofs: Record<string,string> = {
   'shinkai-rs':'L35 6H57L76 15', 'breaker-gt':'L32 5H63L76 13H88V9H92',
   'kanjo-r':'L31 4H71L80 8L84 15', 'strada-evo':'L33 5H63L74 13H87V8H93',
   'vector-s':'L44 7H62L87 15', 'solstice-lm':'L43 8H55L77 13H89V5H93',
+  'kitsune':'L34 8H53L79 14H86V11L91 12',
+  'sora-spyder':'L35 7H46L50 13H62L69 8L83 14',
+  'bayside-280':'L44 6H61L82 14H90V12L94 13',
+  'ronin-rx':'L37 7H55L76 13H85V7H92V10L90 15',
+  'kurogane-tourer':'L34 5H79L87 11L91 7H95',
+  'koru-spec-v':'L33 5H62L75 13H85V5H93V8L91 14',
+  'sirocco':'L48 8H63L85 15H92L95 13',
+  'velune-45':'L38 7Q58 4 82 14H90V11L95 12',
+  'helios-9':'L41 8H54L69 10L86 6L95 5V9L94 15',
 };
 const hex = (n:number) => '#' + n.toString(16).padStart(6,'0');
 

@@ -1,93 +1,41 @@
-// 4-look screen-printed SVG loading illustration for Course 6 ("Tatsumi Wangan Loop", `c6-tatsumi-wangan`).
-// Sunset bay expressway viaduct silhouette, Twin Cable-Stayed Bay Pylons, LNG terminal spheres,
-// and shimmering Tokyo Bay reflections across `goldenHour`, `daylight`, `dusk`, and `night`.
 import type { LookPresetId } from '../render/lookPresets';
+import { at, black, dot, fill, group, inks, ivory, label, line, printFrame, red, row } from './printInk';
 
-const PALETTES = {
-  goldenHour: {
-    skyTop: '#2e1638', skyMid: '#c84b36', skyBot: '#ffbe54',
-    sun: '#fff1b8', waterTop: '#26324c', waterBot: '#12192c',
-    shimmer: '#ffbe46', pylon: '#141928', viaduct: '#1b2234',
-    accent: '#ffbe46', spot: '#32e8f4', lane: '#ffe9a8',
-  },
-  daylight: {
-    skyTop: '#0d68b8', skyMid: '#48c4e4', skyBot: '#e8f8d6',
-    sun: '#ffffe4', waterTop: '#166e92', waterBot: '#0c3e5e',
-    shimmer: '#a8f4ff', pylon: '#1a2f44', viaduct: '#22384e',
-    accent: '#ffbe46', spot: '#32e8f4', lane: '#ffffff',
-  },
-  dusk: {
-    skyTop: '#161138', skyMid: '#8a346e', skyBot: '#f08652',
-    sun: '#ffd48a', waterTop: '#1b1d3d', waterBot: '#0d1026',
-    shimmer: '#ff8a5a', pylon: '#121226', viaduct: '#1a1b34',
-    accent: '#ff9648', spot: '#42e8ff', lane: '#ffdfa0',
-  },
-  night: {
-    skyTop: '#050c1d', skyMid: '#0d2648', skyBot: '#1c446c',
-    sun: '#82d8ff', waterTop: '#071a30', waterBot: '#040d1c',
-    shimmer: '#32e8f4', pylon: '#091220', viaduct: '#101d30',
-    accent: '#ffbe46', spot: '#32e8f4', lane: '#98f6ff',
-  },
-} as const;
+// A long-lens view down the cable stays. The leader's flank is cropped by the right edge.
+function pursuit(paint: string, wide: boolean) {
+  return fill(black,'M-15 196L414 160L620 229L133 262Z')+
+    fill(black,'M20 142H90V217H20ZM192 151H267V246H192ZM483 144H550V222H483Z')+
+    fill(paint,wide?'M0 163L35 94L102 77L229 8H416L504 87L566 110V193L535 211L195 232L10 184Z':
+      'M0 154L42 103L121 78L239 26H389L501 84L557 101L574 193L513 208L187 226L15 196Z')+
+    fill(black,'M56 102L130 84L225 34L185 96ZM200 98L247 34H398L488 97Z')+
+    fill('#377195','M235 91L268 41H384L420 76L340 61ZM114 92L198 47L147 93Z')+
+    line(ivory,5,'M13 142L175 105L539 111M226 185L543 174')+
+    fill(black,'M180 121L552 115L561 164L191 179ZM201 198L543 183L521 218L232 237Z')+
+    fill('#344059','M242 202L495 193L448 216L282 222Z')+
+    row(5,i=>line(black,7,`M${280+i*39} 197l-6 28`))+
+    (wide ? line(black,14,'M230 114V72M494 112V72M144 72H580')+line(paint,5,'M144 64H580')+
+      line(red,17,'M205 138H305L280 158H210M525 134H430L458 151H535') :
+      [224,271,467,512].map(x=>dot(red,x,143,18)+dot(ivory,x,143,10)).join(''))+
+    fill(ivory,'M329 148H405V183H329Z')+label(wide?'06-01':'06-02',335,174,22,black)+
+    group('translate(142 192) skewY(13) scale(.5 1)',dot(black,0,0,56)+dot('#8195ac',0,0,41)+dot(black,0,0,31)+row(6,i=>group(`rotate(${i*60})`,line(ivory,4,'M0 0V34'))))+
+    line(red,4,'M208 142L813 164M483 139L890 138',.84);
+}
 
-const repeat = (n: number, fn: (i: number) => string) => Array.from({ length: n }, (_, i) => fn(i)).join('');
-
-export function tatsumiPrint(look: LookPresetId): string {
-  const p = PALETTES[look] ?? PALETTES.goldenHour;
-  const sunBands = repeat(9, i =>
-    `<path stroke="${p.skyMid}" stroke-width="${2 + i}" d="M840 ${305 + i * 16}h340"/>`,
-  );
-  const waterRibbons = repeat(24, i =>
-    `<path stroke="${p.shimmer}" stroke-width="${1.5 + (i % 3)}" opacity="${(0.55 - i * 0.015).toFixed(2)}" d="M${760 + ((i * 83) % 340) - i * 11} ${518 + i * 9}h${65 + (i % 5) * 34}"/>`,
-  );
-  const cables = repeat(12, i => {
-    const t = i / 11;
-    const x1 = 918 - 180 * t;
-    const x2 = 1236 + 170 * t;
-    return `<path stroke="${p.pylon}" stroke-width="2.4" opacity=".88" d="M918 ${168 + i * 15}L${x1.toFixed(0)} 465M942 ${168 + i * 15}L${(942 + 125 * t).toFixed(0)} 452M1218 ${205 + i * 13}L${(1218 - 125 * t).toFixed(0)} 440M1240 ${205 + i * 13}L${x2.toFixed(0)} 428"/>`;
-  });
-
-  return `<svg class="race-print" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <defs>
-      <linearGradient id="t6-sky" x1="0" y1="0" x2="0" y2="1">
-        <stop stop-color="${p.skyTop}"/><stop offset=".54" stop-color="${p.skyMid}"/><stop offset="1" stop-color="${p.skyBot}"/>
-      </linearGradient>
-      <linearGradient id="t6-sea" x1="0" y1="0" x2="0" y2="1">
-        <stop stop-color="${p.waterTop}"/><stop offset="1" stop-color="${p.waterBot}"/>
-      </linearGradient>
-      <pattern id="t6-grain" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
-        <line x1="0" y1="0" x2="0" y2="6" stroke="#060c18" stroke-width="1.2" opacity=".22"/>
-      </pattern>
-    </defs>
-    <path fill="url(#t6-sky)" d="M0 0H1600V520H0Z"/>
-    <circle cx="1010" cy="318" r="158" fill="${p.sun}" opacity="${look === 'night' ? '.32' : '.92'}"/>
-    ${sunBands}
-    <path fill="url(#t6-sea)" d="M0 508H1600V900H0Z"/>
-    ${waterRibbons}
-    <!-- Distant reclaimed-island LNG spheres & downtown bay silhouette -->
-    <g fill="${p.pylon}" opacity=".82">
-      <circle cx="578" cy="480" r="36"/><circle cx="662" cy="484" r="30"/>
-      <path d="M510 508V412H530V508ZM698 508V394H714V508ZM496 446H728V458H496Z"/>
-      <path d="M1280 508V418H1324V442H1366V386H1418V450H1472V404H1520V508Z"/>
-    </g>
-    <!-- Twin Cable-Stayed Bay Gate Pylons & harp stay cables -->
-    ${cables}
-    <g fill="${p.pylon}">
-      <path d="M896 516L912 132H948L964 516H944L934 252H926L916 516Z"/>
-      <path d="M908 188H952V208H908ZM902 324H958V344H902Z"/>
-      <path d="M1198 512L1214 176H1244L1258 512H1240L1232 284H1226L1216 512Z"/>
-      <path d="M1210 226H1248V244H1210ZM1204 344H1254V362H1204Z"/>
-    </g>
-    <path stroke="${p.accent}" stroke-width="5" d="M912 146V320M948 146V320M1214 188V340M1244 188V340"/>
-    <!-- Elevated sweeping Wangan Expressway Viaduct -->
-    <path fill="${p.viaduct}" d="M0 572Q680 462 1600 398V446Q700 518 0 648Z"/>
-    <path fill="none" stroke="${p.accent}" stroke-width="6" d="M0 572Q680 462 1600 398"/>
-    <path fill="none" stroke="${p.spot}" stroke-width="4" stroke-dasharray="48 22" d="M0 604Q690 490 1600 422"/>
-    <!-- Foreground bay expressway sweeping asphalt deck & speed streaks -->
-    <path fill="#0b1322" d="M0 704Q740 618 1600 584V900H0Z"/>
-    <path fill="none" stroke="${p.accent}" stroke-width="10" d="M0 718Q740 632 1600 598"/>
-    <path fill="none" stroke="${p.lane}" stroke-width="5" stroke-dasharray="74 28" d="M0 778Q740 688 1600 656"/>
-    <path fill="none" stroke="${p.spot}" stroke-width="7" opacity=".88" d="M0 834Q740 742 1600 708"/>
-    <path fill="url(#t6-grain)" d="M0 0H1600V900H0Z"/>
-  </svg>`;
+export function tatsumiPrint(look: LookPresetId) {
+  const p=inks(look);
+  return printFrame(p,
+    dot(p.horizon,705,306,87)+
+    row(29,i=>at(i*57,316+i*67%96,fill(p.far,'M0 0H52V127H0Z')+line(p.lamp,4,'M5 8H45M5 21H45M5 36H45')))+
+    row(16,i=>line(i%3?ivory:p.mid,5,`M${1100+i*31} 0L${720+i*60} 423`))+
+    row(9,i=>line(p.mid,6,`M${430-i*53} 0L${620-i*76} 432`))+
+    fill(black,'M0 0H318L561 449H467ZM1600 0H1327L1026 450H1130ZM294 53H1320L1280 107H312Z')+
+    line(p.rim,11,'M327 0L570 449M1318 0L1019 445')+
+    fill(black,'M0 372L712 416L1600 343V900H0Z')+
+    fill(p.mid,'M0 551L712 416L1600 481V900H0Z')+
+    fill(ivory,'M0 727L702 416L0 782ZM752 417L1373 900H1251ZM791 423L1600 555V587Z')+
+    line(p.lamp,9,'M0 391L712 416L1600 353')+
+    row(11,i=>line(ivory,i%6+2,`M${52*i} ${564+i*34}l-519 117`,.53))+
+    (p.lit ? fill(red,'M659 442L290 813L451 763ZM916 464L677 831L787 868ZM1190 550L1271 900H1449Z',.4) : '')+
+    at(585,383,pursuit(red,false),.34)+at(762,361,pursuit('#ffc426',true),.73)+
+    group('translate(1053 359) rotate(-6) scale(1.32)',pursuit('#e6f8ff',false)));
 }

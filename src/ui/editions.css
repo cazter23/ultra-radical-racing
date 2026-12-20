@@ -45,31 +45,51 @@
 #shell.picker :is(.rim-print,.body-print) svg { display: block; width: 100% }
 #shell.picker .cards button { --brand: #56eeff; --angle: -10deg }
 #shell.picker .cards #kanjo-r { --brand: #ff5269; --angle: -19deg }
+#shell.picker .cards #kitsune { --brand: #ff4d6d; --angle: -14deg }
+#shell.picker .cards #sora-spyder { --brand: #26f7ff; --angle: -11deg }
+#shell.picker .cards #bayside-280 { --brand: #ffb338; --angle: -6deg }
 #shell.picker .cards #breaker-gt { --brand: #ff853d; --angle: 0deg }
 #shell.picker .cards #strada-evo { --brand: #ffe448; --angle: -15deg }
+#shell.picker .cards #ronin-rx { --brand: #ff8c24; --angle: -16deg }
+#shell.picker .cards #kurogane-tourer { --brand: #ff3b3b; --angle: -5deg }
+#shell.picker .cards #koru-spec-v { --brand: #4e9dff; --angle: -12deg }
 #shell.picker .cards :is(#vector-s,#solstice-lm) { --brand: #c1afff; --angle: -6deg }
+#shell.picker .cards #sirocco { --brand: #ff5e3a; --angle: -13deg }
+#shell.picker .cards #velune-45 { --brand: #00f0ff; --angle: -8deg }
+#shell.picker .cards #helios-9 { --brand: #a875ff; --angle: -17deg }
 #shell.picker .cards .make-badge {
-  width: min(5vw,9vh); padding: .5vh .4vw; color: #101525; background: var(--brand);
+  width: min(2.4vw,4.4vh); padding: .35vh .25vw; flex-shrink: 0; color: #101525; background: var(--brand);
   clip-path: polygon(10% 0,100% 0,90% 100%,0 100%);
 }
-.make-badge svg, .model-name svg { width: 100%; display: block }
-#shell.picker .cards .model-lettering { display: grid; gap: .35vh; text-align: left; min-width: 0 }
-#shell.picker .cards .model-lettering small { font: 700 1.8vh/1 var(--type); letter-spacing: .22em }
-.model-name { display: block; width: min(10.5vw,18vh); transform: skew(var(--angle)) }
-.model-name svg { height: 3.6vh }
-#breaker-gt .model-name svg { height: 3.2vh }
-#kanjo-r .model-name { transform: rotate(-5deg) skew(var(--angle)); width: min(8vw,14vh) }
-#solstice-lm .model-name { transform: scaleY(.8) skew(var(--angle)) }
+.make-badge svg, .model-name svg { display: block }
+.make-badge svg { width: 100% }
+#shell.picker .cards .model-lettering { flex: 1; display: grid; gap: .2vh; text-align: left; min-width: 0 }
+#shell.picker .cards .model-lettering small {
+  font: 700 1.25vh/1 var(--type); letter-spacing: .12em;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.model-name { display: block; width: auto; max-width: 100%; transform: skew(var(--angle)) }
+.model-name svg { width: auto; max-width: 100%; height: 2.25vh }
+#shell.picker .cards :is(#kurogane-tourer,#bayside-280,#solstice-lm,#helios-9) .model-name svg { height: 1.95vh }
+#breaker-gt .model-name svg { height: 2.05vh }
+#kanjo-r .model-name { transform: rotate(-4deg) skew(var(--angle)); width: auto; max-width: 100% }
+#solstice-lm .model-name { transform: scaleY(.85) skew(var(--angle)) }
 #shell.picker .model-series {
-  align-self: center; color: var(--brand); border-bottom: .45vh solid;
-  font: italic 800 3.8vh/.9 var(--type); transform: skew(-9deg);
+  align-self: center; flex-shrink: 0; color: var(--brand); border-bottom: .3vh solid;
+  font: italic 800 2.0vh/.9 var(--type); transform: skew(-9deg);
 }
 #shell.picker .cards button.chosen :is(.make-badge,.model-series) { color: #111424 }
 #shell.picker .cards button.chosen .make-badge { background: #fff5dc }
-#shell.picker .cards button { min-width: 0; padding-inline: 1vw; font-style: italic }
+#shell.picker .cards button {
+  position: relative; min-width: 0; padding-inline: .55vw; gap: .35vw; overflow: hidden; font-style: italic;
+}
 #shell.picker .cards button.chosen { background: var(--brand); color: #141320; box-shadow: none }
 #shell.picker .cards button:focus { outline: .36vh solid #fff3c9; outline-offset: -.36vh }
-#shell.picker .cards .price { transform: rotate(-4deg); background: #fff1bc; color: #161329 }
+#shell.picker .cards .price {
+  position: absolute; top: .4vh; right: .35vw; margin-left: 0; z-index: 1;
+  padding: .14vh .32vw; font-size: 1.3vh; line-height: 1;
+  transform: rotate(-4deg); background: #fff1bc; color: #161329;
+}
 #shell.picker .cards { backdrop-filter: none }
 #shell.picker .cards::before { display: none }
 #shell.picker .primary { background: #fff2cd; backdrop-filter: none; color: #111525 }
@@ -82,7 +102,15 @@
 .work-order { width: 19vw; max-height: 32vh; overflow-y: auto; scrollbar-width: thin }
 .work-order:empty { display: none }
 .work-order strong { font: italic 800 var(--value)/1 var(--type) }
-.work-order div { display: flex; justify-content: space-between; gap: .4vw }
+.work-order div { display: flex; justify-content: space-between; align-items: center; gap: .4vw }
+.work-order .work-order-line span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#shell.picker .work-order .work-order-remove {
+  width: 2.3vh; height: 2.3vh; padding: 0; flex-shrink: 0;
+  display: grid; place-items: center;
+  background: rgba(17, 23, 42, .12); color: #11172a; border: 1px solid rgba(17, 23, 42, .45);
+  font: 800 1.9vh/1 var(--type); cursor: pointer;
+}
+#shell.picker .work-order .work-order-remove:hover { background: #c83819; color: #fff2cf; border-color: #c83819 }
 .work-order div:last-child { border-top: 1px dashed; padding-top: .6vh; margin-top: .6vh }
 .paid-mark { color: #c83819; border: .6vh double; font-size: 5vh; transform: rotate(-9deg) }
 
@@ -212,6 +240,152 @@
 #shell.picker .buy-bar:empty { display: none }
 #shell.picker .buy-bar:not(:empty) {
   position: sticky; bottom: 0; z-index: 2; padding-block: .4vh; background: #101624;
+}
+#shell.picker .tabs .tab-count {
+  margin-left: .35vw; opacity: .72; font-size: var(--micro); font-weight: 700;
+}
+#shell.picker .cards .equipped-tag {
+  display: none; margin-left: auto; flex-shrink: 0;
+  padding: .28vh .45vw; font: 800 var(--micro)/1 var(--type); letter-spacing: .08em;
+  background: #111424; color: #fff2cd; transform: skew(-8deg);
+}
+#shell.picker .cards button.equipped .equipped-tag { display: inline-block }
+#shell.picker .cards button.equipped:not(.chosen) .equipped-tag { background: var(--brand); color: #111424 }
+#shell.picker .spec-telemetry {
+  display: flex; justify-content: space-between; gap: .4vw;
+  margin-top: .45vh; padding: .35vh .45vw;
+  background: rgba(255, 244, 215, .06); border-left: 2px solid var(--cyan);
+  font: 700 var(--micro)/1.1 var(--type); letter-spacing: .05em; color: #fff4d7;
+}
+#shell.picker .compare-note {
+  display: block; margin-top: .25vh;
+  font: 600 var(--micro)/1.1 var(--type); color: #9ec5df; letter-spacing: .04em;
+}
+#shell.picker .bars .compare-gain { box-shadow: inset 0 0 0 1px #68ffc6 }
+#shell.picker .bars .compare-loss { background: #ff5a6e; opacity: .42 }
+#shell.picker .bars .roll.compare-up { color: #68ffc6 }
+#shell.picker .bars .roll.compare-down { color: #ff7a8a }
+#shell.picker .mini-swatches {
+  display: flex; flex-wrap: wrap; gap: .38vh .24vw; padding: .2vh .1vw .45vh;
+  margin-top: -.25vh;
+}
+#shell.picker .mini-swatches button {
+  position: relative; flex: 1 0 1.7vw; max-width: 2.4vw; height: 2.15vh; padding: 0;
+  border: 1px solid rgba(255, 255, 255, .28); transition: transform 110ms ease-out;
+}
+#shell.picker .mini-swatches button:hover { transform: translateY(-.22vh) }
+#shell.picker .mini-swatches button.chosen {
+  transform: translateY(-.28vh); outline: .28vh solid #fff3c8; border-color: #111424; z-index: 1;
+}
+#shell.picker .mini-swatches button.unowned::after {
+  content: ''; position: absolute; right: 2px; bottom: 2px;
+  width: 5px; height: 5px; border-radius: 50%; background: var(--yellow);
+  box-shadow: 0 0 0 1px #0b101d;
+}
+#shell.picker .mini-swatches button.swatch-lip {
+  box-shadow: inset 0 0 0 3px var(--lip, #e2e8f0);
+}
+#shell.picker .mini-swatches button.swatch-auto {
+  background: linear-gradient(135deg, #dce6f2 0 48%, #283347 52% 100%);
+}
+#shell.picker .mini-swatches button.swatch-off {
+  background: linear-gradient(135deg, transparent 44%, #ff4764 46% 54%, transparent 56%), #161d2b;
+}
+#shell.picker .mini-swatches button.swatch-glow {
+  box-shadow: inset 0 0 6px rgba(255, 255, 255, .55);
+}
+#shell.picker .inactive-slot { opacity: .45 }
+#shell.picker .slot-hint {
+  display: block; margin-top: -.2vh; padding-left: .2vw;
+  font: 600 italic var(--micro)/1.15 var(--type); color: #9bb4c9; letter-spacing: .04em;
+}
+#shell.picker .tier-strip {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: .26vw;
+  margin-top: -.25vh; margin-bottom: .35vh;
+}
+#shell.picker .tier-strip button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: .15vh; padding: .42vh .15vw;
+  background: rgba(255, 248, 233, .07); color: #dce8f4;
+  border: 1px solid rgba(123, 255, 210, .18);
+  font: 700 var(--micro)/1 var(--type); letter-spacing: .04em;
+}
+#shell.picker .tier-strip button small { font-size: 1.45vh; opacity: .82; color: var(--yellow) }
+#shell.picker .tier-strip button.owned small { color: #68ffc6 }
+#shell.picker .tier-strip button.cant-afford small { color: #ff6e82 }
+#shell.picker .tier-strip button.chosen {
+  background: #68ffc6; color: #081e22; border-color: #fff3c8; font-weight: 800;
+}
+#shell.picker .tier-strip button.chosen small { color: #081e22; opacity: 1 }
+#shell.picker .primary.has-pending {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .18vh;
+  background: #ffe1a8;
+}
+#shell.picker .primary .pending-warn {
+  font: 800 var(--micro)/1 var(--type); letter-spacing: .06em; color: #b82b18;
+}
+#shell.picker .studio-look-toggle kbd {
+  display: inline-block; margin-left: .25vw; padding: .1vh .32vw;
+  border: 1px solid currentColor; font-size: var(--micro); line-height: 1; opacity: .85;
+}
+#shell.picker [hidden] { display: none !important }
+#shell.picker:has(article[data-view=customize]) footer .customize-prompt { display: none }
+#shell.picker article[data-view=browse] .picker-panel {
+  height: auto; max-height: calc(100vh - 21vh);
+}
+#shell.picker article[data-view=customize] .picker-panel {
+  height: calc(100vh - 10.5vh);
+}
+#shell.picker article[data-view=customize] .specs p { display: none }
+#shell.picker .browse-actions {
+  display: flex; flex-direction: column; gap: .65vh; margin-top: .5vh;
+  padding-top: .7vh; border-top: 1px solid rgba(255, 244, 215, .16);
+}
+#shell.picker .build-summary {
+  padding: .45vh .55vw;
+  background: rgba(255, 244, 215, .07);
+  border-left: 3px solid #ff793d;
+  font: 700 var(--micro)/1.2 var(--type); letter-spacing: .06em; color: #ffe6be;
+}
+#shell.picker .customize-btn {
+  width: 100%; padding: 1.15vh 1vw;
+  background: linear-gradient(135deg, #ff793d, #ff9a4d);
+  color: #111525; font: italic 800 var(--body)/1 var(--type); letter-spacing: .06em;
+  text-align: center; border: 0;
+  clip-path: polygon(0 0, 100% 0, 97% 100%, 0 100%);
+}
+#shell.picker .customize-btn:is(:hover, :focus) {
+  background: #fff2cd; color: #111525;
+}
+#shell.picker .customize-btn.secondary-preview {
+  background: rgba(255, 244, 215, .12); color: #fff4d7; border: 1px solid rgba(255, 244, 215, .3);
+  clip-path: none;
+}
+#shell.picker .customize-btn.secondary-preview:is(:hover, :focus) {
+  background: #fff2cd; color: #111525;
+}
+#shell.picker .workshop-head {
+  display: flex; align-items: center; gap: .65vw;
+  padding-block: .45vh .6vh; border-bottom: .18vh solid rgba(255, 244, 215, .28);
+}
+#shell.picker .back-cars-btn {
+  padding: .55vh .65vw; flex-shrink: 0;
+  background: rgba(255, 244, 215, .12); color: #fff4d7;
+  border: 1px solid rgba(255, 244, 215, .32);
+  font: 700 var(--micro)/1 var(--type); letter-spacing: .05em;
+}
+#shell.picker .back-cars-btn:is(:hover, :focus) {
+  background: #ff793d; color: #111525; border-color: #ff793d;
+}
+#shell.picker .workshop-title {
+  display: flex; flex-direction: column; min-width: 0;
+}
+#shell.picker .workshop-title strong {
+  font: italic 800 var(--value)/1 var(--type); color: #fff4d7;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#shell.picker .workshop-title small {
+  font: 600 var(--micro)/1.1 var(--type); color: #ff9f66; letter-spacing: .08em;
 }
 #shell.settings .option[data-toggle] strong::before {
   content: ''; display: inline-block; width: 2.5vh; height: 1.2vh;

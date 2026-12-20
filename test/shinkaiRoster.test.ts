@@ -63,12 +63,12 @@ describe('shutoRamp crest at full boost', () => {
 
 interface Run { id: string; laps: number; resets: number; badLaunches: number; jumps: number; landings: number; walls: number; peak: number; cap: number }
 
-function runRoster(seed: number, radical: boolean): Run[] {
+function runRoster(seed: number, radical: boolean, carIds: readonly string[]): Run[] {
   const setup = defaultRaceSetup({ trackId: 'c1-shinkai-bay', laps: LAPS, seed, autopilot: true });
   const rivals = setup.entrants.filter(e => e.driver !== 'player');
   const player = setup.entrants.find(e => e.driver === 'player')!;
-  setup.entrants = [...rivals.slice(0, ROSTER.length - 1), player].map((e, k) => {
-    const carId = ROSTER[k];
+  setup.entrants = [...rivals.slice(0, carIds.length - 1), player].map((e, k) => {
+    const carId = carIds[k];
     return { ...e, carId, loadout: { carId, slots: radical ? { ...RADICAL } : {} } };
   });
   const world = buildRaceWorld(setup);
@@ -77,7 +77,7 @@ function runRoster(seed: number, radical: boolean): Run[] {
   const systems = createStepSystems(world, new EventBus(), emptyInput, { laps: LAPS });
   const jumps = (world.track as NetworkRoute).jumpRanges;
   const runs: Run[] = world.cars.map((c, k) => ({
-    id: ROSTER[k], laps: 0, resets: 0, badLaunches: 0, jumps: 0, landings: 0, walls: 0, peak: 0,
+    id: carIds[k], laps: 0, resets: 0, badLaunches: 0, jumps: 0, landings: 0, walls: 0, peak: 0,
     cap: c.phys.stats.maxSpeed * c.phys.stats.speedMult,
   }));
   world.cars.forEach((c, k) => {
@@ -108,9 +108,11 @@ function runRoster(seed: number, radical: boolean): Run[] {
 describe('all-roster races on Shinkai Bay', () => {
   // Wall touches are logged, not asserted: competitive AI plans corners for the reference grip
   // (AI.lateralGrip), so low-grip cars such as Breaker GT clip walls here on main too.
-  it.each([[1234, false], [42, true]] as const)('seed %i, radical %s: six cars finish with clean crests and landings', (seed, radical) => {
-    const runs = runRoster(seed, radical);
+  it.each([[1234, false], [42, true]] as const)('seed %i, radical %s: all 15 cars finish across 3 class heats with clean crests and landings', (seed, radical) => {
+    const heats = [ROSTER.slice(0, 5), ROSTER.slice(5, 10), ROSTER.slice(10, 15)];
+    const runs = heats.flatMap((heat, h) => runRoster(seed + h, radical, heat));
     console.log(`Shinkai roster seed ${seed} radical ${radical}`, JSON.stringify(runs.map(r => ({ ...r, peak: +r.peak.toFixed(1), cap: +r.cap.toFixed(1) }))));
+    expect(runs).toHaveLength(ROSTER.length);
     for (const r of runs) {
       expect(r.laps).toBe(LAPS);
       expect(r.resets).toBe(0);
@@ -120,5 +122,5 @@ describe('all-roster races on Shinkai Bay', () => {
       // Above-cap bleed (1.2/s) lets a step finish a fraction over the cap.
       expect(r.peak).toBeLessThanOrEqual(r.cap + 0.5);
     }
-  }, 120_000);
+  }, 180_000);
 });

@@ -4,16 +4,22 @@
 // - Clean >= 7.8 m headroom framing over S0 (zero vertices intruding into any road envelope)
 // Visual only, Node-safe, baked into shared Minato Harbour mesh + CityBatches.
 import type { CompiledEdge, NetworkRoute } from '../../track/NetworkRoute';
+import { CREWS } from '../../car/crews';
 import { glow } from '../../track/trackMesh';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
 import type { Harbour } from '../harbourArt';
+import type { DisplayCar } from '../meetCars';
+import type { KuroganeFigure } from './kuroganePaddock';
 import { RENDER } from '../renderConfig';
 import {
+  CARGO_COLORS,
   headingOf,
+  isClearOfAllEdges,
   isClearOfRoadEnvelope,
   MINATO_HUB_Z,
   MINATO_PALETTE as P,
+  minatoHash,
   minatoWaterClearance,
 } from './minatoCommon';
 
@@ -225,10 +231,215 @@ function addThreeTierInterchange(h: Harbour, batches: CityBatches, route: Networ
 }
 
 /**
+ * Dresses the bare concrete apron inside and around the 3-tier helical interchange with
+ * working port infrastructure: striped staging pads, storage tank farms, RTG container blocks,
+ * low port-operations sheds, and high-mast yard floodlights. Every element is clearance-checked
+ * against all 3 tiers of road envelopes and harbour water.
+ */
+function addInterchangeInfield(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  const clearPad = (x: number, z: number, halfW: number, halfD: number, height: number): boolean => {
+    for (const sx of [-1, 0, 1]) {
+      for (const sz of [-1, 0, 1]) {
+        const px = x + sx * halfW;
+        const pz = z + sz * halfD;
+        if (minatoWaterClearance(route, px, pz) < 4.5) return false;
+        if (!isClearOfRoadEnvelope(route, px, pz, -0.4, height, 3.0, 7.8)) return false;
+      }
+    }
+    return true;
+  };
+
+  // 1. Port storage tank farms & bund walls in clear North/West interchange pockets
+  const tankFarms: readonly [number, number, number][] = [
+    [-98, -262, 0],
+    [92, -268, 0],
+    [-128, -96, Math.PI * 0.5],
+    [-124, 48, 0],
+  ];
+  for (const [fx, fz, fyaw] of tankFarms) {
+    if (!clearPad(fx, fz, 19, 14, 11.5)) continue;
+    h.at(fx, fz, fyaw);
+    // Concrete containment bund wall & pad
+    h.box(0, 0.04, 0, 34, 0.36, 24, P.apronGrey);
+    for (const s of [-1, 1]) {
+      h.box(0, 0.65, s * 11.6, 34.4, 1.0, 0.65, P.concreteMid);
+      h.box(s * 16.8, 0.65, 0, 0.65, 1.0, 23.6, P.concreteMid);
+    }
+    // 2x2 marine fuel/chemical storage tanks with colored hazard bands & roof catwalks
+    const tankPositions: readonly [number, number][] = [[-8.2, -5.2], [8.2, -5.2], [-8.2, 5.2], [8.2, 5.2]];
+    for (let i = 0; i < tankPositions.length; i++) {
+      const [tx, tz] = tankPositions[i];
+      const th = 7.4 + (i % 2) * 1.4;
+      h.cylinder(tx, th * 0.5 + 0.2, tz, 4.2, th, P.shipWhite);
+      h.cylinder(tx, th - 0.8, tz, 4.28, 0.72, i % 2 === 0 ? P.cargoCobalt : P.craneOrange);
+      h.cylinder(tx, th + 0.35, tz, 3.85, 0.32, P.steelLight);
+      if (!low) {
+        h.box(tx, th + 0.9, tz, 0.24, 0.9, 6.2, P.steelMid);
+      }
+    }
+    // Overhead steel pipe bridge connecting the twin tank rows
+    h.box(0, 5.4, 0, 20.5, 0.55, 1.1, P.steelMid);
+    h.box(-8.2, 2.7, 0, 0.55, 5.4, 0.55, P.steelDark);
+    h.box(8.2, 2.7, 0, 0.55, 5.4, 0.55, P.steelDark);
+  }
+
+  // 2. Low-profile container staging bays + RTG yard gantry frames tucked inside & around the helical loop
+  const rtgYards: readonly [number, number, number][] = [
+    [-58, -148, 0],
+    [52, -162, 0],
+    [-68, -22, 0],
+    [48, -112, 0],
+    [-52, 54, Math.PI * 0.5],
+    [-112, -24, 0],
+  ];
+  for (let yi = 0; yi < rtgYards.length; yi++) {
+    const [yx, yz, yyaw] = rtgYards[yi];
+    if (!clearPad(yx, yz, 13, 18, 12.2)) continue;
+    h.at(yx, yz, yyaw);
+    // Asphalt yard pad & safety-yellow bay stripes
+    h.box(0, -0.02, 0, 22.0, 0.28, 32.0, P.concreteDark);
+    for (const sx of [-9.6, 9.6]) h.box(sx, 0.14, 0, 0.32, 0.06, 30.0, P.safetyYellow);
+    for (const sz of [-14.2, 0, 14.2]) h.box(0, 0.14, sz, 19.2, 0.06, 0.28, P.safetyYellow);
+    // Two rows of 1–2 tier ISO containers (kept low <= 5.6 m so they stay well under elevated decks)
+    for (let r = -1; r <= 1; r++) {
+      for (const cz of [-7.2, 7.2]) {
+        const tiers = 1 + (minatoHash(yx + r * 9, yz + cz, yi) > 0.42 ? 1 : 0);
+        for (let t = 0; t < tiers; t++) {
+          const col = CARGO_COLORS[(yi * 3 + (r + 1) * 2 + t + (cz > 0 ? 1 : 0)) % CARGO_COLORS.length];
+          h.box(r * 3.2, 1.44 + t * 2.62, cz, 2.48, 2.58, 12.0, col);
+        }
+      }
+    }
+    // Iconic rubber-tyred gantry (RTG) straddle crane spanning the container stacks
+    if (!low || yi % 2 === 0) {
+      const gz = yi % 2 === 0 ? -4.5 : 4.5;
+      const rtgH = 10.6;
+      for (const side of [-1, 1]) {
+        h.box(side * 7.8, 0.75, gz, 1.1, 1.4, 5.4, P.steelDark);
+        h.box(side * 7.6, rtgH * 0.5 + 0.5, gz - 1.8, 0.65, rtgH, 0.65, P.craneOrange);
+        h.box(side * 7.6, rtgH * 0.5 + 0.5, gz + 1.8, 0.65, rtgH, 0.65, P.craneOrange);
+        h.box(side * 7.6, rtgH + 0.5, gz, 0.78, 0.85, 4.6, P.craneOrange);
+      }
+      h.box(0, rtgH + 0.5, gz - 1.5, 16.4, 0.95, 0.68, P.craneOrange);
+      h.box(0, rtgH + 0.5, gz + 1.5, 16.4, 0.95, 0.68, P.craneOrange);
+      // Trolley cab + yellow spreader bar
+      h.box(1.6, rtgH - 0.5, gz, 2.4, 1.6, 2.8, P.shipWhite);
+      h.box(1.6, rtgH - 2.3, gz, 2.6, 0.42, 6.2, P.safetyYellow);
+    }
+  }
+
+  // 3. Port Authority office / maintenance pavilions & surface staging lane slabs across open infields
+  const surfaceLots: readonly [number, number, number, number, number][] = [
+    [-82, -198, 28, 38, 0],
+    [66, -214, 24, 34, 0],
+    [-46, -104, 22, 26, 0],
+    [52, -32, 24, 30, 0],
+    [-112, 114, 26, 36, 0],
+    [-46, 178, 28, 24, Math.PI * 0.5],
+    [18, 252, 30, 22, 0],
+    [176, 256, 28, 22, 0],
+  ];
+  for (let li = 0; li < surfaceLots.length; li++) {
+    const [lx, lz, lw, ld, lyaw] = surfaceLots[li];
+    if (!clearPad(lx, lz, lw * 0.52, ld * 0.52, 5.2)) continue;
+    h.at(lx, lz, lyaw);
+    // Dark asphalt marshaling yard + concrete curb + painted stall stripes
+    h.box(0, -0.02, 0, lw, 0.24, ld, P.concreteWet);
+    h.box(0, 0.12, -ld * 0.48, lw, 0.16, 0.55, P.concreteLight);
+    h.box(0, 0.12, ld * 0.48, lw, 0.16, 0.55, P.concreteLight);
+    const stallCount = Math.max(2, Math.floor((lw - 4) / 4.2));
+    for (let s = 0; s < stallCount; s++) {
+      const sx = -lw * 0.5 + 3 + s * ((lw - 6) / Math.max(1, stallCount - 1));
+      h.box(sx, 0.12, -ld * 0.24, 0.18, 0.05, ld * 0.34, P.safetyYellow);
+    }
+    // Compact single-story port utility booth & parked chassis trailers on half the lots
+    if (!low) {
+      h.box(-lw * 0.28, 1.8, ld * 0.24, 6.2, 3.4, 5.4, P.concreteLight);
+      h.box(-lw * 0.28, 3.65, ld * 0.24, 6.8, 0.35, 6.0, P.cargoCobalt);
+      h.box(-lw * 0.28, 2.2, ld * 0.24 - 2.75, 4.6, 1.2, 0.16, P.vtsGlass);
+    }
+    // 2 parked freight trailers in the stalls
+    for (const ti of [0, 1]) {
+      const tx = lw * 0.08 + ti * 4.4;
+      if (tx + 1.5 > lw * 0.46) continue;
+      h.box(tx, 2.35, -ld * 0.2, 2.55, 2.75, 11.2, ti === 0 ? P.shipWhite : P.cargoCream);
+      h.box(tx, 0.9, -ld * 0.2, 2.35, 0.32, 11.4, P.steelDark);
+      h.box(tx, 1.5, -ld * 0.2, 2.6, 0.4, 11.25, (li + ti) % 2 === 0 ? P.craneRed : P.cargoTeal);
+    }
+  }
+
+  // 4. High-mast port floodlight towers in open yard corners (strictly clear of all elevated roads)
+  const mastSpots: readonly [number, number][] = [
+    [-78, -228],
+    [76, -186],
+    [-88, -68],
+    [-120, 12],
+    [68, 148],
+    [-136, 224],
+    [194, 290],
+  ];
+  const nightMix = Math.min(1, RENDER.nightGlow);
+  for (const [mx, mz] of mastSpots) {
+    if (!isClearOfAllEdges(route, mx, mz, 9.0) || minatoWaterClearance(route, mx, mz) < 6.0) continue;
+    const mh = 23.0;
+    h.at(mx, mz, 0);
+    h.box(0, 0.65, 0, 2.2, 1.4, 2.2, P.concreteDark);
+    h.cylinder(0, mh * 0.5 + 0.5, 0, 0.42, mh, P.steelLight);
+    h.box(0, mh + 0.5, 0, 4.4, 0.55, 1.2, P.steelDark);
+    h.box(0, mh + 1.1, 0, 3.8, 0.72, 0.42, P.shipWhite);
+    if (nightMix > 0.12) {
+      batches.glow.push({
+        x: mx, y: mh + 1.1, z: mz, yaw: 0,
+        sx: 3.6, sy: 0.62, sz: 0.62,
+        color: glow(P.warmLit, 1.15 * nightMix),
+      });
+    }
+  }
+}
+
+/**
  * Emits M0–M2 static interchange structures, Customs bays, Start/Finish Freight Portal,
- * and 3-tier Central Concrete Interchange T-piers & haunches.
+ * 3-tier Central Concrete Interchange T-piers & haunches, and interchange infield yards.
  */
 export function emitMinatoInterchange(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
   addCustomsStraightAndPortal(h, batches, route, low);
   addThreeTierInterchange(h, batches, route, low);
+  addInterchangeInfield(h, batches, route, low);
+}
+
+/** Angled crew display cars parked on the S0 Customs inspection apron & S6 Control Tower plaza. */
+export function minatoCustomsCars(route: NetworkRoute): DisplayCar[] {
+  const [apex, redshift, pixel] = CREWS;
+  const spots: readonly DisplayCar[] = [
+    { x: -19.2, y: 0.27, z: -48, yaw: 1.24, crew: apex, modelId: 'shinkai-rs', wing: 'gt', groupKey: 'm-customs' },
+    { x: -19.4, y: 0.27, z: -36, yaw: 1.32, crew: redshift, modelId: 'breaker-gt', wing: 'ducktail', groupKey: 'm-customs' },
+    { x: -19.2, y: 0.27, z: -24, yaw: 1.28, crew: pixel, modelId: 'kanjo-r', wing: 'gt', groupKey: 'm-customs' },
+    { x: -19.4, y: 0.27, z: -12, yaw: 1.36, crew: apex, modelId: 'solstice-lm', wing: 'gt', groupKey: 'm-customs' },
+  ];
+  return spots.filter(c => isClearOfAllEdges(route, c.x, c.z, 3.2) && minatoWaterClearance(route, c.x, c.z) > 4.0);
+}
+
+/** Port spectators & start marshal along the S0 Customs apron for gfx=high (empty on gfx=low). */
+export function minatoSpectators(route: NetworkRoute, low: boolean): KuroganeFigure[] {
+  if (low) return [];
+  const poses: KuroganeFigure['pose'][] = ['stand', 'cheer', 'film', 'lean', 'point'];
+  const list: KuroganeFigure[] = [];
+  const marshalX = -15.6;
+  const marshalZ = -18;
+  if (isClearOfAllEdges(route, marshalX, marshalZ, 2.5)) {
+    list.push({ x: marshalX, y: 0.28, z: marshalZ, yaw: Math.PI * 0.5, pose: 'cheer', flagger: true });
+  }
+  for (let i = 0; i < 16; i++) {
+    const x = -16.8 - (i % 2) * 1.1;
+    const z = -50 + i * 2.4;
+    if (!isClearOfAllEdges(route, x, z, 2.5)) continue;
+    list.push({
+      x,
+      y: 0.28,
+      z,
+      yaw: Math.PI * 0.5 + ((i % 3) - 1) * 0.16,
+      pose: poses[i % poses.length],
+    });
+  }
+  return list;
 }
