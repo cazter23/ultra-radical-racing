@@ -5,15 +5,18 @@ import { garageCueForSlot } from '../src/audio/garageSfx';
 import { MENU_TRACKS, RACE_TRACKS, menuPlaylist, nextMenuPlaylist, nextRacePlaylist, racePlaylist, resetPlaylistMemory } from '../src/audio/raceMusic';
 import { landingStrength, NITRO_FULL_THRESHOLD, NITRO_REARM_THRESHOLD, WRONG_WAY_INTERVAL } from '../src/audio/raceSfx';
 import { doppler, spatialGain, voiceFor } from '../src/audio/roadSounds';
+import { ROSTER } from '../src/car/cars';
 import { resultsTier, stepPitch } from '../src/audio/uiSfx';
 import { loadSettings } from '../src/meta/settings';
 
-it('keeps the six combustion profiles distinct and provides a fallback', () => {
-  const cars = ['shinkai-rs','kanjo-r','strada-evo','breaker-gt','vector-s','solstice-lm'];
-  expect(new Set(cars.map(id => voiceFor(id).pitch)).size).toBe(cars.length);
+it('keeps all 15 car voice profiles distinct and provides a fallback', () => {
+  expect(ROSTER).toHaveLength(15);
+  expect(new Set(ROSTER.map(id => voiceFor(id).pitch)).size).toBe(ROSTER.length);
   expect(voiceFor('missing')).toBe(voiceFor('shinkai-rs'));
   expect(voiceFor('kanjo-r').turbo).toBe(0);
   expect(voiceFor('vector-s').cylinders).toBe(10);
+  expect(voiceFor('sirocco').cylinders).toBe(12);
+  expect(voiceFor('velune-45').hybrid).toBeGreaterThan(1);
 });
 
 it('raises the pitch of approaching rivals and fades distant voices', () => {

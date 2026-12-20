@@ -7,15 +7,19 @@
 // Pure Node-safe geometry batched into the shared Harbour mesh + CityBatches.
 import { emitMarketShop, tenants } from './yotsubaShops';
 import type { NetworkRoute } from '../../track/NetworkRoute';
+import { CREWS } from '../../car/crews';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
 import type { Harbour } from '../harbourArt';
+import type { DisplayCar } from '../meetCars';
+import type { KuroganeFigure } from './kuroganePaddock';
 import { RENDER } from '../renderConfig';
 import { emitStreetTree } from '../streetscape';
 import {
   headingOf,
   isClearOfYotsubaRoads,
+  YOTSUBA_CLOCK_TOWER_POS,
   YOTSUBA_CONCOURSE_ZS,
   YOTSUBA_PALETTE as P,
 } from './yotsubaCommon';
@@ -194,6 +198,82 @@ function addPlazaChicaneDressing(h: Harbour, batches: CityBatches, route: Networ
     h.box(1.7, 1.94, 0, 0.42, 3.47, 1.62, P.steelDark);
     h.panel(1.93, 2.16, 0, 1.48, 1.14, 'METRO_EXIT', 0xffffff, Math.PI / 2);
   }
+  // Golden-hour Civic Plaza Park terraces, reflecting fountain basins, café pergolas & tree groves
+  // turning the open apron around S5 Plaza Chicane and the Clock Tower into a lively metro square.
+  const [clockX, , clockZ] = YOTSUBA_CLOCK_TOWER_POS;
+  // 1. Broad radial limestone terrace & sunken reflecting pool right around the Clock Tower base
+  const plazaTerraces: readonly [number, number, number, number, number][] = [
+    [clockX, clockZ, 0, 34, 34],
+    [152, 82, 0.25, 28, 22],
+    [110, 122, -0.35, 30, 24],
+    [146, 158, 0.15, 32, 22],
+    [82, 162, 0.0, 26, 20],
+    [32, 146, 0.2, 24, 24],
+    [194, 48, 0.0, 24, 22],
+  ];
+  for (let pi = 0; pi < plazaTerraces.length; pi++) {
+    const [px, pz, pyaw, pw, pd] = plazaTerraces[pi];
+    const isTower = pi === 0;
+    if (!isTower && !isClearOfYotsubaRoads(route, px, 1.0, pz, Math.max(pw, pd) * 0.5 + 2.0, 6.0)) continue;
+    h.at(px, pz, pyaw);
+    // Warm limestone civic terrace slab + coping border
+    h.box(0, -0.02, 0, pw, 0.32, pd, P.limestoneWarm);
+    h.box(0, 0.16, -pd * 0.48, pw, 0.16, 0.65, P.copingStone);
+    h.box(0, 0.16, pd * 0.48, pw, 0.16, 0.65, P.copingStone);
+    if (!isTower && pi % 2 === 1) {
+      // Ornamental reflecting fountain basin with tiered brass spray column
+      h.box(0, 0.34, 0, 10.6, 0.64, 7.6, P.copingStone);
+      h.box(0, 0.46, 0, 9.4, 0.24, 6.4, P.skyDeckGlass);
+      h.cylinder(0, 1.05, 0, 1.4, 1.2, P.limestoneMid);
+      h.cylinder(0, 1.85, 0, 0.45, 0.8, P.brassTrim);
+      batches.glow.push({
+        x: px, y: 0.72, z: pz, yaw: pyaw,
+        sx: 7.4, sy: 0.14, sz: 0.22,
+        color: cityAccent(P.amberGlow, RENDER.neonBrightness * 1.05, px, pz),
+      });
+    } else if (!isTower && !low) {
+      // Open-air golden-hour café pergola & shaded seating tables
+      h.box(0, 3.35, 0, 11.4, 0.28, 7.8, P.slateDeep);
+      h.box(0, 3.54, 0, 11.6, 0.14, 8.0, P.clockGold);
+      for (const sx of [-5.2, 5.2]) {
+        for (const sz of [-3.4, 3.4]) {
+          h.box(sx, 1.68, sz, 0.32, 3.35, 0.32, P.steelDark);
+        }
+      }
+      for (const tx of [-3.0, 0, 3.0]) {
+        h.cylinder(tx, 0.65, 0, 0.95, 0.12, P.creamPlaster);
+        h.cylinder(tx, 0.34, 0, 0.16, 0.62, P.steelDark);
+      }
+    }
+    // Corner olive-green park trees framing every plaza terrace
+    const treeCount = low ? 2 : 4;
+    for (let t = 0; t < treeCount; t++) {
+      const sx = t % 2 === 0 ? -1 : 1;
+      const sz = t < 2 ? -1 : 1;
+      const tx = px + Math.cos(pyaw) * (sx * (pw * 0.42)) + Math.sin(pyaw) * (sz * (pd * 0.42));
+      const tz = pz - Math.sin(pyaw) * (sx * (pw * 0.42)) + Math.cos(pyaw) * (sz * (pd * 0.42));
+      if (!isClearOfYotsubaRoads(route, tx, 1.5, tz, 3.4, 6.0)) continue;
+      emitStreetTree(batches, tx, 0.12, tz, pyaw + t * 0.9, 0.85 + (t % 2) * 0.14);
+    }
+  }
+
+  // 2. Park tree & planter belts flanking S5/S6 perimeter lawns (breaking up bare grey ground)
+  const parkTrees: readonly [number, number][] = [
+    [168, 108], [184, 96], [136, 72], [112, 86], [94, 104], [88, 134],
+    [104, 152], [132, 174], [164, 178], [218, 164], [224, 118], [216, 82],
+    [48, 128], [38, 102], [26, 74], [18, 42], [-22, 136], [-26, 98],
+    [-28, 52], [-28, 12], [-34, -44], [-34, -108], [-34, -162],
+    [256, 122], [272, 68], [284, 18],
+  ];
+  for (let i = 0; i < parkTrees.length; i++) {
+    if (low && i % 2 === 1) continue;
+    const [tx, tz] = parkTrees[i];
+    if (!isClearOfYotsubaRoads(route, tx, 1.5, tz, 4.2, 6.0)) continue;
+    h.at(tx, tz, 0);
+    h.box(0, 0.24, 0, 2.8, 0.56, 2.8, P.limestoneMid);
+    emitStreetTree(batches, tx, 0.48, tz, i * 0.7, 0.84 + (i % 3) * 0.1);
+  }
+
   const s5 = route.edgeById('s5PlazaChicane');
   if (s5) {
     const step = low ? 26 : 16;
@@ -242,4 +322,65 @@ export function emitYotsubaConcourseAndPlaza(
   addGlassConcourse(h, batches, low);
   addArcadeGridStorefronts(h, batches, route, low);
   addPlazaChicaneDressing(h, batches, route, low);
+}
+
+/** Crew display cars parked around S5 Civic Plaza terraces & the Clock Tower apron. */
+export function yotsubaPlazaCars(route: NetworkRoute): DisplayCar[] {
+  const [apex, redshift, pixel] = CREWS;
+  const spots: readonly DisplayCar[] = [
+    { x: 146, y: 0.14, z: 76, yaw: -0.55, crew: apex, modelId: 'shinkai-rs', wing: 'gt', groupKey: 'y-plaza' },
+    { x: 158, y: 0.14, z: 86, yaw: -0.48, crew: pixel, modelId: 'kanjo-r', wing: 'ducktail', groupKey: 'y-plaza' },
+    { x: 108, y: 0.14, z: 116, yaw: 0.65, crew: redshift, modelId: 'strada-evo', wing: 'gt', groupKey: 'y-plaza' },
+    { x: 116, y: 0.14, z: 126, yaw: 0.58, crew: apex, modelId: 'solstice-lm', wing: 'gt', groupKey: 'y-plaza' },
+    { x: 142, y: 0.14, z: 154, yaw: 2.35, crew: pixel, modelId: 'vector-s', wing: 'gt', groupKey: 'y-plaza' },
+    { x: 154, y: 0.14, z: 162, yaw: 2.42, crew: redshift, modelId: 'breaker-gt', wing: 'ducktail', groupKey: 'y-plaza' },
+  ];
+  return spots.filter(c => isClearOfYotsubaRoads(route, c.x, 1.0, c.z, 3.6, 5.5));
+}
+
+/** Concourse platform & Civic Plaza spectators for gfx=high (empty on gfx=low). */
+export function yotsubaSpectators(route: NetworkRoute, low: boolean): KuroganeFigure[] {
+  if (low) return [];
+  const poses: KuroganeFigure['pose'][] = ['stand', 'cheer', 'film', 'lean', 'point'];
+  const list: KuroganeFigure[] = [];
+
+  // 1. Cheering race fans lining both raised S0 Glass Concourse station platforms (y = 0.79 m)
+  for (const side of [-1, 1] as const) {
+    const px = side * 15.1;
+    for (let i = 0; i < 16; i++) {
+      const pz = -156 + i * 8.2;
+      if (Math.abs(pz + 86) < 12) continue;
+      if (!isClearOfYotsubaRoads(route, px, 1.2, pz, 2.2, 5.5)) continue;
+      list.push({
+        x: px,
+        y: 0.79,
+        z: pz,
+        yaw: -side * Math.PI * 0.5 + ((i % 3) - 1) * 0.15,
+        pose: i === 7 && side === -1 ? 'cheer' : poses[(i + (side > 0 ? 2 : 0)) % poses.length],
+        flagger: i === 7 && side === -1,
+      });
+    }
+  }
+
+  // 2. Golden-hour commuters & race fans gathered on S5 Civic Plaza terraces around the Clock Tower
+  const plazaGroups: readonly [number, number, number][] = [
+    [174, 72, -1.2], [130, 102, 0.8], [122, 146, -0.4],
+    [152, 82, -0.6], [110, 122, 0.9], [146, 158, 2.2],
+  ];
+  for (let gi = 0; gi < plazaGroups.length; gi++) {
+    const [gx, gz, gyaw] = plazaGroups[gi];
+    for (let k = 0; k < 4; k++) {
+      const fx = gx + ((k % 2) * 2 - 1) * 1.4;
+      const fz = gz + (Math.floor(k / 2) * 2 - 1) * 1.6;
+      if (!isClearOfYotsubaRoads(route, fx, 1.0, fz, 2.6, 5.5)) continue;
+      list.push({
+        x: fx,
+        y: 0.15,
+        z: fz,
+        yaw: gyaw + (k - 1.5) * 0.25,
+        pose: poses[(gi * 3 + k) % poses.length],
+      });
+    }
+  }
+  return list;
 }

@@ -109,15 +109,15 @@
 }
 .course-title svg { display:block; width:100%; overflow:visible }
 .course-title span { display:block; color:var(--ink); margin:1.4% 0 0 auto; width:41%; position:relative }
-.course-title span::before {
+[data-course="c1-shinkai-bay"] .course-title span::before,
+[data-course="c2-kurogane-ridge"] .course-title span::before {
   content:''; position:absolute; right:105%; bottom:0; width:138%; height:87%; background:var(--spot);
   clip-path:polygon(0 0,100% 0,100% 46%,0 33%,100% 58%,100% 76%,12% 61%,100% 88%,100% 100%,0 80%,82% 83%,0 48%,79% 50%);
 }
 [data-course="c2-kurogane-ridge"] .course-title { transform:skew(-6deg) rotate(-2deg) }
 [data-course="c2-kurogane-ridge"] .course-title span { width:54% }
 [data-course="c2-kurogane-ridge"] .course-title span::before { width:80%; clip-path:polygon(0 100%,37% 20%,50% 49%,70% 0,100% 100%,70% 36%,49% 81%,37% 59%) }
-:is([data-course="c4-arashi-dam"],[data-course="c3-minato-interchange"],[data-course="c5-yotsuba-metro"]) .course-title span { width:auto; text-align:right; font-size:.91em; letter-spacing:-.035em }
-:is([data-course="c4-arashi-dam"],[data-course="c3-minato-interchange"],[data-course="c5-yotsuba-metro"]) .course-title span::before { display:none }
+.course-title .marked-subtitle { width:100%; margin-top:2.5% }
 #shell .atlas-info p { font:600 var(--body)/1.1 var(--type); text-shadow:0 2px 3px #070b19; text-transform:none }
 .atlas-best { display:flex; align-items:center; gap:1vw; margin-top:3vh; width:max-content; transform:skew(-9deg); background:#080e21e6; padding:.48vh .8vw; border-left:.25vw solid var(--spot) }
 .atlas-best span { font-size:var(--micro); letter-spacing:.12em }
@@ -151,10 +151,6 @@
 .ticket-map svg { display:block; width:100%; max-height:9vh }
 #shell.destination .atlas-confirm { width:13vw; background:var(--ink); font-size:var(--value); transform:skew(-8deg); padding:1.7vh 0; margin-top:1vh; box-shadow:none }
 #shell.destination .atlas-confirm:focus { background:white; box-shadow:.4vw .6vh var(--spot) }
-.atlas-filters { position:absolute; left:30vw; top:3.8vh; z-index:1; display:flex; width:54vw; gap:.3vw; overflow:auto }
-#shell .atlas-filter { font-size:var(--micro); padding:.5em; white-space:nowrap }
-#shell .atlas-filter.active { background:var(--ink); color:#071222 }
-#shell .atlas-filter:focus { outline:2px solid white; outline-offset:-2px }
 .lap-trace,.lap-dot { display:none }
 @media (prefers-reduced-motion:no-preference) {
   .atlas-feature .landscape { animation:press-pan 19s ease-in-out infinite alternate }
@@ -177,5 +173,3 @@
   #shell.destination .atlas h1, #shell .atlas-info p,.ticket-text { font-size:3.1vw }
   .atlas-stops,.grade,.ticket-text span,.course-tag { font-size:2.1vw }
 }
-[data-course="c3-minato-interchange"] .course-title span { font-size:.62em; letter-spacing:-.02em }
-[data-course="c5-yotsuba-metro"] .course-title span { font-size:.82em; letter-spacing:-.03em }

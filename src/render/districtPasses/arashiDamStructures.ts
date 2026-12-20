@@ -14,12 +14,14 @@ import { RENDER } from '../renderConfig';
 import {
   ARASHI_CABLEWAY_PATH,
   ARASHI_FOOTBRIDGE_U,
+  ARASHI_GORGE_RIVER_POLY,
   ARASHI_INTAKE_TOWER_US,
   ARASHI_PALETTE as P,
   ARASHI_RELAY_MAST_POS,
   ARASHI_SPILLWAY_US,
   headingOf,
   isClearOfAllEdges,
+  polyClearance,
 } from './arashiCommon';
 
 /**
@@ -570,10 +572,141 @@ function addSpillwayViaductAndRelayMast(h: Harbour, batches: CityBatches, route:
   batches.glow.push({ x: mx, y: topY + 0.6, z: mz, yaw: 0, sx: 1.1, sy: 1.8, sz: 1.1, color: redStrobe });
 }
 
-/** Emits all A0, A1, A3, A5 & A6 hero hydro-dam structures into the shared `Harbour` mesh + batches. */
+/**
+ * A7: High-voltage steel lattice transmission pylons carrying power from the S0 Powerhouse
+ * switchyard across the lower canyon shelves toward the S6 Relay Substation, plus a canyon
+ * lookout platform & sodium gorge floodlight masts illuminating the valley below S5 jump.
+ */
+function addHydroTransmissionLineAndOverlooks(
+  h: Harbour,
+  batches: CityBatches,
+  route: NetworkRoute,
+  low: boolean,
+): void {
+  // 4 tapered steel lattice transmission pylons stepping down the dry west/central gorge shelf
+  // (placed well clear of all road ribbons and tailrace water, cables suspended at y = 26..33 m!)
+  const pylonAnchors: readonly [number, number, number][] = [
+    [-54, -206, 0.25],
+    [-72, -32, 0.12],
+    [-56, 122, -0.18],
+    [-68, 224, -0.22],
+  ];
+  const validPylons: { x: number; z: number; yaw: number; topY: number; armY1: number; armY2: number }[] = [];
+
+  for (const [px, pz, pyaw] of pylonAnchors) {
+    if (!isClearOfAllEdges(route, px, pz, 8.5)) continue;
+    if (polyClearance(ARASHI_GORGE_RIVER_POLY, px, pz) < 3.5) continue;
+    const height = 34.0;
+    const armY1 = 23.0;
+    const armY2 = 29.5;
+    validPylons.push({ x: px, z: pz, yaw: pyaw, topY: height, armY1, armY2 });
+
+    h.at(px, pz, pyaw);
+    // Grounded concrete pad footings
+    for (const sx of [-2.4, 2.4]) {
+      for (const sz of [-2.4, 2.4]) {
+        h.box(sx, 0.4, sz, 1.35, 1.8, 1.35, P.damConcreteDark);
+      }
+    }
+    // Four tapered corner lattice legs meeting at upper neck
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        h.beam([sx * 2.4, 0.8, sz * 2.4], [sx * 0.72, height - 2.0, sz * 0.72], 0.34, P.mastSteel);
+      }
+    }
+    // Horizontal bracing frames & cross-diagonals
+    const levels = low ? 4 : 6;
+    for (let i = 0; i < levels; i++) {
+      const f0 = i / levels;
+      const f1 = (i + 1) / levels;
+      const y0 = 1.0 + f0 * (height - 4.0);
+      const y1 = 1.0 + f1 * (height - 4.0);
+      const w0 = 2.4 * (1 - f0) + 0.72 * f0;
+      const w1 = 2.4 * (1 - f1) + 0.72 * f1;
+      h.box(0, y1, 0, w1 * 2.05, 0.24, w1 * 2.05, P.steelMid);
+      if (!low) {
+        h.beam([-w0, y0, -w0], [w1, y1, -w1], 0.14, P.steelMid);
+        h.beam([w0, y0, w0], [-w1, y1, w1], 0.14, P.steelMid);
+      }
+    }
+    // Two cantilevered cross-arms with vertical ceramic insulator pendants
+    for (const [ay, armSpan] of [[armY1, 11.4], [armY2, 9.2]] as const) {
+      h.box(0, ay, 0, armSpan, 0.46, 0.52, P.mastSteel);
+      for (const side of [-1, 1]) {
+        h.beam([side * 1.1, ay + 2.2, 0], [side * (armSpan * 0.48), ay, 0], 0.22, P.steelMid);
+        h.cylinder(side * (armSpan * 0.46), ay - 1.1, 0, 0.28, 1.8, P.damConcrete);
+      }
+    }
+    // Spire peak & crimson aviation marker light
+    h.beam([0, height - 2.2, 0], [0, height + 2.6, 0], 0.22, P.mastSteel);
+    batches.glow.push({
+      x: px, y: height + 2.7, z: pz, yaw: 0,
+      sx: 0.55, sy: 0.55, sz: 0.55,
+      color: glow(P.beaconRed, RENDER.neonBrightness * 1.55),
+    });
+  }
+
+  // Sagging high-voltage transmission conductors connecting consecutive pylons (y >= 20 m, well above every road!)
+  if (validPylons.length >= 2) {
+    h.at(0, 0, 0);
+    const segs = low ? 4 : 6;
+    for (let i = 0; i + 1 < validPylons.length; i++) {
+      const a = validPylons[i];
+      const b = validPylons[i + 1];
+      const axR = Math.cos(a.yaw), azR = -Math.sin(a.yaw);
+      const bxR = Math.cos(b.yaw), bzR = -Math.sin(b.yaw);
+      for (const [armY, off] of [[a.armY1 - 1.8, 5.2], [a.armY2 - 1.8, 4.2]] as const) {
+        for (const side of [-1, 1]) {
+          const x0 = a.x + axR * side * off;
+          const z0 = a.z + azR * side * off;
+          const x1 = b.x + bxR * side * off;
+          const z1 = b.z + bzR * side * off;
+          for (let k = 0; k < segs; k++) {
+            const t0 = k / segs;
+            const t1 = (k + 1) / segs;
+            const sag0 = -4.2 * Math.sin(t0 * Math.PI);
+            const sag1 = -4.2 * Math.sin(t1 * Math.PI);
+            h.beam(
+              [x0 + (x1 - x0) * t0, armY + sag0, z0 + (z1 - z0) * t0],
+              [x0 + (x1 - x0) * t1, armY + sag1, z0 + (z1 - z0) * t1],
+              0.08,
+              P.cableSteel,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // Canyon maintenance floodlight masts & warm dusk beacons illuminating the spillway gorge & dam flanks
+  const gorgeMasts: readonly [number, number][] = [
+    [-112, 168],
+    [-198, 198],
+    [-40, 178],
+    [48, -148],
+    [102, -258],
+    [-156, -245],
+  ];
+  for (const [mx, mz] of gorgeMasts) {
+    if (!isClearOfAllEdges(route, mx, mz, 7.5)) continue;
+    if (polyClearance(ARASHI_GORGE_RIVER_POLY, mx, mz) < 3.5) continue;
+    h.at(mx, mz, 0);
+    h.box(0, 0.5, 0, 2.0, 1.4, 2.0, P.damConcreteDark);
+    h.cylinder(0, 9.5, 0, 0.34, 18.0, P.steelMid);
+    h.box(0, 18.4, 0, 3.2, 0.48, 0.85, P.steelDark);
+    batches.glow.push({
+      x: mx, y: 18.4, z: mz, yaw: 0,
+      sx: 2.8, sy: 0.44, sz: 0.65,
+      color: cityAccent(P.sodiumWarm, RENDER.neonBrightness * 1.35, mx, mz),
+    });
+  }
+}
+
+/** Emits all A0, A1, A3, A5, A6 & A7 hero hydro-dam structures into the shared `Harbour` mesh + batches. */
 export function emitArashiDamStructures(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
   addPowerhouseAndGateway(h, batches, low);
   addFootbridgeAndCableway(h, batches, route, low);
   addArashiArchDam(h, batches, route, low);
   addSpillwayViaductAndRelayMast(h, batches, route, low);
+  addHydroTransmissionLineAndOverlooks(h, batches, route, low);
 }

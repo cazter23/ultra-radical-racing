@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CARS, ROSTER } from '../src/car/cars';
+import { CARS } from '../src/car/cars';
 import { EventBus } from '../src/game/events';
 import { RACE } from '../src/game/raceConfig';
 import { buildRaceWorld, defaultRaceSetup } from '../src/game/raceSetup';
@@ -28,7 +28,7 @@ describe('C3 Milestone 1: Minato Freight & Interchange 6-car pack telemetry', ()
       autopilot: true,
       difficulty: 'normal',
     });
-    const carOrder = ROSTER;
+    const carOrder = ['shinkai-rs', 'kanjo-r', 'breaker-gt', 'strada-evo', 'vector-s', 'solstice-lm'];
     setup.entrants = setup.entrants.map((e, idx) => ({ ...e, carId: carOrder[idx % carOrder.length] }));
 
     const world = buildRaceWorld(setup);

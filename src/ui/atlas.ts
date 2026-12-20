@@ -37,8 +37,8 @@ const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-i
     code: 'C2',
     aria: 'Kurogane Ridge driving direction and sectors',
     stops: [
-      ['kurogane-gallery', 'Cliff Gallery & PA', 'M-5 3H5M-4 3V-3Q0-6 4-3V3M-1 3V-1H1V3'],
-      ['kurogane-ridge-split', 'Ridge Split & Stn', 'M0 5V0M0 0L-4-5M0 0L4-5'],
+      ['kurogane-gallery', 'Cliffside', 'M-5 3H5M-4 3V-3Q0-6 4-3V3M-1 3V-1H1V3'],
+      ['kurogane-ridge-split', 'Summit Pass', 'M0 5V0M0 0L-4-5M0 0L4-5'],
       ['kurogane-span', 'Kurogane Span', 'M-5 4H5M-3 4L-1-5L1 4M3 4L1-5'],
     ],
     arrows: [30, 95, 165, 235, 305, 375, 440],
@@ -58,9 +58,9 @@ const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-i
     aria: 'Minato Freight & Interchange driving direction and sectors',
     ratings: { speed: 5, technicality: 4, elevation: 5, tightness: 3 },
     stops: [
-      ['minato-freight', '3-Tier Interchange', 'M-6 4H6M-6 0H6M-6-4H6M-3 5V-5M3 5V-5'],
-      ['minato-split', 'Flyover / Rail Split', 'M0 5V0M0 0L-4-5M0 0L4-5'],
-      ['minato-quay-jump', 'Quay Jump & Tower', 'M-6 4L0-1L6 4M3 4V-5H5V4'],
+      ['minato-freight', 'Port Spiral', 'M-6 4H6M-6 0H6M-6-4H6M-3 5V-5M3 5V-5'],
+      ['minato-split', 'Rail Yards', 'M0 5V0M0 0L-4-5M0 0L4-5'],
+      ['minato-quay-jump', 'Minato Quay', 'M-6 4L0-1L6 4M3 4V-5H5V4'],
     ],
     arrows: [24, 96, 168, 232, 304, 376, 438],
     cuts: data => [0, data.edges.get('jSplitFlyover')!, data.edges.get('s5QuayJump')!, data.points.length],
@@ -76,9 +76,9 @@ const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-i
     aria: 'Arashi Dam & Canyon driving direction and sectors',
     ratings: { speed: 4, technicality: 5, elevation: 5, tightness: 5 },
     stops: [
-      ['arashi-dam-crest', 'Arashi Dam Crest', 'M-6 4H6M-5-2H5M-4 4V-2M0 4V-2M4 4V-2'],
-      ['arashi-split-tunnels', 'Twin Split Tunnels', 'M0 5V0M0 0L-4-5M0 0L4-5'],
-      ['arashi-spillway-jump', 'Spillway Plunge', 'M-6 4L0-1L6 4M3 4V-5H5V4'],
+      ['arashi-dam-crest', 'Arashi Dam', 'M-6 4H6M-5-2H5M-4 4V-2M0 4V-2M4 4V-2'],
+      ['arashi-split-tunnels', 'Twin Tunnels', 'M0 5V0M0 0L-4-5M0 0L4-5'],
+      ['arashi-spillway-jump', 'Spillway', 'M-6 4L0-1L6 4M3 4V-5H5V4'],
     ],
     arrows: [24, 96, 162, 224, 290, 356, 430],
     cuts: data => [0, data.edges.get('s3DamCrest')!, data.edges.get('s5SpillwayJump')!, data.points.length],
@@ -94,9 +94,9 @@ const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-i
     aria: 'Yotsuba Metro Circuit driving direction and sectors',
     ratings: { speed: 3, technicality: 5, elevation: 4, tightness: 5 },
     stops: [
-      ['yotsuba-concourse', 'Glass Concourse', 'M-6 4V-1Q0-6 6-1V4M-3 4V0M3 4V0'],
-      ['yotsuba-trench-split', '3D Stacked Split', 'M0 5V0M0 0L-4-5M0 0L4-5'],
-      ['yotsuba-plaza', 'Overpass & Clock Plaza', 'M-6 4L0-1L6 4M-2 4V-6H2V4'],
+      ['yotsuba-concourse', 'Metro Central', 'M-6 4V-1Q0-6 6-1V4M-3 4V0M3 4V0'],
+      ['yotsuba-trench-split', 'The Cut', 'M0 5V0M0 0L-4-5M0 0L4-5'],
+      ['yotsuba-plaza', 'Clock Plaza', 'M-6 4L0-1L6 4M-2 4V-6H2V4'],
     ],
     arrows: [24, 92, 165, 224, 290, 355, 428],
     cuts: data => [0, data.edges.get('jSplitMain')!, data.edges.get('s4OverpassJump')!, data.points.length],
@@ -116,9 +116,9 @@ const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-i
     aria: 'Tatsumi Wangan Loop driving direction and sectors',
     ratings: { speed: 5, technicality: 3, elevation: 4, tightness: 3 },
     stops: [
-      ['tatsumi-viaduct', 'Rainbow Viaduct & Hop', 'M-6 4H6M-4 4L-2-5L0 4M4 4L2-5'],
-      ['tatsumi-tube', 'Immersed Bay Tube', 'M-6 4V0Q0-5 6 0V4M-3 4V1H3V4'],
-      ['tatsumi-pa-split', 'Toll / Tatsumi PA Split', 'M0 5V0M0 0L-4-5M0 0L4-5'],
+      ['tatsumi-viaduct', 'Rainbow Bridge', 'M-6 4H6M-4 4L-2-5L0 4M4 4L2-5'],
+      ['tatsumi-tube', 'Bay Tunnel', 'M-6 4V0Q0-5 6 0V4M-3 4V1H3V4'],
+      ['tatsumi-pa-split', 'Toll Plaza', 'M0 5V0M0 0L-4-5M0 0L4-5'],
     ],
     arrows: [24, 96, 166, 232, 300, 368, 436],
     cuts: data => [0, data.edges.get('s3ImmersedTube')!, data.edges.get('jSplitMain')!, data.points.length],
@@ -134,9 +134,9 @@ const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-i
     aria: 'Sakuragi Old Town & Canal driving direction and sectors',
     ratings: { speed: 3, technicality: 5, elevation: 3, tightness: 4 },
     stops: [
-      ['sakuragi-market', 'Market & Canal Split', 'M0 5V0M0 0L-4-5M0 0L4-5'],
-      ['sakuragi-canal-split', '3D Canal Lock Split', 'M-6 3H6M-4 3L0-4L4 3M-5-4H5'],
-      ['sakuragi-drawbridge', 'Drawbridge & Tram Depot', 'M-6 4L0-1L6 4M-3 4V-5H3V4'],
+      ['sakuragi-market', 'Old Market', 'M0 5V0M0 0L-4-5M0 0L4-5'],
+      ['sakuragi-canal-split', 'Canal Locks', 'M-6 3H6M-4 3L0-4L4 3M-5-4H5'],
+      ['sakuragi-drawbridge', 'Drawbridge', 'M-6 4L0-1L6 4M-3 4V-5H3V4'],
     ],
     arrows: [24, 96, 168, 240, 312, 384, 444],
     cuts: data => [0, data.edges.get('j6SplitMain')!, data.edges.get('s5DrawbridgeJump')!, data.points.length],
@@ -152,9 +152,9 @@ const ATLAS_CONFIG: Record<'c1-shinkai-bay' | 'c2-kurogane-ridge' | 'c3-minato-i
     aria: 'Kazan Steelworks & Quarry driving direction and sectors',
     ratings: { speed: 4, technicality: 5, elevation: 5, tightness: 4 },
     stops: [
-      ['kazan-foundry', 'Foundry & Furnaces', 'M-5 5V-2L-2-5H2L5-2V5M-2 5V1H2V5'],
-      ['kazan-furnace-split', 'Jump / Slag Split', 'M0 5V0M0 0L-4-5M0 0L4-5'],
-      ['kazan-quarry', 'Open-Pit Quarry', 'M-6 4H6M-5 1H5M-4-2H4M-3-5H3'],
+      ['kazan-foundry', 'The Foundry', 'M-5 5V-2L-2-5H2L5-2V5M-2 5V1H2V5'],
+      ['kazan-furnace-split', 'Furnace Row', 'M0 5V0M0 0L-4-5M0 0L4-5'],
+      ['kazan-quarry', 'Kazan Quarry', 'M-6 4H6M-5 1H5M-4-2H4M-3-5H3'],
     ],
     arrows: [24, 92, 162, 228, 294, 362, 430],
     cuts: data => [0, data.edges.get('jSplitMain')!, data.edges.get('s4QuarryPlunge')!, data.points.length],
@@ -273,13 +273,6 @@ export function atlas(body: HTMLElement, tracks: TrackDef[], ctx: Context, next:
   const counterEl = el('span', 'atlas-counter', '');
   heading.append(counterEl);
 
-  // Filters become useful once the tickets fill the rail.
-  const allTags = Array.from(new Set(
-    tracks.flatMap(t => t.tags).filter(tag => tag !== 'test-fixture' && tag !== 'fixture'),
-  ));
-  let activeTag = 'all';
-
-  const filterBar = el('div', 'atlas-filters');
   const rail = el('nav', 'atlas-rail');
   const confirmBtn = button('', () => {
     if (!current || rowById.get(current.id)?.disabled) return;
@@ -288,12 +281,11 @@ export function atlas(body: HTMLElement, tracks: TrackDef[], ctx: Context, next:
   }, 'primary atlas-confirm');
 
   let current: TrackDef | undefined;
-  let visibleTracks: TrackDef[] = tracks;
   const rowById = new Map<string, HTMLButtonElement>();
 
   const updateSelectionChrome = (t: TrackDef) => {
-    const pos = Math.max(0, visibleTracks.indexOf(t));
-    counterEl.textContent = `${String(pos + 1).padStart(2, '0')} / ${String(visibleTracks.length).padStart(2, '0')}`;
+    const pos = Math.max(0, tracks.indexOf(t));
+    counterEl.textContent = `${String(pos + 1).padStart(2, '0')} / ${String(tracks.length).padStart(2, '0')}`;
     confirmBtn.disabled = !!rowById.get(t.id)?.disabled;
     confirmBtn.textContent = local ? 'Start race ↗' : 'Select   ↗';
     for (const [id, btn] of rowById) {
@@ -319,23 +311,15 @@ export function atlas(body: HTMLElement, tracks: TrackDef[], ctx: Context, next:
     updateSelectionChrome(t);
   };
 
-  let hydrateRaf = 0;
   const renderList = () => {
-    if (hydrateRaf) { cancelAnimationFrame(hydrateRaf); hydrateRaf = 0; }
-    visibleTracks = activeTag === 'all' ? tracks : tracks.filter(t => t.tags.includes(activeTag));
-    if (!visibleTracks.length) visibleTracks = tracks;
-    rail.replaceChildren();
-    rowById.clear();
-
-    const target = visibleTracks.find(t => t.id === (current?.id ?? local?.trackId ?? ctx.trackId)) ?? visibleTracks[0];
+    const target = tracks.find(t => t.id === (local?.trackId ?? ctx.trackId)) ?? tracks[0];
     const pendingHydrate: { def: TrackDef; map: HTMLElement; sub: HTMLElement; best: number | undefined }[] = [];
     const fillTicket = (def: TrackDef, map: HTMLElement, sub: HTMLElement, best: number | undefined, data: ReturnType<typeof layout>) => {
       map.innerHTML = `<svg viewBox="-4 -4 308 308" fill="none" stroke="currentColor" stroke-width="17" stroke-linejoin="round" aria-hidden="true"><path d="${data.path}${data.branches.join('')}"/></svg>`;
       sub.textContent = data.km + ' km  /  ' + (best === undefined ? edition(def).type : formatTime(best));
     };
 
-    visibleTracks.forEach((t) => {
-      const fullIdx = Math.max(0, tracks.indexOf(t));
+    tracks.forEach((t, fullIdx) => {
       const code = trackCode(t, fullIdx);
       const best = bestLapFor(ctx, t.id);
       const data = t === target ? layout(t) : cachedLayout(t);
@@ -377,13 +361,12 @@ export function atlas(body: HTMLElement, tracks: TrackDef[], ctx: Context, next:
 
     // Hydrate non-selected ticket minimaps one per frame so opening Circuit Select never freezes for 150+ ms.
     const hydrateNext = () => {
-      hydrateRaf = 0;
       if (!rail.isConnected || !pendingHydrate.length) return;
       const item = pendingHydrate.shift()!;
       fillTicket(item.def, item.map, item.sub, item.best, layout(item.def));
-      if (pendingHydrate.length) hydrateRaf = requestAnimationFrame(hydrateNext);
+      if (pendingHydrate.length) requestAnimationFrame(hydrateNext);
     };
-    if (pendingHydrate.length) hydrateRaf = requestAnimationFrame(hydrateNext);
+    if (pendingHydrate.length) requestAnimationFrame(hydrateNext);
   };
 
   rail.addEventListener('pointermove', (e) => {
@@ -397,21 +380,6 @@ export function atlas(body: HTMLElement, tracks: TrackDef[], ctx: Context, next:
     e.preventDefault();
     rail.scrollLeft += e.deltaY;
   }, { passive: false });
-  if (tracks.length > 5 && allTags.length > 1) {
-    const mkFilter = (tag: string, label: string) => {
-      const fb = button(label, () => {
-        activeTag = tag;
-        filterBar.querySelectorAll('button').forEach(x => x.classList.toggle('active', x.dataset.tag === activeTag));
-        renderList();
-      }, 'atlas-filter');
-      fb.dataset.tag = tag;
-      fb.classList.toggle('active', tag === activeTag);
-      return fb;
-    };
-    filterBar.append(mkFilter('all', `All (${tracks.length})`));
-    for (const tag of allTags) filterBar.append(mkFilter(tag, tag));
-    heading.before(filterBar);
-  }
   indexCol.append(rail, confirmBtn);
   body.append(indexCol);
   renderList();

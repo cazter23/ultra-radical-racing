@@ -1,3 +1,4 @@
+import { at, black, dot, fill, group, inks, ivory, label, line, printFrame, red, row } from './printInk';
 // Original screen-printed motorsport loading posters for Courses 3, 4, and 5.
 // Each course has its own camera angle, road geometry, and hero car silhouette:
 //   - C3 Minato:  Low-angle side-profile airborne supercar launching off the Container Quay jump.
@@ -74,6 +75,9 @@ function airborneSupercar(p: MinatoPal) {
     <!-- Glowing taillight bar & nose DRL -->
     <path fill="#ff1e44" d="M28 82H46V98H28Z"/>
     <path fill="#eaffff" d="M496 86L538 98L532 108L490 96Z"/>
+    <path stroke="#081526" stroke-width="3" fill="none" d="M280 70L270 123H349L381 78M149 75L178 56H218"/>
+    <path fill="#081526" d="M350 60l19-19h21l-4 10-31 13ZM459 87l25 3-9 8-25-4Z"/>
+    ${label('03',286,110,35,'#081526')}
     <!-- Tucked airborne wheels (rear & front) -->
     ${[122, 438].map((x) => `<g transform="translate(${x} 126)">
       <circle r="44" fill="#040b16"/>
@@ -120,14 +124,7 @@ export function minatoPrint(look: Look) {
     <!-- Diagonal harbour sunbeams / floodlight shafts (no centered circle sun) -->
     <path fill="${p.beam}" opacity="${look === 'night' ? '.14' : '.22'}" d="M720 0H1080L1480 560H960Z"/>
     <path fill="${p.beam}" opacity="${look === 'night' ? '.10' : '.16'}" d="M1180 0H1420L1600 320V540Z"/>
-    <!-- Technical elevation blueprint ticks -->
-    <g fill="none" stroke="${p.stripe}" stroke-width="1.5" opacity=".36">
-      <path d="M560 98H1490M620 132H1490"/>
-      <g font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="16" fill="${p.stripe}" stroke="none" letter-spacing="2">
-        <text x="580" y="90">QUAY 05 JUMP  //  +7.5M LAUNCH LIP</text>
-        <text x="640" y="124">3-TIER PORT INTERCHANGE  /  EL +18.0M</text>
-      </g>
-    </g>
+    ${repeat(8,i=>at(543+i*69,116+i*137%107,line(p.concrete,3,'M-19-6Q-5-8 0 2Q4-7 19-10'),.45+i%3*.26))}
     <!-- Open harbour water & specular shimmer -->
     <path fill="${p.sea}" d="M0 548H1600V900H0Z"/>
     ${repeat(26, (i) => `<path stroke="${p.seaHi}" opacity=".36" stroke-width="${(i % 3) + 1.5}" d="M${(i * 229) % 1460} ${564 + i * 10}h${46 + (i % 5) * 32}"/>`)}
@@ -149,6 +146,8 @@ export function minatoPrint(look: Look) {
       <path stroke="${p.concrete}" stroke-width="18" d="M610 380V574M950 406V574M1270 374V574"/>
     </g>
     ${containers}
+    <path fill="${p.concrete}" d="M0 572H1600V602H0Z"/>
+    <path stroke="${p.stripe}" stroke-dasharray="29 16" stroke-width="4" d="M0 582H1600"/>
     <!-- Projected airborne car shadow far below on the harbour barge slip -->
     <ellipse cx="1175" cy="706" rx="220" ry="20" fill="#030b16" opacity=".58"/>
     <!-- Container Quay takeoff ramp (left-center) & far-right landing apron -->
@@ -169,7 +168,7 @@ export function minatoPrint(look: Look) {
       <circle cx="878" cy="558" r="3.5" fill="${p.accent}" stroke="none"/>
     </g>
     <!-- Hero supercar soaring airborne nose-up across the harbour gap -->
-    <g transform="translate(888 408) rotate(-13) scale(.98)">${airborneSupercar(p)}</g>
+    <g transform="translate(800 403) rotate(-16) scale(1.31)">${airborneSupercar(p)}</g>
     <path fill="url(#m-grain)" d="M0 0H1600V900H0Z"/>
   </svg>`;
 }
@@ -178,167 +177,34 @@ export function minatoPrint(look: Look) {
 // COURSE 4 — ARASHI DAM & CANYON
 // Elevated 3/4-overhead widebody rally coupe drifting the gorge hairpin
 // ===========================================================================
-const arashiPalettes = {
-  dusk: {
-    skyTop: '#160d3a', skyMid: '#6b2566', skyLow: '#e85f78',
-    rockA: '#1d1638', rockB: '#100e26', dam: '#6b63a3', damShade: '#2c2552',
-    water: '#6df0ff', foam: '#ecfeff', road: '#0d1326', roadHi: '#1d2747',
-    curb: '#ff4f6d', accent: '#cfff49', stripe: '#b69aff',
-    car: '#3cf0db', carShade: '#146970', smoke: '#d8faff',
-  },
-  night: {
-    skyTop: '#050b20', skyMid: '#13244f', skyLow: '#244075',
-    rockA: '#0c152e', rockB: '#060c1c', dam: '#354b78', damShade: '#15213d',
-    water: '#3ae3f5', foam: '#c8fcff', road: '#070d1a', roadHi: '#13203b',
-    curb: '#ff4260', accent: '#cfff49', stripe: '#7c5cff',
-    car: '#ff5244', carShade: '#7d191b', smoke: '#9ef2ff',
-  },
-  goldenHour: {
-    skyTop: '#481634', skyMid: '#bf4b3a', skyLow: '#ffd27a',
-    rockA: '#2e182b', rockB: '#1a0f21', dam: '#8f6c7a', damShade: '#422c3c',
-    water: '#ffd485', foam: '#fff8db', road: '#141324', roadHi: '#29223b',
-    curb: '#ff7038', accent: '#ffe04d', stripe: '#ff8a48',
-    car: '#f8f0df', carShade: '#9e8b74', smoke: '#fff1d4',
-  },
-  daylight: {
-    skyTop: '#0b64b0', skyMid: '#4bc2e3', skyLow: '#e0fbff',
-    rockA: '#2b435c', rockB: '#192b3f', dam: '#7d92a8', damShade: '#3d5166',
-    water: '#48d9f0', foam: '#f5ffff', road: '#132234', roadHi: '#243c57',
-    curb: '#e83f48', accent: '#d8ff4a', stripe: '#36c9ff',
-    car: '#ffbe2c', carShade: '#9c6812', smoke: '#ffffff',
-  },
-} as const;
-
-type ArashiPal = (typeof arashiPalettes)[Look];
-
-/** Widebody rally/tuner coupe (Strada EVO) viewed from elevated 3/4 rear-top mid-drift. */
-function driftingRallyCar(p: ArashiPal) {
-  return `<g stroke-linejoin="round">
-    <!-- Billowing stylized screen-print tire smoke curling behind the drifting rear axle -->
-    <path fill="${p.smoke}" opacity=".34"
-      d="M-190 120Q-140 65 -65 78Q-22 44 45 72Q22 140 -55 154Q-135 168 -190 120Z"/>
-    <path fill="${p.smoke}" opacity=".52"
-      d="M-120 124Q-80 86 -25 96Q12 72 62 94Q38 142 -20 148Q-82 156 -120 124Z"/>
-    <!-- Tight grounded contact shadow directly beneath the chassis -->
-    <path fill="#030812" opacity=".92"
-      d="M44 134L176 42L432 58L478 134L352 224L84 206Z"/>
-    <!-- Widebody chassis (angled top-down 3/4: front-right nose diving into apex, rear-left swung out) -->
-    <path fill="${p.car}" stroke="#071222" stroke-width="5.5"
-      d="M48 118L152 38L268 24L426 54L464 106L432 162L318 206L128 194L52 158Z"/>
-    <!-- Shaded lower left flank & wide rear overfender -->
-    <path fill="${p.carShade}" d="M52 158L128 194L318 206L432 162L426 138L308 176L124 166L58 134Z"/>
-    <!-- Aggressive hood vents & front splitter -->
-    <path fill="#0a1626" d="M312 66L374 76L364 96L302 86ZM336 102L398 112L388 130L326 120Z"/>
-    <path fill="#060f1d" d="M426 54L474 96L448 158L432 162L454 104Z"/>
-    <!-- Elevated 3/4 roof & wrap-around glass (windshield + side windows + rear glass) -->
-    <path fill="#081628" d="M138 78L232 46L334 62L308 140L188 148L124 114Z"/>
-    <!-- Painted roof panel centered inside glass -->
-    <path fill="${p.car}" stroke="#081628" stroke-width="3" d="M174 72L244 56L294 68L268 124L194 128Z"/>
-    <!-- Roof specular highlight & windshield glare -->
-    <path fill="#ffffff" opacity=".68" d="M274 66L324 72L306 128L282 124Z"/>
-    <path fill="#52b2cf" opacity=".7" d="M150 96L176 78L192 124L142 114Z"/>
-    <!-- Rally roof scoop -->
-    <path fill="#0a182b" d="M242 74L270 78L264 92L236 88Z"/>
-    <!-- Tall rally box wing spanning the rear deck -->
-    <path fill="#071222" stroke="${p.accent}" stroke-width="2.5" d="M40 82L134 26L154 40L64 102Z"/>
-    <path fill="${p.car}" d="M48 84L134 32L144 40L60 94Z"/>
-    <!-- Glowing full-width rear LED tailbar + twin exhaust pops -->
-    <path stroke="#ff1d44" stroke-width="7" d="M62 128L126 164"/>
-    <path stroke="#fff2b8" stroke-width="3" d="M70 133L118 160"/>
-    <circle cx="88" cy="170" r="7" fill="${p.accent}"/>
-    <!-- Visible counter-steered front wheel & rear wheel tucked in wide arches -->
-    <ellipse cx="364" cy="186" rx="34" ry="18" transform="rotate(-18 364 186)" fill="#050c18" stroke="#9ecae0" stroke-width="3.5"/>
-    <ellipse cx="174" cy="188" rx="32" ry="17" transform="rotate(8 174 188)" fill="#050c18" stroke="#9ecae0" stroke-width="3.5"/>
-    <!-- Front plate / race number on roof -->
-    <text x="208" y="106" font-family="Barlow Condensed, sans-serif" font-size="30" font-weight="800" fill="#081628" transform="rotate(10 208 106)">C4</text>
-  </g>`;
-}
-
+// Overhead view of the hairpin. Both tyre tracks follow the outside of the drift.
 export function arashiPrint(look: Look) {
-  const p = arashiPalettes[look];
-  const spillways = [0, 1, 2, 3].map((i) => {
-    const x = 660 + i * 112;
-    const y = 178 + i * 16;
-    return `<g transform="translate(${x} ${y})">
-      <path fill="${p.damShade}" d="M0 0L74 10L88 275H10Z"/>
-      <path fill="${p.water}" opacity=".88" d="M10 34L66 42Q60 165 104 268L16 270Z"/>
-      <path fill="${p.foam}" opacity=".76" d="M22 36L50 40L72 260L30 258Z"/>
-      <path stroke="${p.accent}" stroke-width="5" d="M-8 -4L82 7"/>
-    </g>`;
-  }).join('');
-
-  // Hairpin chevron boards hugging the upper-right outer barrier
-  const chevrons = [
-    [1315, 456, 0.72], [1405, 476, 0.82], [1498, 508, 0.92],
-  ].map(([x, y, s]) => `<g transform="translate(${x} ${y}) scale(${s})">
-    <path fill="#091524" d="M-24-22H24V22H-24Z"/>
-    <path fill="${p.accent}" d="M-19-17H19V17H-19Z"/>
-    <path fill="#091524" d="M10-11L-6 0L10 11H0L-16 0L0-11Z"/>
-    <path stroke="#091524" stroke-width="5" d="M0 22V44"/>
-  </g>`).join('');
-
-  return `<svg class="race-print" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <defs>
-      <linearGradient id="a-bg" x1="0" y1="0" x2=".25" y2="1">
-        <stop stop-color="${p.skyTop}"/><stop offset=".42" stop-color="${p.skyMid}"/><stop offset=".68" stop-color="${p.skyLow}"/>
-      </linearGradient>
-      <pattern id="a-grain" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
-        <line x1="0" y1="0" x2="0" y2="6" stroke="#050b16" stroke-width="1.3" opacity=".24"/>
-      </pattern>
-    </defs>
-    <path fill="url(#a-bg)" d="M0 0H1600V900H0Z"/>
-    <!-- Technical hydro-dam contour callout -->
-    <g fill="none" stroke="${p.stripe}" stroke-width="1.5" opacity=".36">
-      <path d="M560 92Q960 66 1540 124M610 126Q1000 100 1540 158"/>
-      <g font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="16" fill="${p.stripe}" stroke="none" letter-spacing="2">
-        <text x="590" y="86">ARASHI HYDRO DAM  //  CREST +24.0M</text>
-        <text x="645" y="120">S6 GORGE HAIRPIN  /  TWIN SPLIT TUNNELS</text>
-      </g>
-    </g>
-    <!-- Steep basalt canyon ridges -->
-    <path fill="${p.rockA}" d="M360 490L620 122L810 232L995 142L1185 218L1375 94L1600 202V580H360Z"/>
-    <!-- 68m Relay Mast on the upper-right peak -->
-    <g transform="translate(1375 94)" stroke="${p.rockB}" fill="none">
-      <path stroke-width="6" d="M-24 138L0 -82L24 138M-16 66H16M-11 16H11M-6 -30H6"/>
-      <path stroke="${p.accent}" stroke-width="2.5" d="M0 -82V-104"/>
-      <circle cx="0" cy="-106" r="5" fill="#ff3c54" stroke="none"/>
-    </g>
-    <!-- Curved Concrete Arch Dam spanning the gorge -->
-    <path fill="${p.dam}" d="M580 162Q940 218 1260 226L1215 510Q900 492 610 462Z"/>
-    <path fill="none" stroke="${p.accent}" stroke-width="7" d="M580 162Q940 218 1260 226"/>
-    <!-- Crest Intake Towers -->
-    <path fill="${p.damShade}" d="M770 186V128H832V194ZM1015 208V150H1075V214Z"/>
-    <path stroke="${p.accent}" stroke-width="5" stroke-dasharray="8 4" d="M776 142H826M1021 164H1069"/>
-    ${spillways}
-    <!-- Twin Split Tunnel Portals cut into the right cliff wall -->
-    <g transform="translate(1205 288)">
-      <path fill="${p.rockB}" d="M-40 -32H420V215H-40Z"/>
-      <path fill="#070c1a" stroke="#ff9640" stroke-width="7" d="M18 158V62A52 52 0 0 1 122 62V158Z"/>
-      <path fill="none" stroke="#ff9640" stroke-width="3.5" opacity=".55" d="M32 158V74A38 38 0 0 1 108 74V158"/>
-      <path fill="none" stroke="#ffd478" stroke-width="2.5" opacity=".45" d="M46 158V86A24 24 0 0 1 94 86V158"/>
-      <path fill="#0a1226" stroke="${p.stripe}" stroke-width="6" d="M164 158V54H310V158Z"/>
-      <path stroke="${p.dam}" stroke-width="8" d="M214 54V158M262 54V158"/>
-    </g>
-    <!-- Elevated 3/4 sweeping Canyon Hairpin roadway -->
-    <path fill="#070c1a" d="M0 618Q420 432 980 416Q1340 406 1620 492V900H0Z"/>
-    <path fill="${p.road}" d="M0 662Q440 470 985 454Q1320 444 1620 530V900H0Z"/>
-    <path fill="${p.roadHi}" d="M310 900Q760 665 1190 648Q1420 638 1620 688V900Z"/>
-    <!-- Outer hairpin apex curb & inner canyon shoulder -->
-    <path fill="none" stroke="#f0f7ff" stroke-width="12" d="M0 658Q440 466 985 450Q1320 440 1620 526"/>
-    <path fill="none" stroke="${p.curb}" stroke-width="12" stroke-dasharray="42 30" d="M0 658Q440 466 985 450Q1320 440 1620 526"/>
-    <path fill="none" stroke="${p.accent}" stroke-width="6" opacity=".82" d="M335 900Q770 688 1195 674Q1425 666 1620 714"/>
-    <path fill="none" stroke="#e9f6ff" stroke-width="5" opacity=".56" stroke-dasharray="60 44" d="M90 792Q560 562 1040 548Q1340 540 1620 610"/>
-    <!-- Twin curved rubber drift skidmarks leading straight into the car's rear tires -->
-    <path fill="none" stroke="#04070f" stroke-width="16" opacity=".78" d="M510 618Q715 538 895 574"/>
-    <path fill="none" stroke="#04070f" stroke-width="16" opacity=".78" d="M545 654Q745 576 922 612"/>
-    ${chevrons}
-    <!-- Hero widebody rally car planted mid-drift on the sweeping hairpin -->
-    <g transform="translate(808 424) scale(1.06)">${driftingRallyCar(p)}</g>
-    <path fill="url(#a-grain)" d="M0 0H1600V900H0Z"/>
-  </svg>`;
+  const p=inks(look);
+  const bend='M-100 645C598 864 1581 650 1226 298C920 -4 467 234 -30 129';
+  const car=fill(black,'M-15 0L-7-108H483V115H0Z')+
+    fill('#44e8d6','M0-71Q16-108 92-110H431L492-86V86L431 110H92Q16 108 0 71Z')+
+    fill(black,'M129-77L213-59V59L129 77Q99 0 129-77ZM211-68L145-92H417L345-68ZM211 68L145 92H417L345 68ZM361-56L433-77V77L361 56Z')+
+    fill('#36749a','M139-64L199-52L145-11L134 42ZM379 38L419-55V47Z')+
+    line(black,11,'M47-47L78-36M47 47L78 36M463-126V126M443-81H478M443 81H478')+
+    line(ivory,14,'M13-42L39-87M13 42L39 87')+
+    line(red,10,'M484-74V-28M484 74V28')+
+    dot(ivory,284,0,59)+label('04',236,26,73,black)+
+    fill(ivory,'M16-42L-433-139L-231-9ZM16 42L-433 139L-231 9Z',p.lit ? .44 : .15);
+  return printFrame(p,
+    fill(p.water,'M0 0H1600V900H0Z')+
+    row(80,i=>line(p.rim,3+i%3,`M${i*131%1600} ${i*83%900}l72 -26`,.52))+
+    fill(p.far,'M0 0H1600L1321 154L1053 160L668 337L0 282ZM0 900V637L592 496L1111 605L1369 900Z')+
+    row(34,i=>at(65+i*43,22+i*173%89,fill(black,'M-31 7L-7-26L30-19L43 21L-2 36Z')+fill(p.mid,'M-31 7L-7-26L30-19L-6 8Z')))+
+    line(p.far,408,bend)+line(black,353,bend)+line(p.lamp,329,bend)+line(p.mid,313,bend)+
+    `<path d="${bend}" stroke="${ivory}" stroke-width="6" stroke-dasharray="67 44" fill="none"/>`+
+    row(7,i=>at(719+i*88,868-i*i*5,group(`rotate(${-i*5})`,fill(black,'M0 0h65v36H0Z')+line(ivory,8,'M34 4l-18 14 18 14M53 4l-18 14 18 14'))))+
+    line(black,12,'M604 765Q1440 659 1236 287M595 721Q1386 618 1203 308')+
+    row(19,i=>dot(ivory,1324+Math.sin(i*.21)*113,475-i*21,24+i*3,.29))+
+    group('translate(838 648) rotate(-24)',car)+
+    group('translate(1605 196) rotate(13)',line(black,19,'M0 0V614M-131 0H119M-95 581H130')+
+      line(ivory,4,'M-108-340V900M-55-340V900M99-340V900')));
 }
 
-// ===========================================================================
 // COURSE 5 — YOTSUBA METRO CIRCUIT
 // Low-angle front-3/4 boxy JDM hot-hatch charging out of the sunken rail trench
 // ===========================================================================
@@ -412,6 +278,9 @@ function oncomingHotHatch(p: YotsubaPal) {
     <path fill="#081526" d="M276 192L370 188L364 216L272 220Z"/>
     <path fill="#eaffff" d="M282 198L364 195L360 208L278 212Z"/>
     <path fill="${p.fog}" d="M306 218L354 216L350 230L302 232Z"/>
+    <path fill="#051021" d="M381 133l17-31h36l-2 17-37 13ZM169 179L272 187L260 215L173 210Z"/>
+    <path stroke="${p.rail}" stroke-width="5" d="M181 189L256 195M181 199L251 205"/>
+    <path fill="none" stroke="#122136" stroke-width="3" d="M453 80L444 128L489 141V227M473 171l14-4"/>
     <!-- Turned front wheel & rear wheel seated firmly on trench asphalt -->
     <g transform="translate(432 242) rotate(7)">
       <ellipse rx="42" ry="62" fill="#040b16"/>
@@ -439,7 +308,7 @@ export function yotsubaPrint(look: Look) {
   });
 
   // Commuter express train streaking forward along the parallel sunken rail track (left-center)
-  const train = `<g transform="translate(670 426)">
+  const train = `<g transform="translate(552 362) scale(1.64)">
     <path fill="#e2eff4" stroke="#0b1628" stroke-width="4.5" d="M8 58L66 10H330L215 118H8Z"/>
     <path fill="#0a1628" d="M24 44L68 18H132L102 48Z"/>
     <path fill="${p.rail}" d="M8 62L286 38V50L8 78Z"/>
@@ -462,14 +331,6 @@ export function yotsubaPrint(look: Look) {
     <path fill="url(#y-bg)" d="M0 0H1600V900H0Z"/>
     <!-- Warm diagonal urban sun shaft -->
     <path fill="${p.beam}" opacity="${look === 'night' ? '.12' : '.2'}" d="M880 0H1260L960 540H560Z"/>
-    <!-- Transit elevation callout -->
-    <g fill="none" stroke="${p.rail}" stroke-width="1.5" opacity=".38">
-      <path d="M560 98H1490M620 132H1490"/>
-      <g font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="16" fill="${p.rail}" stroke="none" letter-spacing="2">
-        <text x="580" y="90">SUNKEN RAIL TRENCH -6.0M  //  ARCADE DECK +8.0M</text>
-        <text x="640" y="124">YOTSUBA CENTRAL  /  3D STACKED SPLIT</text>
-      </g>
-    </g>
     ${skyline}
     <!-- 62m Yotsuba Clock Tower standing tall above the concourse -->
     <g transform="translate(1245 142)">
@@ -490,6 +351,8 @@ export function yotsubaPrint(look: Look) {
     <path fill="${p.wall}" d="M420 388L1620 318V364L420 426Z"/>
     <path fill="none" stroke="${p.arch}" stroke-width="6" d="M420 388L1620 318"/>
     <path fill="none" stroke="${p.rail}" stroke-width="4" d="M420 426L1620 364"/>
+    ${repeat(13,i=>at(455+i*92,391-i*5,line(p.wallHi,4,'M0 0l78-41V0Z')+dot(p.clock,44,12,4)))}
+    <path stroke="${p.tower}" stroke-width="5" fill="none" d="M271 0L923 431M43 46L911 425M512 0V650M489 136L614 180"/>
     <!-- Sunken concrete trench retaining walls & converging rail corridor -->
     <path fill="${p.wall}" d="M0 546L870 434L1620 478V900H0Z"/>
     <!-- Left parallel rail trench bed + overhead catenary wires -->
@@ -505,7 +368,7 @@ export function yotsubaPrint(look: Look) {
     <path stroke="#fff5d4" stroke-width="7" stroke-dasharray="64 26" fill="none" d="M760 900L1045 466"/>
     <path stroke="${p.rail}" stroke-width="6" fill="none" d="M460 900L1014 462"/>
     <!-- Hero boxy JDM widebody hot-hatch charging aggressively out of the trench -->
-    <g transform="translate(836 392) scale(.98) rotate(-3)">${oncomingHotHatch(p)}</g>
+    <g transform="translate(846 305) scale(1.1) rotate(-3)">${oncomingHotHatch(p)}</g>
     <path fill="url(#y-grain)" d="M0 0H1600V900H0Z"/>
   </svg>`;
 }

@@ -108,21 +108,34 @@ it('uses the selected circuit’s lap and look settings', () => {
 it('filters classes by both mode and event, and matches AI rivals to player class', () => {
   expect(classesFor(mode).map(c => c.id)).toEqual(['street', 'tuner', 'super']);
   expect(classesFor({ allowedClasses: ['street'] }, { allowedClasses: ['sport'] })).toEqual([]);
-  expect(carsFor('street').map(c => c.id)).toEqual(['shinkai-rs', 'kanjo-r']);
-  expect(carsFor('tuner').map(c => c.id)).toEqual(['breaker-gt', 'strada-evo']);
-  expect(carsFor('super').map(c => c.id)).toEqual(['vector-s', 'solstice-lm']);
+  const streetIds = ['shinkai-rs', 'kanjo-r', 'kitsune', 'sora-spyder', 'bayside-280'];
+  const tunerIds = ['breaker-gt', 'strada-evo', 'ronin-rx', 'kurogane-tourer', 'koru-spec-v'];
+  const superIds = ['vector-s', 'solstice-lm', 'sirocco', 'velune-45', 'helios-9'];
+  expect(carsFor('street').map(c => c.id)).toEqual(streetIds);
+  expect(carsFor('tuner').map(c => c.id)).toEqual(tunerIds);
+  expect(carsFor('super').map(c => c.id)).toEqual(superIds);
   expect(carsFor('sport')).toEqual([]);
   expect(TRACKS.filter(t => t.selectable).map(t => t.id)).toEqual(['c1-shinkai-bay', 'c2-kurogane-ridge', 'c3-minato-interchange', 'c4-arashi-dam', 'c5-yotsuba-metro', 'c6-tatsumi-wangan', 'c7-sakuragi-canal', 'c8-kazan-steelworks']);
 
   const superSetup = mode.toRaceSetup(choices);
   const superRivals = superSetup.entrants.filter(e => e.driver !== 'player');
-  expect(superRivals.every(r => ['vector-s', 'solstice-lm'].includes(r.carId ?? ''))).toBe(true);
+  expect(superRivals.every(r => superIds.includes(r.carId ?? ''))).toBe(true);
+  expect(new Set(superRivals.map(r => r.carId)).size).toBe(5);
   expect(superRivals.every(r => r.loadout?.slots.engine === 'engine:stock')).toBe(true);
   const tunerSetup = mode.toRaceSetup({
     ...choices,
     players: [{ index: 0, loadout: { carId: 'strada-evo', slots: {} } }],
   });
-  expect(tunerSetup.entrants.filter(e => e.driver !== 'player').every(r => ['breaker-gt', 'strada-evo'].includes(r.carId ?? ''))).toBe(true);
+  const tunerRivals = tunerSetup.entrants.filter(e => e.driver !== 'player');
+  expect(tunerRivals.every(r => tunerIds.includes(r.carId ?? ''))).toBe(true);
+  expect(new Set(tunerRivals.map(r => r.carId)).size).toBe(5);
+  const streetSetup = mode.toRaceSetup({
+    ...choices,
+    players: [{ index: 0, loadout: { carId: 'shinkai-rs', slots: {} } }],
+  });
+  const streetRivals = streetSetup.entrants.filter(e => e.driver !== 'player');
+  expect(streetRivals.every(r => streetIds.includes(r.carId ?? ''))).toBe(true);
+  expect(new Set(streetRivals.map(r => r.carId)).size).toBe(5);
 
   const hardVsStock = mode.toRaceSetup({ ...choices, options: { difficulty: 'hard' } })
     .entrants.filter(e => e.driver !== 'player');
@@ -151,10 +164,12 @@ it('uses the profile for access independently of price and supports the freeAll 
   expect(priceOf('car', 'shinkai-rs')).toBeNull();
   expect(isUnlocked('car', 'kanjo-r', profile)).toBe(false);
   expect(priceOf('car', 'kanjo-r')).toBe(9000);
+  expect(priceOf('car', 'kitsune')).toBe(7500);
   expect(priceOf('car', 'breaker-gt')).toBe(18000);
   expect(priceOf('car', 'strada-evo')).toBe(28000);
   expect(priceOf('car', 'vector-s')).toBe(45000);
   expect(priceOf('car', 'solstice-lm')).toBe(75000);
+  expect(priceOf('car', 'helios-9')).toBe(85000);
 
   expect(isUnlocked('paint', 'paint:sunset-orange', profile)).toBe(true);
   expect(priceOf('paint', 'paint:cherry')).toBe(1400);

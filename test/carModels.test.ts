@@ -89,6 +89,12 @@ describe('G4 customization', () => {
         expect(pa.geometry.userData.appLifetime).toBe(true);
         disposeMaterials(a.root); disposeMaterials(b.root);
       }
+      for (const kit of BODY_KITS) {
+        const k = resolveLoadout({ carId: 'shinkai-rs', slots: { bodyKit: kit.id } });
+        const v = model.build(k.paint, k.mods);
+        expect(v.body.children.filter(o => o instanceof THREE.Mesh).length).toBeLessThanOrEqual(10);
+        disposeMaterials(v.root);
+      }
     }
   });
   it('resolves performance upgrades with bit-exact stock identity and monotonic gains', () => {

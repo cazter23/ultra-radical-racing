@@ -14,6 +14,7 @@ import {
   ARASHI_UPPER_WATER_Y,
   arashiHash,
   isClearOfAllEdges,
+  polyClearance,
 } from './arashiCommon';
 
 interface Pt {
@@ -273,25 +274,82 @@ function addRockBanks(pos: number[], norm: number[], col: number[], route: Netwo
     }
   }
 
-  // Sparse conifer groups rooted on dry gorge shelves. Build them into the same
-  // terrain buffer so trunks and foliage add no new material or draw call.
-  for (const [x, z] of [[37,-167],[61,-234],[133,-296],[-47,-226],[-26,-62],
-    [-123,131],[-163,173],[-291,191],[-8,248],[352,-542],[299,-529],[-410,-44]]) {
-    for (let j = 0; j < (low ? 5 : 12); j++) {
-      const px = x + (arashiHash(x, j) - 0.5) * 27, pz = z + (arashiHash(z, j) - 0.5) * 26;
-      if (!isClearOfAllEdges(route, px, pz, 4)) continue;
-      const height = 5 + arashiHash(px, pz) * 9;
+  // Sculpted volcanic boulder clusters & rocky gorge shelves breaking up the flat valley floor
+  // around S5 Spillway Jump, S0/S1 canyon toes, and S6 lower gorge shelves (strictly road-clear).
+  const boulderSites: readonly [number, number, number][] = [
+    [-265, 22, 1.3], [-210, 62, 1.2], [-155, 95, 1.1], [-105, 138, 1.25],
+    [-290, 152, 1.35], [-215, 185, 1.2], [-152, 205, 1.15], [-42, 188, 1.1],
+    [-35, 128, 1.2], [-58, 52, 1.1], [28, -58, 1.15], [55, -135, 1.2],
+    [82, -210, 1.25], [148, -285, 1.3], [-68, -295, 1.2], [-115, -350, 1.15],
+    [-345, 72, 1.25], [-385, 18, 1.2], [-190, 255, 1.3], [22, 165, 1.15],
+  ];
+  for (let bi = 0; bi < boulderSites.length; bi++) {
+    const [bx, bz, sc] = boulderSites[bi];
+    const rockCount = low ? 2 : 4;
+    for (let r = 0; r < rockCount; r++) {
+      const rx = bx + (arashiHash(bx, r, 31) - 0.5) * 28;
+      const rz = bz + (arashiHash(bz, r, 47) - 0.5) * 28;
+      if (!isClearOfAllEdges(route, rx, rz, 10.5)) continue;
+      if (polyClearance(ARASHI_GORGE_RIVER_POLY, rx, rz) < 2.5) continue;
+      if (polyClearance(ARASHI_UPPER_RESERVOIR_POLY, rx, rz) < 4.0) continue;
+      const rad = (4.2 + arashiHash(rx, rz, 13) * 5.6) * sc;
+      const h = (2.6 + arashiHash(rz, rx, 19) * 5.2) * sc;
+      const sides = 6;
+      const baseY = -1.2;
+      const peak: Pt = {
+        x: rx + (arashiHash(rx, r, 3) - 0.5) * rad * 0.45,
+        y: h,
+        z: rz + (arashiHash(rz, r, 7) - 0.5) * rad * 0.45,
+      };
+      const ring: Pt[] = [];
+      for (let s = 0; s < sides; s++) {
+        const a = (s / sides) * Math.PI * 2 + arashiHash(bx, s, bi) * 0.4;
+        const rr = rad * (0.72 + arashiHash(s, bi, r) * 0.42);
+        ring.push({ x: rx + Math.cos(a) * rr, y: baseY, z: rz + Math.sin(a) * rr });
+      }
+      for (let s = 0; s < sides; s++) {
+        pushFlatTri(pos, norm, col, ring[s], peak, ring[(s + 1) % sides]);
+      }
+    }
+  }
+
+  // Lush alpine conifer groves rooted along dry gorge shelves, spillway banks, and canyon slopes.
+  // Built directly into the same terrain buffer so trunks and foliage add zero draw calls.
+  const groveSites: readonly [number, number, number][] = [
+    // S0/S1 canyon floor & lower east slope
+    [37, -167, 1.0], [61, -234, 1.1], [133, -296, 1.15], [-47, -226, 1.0], [-26, -62, 0.95],
+    [42, -96, 1.05], [78, -182, 1.1], [112, -252, 1.1], [178, -335, 1.2], [255, -398, 1.15],
+    // S5 Spillway Jump canyon floor & tailrace banks (high visibility from jump launch!)
+    [-123, 131, 1.15], [-163, 173, 1.25], [-291, 191, 1.2], [-8, 248, 1.1],
+    [-225, 152, 1.25], [-185, 118, 1.15], [-92, 176, 1.2], [-44, 212, 1.15],
+    [-34, 142, 1.1], [-48, 86, 1.05], [-74, 26, 1.0], [-110, 68, 1.1],
+    [-258, 224, 1.25], [-174, 248, 1.2], [-115, 225, 1.15], [-335, 145, 1.2],
+    [-362, 82, 1.15], [-320, 24, 1.1], [18, 198, 1.1], [28, 112, 1.05],
+    // Upper dam shoulders & reservoir headlands
+    [352, -542, 1.1], [299, -529, 1.1], [-410, -44, 1.15],
+    [-395, -180, 1.15], [-285, -385, 1.1], [225, -490, 1.15],
+  ];
+  for (let gi = 0; gi < groveSites.length; gi++) {
+    const [x, z, scale] = groveSites[gi];
+    const count = low ? 5 : 11;
+    for (let j = 0; j < count; j++) {
+      const px = x + (arashiHash(x, j, gi) - 0.5) * 34;
+      const pz = z + (arashiHash(z, j, gi + 11) - 0.5) * 32;
+      if (!isClearOfAllEdges(route, px, pz, 5.2)) continue;
+      if (polyClearance(ARASHI_GORGE_RIVER_POLY, px, pz) < 3.5) continue;
+      if (polyClearance(ARASHI_UPPER_RESERVOIR_POLY, px, pz) < 4.5) continue;
+      const height = (6.8 + arashiHash(px, pz, gi) * 10.5) * scale;
       for (let k = 0; k < 3; k++) {
-        const y = k ? height * (k === 1 ? 0.23 : 0.46) : -0.6;
-        const radius = k ? height * (k === 1 ? 0.24 : 0.18) : 0.26;
-        const tip = { x: px, y: height * [0.72, 0.82, 1][k], z: pz };
+        const y = k ? height * (k === 1 ? 0.22 : 0.46) : -0.6;
+        const radius = k ? height * (k === 1 ? 0.25 : 0.19) : 0.30;
+        const tip = { x: px, y: height * [0.72, 0.84, 1][k], z: pz };
         const rim = (a: number) => ({ x: px + Math.cos(a) * radius, y, z: pz + Math.sin(a) * radius });
         for (let m = 0; m < 6; m++) {
           pushFlatTri(pos, norm, col, rim(m * Math.PI / 3), tip, rim((m + 1) * Math.PI / 3));
           for (let v = col.length - 9; v < col.length; v += 3) {
-            col[v] *= k ? 0.31 : 0.45;
-            col[v + 1] *= k ? 0.66 : 0.32;
-            col[v + 2] *= k ? 0.36 : 0.22;
+            col[v] *= k ? 0.36 : 0.52;
+            col[v + 1] *= k ? 0.82 : 0.36;
+            col[v + 2] *= k ? 0.46 : 0.24;
           }
         }
       }
@@ -361,6 +419,29 @@ export function emitArashiTerrain(batches: CityBatches, route: NetworkRoute, low
       [54, 70, 44],
     ],
     1, -3.0, 115, 17.5,
+  );
+
+  // 4b. Distant layered twilight mountain silhouette ridges framing the outer South, West & East horizons
+  buildCliffWall(
+    pos, norm, col, low,
+    [
+      [-480, 340, 108],
+      [-280, 445, 126],
+      [-80, 470, 134],
+      [125, 425, 118],
+      [255, 295, 102],
+    ],
+    1, -4.0, 160, 29.3,
+  );
+  buildCliffWall(
+    pos, norm, col, low,
+    [
+      [215, 240, 96],
+      [285, 60, 108],
+      [345, -145, 118],
+      [485, -350, 128],
+    ],
+    1, -4.0, 155, 37.1,
   );
 
   // 5. Rock-cut overburden mantles sweeping cleanly over damTunnelWest & damTunnelEast

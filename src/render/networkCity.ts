@@ -41,6 +41,8 @@ import { emitSakuragiKit, reserveSakuragi } from './sakuragiKit';
 import { emitKazanKit, reserveKazan } from './kazanKit';
 import { kuroganePaddockCars, kuroganeSpectators } from './districtPasses/kuroganePaddock';
 import { kuroganeOverlookCars } from './districtPasses/kuroganeRidge';
+import { minatoCustomsCars, minatoSpectators } from './districtPasses/minatoInterchange';
+import { yotsubaPlazaCars, yotsubaSpectators } from './districtPasses/yotsubaConcourse';
 import { planNetworkCity, type NetworkCityPlan, type NetworkCityPlanOptions, type PavementStrip } from './cityPlan';
 import { createNetworkDecor, type DecorProp } from './networkDecor';
 
@@ -393,6 +395,34 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
       const people = crowdMesh(kuroganeSpectators(low), low);
       group.add(people);
       group.userData.crowdState = people.userData.crowdState;
+    }
+  } else if (minato) {
+    const cars = minatoCustomsCars(route);
+    if (cars.length) {
+      motion.parked = meetCars(undefined, cars);
+      group.add(...motion.parked);
+    }
+    if (!low) {
+      const figs = minatoSpectators(route, low);
+      if (figs.length) {
+        const people = crowdMesh(figs, low);
+        group.add(people);
+        group.userData.crowdState = people.userData.crowdState;
+      }
+    }
+  } else if (yotsuba) {
+    const cars = yotsubaPlazaCars(route);
+    if (cars.length) {
+      motion.parked = meetCars(undefined, cars);
+      group.add(...motion.parked);
+    }
+    if (!low) {
+      const figs = yotsubaSpectators(route, low);
+      if (figs.length) {
+        const people = crowdMesh(figs, low);
+        group.add(people);
+        group.userData.crowdState = people.userData.crowdState;
+      }
     }
   } else if (route.definition.startArea) {
     const festival = new Harbour();

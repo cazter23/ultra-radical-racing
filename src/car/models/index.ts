@@ -2,6 +2,9 @@ import type { BodyKitStyle, CarMods, PaintSpec, WingStyle } from '../customizati
 import type { CarVisual } from '../carMesh';
 import { buildVisual, type ModelGeometry, type ModelStyle } from './kit';
 import { SHAPES, buildGeometry } from './shapes';
+import { STREET_MODEL_STYLES } from './streetShapes';
+import { SUPER_MODEL_STYLES } from './superShapes';
+import { TUNER_MODEL_STYLES } from './tunerShapes';
 
 export interface CarModelDef { id: string; name: string; style: ModelStyle; build(paint: PaintSpec, mods?: CarMods): CarVisual }
 function model(id: string, name: string, style: ModelStyle): CarModelDef {
@@ -58,6 +61,15 @@ export const CAR_MODELS = {
     ride: { front: -0.042, rear: -0.032 }, camber: { front: 0.025, rear: 0.04 },
     rim: 'turbine', caliper: 0x00d8f5, neon: true, boostHex: 0x38ffe0,
   }),
+  'kitsune-fastback': model('kitsune-fastback', STREET_MODEL_STYLES['kitsune-fastback'].name, STREET_MODEL_STYLES['kitsune-fastback'].style),
+  'sora-spyder': model('sora-spyder', STREET_MODEL_STYLES['sora-spyder'].name, STREET_MODEL_STYLES['sora-spyder'].style),
+  'bayside-gt': model('bayside-gt', STREET_MODEL_STYLES['bayside-gt'].name, STREET_MODEL_STYLES['bayside-gt'].style),
+  'ronin-coupe': model('ronin-coupe', TUNER_MODEL_STYLES['ronin-coupe'].name, TUNER_MODEL_STYLES['ronin-coupe'].style),
+  'kurogane-wagon': model('kurogane-wagon', TUNER_MODEL_STYLES['kurogane-wagon'].name, TUNER_MODEL_STYLES['kurogane-wagon'].style),
+  'koru-gt': model('koru-gt', TUNER_MODEL_STYLES['koru-gt'].name, TUNER_MODEL_STYLES['koru-gt'].style),
+  'sirocco-gt': model('sirocco-gt', SUPER_MODEL_STYLES['sirocco-gt'].name, SUPER_MODEL_STYLES['sirocco-gt'].style),
+  'velune-gt': model('velune-gt', SUPER_MODEL_STYLES['velune-gt'].name, SUPER_MODEL_STYLES['velune-gt'].style),
+  'helios-lt': model('helios-lt', SUPER_MODEL_STYLES['helios-lt'].name, SUPER_MODEL_STYLES['helios-lt'].style),
 } satisfies Record<string, CarModelDef>;
 export type CarModelId = keyof typeof CAR_MODELS;
 export function isCarModelId(id: string): id is CarModelId { return Object.hasOwn(CAR_MODELS, id); }

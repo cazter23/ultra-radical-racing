@@ -3,6 +3,9 @@ import type { BodyKitStyle, WingStyle } from '../customization';
 import { applyBodyKit } from './bodyKits';
 import { mapPanels, plateCode } from './crewDecals';
 import { kanjoHatch, rallySedan, solsticeGt } from './extraShapes';
+import { baysideFastback, kitsuneFastback, soraSpyder } from './streetShapes';
+import { heliosLongtail, siroccoGt, veluneGt } from './superShapes';
+import { koruSpecV, kuroganeTourer, roninCoupe } from './tunerShapes';
 import { box, profile, merge, newParts, type ModelGeometry, type ModelStyle, type Parts, type Part, type Anchor } from './kit';
 
 // z, half width at sill, shoulder height, centre height. Each car authors its own surfaces.
@@ -16,6 +19,15 @@ export const SHAPES: Record<string, ShapeBuilder> = {
   'kanjo-hatch': kanjoHatch,
   'rally-sedan': rallySedan,
   'solstice-gt': solsticeGt,
+  'kitsune-fastback': kitsuneFastback,
+  'sora-spyder': soraSpyder,
+  'bayside-gt': baysideFastback,
+  'ronin-coupe': roninCoupe,
+  'kurogane-wagon': kuroganeTourer,
+  'koru-gt': koruSpecV,
+  'sirocco-gt': siroccoGt,
+  'velune-gt': veluneGt,
+  'helios-lt': heliosLongtail,
 };
 
 /** Computes tight per-axle wheel arch centre Y and cutout radius tuned for slammed + full-lock clearance. */

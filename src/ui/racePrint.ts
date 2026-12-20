@@ -59,6 +59,9 @@ const coupe = `<g stroke-linejoin="round">
   ${[337,390,609,651].map((x,i)=>`<circle cx="${x}" cy="${i<2?150:127}" r="17" fill="#ff173c" stroke="#ff6e60" stroke-width="5"/><circle cx="${x}" cy="${i<2?150:127}" r="8" fill="#fff6bd"/>`).join('')}
   ${[80,242].map((x,i)=>`<g transform="translate(${x} ${i?220:202}) scale(${i?1:.74})"><ellipse rx="39" ry="64" fill="#040d1b"/><ellipse rx="26" ry="49" stroke="#99c4d5" stroke-width="5" fill="#102538"/><path stroke="#6087a2" stroke-width="6" d="M0-45V45M-20-23L20 23M-20 23L20-23"/></g>`).join('')}
   <path stroke="#fcf3dd" stroke-width="4" d="M115 233L192 242M318 249L382 220M655 193L676 190"/>
+  <path fill="none" stroke="#274764" stroke-width="4" d="M135 119L114 170L117 216L192 225L221 134M172 154L195 159M365 208L411 206M573 194L616 192"/>
+  <path fill="#080f21" d="M363 248L406 211L631 194L654 221Z"/>
+  <path stroke="#568499" stroke-width="5" d="M417 219l-12 25M463 216l-12 24M511 211l-10 23M564 206l-9 24"/>
   <path stroke="#ff324a" stroke-width="3" d="M341 150L1022 99M613 129L1130 97"/>
 </g>`;
 
@@ -79,7 +82,10 @@ export function racePrint(look: Look) {
     <path fill="#214060" d="M0 489L770 450L1600 495V900H0Z"/>
     <path fill="#a0dded" d="M0 471L770 450L0 500ZM1600 475L770 450L1600 490ZM770 450L1280 900H1190ZM770 450L320 900H220Z"/>
     <path fill="${sun}" d="M0 370L770 450L0 387ZM1600 385L770 450L1600 367Z"/>
-    <g transform="translate(590 399) scale(.35)" color="#ff4b35">${coupe}</g>
+    ${look==='night' ? `<path fill="#4ae9e4" opacity=".27" d="M0 818L751 454L0 742ZM1600 771L816 461L1600 859Z"/>
+      <path fill="#ff4861" opacity=".45" d="M590 900L712 475L526 900ZM928 900L1101 552L1203 900Z"/>
+      <path stroke="#e0ffff" stroke-width="6" d="M0 111L630 390M1600 96L907 386"/>` : ''}
+    <g transform="translate(558 388) scale(.42)" color="#ff4b35">${coupe}</g>
     <g transform="${look==='daylight'?'translate(945 335) scale(.84)':'translate(846 301) rotate(-4)'}" color="${paint}">${coupe}</g>
     <path fill="url(#tone)" d="M0 0H1600V900H0Z"/>
   </svg>`;
