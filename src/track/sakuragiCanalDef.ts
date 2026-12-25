@@ -284,6 +284,7 @@ function buildS0S1(edges: NetworkEdgeDefinition[], junctions: JunctionDefinition
     profile: 'tramBlvd4',
     profileKeys: [{ u: 0, profile: 'tramBlvd4' }, { u: 175, profile: 'tramBlvd4' }, { u: s0.planLen, profile: 'canal14' }],
     district: 'downtown',
+    surfaceOverlay: 'tramRails',
     plan: s0.plan,
     vertical: flat,
   });
@@ -303,6 +304,7 @@ function buildS0S1(edges: NetworkEdgeDefinition[], junctions: JunctionDefinition
     profile: 'canal14',
     profileKeys: [{ u: 0, profile: 'canal14' }, { u: 20, profile: 'street12' }, { u: 68, profile: 'street12' }, { u: s1a.planLen, profile: 'plaza17' }],
     district: 'commercial',
+    surfaceOverlay: 'cobble',
     plan: s1a.plan,
     vertical: flat,
   });
@@ -380,7 +382,7 @@ function buildS2S3(edges: NetworkEdgeDefinition[], junctions: JunctionDefinition
       district: 'commercial', plan: m1Split.plan, vertical: flat,
       barrierGaps: [gap(-1, sp1JoinLen, 'J3_MARKET_SPLIT'), gap(1, sp1JoinLen, 'J3_MARKET_SPLIT')],
     },
-    { id: 'marketArcade', profile: 'market11', district: 'commercial', plan: market.plan, vertical: flat },
+    { id: 'marketArcade', profile: 'market11', district: 'commercial', surfaceOverlay: 'cobble', plan: market.plan, vertical: flat },
     {
       id: 'j4RejoinMain', profile: 'market11',
       profileKeys: [{ u: 0, profile: 'market11' }, { u: sp1JoinLen, profile: 'plaza17' }],
@@ -401,7 +403,7 @@ function buildS2S3(edges: NetworkEdgeDefinition[], junctions: JunctionDefinition
         { u: 65, profile: 'plaza17' },
         { u: emb.body.planLen, profile: 'plaza17' },
       ],
-      district: 'waterfront', plan: emb.body.plan, vertical: flat,
+      district: 'waterfront', surfaceOverlay: 'cobble', plan: emb.body.plan, vertical: flat,
     },
     {
       id: 'j4RejoinBranch', profile: 'plaza17',
@@ -426,6 +428,7 @@ function buildS2S3(edges: NetworkEdgeDefinition[], junctions: JunctionDefinition
   edges.push(
     {
       id: 's3WarehouseIn', profile: 'plaza17',
+      barrierTheme: 'harbour',
       profileKeys: [{ u: 0, profile: 'plaza17' }, { u: s3Pre.planLen, profile: 'canal14' }],
       district: 'industrial', plan: s3Pre.plan, vertical: flat,
     },
@@ -435,6 +438,7 @@ function buildS2S3(edges: NetworkEdgeDefinition[], junctions: JunctionDefinition
     },
     {
       id: 's3WarehouseLink', profile: 'canal14',
+      barrierTheme: 'harbour',
       profileKeys: [
         { u: 0, profile: 'canal14' },
         { u: 25, profile: 'canal14' },
@@ -530,7 +534,7 @@ function buildS4(edges: NetworkEdgeDefinition[], junctions: JunctionDefinition[]
     {
       id: 'canalUnderpass', profile: 'street12', district: 'industrial', plan: underpass.plan,
       vertical: { startY: 0, segments: verticalDipOffset(underpass.planLen, -4.5, 0.095, 140, 560, 4) },
-      tunnels: [{ startU: 104, endU: 194 }],
+      tunnels: [{ startU: 104, endU: 194, archHeadroom: 6.4, tunnelTheme: 'masonry', accentA: 0xffc66e, accentB: 0xffa84c }],
     },
     {
       id: 'j7RejoinMain', profile: 'street12',
@@ -649,6 +653,7 @@ function buildS5S6(edges: NetworkEdgeDefinition[], junctions: JunctionDefinition
     ],
     slabThickness: 1.0,
     district: 'waterfront',
+    surfaceOverlay: 'cobble',
     plan: s5.plan,
     vertical: { startY: 0, segments: s5VertSegs },
     jumps: [{ startU: s5CrestU - 0.5, endU: s5CrestU + crestLen + 0.5 }],

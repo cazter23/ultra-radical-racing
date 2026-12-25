@@ -324,21 +324,57 @@ export function emitYotsubaConcourseAndPlaza(
   addPlazaChicaneDressing(h, batches, route, low);
 }
 
-/** Crew display cars parked around S5 Civic Plaza terraces & the Clock Tower apron. */
+/** Crew display & street-parked cars around S5 Civic Plaza terraces, S4 Overpass apron & S6 Twilight Return (14+ cars). */
 export function yotsubaPlazaCars(route: NetworkRoute): DisplayCar[] {
   const [apex, redshift, pixel] = CREWS;
-  const spots: readonly DisplayCar[] = [
+  const crews = [apex, pixel, redshift] as const;
+  const models = ['shinkai-rs', 'kanjo-r', 'strada-evo', 'solstice-lm', 'vector-s', 'breaker-gt'] as const;
+  const spots: DisplayCar[] = [
     { x: 146, y: 0.14, z: 76, yaw: -0.55, crew: apex, modelId: 'shinkai-rs', wing: 'gt', groupKey: 'y-plaza' },
     { x: 158, y: 0.14, z: 86, yaw: -0.48, crew: pixel, modelId: 'kanjo-r', wing: 'ducktail', groupKey: 'y-plaza' },
     { x: 108, y: 0.14, z: 116, yaw: 0.65, crew: redshift, modelId: 'strada-evo', wing: 'gt', groupKey: 'y-plaza' },
     { x: 116, y: 0.14, z: 126, yaw: 0.58, crew: apex, modelId: 'solstice-lm', wing: 'gt', groupKey: 'y-plaza' },
     { x: 142, y: 0.14, z: 154, yaw: 2.35, crew: pixel, modelId: 'vector-s', wing: 'gt', groupKey: 'y-plaza' },
     { x: 154, y: 0.14, z: 162, yaw: 2.42, crew: redshift, modelId: 'breaker-gt', wing: 'ducktail', groupKey: 'y-plaza' },
+    { x: 96, y: 0.14, z: 92, yaw: 0.42, crew: apex, modelId: 'velox-gt', wing: 'gt', groupKey: 'y-plaza-2' },
+    { x: 104, y: 0.14, z: 102, yaw: 0.48, crew: pixel, modelId: 'apex-v8', wing: 'ducktail', groupKey: 'y-plaza-2' },
+    { x: 124, y: 0.14, z: 86, yaw: -0.35, crew: redshift, modelId: 'shinkai-rs', wing: 'gt', groupKey: 'y-plaza-2' },
+    { x: 134, y: 0.14, z: 138, yaw: 1.95, crew: apex, modelId: 'kanjo-r', wing: 'ducktail', groupKey: 'y-plaza-2' },
   ];
-  return spots.filter(c => isClearOfYotsubaRoads(route, c.x, 1.0, c.z, 3.6, 5.5));
+  const streetAnchors: readonly [string, number, -1 | 1][] = [
+    ['s6TwilightReturn', 48, -1],
+    ['s6TwilightReturn', 86, -1],
+    ['s6TwilightReturn', 124, 1],
+    ['s6TwilightReturn', 162, 1],
+    ['s5PlazaChicane', 64, -1],
+    ['s5PlazaChicane', 112, -1],
+    ['s5PlazaChicane', 196, 1],
+    ['s5PlazaChicane', 236, 1],
+  ];
+  streetAnchors.forEach(([edgeId, u, side], i) => {
+    const e = route.edgeById(edgeId);
+    if (!e) return;
+    const f = edgeFrame(e, Math.min(e.length - 8, u), 0.56, 0.56);
+    if (f.y > 1.2 || f.y < -1.0) return;
+    const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 3.4);
+    const x = f.x + f.rx * lat;
+    const z = f.z + f.rz * lat;
+    if (!isClearOfYotsubaRoads(route, x, 1.0, z, 2.6, 5.5)) return;
+    spots.push({
+      x,
+      y: 0.12,
+      z,
+      yaw: headingOf(f.tx, f.tz),
+      crew: crews[i % crews.length],
+      modelId: models[i % models.length],
+      wing: i % 2 === 0 ? 'gt' : 'ducktail',
+      groupKey: `y-street-${i % 2}`,
+    });
+  });
+  return spots.filter(c => isClearOfYotsubaRoads(route, c.x, 1.0, c.z, 2.5, 5.5));
 }
 
-/** Concourse platform & Civic Plaza spectators for gfx=high (empty on gfx=low). */
+/** Concourse platform, Civic Plaza & S6 Twilight Return spectators for gfx=high (empty on gfx=low). */
 export function yotsubaSpectators(route: NetworkRoute, low: boolean): KuroganeFigure[] {
   if (low) return [];
   const poses: KuroganeFigure['pose'][] = ['stand', 'cheer', 'film', 'lean', 'point'];
@@ -362,23 +398,43 @@ export function yotsubaSpectators(route: NetworkRoute, low: boolean): KuroganeFi
     }
   }
 
-  // 2. Golden-hour commuters & race fans gathered on S5 Civic Plaza terraces around the Clock Tower
+  // 2. Golden-hour commuters & race fans gathered on S5 Civic Plaza terraces & S6 Twilight Return
   const plazaGroups: readonly [number, number, number][] = [
     [174, 72, -1.2], [130, 102, 0.8], [122, 146, -0.4],
     [152, 82, -0.6], [110, 122, 0.9], [146, 158, 2.2],
+    [98, 98, 0.5], [132, 134, 1.8], [164, 118, -1.5],
   ];
   for (let gi = 0; gi < plazaGroups.length; gi++) {
     const [gx, gz, gyaw] = plazaGroups[gi];
     for (let k = 0; k < 4; k++) {
       const fx = gx + ((k % 2) * 2 - 1) * 1.4;
       const fz = gz + (Math.floor(k / 2) * 2 - 1) * 1.6;
-      if (!isClearOfYotsubaRoads(route, fx, 1.0, fz, 2.6, 5.5)) continue;
+      if (!isClearOfYotsubaRoads(route, fx, 1.0, fz, 2.4, 5.5)) continue;
       list.push({
         x: fx,
         y: 0.15,
         z: fz,
         yaw: gyaw + (k - 1.5) * 0.25,
         pose: poses[(gi * 3 + k) % poses.length],
+      });
+    }
+  }
+  const s6 = route.edgeById('s6TwilightReturn');
+  if (s6) {
+    for (let i = 0; i < 14; i++) {
+      const f = edgeFrame(s6, Math.min(s6.length - 10, 32 + i * 16), 0.56, 0.56);
+      if (f.y > 1.2 || f.y < -1.0) continue;
+      const side = i % 2 === 0 ? -1 : 1;
+      const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 2.2);
+      const fx = f.x + f.rx * lat;
+      const fz = f.z + f.rz * lat;
+      if (!isClearOfYotsubaRoads(route, fx, 1.0, fz, 1.8, 4.5)) continue;
+      list.push({
+        x: fx,
+        y: 0.15,
+        z: fz,
+        yaw: headingOf(f.tx, f.tz) + (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5),
+        pose: poses[i % poses.length],
       });
     }
   }

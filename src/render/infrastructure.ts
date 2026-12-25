@@ -9,6 +9,9 @@ import { cityAccent } from './buildingMaterials';
 import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
 import type { CityBatches } from './cityKit';
+import { applyTunnelVaultShader } from './surfaceShader';
+import { createWaterMaterial } from './waterShader';
+import type { RoadSurfaceTheme, TunnelTheme } from '../track/route';
 
 export interface RouteFrame {
   x: number;
@@ -63,6 +66,10 @@ export interface NeonTunnelOptions {
   portalStyle?: 'default' | 'architectural' | 'external';
   /** Number of green downward lane-status indicators on each overhead board (default 3). */
   laneCount?: number;
+  /** Optional vault apex headroom above road surface in metres (default 9.4; use ~6.6 for shallow cut-and-cover underpasses). */
+  archHeadroom?: number;
+  /** Architectural tunnel archetype ('cyber' | 'immersed' | 'masonry'). Defaults to 'cyber'. */
+  tunnelTheme?: TunnelTheme;
 }
 
 export interface JumpDressingSpec {
@@ -76,6 +83,8 @@ export interface JumpDressingSpec {
   accentHex?: number;
   /** Secondary accent colour (default hot magenta 0xff36c6). */
   altHex?: number;
+  /** Per-circuit visual architecture theme (defaults to 'cyber'). */
+  theme?: RoadSurfaceTheme;
 }
 
 export interface SeawallPoint {
@@ -180,13 +189,27 @@ export function emitNeonTunnel(
   options?: NeonTunnelOptions,
 ) {
   if (frames.length < 3) return;
-  const archSegs = 12;
-  const wallRise = 2.6; // vertical side wall height before arch springs
-  const archHeadroom = 9.4; // apex height above road surface
+  const theme: TunnelTheme = options?.tunnelTheme ?? 'cyber';
+  const isImmersed = theme === 'immersed';
+  const isMasonry = theme === 'masonry';
+  const archSegs = isImmersed ? 10 : 12;
+  const archHeadroom = options?.archHeadroom ?? 9.4; // apex height above road surface
+  const wallRise = isImmersed ? Math.max(4.6, archHeadroom - 1.15) : Math.min(2.6, archHeadroom * 0.32);
 
   const pos: number[] = [];
+  const uv: number[] = [];
   const idx: number[] = [];
   const ringVerts = archSegs + 1;
+  let accumS = 0;
+  const ringS: number[] = [0];
+  for (let f = 1; f < frames.length; f++) {
+    accumS += Math.hypot(
+      frames[f].x - frames[f - 1].x,
+      frames[f].y - frames[f - 1].y,
+      frames[f].z - frames[f - 1].z,
+    );
+    ringS.push(accumS);
+  }
 
   for (let f = 0; f < frames.length; f++) {
     const fr = frames[f];
@@ -196,12 +219,38 @@ export function emitNeonTunnel(
     const halfW = (spanL + spanR) * 0.5;
     const archRise = archHeadroom - wallRise;
 
-    for (let s = 0; s <= archSegs; s++) {
-      // Walk from left base (a = PI) over apex (a = PI/2) to right base (a = 0)
-      const a = Math.PI * (1 - s / archSegs);
-      const lat = mid + Math.cos(a) * halfW;
-      const y = fr.y + (s === 0 || s === archSegs ? 0 : wallRise + Math.sin(a) * archRise);
-      pos.push(fr.x + fr.rx * lat, y, fr.z + fr.rz * lat);
+    if (isImmersed) {
+      // Rectangular Tokyo Port Tunnel box cross-section: kerbed side walkway, vertical ceramic wall,
+      // 45-degree upper corner haunch chamfer, and wide flat acoustic-baffle ceiling.
+      const chamfer = Math.min(1.25, archRise);
+      const profile: readonly [number, number][] = [
+        [-halfW, 0],
+        [-halfW, 0.9],
+        [-halfW, wallRise * 0.52],
+        [-halfW, wallRise],
+        [-halfW + chamfer, archHeadroom],
+        [0, archHeadroom],
+        [halfW - chamfer, archHeadroom],
+        [halfW, wallRise],
+        [halfW, wallRise * 0.52],
+        [halfW, 0.9],
+        [halfW, 0],
+      ];
+      for (let s = 0; s <= archSegs; s++) {
+        const [dLat, dY] = profile[s];
+        const lat = mid + dLat;
+        pos.push(fr.x + fr.rx * lat, fr.y + dY, fr.z + fr.rz * lat);
+        uv.push(ringS[f], s / archSegs);
+      }
+    } else {
+      for (let s = 0; s <= archSegs; s++) {
+        // Walk from left base (a = PI) over apex (a = PI/2) to right base (a = 0)
+        const a = Math.PI * (1 - s / archSegs);
+        const lat = mid + Math.cos(a) * halfW;
+        const y = fr.y + (s === 0 || s === archSegs ? 0 : wallRise + Math.sin(a) * archRise);
+        pos.push(fr.x + fr.rx * lat, y, fr.z + fr.rz * lat);
+        uv.push(ringS[f], s / archSegs);
+      }
     }
   }
 
@@ -213,32 +262,42 @@ export function emitNeonTunnel(
       const b = r0 + s + 1;
       const c = r1 + s;
       const d = r1 + s + 1;
-      idx.push(a, c, b, b, c, d);
+      // Inward-facing winding so interior normals point toward the roadway for clean tunnel shading
+      idx.push(a, b, c, b, d, c);
     }
   }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
 
+  const ringStep = Math.max(1, Math.floor(frames.length / 8));
+  const avgFrameSpacing = frames.length > 1 ? accumS / (frames.length - 1) : 6;
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x58667a,
-    roughness: 0.72,
-    metalness: 0.28,
+    color: 0xffffff,
+    roughness: isMasonry ? 0.86 : isImmersed ? 0.56 : 0.74,
+    metalness: isMasonry ? 0.06 : isImmersed ? 0.14 : 0.16,
     side: THREE.DoubleSide,
   });
+  applyTunnelVaultShader(mat, {
+    ringSpacingM: Math.max(8, ringStep * avgFrameSpacing),
+    accentHex,
+    altHex,
+    low: RENDER.gfxPreset === 'low',
+    tunnelTheme: theme,
+  });
   const vaultMesh = new THREE.Mesh(geo, mat);
+  vaultMesh.name = `tunnel-vault-${theme}`;
   vaultMesh.userData.disposeMaterial = true;
   out.customMeshes.push(vaultMesh);
 
-  // Heavy entrance & exit architectural portal collars + repeating arched HDR neon ceiling rings
-  const ringStep = Math.max(1, Math.floor(frames.length / 8));
+  // Theme-specific interior lighting, ceiling ribs/baffles/jet-fans, and portal headwalls
   for (let f = 0; f < frames.length; f++) {
     const isPortal = f === 0 || f === frames.length - 1;
     if (isPortal && options?.portalStyle === 'external') continue;
     const isRing = isPortal || f % ringStep === 0;
-    if (!isRing) continue;
     const fr = frames[f];
     const yaw = Math.atan2(fr.tx, fr.tz);
     const spanL = fr.leftOuter + 0.85;
@@ -246,126 +305,261 @@ export function emitNeonTunnel(
     const mid = (spanR - spanL) * 0.5;
     const halfW = (spanL + spanR) * 0.5;
     const archRise = archHeadroom - wallRise;
-    const hex = (Math.floor(f / ringStep) % 2 === 0) ? accentHex : altHex;
-    const ringCol = cityAccent(hex, RENDER.neonBrightness * (isPortal ? 1.45 : 1.25), fr.x, fr.z);
 
-    // Segmented glowing light arch tucked just inside the concrete vault roof
-    const lightSegs = 7;
-    for (let k = 0; k < lightSegs; k++) {
-      const t = (k + 0.5) / lightSegs;
-      const a = Math.PI * (0.14 + t * 0.72);
-      const lat = mid + Math.cos(a) * (halfW - 0.35);
-      const ly = fr.y + wallRise + Math.sin(a) * (archRise - 0.35);
-      const segW = (halfW * Math.PI * 0.72) / lightSegs * 0.72;
-      out.glow.push({
-        x: fr.x + fr.rx * lat,
-        y: ly,
-        z: fr.z + fr.rz * lat,
-        yaw,
-        sx: segW,
-        sy: isPortal ? 0.32 : 0.2,
-        sz: isPortal ? 0.55 : 0.24,
-        color: ringCol,
-      });
-    }
-
-    // Thick sunlit architectural concrete/steel portal frame pillars at entrance & exit
-    if (isPortal) {
-      for (const lat of [-spanL - 0.4, spanR + 0.4]) {
-        out.dark.push({
+    if (isImmersed && !isPortal && f % 2 === 0 && f + 1 < frames.length) {
+      // Continuous twin linear ceiling light troffers along the rectangular bay tube
+      const segLen = Math.max(3.2, (ringS[Math.min(frames.length - 1, f + 2)] - ringS[f]) * 0.72);
+      const warmTroffer = glow(0xffe7b8, RENDER.neonBrightness * 1.18);
+      const coolTroffer = glow(0xd8f0ff, RENDER.neonBrightness * 1.12);
+      for (const side of [-1, 1] as const) {
+        const lat = mid + side * (halfW * 0.52);
+        out.glow.push({
           x: fr.x + fr.rx * lat,
-          y: fr.y + archHeadroom * 0.48,
+          y: fr.y + archHeadroom - 0.24,
           z: fr.z + fr.rz * lat,
           yaw,
-          sx: 1.5,
-          sy: archHeadroom * 0.96,
+          sx: 0.42,
+          sy: 0.14,
+          sz: segLen,
+          color: side < 0 ? warmTroffer : coolTroffer,
+        });
+      }
+    }
+
+    if (!isRing) continue;
+    const hex = Math.floor(f / ringStep) % 2 === 0 ? accentHex : altHex;
+    const ringCol = cityAccent(hex, RENDER.neonBrightness * (isPortal ? 1.45 : 1.25), fr.x, fr.z);
+
+    if (isImmersed) {
+      // Dark-steel overhead acoustic ventilation baffle & suspended jet-fan housing on flat ceiling
+      if (!isPortal) {
+        out.dark.push({
+          x: fr.x + fr.rx * mid,
+          y: fr.y + archHeadroom - 0.32,
+          z: fr.z + fr.rz * mid,
+          yaw,
+          sx: halfW * 1.68,
+          sy: 0.44,
+          sz: 0.55,
+        });
+        out.dark.push({
+          x: fr.x + fr.rx * mid,
+          y: fr.y + archHeadroom - 0.82,
+          z: fr.z + fr.rz * mid,
+          yaw,
+          sx: 1.4,
+          sy: 0.65,
           sz: 2.2,
         });
       }
-      out.dark.push({
-        x: fr.x + fr.rx * mid,
-        y: fr.y + archHeadroom + 0.65,
-        z: fr.z + fr.rz * mid,
-        yaw,
-        sx: halfW * 2 + 2.4,
-        sy: 1.5,
-        sz: 2.4,
-      });
+    } else if (isMasonry) {
+      // Riveted dark-iron overhead cross-girder + warm antique amber wall sconces along granite piers (NO neon arch!)
+      const sconceCol = glow(0xffb85c, RENDER.neonBrightness * 1.22);
+      if (!isPortal) {
+        out.dark.push({
+          x: fr.x + fr.rx * mid,
+          y: fr.y + archHeadroom - 0.36,
+          z: fr.z + fr.rz * mid,
+          yaw,
+          sx: halfW * 1.38,
+          sy: 0.38,
+          sz: 0.48,
+        });
+      }
+      for (const side of [-1, 1] as const) {
+        const lat = mid + side * (halfW - 0.34);
+        out.dark.push({
+          x: fr.x + fr.rx * lat,
+          y: fr.y + wallRise + 0.55,
+          z: fr.z + fr.rz * lat,
+          yaw,
+          sx: 0.32,
+          sy: 0.58,
+          sz: 0.42,
+        });
+        out.glow.push({
+          x: fr.x + fr.rx * (lat - side * 0.16),
+          y: fr.y + wallRise + 0.58,
+          z: fr.z + fr.rz * (lat - side * 0.16),
+          yaw,
+          sx: 0.16,
+          sy: 0.36,
+          sz: 0.32,
+          color: sconceCol,
+        });
+      }
+    } else {
+      // 'cyber': Segmented glowing light arch tucked just inside the concrete vault roof + ceiling jet-fan pod
+      const lightSegs = 7;
+      for (let k = 0; k < lightSegs; k++) {
+        const t = (k + 0.5) / lightSegs;
+        const a = Math.PI * (0.14 + t * 0.72);
+        const lat = mid + Math.cos(a) * (halfW - 0.35);
+        const ly = fr.y + wallRise + Math.sin(a) * (archRise - 0.35);
+        const segW = ((halfW * Math.PI * 0.72) / lightSegs) * 0.72;
+        out.glow.push({
+          x: fr.x + fr.rx * lat,
+          y: ly,
+          z: fr.z + fr.rz * lat,
+          yaw,
+          sx: segW,
+          sy: isPortal ? 0.32 : 0.2,
+          sz: isPortal ? 0.55 : 0.24,
+          color: ringCol,
+        });
+      }
+      if (!isPortal) {
+        for (const side of [-1, 1] as const) {
+          out.dark.push({
+            x: fr.x + fr.rx * (mid + side * 2.4),
+            y: fr.y + archHeadroom - 0.88,
+            z: fr.z + fr.rz * (mid + side * 2.4),
+            yaw,
+            sx: 0.95,
+            sy: 0.72,
+            sz: 2.1,
+          });
+        }
+      }
+    }
 
-      // M4: Upgraded architectural portal headwalls, angled wing fins, and overhead LED lane-status boards
-      if (options?.portalStyle === 'architectural') {
-        const concrete = new THREE.Color(0xc8ced8);
-        const headW = Math.max(18.5, halfW * 2 + 4.4);
-        // Sunlit precast concrete headwall crown (y = 9.4..11.2 m)
+    // Thick sunlit architectural concrete/stone/steel portal frame pillars at entrance & exit
+    if (isPortal) {
+      if (isMasonry) {
+        // Warm dressed-granite & red-brick canal underpass portal headwall (no modern concrete truss!)
+        const granite = new THREE.Color(0xc6bfb0);
+        const brick = new THREE.Color(0x964a38);
+        const headW = Math.max(17.5, halfW * 2 + 4.0);
+        for (const side of [-1, 1] as const) {
+          const lat = side < 0 ? -spanL - 0.9 : spanR + 0.9;
+          out.containers.push({
+            x: fr.x + fr.rx * lat,
+            y: fr.y + archHeadroom * 0.55,
+            z: fr.z + fr.rz * lat,
+            yaw,
+            sx: 1.9,
+            sy: archHeadroom * 1.12,
+            sz: 3.8,
+            color: granite,
+          });
+        }
         out.containers.push({
           x: fr.x + fr.rx * mid,
-          y: fr.y + archHeadroom + 1.05,
+          y: fr.y + archHeadroom + 0.85,
           z: fr.z + fr.rz * mid,
           yaw,
           sx: headW,
-          sy: 1.85,
-          sz: 4.5,
-          color: concrete,
+          sy: 1.75,
+          sz: 3.9,
+          color: brick,
         });
-        // Flanking sunlit buttress piers + angled wing-wall fins strictly outside barriers
-        for (const side of [-1, 1] as const) {
-          const lat = side < 0 ? -spanL - 1.15 : spanR + 1.15;
-          out.containers.push({
+        out.containers.push({
+          x: fr.x + fr.rx * mid,
+          y: fr.y + archHeadroom + 1.85,
+          z: fr.z + fr.rz * mid,
+          yaw,
+          sx: headW + 0.8,
+          sy: 0.42,
+          sz: 4.3,
+          color: granite,
+        });
+      } else {
+        for (const lat of [-spanL - 0.4, spanR + 0.4]) {
+          out.dark.push({
             x: fr.x + fr.rx * lat,
-            y: fr.y + 5.6,
+            y: fr.y + archHeadroom * 0.48,
             z: fr.z + fr.rz * lat,
             yaw,
-            sx: 1.8,
-            sy: 11.2,
-            sz: 4.4,
-            color: concrete,
-          });
-          out.fins.push({
-            x: fr.x + fr.rx * (lat + side * 1.15),
-            y: fr.y + 5.2,
-            z: fr.z + fr.rz * (lat + side * 1.15),
-            yaw: yaw + (side < 0 ? Math.PI : 0),
-            sx: 1.4,
-            sy: 9.8,
-            sz: 3.8,
+            sx: 1.5,
+            sy: archHeadroom * 0.96,
+            sz: 2.2,
           });
         }
-        // Steel truss fascia beam across portal brow
-        out.trusses.push({
-          x: fr.x + fr.rx * mid,
-          y: fr.y + archHeadroom + 0.2,
-          z: fr.z + fr.rz * mid,
-          yaw,
-          sx: headW * 0.9,
-          sy: 0.95,
-          sz: 1.2,
-        });
-        // Overhead LED lane-status board hung at y0 + 6.4 m (clear of cars and chase camera)
-        const boardW = 7.5;
-        const boardY = fr.y + 6.4;
         out.dark.push({
           x: fr.x + fr.rx * mid,
-          y: boardY,
+          y: fr.y + archHeadroom + 0.65,
           z: fr.z + fr.rz * mid,
           yaw,
-          sx: boardW,
-          sy: 1.1,
-          sz: 0.34,
+          sx: halfW * 2 + 2.4,
+          sy: 1.5,
+          sz: 2.4,
         });
-        const lanes = Math.max(1, options.laneCount ?? 3);
-        const greenLed = glow(0x28ff88, RENDER.neonBrightness * 1.35);
-        for (let l = 0; l < lanes; l++) {
-          const lLat = mid + ((l - (lanes - 1) * 0.5) * (boardW * 0.72)) / Math.max(1, lanes - 1 || 1);
-          out.glow.push({
-            x: fr.x + fr.rx * lLat,
-            y: boardY,
-            z: fr.z + fr.rz * lLat,
+
+        // M4: Upgraded architectural portal headwalls, angled wing fins, and overhead LED lane-status boards
+        if (options?.portalStyle === 'architectural') {
+          const concrete = new THREE.Color(isImmersed ? 0xd0d6dc : 0xc8ced8);
+          const headW = Math.max(18.5, halfW * 2 + 4.4);
+          // Sunlit precast concrete headwall crown
+          out.containers.push({
+            x: fr.x + fr.rx * mid,
+            y: fr.y + archHeadroom + 1.05,
+            z: fr.z + fr.rz * mid,
             yaw,
-            sx: 0.55,
-            sy: 0.55,
-            sz: 0.42,
-            color: greenLed,
+            sx: headW,
+            sy: 1.85,
+            sz: 4.5,
+            color: concrete,
           });
+          // Flanking sunlit buttress piers + angled wing-wall fins strictly outside barriers
+          for (const side of [-1, 1] as const) {
+            const lat = side < 0 ? -spanL - 1.15 : spanR + 1.15;
+            out.containers.push({
+              x: fr.x + fr.rx * lat,
+              y: fr.y + 5.6,
+              z: fr.z + fr.rz * lat,
+              yaw,
+              sx: 1.8,
+              sy: 11.2,
+              sz: 4.4,
+              color: concrete,
+            });
+            out.fins.push({
+              x: fr.x + fr.rx * (lat + side * 1.15),
+              y: fr.y + 5.2,
+              z: fr.z + fr.rz * (lat + side * 1.15),
+              yaw: yaw + (side < 0 ? Math.PI : 0),
+              sx: 1.4,
+              sy: 9.8,
+              sz: 3.8,
+            });
+          }
+          // Steel truss fascia beam across portal brow
+          out.trusses.push({
+            x: fr.x + fr.rx * mid,
+            y: fr.y + archHeadroom + 0.2,
+            z: fr.z + fr.rz * mid,
+            yaw,
+            sx: headW * 0.9,
+            sy: 0.95,
+            sz: 1.2,
+          });
+          // Overhead LED lane-status board hung at y0 + 6.4 m (clear of cars and chase camera)
+          const boardW = 7.5;
+          const boardY = fr.y + 6.4;
+          out.dark.push({
+            x: fr.x + fr.rx * mid,
+            y: boardY,
+            z: fr.z + fr.rz * mid,
+            yaw,
+            sx: boardW,
+            sy: 1.1,
+            sz: 0.34,
+          });
+          const lanes = Math.max(1, options.laneCount ?? 3);
+          const greenLed = glow(0x28ff88, RENDER.neonBrightness * 1.35);
+          for (let l = 0; l < lanes; l++) {
+            const lLat = mid + ((l - (lanes - 1) * 0.5) * (boardW * 0.72)) / Math.max(1, lanes - 1 || 1);
+            out.glow.push({
+              x: fr.x + fr.rx * lLat,
+              y: boardY,
+              z: fr.z + fr.rz * lLat,
+              yaw,
+              sx: 0.55,
+              sy: 0.55,
+              sz: 0.42,
+              color: greenLed,
+            });
+          }
         }
       }
     }
@@ -585,99 +779,181 @@ export function emitHarbourIndustrialYard(out: CityBatches, plot: HarbourYardPlo
  * landing-zone runway edge strobes/pylons strictly outside C1a barrier lines. 0 new draw calls.
  */
 export function emitJumpDressing(out: CityBatches, spec: JumpDressingSpec) {
-  const accentHex = spec.accentHex ?? 0x00e8ff;
-  const altHex = spec.altHex ?? 0xff36c6;
-  const cyanCol = cityAccent(accentHex, RENDER.neonBrightness * 1.35);
-  const magCol = cityAccent(altHex, RENDER.neonBrightness * 1.35);
-  const amberCol = glow(0xff9a28, RENDER.neonBrightness * 1.3);
+  const theme: RoadSurfaceTheme = spec.theme ?? 'cyber';
+  const isCyberHolo = theme === 'cyber' || theme === 'metro';
+  const accentHex =
+    theme === 'touge' ? 0xff4c3b
+    : theme === 'harbour' ? 0xf5a623
+    : theme === 'dam' ? 0xffa638
+    : theme === 'metro' ? 0xeab308
+    : theme === 'wangan' ? 0xffbe46
+    : theme === 'heritage' ? 0xffcf78
+    : theme === 'industrial' ? 0xff6e1f
+    : (spec.accentHex ?? 0x00e8ff);
+  const altHex =
+    theme === 'touge' ? 0xf4f7fb
+    : theme === 'harbour' ? 0x1b3452
+    : theme === 'dam' ? 0xffe090
+    : theme === 'metro' ? 0xf4f8fc
+    : theme === 'wangan' ? 0xe2f2ff
+    : theme === 'heritage' ? 0xb84232
+    : theme === 'industrial' ? 0xffbe2e
+    : (spec.altHex ?? 0xff36c6);
+
+  const primaryCol = isCyberHolo
+    ? cityAccent(accentHex, RENDER.neonBrightness * 1.35)
+    : glow(accentHex, Math.max(1.1, RENDER.neonBrightness * 1.25));
+  const secondaryCol = isCyberHolo
+    ? cityAccent(altHex, RENDER.neonBrightness * 1.35)
+    : glow(altHex, Math.max(1.05, RENDER.neonBrightness * 1.15));
+  const amberCol = glow(0xff9a28, Math.max(1.1, RENDER.neonBrightness * 1.25));
+  const panelA = new THREE.Color(
+    theme === 'heritage' ? 0xeee5d3
+    : theme === 'touge' ? 0xd83636
+    : theme === 'industrial' || theme === 'harbour' || theme === 'dam' ? 0xe8a820
+    : theme === 'wangan' ? 0xd8e2ec
+    : 0xc8ced8,
+  );
+  const panelB = new THREE.Color(
+    theme === 'heritage' ? 0xb84232
+    : theme === 'touge' ? 0xf2f6fa
+    : theme === 'industrial' ? 0x5c3a2c
+    : theme === 'harbour' ? 0x1e3854
+    : theme === 'dam' ? 0x626b76
+    : 0x384250,
+  );
 
   // 1. Paired approach distance marker boards (e.g. 100 m, 50 m, JUMP lip)
   for (let i = 0; i < spec.approachFrames.length; i++) {
     const fr = spec.approachFrames[i];
     const yaw = Math.atan2(fr.tx, fr.tz);
+    const isLip = i === spec.approachFrames.length - 1;
     for (const side of [-1, 1] as const) {
       const lat = side < 0 ? -(fr.leftOuter + 0.95) : fr.rightOuter + 0.95;
       const bx = fr.x + fr.rx * lat;
       const bz = fr.z + fr.rz * lat;
-      // Steel post
       out.dark.push({ x: bx, y: fr.y + 1.55, z: bz, yaw, sx: 0.18, sy: 3.1, sz: 0.18 });
-      // Marker board backing + holo upward-chevron face (Variant 2)
-      out.dark.push({ x: bx, y: fr.y + 2.6, z: bz, yaw, sx: 1.6, sy: 2.4, sz: 0.16 });
-      out.signs.push({
-        x: bx - fr.tx * 0.12,
-        y: fr.y + 2.6,
-        z: bz - fr.tz * 0.12,
-        yaw: yaw + Math.PI,
-        sx: 1.48,
-        sy: 2.24,
-        sz: 0.08,
-        color: cityAccent(i === spec.approachFrames.length - 1 ? altHex : accentHex, 1, bx, bz),
-        variant: 2,
-      });
-      // Top warning beacon bar
-      out.glow.push({
-        x: bx,
-        y: fr.y + 3.9,
-        z: bz,
-        yaw,
-        sx: 1.6,
-        sy: 0.16,
-        sz: 0.22,
-        color: i === spec.approachFrames.length - 1 ? magCol : amberCol,
-      });
+      if (isCyberHolo) {
+        out.dark.push({ x: bx, y: fr.y + 2.6, z: bz, yaw, sx: 1.6, sy: 2.4, sz: 0.16 });
+        out.signs.push({
+          x: bx - fr.tx * 0.12,
+          y: fr.y + 2.6,
+          z: bz - fr.tz * 0.12,
+          yaw: yaw + Math.PI,
+          sx: 1.48,
+          sy: 2.24,
+          sz: 0.08,
+          color: cityAccent(isLip ? altHex : accentHex, 1, bx, bz),
+          variant: 2,
+        });
+        out.glow.push({
+          x: bx,
+          y: fr.y + 3.9,
+          z: bz,
+          yaw,
+          sx: 1.6,
+          sy: 0.16,
+          sz: 0.22,
+          color: isLip ? secondaryCol : amberCol,
+        });
+      } else {
+        // Non-cyber physical striped metal / timber / enamel approach board (zero holo leaks)
+        out.containers.push({ x: bx, y: fr.y + 2.45, z: bz, yaw, sx: 1.45, sy: 2.1, sz: 0.16, color: panelA });
+        for (const barY of [1.85, 2.45, 3.05]) {
+          out.containers.push({ x: bx - fr.tx * 0.09, y: fr.y + barY, z: bz - fr.tz * 0.09, yaw, sx: 1.24, sy: 0.24, sz: 0.06, color: panelB });
+        }
+        out.glow.push({
+          x: bx,
+          y: fr.y + 3.68,
+          z: bz,
+          yaw,
+          sx: theme === 'heritage' ? 0.42 : 0.9,
+          sy: theme === 'heritage' ? 0.48 : 0.2,
+          sz: theme === 'heritage' ? 0.42 : 0.24,
+          color: isLip ? primaryCol : amberCol,
+        });
+      }
     }
   }
 
-  // 2. Angled launch-lip chevron pylons framing the crest
+  // 2. Launch-lip framing towers / pylons tailored per circuit architecture
   const lf = spec.launchFrame;
   const lyaw = Math.atan2(lf.tx, lf.tz);
   for (const side of [-1, 1] as const) {
     const lat = side < 0 ? -(lf.leftOuter + 1.05) : lf.rightOuter + 1.05;
     const px = lf.x + lf.rx * lat;
     const pz = lf.z + lf.rz * lat;
-    out.fins.push({
-      x: px,
-      y: lf.y + 2.6,
-      z: pz,
-      yaw: lyaw + (side < 0 ? Math.PI : 0),
-      sx: 1.0,
-      sy: 5.2,
-      sz: 2.2,
-    });
-    out.signs.push({
-      x: px - lf.tx * 0.2,
-      y: lf.y + 3.1,
-      z: pz - lf.tz * 0.2,
-      yaw: lyaw + Math.PI,
-      sx: 1.25,
-      sy: 3.4,
-      sz: 0.12,
-      color: cityAccent(side < 0 ? accentHex : altHex, 1, px, pz),
-      variant: 2,
-    });
-    out.glow.push({
-      x: px,
-      y: lf.y + 2.8,
-      z: pz,
-      yaw: lyaw,
-      sx: 0.22,
-      sy: 4.6,
-      sz: 0.28,
-      color: side < 0 ? cyanCol : magCol,
-    });
+    if (isCyberHolo) {
+      out.fins.push({
+        x: px,
+        y: lf.y + 2.6,
+        z: pz,
+        yaw: lyaw + (side < 0 ? Math.PI : 0),
+        sx: 1.0,
+        sy: 5.2,
+        sz: 2.2,
+      });
+      out.signs.push({
+        x: px - lf.tx * 0.2,
+        y: lf.y + 3.1,
+        z: pz - lf.tz * 0.2,
+        yaw: lyaw + Math.PI,
+        sx: 1.25,
+        sy: 3.4,
+        sz: 0.12,
+        color: cityAccent(side < 0 ? accentHex : altHex, 1, px, pz),
+        variant: 2,
+      });
+      out.glow.push({
+        x: px,
+        y: lf.y + 2.8,
+        z: pz,
+        yaw: lyaw,
+        sx: 0.22,
+        sy: 4.6,
+        sz: 0.28,
+        color: side < 0 ? primaryCol : secondaryCol,
+      });
+    } else if (theme === 'heritage') {
+      // Historic canal drawbridge bascule stone-and-iron towers with brass lantern crowns
+      out.containers.push({ x: px, y: lf.y + 1.5, z: pz, yaw: lyaw, sx: 1.25, sy: 3.0, sz: 1.45, color: new THREE.Color(0xbcb5a6) });
+      out.dark.push({ x: px, y: lf.y + 4.1, z: pz, yaw: lyaw, sx: 0.85, sy: 2.4, sz: 0.85 });
+      out.containers.push({ x: px, y: lf.y + 5.4, z: pz, yaw: lyaw, sx: 1.05, sy: 0.24, sz: 1.05, color: new THREE.Color(0xcfa14e) });
+      out.glow.push({ x: px, y: lf.y + 5.85, z: pz, yaw: lyaw, sx: 0.56, sy: 0.68, sz: 0.56, color: primaryCol });
+    } else if (theme === 'industrial' || theme === 'harbour') {
+      // Riveted steel conveyor / port-crane truss launch towers with hazard beacons
+      out.trusses.push({ x: px, y: lf.y + 3.0, z: pz, yaw: lyaw, sx: 1.15, sy: 6.0, sz: 1.15 });
+      out.containers.push({ x: px, y: lf.y + 0.6, z: pz, yaw: lyaw, sx: 1.5, sy: 1.2, sz: 1.5, color: panelB });
+      out.containers.push({ x: px, y: lf.y + 4.8, z: pz, yaw: lyaw, sx: 1.28, sy: 0.9, sz: 1.28, color: panelA });
+      out.glow.push({ x: px, y: lf.y + 6.25, z: pz, yaw: lyaw, sx: 0.48, sy: 0.44, sz: 0.48, color: primaryCol });
+    } else if (theme === 'dam') {
+      // Heavy chamfered hydro-concrete sluice piers + sodium spillway beacon bars
+      out.containers.push({ x: px, y: lf.y + 2.6, z: pz, yaw: lyaw, sx: 1.4, sy: 5.2, sz: 1.8, color: new THREE.Color(0x929aa4) });
+      out.dark.push({ x: px, y: lf.y + 5.35, z: pz, yaw: lyaw, sx: 1.55, sy: 0.35, sz: 1.95 });
+      out.glow.push({ x: px, y: lf.y + 4.4, z: pz, yaw: lyaw, sx: 1.48, sy: 0.32, sz: 0.5, color: primaryCol });
+    } else {
+      // 'touge' & 'wangan': clean bridge/expressway twin steel pylons + high-vis chevron beacons
+      out.containers.push({ x: px, y: lf.y + 2.8, z: pz, yaw: lyaw, sx: 0.85, sy: 5.6, sz: 0.95, color: theme === 'touge' ? new THREE.Color(0xc83228) : new THREE.Color(0xc8d2de) });
+      out.dark.push({ x: px, y: lf.y + 0.45, z: pz, yaw: lyaw, sx: 1.2, sy: 0.9, sz: 1.2 });
+      out.glow.push({ x: px, y: lf.y + 5.4, z: pz, yaw: lyaw, sx: 0.96, sy: 0.42, sz: 0.96, color: primaryCol });
+    }
   }
 
-  // 3. Landing-zone runway edge strobes / pylons along the descent ramp
-  const concrete = new THREE.Color(0xc8ced8);
+  // 3. Landing-zone runway edge markers along the descent ramp
+  const postCol =
+    theme === 'heritage' ? new THREE.Color(0xbcb5a6)
+    : theme === 'industrial' ? new THREE.Color(0x52565e)
+    : theme === 'dam' ? new THREE.Color(0x8e96a0)
+    : new THREE.Color(0xc8ced8);
   for (let i = 0; i < spec.landingFrames.length; i++) {
     const fr = spec.landingFrames[i];
     const yaw = Math.atan2(fr.tx, fr.tz);
-    const col = i % 2 === 0 ? cyanCol : magCol;
+    const col = i % 2 === 0 ? primaryCol : (theme === 'heritage' ? primaryCol : secondaryCol);
     for (const side of [-1, 1] as const) {
       const lat = side < 0 ? -(fr.leftOuter + 0.65) : fr.rightOuter + 0.65;
       const px = fr.x + fr.rx * lat;
       const pz = fr.z + fr.rz * lat;
-      out.containers.push({ x: px, y: fr.y + 1.1, z: pz, yaw, sx: 0.56, sy: 2.2, sz: 0.56, color: concrete });
+      out.containers.push({ x: px, y: fr.y + 1.1, z: pz, yaw, sx: 0.56, sy: 2.2, sz: 0.56, color: postCol });
       out.glow.push({ x: px, y: fr.y + 2.15, z: pz, yaw, sx: 0.62, sy: 0.3, sz: 0.62, color: col });
     }
   }
@@ -695,8 +971,7 @@ export function emitWaterfrontBay(out: CityBatches, spec: WaterfrontBaySpec) {
   const waterY = spec.waterY ?? -1.8;
   const promY = spec.promenadeY ?? 0.0;
 
-  // 1. Open bay water: deep harbour blue with a ripple normal map catching the sky reflection (static,
-  //    no animated shader, so the iGPU cost is one textured plane).
+  // 1. Open bay water: animated multi-octave wave normals, Fresnel sky reflections & sun/neon glint path.
   let waterGeo: THREE.BufferGeometry;
   if (spec.waterPolygon && spec.waterPolygon.length >= 3) {
     // Shape in local XY with y = -z, so rotateX(-PI/2) lands it back on (x, z) facing up.
@@ -710,20 +985,14 @@ export function emitWaterfrontBay(out: CityBatches, spec: WaterfrontBaySpec) {
     waterGeo.translate(spec.waterCenterX, waterY, spec.waterCenterZ);
   }
   planUVs(waterGeo, 26);
-  const normalMap = createWaterNormalTexture();
   const daylight = RENDER.lookPreset === 'daylight';
-  const waterMat = new THREE.MeshStandardMaterial({
-    color: daylight ? 0x1f5f7a : 0x041d28,
-    roughness: daylight ? 0.16 : 0.07,
-    metalness: daylight ? 0.08 : 0.14,
-    normalMap,
-    normalScale: new THREE.Vector2(0.42, 0.42),
-    envMapIntensity: daylight ? 0.95 : 1.45,
-  });
+  const { material: waterMat, syncUniforms } = createWaterMaterial('bay');
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
   waterMesh.name = 'bay-water';
   waterMesh.userData.disposeMaterial = true;
   waterMesh.userData.disposeMaps = true;
+  waterMesh.receiveShadow = true;
+  waterMesh.onBeforeRender = syncUniforms;
   out.customMeshes.push(waterMesh);
 
   // 2. Stepped concrete seawall embankment along the waterfront polyline

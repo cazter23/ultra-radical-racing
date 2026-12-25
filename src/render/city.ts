@@ -47,7 +47,9 @@ import { BIOME_PALETTES } from './lookPresets';
 import { CLEAR, Occupancy, ROAD, STEP, TAKEN, rectPoints } from './cityGrid';
 import { NetworkRoute } from '../track/NetworkRoute';
 import type { DrivingRoute } from '../track/DrivingRoute';
-import { buildNetworkCityGroup } from './networkCity';
+import { cityDecoratorFor } from '../tracks/registry';
+import { getLoadedCircuitArtPlugin, hasCircuitArtLoader, loadCircuitArtPlugin } from './circuitArtRegistry';
+import { buildNetworkCityGroup, clearNetworkPlanCache } from './networkCity';
 
 export { seeded };
 
@@ -726,10 +728,19 @@ export function buildCity(scene: THREE.Scene, track: DrivingRoute) {
   }
 
   if (track instanceof NetworkRoute) {
+    const decorator = cityDecoratorFor(track.definition);
+    const needsLazyLoad = Boolean(decorator && !getLoadedCircuitArtPlugin(decorator) && hasCircuitArtLoader(decorator));
     const netGroup = buildNetworkCityGroup(track, resources);
     tagSunOptOuts(netGroup, resources);
     scene.add(netGroup);
     current = { scene, track, group: netGroup };
+    if (needsLazyLoad) {
+      void loadCircuitArtPlugin(decorator)
+        .then(plugin => {
+          if (plugin && current?.track === track && current?.scene === scene) rebuildCity();
+        })
+        .catch(err => console.warn(`Failed to lazy-load circuit art plugin "${decorator}"`, err));
+    }
     return netGroup;
   }
 
@@ -802,6 +813,7 @@ export function disposeCityBuild() {
 
 /** Disposes all GPU resources held by the city kit, including the shared kit itself. */
 export function disposeCityResources() {
+  clearNetworkPlanCache();
   if (current && resources) {
     current.scene.remove(current.group);
     disposeCityGroup(current.group, resources);

@@ -3,7 +3,9 @@ import { glow } from '../track/trackMesh';
 import type { DocksArea, WaterfrontArea } from '../track/route';
 import { FLOOR, shopName } from './districts';
 import type { CityBatches } from './cityKit';
+import { RENDER } from './renderConfig';
 import { emitPalmTree } from './streetscape';
+import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
 
 const white = 0xfff9e9, steel = 0x354858, glass = 0x36728a, rust = 0xba4531;
 const teal = 0x128585, yellow = 0xfbb738, zinc = 0xb4c2c9, coral = 0xe5634e;
@@ -54,8 +56,18 @@ export class Harbour {
   /** Mark a range for district-specific vertex attributes before finishing the batch. */
   get vertexCount() { return this.positions.length / 3; }
 
-  at(x:number,z:number,yaw=0) {
-    this.frame.makeRotationY(yaw).setPosition(x,0,z);
+  /** Project the structures already in this batch before filling the remaining land. */
+  visitFootprints(mark: (x0:number,z0:number,x1:number,z1:number) => void) {
+    const p = this.positions;
+    for (let i=0; i<this.indices.length; i+=3) {
+      const a=this.indices[i]*3, b=this.indices[i+1]*3, c=this.indices[i+2]*3;
+      mark(Math.min(p[a],p[b],p[c]), Math.min(p[a+2],p[b+2],p[c+2]),
+           Math.max(p[a],p[b],p[c]), Math.max(p[a+2],p[b+2],p[c+2]));
+    }
+  }
+
+  at(x:number,z:number,yaw=0,baseY=0) {
+    this.frame.makeRotationY(yaw).setPosition(x,baseY,z);
   }
 
   private add(g:THREE.BufferGeometry,x:number,y:number,z:number,w:number,h:number,d:number,hex:number,label='',tilt=0,yaw=0) {
@@ -84,6 +96,12 @@ export class Harbour {
   }
   cylinder(x:number,y:number,z:number,w:number,h:number,c:number) {
     this.add(this.drum,x,y,z,w,h,w,c);
+  }
+  cone(x:number,y:number,z:number,w:number,h:number,c:number) {
+    this.add(this.canopy,x,y,z,w,h,w,c);
+  }
+  horizontalTank(x:number,y:number,z:number,diameter:number,length:number,c:number,yaw=0) {
+    this.add(this.drum,x,y,z,diameter,length,diameter,c,'',Math.PI/2,yaw);
   }
   panel(x:number,y:number,z:number,w:number,h:number,label:string,c=0xffffff,yaw=0) {
     const start = this.indices.length;
@@ -266,11 +284,24 @@ export function harbourMesh(data:ReturnType<Harbour['finish']>, drawTile:TileDra
   const material=new THREE.MeshStandardMaterial({
     map,vertexColors:true,alphaTest:cutout?0.45:0,
   });
+  const low = RENDER.gfxPreset === 'low';
+  const rows = options.compact ? Math.max(1, Math.ceil(data.tiles.length / 4)) : 8;
+  material.customProgramCacheKey = () => `harbour-surf-v1-${rows}-${low ? 'l' : 'h'}`;
   material.onBeforeCompile=shader=>{
-    shader.vertexShader='attribute vec2 pbr; varying vec2 vPbr;\n'+
-      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvPbr = pbr;');
-    shader.fragmentShader='varying vec2 vPbr;\n'+shader.fragmentShader
-      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor = vPbr.x;')
+    shader.vertexShader='attribute vec2 pbr;\nvarying vec2 vPbr;\nvarying vec2 vHarbUv;\nvarying vec3 vHarbWorldPos;\nvarying vec3 vHarbWorldNorm;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vPbr = pbr;
+      vHarbUv = uv;
+      vHarbWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      vHarbWorldNorm = normalize(mat3(modelMatrix) * objectNormal);`);
+    shader.fragmentShader='varying vec2 vPbr;\nvarying vec2 vHarbUv;\nvarying vec3 vHarbWorldPos;\nvarying vec3 vHarbWorldNorm;\n'+shader.fragmentShader
+      .replace('#include <common>','#include <common>\n'+URR_SURFACE_GLSL_COMMON)
+      .replace('#include <color_fragment>','#include <color_fragment>\n'+harbourBlankTileColorChunk({
+        uvVar:'vHarbUv', posVar:'vHarbWorldPos', normVar:'vHarbWorldNorm',
+        blankVMin:1 - 1 / rows, theme:'harbour', low,
+      }))
+      .replace('#include <normal_fragment_maps>',URR_NORMAL_BUMP_CHUNK)
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.06, 0.98);')
       .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor = vPbr.y;');
   };
   material.addEventListener('dispose',releaseAtlas);

@@ -42,13 +42,16 @@ it('maps Shinkai landmarks, bay, tunnel and raised deck in race order', () => {
   expect(map.edges.get('skywaySweeper')!).toBeLessThan(map.edges.get('harbourJump')!);
 });
 
-it('previews the actual grid with crew numbers, player paint and solo events', () => {
+it('previews the actual grid with roster names, crew numbers, player paint and solo events', () => {
   const def = tracks.getTrackDef('c1-shinkai-bay');
   const setup = mode.toRaceSetup({ ...choices, trackId: def.id });
   const lineup = startingGrid(def, setup);
-  expect(lineup.map(r => r.name)).toEqual(['REN', 'MIKA', 'YUZU', 'DAICHI', 'SORA', 'YOU']);
-  expect(lineup.slice(0,-1).map(r => r.number)).toEqual(['01','13','404','86','07']);
+  expect(lineup).toHaveLength(6);
+  expect(lineup.at(-1)?.name).toBe('YOU');
   expect(lineup.at(-1)?.car.id).toBe(player.loadout.carId);
+  const rivals = lineup.slice(0, -1);
+  expect(new Set(rivals.map(r => r.name)).size).toBe(5);
+  expect(rivals.every(r => r.number.length > 0 && r.styleLabel.length > 0)).toBe(true);
   const solo = startingGrid(def, { ...setup, entrants: [{ driver: 'player', paint: 0x012345 }] });
   expect(solo).toMatchObject([{ player: true, name: 'YOU', paint: 0x012345 }]);
 });
@@ -77,7 +80,7 @@ it('maps schema defaults and all custom options to an independent grid', () => {
   expect(defaults).toMatchObject({ trackId: 'test', mode: mode.id, difficulty: 'normal', laps: 3 });
   expect(defaults.entrants).toHaveLength(6);
   for (const difficulty of ['easy', 'normal', 'hard'] as const) {
-    for (let rivals = 0; rivals <= 5; rivals++) {
+    for (let rivals = 0; rivals <= 7; rivals++) {
       const setup = mode.toRaceSetup({ ...choices, options: { laps: 7, rivals, difficulty } });
       expect(setup).toMatchObject({ laps: 7, difficulty });
       expect(setup.entrants).toHaveLength(rivals + 1);
@@ -208,7 +211,7 @@ it('round trips settings under v1 and handles corrupt, invalid and blocked stora
   saveSettings(changed, { getItem: blocked, setItem: blocked });
 });
 
-it('persists garage cash, ownership and per-car builds under v2 and recovers cleanly', () => {
+it('persists garage cash, ownership and per-car builds under v3 and recovers cleanly', () => {
   const map = new Map<string, string>();
   const store = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => map.set(k, v) };
   const g = loadGarage(store);
@@ -241,7 +244,7 @@ it('persists garage cash, ownership and per-car builds under v2 and recovers cle
   saveGarage(g, store);
 
   const reloaded = loadGarage(store);
-  expect(JSON.parse(map.get('urr.garage.v2')!).version).toBe(2);
+  expect(JSON.parse(map.get('urr.garage.v3')!).version).toBe(3);
   expect(reloaded.cash).toBe(g.cash);
   expect(reloaded.activeCarId).toBe('breaker-gt');
   expect(isCarOwned(reloaded, 'breaker-gt')).toBe(true);
@@ -249,7 +252,7 @@ it('persists garage cash, ownership and per-car builds under v2 and recovers cle
   expect(loadoutFor(reloaded, 'shinkai-rs').slots.engine).toBe('engine:street');
   expect(loadoutFor(reloaded, 'breaker-gt').slots.paint).toBe('paint:bay-blue');
 
-  map.delete('urr.garage.v2');
+  map.delete('urr.garage.v3');
   // Legacy saves without `cash` migrate cleanly to starter cash and starter items.
   map.set('urr.garage.v1', '{"activeCarId":"breaker-gt","builds":{"shinkai-rs":{"wing":"wing:gt"}}}');
   const migrated = loadGarage(store);
@@ -286,7 +289,7 @@ it('migrates v1 without losing cash, ownership, stats, or loadouts', () => {
   const store = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => map.set(k, v) };
   const profile = loadGarage(store);
   expect(profile).toMatchObject({
-    version: 2, cash: 832, totalEarned: 4032, racesFinished: 9, activeCarId: 'kanjo-r',
+    version: 3, cash: 832, totalEarned: 4032, racesFinished: 9, activeCarId: 'kanjo-r',
     unlockedIds: [], bestTimes: {},
   });
   expect(isUnlocked('paint', 'paint:ice', profile)).toBe(true);

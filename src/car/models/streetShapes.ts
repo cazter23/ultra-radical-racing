@@ -19,24 +19,6 @@ import {
 } from './shapes';
 import { box, profile, type Anchor, type ModelStyle, type Parts } from './kit';
 
-interface StreetKitSpec {
-  frontFlare: number;
-  rearFlare: number;
-  noseZ: number;
-  chinY: number;
-  hoodZ0: number;
-  hoodZ1: number;
-  hoodY0: number;
-  hoodY1: number;
-  hoodW: number;
-  roofZ: number;
-  roofY: number;
-  diffuserY: number;
-  squared?: boolean;
-}
-
-type StreetPanelRow = readonly [number, number, number, number, number, number, number];
-
 export const STREET_MODEL_STYLES: Record<string, { name: string; style: ModelStyle }> = {
   'kitsune-fastback': {
     name: 'Kitsune',
@@ -83,64 +65,6 @@ export const STREET_MODEL_STYLES: Record<string, { name: string; style: ModelSty
       boostHex: 0xffb338,
     },
   },
-};
-
-export const STREET_KIT_SPECS: Record<string, StreetKitSpec> = {
-  'kitsune-fastback': {
-    frontFlare: 1.02,
-    rearFlare: 1.065,
-    noseZ: 2.30,
-    chinY: 0.252,
-    hoodZ0: 1.04,
-    hoodZ1: 1.56,
-    hoodY0: 0.745,
-    hoodY1: 0.665,
-    hoodW: 0.70,
-    roofZ: -0.98,
-    roofY: 1.28,
-    diffuserY: 0.29,
-  },
-  'sora-spyder': {
-    frontFlare: 0.99,
-    rearFlare: 1.055,
-    noseZ: 2.18,
-    chinY: 0.252,
-    hoodZ0: 1.18,
-    hoodZ1: 1.66,
-    hoodY0: 0.695,
-    hoodY1: 0.615,
-    hoodW: 0.66,
-    roofZ: -0.34,
-    roofY: 1.28,
-    diffuserY: 0.29,
-  },
-  'bayside-gt': {
-    frontFlare: 1.01,
-    rearFlare: 1.055,
-    noseZ: 2.26,
-    chinY: 0.258,
-    hoodZ0: 0.78,
-    hoodZ1: 1.48,
-    hoodY0: 0.94,
-    hoodY1: 0.895,
-    hoodW: 0.76,
-    roofZ: -0.92,
-    roofY: 1.40,
-    diffuserY: 0.29,
-    squared: true,
-  },
-};
-
-export const STREET_DECAL_PANELS: Record<string, StreetPanelRow> = {
-  'kitsune-fastback': [-0.10, 1.56, 0.40, 0.36, -0.44, 1.16, 0.63],
-  'sora-spyder': [0.08, 1.28, 0.39, 0.34, 0.03, 0.76, 0.64],
-  'bayside-gt': [-0.30, 1.38, 0.41, 0.40, -0.49, 0.88, 0.66],
-};
-
-export const STREET_PLATE_CODES: Record<string, string> = {
-  'kitsune-fastback': 'KTS',
-  'sora-spyder': 'MR',
-  'bayside-gt': '280',
 };
 
 /** 90s touge drift fastback: wedge pop-up nose, long fastback glass, wide smoked tail bar, left shotgun twins. */

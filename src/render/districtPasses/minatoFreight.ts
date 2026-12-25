@@ -22,7 +22,7 @@ import {
   minatoWaterClearance,
 } from './minatoCommon';
 
-const CARGO_TILES = ['CARGO_RUST', 'CARGO_COBALT', 'CARGO_OCHRE', 'CARGO_TEAL'] as const;
+export const CARGO_TILES = ['CARGO_RUST', 'CARGO_COBALT', 'CARGO_OCHRE', 'CARGO_TEAL'] as const;
 
 /**
  * Emits one crisp sunlit container-stack block (`rows × cols` of 40 ft ISO containers on a concrete pad)
@@ -71,7 +71,7 @@ function emitContainerBlock(
       const tiers = Math.max(1, Math.min(maxTiers, 1 + Math.floor(hash * maxTiers)));
       for (let t = 0; t < tiers; t++) {
         const y = 1.44 + t * 2.62;
-        const colIdx = Math.floor(minatoHash(r + t * 5, c + seed, cx) * CARGO_COLORS.length);
+        const colIdx = (seed + (hash < 0.3 ? 1 : 0) + (t === 0 && c % 2 ? 2 : 0)) % 4;
         const col = CARGO_COLORS[colIdx];
         h.box(lx, y, lz, 2.48, 2.58, 12.1, col);
         if (!low && (c === 0 || c === cols - 1)) {
@@ -85,7 +85,7 @@ function emitContainerBlock(
         // Painted corrugated brand panels on the outer row faces only (keeps tri count lean!)
         if (!low && (r === 0 || r === rows - 1)) {
           const side = r === 0 ? -1 : 1;
-          const tile = CARGO_TILES[(r + c + t + seed) % CARGO_TILES.length];
+          const tile = CARGO_TILES[colIdx];
           h.panel(lx + side * 1.26, y, lz, 11.9, 2.48, tile, 0xffffff, side * Math.PI * 0.5);
         }
       }

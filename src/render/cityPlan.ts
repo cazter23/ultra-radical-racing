@@ -12,13 +12,7 @@ import { stationPlot, station } from './districtPasses/station';
 import { skyway } from './districtPasses/skyway';
 import { waterfrontPlot, waterfront } from './districtPasses/waterfront';
 import { rebuiltAt, boulevard, boulevardPlot, reserveBoulevard } from './districtPasses/boulevard';
-import { applyArashiDistrictPass, pruneArashiProps } from './districtPasses/arashiPlan';
-import { applyKuroganeDistrictPass, pruneKuroganeProps } from './districtPasses/kuroganePlan';
-import { applyMinatoDistrictPass, pruneMinatoProps } from './districtPasses/minatoPlan';
-import { applyYotsubaDistrictPass, pruneYotsubaProps } from './districtPasses/yotsubaPlan';
-import { applyTatsumiDistrictPass, pruneTatsumiProps } from './districtPasses/tatsumiPlan';
-import { applySakuragiDistrictPass, pruneSakuragiProps } from './districtPasses/sakuragiPlan';
-import { applyKazanDistrictPass, pruneKazanProps } from './districtPasses/kazanPlan';
+import { getCircuitPlanPlugin } from './circuitPlanRegistry';
 import {
   GROUND_MAX_Y, CLEAR_DECK, LAMP_HEIGHT, GANTRY_HEIGHT, SIGNAL_HEIGHT, SHELTER_HEIGHT,
   GUARDRAIL_HEIGHT, CHEVRON_HEIGHT, TUNNEL_APEX, LAMP_COOL, LAMP_WARM, seededRandom,
@@ -347,7 +341,17 @@ function authoredTunnels(ctx: Ctx) {
         const u = u0 + ((u1 - u0) * k) / (count - 1);
         frames.push(edgeFrame(e, u, tl, tr));
       }
-      ctx.plan.tunnels.push({ edgeId: e.id, frames, authored: true });
+      ctx.plan.tunnels.push({
+        edgeId: e.id,
+        frames,
+        authored: true,
+        ...(t.customShell ? { customShell: true } : {}),
+        ...(t.customLights ? { customLights: true } : {}),
+        ...(t.archHeadroom !== undefined ? { archHeadroom: t.archHeadroom } : {}),
+        ...(t.tunnelTheme ? { tunnelTheme: t.tunnelTheme } : {}),
+        ...(t.accentA !== undefined ? { accentA: t.accentA } : {}),
+        ...(t.accentB !== undefined ? { accentB: t.accentB } : {}),
+      });
       markTunnelWalls(ctx, frames);
     }
   }
@@ -738,16 +742,12 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   // 3. Start gantry, sign gantries, guessed infrastructure.
   const startFrame = route.sampleAt(route.startS, sec);
   ctx.avoid.push({ x: startFrame.position.x, z: startFrame.position.z, r: Math.max(startFrame.leftWidth, startFrame.rightWidth) + 4 });
-  const kurogane = route.definition.cityDecorator === 'kurogane-ridge';
-  const arashi = route.definition.cityDecorator === 'arashi-dam';
-  const minato = route.definition.cityDecorator === 'minato-interchange';
-  const yotsuba = route.definition.cityDecorator === 'yotsuba-metro';
-  const sakuragi = route.definition.cityDecorator === 'sakuragi-canal';
-  const kazan = route.definition.cityDecorator === 'kazan-steelworks';
+  const planPlugin = getCircuitPlanPlugin(route.definition.cityDecorator);
+  const skipGuessed = Boolean(planPlugin?.skipGuessedInfra);
   const archS = [route.wrapS(route.startS)];
   const gantryS = gantries(ctx, archS);
-  const infraS = authoredOh.length || kurogane || arashi || minato || yotsuba || sakuragi || kazan ? [] : guessedOverheads(ctx, [...archS, ...gantryS]);
-  if (!hasAuthoredTunnels && !kurogane && !arashi && !minato && !yotsuba && !sakuragi && !kazan) {
+  const infraS = authoredOh.length || skipGuessed ? [] : guessedOverheads(ctx, [...archS, ...gantryS]);
+  if (!hasAuthoredTunnels && !skipGuessed) {
     const ts = guessedTunnel(ctx, [...archS, ...gantryS, ...infraS]);
     if (ts >= 0) infraS.push(ts);
   }
@@ -780,13 +780,7 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   if (layers >= 2) for (const run of runs) streetRow(ctx, run, 1);
   if (layers >= 2 && detail && RENDER.landmarks && !authoredLm.length) guessedLandmarks(ctx);
   if (layers >= 3) skyline(ctx);
-  if (route.definition.kuroganeArea) applyKuroganeDistrictPass(ctx);
-  if (route.definition.minatoArea) applyMinatoDistrictPass(ctx);
-  if (route.definition.arashiArea) applyArashiDistrictPass(ctx);
-  if (route.definition.yotsubaArea) applyYotsubaDistrictPass(ctx);
-  if (route.definition.tatsumiArea) applyTatsumiDistrictPass(ctx);
-  if (route.definition.sakuragiArea) applySakuragiDistrictPass(ctx);
-  if (route.definition.kazanArea) applyKazanDistrictPass(ctx);
+  planPlugin?.applyDistrictPass?.(ctx);
 
   function dressStreets() {
     if (RENDER.streetscape && detail) {
@@ -823,13 +817,7 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   }
 
   if (!active.includes('boulevard')) dressStreets();
-  if (route.definition.kuroganeArea) pruneKuroganeProps(ctx);
-  if (route.definition.minatoArea) pruneMinatoProps(ctx);
-  if (route.definition.arashiArea) pruneArashiProps(ctx);
-  if (route.definition.yotsubaArea) pruneYotsubaProps(ctx);
-  if (route.definition.tatsumiArea) pruneTatsumiProps(ctx);
-  if (route.definition.sakuragiArea) pruneSakuragiProps(ctx);
-  if (route.definition.kazanArea) pruneKazanProps(ctx);
+  planPlugin?.pruneProps?.(ctx);
   pavement(ctx, runs);
   return plan;
 }

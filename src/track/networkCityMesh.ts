@@ -4,18 +4,34 @@ import * as THREE from 'three';
 import { RENDER } from '../render/renderConfig';
 import type { CompiledEdge, NetworkRoute } from './NetworkRoute';
 import { buildRouteGroundMesh } from './routeGround';
-import { createSection, type BarrierRun, type Lane } from './route';
+import {
+  createProjection,
+  createSection,
+  defaultBarrierThemeFor,
+  defaultRoadThemeFor,
+  resolvedCityDecorator,
+  type BarrierRun,
+  type BarrierTheme,
+  type EdgeSurfaceOverlay,
+  type Hint,
+  type Lane,
+  type RoadSurfaceTheme,
+} from './route';
 import {
   buildStartCheckerStrip,
   buildStartGantry,
   CONCRETE_SLAB,
+  createBarrierThemeMaterials,
   createStreetMaterials,
+  createSurfaceOverlayMaterial,
   CYAN,
   MAGENTA,
   REFLECTOR_AMBER,
   REFLECTOR_WHITE,
   setTrackMaterialRefs,
+  SOUNDWALL_THEME_SPECS,
 } from './streetStyle';
+import { MARKING_THEME_SPECS } from './roadSurfaceThemes';
 import { TRACK } from './trackConfig';
 
 const KERB_W = 0.4;
@@ -280,13 +296,24 @@ function buildAsphaltGeometry(route: NetworkRoute): THREE.BufferGeometry {
   const vertCount = totalVertFloats / 3;
   const uvs = new Float32Array(vertCount * 2);
   const wearUvs = new Float32Array(vertCount * 2);
+  const proj = createProjection();
+  let hint: Hint | undefined;
+  let prevX = Infinity, prevY = Infinity, prevZ = Infinity;
   for (let i = 0; i < vertCount; i++) {
+    const vx = vertices[i * 3];
+    const vy = vertices[i * 3 + 1];
+    const vz = vertices[i * 3 + 2];
+    if (hint && (Math.abs(vx - prevX) > 12 || Math.abs(vz - prevZ) > 12 || Math.abs(vy - prevY) > 1)) {
+      hint = undefined;
+    }
     // Project only at build time; geometry and collision vertices stay unchanged.
-    const p = route.project(vertices[i * 3], vertices[i * 3 + 1], vertices[i * 3 + 2]);
+    const p = route.project(vx, vy, vz, hint, proj);
+    hint = p?.hint;
+    prevX = vx; prevY = vy; prevZ = vz;
     wearUvs[i * 2] = (p?.lateral ?? 0) / 12;
     wearUvs[i * 2 + 1] = (p?.s ?? 0) / 48;
-    uvs[i * 2] = vertices[i * 3] / 12;
-    uvs[i * 2 + 1] = vertices[i * 3 + 2] / 12;
+    uvs[i * 2] = vx / 12;
+    uvs[i * 2 + 1] = vz / 12;
   }
 
   const geo = new THREE.BufferGeometry();
@@ -308,15 +335,19 @@ interface DelineatorSample {
   mountY?: number;
 }
 
-/** Emits kerbs, 1.2 m precast Jersey barriers (with end caps), accent strips, and 10 m delineator samples for every BarrierRun. */
+/** Emits kerbs, themed visual road borders (with end caps & 3D trim rails/posts), accent strips, and delineators for every BarrierRun. */
 function appendBarrierRunVisuals(
   run: BarrierRun,
   H: number,
   kerbBuilder: GeoBuilder,
   barrierBuilder: GeoBuilder,
+  trimBuilder: GeoBuilder,
   accentBuilder: GeoBuilder,
   delineators: DelineatorSample[],
   crossing?: CrossingSpan,
+  theme: BarrierTheme = 'cyber',
+  capStart = true,
+  capEnd = true,
 ): void {
   const pts = run.points;
   const nPts = pts.length;
@@ -324,7 +355,7 @@ function appendBarrierRunVisuals(
   const segCount = run.closed ? nPts : nPts - 1;
   const vertRows = segCount + 1;
 
-  // Cumulative 3D arc length along the run for seamless UV tiling and 10 m delineator placement.
+  // Cumulative 3D arc length along the run for seamless UV tiling and delineator/post placement.
   const sRun = new Float64Array(vertRows);
   for (let k = 0; k < segCount; k++) {
     const a = pts[k];
@@ -369,6 +400,98 @@ function appendBarrierRunVisuals(
     }
   };
 
+  // Helper: emits a continuous rectangular 3D rail strip along the run into `trimBuilder`.
+  const emitRailBand = (
+    yBot: number,
+    yTop: number,
+    outNear: number,
+    outFar: number,
+    color: THREE.Color,
+  ) => {
+    // Inner face (toward road)
+    emitStrip(trimBuilder, (k) => {
+      const p = pts[k % nPts];
+      return {
+        ax: p.x + p.nx * outNear, ay: p.y + yBot, az: p.z + p.nz * outNear,
+        bx: p.x + p.nx * outNear, by: p.y + yTop, bz: p.z + p.nz * outNear,
+        nx: -p.nx, ny: 0, nz: -p.nz, uA: 0, uB: 1, v: sRun[k] / 4,
+      };
+    }, color);
+    // Top face
+    emitStrip(trimBuilder, (k) => {
+      const p = pts[k % nPts];
+      return {
+        ax: p.x + p.nx * outNear, ay: p.y + yTop, az: p.z + p.nz * outNear,
+        bx: p.x + p.nx * outFar, by: p.y + yTop, bz: p.z + p.nz * outFar,
+        nx: 0, ny: 1, nz: 0, uA: 0, uB: 1, v: sRun[k] / 4,
+      };
+    }, color);
+    // Outer face
+    emitStrip(trimBuilder, (k) => {
+      const p = pts[k % nPts];
+      return {
+        ax: p.x + p.nx * outFar, ay: p.y + yTop, az: p.z + p.nz * outFar,
+        bx: p.x + p.nx * outFar, by: p.y + yBot, bz: p.z + p.nz * outFar,
+        nx: p.nx, ny: 0, nz: p.nz, uA: 0, uB: 1, v: sRun[k] / 4,
+      };
+    }, color);
+    // Underside face
+    emitStrip(trimBuilder, (k) => {
+      const p = pts[k % nPts];
+      return {
+        ax: p.x + p.nx * outFar, ay: p.y + yBot, az: p.z + p.nz * outFar,
+        bx: p.x + p.nx * outNear, by: p.y + yBot, bz: p.z + p.nz * outNear,
+        nx: 0, ny: -1, nz: 0, uA: 0, uB: 1, v: sRun[k] / 4,
+      };
+    }, color);
+  };
+
+  // Helper: emits spaced vertical posts / bollards along the run into `trimBuilder`.
+  const emitPostsAlongRun = (
+    spacing: number,
+    y0: number,
+    y1: number,
+    outCenter: number,
+    halfW: number,
+    halfL: number,
+    color: THREE.Color,
+  ) => {
+    const start = run.closed ? 0 : 1.5;
+    const end = run.closed ? totalLen - 0.5 : totalLen - 1.5;
+    if (start > end) return;
+    let seg = 0;
+    for (let d = start; d <= end + 1e-6; d += spacing) {
+      const cd = Math.min(end, d);
+      while (seg + 1 < segCount && sRun[seg + 1] < cd) seg++;
+      const a = pts[seg];
+      const b = pts[(seg + 1) % nPts];
+      const span = sRun[seg + 1] - sRun[seg];
+      const f = span > 1e-9 ? (cd - sRun[seg]) / span : 0;
+      let nx = a.nx + (b.nx - a.nx) * f;
+      let nz = a.nz + (b.nz - a.nz) * f;
+      const nl = Math.hypot(nx, nz) || 1;
+      nx /= nl; nz /= nl;
+      const tx = -nz, tz = nx;
+      const px = a.x + (b.x - a.x) * f + nx * outCenter;
+      const py = a.y + (b.y - a.y) * f;
+      const pz = a.z + (b.z - a.z) * f + nz * outCenter;
+      if (barrierHeightAt(px, py, pz, H, crossing) < 0.7) continue;
+      const c00: [number, number, number] = [px - nx * halfW - tx * halfL, py + y0, pz - nz * halfW - tz * halfL];
+      const c10: [number, number, number] = [px + nx * halfW - tx * halfL, py + y0, pz + nz * halfW - tz * halfL];
+      const c11: [number, number, number] = [px + nx * halfW + tx * halfL, py + y0, pz + nz * halfW + tz * halfL];
+      const c01: [number, number, number] = [px - nx * halfW + tx * halfL, py + y0, pz - nz * halfW + tz * halfL];
+      const t00: [number, number, number] = [c00[0], py + y1, c00[2]];
+      const t10: [number, number, number] = [c10[0], py + y1, c10[2]];
+      const t11: [number, number, number] = [c11[0], py + y1, c11[2]];
+      const t01: [number, number, number] = [c01[0], py + y1, c01[2]];
+      trimBuilder.addFlatQuad(c00, t00, t01, c01, -nx, 0, -nz, undefined, undefined, undefined, undefined, color);
+      trimBuilder.addFlatQuad(c11, t11, t10, c10, nx, 0, nz, undefined, undefined, undefined, undefined, color);
+      trimBuilder.addFlatQuad(c01, t01, t11, c11, tx, 0, tz, undefined, undefined, undefined, undefined, color);
+      trimBuilder.addFlatQuad(c10, t10, t00, c00, -tx, 0, -tz, undefined, undefined, undefined, undefined, color);
+      trimBuilder.addFlatQuad(t00, t10, t11, t01, 0, 1, 0, undefined, undefined, undefined, undefined, color);
+    }
+  };
+
   // 1. Light-concrete urban kerb apron (follows every run and corner fillet)
   const kerbSlopeLen = Math.hypot(KERB_Y_OUTER - KERB_Y_INNER, KERB_W);
   const kerbNIn = (KERB_Y_OUTER - KERB_Y_INNER) / kerbSlopeLen;
@@ -383,83 +506,229 @@ function appendBarrierRunVisuals(
     };
   });
 
-  // 2. Precast concrete Jersey barrier (lowered to a kerb over an authored boulevard crossing)
-  const hAt = (p: BarrierRun['points'][number]) => barrierHeightAt(p.x, p.y, p.z, H, crossing);
-  emitStrip(barrierBuilder, (k) => {
-    const p = pts[k % nPts];
-    const h = hAt(p);
-    return {
-      ax: p.x, ay: p.y, az: p.z,
-      bx: p.x, by: p.y + h, bz: p.z,
-      nx: -p.nx, ny: 0, nz: -p.nz,
-      uA: 0, uB: h / H, v: sRun[k] / 8,
-    };
-  });
+  // 2. Theme-specific visual road border silhouette (always outside road edge; collider stays unchanged)
+  const wallH =
+    theme === 'heritage' ? 0.90
+    : theme === 'shuto' ? 0.94
+    : theme === 'metro' ? 0.98
+    : theme === 'harbour' ? 1.02
+    : theme === 'dam' ? 1.04
+    : theme === 'touge' ? 0.90
+    : theme === 'industrial' ? 1.04
+    : H;
+  const hAt = (p: BarrierRun['points'][number]) => Math.min(wallH, barrierHeightAt(p.x, p.y, p.z, H, crossing));
 
-  emitStrip(barrierBuilder, (k) => {
-    const p = pts[k % nPts];
-    const h = hAt(p);
-    return {
-      ax: p.x, ay: p.y + h, az: p.z,
-      bx: p.x + p.nx * BARRIER_TOP_W, by: p.y + h, bz: p.z + p.nz * BARRIER_TOP_W,
-      nx: 0, ny: 1, nz: 0,
-      uA: 0.92, uB: 1.0, v: sRun[k] / 8,
-    };
-  });
+  if (theme === 'touge' || theme === 'industrial') {
+    // Low concrete shoulder curb + open gap + floating corrugated/box-beam steel guardrail on posts!
+    const curbH = theme === 'touge' ? 0.24 : 0.34;
+    const beamBot = theme === 'touge' ? 0.44 : 0.52;
+    const beamTop = theme === 'touge' ? 0.88 : 1.02;
+    const beamThick = theme === 'touge' ? 0.16 : 0.24;
+    const uBot = theme === 'touge' ? 0.32 : 0.26;
+    const uTop = theme === 'touge' ? 0.96 : 0.98;
 
-  emitStrip(barrierBuilder, (k) => {
-    const p = pts[k % nPts];
-    const h = hAt(p);
-    const outerSlopeLen = Math.hypot(h, BARRIER_BASE_W - BARRIER_TOP_W);
-    const outerNOut = h / outerSlopeLen;
-    const outerNUp = (BARRIER_BASE_W - BARRIER_TOP_W) / outerSlopeLen;
-    return {
-      ax: p.x + p.nx * BARRIER_TOP_W, ay: p.y + h, az: p.z + p.nz * BARRIER_TOP_W,
-      bx: p.x + p.nx * BARRIER_BASE_W, by: p.y, bz: p.z + p.nz * BARRIER_BASE_W,
-      nx: p.nx * outerNOut, ny: outerNUp, nz: p.nz * outerNOut,
-      uA: h / H, uB: 0, v: sRun[k] / 8,
-    };
-  });
+    // Concrete toe curb (y = 0..curbH)
+    emitStrip(barrierBuilder, (k) => {
+      const p = pts[k % nPts];
+      const ch = Math.min(curbH, hAt(p));
+      return {
+        ax: p.x, ay: p.y, az: p.z,
+        bx: p.x, by: p.y + ch, bz: p.z,
+        nx: -p.nx, ny: 0, nz: -p.nz, uA: 0, uB: 0.22, v: sRun[k] / 8,
+      };
+    });
+    emitStrip(barrierBuilder, (k) => {
+      const p = pts[k % nPts];
+      const ch = Math.min(curbH, hAt(p));
+      return {
+        ax: p.x, ay: p.y + ch, az: p.z,
+        bx: p.x + p.nx * BARRIER_BASE_W, by: p.y + ch, bz: p.z + p.nz * BARRIER_BASE_W,
+        nx: 0, ny: 1, nz: 0, uA: 0.18, uB: 0.24, v: sRun[k] / 8,
+      };
+    });
+    // Elevated W-beam / box-beam steel guardrail face, top, back & underside
+    emitStrip(barrierBuilder, (k) => {
+      const p = pts[k % nPts];
+      const top = Math.min(beamTop, hAt(p));
+      const bot = Math.min(beamBot, Math.max(0, top - 0.18));
+      return {
+        ax: p.x, ay: p.y + bot, az: p.z,
+        bx: p.x, by: p.y + top, bz: p.z,
+        nx: -p.nx, ny: 0, nz: -p.nz, uA: uBot, uB: uTop, v: sRun[k] / 8,
+      };
+    });
+    emitStrip(barrierBuilder, (k) => {
+      const p = pts[k % nPts];
+      const top = Math.min(beamTop, hAt(p));
+      return {
+        ax: p.x, ay: p.y + top, az: p.z,
+        bx: p.x + p.nx * beamThick, by: p.y + top, bz: p.z + p.nz * beamThick,
+        nx: 0, ny: 1, nz: 0, uA: 0.88, uB: 0.98, v: sRun[k] / 8,
+      };
+    });
+    emitStrip(barrierBuilder, (k) => {
+      const p = pts[k % nPts];
+      const top = Math.min(beamTop, hAt(p));
+      const bot = Math.min(beamBot, Math.max(0, top - 0.18));
+      return {
+        ax: p.x + p.nx * beamThick, ay: p.y + top, az: p.z + p.nz * beamThick,
+        bx: p.x + p.nx * beamThick, by: p.y + bot, bz: p.z + p.nz * beamThick,
+        nx: p.nx, ny: 0, nz: p.nz, uA: uTop, uB: uBot, v: sRun[k] / 8,
+      };
+    });
+    emitStrip(barrierBuilder, (k) => {
+      const p = pts[k % nPts];
+      const top = Math.min(beamTop, hAt(p));
+      const bot = Math.min(beamBot, Math.max(0, top - 0.18));
+      return {
+        ax: p.x + p.nx * beamThick, ay: p.y + bot, az: p.z + p.nz * beamThick,
+        bx: p.x, by: p.y + bot, bz: p.z,
+        nx: 0, ny: -1, nz: 0, uA: uBot, uB: uBot + 0.08, v: sRun[k] / 8,
+      };
+    });
 
-  // Flat concrete end-caps on open runs so barriers close cleanly at junction mouths & flanks.
-  if (!run.closed) {
-    const addEndCap = (p: BarrierRun['points'][number], dirX: number, dirY: number, dirZ: number) => {
+    // Vertical galvanized / bolted industrial I-beam stanchion posts supporting the guardrail every 4 m
+    const postCol = theme === 'touge' ? new THREE.Color(0xc2ccd8) : new THREE.Color(0x8c644e);
+    emitPostsAlongRun(4.0, 0.05, beamTop + 0.08, beamThick + 0.11, 0.09, 0.09, postCol);
+    if (theme === 'industrial') {
+      // Secondary dark-steel top flange rail tying heavy foundry posts together
+      emitRailBand(beamTop + 0.04, beamTop + 0.12, 0.02, beamThick + 0.18, new THREE.Color(0x9a8c7e));
+    }
+  } else {
+    // Solid masonry / Shuto concrete / hydro-dam / Neo-Tokyo Jersey wall body
+    const topW = theme === 'heritage' ? 0.44 : BARRIER_TOP_W;
+    const baseW = theme === 'heritage' ? 0.48 : BARRIER_BASE_W;
+    emitStrip(barrierBuilder, (k) => {
+      const p = pts[k % nPts];
       const h = hAt(p);
-      barrierBuilder.addFlatQuad(
-        [p.x, p.y, p.z],
-        [p.x, p.y + h, p.z],
-        [p.x + p.nx * BARRIER_TOP_W, p.y + h, p.z + p.nz * BARRIER_TOP_W],
-        [p.x + p.nx * BARRIER_BASE_W, p.y, p.z + p.nz * BARRIER_BASE_W],
-        dirX, dirY, dirZ,
-        [0, 0.12], [1, 0.12], [1, 0.18], [0, 0.18],
-      );
-    };
-    const p0 = pts[0], p1 = pts[1];
-    addEndCap(p0, p0.x - p1.x, p0.y - p1.y, p0.z - p1.z);
-    const pLast = pts[nPts - 1], pPrev = pts[nPts - 2];
-    addEndCap(pLast, pLast.x - pPrev.x, pLast.y - pPrev.y, pLast.z - pPrev.z);
+      return {
+        ax: p.x, ay: p.y, az: p.z,
+        bx: p.x, by: p.y + h, bz: p.z,
+        nx: -p.nx, ny: 0, nz: -p.nz,
+        uA: 0, uB: h / wallH, v: sRun[k] / 8,
+      };
+    });
+    emitStrip(barrierBuilder, (k) => {
+      const p = pts[k % nPts];
+      const h = hAt(p);
+      return {
+        ax: p.x, ay: p.y + h, az: p.z,
+        bx: p.x + p.nx * topW, by: p.y + h, bz: p.z + p.nz * topW,
+        nx: 0, ny: 1, nz: 0,
+        uA: 0.90, uB: 1.0, v: sRun[k] / 8,
+      };
+    });
+    emitStrip(barrierBuilder, (k) => {
+      const p = pts[k % nPts];
+      const h = hAt(p);
+      const outerSlopeLen = Math.hypot(h, baseW - topW);
+      const outerNOut = h / outerSlopeLen;
+      const outerNUp = (baseW - topW) / outerSlopeLen;
+      return {
+        ax: p.x + p.nx * topW, ay: p.y + h, az: p.z + p.nz * topW,
+        bx: p.x + p.nx * baseW, by: p.y, bz: p.z + p.nz * baseW,
+        nx: p.nx * outerNOut, ny: outerNUp, nz: p.nz * outerNOut,
+        uA: h / wallH, uB: 0, v: sRun[k] / 8,
+      };
+    });
+
+    // End-caps on open runs so barriers close cleanly at junction mouths & flanks.
+    if (!run.closed) {
+      const addEndCap = (p: BarrierRun['points'][number], dirX: number, dirY: number, dirZ: number) => {
+        const h = hAt(p);
+        barrierBuilder.addFlatQuad(
+          [p.x, p.y, p.z],
+          [p.x, p.y + h, p.z],
+          [p.x + p.nx * topW, p.y + h, p.z + p.nz * topW],
+          [p.x + p.nx * baseW, p.y, p.z + p.nz * baseW],
+          dirX, dirY, dirZ,
+          [0, 0.12], [1, 0.12], [1, 0.18], [0, 0.18],
+        );
+      };
+      if (capStart) {
+        const p0 = pts[0], p1 = pts[1];
+        addEndCap(p0, p0.x - p1.x, p0.y - p1.y, p0.z - p1.z);
+      }
+      if (capEnd) {
+        const pLast = pts[nPts - 1], pPrev = pts[nPts - 2];
+        addEndCap(pLast, pLast.x - pPrev.x, pLast.y - pPrev.y, pLast.z - pPrev.z);
+      }
+    }
+
+    // Theme-specific 3D top rails, coping slabs, catch-fencing, and heritage bollards
+    if (theme === 'shuto') {
+      const silver = new THREE.Color(0xd8e2ec);
+      emitRailBand(wallH + 0.14, wallH + 0.22, 0.08, 0.18, silver);
+      emitRailBand(wallH + 0.34, wallH + 0.42, 0.08, 0.18, silver);
+      emitPostsAlongRun(4.0, wallH - 0.02, wallH + 0.44, 0.14, 0.055, 0.055, new THREE.Color(0x9aa6b4));
+    } else if (theme === 'harbour') {
+      // Heavy marine galvanized twin-pipe dock guardrail + chunky bolted stanchions + rubber coping lip
+      const galv = new THREE.Color(0xcad4de);
+      emitRailBand(wallH, wallH + 0.08, -0.02, topW + 0.05, new THREE.Color(0x3a424c));
+      emitRailBand(wallH + 0.18, wallH + 0.26, 0.08, 0.20, galv);
+      emitRailBand(wallH + 0.40, wallH + 0.48, 0.08, 0.20, galv);
+      emitPostsAlongRun(3.5, wallH - 0.02, wallH + 0.52, 0.14, 0.075, 0.075, new THREE.Color(0x8894a2));
+    } else if (theme === 'metro') {
+      // Dark-slate transit top rail + golden trim; adds open steel rail-trench / viaduct catch-fence on elevated or sunken runs
+      emitRailBand(wallH, wallH + 0.08, 0.02, topW - 0.02, new THREE.Color(0xeab308));
+      const isTrenchOrDeck = pts.some(p => p.y < -0.5 || p.y > 2.0);
+      if (isTrenchOrDeck) {
+        const fenceCol = new THREE.Color(0x8c98a8);
+        emitPostsAlongRun(4.0, wallH + 0.06, wallH + 1.12, topW * 0.52, 0.055, 0.055, new THREE.Color(0x4c5664));
+        emitRailBand(wallH + 0.42, wallH + 0.48, topW * 0.42, topW * 0.60, fenceCol);
+        emitRailBand(wallH + 0.76, wallH + 0.82, topW * 0.42, topW * 0.60, fenceCol);
+        emitRailBand(wallH + 1.06, wallH + 1.14, topW * 0.40, topW * 0.62, new THREE.Color(0xb8c4d2));
+      } else {
+        emitPostsAlongRun(6.0, wallH + 0.06, wallH + 0.30, topW * 0.5, 0.06, 0.06, new THREE.Color(0x646e7c));
+      }
+    } else if (theme === 'dam') {
+      const darkSteel = new THREE.Color(0x8894a4);
+      emitRailBand(wallH + 0.16, wallH + 0.26, 0.06, 0.20, darkSteel);
+      emitPostsAlongRun(4.5, wallH - 0.02, wallH + 0.28, 0.14, 0.075, 0.075, new THREE.Color(0x6e7886));
+    } else if (theme === 'heritage') {
+      // Overhanging dressed-granite coping slab + dark cast-iron heritage bollards every 6 m
+      emitRailBand(wallH, wallH + 0.09, -0.04, topW + 0.04, new THREE.Color(0xd8d1c4));
+      emitPostsAlongRun(6.0, wallH + 0.09, wallH + 0.44, topW * 0.5, 0.085, 0.085, new THREE.Color(0x2c3238));
+      emitPostsAlongRun(6.0, wallH + 0.44, wallH + 0.50, topW * 0.5, 0.065, 0.065, new THREE.Color(0xcfa14e));
+    } else {
+      // 'cyber': sleek dark brushed-steel cap rail along top edge
+      emitRailBand(wallH, wallH + 0.07, 0.04, topW - 0.04, new THREE.Color(0xa6b2c2));
+    }
   }
 
-  // 3. Thin cyan/magenta accent line recessed 2.5 cm inward near the upper concrete lip
-  const accentColor = new THREE.Color(run.side === -1 ? CYAN : MAGENTA);
-  emitStrip(accentBuilder, (k) => {
-    const p = pts[k % nPts];
-    const h = hAt(p);
-    return {
-      ax: p.x - p.nx * ACCENT_INSET, ay: p.y + h - 0.16, az: p.z - p.nz * ACCENT_INSET,
-      bx: p.x - p.nx * ACCENT_INSET, by: p.y + h - 0.11, bz: p.z - p.nz * ACCENT_INSET,
-      nx: -p.nx, ny: 0, nz: -p.nz,
-      uA: 0, uB: 1, v: sRun[k],
-    };
-  }, accentColor);
+  // 3. Theme-specific road-edge accent strip (omitted on historic 'heritage' Old Town!)
+  if (theme !== 'heritage') {
+    const accentHex =
+      theme === 'touge' ? (run.side === -1 ? 0xff4c3b : 0xf4f7fb)
+      : theme === 'shuto' ? (run.side === -1 ? 0xffb840 : 0xeaf4ff)
+      : theme === 'harbour' ? (run.side === -1 ? 0xf5a623 : 0x46b8d4)
+      : theme === 'metro' ? (run.side === -1 ? 0xf2b824 : 0xeaf4ff)
+      : theme === 'dam' ? (run.side === -1 ? 0xffa638 : 0x70d8ec)
+      : theme === 'industrial' ? (run.side === -1 ? 0xff6e1f : 0xffbe2e)
+      : (run.side === -1 ? CYAN : MAGENTA);
+    const accentColor = new THREE.Color(accentHex);
+    const stripOffset = theme === 'touge' ? 0.12 : theme === 'industrial' ? 0.14 : 0.16;
+    const stripH = theme === 'industrial' ? 0.065 : 0.05;
+    emitStrip(accentBuilder, (k) => {
+      const p = pts[k % nPts];
+      const h = hAt(p);
+      return {
+        ax: p.x - p.nx * ACCENT_INSET, ay: p.y + h - stripOffset, az: p.z - p.nz * ACCENT_INSET,
+        bx: p.x - p.nx * ACCENT_INSET, by: p.y + h - stripOffset + stripH, bz: p.z - p.nz * ACCENT_INSET,
+        nx: -p.nx, ny: 0, nz: -p.nz,
+        uA: 0, uB: 1, v: sRun[k],
+      };
+    }, accentColor);
+  }
 
-  // 4. 10 m reflector delineators (stop >= 2 m before open run ends)
+  // 4. Reflector delineators (spaced per theme; stop >= 2 m before open run ends)
+  const dStep = theme === 'touge' ? 8 : theme === 'heritage' ? 14 : 10;
   const dStart = run.closed ? 0 : OPEN_DELINEATOR_MARGIN;
   const dEnd = run.closed ? totalLen - 2.0 : totalLen - OPEN_DELINEATOR_MARGIN;
   if (dStart <= dEnd) {
     let seg = 0;
     const amber = run.side === -1;
-    for (let d = dStart; d <= dEnd + 1e-6; d += 10) {
+    for (let d = dStart; d <= dEnd + 1e-6; d += dStep) {
       const clampedD = Math.min(dEnd, d);
       while (seg + 1 < segCount && sRun[seg + 1] < clampedD) seg++;
       const a = pts[seg];
@@ -630,6 +899,7 @@ function appendEdgeStripe(
   u1: number,
   latRange: (s: EdgeSample) => readonly [number, number] | null,
   yLift = 0.018,
+  color?: THREE.Color,
 ): void {
   if (u1 - u0 < 0.04) return;
   const us: number[] = [u0];
@@ -639,6 +909,9 @@ function appendEdgeStripe(
   }
   us.push(u1);
 
+  const cr = color ? color.r : 1;
+  const cg = color ? color.g : 1;
+  const cb = color ? color.b : 1;
   const rowA: number[] = [];
   const rowB: number[] = [];
   for (let k = 0; k < us.length; k++) {
@@ -647,11 +920,84 @@ function appendEdgeStripe(
     if (!range) return;
     const [la, lb] = range;
     const rx = -s.tz, rz = s.tx;
-    rowA.push(builder.addVert(s.x + rx * la, s.y + yLift, s.z + rz * la, 0, 1, 0, 0, us[k]));
-    rowB.push(builder.addVert(s.x + rx * lb, s.y + yLift, s.z + rz * lb, 0, 1, 0, 1, us[k]));
+    rowA.push(builder.addVert(s.x + rx * la, s.y + yLift, s.z + rz * la, 0, 1, 0, 0, us[k], cr, cg, cb));
+    rowB.push(builder.addVert(s.x + rx * lb, s.y + yLift, s.z + rz * lb, 0, 1, 0, 1, us[k], cr, cg, cb));
   }
   for (let k = 0; k < us.length - 1; k++) {
     builder.pushQuadIndices(rowA[k], rowB[k], rowB[k + 1], rowA[k + 1], 0, 1, 0);
+  }
+}
+
+/** Appends a bold forward-pointing painted road chevron at `u` on `edge` (for jump launches & expressway guides). */
+function appendRoadChevron(
+  builder: GeoBuilder,
+  edge: CompiledEdge,
+  sampleLanes: readonly (readonly Lane[])[],
+  u: number,
+  halfSpan: number,
+  apexLen: number,
+  barThick: number,
+  color: THREE.Color,
+  yLift = 0.021,
+): void {
+  if (u - apexLen < 0.5 || u + barThick > edge.length - 0.5) return;
+  const sTip = sampleCompiledEdge(edge, u, sampleLanes);
+  const sTail = sampleCompiledEdge(edge, u - apexLen, sampleLanes);
+  const sTipBack = sampleCompiledEdge(edge, u - barThick, sampleLanes);
+  const sTailBack = sampleCompiledEdge(edge, Math.max(0.2, u - apexLen - barThick), sampleLanes);
+  const rx0 = -sTip.tz, rz0 = sTip.tx;
+  const rx1 = -sTail.tz, rz1 = sTail.tx;
+  const midTip = (sTip.rw - sTip.lw) * 0.5;
+  const midTail = (sTail.rw - sTail.lw) * 0.5;
+  const w = Math.min(halfSpan, Math.min(sTip.lw, sTip.rw) - 1.2);
+  if (w < 1.2) return;
+  const pt = (s: EdgeSample, rx: number, rz: number, lat: number): [number, number, number] => [
+    s.x + rx * lat, s.y + yLift, s.z + rz * lat,
+  ];
+  // Left & right arms of the forward-pointing V chevron
+  builder.addFlatQuad(
+    pt(sTail, rx1, rz1, midTail - w),
+    pt(sTip, rx0, rz0, midTip),
+    pt(sTipBack, rx0, rz0, midTip),
+    pt(sTailBack, rx1, rz1, midTail - w),
+    0, 1, 0, undefined, undefined, undefined, undefined, color,
+  );
+  builder.addFlatQuad(
+    pt(sTip, rx0, rz0, midTip),
+    pt(sTail, rx1, rz1, midTail + w),
+    pt(sTailBack, rx1, rz1, midTail + w),
+    pt(sTipBack, rx0, rz0, midTip),
+    0, 1, 0, undefined, undefined, undefined, undefined, color,
+  );
+}
+
+/** Appends diagonal hazard hatch stripes across a lateral band [latA, latB] along [u0, u1]. */
+function appendDiagonalHatches(
+  builder: GeoBuilder,
+  edge: CompiledEdge,
+  sampleLanes: readonly (readonly Lane[])[],
+  u0: number,
+  u1: number,
+  side: -1 | 1,
+  bandW: number,
+  pitch: number,
+  color: THREE.Color,
+  yLift = 0.019,
+): void {
+  const barLen = pitch * 0.36;
+  const skew = bandW * 0.85;
+  for (let u = u0 + 1; u + barLen + skew < u1 - 1; u += pitch) {
+    const sA = sampleCompiledEdge(edge, u, sampleLanes);
+    const sB = sampleCompiledEdge(edge, u + barLen, sampleLanes);
+    const sC = sampleCompiledEdge(edge, u + barLen + skew, sampleLanes);
+    const sD = sampleCompiledEdge(edge, u + skew, sampleLanes);
+    const pt = (s: EdgeSample, inner: boolean): [number, number, number] => {
+      const rx = -s.tz, rz = s.tx;
+      const edgeLat = side < 0 ? -s.lw + 0.58 : s.rw - 0.58;
+      const lat = inner ? edgeLat - side * bandW : edgeLat;
+      return [s.x + rx * lat, s.y + yLift, s.z + rz * lat];
+    };
+    builder.addFlatQuad(pt(sA, false), pt(sB, false), pt(sC, true), pt(sD, true), 0, 1, 0, undefined, undefined, undefined, undefined, color);
   }
 }
 
@@ -669,8 +1015,14 @@ function appendAllMarkings(
   route: NetworkRoute,
   yellowBuilder: GeoBuilder,
   whiteBuilder: GeoBuilder,
+  accentBuilder: GeoBuilder,
   lanesByEdge: ReadonlyMap<string, readonly (readonly Lane[])[]>,
+  surfaceTheme: RoadSurfaceTheme,
 ): void {
+  const markSpec = MARKING_THEME_SPECS[surfaceTheme];
+  const isAuthoredCircuit = Boolean(resolvedCityDecorator(route.definition));
+  const dashPeriod = isAuthoredCircuit ? markSpec.dashPeriod : DASH_PERIOD;
+  const dashFill = isAuthoredCircuit ? markSpec.dashFill : 0.5;
   const internalVia = new Set(route.junctions.flatMap(j => j.internalViaEdgeIds));
   const startMouthSetback = new Map<string, number>();
   const endMouthSetback = new Map<string, number>();
@@ -779,17 +1131,37 @@ function appendAllMarkings(
               );
             }
           }
+        } else if (isAuthoredCircuit && markSpec.centerDoubleAmber && pairs.size === 1) {
+          // Japanese mountain touge: bold double-amber center divider between the two highway lanes
+          const a = Math.max(runStart, dblMin);
+          const b = Math.min(runEnd, dblMax);
+          if (b - a >= 0.05) {
+            for (const shift of [-0.14, 0.14]) {
+              appendEdgeStripe(
+                yellowBuilder,
+                edge,
+                sampleLanes,
+                a,
+                b,
+                (s) => {
+                  const p = pairInfo(s.lanes);
+                  return p ? [p.centre + shift - 0.08, p.centre + shift + 0.08] : null;
+                },
+                0.018,
+              );
+            }
+          }
         } else {
           // White dashed divider for same-direction lanes, stopping 4 m before junction mouths.
           const a = Math.max(runStart, dashMin);
           const b = Math.min(runEnd, dashMax);
           if (b - a >= 0.05) {
-            const firstBlock = Math.floor(a / DASH_PERIOD);
-            const lastBlock = Math.floor(b / DASH_PERIOD);
+            const stride = dashPeriod * 2;
+            const firstBlock = Math.floor(a / stride);
+            const lastBlock = Math.floor(b / stride);
             for (let blk = firstBlock; blk <= lastBlock; blk++) {
-              if (blk % 2 !== 0) continue;
-              const da = Math.max(a, blk * DASH_PERIOD);
-              const db = Math.min(b, (blk + 1) * DASH_PERIOD);
+              const da = Math.max(a, blk * stride);
+              const db = Math.min(b, blk * stride + stride * dashFill);
               if (db - da < 0.25) continue;
               appendEdgeStripe(
                 whiteBuilder,
@@ -855,6 +1227,27 @@ function appendAllMarkings(
         () => [latMin, latMax],
         0.02,
       );
+
+      // Sakuragi Old Town: terracotta (benigara) crosswalk framing borders at street junctions
+      if (isAuthoredCircuit && surfaceTheme === 'heritage') {
+        const terra = new THREE.Color(0xb5503c);
+        const dirSign = app.attach === 'start' ? 1 : -1;
+        for (const off of [0.35, 3.65]) {
+          const uc = uMouth + dirSign * off;
+          if (uc >= 0.4 && uc <= edge.length - 0.4) {
+            appendEdgeStripe(
+              accentBuilder,
+              edge,
+              sampleLanes,
+              uc - 0.16,
+              uc + 0.16,
+              () => [-s.lw + 0.6, s.rw - 0.6],
+              0.019,
+              terra,
+            );
+          }
+        }
+      }
     }
 
     // 4. Visual stub centre dashes past the barricade on blocked side streets (clean urban sightline).
@@ -877,6 +1270,154 @@ function appendAllMarkings(
       }
     }
   }
+
+  // 5. Circuit-signature coloured road paint (ETC bands, optical slowdown bars, transit/hazard stripes & jump chevrons)
+  if (isAuthoredCircuit) {
+    const colRed = new THREE.Color(0xd83434);
+    const colEtcPurple = new THREE.Color(0x6e42d8);
+    const colEtcGreen = new THREE.Color(0x1ca86e);
+    const colGold = new THREE.Color(0xeab308);
+    const colHazard = new THREE.Color(0xf2a620);
+    const colJump = new THREE.Color(markSpec.jumpAccentHex);
+
+    for (const edge of route.compiledEdges) {
+      if (internalVia.has(edge.id)) continue;
+      const sampleLanes = lanesByEdge.get(edge.id)!;
+      const uStart = startMouthSetback.get(edge.id) ?? 0;
+      const uEnd = edge.length - (endMouthSetback.get(edge.id) ?? 0);
+      if (uEnd - uStart < 2.0) continue;
+
+      // Painted road-surface launch chevrons ahead of every jump kicker
+      for (const jump of edge.definition.jumps ?? []) {
+        for (const back of [36, 26, 16, 7]) {
+          const uc = jump.startU - back;
+          if (uc > uStart + 4 && uc < uEnd - 2) {
+            appendRoadChevron(accentBuilder, edge, sampleLanes, uc, 3.6, 4.2, 0.95, colJump, 0.021);
+          }
+        }
+      }
+
+      // Touge & Dam: transverse red anti-skid optical slowdown bars approaching tight hairpins
+      if (
+        (surfaceTheme === 'touge' && (edge.id === 's4aSwitchback1' || edge.id === 's4cSwitchback2' || edge.id === 's2CliffGallery')) ||
+        (surfaceTheme === 'dam' && (edge.id === 's2aIntakeHairpin' || edge.id === 's6aGorgeHairpin'))
+      ) {
+        const barStart = Math.max(uStart + 6, uStart + 8);
+        const barEnd = Math.min(uEnd - 8, barStart + 48);
+        for (let u = barStart; u <= barEnd; u += 4.2) {
+          appendEdgeStripe(accentBuilder, edge, sampleLanes, u, u + 0.52, s => [-s.lw + 0.9, s.rw - 0.9], 0.019, colRed);
+        }
+      }
+
+      // Tatsumi Wangan: Japanese ETC purple (Toll) & emerald (PA) painted lane-guide bands
+      if (surfaceTheme === 'wangan') {
+        if (edge.id === 's4IslandSBends' && uEnd - uStart > 90) {
+          const bandStart = Math.max(uStart + 10, uEnd - 110);
+          appendEdgeStripe(accentBuilder, edge, sampleLanes, bandStart, uEnd - 2, s => [-s.lw + 1.1, -0.5], 0.016, colEtcPurple);
+          appendEdgeStripe(accentBuilder, edge, sampleLanes, bandStart, uEnd - 2, s => [0.5, s.rw - 1.1], 0.016, colEtcGreen);
+        } else if (edge.id === 'tollExpress') {
+          appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 4, uEnd - 4, s => [-s.lw + 1.2, -s.lw + 3.2], 0.016, colEtcPurple);
+          appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 4, uEnd - 4, s => [s.rw - 3.2, s.rw - 1.2], 0.016, colEtcPurple);
+        } else if (edge.id === 'paBypass') {
+          appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 4, uEnd - 4, s => [-s.lw + 1.2, -s.lw + 3.0], 0.016, colEtcGreen);
+          appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 4, uEnd - 4, s => [s.rw - 3.0, s.rw - 1.2], 0.016, colEtcGreen);
+        }
+      }
+
+      // Yotsuba Metro: crisp golden-amber transit lane stripes flanking downtown avenues
+      if (surfaceTheme === 'metro' && (edge.id === 's0Concourse' || edge.id === 's1ArcadeEsses')) {
+        appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 3, uEnd - 3, s => [-s.lw + 0.72, -s.lw + 1.05], 0.019, colGold);
+        appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 3, uEnd - 3, s => [s.rw - 1.05, s.rw - 0.72], 0.019, colGold);
+      }
+
+      // Minato Harbour: yellow diagonal freight-zone hatch strips on customs & rail-yard shoulders
+      if (surfaceTheme === 'harbour' && (edge.id === 's0CustomsStraight' || edge.id === 'portRailYard')) {
+        appendDiagonalHatches(accentBuilder, edge, sampleLanes, uStart + 8, uEnd - 8, -1, 1.15, 5.5, colHazard, 0.019);
+        appendDiagonalHatches(accentBuilder, edge, sampleLanes, uStart + 8, uEnd - 8, 1, 1.15, 5.5, colHazard, 0.019);
+      }
+
+      // Arashi Dam: weathered yellow spillway hazard hatching along narrow hydro-dam crest
+      if (surfaceTheme === 'dam' && edge.id === 's3DamCrest') {
+        appendDiagonalHatches(accentBuilder, edge, sampleLanes, uStart + 6, uEnd - 6, -1, 0.95, 4.8, colHazard, 0.019);
+        appendDiagonalHatches(accentBuilder, edge, sampleLanes, uStart + 6, uEnd - 6, 1, 0.95, 4.8, colHazard, 0.019);
+      }
+
+      // Kazan Steelworks: yellow/amber industrial hazard hatch zones approaching furnace split
+      if (surfaceTheme === 'industrial' && (edge.id === 's2bViaductClimb' || edge.id === 'slagTunnel')) {
+        const hStart = edge.id === 's2bViaductClimb' ? Math.max(uStart + 6, uEnd - 80) : uStart + 6;
+        const hEnd = edge.id === 'slagTunnel' ? Math.min(uEnd - 6, uStart + 65) : uEnd - 4;
+        appendDiagonalHatches(accentBuilder, edge, sampleLanes, hStart, hEnd, -1, 1.1, 4.5, colHazard, 0.019);
+        appendDiagonalHatches(accentBuilder, edge, sampleLanes, hStart, hEnd, 1, 1.1, 4.5, colHazard, 0.019);
+      }
+    }
+  }
+}
+
+interface CatEyeSample {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  hex: number;
+}
+
+/** Collects recessed luminous cat's-eye road stud placements along curves and lane dividers. */
+function collectCatEyes(
+  route: NetworkRoute,
+  lanesByEdge: ReadonlyMap<string, readonly (readonly Lane[])[]>,
+  surfaceTheme: RoadSurfaceTheme,
+): CatEyeSample[] {
+  if (!resolvedCityDecorator(route.definition)) return [];
+  const colors = MARKING_THEME_SPECS[surfaceTheme].catEyeColors;
+  if (!colors) return [];
+
+  const [primaryHex, secondaryHex] = colors;
+  const internalVia = new Set(route.junctions.flatMap(j => j.internalViaEdgeIds));
+  const startMouthSetback = new Map<string, number>();
+  const endMouthSetback = new Map<string, number>();
+  for (const junc of route.junctions) {
+    for (const app of junc.definition.approaches) {
+      const sb = app.setback ?? 0;
+      if (app.attach === 'start') {
+        startMouthSetback.set(app.edgeId, Math.max(startMouthSetback.get(app.edgeId) ?? 0, sb));
+      } else {
+        endMouthSetback.set(app.edgeId, Math.max(endMouthSetback.get(app.edgeId) ?? 0, sb));
+      }
+    }
+  }
+
+  const out: CatEyeSample[] = [];
+  const spacing = surfaceTheme === 'wangan' ? 12 : 14;
+
+  for (const edge of route.compiledEdges) {
+    if (internalVia.has(edge.id)) continue;
+    const sampleLanes = lanesByEdge.get(edge.id)!;
+    const uStart = (startMouthSetback.get(edge.id) ?? 0) + 6;
+    const uEnd = edge.length - (endMouthSetback.get(edge.id) ?? 0) - 6;
+    if (uEnd - uStart < spacing) continue;
+
+    for (let u = uStart; u <= uEnd; u += spacing) {
+      const s = sampleCompiledEdge(edge, u, sampleLanes);
+      const yaw = Math.atan2(s.tx, s.tz);
+      const rx = -s.tz, rz = s.tx;
+
+      // Edge-line cat's-eyes flanking the roadway
+      const leftHex = surfaceTheme === 'wangan' && edge.id === 'tollExpress' ? 0x9b6eff
+        : surfaceTheme === 'wangan' && edge.id === 'paBypass' ? 0x2ce69b
+        : primaryHex;
+      const rightHex = secondaryHex;
+      for (const [lat, hex] of [[-s.lw + 0.43, leftHex], [s.rw - 0.43, rightHex]] as const) {
+        out.push({ x: s.x + rx * lat, y: s.y + 0.02, z: s.z + rz * lat, yaw, hex });
+      }
+
+      // Centre lane-divider stud on multi-lane curves / expressways
+      if (s.lanes.length >= 2) {
+        const mid = 0.5 * (s.lanes[0].centre + s.lanes[s.lanes.length - 1].centre);
+        out.push({ x: s.x + rx * mid, y: s.y + 0.02, z: s.z + rz * mid, yaw, hex: primaryHex });
+      }
+    }
+  }
+  return out;
 }
 
 /** Builds translucent tinted glass panels + brushed-steel H-posts atop 1.2 m barriers on edges with visualBarrierStyle: 'soundwall'. */
@@ -1093,6 +1634,225 @@ function buildElevatedStructuresGeometry(route: NetworkRoute): THREE.BufferGeome
   return b.empty ? null : b.build();
 }
 
+/** Emits a textured visual road-surface overlay ribbon along an edge with metric UVs. */
+function appendOverlayRibbon(
+  builder: GeoBuilder,
+  edge: CompiledEdge,
+  sampleLanes: readonly (readonly Lane[])[],
+  u0: number,
+  u1: number,
+  latRange: (s: EdgeSample) => readonly [number, number] | null,
+  yLift: number,
+  uTile: number | null,
+  vTile: number,
+  vFixed01 = false,
+): void {
+  if (u1 - u0 < 0.04) return;
+  const us: number[] = [u0];
+  for (let i = 0; i < edge.sampleCount; i++) {
+    const u = edge.sampleU[i];
+    if (u > u0 + 1e-5 && u < u1 - 1e-5) us.push(u);
+  }
+  us.push(u1);
+
+  const rowA: number[] = [];
+  const rowB: number[] = [];
+  const span = Math.max(1e-6, u1 - u0);
+  for (let k = 0; k < us.length; k++) {
+    const s = sampleCompiledEdge(edge, us[k], sampleLanes);
+    const range = latRange(s);
+    if (!range) return;
+    const [la, lb] = range;
+    const rx = -s.tz, rz = s.tx;
+    const uEnd = uTile !== null ? Math.max(0.25, (lb - la) / uTile) : 1;
+    const vCoord = vFixed01 ? (us[k] - u0) / span : us[k] / vTile;
+    rowA.push(builder.addVert(s.x + rx * la, s.y + yLift, s.z + rz * la, 0, 1, 0, 0, vCoord));
+    rowB.push(builder.addVert(s.x + rx * lb, s.y + yLift, s.z + rz * lb, 0, 1, 0, uEnd, vCoord));
+  }
+  for (let k = 0; k < us.length - 1; k++) {
+    builder.pushQuadIndices(rowA[k], rowB[k], rowB[k + 1], rowA[k + 1], 0, 1, 0);
+  }
+}
+
+const EXPANSION_JOINT_THEMES: ReadonlySet<RoadSurfaceTheme> = new Set([
+  'harbour', 'wangan', 'touge', 'dam', 'industrial',
+]);
+
+/** Builds merged visual surface inlays (cobbles, tram rails, dam deck, steel grates, bridge expansion joints). */
+function buildEdgeSurfaceOverlays(
+  route: NetworkRoute,
+  lanesByEdge: ReadonlyMap<string, readonly (readonly Lane[])[]>,
+  surfaceTheme: RoadSurfaceTheme,
+): { kind: EdgeSurfaceOverlay; geometry: THREE.BufferGeometry }[] {
+  const internalVia = new Set(route.junctions.flatMap(j => j.internalViaEdgeIds));
+  const startMouthSetback = new Map<string, number>();
+  const endMouthSetback = new Map<string, number>();
+  for (const junc of route.junctions) {
+    for (const app of junc.definition.approaches) {
+      const sb = app.setback ?? 0;
+      if (app.attach === 'start') {
+        startMouthSetback.set(app.edgeId, Math.max(startMouthSetback.get(app.edgeId) ?? 0, sb));
+      } else {
+        endMouthSetback.set(app.edgeId, Math.max(endMouthSetback.get(app.edgeId) ?? 0, sb));
+      }
+    }
+  }
+
+  const builders = new Map<EdgeSurfaceOverlay, GeoBuilder>();
+  const getBuilder = (kind: EdgeSurfaceOverlay) => {
+    let b = builders.get(kind);
+    if (!b) builders.set(kind, (b = new GeoBuilder(false)));
+    return b;
+  };
+  const emitJoints = Boolean(resolvedCityDecorator(route.definition)) && EXPANSION_JOINT_THEMES.has(surfaceTheme);
+
+  for (const edge of route.compiledEdges) {
+    if (internalVia.has(edge.id)) continue;
+    const sampleLanes = lanesByEdge.get(edge.id)!;
+    const uStart = startMouthSetback.get(edge.id) ?? 0;
+    const uEnd = edge.length - (endMouthSetback.get(edge.id) ?? 0);
+    if (uEnd - uStart < 1.0) continue;
+
+    const kind = edge.definition.surfaceOverlay;
+    if (kind) {
+      const b = getBuilder(kind);
+      if (kind === 'cobble' || kind === 'concreteDeck') {
+        appendOverlayRibbon(
+          b, edge, sampleLanes, uStart, uEnd,
+          s => [-s.lw + 0.14, s.rw - 0.14],
+          0.011, 4.0, 4.0,
+        );
+      } else if (kind === 'tramRails') {
+        appendOverlayRibbon(
+          b, edge, sampleLanes, uStart, uEnd,
+          () => [-1.45, 1.45],
+          0.012, null, 4.0,
+        );
+      } else if (kind === 'freightRails') {
+        appendOverlayRibbon(
+          b, edge, sampleLanes, uStart, uEnd,
+          () => [-1.55, 1.55],
+          0.012, null, 4.0,
+        );
+      } else if (kind === 'steelGrate') {
+        if (edge.definition.jumps?.length) {
+          appendOverlayRibbon(
+            b, edge, sampleLanes, uStart, uEnd,
+            s => [-s.lw + 0.18, s.rw - 0.18],
+            0.012, 4.0, 4.0,
+          );
+        } else {
+          // Twin recessed metro/drainage steel grate channels hugging each road shoulder
+          appendOverlayRibbon(
+            b, edge, sampleLanes, uStart, uEnd,
+            s => [-s.lw + 0.42, -s.lw + 1.62],
+            0.012, null, 4.0,
+          );
+          appendOverlayRibbon(
+            b, edge, sampleLanes, uStart, uEnd,
+            s => [s.rw - 1.62, s.rw - 0.42],
+            0.012, null, 4.0,
+          );
+        }
+      }
+    }
+
+    // Periodic steel expansion-joint plates across elevated viaduct/bridge spans
+    if (emitJoints && edge.slabThickness > 0 && uEnd - uStart > 28) {
+      const jb = getBuilder('expansionJoints');
+      for (let u = uStart + 14; u <= uEnd - 14; u += 26) {
+        const s = sampleCompiledEdge(edge, u, sampleLanes);
+        if (s.y <= 1.5) continue;
+        appendOverlayRibbon(
+          jb, edge, sampleLanes, u - 0.36, u + 0.36,
+          ss => [-ss.lw + 0.18, ss.rw - 0.18],
+          0.013, 3.2, 1.0, true,
+        );
+      }
+    }
+  }
+
+  const out: { kind: EdgeSurfaceOverlay; geometry: THREE.BufferGeometry }[] = [];
+  for (const [kind, b] of builders) {
+    if (!b.empty) out.push({ kind, geometry: b.build() });
+  }
+  return out;
+}
+
+/** Splits a BarrierRun seamlessly at shared vertices whenever per-edge barrierTheme overrides change. */
+function splitBarrierRunByTheme(
+  run: BarrierRun,
+  overrideEdges: readonly { edge: CompiledEdge; theme: BarrierTheme; maxHalfW: number }[],
+  defaultTheme: BarrierTheme,
+): { run: BarrierRun; theme: BarrierTheme; capStart: boolean; capEnd: boolean }[] {
+  if (overrideEdges.length === 0 || run.points.length < 2) {
+    return [{ run, theme: defaultTheme, capStart: true, capEnd: true }];
+  }
+
+  const themeAt = (p: BarrierRun['points'][number]): BarrierTheme => {
+    for (const ov of overrideEdges) {
+      const e = ov.edge;
+      const maxR2 = (ov.maxHalfW + 2.2) ** 2;
+      for (let i = 0; i < e.sampleCount; i++) {
+        const dx = p.x - e.px[i];
+        const dz = p.z - e.pz[i];
+        if (dx * dx + dz * dz <= maxR2 && Math.abs(p.y - e.py[i]) <= 2.6) {
+          return ov.theme;
+        }
+      }
+    }
+    return defaultTheme;
+  };
+
+  const pts = run.points;
+  const n = pts.length;
+  const themes = new Array<BarrierTheme>(n);
+  let allSame = true;
+  for (let i = 0; i < n; i++) {
+    themes[i] = themeAt(pts[i]);
+    if (i > 0 && themes[i] !== themes[0]) allSame = false;
+  }
+  if (allSame) return [{ run, theme: themes[0], capStart: true, capEnd: true }];
+
+  // Walk contiguous runs of identical themes, sharing exact transition vertices so adjacent borders meet seamlessly.
+  const segments: { run: BarrierRun; theme: BarrierTheme; capStart: boolean; capEnd: boolean }[] = [];
+  const totalSegs = run.closed ? n : n - 1;
+  let segStart = 0;
+  while (segStart < totalSegs) {
+    const segTheme = themes[segStart];
+    let segEnd = segStart + 1;
+    while (segEnd < totalSegs && themes[segEnd] === segTheme) segEnd++;
+    const subPts: BarrierRun['points'][number][] = [];
+    for (let k = segStart; k <= segEnd; k++) subPts.push(pts[k % n]);
+    if (subPts.length >= 2) {
+      segments.push({
+        run: { side: run.side, closed: false, points: subPts },
+        theme: segTheme,
+        capStart: !run.closed && segStart === 0,
+        capEnd: !run.closed && segEnd === totalSegs,
+      });
+    }
+    segStart = segEnd;
+  }
+  return segments;
+}
+
+const DELINEATOR_THEME_SPEC: Readonly<Record<BarrierTheme, {
+  hSize: readonly [number, number, number];
+  rSize: readonly [number, number, number];
+  leftHex: number;
+  rightHex: number;
+}>> = {
+  cyber: { hSize: [0.055, 0.14, 0.42], rSize: [0.03, 0.075, 0.32], leftHex: REFLECTOR_AMBER, rightHex: REFLECTOR_WHITE },
+  touge: { hSize: [0.06, 0.24, 0.18], rSize: [0.034, 0.16, 0.12], leftHex: 0xff3e36, rightHex: REFLECTOR_WHITE },
+  harbour: { hSize: [0.08, 0.18, 0.26], rSize: [0.04, 0.11, 0.20], leftHex: 0xff8c1a, rightHex: 0xffc832 },
+  dam: { hSize: [0.06, 0.16, 0.40], rSize: [0.032, 0.09, 0.30], leftHex: 0xffaa30, rightHex: 0xcceeff },
+  metro: { hSize: [0.05, 0.12, 0.48], rSize: [0.028, 0.07, 0.38], leftHex: 0xf2b824, rightHex: REFLECTOR_WHITE },
+  shuto: { hSize: [0.055, 0.15, 0.46], rSize: [0.03, 0.085, 0.36], leftHex: REFLECTOR_AMBER, rightHex: REFLECTOR_WHITE },
+  heritage: { hSize: [0.045, 0.10, 0.22], rSize: [0.024, 0.055, 0.16], leftHex: 0xe0a64c, rightHex: 0xf0e4cc },
+  industrial: { hSize: [0.08, 0.18, 0.26], rSize: [0.04, 0.11, 0.20], leftHex: 0xff741c, rightHex: 0xffc230 },
+};
+
 /**
  * Builds the full daytime street-road presentation for a 3D `NetworkRoute` (`presentation: 'city'`).
  * Whole street layer (road + kerbs + markings + barriers + accent + reflectors + glass/posts) stays <= 10 draw calls.
@@ -1101,7 +1861,15 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
   const group = new THREE.Group();
   group.name = 'network-city';
 
-  const mats = createStreetMaterials(false, route.definition.cityDecorator === 'kurogane-ridge' ? 'coastal' : 'standard');
+  const decorator = resolvedCityDecorator(route.definition);
+  const barrierTheme = route.definition.barrierTheme ?? defaultBarrierThemeFor(decorator);
+  const surfaceTheme = defaultRoadThemeFor(decorator);
+  const mats = createStreetMaterials(
+    false,
+    decorator === 'kurogane-ridge' ? 'coastal' : 'standard',
+    barrierTheme,
+    surfaceTheme,
+  );
   const H = TRACK.wallHeight;
   const placeholderBarricades = options?.placeholderBarricades ?? true;
   const placeholderViaducts = options?.placeholderViaducts ?? true;
@@ -1122,14 +1890,61 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
   roadMesh.userData.noShadowCast = true;
   group.add(roadMesh);
 
-  // 2–5. Barriers (1.2 m), kerbs, thin accent line, and 10 m delineators along every BarrierRun
+  // 1b. Optional per-edge visual road surface inlays & bridge expansion-joint plates
+  const overlayMats: THREE.MeshStandardMaterial[] = [];
+  for (const ov of buildEdgeSurfaceOverlays(route, lanesByEdge, surfaceTheme)) {
+    const ovMat = createSurfaceOverlayMaterial(ov.kind);
+    overlayMats.push(ovMat);
+    const ovMesh = new THREE.Mesh(ov.geometry, ovMat);
+    ovMesh.name = `network-surface-overlay-${ov.kind}`;
+    ovMesh.userData.noShadowCast = true;
+    group.add(ovMesh);
+  }
+
+  // 2–5. Themed road borders (with per-edge barrierTheme overrides), 3D trim rails/posts/bollards, kerbs, accent line, and delineators
   const kerbBuilder = new GeoBuilder(false);
-  const barrierBuilder = new GeoBuilder(false);
+  const barrierBuilders = new Map<BarrierTheme, GeoBuilder>([[barrierTheme, new GeoBuilder(false)]]);
+  const trimBuilders = new Map<BarrierTheme, GeoBuilder>([[barrierTheme, new GeoBuilder(true)]]);
+  const getBarrierBuilder = (th: BarrierTheme) => {
+    let b = barrierBuilders.get(th);
+    if (!b) barrierBuilders.set(th, (b = new GeoBuilder(false)));
+    return b;
+  };
+  const getTrimBuilder = (th: BarrierTheme) => {
+    let b = trimBuilders.get(th);
+    if (!b) trimBuilders.set(th, (b = new GeoBuilder(true)));
+    return b;
+  };
   const accentBuilder = new GeoBuilder(true);
   const delineators: DelineatorSample[] = [];
   const crossing = route.definition.startArea?.crossing;
+  const overrideEdges = route.compiledEdges
+    .filter(e => e.definition.barrierTheme && e.definition.barrierTheme !== barrierTheme)
+    .map(e => {
+      let maxHalfW = 0;
+      for (let i = 0; i < e.sampleCount; i++) {
+        maxHalfW = Math.max(maxHalfW, Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
+      }
+      return { edge: e, theme: e.definition.barrierTheme!, maxHalfW };
+    });
+
   for (const run of route.barriers) {
-    appendBarrierRunVisuals(run, H, kerbBuilder, barrierBuilder, accentBuilder, delineators, crossing);
+    const pieces = splitBarrierRunByTheme(run, overrideEdges, barrierTheme);
+    for (const pc of pieces) {
+      appendBarrierRunVisuals(
+        pc.run,
+        H,
+        kerbBuilder,
+        getBarrierBuilder(pc.theme),
+        getTrimBuilder(pc.theme),
+        accentBuilder,
+        delineators,
+        crossing,
+        pc.theme,
+        pc.capStart,
+        pc.capEnd,
+      );
+    }
   }
 
   if (!kerbBuilder.empty) {
@@ -1142,10 +1957,18 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
     mats.kerbMat.dispose();
   }
 
-  // 3. Markings: yellow left edge + double-yellow opposing dividers; white right edge + dashes + stop bars (2 draw calls)
+  // 3. Markings: yellow left edge + double-yellow opposing dividers; white right edge + dashes + stop bars; circuit accents
   const yellowBuilder = new GeoBuilder(false);
   const whiteBuilder = new GeoBuilder(false);
-  appendAllMarkings(route, yellowBuilder, whiteBuilder, route.definition.paintOneWay ? oneWayPaintLanes(lanesByEdge) : lanesByEdge);
+  const accentMarkBuilder = new GeoBuilder(true);
+  appendAllMarkings(
+    route,
+    yellowBuilder,
+    whiteBuilder,
+    accentMarkBuilder,
+    route.definition.paintOneWay ? oneWayPaintLanes(lanesByEdge) : lanesByEdge,
+    surfaceTheme,
+  );
 
   if (!yellowBuilder.empty) {
     const yellowMesh = new THREE.Mesh(yellowBuilder.build(), mats.yellowMarkMat);
@@ -1163,14 +1986,53 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
     mats.whiteMarkMat.dispose();
   }
 
+  let accentMarkAttached = false;
+  if (!accentMarkBuilder.empty) {
+    const accentMarkMesh = new THREE.Mesh(accentMarkBuilder.build(), mats.accentMarkMat);
+    accentMarkMesh.name = 'network-accent-markings';
+    accentMarkMesh.userData.noShadowCast = true;
+    group.add(accentMarkMesh);
+    accentMarkAttached = true;
+  } else {
+    mats.accentMarkMat.dispose();
+  }
+
+  // 3b. Recessed luminous cat's-eye road studs (1 InstancedMesh draw call on night/dusk/expressway circuits)
+  const catEyeList = collectCatEyes(route, lanesByEdge, surfaceTheme);
+  let catEyeAttached = false;
+  if (catEyeList.length > 0) {
+    const catEyes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 0.036, 0.24), mats.catEyeMat, catEyeList.length);
+    catEyes.name = 'network-catseyes';
+    catEyes.userData.noShadowCast = true;
+    const cm = new THREE.Matrix4();
+    const cq = new THREE.Quaternion();
+    const cup = new THREE.Vector3(0, 1, 0);
+    const cpos = new THREE.Vector3();
+    const cscale = new THREE.Vector3(1, 1, 1);
+    const ccol = new THREE.Color();
+    for (let i = 0; i < catEyeList.length; i++) {
+      const ce = catEyeList[i];
+      cq.setFromAxisAngle(cup, ce.yaw);
+      catEyes.setMatrixAt(i, cm.compose(cpos.set(ce.x, ce.y, ce.z), cq, cscale));
+      catEyes.setColorAt(i, ccol.setHex(ce.hex));
+    }
+    catEyes.count = catEyeList.length;
+    catEyes.computeBoundingSphere();
+    group.add(catEyes);
+    catEyeAttached = true;
+  } else {
+    mats.catEyeMat.dispose();
+  }
+
   // 4. Blocked-street placeholder concrete barricades (separate named child + clean opt-out hook for C1a-5)
   const barricadeGeo = placeholderBarricades
     ? buildPlaceholderBarricadeBlocks(getBlockedBarricadePlacements(route), delineators)
     : null;
 
   let wallBodyAttached = false;
-  if (!barrierBuilder.empty) {
-    const barrierMesh = new THREE.Mesh(barrierBuilder.build(), mats.wallBodyMat);
+  const primaryBarrierBuilder = barrierBuilders.get(barrierTheme)!;
+  if (!primaryBarrierBuilder.empty) {
+    const barrierMesh = new THREE.Mesh(primaryBarrierBuilder.build(), mats.wallBodyMat);
     barrierMesh.name = 'network-barriers';
     group.add(barrierMesh);
     wallBodyAttached = true;
@@ -1186,6 +2048,40 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
     mats.wallBodyMat.dispose();
   }
 
+  const primaryTrimBuilder = trimBuilders.get(barrierTheme)!;
+  if (!primaryTrimBuilder.empty) {
+    const trimMesh = new THREE.Mesh(primaryTrimBuilder.build(), mats.barrierTrimMat);
+    trimMesh.name = 'network-barrier-trim';
+    group.add(trimMesh);
+  } else {
+    mats.barrierTrimMat.dispose();
+  }
+
+  // Per-edge override barrier theme meshes (0 extra draw calls when no edge overrides exist)
+  const extraWallBodies: THREE.MeshStandardMaterial[] = [];
+  for (const [th, b] of barrierBuilders) {
+    if (th === barrierTheme) continue;
+    const tb = trimBuilders.get(th);
+    if (b.empty && (!tb || tb.empty)) continue;
+    const extraMats = createBarrierThemeMaterials(th);
+    if (!b.empty) {
+      const m = new THREE.Mesh(b.build(), extraMats.wallBodyMat);
+      m.name = `network-barriers-${th}`;
+      group.add(m);
+      extraWallBodies.push(extraMats.wallBodyMat);
+    } else {
+      extraMats.wallBodyMat.map?.dispose();
+      extraMats.wallBodyMat.dispose();
+    }
+    if (tb && !tb.empty) {
+      const tm = new THREE.Mesh(tb.build(), extraMats.barrierTrimMat);
+      tm.name = `network-barrier-trim-${th}`;
+      group.add(tm);
+    } else {
+      extraMats.barrierTrimMat.dispose();
+    }
+  }
+
   if (!accentBuilder.empty) {
     const accentMesh = new THREE.Mesh(accentBuilder.build(), mats.wallAccentMat);
     accentMesh.name = 'network-wall-accent';
@@ -1194,10 +2090,11 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
     mats.wallAccentMat.dispose();
   }
 
-  // 5. 10 m reflector delineators (2 InstancedMesh draw calls)
+  // 5. Themed reflector delineators (2 InstancedMesh draw calls)
   if (delineators.length > 0) {
-    const housings = new THREE.InstancedMesh(new THREE.BoxGeometry(0.055, 0.14, 0.42), mats.housingMat, delineators.length);
-    const reflectors = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.075, 0.32), mats.reflectorMat, delineators.length);
+    const dSpec = DELINEATOR_THEME_SPEC[barrierTheme];
+    const housings = new THREE.InstancedMesh(new THREE.BoxGeometry(...dSpec.hSize), mats.housingMat, delineators.length);
+    const reflectors = new THREE.InstancedMesh(new THREE.BoxGeometry(...dSpec.rSize), mats.reflectorMat, delineators.length);
     housings.name = 'network-delineator-housings';
     reflectors.name = 'network-delineator-reflectors';
     const m = new THREE.Matrix4();
@@ -1205,8 +2102,8 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
     const up = new THREE.Vector3(0, 1, 0);
     const pos = new THREE.Vector3();
     const scale = new THREE.Vector3(1, 1, 1);
-    const colAmber = new THREE.Color(REFLECTOR_AMBER);
-    const colWhite = new THREE.Color(REFLECTOR_WHITE);
+    const colLeft = new THREE.Color(dSpec.leftHex);
+    const colRight = new THREE.Color(dSpec.rightHex);
 
     for (let i = 0; i < delineators.length; i++) {
       const d = delineators[i];
@@ -1215,7 +2112,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
       const y = d.y + (d.mountY ?? 0.74);
       housings.setMatrixAt(i, m.compose(pos.set(d.x - d.nx * 0.026, y, d.z - d.nz * 0.026), q, scale));
       reflectors.setMatrixAt(i, m.compose(pos.set(d.x - d.nx * 0.044, y, d.z - d.nz * 0.044), q, scale));
-      reflectors.setColorAt(i, d.amber ? colAmber : colWhite);
+      reflectors.setColorAt(i, d.amber ? colLeft : colRight);
     }
     housings.count = delineators.length;
     reflectors.count = delineators.length;
@@ -1228,20 +2125,21 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
     mats.reflectorMat.dispose();
   }
 
-  // 6. Highway sound walls (translucent glass panels + steel H-posts) on edges with visualBarrierStyle: 'soundwall'
+  // 6. Highway sound walls (translucent themed glass panels + steel H-posts) on edges with visualBarrierStyle: 'soundwall'
   const soundwalls = buildSoundwallGeometries(route, H, lanesByEdge);
   if (soundwalls) {
+    const swSpec = SOUNDWALL_THEME_SPECS[barrierTheme];
     const glassMat = new THREE.MeshStandardMaterial({
-      color: 0x7ec4ea,
+      color: swSpec.glassHex,
       roughness: 0.14,
       metalness: 0.35,
       transparent: true,
-      opacity: 0.34,
+      opacity: swSpec.glassOpacity,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
     const postMat = new THREE.MeshStandardMaterial({
-      color: 0x9aa8bc,
+      color: swSpec.postHex,
       metalness: 0.52,
       roughness: 0.36,
     });
@@ -1267,9 +2165,9 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
     group.add(viaductMesh);
   }
 
-  // 8. Start/Finish gantry & checker strip at route.startS (at road's elevation there)
+  // 8. Bespoke themed Start/Finish portal & checker strip at route.startS (at road's elevation there)
   const sp = route.sampleAt(route.startS, createSection());
-  const gantry = buildStartGantry(sp);
+  const gantry = buildStartGantry(sp, surfaceTheme);
   gantry.group.name = 'start-gantry';
   group.add(gantry.group);
 
@@ -1281,14 +2179,19 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
     road: mats.roadMat,
     yellowMark: mats.yellowMarkMat,
     whiteMark: mats.whiteMarkMat,
+    accentMark: accentMarkAttached ? mats.accentMarkMat : undefined,
     checker: mats.checkerMat,
     wallBody: mats.wallBodyMat,
+    extraWallBodies: extraWallBodies.length > 0 ? extraWallBodies : undefined,
     kerb: mats.kerbMat,
     wallAccent: mats.wallAccentMat,
     reflectors: mats.reflectorMat,
+    catEyes: catEyeAttached ? mats.catEyeMat : undefined,
     gantrySign: gantry.signMat,
     gantryRail: gantry.railMat,
     viaductConcrete: viaductMat,
+    overlays: overlayMats.length > 0 ? overlayMats : undefined,
+    markingPalette: mats.markingPalette,
   });
 
   return group;

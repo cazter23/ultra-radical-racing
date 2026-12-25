@@ -1,17 +1,27 @@
 import type { BodyKitStyle, CarMods, PaintSpec, WingStyle } from '../customization';
 import type { CarVisual } from '../carMesh';
-import { buildVisual, type ModelGeometry, type ModelStyle } from './kit';
+import { buildVisual, type BuildVisualOptions, type ModelGeometry, type ModelStyle } from './kit';
+import { CAR_MODEL_META, type BodyKitSpec, type CarModelId, type CarModelVisualMeta, type DecalPanelRow } from './modelMeta';
 import { SHAPES, buildGeometry } from './shapes';
 import { STREET_MODEL_STYLES } from './streetShapes';
 import { SUPER_MODEL_STYLES } from './superShapes';
 import { TUNER_MODEL_STYLES } from './tunerShapes';
 
-export interface CarModelDef { id: string; name: string; style: ModelStyle; build(paint: PaintSpec, mods?: CarMods): CarVisual }
-function model(id: string, name: string, style: ModelStyle): CarModelDef {
+export { CAR_MODEL_META, type BodyKitSpec, type CarModelId, type CarModelVisualMeta, type DecalPanelRow };
+
+export interface CarModelDef {
+  id: CarModelId;
+  name: string;
+  style: ModelStyle;
+  readonly meta: CarModelVisualMeta;
+  build(paint: PaintSpec, mods?: CarMods, options?: BuildVisualOptions): CarVisual;
+}
+function model(id: CarModelId, name: string, style: ModelStyle): CarModelDef {
   const cache = new Map<string, ModelGeometry>();
+  const meta = CAR_MODEL_META[id];
   return {
-    id, name, style,
-    build(paint, mods) {
+    id, name, style, meta,
+    build(paint, mods, options) {
       const wing: WingStyle = mods?.wing ?? 'stock';
       const kit: BodyKitStyle = mods?.bodyKit ?? 'stock';
       const key = `${wing}:${kit}`;
@@ -20,7 +30,7 @@ function model(id: string, name: string, style: ModelStyle): CarModelDef {
         geometry = buildGeometry(id, SHAPES[id], style, wing, kit);
         cache.set(key, geometry);
       }
-      return buildVisual(geometry, paint, style, mods);
+      return buildVisual(geometry, paint, style, mods, options);
     },
   };
 }
@@ -70,8 +80,7 @@ export const CAR_MODELS = {
   'sirocco-gt': model('sirocco-gt', SUPER_MODEL_STYLES['sirocco-gt'].name, SUPER_MODEL_STYLES['sirocco-gt'].style),
   'velune-gt': model('velune-gt', SUPER_MODEL_STYLES['velune-gt'].name, SUPER_MODEL_STYLES['velune-gt'].style),
   'helios-lt': model('helios-lt', SUPER_MODEL_STYLES['helios-lt'].name, SUPER_MODEL_STYLES['helios-lt'].style),
-} satisfies Record<string, CarModelDef>;
-export type CarModelId = keyof typeof CAR_MODELS;
+} satisfies Record<CarModelId, CarModelDef>;
 export function isCarModelId(id: string): id is CarModelId { return Object.hasOwn(CAR_MODELS, id); }
 export function getCarModel(id: string): CarModelDef {
   return isCarModelId(id) ? CAR_MODELS[id] : CAR_MODELS['arcade-coupe'];

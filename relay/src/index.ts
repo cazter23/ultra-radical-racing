@@ -12,6 +12,8 @@ interface PeerRecord {
   ws: WebSocket;
 }
 
+const NET_PROTOCOL_VERSION = 1;
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -122,6 +124,14 @@ export class RoomDurableObject implements DurableObject {
       }
 
       if (msg.type === 'room:create') {
+        if (msg.protocolVersion !== undefined && msg.protocolVersion !== NET_PROTOCOL_VERSION) {
+          this.sendText(server, {
+            type: 'room:error',
+            code: 'VERSION_MISMATCH',
+            message: `Incompatible multiplayer protocol (client v${String(msg.protocolVersion)}, relay v${NET_PROTOCOL_VERSION}). Refresh to update.`,
+          });
+          return;
+        }
         if (this.peers.size > 0) {
           this.sendText(server, { type: 'room:error', code: 'IN_PROGRESS', message: 'Room code already active, retry.' });
           return;
@@ -145,6 +155,14 @@ export class RoomDurableObject implements DurableObject {
       }
 
       if (msg.type === 'room:join') {
+        if (msg.protocolVersion !== undefined && msg.protocolVersion !== NET_PROTOCOL_VERSION) {
+          this.sendText(server, {
+            type: 'room:error',
+            code: 'VERSION_MISMATCH',
+            message: `Incompatible multiplayer protocol (client v${String(msg.protocolVersion)}, relay v${NET_PROTOCOL_VERSION}). Refresh to update.`,
+          });
+          return;
+        }
         if (this.peers.size === 0) {
           this.sendText(server, { type: 'room:error', code: 'NOT_FOUND', message: `Room ${this.code} not found.` });
           return;

@@ -1,6 +1,8 @@
 import type { Car } from '../car/Car';
 import type { CarMods } from '../car/customization';
 import { CREWS } from '../car/crews';
+import { DRIVING_STYLES } from '../ai/personality';
+import { getRival } from './rivals';
 import type { World } from './world';
 
 const names = ['REN', 'MIKA', 'YUZU', 'DAICHI', 'SORA'];
@@ -17,6 +19,7 @@ export function racerIdentity(index: number, mods?: Pick<CarMods, 'livery' | 'cr
     name: index < 0 ? 'YOU' : names[index] ?? `RIVAL ${index + 1}`,
     crew,
     number: crew ? mods?.crewNumber ?? crew.numbers[0] : '',
+    styleLabel: '',
   };
 }
 
@@ -36,17 +39,31 @@ export function gridIdentities(world: World<Car>) {
         name: car.label ?? `P${pIdx + 1}`,
         crew,
         number: crew ? crewMods?.crewNumber ?? crew.numbers[0] : '',
+        styleLabel: '',
       }] as const;
     }
-    return [car, racerIdentity(rivalIndex++, liveries.get(car))] as const;
+    const idx = rivalIndex++;
+    const rival = getRival(car.rivalId);
+    if (rival || car.label) {
+      const crewMods = liveries.get(car);
+      const crew = CREWS.find(c => c.id === (rival?.crewId ?? crewMods?.livery));
+      return [car, {
+        name: car.label ?? rival?.name ?? names[idx] ?? `RIVAL ${idx + 1}`,
+        crew,
+        number: rival?.number ?? (crew ? crewMods?.crewNumber ?? crew.numbers[0] : ''),
+        styleLabel: rival ? DRIVING_STYLES[rival.style].label : '',
+      }] as const;
+    }
+    return [car, racerIdentity(idx, liveries.get(car))] as const;
   }));
 }
 
 export function paintBadge(el: HTMLElement, car: Car, identity: ReturnType<typeof racerIdentity>) {
-  const { crew, number } = identity;
+  const { crew, number, styleLabel } = identity;
   el.dataset.crew = crew?.id ?? '';
   el.style.setProperty('--badge', '#' + (crew?.primary ?? car.hex).toString(16).padStart(6, '0'));
-  el.title = crew ? `${crew.name} #${number}` : car.definition.name;
+  const baseTitle = crew ? `${crew.name} #${number}` : car.definition.name;
+  el.title = styleLabel ? `${baseTitle} · ${styleLabel}` : baseTitle;
   el.setAttribute('aria-label', el.title);
   el.textContent = number;
 }

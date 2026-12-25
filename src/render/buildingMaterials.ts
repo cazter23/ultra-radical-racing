@@ -909,7 +909,7 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
         vTileUv = uv;
         vQuad = vec2(0.0);
         vRoof = step(0.5, abs(normal.y));
-        vInstHash = 0.37;
+        vInstHash = 37.0;
         vec4 cityWp = modelMatrix * vec4(position, 1.0);
         #ifdef USE_INSTANCING
         {
@@ -920,7 +920,9 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
           vec2 face = vec2(faceW, cs.y);
           float h1 = fract(sin(float(gl_InstanceID) * 12.9898 + 78.233) * 43758.5453);
           float h2 = fract(h1 * 57.31 + 0.37);
-          vInstHash = h1;
+          // Pass an exact integer instance key so fragment-side floor(vInstHash + 0.5) is immune to
+          // perspective-interpolation ULP drift across triangles.
+          vInstHash = mod(float(gl_InstanceID), 1024.0);
           vec2 offs = floor(vec2(h1, h2) * ${WIN_CELLS}.0) / ${WIN_CELLS}.0;
           vTileUv = vRoof < 0.5 ? uv * face / (uCell * ${WIN_CELLS}.0) + offs : uv * cs.xz * 0.12;
           // Tile coordinates use half-row units for the original two rows.
@@ -983,12 +985,17 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
         const vec2 ATLAS_INSET = vec2(0.002, 0.004/1.5);
         const vec2 ATLAS_SPAN  = vec2(0.246, 0.492/1.5);
 
+        // Precision-invariant integer-safe hash (sine-free): avoids sin() * 43758 ULP blow-up across GPUs.
         float ntHash(vec2 p) {
-          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.x + p3.y) * p3.z);
         }
 
-        // Fast branchless analytic 3D interior room raycast inside one window cell
-        vec3 sampleInteriorRoom(vec2 cellUv, vec2 cellId, vec3 rayW, vec3 T, vec3 wn, float roomLit, float depthScale) {
+        // Fast branchless analytic 3D interior room raycast inside one window cell.
+        // detailFade (0 = far/grazing, 1 = close) smoothly collapses high-frequency blinds & ceiling
+        // panels into a stable pre-integrated average so distant windows never strobe or shimmer.
+        vec3 sampleInteriorRoom(vec2 cellUv, vec2 cellId, vec3 rayW, vec3 T, vec3 wn, float roomLit, float depthScale, float detailFade) {
           float rU = dot(rayW, T);
           float rV = rayW.y;
           float rD = max(0.08, -dot(rayW, wn));
@@ -1002,22 +1009,25 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
           vec2 hitUV = cellUv + vec2(rU, rV) * tHit;
           float hitZ = clamp((rD * tHit) / roomDepth, 0.0, 1.0);
 
-          float seed = ntHash(cellId + vInstHash * 17.3);
-          float litRoom = smoothstep(0.32, 0.82, roomLit * 0.65 + seed * 0.45);
-          vec3 lightTint = mix(vec3(0.76, 0.92, 1.0), vec3(1.0, 0.93, 0.82), step(0.62, fract(seed * 7.1)));
+          float instKey = floor(vInstHash + 0.5);
+          float seed = ntHash(cellId + vec2(instKey * 17.0, instKey * 31.0));
+          float stableLit = smoothstep(0.28, 0.86, roomLit * 0.65 + 0.22);
+          float litRoom = mix(stableLit, smoothstep(0.32, 0.82, roomLit * 0.65 + seed * 0.45), detailFade);
+          vec3 lightTint = mix(vec3(0.76, 0.92, 1.0), vec3(1.0, 0.93, 0.82), mix(0.38, smoothstep(0.55, 0.68, fract(seed * 7.1)), detailFade));
 
           vec3 roomCol;
           if (tHit == tZ) {
             vec3 wallBase = mix(vec3(0.06, 0.11, 0.19), vec3(0.22, 0.31, 0.44), litRoom);
             float deskBand = smoothstep(0.22, 0.27, hitUV.y) * (1.0 - smoothstep(0.55, 0.62, hitUV.y));
-            wallBase += lightTint * (deskBand * litRoom * 0.36);
+            wallBase += lightTint * (deskBand * litRoom * 0.36 * detailFade);
             roomCol = wallBase * 0.74;
           } else if (tHit == tY) {
             if (rV > 0.0) {
-              float panelX = step(0.16, hitUV.x) * step(hitUV.x, 0.84);
-              float panelZ = step(0.14, hitZ) * step(hitZ, 0.78);
+              float panelX = smoothstep(0.12, 0.22, hitUV.x) * (1.0 - smoothstep(0.78, 0.88, hitUV.x));
+              float panelZ = smoothstep(0.10, 0.20, hitZ) * (1.0 - smoothstep(0.72, 0.84, hitZ));
               vec3 ceilBase = mix(vec3(0.09, 0.15, 0.24), vec3(0.32, 0.42, 0.56), litRoom);
-              roomCol = ceilBase + lightTint * (panelX * panelZ * litRoom * 1.25);
+              float lampAmt = mix(0.34, panelX * panelZ * 1.12, detailFade);
+              roomCol = ceilBase + lightTint * (lampAmt * litRoom);
             } else {
               roomCol = mix(vec3(0.04, 0.07, 0.12), vec3(0.11, 0.16, 0.23), litRoom) * (1.0 - 0.38 * hitZ);
             }
@@ -1026,11 +1036,12 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
             roomCol = sideBase * mix(0.86, 0.42, hitZ);
           }
 
-          float hasBlind = step(0.65, fract(seed * 13.7));
-          float blind = hasBlind * step(0.72, cellUv.y);
-          roomCol = mix(roomCol, vec3(0.32, 0.42, 0.54), blind * 0.52);
+          float hasBlind = smoothstep(0.62, 0.68, fract(seed * 13.7));
+          float blind = hasBlind * smoothstep(0.68, 0.76, cellUv.y) * detailFade;
+          roomCol = mix(roomCol, vec3(0.32, 0.42, 0.54), blind * 0.48);
 
-          return roomCol * mix(1.0, 0.58, hitZ);
+          vec3 avgRoom = mix(vec3(0.08, 0.13, 0.21), vec3(0.28, 0.37, 0.49), stableLit);
+          return mix(avgRoom, roomCol * mix(1.0, 0.58, hitZ), 0.25 + 0.75 * detailFade);
         }`,
       )
       .replace(
@@ -1041,16 +1052,21 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
         vec2 ntTileUv = fract(vTileUv);
         #ifdef USE_MAP
           if (vRoof > 0.5) {
-            // Detailed architectural concrete/metal roof slab with expansion grid & gravel tone variation
+            // Distance-filtered architectural roof slab: seams & grain fade out cleanly before sub-pixel aliasing
+            vec2 roofDeriv = fwidth(vTileUv);
+            float roofFoot = max(roofDeriv.x, roofDeriv.y);
+            float roofFade = 1.0 - smoothstep(0.05, 0.28, roofFoot);
             vec2 rf = fract(vTileUv);
-            float seam = 1.0 - (step(0.03, rf.x) * step(0.03, rf.y));
-            float grain = ntHash(floor(vTileUv * 8.0)) * 0.08;
+            float fw = max(roofFoot * 1.5, 0.015);
+            float seam = (1.0 - smoothstep(0.02, 0.02 + fw, rf.x) * smoothstep(0.02, 0.02 + fw, rf.y)) * roofFade;
+            float grain = mix(0.04, ntHash(floor(vTileUv * 8.0)) * 0.08, roofFade);
             vec3 roofBase = vec3(0.50, 0.54, 0.60) + grain - seam * 0.12;
             diffuseColor.rgb *= roofBase;
           } else if (vQuad.x < 0.99) {
             vec2 atlasUv = vQuad + ATLAS_INSET + ntTileUv * ATLAS_SPAN;
-            ntDdx = clamp(dFdx(vTileUv) * ATLAS_SPAN, vec2(-0.04, -0.08/1.5), vec2(0.04, 0.08/1.5));
-            ntDdy = clamp(dFdy(vTileUv) * ATLAS_SPAN, vec2(-0.04, -0.08/1.5), vec2(0.04, 0.08/1.5));
+            // Allow broader mip selection at distance/grazing angles while still preventing atlas tile bleed.
+            ntDdx = clamp(dFdx(vTileUv) * ATLAS_SPAN, vec2(-0.08, -0.14/1.5), vec2(0.08, 0.14/1.5));
+            ntDdy = clamp(dFdy(vTileUv) * ATLAS_SPAN, vec2(-0.08, -0.14/1.5), vec2(0.08, 0.14/1.5));
             diffuseColor *= textureGrad(map, atlasUv, ntDdx, ntDdy);
             detailSample = textureGrad(uDetailMap, atlasUv, ntDdx, ntDdy);
           }
@@ -1068,23 +1084,30 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
         float roof = max(vRoof, step(0.5, wn.y));
         vec3 sunD = normalize(uSunDir);
         vec3 viewVec = normalize(cameraPosition - vWorldPos);
+        float camDist = length(cameraPosition - vWorldPos);
+        float gridCells = vQuad.x > 0.99 ? 4.0 : ${WIN_CELLS}.0;
+        vec2 cellDeriv = fwidth(vTileUv * gridCells);
+        float cellFoot = max(cellDeriv.x, cellDeriv.y);
+        // Smooth anti-aliasing weights: 1.0 up close, 0.0 once a window cell shrinks below ~2 screen pixels
+        float detailFade = (1.0 - smoothstep(0.22, 0.78, cellFoot)) * (1.0 - smoothstep(170.0, 440.0, camDist));
+        float reliefFade = (1.0 - smoothstep(0.14, 0.56, cellFoot)) * (1.0 - smoothstep(120.0, 320.0, camDist));
 
         // Unpack linear detail channels: R=height, G=glassMask, B=metal/emissive(solid) or roomLit(glass)
         float glass = smoothstep(0.35, 0.65, detailSample.g) * (1.0 - roof);
         float emissiveSeam = (1.0 - glass) * (1.0 - roof) * smoothstep(0.80, 0.94, detailSample.b);
         float metalness = (1.0 - glass) * (1.0 - roof) * clamp(detailSample.b * 1.4, 0.0, 0.85);
 
-        // 2-tap height finite-difference normal perturbation (razor-sharp bevels, diagrids, louvres & mullions)
+        // 2-tap height finite-difference normal perturbation (attenuated smoothly at distance to eliminate shimmer)
         vec3 T = roof < 0.5 ? normalize(cross(vec3(0.0, 1.0, 0.0), wn)) : vec3(1.0, 0.0, 0.0);
         vec3 pN = wn;
-        if (roof < 0.5 && vQuad.x < 0.99 && uRelief > 0.01) {
+        if (roof < 0.5 && vQuad.x < 0.99 && uRelief > 0.01 && reliefFade > 0.01) {
           const float du = 1.0 / 512.0;
           vec2 uvR = vQuad + ATLAS_INSET + fract(vTileUv + vec2(du, 0.0)) * ATLAS_SPAN;
           vec2 uvU = vQuad + ATLAS_INSET + fract(vTileUv + vec2(0.0, du)) * ATLAS_SPAN;
           float hC = detailSample.r;
           float hR = textureGrad(uDetailMap, uvR, ntDdx, ntDdy).r;
           float hU = textureGrad(uDetailMap, uvU, ntDdx, ntDdy).r;
-          pN = normalize(wn + (T * (hC - hR) + vec3(0.0, 1.0, 0.0) * (hC - hU)) * (uRelief * 2.8));
+          pN = normalize(wn + (T * (hC - hR) + vec3(0.0, 1.0, 0.0) * (hC - hU)) * (uRelief * 2.5 * reliefFade));
         }
 
         // Directional sunlit vs cool-shadow lighting using perturbed micro-normal
@@ -1099,7 +1122,8 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
         // Solid architectural cladding, ceramic, concrete, greenery & brushed titanium response
         vec3 halfV = normalize(sunD + viewVec);
         float ndh = max(0.0, dot(pN, halfV));
-        float metalSpec = pow(ndh, mix(18.0, 52.0, metalness)) * (0.14 + 0.52 * metalness) * sunLit * uSpecular;
+        float metalExp = mix(14.0, mix(18.0, 44.0, metalness), reliefFade);
+        float metalSpec = pow(ndh, metalExp) * (0.14 + 0.46 * metalness) * sunLit * uSpecular * mix(0.45, 1.0, reliefFade);
         float claddingFres = pow(1.0 - max(0.0, dot(pN, viewVec)), 3.0) * metalness * 0.24 * uSpecular;
         #ifdef SUMMER_DAY
           // Subtle neutral lift so shared dark steel/concrete towers stay readable in daylight without pastel wash.
@@ -1130,11 +1154,11 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
           float ndv = max(0.0, dot(wn, viewVec));
           float fresnel = clamp(0.14 + 0.80 * pow(1.0 - ndv, 3.0), 0.14, 0.94);
 
-          vec3 room = sampleInteriorRoom(cellUv, cellId, -viewVec, T, wn, detailSample.b, uInteriorDepth);
+          vec3 room = sampleInteriorRoom(cellUv, cellId, -viewVec, T, wn, detailSample.b, uInteriorDepth, detailFade);
           float roomVis = clamp(uInteriorDepth, 0.0, 1.0) * (1.0 - fresnel * 0.72);
           // At goldenHour / dusk / night, lit interior rooms radiate warm/cyan office glow through glass
           float nightMask = smoothstep(0.42, 0.82, detailSample.b) * clamp(uNightGlow, 0.0, 1.5);
-          vec3 nightRoom = room * (1.0 + nightMask * 2.45) + vec3(0.18, 0.15, 0.11) * nightMask * 0.45;
+          vec3 nightRoom = room * (1.0 + nightMask * 2.25) + vec3(0.18, 0.15, 0.11) * nightMask * 0.42;
           vec3 combinedGlass = mix(deepGlass * light * ao, nightRoom * (0.92 + 0.32 * uWindow), max(roomVis, nightMask * 0.72));
           #ifdef SUMMER_DAY
             combinedGlass = mix(combinedGlass, skyRefl * (0.82 * uWindow), (0.27 + fresnel * 0.52) * uSpecular);
@@ -1142,20 +1166,22 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
             combinedGlass = mix(combinedGlass, skyRefl * (0.95 * uWindow), fresnel * 0.44 * uSpecular);
           #endif
 
-          float glassSpec = pow(max(0.0, dot(pN, halfV)), 110.0) * sunLit * 1.15 * uSpecular;
+          // Soften specular lobe & peak with distance so distant glass never triggers 1-px bloom fireflies
+          float glassExp = mix(22.0, 96.0, reliefFade);
+          float glassSpec = pow(max(0.0, dot(pN, halfV)), glassExp) * sunLit * mix(0.28, 1.05, reliefFade) * uSpecular;
           glassCol = combinedGlass + uSunColor * (glassSpec + sunLit * 0.06 * uSpecular);
         }
 
         vec3 finalRgb = mix(claddingCol, glassCol, glass);
 
-        // Razor-thin HDR Neo-Tokyo architectural data seams (bloom cleanly without washing out facades)
+        // Razor-thin HDR Neo-Tokyo architectural data seams (distance-damped so sub-pixel lines don't strobe bloom)
         if (emissiveSeam > 0.01) {
           #ifdef SUMMER_DAY
             vec3 seamGlow = cityTint * light * 0.72;
           #else
-            vec3 seamGlow = diffuseColor.rgb * (uNeonBright * 1.15);
+            vec3 seamGlow = diffuseColor.rgb * (uNeonBright * mix(0.55, 1.12, detailFade));
           #endif
-          finalRgb = mix(finalRgb, seamGlow, emissiveSeam);
+          finalRgb = mix(finalRgb, seamGlow, emissiveSeam * mix(0.45, 1.0, detailFade));
         }
 
         if (vQuad.x < 0.0 && roof < 0.5) {
@@ -1174,20 +1200,26 @@ export function createBuildingMaterials(biome: BiomeThemeId = RENDER.cityBiome) 
           vec2 cell = vec2(mod(tile,4.),1.-floor(tile/4.));
           vec2 scale = vec2(0.25,0.5);
           vec2 coord = (cell + 0.004 + fract(vTileUv)*0.992)*scale;
-          vec3 paint = textureGrad(uDowntown,coord,dFdx(vTileUv)*scale,dFdy(vTileUv)*scale).rgb;
+          vec2 dtDdx = clamp(dFdx(vTileUv)*scale, vec2(-0.08, -0.14), vec2(0.08, 0.14));
+          vec2 dtDdy = clamp(dFdy(vTileUv)*scale, vec2(-0.08, -0.14), vec2(0.08, 0.14));
+          vec3 paint = textureGrad(uDowntown,coord,dtDdx,dtDdy).rgb;
           float dtAmb = mix(0.40, 0.18, clamp(uNightGlow, 0.0, 1.0));
           finalRgb = paint * (dtAmb + 0.78*light);
           if (tile < 4.5) {
-            float pane = smoothstep(0.01,0.08,paint.b-paint.r);
+            // Isolate true dark blue glass panes from cool grey/blue-tinted masonry walls & bright mullions.
+            float blueRatio = paint.b / (paint.r + 0.01);
+            float pane = smoothstep(2.05, 2.45, blueRatio) * (1.0 - smoothstep(0.16, 0.24, paint.r));
             float glazing = tile == 3.0 ? 0.42 : tile == 4.0 ? 0.18 : 0.065;
             vec3 reflected = reflect(-viewVec,wn);
             vec3 sky = mix(uSkyHorizon,uSkyTint,smoothstep(0.0,0.65,reflected.y));
             finalRgb *= mix(cityTint,vec3(1.),pane);
             finalRgb = mix(finalRgb,sky,pane*glazing*uSpecular);
-            float winHash = ntHash(floor(vTileUv * 4.0) + vInstHash * 19.3 + tile * 3.1);
-            float officeLit = pane * smoothstep(0.56, 0.64, winHash) * clamp(uNightGlow, 0.0, 1.0);
-            vec3 officeCol = mix(vec3(0.45, 0.85, 1.0), vec3(1.0, 0.84, 0.55), step(0.35, fract(winHash * 11.7)));
-            finalRgb += officeCol * officeLit * 0.62;
+            float instKey = floor(vInstHash + 0.5);
+            float winHash = ntHash(floor(vTileUv * 4.0) + vec2(instKey * 19.0 + tile * 3.0, instKey * 7.0 + tile * 11.0));
+            float litFactor = mix(0.35, smoothstep(0.54, 0.66, winHash), detailFade);
+            float officeLit = pane * litFactor * clamp(uNightGlow, 0.0, 1.0);
+            vec3 officeCol = mix(vec3(0.45, 0.85, 1.0), vec3(1.0, 0.84, 0.55), mix(0.5, smoothstep(0.30, 0.40, fract(winHash * 11.7)), detailFade));
+            finalRgb += officeCol * officeLit * 0.58;
           }
         } else if (vQuad.y > 0.6 && vQuad.x > 0.49 && roof < 0.5) {
           finalRgb = mix(cityTint, vec3(1.0), brandMask) * light;

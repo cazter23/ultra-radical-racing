@@ -7,6 +7,7 @@ import type { World } from '../game/world';
 
 type Pose = 'stand' | 'cheer' | 'film' | 'sit' | 'lean' | 'point';
 type Figure = { x: number; y: number; z: number; yaw: number; pose: Pose; flagger?: boolean };
+export type SpectatorFigure = Figure;
 const poses: Pose[] = ['stand', 'cheer', 'film', 'lean', 'point'];
 
 export function spectators(area: StartArea, bridge: PlannedOverhead | undefined, low: boolean) {

@@ -2,6 +2,30 @@
 import { CAR_COLORS } from './carConfig';
 import type { CarStats } from './carStats';
 
+export interface EngineVoiceSpec {
+  readonly pitch: number;
+  readonly cylinders: number;
+  readonly cutoff: number;
+  readonly turbo: number;
+  readonly hybrid: number;
+  readonly harmonics: readonly number[];
+}
+
+export interface CarMarque {
+  readonly name: string;
+  readonly crestPath: string;
+}
+
+const MARQUE_AOMI: CarMarque = { name: 'Aomi', crestPath: 'M0 30 28 2H46L18 30ZM25 30 48 7 65 30H49L46 24H34Z' };
+const MARQUE_KUROI: CarMarque = { name: 'Kuroi', crestPath: 'M0 2H16V14L36 2H56L30 17L58 32H38L16 19V32H0Z' };
+const MARQUE_SHUTO: CarMarque = { name: 'Shuto Motors', crestPath: 'M0 10H28L23 16H4ZM38 10H66L62 16H43ZM33 3L43 17L33 31L23 17Z' };
+const MARQUE_REDLINE: CarMarque = { name: 'Redline Works', crestPath: 'M0 4H63L55 12H36L32 17H51L36 32H22L28 24H13L21 14H9Z' };
+const MARQUE_KAZAN: CarMarque = { name: 'Kazan', crestPath: 'M4 32L24 2H40L60 32H44L32 13L20 32ZM24 22H40L32 32Z' };
+const MARQUE_KORU: CarMarque = { name: 'Koru', crestPath: 'M4 2H18L13 32H0ZM24 2H42L27 16L40 32H22L14 17ZM48 2H64L50 17L62 32H46L34 17Z' };
+const MARQUE_VELORA: CarMarque = { name: 'Velora', crestPath: 'M0 1H19L30 20 45 1H64L36 31H25ZM24 1H40L31 13Z' };
+const MARQUE_VELOCE: CarMarque = { name: 'Scuderia Veloce', crestPath: 'M0 6L24 6L30 16L18 16ZM42 6L66 6L48 16L36 16ZM16 20H50L33 33Z' };
+const MARQUE_VELUNE: CarMarque = { name: 'Velune', crestPath: 'M2 30L20 2H34L16 30ZM26 30L42 12L32 12L46 2H64L42 20L52 20L38 32Z' };
+
 export interface CarDef {
   id: string;
   name: string;
@@ -10,6 +34,9 @@ export interface CarDef {
   stats: CarStats;
   model: string;
   paints: number[];
+  readonly price: number;
+  readonly marque: CarMarque;
+  readonly voice: EngineVoiceSpec;
 }
 
 export const DEFAULT_CAR: CarDef = {
@@ -19,6 +46,9 @@ export const DEFAULT_CAR: CarDef = {
   class: 'street',
   model: 'arcade-coupe',
   paints: [...CAR_COLORS],
+  price: 0,
+  marque: MARQUE_AOMI,
+  voice: { pitch: 1, cylinders: 4, cutoff: 3900, turbo: 0.8, hybrid: 0, harmonics: [1, 0.48, 0.27, 0.44, 0.12, 0.18] },
   stats: {
     maxSpeed: 70, // m/s (~250 km/h)
     accel: 34, // m/s² from standstill
@@ -61,6 +91,9 @@ const BREAKER_GT: CarDef = {
   model: 'bay-muscle',
   tagline: 'Hard launches and long slides.',
   paints: [...CAR_COLORS],
+  price: 18000,
+  marque: MARQUE_REDLINE,
+  voice: { pitch: 0.8, cylinders: 6, cutoff: 2350, turbo: 1, hybrid: 0, harmonics: [1, 0.24, 0.1, 0.08, 0.03] },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 71.2,
@@ -86,6 +119,9 @@ const VECTOR_S: CarDef = {
   model: 'vector-wedge',
   tagline: 'Planted at speed, with room to stretch its legs.',
   paints: [...CAR_COLORS],
+  price: 45000,
+  marque: MARQUE_VELORA,
+  voice: { pitch: 1.08, cylinders: 10, cutoff: 4900, turbo: 0, hybrid: 0.55, harmonics: [1, 0.54, 0.35, 0.15, 0.16] },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 78.6,
@@ -113,6 +149,9 @@ const KANJO_R: CarDef = {
   model: 'kanjo-hatch',
   tagline: 'Featherweight hot-hatch with razor turn-in.',
   paints: [...CAR_COLORS],
+  price: 9000,
+  marque: MARQUE_KUROI,
+  voice: { pitch: 1.14, cylinders: 4, cutoff: 5400, turbo: 0, hybrid: 0, harmonics: [0.7, 1, 0.58, 0.24, 0.4, 0.34, 0.2] },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 66,
@@ -140,6 +179,9 @@ const STRADA_EVO: CarDef = {
   model: 'rally-sedan',
   tagline: 'AWD street-rally weapon with ferocious launch and bite.',
   paints: [...CAR_COLORS],
+  price: 28000,
+  marque: MARQUE_KAZAN,
+  voice: { pitch: 0.93, cylinders: 4, cutoff: 4300, turbo: 0.95, hybrid: 0, harmonics: [0.85, 0.23, 0.72, 0.18, 0.29, 0.24, 0.17, 0.1] },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 74,
@@ -168,6 +210,9 @@ const SOLSTICE_LM: CarDef = {
   model: 'solstice-gt',
   tagline: 'Roof-scoop track hypercar built to shatter lap records.',
   paints: [...CAR_COLORS],
+  price: 75000,
+  marque: MARQUE_VELORA,
+  voice: { pitch: 1.16, cylinders: 8, cutoff: 5200, turbo: 0.32, hybrid: 1, harmonics: [1, 0.36, 0.49, 0.24, 0.05, 0.14] },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 79,
@@ -196,6 +241,9 @@ const KITSUNE: CarDef = {
   model: 'kitsune-fastback',
   tagline: 'Pop-up touge fastback built to hold long, effortless slides.',
   paints: [...CAR_COLORS],
+  price: 7500,
+  marque: MARQUE_KUROI,
+  voice: { pitch: 0.97, cylinders: 4, cutoff: 4100, turbo: 0.85, hybrid: 0, harmonics: [0.95, 0.44, 0.32, 0.38, 0.22, 0.16, 0.09] },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 68.4,
@@ -225,6 +273,9 @@ const SORA_SPYDER: CarDef = {
   model: 'sora-spyder',
   tagline: 'Mid-engine pocket targa that snaps through traffic on endless boost.',
   paints: [...CAR_COLORS],
+  price: 11000,
+  marque: MARQUE_AOMI,
+  voice: { pitch: 1.19, cylinders: 4, cutoff: 5100, turbo: 0.25, hybrid: 0, harmonics: [0.78, 0.92, 0.52, 0.3, 0.36, 0.28, 0.18] },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 67.2,
@@ -254,6 +305,9 @@ const BAYSIDE_280: CarDef = {
   model: 'bayside-gt',
   tagline: 'Long-hood bay highway classic with clean top-end legs.',
   paints: [...CAR_COLORS],
+  price: 13500,
+  marque: MARQUE_SHUTO,
+  voice: { pitch: 0.88, cylinders: 6, cutoff: 3200, turbo: 0, hybrid: 0, harmonics: [1, 0.42, 0.62, 0.2, 0.14, 0.18, 0.06] },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 70.1,
@@ -282,6 +336,9 @@ const RONIN_RX: CarDef = {
   model: 'ronin-coupe',
   tagline: 'High-revving rotary scalpel engineered for flat-out sweepers.',
   paints: [...CAR_COLORS],
+  price: 24000,
+  marque: MARQUE_KORU,
+  voice: { pitch: 1.24, cylinders: 6, cutoff: 5800, turbo: 0.7, hybrid: 0, harmonics: [0.35, 0.52, 1, 0.68, 0.55, 0.48, 0.36, 0.28] },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 73.2,
@@ -310,6 +367,9 @@ const KUROGANE_TOURER: CarDef = {
   model: 'kurogane-wagon',
   tagline: 'Widebody twin-turbo sport wagon that shrugs off walls and holds big arcs.',
   paints: [...CAR_COLORS],
+  price: 31000,
+  marque: MARQUE_KAZAN,
+  voice: { pitch: 0.84, cylinders: 6, cutoff: 2900, turbo: 0.9, hybrid: 0, harmonics: [1, 0.34, 0.46, 0.16, 0.08, 0.06] },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 72.4,
@@ -340,6 +400,9 @@ const KORU_SPEC_V: CarDef = {
   model: 'koru-gt',
   tagline: 'Twin-turbo Wangan missile with forged punch on long straights.',
   paints: [...CAR_COLORS],
+  price: 36000,
+  marque: MARQUE_KORU,
+  voice: { pitch: 1.03, cylinders: 6, cutoff: 4600, turbo: 1, hybrid: 0, harmonics: [0.92, 0.36, 0.82, 0.28, 0.34, 0.24, 0.12] },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 75.2,
@@ -368,6 +431,9 @@ const SIROCCO: CarDef = {
   model: 'sirocco-gt',
   tagline: 'Long-hood V12 exotic that dances sideways at supercar speed.',
   paints: [...CAR_COLORS],
+  price: 54000,
+  marque: MARQUE_VELOCE,
+  voice: { pitch: 1.11, cylinders: 12, cutoff: 5500, turbo: 0, hybrid: 0, harmonics: [0.65, 0.38, 0.76, 0.48, 0.28, 0.66, 0.34, 0.22, 0.16] },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 78.6,
@@ -396,6 +462,9 @@ const VELUNE_45: CarDef = {
   model: 'velune-gt',
   tagline: 'All-electric hyper-GT with instant hairpin launch and deep boost reserves.',
   paints: [...CAR_COLORS],
+  price: 64000,
+  marque: MARQUE_VELUNE,
+  voice: { pitch: 1.28, cylinders: 2, cutoff: 6000, turbo: 0, hybrid: 1.6, harmonics: [0.18, 0.06, 0.04, 0.02] },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 76.4,
@@ -425,6 +494,9 @@ const HELIOS_9: CarDef = {
   model: 'helios-lt',
   tagline: 'Endurance longtail prototype sculpted to dominate high-speed expressways.',
   paints: [...CAR_COLORS],
+  price: 85000,
+  marque: MARQUE_VELORA,
+  voice: { pitch: 1.06, cylinders: 8, cutoff: 5300, turbo: 0.45, hybrid: 0.7, harmonics: [0.9, 0.45, 0.32, 0.68, 0.24, 0.32, 0.18, 0.14] },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 79.8,

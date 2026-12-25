@@ -1,6 +1,6 @@
 import type { CarLoadout } from '../car/customization';
 import { relayRoomWsUrl } from './netConfig';
-import { randomRoomCode, type LobbyConfig, type LobbyMessage, type RoomState } from './protocol';
+import { NET_PROTOCOL_VERSION, randomRoomCode, type LobbyConfig, type LobbyMessage, type RoomState } from './protocol';
 
 export interface RelayProbeResult {
   ok: boolean;
@@ -155,14 +155,27 @@ export class RelayClient implements NetTransport {
     config?: Partial<LobbyConfig>,
   ): Promise<RoomState> {
     const code = randomRoomCode();
-    return this.connect(baseUrl, code, { type: 'room:create', code, name, loadout, config });
+    return this.connect(baseUrl, code, {
+      type: 'room:create',
+      code,
+      name,
+      loadout,
+      config,
+      protocolVersion: NET_PROTOCOL_VERSION,
+    });
   }
 
   /** Connects to the relay and joins an existing room as a Guest. */
   async joinRoom(baseUrl: string, code: string, name: string, loadout: CarLoadout): Promise<RoomState> {
     const normalized = code.toUpperCase().trim();
     if (!/^[A-Z0-9]{4}$/.test(normalized)) throw new Error('Enter the four-character room code.');
-    return this.connect(baseUrl, normalized, { type: 'room:join', code: normalized, name, loadout });
+    return this.connect(baseUrl, normalized, {
+      type: 'room:join',
+      code: normalized,
+      name,
+      loadout,
+      protocolVersion: NET_PROTOCOL_VERSION,
+    });
   }
 
   private async connect(baseUrl: string, code: string, message: LobbyMessage): Promise<RoomState> {

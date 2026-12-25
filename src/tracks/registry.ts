@@ -1,6 +1,6 @@
 // Node-safe track registry: single lookup table for every playable route and test fixture.
 // Mesh selection (buildTrackMesh vs buildNetworkMesh) stays keyed off the returned route type.
-import type { BiomeThemeId, LookPresetId } from '../render/lookPresets';
+import type { BiomeThemeId, HorizonProfile, LookPresetId } from '../render/lookPresets';
 import type { DrivingRoute } from '../track/DrivingRoute';
 import { ARASHI_DAM_TRACK } from '../track/arashiDamDef';
 import { ELEVATION_TRACK } from '../track/elevationTrackDef';
@@ -28,6 +28,8 @@ export interface TrackDef {
   readonly defaultLaps: number;
   readonly biome?: BiomeThemeId;
   readonly defaultLook?: LookPresetId;
+  readonly horizonProfile?: HorizonProfile;
+  readonly cityDecorator?: CityDecorator;
   readonly crewLiveries?: boolean;
   readonly rivalPace?: 'competitive';
   readonly tags: readonly string[];
@@ -101,6 +103,8 @@ const trackDefs: readonly TrackDef[] = [
     description: 'Sweep through the city and across the bay.',
     biome: 'neoTokyo',
     defaultLook: 'night',
+    horizonProfile: 'metro',
+    cityDecorator: cityDecoratorFor(SHINKAI_BAY_TRACK),
     crewLiveries: true,
     rivalPace: 'competitive',
     build: () => new NetworkRoute(SHINKAI_BAY_TRACK),
@@ -116,6 +120,8 @@ const trackDefs: readonly TrackDef[] = [
     description: 'Coastal neon touge, dual-branch split and cable-stayed bay span.',
     biome: 'coastal',
     defaultLook: 'night',
+    horizonProfile: 'mountainCanyon',
+    cityDecorator: cityDecoratorFor(KUROGANE_RIDGE_TRACK),
     crewLiveries: true,
     rivalPace: 'competitive',
     build: () => new NetworkRoute(KUROGANE_RIDGE_TRACK),
@@ -131,6 +137,8 @@ const trackDefs: readonly TrackDef[] = [
     description: 'Three-tier sunlit harbour interchange, rail-yard vs flyover split and container quay jump.',
     biome: 'harbour',
     defaultLook: 'daylight',
+    horizonProfile: 'harbour',
+    cityDecorator: cityDecoratorFor(MINATO_INTERCHANGE_TRACK),
     crewLiveries: true,
     rivalPace: 'competitive',
     build: () => new NetworkRoute(MINATO_INTERCHANGE_TRACK),
@@ -145,6 +153,8 @@ const trackDefs: readonly TrackDef[] = [
     description: 'High-altitude canyon climb, narrow hydro-dam crest, twin split tunnels and spillway plunge.',
     biome: 'coastal',
     defaultLook: 'dusk',
+    horizonProfile: 'mountainCanyon',
+    cityDecorator: cityDecoratorFor(ARASHI_DAM_TRACK),
     crewLiveries: true,
     rivalPace: 'competitive',
     build: () => new NetworkRoute(ARASHI_DAM_TRACK),
@@ -160,6 +170,8 @@ const trackDefs: readonly TrackDef[] = [
     description: 'Tight golden-hour street & rail-trench circuit, 3D-stacked split, Central Station hairpin and Golden Overpass hop.',
     biome: 'neoTokyo',
     defaultLook: 'goldenHour',
+    horizonProfile: 'metro',
+    cityDecorator: cityDecoratorFor(YOTSUBA_METRO_TRACK),
     crewLiveries: true,
     rivalPace: 'competitive',
     build: () => new NetworkRoute(YOTSUBA_METRO_TRACK),
@@ -175,6 +187,8 @@ const trackDefs: readonly TrackDef[] = [
     description: 'High-speed golden-hour bay expressway, curved immersed tube, island hop and late-lap Toll vs PA split.',
     biome: 'coastal',
     defaultLook: 'goldenHour',
+    horizonProfile: 'harbour',
+    cityDecorator: cityDecoratorFor(TATSUMI_WANGAN_TRACK),
     crewLiveries: true,
     rivalPace: 'competitive',
     build: () => new NetworkRoute(TATSUMI_WANGAN_TRACK),
@@ -190,6 +204,8 @@ const trackDefs: readonly TrackDef[] = [
     description: 'Sunlit street grid with barricaded crossroads, dual legal splits, canal underpass and drawbridge hop.',
     biome: 'neoTokyo',
     defaultLook: 'daylight',
+    horizonProfile: 'oldTown',
+    cityDecorator: cityDecoratorFor(SAKURAGI_CANAL_TRACK),
     crewLiveries: true,
     rivalPace: 'competitive',
     build: () => new NetworkRoute(SAKURAGI_CANAL_TRACK),
@@ -205,6 +221,8 @@ const trackDefs: readonly TrackDef[] = [
     description: 'Twilight blast furnaces, 28 m vertical range, airborne ore-conveyor jump vs curved furnace tunnel split, and open-pit basalt quarry.',
     biome: 'harbour',
     defaultLook: 'dusk',
+    horizonProfile: 'industrialBasin',
+    cityDecorator: cityDecoratorFor(KAZAN_STEELWORKS_TRACK),
     crewLiveries: true,
     rivalPace: 'competitive',
     build: () => new NetworkRoute(KAZAN_STEELWORKS_TRACK),

@@ -1,3 +1,4 @@
+import { isStreetTile, paintStreetTile } from './streetFacades';
 // Procedural canvas texture atlas for Course 5 ("Yotsuba Metro Circuit", `c5-yotsuba-metro`):
 // - Start/Finish Yotsuba Central Concourse board
 // - 3D-stacked split J1 portal signage ('UPPER SKY-DECK' vs 'LOWER TRENCH')
@@ -51,6 +52,7 @@ function drawClockDial(c: Pen): void {
 }
 
 function drawYotsubaTile(c: Pen, label: string): void {
+  if (isStreetTile(label)) return paintStreetTile(c, label);
   if (!label) {
     c.fillStyle = '#ffffff';
     c.fillRect(0, 0, 512, 256);

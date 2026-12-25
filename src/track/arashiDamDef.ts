@@ -203,6 +203,7 @@ function buildArashiDamTrack(): NetworkRouteDefinition {
   edges.push({
     id: 's1EastClimb',
     profile: 'canyonApron18',
+    barrierTheme: 'touge',
     profileKeys: [
       { u: 0, profile: 'canyonApron18' },
       { u: s1.planLen - 35, profile: 'canyonApron18' },
@@ -227,6 +228,7 @@ function buildArashiDamTrack(): NetworkRouteDefinition {
     id: 's2aIntakeHairpin',
     profile: 'hairpin19',
     slabThickness: 1.0,
+    barrierTheme: 'touge',
     district: 'commercial',
     plan: s2a.plan,
     vertical: { startY: 12.0, segments: [] },
@@ -238,6 +240,7 @@ function buildArashiDamTrack(): NetworkRouteDefinition {
   edges.push({
     id: 's2bRimClimb',
     profile: 'hairpin19',
+    barrierTheme: 'touge',
     profileKeys: [
       { u: 0, profile: 'hairpin19' },
       { u: 20, profile: 'hairpin19' },
@@ -265,6 +268,7 @@ function buildArashiDamTrack(): NetworkRouteDefinition {
     profile: 'damCrest11',
     slabThickness: 1.0,
     district: 'waterfront',
+    surfaceOverlay: 'concreteDeck',
     plan: s3.plan,
     vertical: { startY: 24.0, segments: [] },
   });
@@ -373,7 +377,7 @@ function buildArashiDamTrack(): NetworkRouteDefinition {
         startY: 24.0,
         segments: verticalTransition(westTunnel.planLen, -6.0, 0.036, 450, 600, 12),
       },
-      tunnels: [{ startU: 14, endU: westTunnel.planLen - 14 }],
+      tunnels: [{ startU: 14, endU: westTunnel.planLen - 14, customShell: true, customLights: true }],
     },
     {
       id: 'jRejoinMain',

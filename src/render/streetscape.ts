@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { cityAccent } from './buildingMaterials';
 import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
+import type { RoadSurfaceTheme } from '../track/route';
 import type { CityBatches } from './cityKit';
 import type { GantryVariant } from './cityProps';
 
@@ -102,30 +103,60 @@ export function createPalmCrownGeometry() {
     pushTri(acc, midC, tip, midL);
     pushTri(acc, midC, midR, tip);
   }
-  return finalize(acc);
+  const g = finalize(acc);
+  const p = g.getAttribute('position');
+  const col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const rad = Math.hypot(p.getX(i), p.getZ(i));
+    const bright = 0.74 + Math.min(0.36, rad * 0.38);
+    col[i * 3] = bright * 0.95;
+    col[i * 3 + 1] = bright * 1.04;
+    col[i * 3 + 2] = bright * 0.88;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
 }
 
 /**
- * Sculpted faceted Neo-Tokyo street-tree canopy (3 overlapping sunlit low-poly foliage clusters,
- * zero ugly cross-plane billboard artifacts).
+ * Sculpted organic street-tree canopy: 8 asymmetric jittered foliage clusters with radial/vertical
+ * vertex AO baked into vertex colors so daylight trees read as layered foliage instead of spheres.
  */
 export function createStreetTreeCrownGeometry() {
-  const parts = [
-    new THREE.IcosahedronGeometry(0.42, 1).scale(1.05, 0.88, 1.05).translate(0, 0.36, 0),
-    new THREE.IcosahedronGeometry(0.32, 1).scale(1.1, 0.82, 1.0).translate(0.24, 0.16, 0.15),
-    new THREE.IcosahedronGeometry(0.3, 1).scale(1.0, 0.85, 1.1).translate(-0.22, 0.18, -0.14),
-    new THREE.IcosahedronGeometry(0.26, 1).scale(1.05, 0.8, 1.05).translate(-0.1, 0.48, 0.14),
+  const specs: readonly [number, number, number, number, number, number, number][] = [
+    // [rad, sx, sy, sz, tx, ty, tz]
+    [0.34, 1.15, 0.78, 1.05, 0.02, 0.44, -0.02],
+    [0.29, 1.08, 0.72, 1.18, 0.28, 0.24, 0.16],
+    [0.28, 1.12, 0.74, 0.96, -0.26, 0.26, -0.15],
+    [0.26, 0.96, 0.78, 1.12, -0.16, 0.22, 0.25],
+    [0.25, 1.10, 0.74, 1.02, 0.22, 0.20, -0.22],
+    [0.24, 1.05, 0.80, 1.05, -0.08, 0.56, 0.14],
+    [0.21, 1.12, 0.72, 0.95, 0.16, 0.50, -0.12],
+    [0.19, 1.00, 0.76, 1.10, -0.22, 0.44, 0.04],
   ];
   const pos: number[] = [];
   const norm: number[] = [];
-  for (const g of parts) {
+  const col: number[] = [];
+  for (let si = 0; si < specs.length; si++) {
+    const [rad, sx, sy, sz, tx, ty, tz] = specs[si];
+    const g = new THREE.IcosahedronGeometry(rad, 1);
+    const gp = g.getAttribute('position');
+    for (let i = 0; i < gp.count; i++) {
+      const vx = gp.getX(i), vy = gp.getY(i), vz = gp.getZ(i);
+      const jitter = 0.88 + 0.24 * Math.abs(Math.sin(vx * 17.3 + vy * 23.1 + vz * 19.7 + si * 2.3));
+      gp.setXYZ(i, vx * sx * jitter + tx, vy * sy * jitter + ty, vz * sz * jitter + tz);
+    }
     const nonIdx = g.toNonIndexed();
     nonIdx.computeVertexNormals();
     const p = nonIdx.getAttribute('position');
     const n = nonIdx.getAttribute('normal');
     for (let i = 0; i < p.count; i++) {
-      pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      pos.push(x, y, z);
       norm.push(n.getX(i), n.getY(i), n.getZ(i));
+      // Sunlit canopy crown on top, deeper forest shadow underneath and inside
+      const ao = Math.max(0.58, Math.min(1.16, 0.62 + y * 0.72 + Math.hypot(x, z) * 0.28));
+      const warm = si % 3 === 0 ? 1.06 : si % 3 === 1 ? 0.94 : 1.0;
+      col.push(ao * 0.92 * warm, ao * 1.04, ao * 0.86);
     }
     nonIdx.dispose();
     g.dispose();
@@ -133,6 +164,7 @@ export function createStreetTreeCrownGeometry() {
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return out;
 }
 
@@ -270,10 +302,62 @@ function emitChevronPost(out: CityBatches, x: number, y0: number, z: number, yaw
   out.dark.push({ x: x + Math.sin(yaw) * back, y: y0 + height / 2, z: z + Math.cos(yaw) * back, yaw, sx: size, sy: height, sz: size });
 }
 
+/** Physical non-holographic chevron board (yellow/black metal touge/industrial/dam or enamel heritage). */
+function emitPhysicalChevronBoard(
+  out: CityBatches,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  turnSign: 1 | -1,
+  width: number,
+  height: number,
+  theme: RoadSurfaceTheme,
+) {
+  const panelYaw = yaw - turnSign * 0.22;
+  const rx = Math.cos(panelYaw);
+  const rz = -Math.sin(panelYaw);
+  const fx = -Math.sin(panelYaw);
+  const fz = -Math.cos(panelYaw);
+  const bgCol = new THREE.Color(
+    theme === 'heritage' ? 0xf2ead8
+    : theme === 'wangan' ? 0x1c2b3c
+    : theme === 'harbour' ? 0x1b3452
+    : 0xf0b220,
+  );
+  const arrowCol = new THREE.Color(
+    theme === 'heritage' ? 0xb84232
+    : theme === 'wangan' || theme === 'harbour' ? 0xf5b828
+    : 0x1b1e24,
+  );
+  out.containers.push({ x, y, z, yaw: panelYaw, sx: width, sy: height, sz: 0.14, color: bgCol });
+  // Bold 3-bar physical directional chevrons pointing toward turnSign on approaching face
+  for (const offset of [-width * 0.28, 0, width * 0.28]) {
+    const tipX = x + rx * (offset + turnSign * 0.18) + fx * 0.08;
+    const tipZ = z + rz * (offset + turnSign * 0.18) + fz * 0.08;
+    const backX = x + rx * (offset - turnSign * 0.14) + fx * 0.08;
+    const backZ = z + rz * (offset - turnSign * 0.14) + fz * 0.08;
+    out.containers.push({ x: tipX, y, z: tipZ, yaw: panelYaw, sx: 0.24, sy: height * 0.28, sz: 0.05, color: arrowCol });
+    out.containers.push({ x: backX, y: y + height * 0.22, z: backZ, yaw: panelYaw, sx: 0.24, sy: height * 0.26, sz: 0.05, color: arrowCol });
+    out.containers.push({ x: backX, y: y - height * 0.22, z: backZ, yaw: panelYaw, sx: 0.24, sy: height * 0.26, sz: 0.05, color: arrowCol });
+  }
+  if (theme === 'industrial' || theme === 'dam' || theme === 'harbour') {
+    out.glow.push({
+      x,
+      y: y + height * 0.5 + 0.2,
+      z,
+      yaw: panelYaw,
+      sx: 0.34,
+      sy: 0.28,
+      sz: 0.34,
+      color: glow(theme === 'industrial' ? 0xff6e1f : 0xffaa28, Math.max(1.1, RENDER.neonBrightness * 1.25)),
+    });
+  }
+}
+
 /**
  * Emits a corner-warning chevron panel outside a sharp turn, facing drivers travelling along `yaw`.
  * `turnSign > 0` = right turn (`>>>`); `turnSign < 0` = left turn (`<<<`).
- * Reuses the instanced `signs` batch (Variant 4) for zero extra draw calls!
  */
 export function emitCornerChevron(
   out: CityBatches,
@@ -283,9 +367,14 @@ export function emitCornerChevron(
   yaw: number,
   turnSign: 1 | -1,
   hex: number,
+  theme: RoadSurfaceTheme = 'cyber',
 ) {
   emitChevronPost(out, x, y0, z, yaw, 2.7, 0.14);
-  emitChevronBoard(out, x, y0 + 2.55, z, yaw, turnSign, hex, 3.1, 1.55);
+  if (theme === 'cyber' || theme === 'metro') {
+    emitChevronBoard(out, x, y0 + 2.55, z, yaw, turnSign, theme === 'metro' ? 0xf2b824 : hex, 3.1, 1.55);
+  } else {
+    emitPhysicalChevronBoard(out, x, y0 + 2.55, z, yaw, turnSign, 3.1, 1.55, theme);
+  }
 }
 
 // ---- M6: Junction Route-Guidance Signage (cantilever arms, fork gantries & double chevrons) -----
@@ -405,9 +494,16 @@ export function emitDoubleCornerChevron(
   yaw: number,
   turnSign: 1 | -1,
   hex = 0xff36c6,
+  theme: RoadSurfaceTheme = 'cyber',
 ) {
   emitChevronPost(out, x, y0, z, yaw, 4.4, 0.16);
-  for (const h of [2.15, 3.85]) emitChevronBoard(out, x, y0 + h, z, yaw, turnSign, hex, 3.3, 1.45);
+  for (const h of [2.15, 3.85]) {
+    if (theme === 'cyber' || theme === 'metro') {
+      emitChevronBoard(out, x, y0 + h, z, yaw, turnSign, theme === 'metro' ? 0xf2b824 : hex, 3.3, 1.45);
+    } else {
+      emitPhysicalChevronBoard(out, x, y0 + h, z, yaw, turnSign, 3.3, 1.45, theme);
+    }
+  }
 }
 
 /**
@@ -421,17 +517,30 @@ export function emitBrakingBoard(
   z: number,
   yaw: number,
   distanceMeters: 150 | 75,
+  theme: RoadSurfaceTheme = 'cyber',
 ) {
   const tx = Math.sin(yaw);
   const tz = Math.cos(yaw);
   const fx = -tx; // faces approaching driver (local -Z)
   const fz = -tz;
-  const amber = glow(0xff9a28, RENDER.neonBrightness * 1.35);
-  const white = new THREE.Color(0xf4f8fc);
+  const beaconHex = theme === 'touge' ? 0xff4238 : theme === 'heritage' ? 0xffcf78 : theme === 'metro' ? 0xeab308 : 0xff9a28;
+  const amber = glow(beaconHex, Math.max(1.1, RENDER.neonBrightness * 1.3));
+  const boardCol = new THREE.Color(
+    theme === 'heritage' ? 0xeee5d3
+    : theme === 'touge' ? 0xf4f7fb
+    : theme === 'wangan' || theme === 'harbour' ? 0x16447c
+    : 0x202630,
+  );
+  const barCol = new THREE.Color(
+    theme === 'heritage' ? 0xb84232
+    : theme === 'touge' ? 0xd83232
+    : theme === 'industrial' || theme === 'dam' ? 0xf2a822
+    : 0xf4f8fc,
+  );
 
-  // Support pole & dark backing board
+  // Support pole & themed backing board
   out.dark.push({ x, y: y0 + 1.45, z, yaw, sx: 0.16, sy: 2.9, sz: 0.16 });
-  out.dark.push({ x, y: y0 + 2.35, z, yaw, sx: 1.35, sy: 1.95, sz: 0.14 });
+  out.containers.push({ x, y: y0 + 2.35, z, yaw, sx: 1.35, sy: 1.95, sz: 0.14, color: boardCol });
 
   // Countdown bars on the approaching-driver face: 3 bars for 150 m, 2 bars for 75 m
   const barYs = distanceMeters === 150 ? [2.85, 2.35, 1.85] : [2.62, 2.04];
@@ -444,19 +553,19 @@ export function emitBrakingBoard(
       sx: 0.96,
       sy: 0.24,
       sz: 0.04,
-      color: white,
+      color: barCol,
     });
   }
 
-  // Glowing top beacon strip so countdown markers pop at night and on Low
+  // Top beacon bar (small warm cap on heritage, bold beacon strip on high-speed circuits)
   out.glow.push({
     x,
     y: y0 + 3.42,
     z,
     yaw,
-    sx: 1.35,
-    sy: 0.16,
-    sz: 0.18,
+    sx: theme === 'heritage' ? 0.36 : 1.35,
+    sy: theme === 'heritage' ? 0.26 : 0.16,
+    sz: theme === 'heritage' ? 0.36 : 0.18,
     color: amber,
   });
 }
@@ -488,7 +597,33 @@ export function emitVendingKiosk(
   z: number,
   yaw: number,
   accentHex = 0x00e8ff,
+  theme: RoadSurfaceTheme = 'cyber',
 ) {
+  if (theme === 'heritage') {
+    // Traditional carved stone lantern / wooden Old-Town notice board (zero cyber vending machine)
+    out.containers.push({ x, y: y0 + 0.55, z, yaw, sx: 0.72, sy: 1.1, sz: 0.72, color: new THREE.Color(0xbcb5a6) });
+    out.dark.push({ x, y: y0 + 1.45, z, yaw, sx: 1.25, sy: 0.85, sz: 0.22 });
+    out.containers.push({ x, y: y0 + 2.05, z, yaw, sx: 1.55, sy: 0.24, sz: 0.65, color: new THREE.Color(0x4a3428) });
+    out.glow.push({ x, y: y0 + 1.45, z, yaw, sx: 0.52, sy: 0.42, sz: 0.26, color: glow(0xffcf78, RENDER.lampBrightness * 0.95) });
+    return;
+  }
+  if (theme === 'industrial' || theme === 'dam' || theme === 'harbour') {
+    // Rugged steel fire-hose / hydro-telemetry / port control cabinet
+    const cabCol = new THREE.Color(theme === 'industrial' ? 0x8f3a26 : theme === 'harbour' ? 0xdca424 : 0x7a8490);
+    out.containers.push({ x, y: y0 + 0.95, z, yaw, sx: 1.25, sy: 1.9, sz: 0.78, color: cabCol });
+    out.dark.push({ x, y: y0 + 1.95, z, yaw, sx: 1.34, sy: 0.12, sz: 0.86 });
+    out.glow.push({ x, y: y0 + 2.15, z, yaw, sx: 0.28, sy: 0.24, sz: 0.28, color: glow(0xff9628, Math.max(1.0, RENDER.neonBrightness)) });
+    return;
+  }
+  if (theme === 'touge') {
+    // Japanese mountain emergency fire-sand box + tall curve-mirror reflector post
+    out.containers.push({ x, y: y0 + 0.45, z, yaw, sx: 1.1, sy: 0.9, sz: 0.75, color: new THREE.Color(0xd83832) });
+    out.dark.push({ x, y: y0 + 1.55, z, yaw, sx: 0.14, sy: 3.1, sz: 0.14 });
+    out.containers.push({ x, y: y0 + 2.85, z, yaw, sx: 0.72, sy: 0.72, sz: 0.14, color: new THREE.Color(0xf4a828) });
+    return;
+  }
+
+  const effectiveHex = theme === 'metro' ? 0xeab308 : theme === 'wangan' ? 0xffbe46 : accentHex;
   out.containers.push({ x, y: y0 + 1.15, z, yaw, sx: 1.4, sy: 2.3, sz: 0.85, color: TITANIUM_LIGHT });
   // Front recessed bezel + backlit display band
   const fx = x + Math.sin(yaw) * 0.43;
@@ -502,7 +637,7 @@ export function emitVendingKiosk(
     sx: 0.96,
     sy: 0.78,
     sz: 0.04,
-    color: cityAccent(accentHex, RENDER.neonBrightness * 1.05, x, z),
+    color: cityAccent(effectiveHex, RENDER.neonBrightness * 1.05, x, z),
   });
 }
 
@@ -510,20 +645,42 @@ export function emitVendingKiosk(
  * M7b: Sidewalk bollard 3-pack + concrete/steel utility transformer cabinet (1.5 × 1.6 × 1.0 m).
  * 0 new draw calls.
  */
-export function emitUtilityCluster(out: CityBatches, x: number, y0: number, z: number, yaw: number) {
+export function emitUtilityCluster(
+  out: CityBatches,
+  x: number,
+  y0: number,
+  z: number,
+  yaw: number,
+  theme: RoadSurfaceTheme = 'cyber',
+) {
   const rx = Math.cos(yaw);
   const rz = -Math.sin(yaw);
-  // Utility transformer cabinet
-  out.containers.push({ x, y: y0 + 0.8, z, yaw, sx: 1.5, sy: 1.6, sz: 1.0, color: UTILITY_GREY });
+  const cabColor =
+    theme === 'heritage' ? new THREE.Color(0xb8b0a0)
+    : theme === 'industrial' ? new THREE.Color(0x52565e)
+    : theme === 'dam' ? new THREE.Color(0x8a929c)
+    : UTILITY_GREY;
+  out.containers.push({ x, y: y0 + 0.8, z, yaw, sx: 1.5, sy: 1.6, sz: 1.0, color: cabColor });
   out.dark.push({ x, y: y0 + 1.64, z, yaw, sx: 1.58, sy: 0.1, sz: 1.08 });
-  // 3-pack brushed-steel bollards beside the cabinet
-  const ringCol = cityAccent(0x00e8ff, RENDER.neonBrightness * 1.15);
+
+  const useGlowRing = theme === 'cyber' || theme === 'metro' || theme === 'wangan';
+  const ringHex = theme === 'metro' ? 0xeab308 : theme === 'wangan' ? 0xffbe46 : 0x00e8ff;
+  const ringCol = cityAccent(ringHex, RENDER.neonBrightness * 1.15);
+  const capCol = new THREE.Color(
+    theme === 'heritage' ? 0xcfa14e
+    : theme === 'touge' ? 0xd83832
+    : 0xe6a822,
+  );
   for (let i = 0; i < 3; i++) {
     const off = 1.25 + i * 0.85;
     const bx = x + rx * off;
     const bz = z + rz * off;
     out.dark.push({ x: bx, y: y0 + 0.5, z: bz, yaw, sx: 0.2, sy: 1.0, sz: 0.2 });
-    out.glow.push({ x: bx, y: y0 + 0.9, z: bz, yaw, sx: 0.22, sy: 0.08, sz: 0.22, color: ringCol });
+    if (useGlowRing) {
+      out.glow.push({ x: bx, y: y0 + 0.9, z: bz, yaw, sx: 0.22, sy: 0.08, sz: 0.22, color: ringCol });
+    } else {
+      out.containers.push({ x: bx, y: y0 + 0.94, z: bz, yaw, sx: 0.24, sy: 0.12, sz: 0.24, color: capCol });
+    }
   }
 }
 
@@ -538,23 +695,45 @@ export function emitSidewalkCanopy(
   z: number,
   yaw: number,
   accentHex = 0x00e8ff,
+  theme: RoadSurfaceTheme = 'cyber',
 ) {
   const rx = Math.cos(yaw);
   const rz = -Math.sin(yaw);
-  // Sunlit canopy roof
-  out.containers.push({ x, y: y0 + 2.75, z, yaw, sx: 4.2, sy: 0.16, sz: 2.2, color: CANOPY_BLUE });
-  // Subtle underside neon trim strip
-  out.glow.push({
-    x,
-    y: y0 + 2.64,
-    z,
-    yaw,
-    sx: 3.8,
-    sy: 0.06,
-    sz: 0.12,
-    color: cityAccent(accentHex, RENDER.neonBrightness * 1.05, x, z),
-  });
-  // Four slim support posts
+  const roofCol =
+    theme === 'heritage' ? new THREE.Color(Math.abs(Math.floor(x + z)) % 2 === 0 ? 0xb54836 : 0x2c425c)
+    : theme === 'industrial' ? new THREE.Color(0x4a4e56)
+    : theme === 'touge' ? new THREE.Color(0x524034)
+    : theme === 'dam' ? new THREE.Color(0x7c8490)
+    : theme === 'harbour' ? new THREE.Color(0x284a68)
+    : theme === 'metro' ? new THREE.Color(0x3a4250)
+    : CANOPY_BLUE;
+  out.containers.push({ x, y: y0 + 2.75, z, yaw, sx: 4.2, sy: 0.16, sz: 2.2, color: roofCol });
+
+  if (theme === 'cyber' || theme === 'metro' || theme === 'wangan') {
+    const stripHex = theme === 'metro' ? 0xeab308 : theme === 'wangan' ? 0xffbe46 : accentHex;
+    out.glow.push({
+      x,
+      y: y0 + 2.64,
+      z,
+      yaw,
+      sx: 3.8,
+      sy: 0.06,
+      sz: 0.12,
+      color: cityAccent(stripHex, RENDER.neonBrightness * 1.05, x, z),
+    });
+  } else {
+    // Warm traditional lantern / industrial ceiling light under canopy (zero neon cyan bar)
+    out.glow.push({
+      x,
+      y: y0 + 2.52,
+      z,
+      yaw,
+      sx: 0.42,
+      sy: 0.24,
+      sz: 0.42,
+      color: glow(0xffcf78, Math.max(0.9, RENDER.lampBrightness * 0.9)),
+    });
+  }
   for (const sx of [-1.85, 1.85]) {
     for (const sz of [-0.85, 0.85]) {
       const px = x + rx * sx + Math.sin(yaw) * sz;
@@ -722,4 +901,107 @@ export function emitParkedCar(
     sz: 1,
     color: new THREE.Color(hex),
   });
+}
+
+/**
+ * Split-fork V-gore crash attenuator nose placed cleanly between diverging legal-split lanes.
+ * Local +Z faces downstream into the split; local -Z faces approaching drivers. 0 new draw calls.
+ */
+export function emitSplitGoreAttenuator(
+  out: CityBatches,
+  x: number,
+  y0: number,
+  z: number,
+  yaw: number,
+  theme: 'cyber' | 'touge' | 'harbour' | 'dam' | 'metro' | 'wangan' | 'heritage' | 'industrial' = 'cyber',
+) {
+  const tx = Math.sin(yaw);
+  const tz = Math.cos(yaw);
+  const rx = Math.cos(yaw);
+  const rz = -Math.sin(yaw);
+  const at = (lat: number, along: number, y: number) => ({
+    x: x + rx * lat + tx * along,
+    y: y0 + y,
+    z: z + rz * lat + tz * along,
+  });
+
+  // Compact cantilevered base plinth grounding the gore cluster on both ground & elevated decks
+  const baseCol = theme === 'heritage' ? new THREE.Color(0xbcb5a6) : theme === 'industrial' ? new THREE.Color(0x4a5058) : new THREE.Color(0x8892a0);
+  const pBase = at(0, 0.25, 0.14);
+  out.containers.push({ x: pBase.x, y: pBase.y, z: pBase.z, yaw, sx: 2.1, sy: 0.28, sz: 2.6, color: baseCol });
+
+  if (theme === 'heritage') {
+    // Dressed stone island + dark cast-iron bollards with brass caps + enamel split direction post
+    const stone = new THREE.Color(0xc8c0b0);
+    const brass = new THREE.Color(0xcfa14e);
+    const cream = new THREE.Color(0xf2ead8);
+    const verm = new THREE.Color(0xb84232);
+    for (const [lat, along] of [[0, -0.75], [-0.62, 0.15], [0.62, 0.15]] as const) {
+      const p = at(lat, along, 0.58);
+      out.dark.push({ x: p.x, y: p.y, z: p.z, yaw, sx: 0.22, sy: 0.92, sz: 0.22 });
+      const cap = at(lat, along, 1.08);
+      out.containers.push({ x: cap.x, y: cap.y, z: cap.z, yaw, sx: 0.26, sy: 0.1, sz: 0.26, color: brass });
+    }
+    const post = at(0, 0.85, 1.55);
+    out.dark.push({ x: post.x, y: post.y, z: post.z, yaw, sx: 0.18, sy: 2.8, sz: 0.18 });
+    const board = at(0, 0.85, 2.35);
+    out.containers.push({ x: board.x, y: board.y, z: board.z, yaw, sx: 1.85, sy: 0.95, sz: 0.14, color: cream });
+    const trim = at(0, 0.85, 2.86);
+    out.containers.push({ x: trim.x, y: trim.y, z: trim.z, yaw, sx: 1.95, sy: 0.12, sz: 0.18, color: verm });
+    const curb = at(0, -0.75, 0.34);
+    out.containers.push({ x: curb.x, y: curb.y, z: curb.z, yaw, sx: 0.8, sy: 0.36, sz: 0.8, color: stone });
+    return;
+  }
+
+  if (theme === 'cyber' || theme === 'wangan' || theme === 'metro') {
+    // Sleek expressway crash cushion nose + angled glowing LED split-chevron wedge
+    const primaryHex = theme === 'metro' ? 0xf2b824 : theme === 'wangan' ? 0xffbe46 : 0x00e8ff;
+    const altHex = theme === 'wangan' ? 0x6e42d8 : theme === 'metro' ? 0xfff0c0 : 0xff36c6;
+    const glowPrimary = glow(primaryHex, Math.max(1.2, RENDER.neonBrightness * 1.35));
+    const glowAlt = glow(altHex, Math.max(1.15, RENDER.neonBrightness * 1.25));
+    const bodyCol = new THREE.Color(0x2c3442);
+    // Tapered 3-bay crash-cushion modules widening from nose (-1.0) to rear (+0.8)
+    for (const [along, w, h] of [[-0.85, 0.72, 0.88], [-0.05, 1.24, 0.98], [0.75, 1.72, 1.08]] as const) {
+      const p = at(0, along, 0.28 + h * 0.5);
+      out.containers.push({ x: p.x, y: p.y, z: p.z, yaw, sx: w, sy: h, sz: 0.72, color: bodyCol });
+      const strip = at(0, along - 0.37, 0.28 + h * 0.65);
+      out.glow.push({ x: strip.x, y: strip.y, z: strip.z, yaw, sx: w * 0.86, sy: 0.18, sz: 0.06, color: along < 0 ? glowPrimary : glowAlt });
+    }
+    // High-visibility dual split-arrow mast behind cushion
+    const mast = at(0, 1.15, 1.75);
+    out.dark.push({ x: mast.x, y: mast.y, z: mast.z, yaw, sx: 0.22, sy: 3.1, sz: 0.22 });
+    const sign = at(0, 1.12, 2.55);
+    out.dark.push({ x: sign.x, y: sign.y, z: sign.z, yaw, sx: 2.1, sy: 1.1, sz: 0.18 });
+    const barL = at(-0.48, 1.0, 2.55);
+    const barR = at(0.48, 1.0, 2.55);
+    out.glow.push({ x: barL.x, y: barL.y, z: barL.z, yaw, sx: 0.72, sy: 0.24, sz: 0.08, color: glowPrimary });
+    out.glow.push({ x: barR.x, y: barR.y, z: barR.z, yaw, sx: 0.72, sy: 0.24, sz: 0.08, color: glowAlt });
+    return;
+  }
+
+  // 'touge', 'harbour', 'dam', 'industrial': 1-2-3 tapered crash-attenuator barrel wedge + bold split post
+  const isTouge = theme === 'touge';
+  const barrelA = new THREE.Color(isTouge ? 0xd83636 : 0xe8a820);
+  const barrelB = new THREE.Color(isTouge ? 0xf2f6fa : 0x22262e);
+  const amber = glow(isTouge ? 0xff4c3b : 0xff9a28, Math.max(1.2, RENDER.neonBrightness * 1.4));
+  const barrels: readonly [number, number][] = [
+    [0, -0.95],
+    [-0.44, -0.15], [0.44, -0.15],
+    [-0.78, 0.65], [0, 0.65], [0.78, 0.65],
+  ];
+  for (let i = 0; i < barrels.length; i++) {
+    const [lat, along] = barrels[i];
+    const p = at(lat, along, 0.74);
+    out.containers.push({ x: p.x, y: p.y, z: p.z, yaw, sx: 0.66, sy: 0.94, sz: 0.66, color: i % 2 === 0 ? barrelA : barrelB });
+    const lid = at(lat, along, 1.24);
+    out.dark.push({ x: lid.x, y: lid.y, z: lid.z, yaw, sx: 0.62, sy: 0.08, sz: 0.62 });
+  }
+  const mast = at(0, 1.15, 1.75);
+  out.dark.push({ x: mast.x, y: mast.y, z: mast.z, yaw, sx: 0.2, sy: 3.1, sz: 0.2 });
+  const sign = at(0, 1.1, 2.55);
+  out.containers.push({ x: sign.x, y: sign.y, z: sign.z, yaw, sx: 2.0, sy: 0.96, sz: 0.16, color: barrelA });
+  const stripe = at(0, 1.0, 2.55);
+  out.dark.push({ x: stripe.x, y: stripe.y, z: stripe.z, yaw, sx: 1.72, sy: 0.26, sz: 0.08 });
+  const beacon = at(0, 1.15, 3.22);
+  out.glow.push({ x: beacon.x, y: beacon.y, z: beacon.z, yaw, sx: 0.36, sy: 0.32, sz: 0.36, color: amber });
 }

@@ -1,6 +1,8 @@
+import { checkSceneryCoverage } from './sceneryCoverage';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { emitArashiKit, reserveArashi } from '../src/render/arashiKit';
+import { arashiSpectators, arashiYardCars } from '../src/render/districtPasses/arashiDamStructures';
 import { createArashiMotionRig } from '../src/render/arashiMotion';
 import { createCityBatches } from '../src/render/cityKit';
 import { planNetworkCity, polygonSignedDistance } from '../src/render/cityPlan';
@@ -191,6 +193,16 @@ describe('C4 Milestone 2: Arashi Dam & Canyon dusk art kit, clearances, tunnel l
     for (const low of [false, true]) {
       const batches = createCityBatches();
       emitArashiKit(batches, route, low, plan);
+      checkSceneryCoverage(route, plan, batches, {
+        minAtlasTiles: 18,
+        maxAtlasHeightPx: 4096,
+        forbidShinkaiSigns: true,
+        decorPlan: decor.plan,
+        minParkedCars: 10,
+        parkedCarsCount: arashiYardCars(route).length,
+        minSpectators: low ? 0 : 36,
+        spectatorsCount: arashiSpectators(route, low).length,
+      });
       expect(batches.customMeshes.length).toBeLessThanOrEqual(4);
       expect(batches.customMeshes.length).toBeGreaterThanOrEqual(3);
       expect(batches.gantrySigns.length).toBe(2); // J1_TUNNEL_SPLIT fork gantry

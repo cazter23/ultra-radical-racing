@@ -10,16 +10,18 @@ import { menuInput } from '../input/menu';
 import { findStandardGamepad, getRumbleActuator } from '../input/PlayerInput';
 import { NET, resolveRelayUrl } from '../net/netConfig';
 import { MODES } from '../meta/catalog';
-import { calculateRacePayout, createRaceTelemetry } from '../meta/economy';
+import { createRaceTelemetry } from '../meta/economy';
 import { loadGarage, loadoutFor, saveGarage } from '../meta/garage';
 import { loadSettings, saveSettings, applySettingsConfig, type Settings } from '../meta/settings';
 import type { GfxPreset } from '../render/gpuClass';
 import type { LookPresetId } from '../render/lookPresets';
+import { getLoadedCircuitArtPlugin, loadCircuitArtPlugin } from '../render/circuitArtRegistry';
 import { refreshPostFx, setGfxPreset } from '../render/postfx';
 import { RENDER } from '../render/renderConfig';
 import { getTrackDef, TRACKS } from '../tracks/registry';
 import { loading } from './circuit';
-import { mainMenu, pause, results, title } from './screens';
+import { handleModeRaceFinish } from './modeUi';
+import { mainMenu, pause, title } from './screens';
 import { closeActiveRelay, onlineRoomScreen, roomCodeFromSearch } from './screens/mpLobby';
 import { mpMenu } from './screens/mpMenu';
 import { splitSetup } from './screens/splitSetup';
@@ -30,7 +32,7 @@ type Showroom = ReturnType<typeof createShowroom>;
 type State = { kind: 'menu'; showroom: Showroom } | { kind: 'race'; game: Game };
 
 /** URL flags that skip the menus and launch a race directly (unless `?menu` is also present). */
-export const RACE_FLAGS = ['track', 'car', 'paint', 'laps', 'seed', 'autopilot', 'difficulty', 'look', 'players'] as const;
+export const RACE_FLAGS = ['track', 'car', 'paint', 'laps', 'seed', 'autopilot', 'difficulty', 'look', 'players', 'ace'] as const;
 export function launchesRace(params: URLSearchParams) {
   return !params.has('menu') && RACE_FLAGS.some(f => params.has(f));
 }
@@ -61,6 +63,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   let last: RaceSetup;
   let shown = '';
   let pending: AbortController | undefined;
+  let pageClosed = false;
   const nav: ScreenStack = new ScreenStack(() => ctx, style => {
     if (state?.kind === 'menu') state.showroom.setPaused(isOpaqueMenuScreen(style));
   });
@@ -234,17 +237,16 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       if (game.netSession?.kind === 'host') {
         game.netSession.broadcastSnapshot(game.world);
       }
-      const isMp = game.world.players.length > 1;
-      const payout = isMp ? undefined : calculateRacePayout(config, order, game.world.player, telemetry.snapshot());
-      if (payout) {
-        garage.cash += payout.total;
-        garage.totalEarned += payout.total;
-        garage.racesFinished += 1;
-        saveGarage(garage);
-      }
+      const finishScreen = handleModeRaceFinish({
+        config,
+        game,
+        order,
+        telemetry: telemetry.snapshot(),
+        garage,
+      });
       suspend(game);
       game.drawStill(true);
-      nav.replace(results(game.world, order, getTrackDef(config.trackId).name, payout, garage.cash, game.isOnline));
+      nav.replace(finishScreen);
     }));
   }
 
@@ -338,6 +340,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   window.addEventListener('pointerdown', pointer);
   window.addEventListener('pagehide', e => {
     if (e.persisted) return;
+    pageClosed = true;
     pending?.abort();
     closeActiveRelay();
     stop();
@@ -352,7 +355,19 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     nav.dispose();
   });
   apply();
-  if (launchesRace(params)) direct(raceSetupFromSearch(location.search));
+  if (launchesRace(params)) {
+    const setup = raceSetupFromSearch(location.search);
+    const decorator = getTrackDef(setup.trackId).cityDecorator;
+    if (decorator && !getLoadedCircuitArtPlugin(decorator)) {
+      void loadCircuitArtPlugin(decorator)
+        .catch(err => console.warn(`Failed to preload circuit art plugin "${decorator}"`, err))
+        .then(() => {
+          if (!pageClosed) direct(setup);
+        });
+    } else {
+      direct(setup);
+    }
+  }
   else {
     preview(ctx.players[0].loadout);
     const inviteCode = roomCodeFromSearch(location.search);

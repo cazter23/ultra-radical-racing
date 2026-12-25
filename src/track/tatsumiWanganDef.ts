@@ -380,7 +380,7 @@ function buildTatsumiWanganTrack(): NetworkRouteDefinition {
     district: 'waterfront',
     plan: s3.plan,
     vertical: { startY: 0, segments: s3Vert },
-    tunnels: [{ startU: 136, endU: s3.planLen - 136 }], // ~298 m curved immersed bay tube at y = -7.0 m
+    tunnels: [{ startU: 136, endU: s3.planLen - 136, archHeadroom: 8.2, tunnelTheme: 'immersed', accentA: 0xffe4a8, accentB: 0xd8f0ff }], // ~298 m rectangular tiled immersed bay tube at y = -7.0 m
   });
 
   // S4: Reclaimed-Island S-Bends — alternating 4-bend high-speed flowing S-complex:

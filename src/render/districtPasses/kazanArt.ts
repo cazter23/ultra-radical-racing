@@ -1,165 +1,174 @@
-// Procedural canvas atlas for Kazan Steelworks & Quarry (`c8-kazan-steelworks`) signage:
-// Kazan Steelworks start gantry, Blast Furnace bay plaques, Conveyor Jump / Slag Tunnel split
-// portal boards, Ore Crusher House sign, and Open-Pit Quarry bench warnings.
-// Node-safe: returns null when `document` is unavailable.
+// Procedural canvas atlas for Kazan Steelworks & Quarry (`c8-kazan-steelworks`):
+// 22+ bespoke foundry, molten-slag, rolling-mill, conveyor & open-pit basalt quarry plaques
+// plus shared streetFacades cladding tiles. Node-safe: returns null when `document` is unavailable.
 import * as THREE from 'three';
+import { paintCircuitPortal } from '../signTypography';
+import { isStreetTile, paintStreetTile } from './streetFacades';
 
 type Pen = CanvasRenderingContext2D;
 
+function drawFoundryHazard(c: Pen, title: string, sub: string, stripe: string, bg = '#1e1612'): void {
+  c.fillStyle = bg;
+  c.fillRect(0, 0, 512, 256);
+  for (let x = -64; x < 576; x += 64) {
+    c.fillStyle = stripe;
+    c.beginPath();
+    c.moveTo(x, 0);
+    c.lineTo(x + 32, 0);
+    c.lineTo(x + 12, 32);
+    c.lineTo(x - 20, 32);
+    c.fill();
+    c.beginPath();
+    c.moveTo(x, 224);
+    c.lineTo(x + 32, 224);
+    c.lineTo(x + 12, 256);
+    c.lineTo(x - 20, 256);
+    c.fill();
+  }
+  c.fillStyle = '#fff4da';
+  c.textAlign = 'center';
+  c.font = '900 48px "Barlow Condensed", Arial, sans-serif';
+  c.fillText(title, 256, 118, 464);
+  c.fillStyle = stripe;
+  c.font = 'bold 26px monospace';
+  c.fillText(sub, 256, 178, 464);
+  c.textAlign = 'start';
+}
+
+function drawFoundryStatus(c: Pen, title: string, sub: string, topBar: string, botBar: string): void {
+  c.fillStyle = '#121822';
+  c.fillRect(0, 0, 512, 256);
+  c.fillStyle = topBar;
+  c.fillRect(0, 0, 512, 16);
+  c.fillStyle = botBar;
+  c.fillRect(0, 240, 512, 16);
+  c.strokeStyle = 'rgba(255,180,96,0.22)';
+  c.lineWidth = 2;
+  c.strokeRect(18, 28, 476, 200);
+  c.fillStyle = '#eef4fa';
+  c.textAlign = 'center';
+  c.font = '900 48px "Barlow Condensed", monospace';
+  c.fillText(title, 256, 116, 456);
+  c.fillStyle = '#ffbe68';
+  c.font = 'bold 26px monospace';
+  c.fillText(sub, 256, 180, 456);
+  c.textAlign = 'start';
+}
+
+function drawFoundrySteelWall(c: Pen): void {
+  c.fillStyle = '#3b434e';
+  c.fillRect(0, 0, 512, 256);
+  for (let x = 0; x < 512; x += 16) {
+    c.fillStyle = 'rgba(255,255,255,0.06)';
+    c.fillRect(x, 0, 5, 256);
+    c.fillStyle = 'rgba(10,14,20,0.20)';
+    c.fillRect(x + 8, 0, 6, 256);
+  }
+  // Glowing molten-amber foundry clerestory ribbon across upper bay
+  c.fillStyle = '#181c24';
+  c.fillRect(16, 30, 480, 58);
+  for (let x = 24; x < 488; x += 48) {
+    c.fillStyle = x % 96 === 24 ? '#ffae4c' : '#d86e28';
+    c.fillRect(x, 38, 38, 42);
+  }
+  // Industrial orange/black safety stripe along lower dado
+  c.fillStyle = '#1c2028';
+  c.fillRect(0, 214, 512, 42);
+  c.fillStyle = '#ff7b24';
+  c.fillRect(0, 214, 512, 10);
+}
+
 function drawKazanTile(c: Pen, label: string): void {
+  if (isStreetTile(label)) return paintStreetTile(c, label);
   if (!label) {
     c.fillStyle = '#ffffff';
     c.fillRect(0, 0, 512, 256);
     return;
   }
 
-  if (label === 'KAZAN STEEL') {
-    c.fillStyle = '#121620';
-    c.fillRect(0, 0, 512, 256);
-    c.fillStyle = '#ff7b24';
-    c.fillRect(0, 0, 512, 18);
-    c.fillStyle = '#38e4ff';
-    c.fillRect(0, 238, 512, 18);
-    for (let i = 0; i < 4; i++) {
-      c.fillStyle = '#ff9838';
-      c.fillRect(16 + i * 20, 32, 10, 14);
-      c.fillRect(420 + i * 20, 32, 10, 14);
-    }
-    c.fillStyle = '#f8f9fc';
-    c.textAlign = 'center';
-    c.font = 'italic 900 58px Arial';
-    c.fillText('KAZAN STEEL', 256, 132, 468);
-    c.fillStyle = '#ffbd66';
-    c.font = 'bold 25px monospace';
-    c.fillText('STEELWORKS & QUARRY  //  -8M TO +20M', 256, 196, 468);
-    c.textAlign = 'start';
-    return;
+  switch (label) {
+    case 'KAZAN STEEL':
+      paintCircuitPortal(c, { theme: 'foundryIron', title: 'KAZAN STEEL', subtitle: 'STEELWORKS & BASALT QUARRY  -8M TO +20M', accent: '#ff7b24' });
+      return;
+    case 'BLAST FURNACE':
+      paintCircuitPortal(c, { theme: 'foundryIron', title: 'KAZAN IRONWORKS', subtitle: 'BLAST FURNACE 01–02  1650C TAP ZONE', accent: '#ff6a1a' });
+      return;
+    case 'CONVEYOR JUMP':
+      paintCircuitPortal(c, { theme: 'foundryIron', title: '<<<  CONVEYOR JUMP', subtitle: '11.5M LEAP  SLAG CANAL SHORTCUT', accent: '#38e4ff' });
+      return;
+    case 'SLAG TUNNEL':
+      paintCircuitPortal(c, { theme: 'foundryIron', title: 'SLAG TUNNEL  >>>', subtitle: '13.5M FURNACE BORE  WIDE LINE', accent: '#ff8a3d' });
+      return;
+    case 'ORE CRUSHER':
+      drawFoundryHazard(c, 'ORE CRUSHER HOUSE', 'UPPER BENCH  //  EL +12.0M', '#ff9428', '#201914');
+      return;
+    case 'QUARRY PIT':
+      drawFoundryStatus(c, 'BASALT QUARRY PIT', 'SUMP FLOOR -8.0M  //  HAIRPIN', '#ff7b24', '#38e4ff');
+      return;
+    case 'SUMP_PUMP_STATION':
+      paintCircuitPortal(c, { theme: 'foundryIron', title: 'QUARRY SUMP -8M', subtitle: 'DEWATERING STATION  //  HAIRPIN APEX', accent: '#ff9428' });
+      return;
+    case 'QUARRY_BENCH_M8':
+      drawFoundryStatus(c, 'BASALT BENCH -8M', 'HEAVY HAUL STAGING  //  FLOODLIT', '#ffaa38', '#ff5a1f');
+      return;
+    case 'HAUL_YIELD':
+      drawFoundryHazard(c, 'HAUL TRUCK CROSSING', 'CAUTION  //  180T DUMP LINE', '#ffba32', '#1c1812');
+      return;
+    case 'SAFETY_HARDHAT':
+      drawFoundryHazard(c, 'SMELTER DANGER ZONE', 'HIGH HEAT  //  1600C SLAG PIT', '#ff5a22', '#221410');
+      return;
+    case 'ROLLING_MILL_04':
+      paintCircuitPortal(c, { theme: 'foundryIron', title: 'ROLLING MILL 04', subtitle: 'HOT STRIP BAY  //  VIADUCT CLIMB', accent: '#ff7b24' });
+      return;
+    case 'SINTER_BAY':
+      drawFoundryStatus(c, 'SINTER PLANT B2', 'ORE CONVEYOR FEED  //  EL +16M', '#ff8a3d', '#38e4ff');
+      return;
+    case 'FOUNDRY_GATE_S2':
+      paintCircuitPortal(c, { theme: 'foundryIron', title: 'FOUNDRY GATE S2', subtitle: 'FURNACE SPLIT AHEAD  //  220M', accent: '#38e4ff' });
+      return;
+    case 'SMELTER_CTRL':
+      drawFoundryStatus(c, 'SMELTER CONTROL', 'TAP FLOOR DISPATCH  //  SECTOR 03', '#ff7b24', '#ffbe44');
+      return;
+    case 'TAP_FLOOR_01':
+      drawFoundryHazard(c, 'TAP FLOOR NO. 01', 'MOLTEN IRON TRANSFER  //  CLEAR', '#ff6a1a', '#241410');
+      return;
+    case 'MOLTEN_CAUTION':
+      drawFoundryHazard(c, 'MOLTEN SLAG CANAL', 'EXTREME HEAT  //  JUMP CLEAR', '#ff8024', '#26140e');
+      return;
+    case 'SLAG_CANAL_HEAT':
+      drawFoundryStatus(c, 'SLAG CANAL 03', 'TROUGH TEMP 1420C  //  BRIDGE', '#ff5a1f', '#ffba38');
+      return;
+    case 'CRANE_MAX_80T':
+      drawFoundryHazard(c, 'OVERHEAD CRANE 80T', 'LADLE TRANSFER BAY  //  KEEP MOVING', '#f2b830', '#1c1a16');
+      return;
+    case 'CONVEYOR_07':
+      drawFoundryStatus(c, 'ORE CONVEYOR 07', 'CRUSHER TO FURNACE  //  ACTIVE', '#38e4ff', '#ff7b24');
+      return;
+    case 'REFRACTORY_ZONE':
+      drawFoundryStatus(c, 'REFRACTORY BORE', 'THERMAL SHIELD  //  WIDE LINE', '#ff8a3d', '#38e4ff');
+      return;
+    case 'STEEL_COIL_YARD':
+      paintCircuitPortal(c, { theme: 'foundryIron', title: 'STEEL COIL YARD', subtitle: 'KAZAN EXPORT BERTH  //  S6 RETURN', accent: '#ff9a38' });
+      return;
+    case 'FOUNDRY_WALL_STEEL':
+      drawFoundrySteelWall(c);
+      return;
+    default:
+      c.fillStyle = '#1a202a';
+      c.fillRect(0, 0, 512, 256);
+      c.fillStyle = '#ff7b24';
+      c.fillRect(0, 212, 512, 20);
+      c.fillStyle = '#eef4fa';
+      c.textAlign = 'center';
+      c.font = '900 72px monospace';
+      c.fillText(label, 256, 146, 460);
+      c.textAlign = 'start';
+      return;
   }
-
-  if (label === 'BLAST FURNACE') {
-    c.fillStyle = '#191b22';
-    c.fillRect(0, 0, 512, 256);
-    c.fillStyle = '#ff6a1a';
-    c.fillRect(0, 0, 24, 256);
-    c.fillRect(488, 0, 24, 256);
-    c.strokeStyle = '#5a6270';
-    c.lineWidth = 4;
-    c.strokeRect(32, 16, 448, 224);
-    c.fillStyle = '#f2f4f8';
-    c.textAlign = 'center';
-    c.font = '900 50px Arial';
-    c.fillText('KAZAN IRONWORKS', 256, 106, 420);
-    c.fillStyle = '#ff8a3d';
-    c.font = 'bold 34px monospace';
-    c.fillText('BLAST FURNACE 01-02', 256, 166, 420);
-    c.fillStyle = '#92e4f8';
-    c.font = 'bold 22px monospace';
-    c.fillText('FOUNDRY YARD  //  1650C TAP ZONE', 256, 214, 420);
-    c.textAlign = 'start';
-    return;
-  }
-
-  if (label === 'CONVEYOR JUMP') {
-    c.fillStyle = '#0c1b26';
-    c.fillRect(0, 0, 512, 256);
-    c.fillStyle = '#38e4ff';
-    c.fillRect(0, 0, 512, 20);
-    c.fillRect(0, 236, 512, 20);
-    c.strokeStyle = '#70eeff';
-    c.lineWidth = 6;
-    c.strokeRect(16, 30, 480, 196);
-    c.fillStyle = '#8ef5ff';
-    c.font = '900 48px Arial';
-    c.textAlign = 'center';
-    c.fillText('<<<  CONVEYOR JUMP', 256, 118, 456);
-    c.fillStyle = '#e8faff';
-    c.font = 'bold 28px monospace';
-    c.fillText('11.5M LEAP  //  SLAG CANAL SHORTCUT', 256, 184, 456);
-    c.textAlign = 'start';
-    return;
-  }
-
-  if (label === 'SLAG TUNNEL') {
-    c.fillStyle = '#1e130c';
-    c.fillRect(0, 0, 512, 256);
-    c.fillStyle = '#ff7b24';
-    c.fillRect(0, 0, 512, 20);
-    c.fillRect(0, 236, 512, 20);
-    c.strokeStyle = '#ffb052';
-    c.lineWidth = 6;
-    c.strokeRect(16, 30, 480, 196);
-    c.fillStyle = '#ffb558';
-    c.font = '900 52px Arial';
-    c.textAlign = 'center';
-    c.fillText('SLAG TUNNEL  >>>', 256, 118, 456);
-    c.fillStyle = '#fff0d6';
-    c.font = 'bold 28px monospace';
-    c.fillText('13.5M FURNACE BORE  //  WIDE LINE', 256, 184, 456);
-    c.textAlign = 'start';
-    return;
-  }
-
-  if (label === 'ORE CRUSHER') {
-    c.fillStyle = '#201914';
-    c.fillRect(0, 0, 512, 256);
-    for (let x = -64; x < 576; x += 64) {
-      c.fillStyle = '#ff9428';
-      c.beginPath();
-      c.moveTo(x, 0);
-      c.lineTo(x + 32, 0);
-      c.lineTo(x + 12, 32);
-      c.lineTo(x - 20, 32);
-      c.fill();
-      c.beginPath();
-      c.moveTo(x, 224);
-      c.lineTo(x + 32, 224);
-      c.lineTo(x + 12, 256);
-      c.lineTo(x - 20, 256);
-      c.fill();
-    }
-    c.fillStyle = '#fff4da';
-    c.textAlign = 'center';
-    c.font = '900 52px Arial';
-    c.fillText('ORE CRUSHER HOUSE', 256, 118, 464);
-    c.fillStyle = '#ffa23c';
-    c.font = 'bold 28px monospace';
-    c.fillText('UPPER BENCH  //  EL +12.0M', 256, 178, 464);
-    c.textAlign = 'start';
-    return;
-  }
-
-  if (label === 'QUARRY PIT') {
-    c.fillStyle = '#121822';
-    c.fillRect(0, 0, 512, 256);
-    c.fillStyle = '#ff7b24';
-    c.fillRect(0, 0, 512, 16);
-    c.fillStyle = '#38e4ff';
-    c.fillRect(0, 240, 512, 16);
-    c.fillStyle = '#eef4fa';
-    c.textAlign = 'center';
-    c.font = '900 52px monospace';
-    c.fillText('BASALT QUARRY PIT', 256, 118, 456);
-    c.fillStyle = '#ffbe68';
-    c.font = 'bold 28px monospace';
-    c.fillText('SUMP FLOOR -8.0M  //  HAIRPIN', 256, 182, 456);
-    c.textAlign = 'start';
-    return;
-  }
-
-  // Fallback industrial unit plaque
-  c.fillStyle = '#1a202a';
-  c.fillRect(0, 0, 512, 256);
-  c.fillStyle = '#ff7b24';
-  c.fillRect(0, 212, 512, 20);
-  c.fillStyle = '#eef4fa';
-  c.textAlign = 'center';
-  c.font = '900 72px monospace';
-  c.fillText(label, 256, 146, 460);
-  c.textAlign = 'start';
 }
 
 export function kazanAtlasRows(tileCount: number): number {
-  return Math.max(2, Math.ceil(tileCount / 4));
+  return Math.max(8, Math.ceil(tileCount / 4));
 }
 
 const atlasCache = new Map<string, { map: THREE.CanvasTexture; refs: number }>();

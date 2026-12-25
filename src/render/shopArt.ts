@@ -1,4 +1,5 @@
 import { BUSINESSES, type Business } from './districts';
+import { paintStoreBlade, paintStoreFascia } from './signTypography';
 
 type Pen = CanvasRenderingContext2D;
 type Shop = typeof BUSINESSES[number];
@@ -96,54 +97,31 @@ export function paintSigns(shops: Business[]) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 2048;
   const g = canvas.getContext('2d')!;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
   for (const { type, name, slot } of shops) {
     const shop = BUSINESSES[type];
-    const neon = signNeon[shop.word];
-    const backing = darkBackings[(slot + type) % darkBackings.length];
+    const accent = signNeon[shop.word];
+    const drawIcon = (pen: Pen, ink: string, paper: string) => icon(pen, shop.icon, ink, paper);
     g.save();
-    g.translate(slot%8*256, Math.floor(slot/8)*128);
-    g.fillStyle = backing;
+    g.translate((slot % 8) * 256, Math.floor(slot / 8) * 128);
+    // Clear lower padding beneath 216 × 48 fascia
+    g.fillStyle = darkBackings[(slot + type) % darkBackings.length];
     g.fillRect(0, 0, 256, 128);
-
-    // Subtle dark-navy header stripe or neon base band per shop layout, framed by crisp neon border tubes.
-    if (shop.layout === 'band') {
-      g.fillStyle = neon;
-      g.fillRect(4, 39, 208, 5);
-    } else if (shop.layout === 'solid') {
-      g.fillStyle = 'rgba(255, 255, 255, 0.08)';
-      g.fillRect(6, 5, 204, 36);
-      g.fillStyle = neon;
-      g.fillRect(6, 5, 6, 36);
-    }
-    g.strokeStyle = neon;
-    g.lineWidth = 2.5;
-    g.strokeRect(4.5, 3.5, 207, 41);
-    g.strokeStyle = 'rgba(238, 244, 250, 0.45)';
-    g.lineWidth = 1;
-    g.strokeRect(7.5, 6.5, 201, 35);
-
-    g.translate(6, 4);
-    icon(g, shop.icon, neon, backing);
-    g.translate(-6, -4);
-    g.fillStyle = '#f2f8ff';
-    g.font = 'italic 900 26px sans-serif';
-    g.fillText(name + ' ' + shop.word, 129, shop.layout === 'band' ? 22 : 25, 152);
-
-    // Vertical neon-bordered blade sign on the right 40 × 128 strip.
+    paintStoreFascia(g, {
+      name,
+      word: shop.word,
+      family: shop.signFamily,
+      accent,
+      slot,
+      drawIcon,
+    });
     g.translate(216, 0);
-    g.fillStyle = backing;
-    g.fillRect(0, 0, 40, 128);
-    g.strokeStyle = neon;
-    g.lineWidth = 2.5;
-    g.strokeRect(3.5, 3.5, 33, 121);
-    g.fillStyle = neon;
-    g.fillRect(5, 42, 30, 3);
-    icon(g, shop.icon, neon, backing);
-    g.fillStyle = '#f2f8ff';
-    g.font = '900 19px sans-serif';
-    for (let i = 0; i < name.length; i++) g.fillText(name[i], 20, 48 + (i+0.5)*76/name.length);
+    paintStoreBlade(g, {
+      name,
+      family: shop.signFamily,
+      accent,
+      slot,
+      drawIcon,
+    });
     g.restore();
   }
   return canvas;
@@ -159,16 +137,28 @@ export function paintDisplays(g: Pen) {
       g.fillRect(x, y, w, h);
     };
     const colors = ['#ff9e38', '#ff3b6b', '#2ce8e0', '#eef4fa'];
+    // Per-category interior lighting mood (warm amber for dining/books, cool daylight for pharmacy/tech)
+    const cool = display === 'screens' || display === 'medicine' || display === 'washers' || display === 'games';
     const grad = g.createLinearGradient(0, 0, 0, 128);
-    grad.addColorStop(0, '#3a2b1c');
-    grad.addColorStop(0.32, '#2b241d');
-    grad.addColorStop(1, '#161f2b');
+    grad.addColorStop(0, cool ? '#21364c' : '#4a3420');
+    grad.addColorStop(0.38, cool ? '#182838' : '#2d2118');
+    grad.addColorStop(1, '#121822');
     g.fillStyle = grad;
     g.fillRect(0, 0, 170, 128);
-    box(0, 0, 170, 26, '#ffd482');
-    box(0, 26, 170, 6, '#ff9f40');
-    box(0, 31, 170, 5, navy);
-    box(0, 110, 170, 18, navy);
+    // Overhead interior soffit & recessed fluorescent/warm cove light
+    box(0, 0, 170, 22, cool ? '#cce8ff' : '#ffd994');
+    box(0, 22, 170, 5, cool ? '#6ab8f5' : '#e29642');
+    box(0, 27, 170, 4, navy);
+    box(0, 112, 170, 16, navy);
+    // Subtle diagonal glass specular reflection streak across the shop window
+    g.fillStyle = 'rgba(255,255,255,0.06)';
+    g.beginPath();
+    g.moveTo(18, 31);
+    g.lineTo(54, 31);
+    g.lineTo(28, 112);
+    g.lineTo(-4, 112);
+    g.closePath();
+    g.fill();
     for (let j = 0; j < 4; j++) {
       const x = 5 + j*40;
       switch (display) {

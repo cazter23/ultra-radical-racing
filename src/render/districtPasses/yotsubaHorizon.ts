@@ -3,6 +3,8 @@
 // Plaza, S4 Overpass, and the West/South/East horizons while baking cleanly into the existing
 // `yotsuba-structures` Harbour mesh (zero extra draw calls). Node-safe.
 import type { NetworkRoute } from '../../track/NetworkRoute';
+import type { NetworkCityPlan } from '../cityPlan';
+import { SceneryLots } from './sceneryLots';
 import { glow } from '../../track/trackMesh';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
@@ -15,21 +17,9 @@ import {
   yotsubaHash,
 } from './yotsubaCommon';
 
-const BLOCK_WALLS = [
-  P.limestoneWarm,
-  P.creamPlaster,
-  P.limestoneLight,
-  P.terracotta,
-  P.slateShadow,
-] as const;
-
-const BLOCK_TRIMS = [
-  P.brassTrim,
-  P.slateDeep,
-  P.charcoalTrim,
-  P.steelBrushed,
-  P.emeraldShop,
-] as const;
+const styles = ['office','flats','brick','hotel','garage','store'] as const;
+const lobbies = ['CENTRAL  /  08','RESIDENCE','CAFE  NISHI','HOTEL  AOI','PARK  24','YOTSUBA  MALL'];
+const trims = [P.steelBrushed,P.emeraldShop,P.limestoneLight,P.brassTrim,P.clockGold,P.coralSign];
 
 /** Checks footprint corners + center against every Yotsuba road ribbon & ground cutout. */
 function isClearUrbanFootprint(
@@ -60,7 +50,7 @@ function isClearUrbanFootprint(
   return true;
 }
 
-/** Emits one crisp golden-hour mid-rise urban block with podium, evening window bands & roof plant. */
+/** Emits one crisp golden-hour mid-rise urban block with orientation-aware street fronts & back-alley walls. */
 function emitUrbanBlock(
   h: Harbour,
   batches: CityBatches,
@@ -72,35 +62,70 @@ function emitUrbanBlock(
   height: number,
   seed: number,
   low: boolean,
+  frontMask: readonly [boolean, boolean, boolean, boolean] = [true, false, false, false],
 ): void {
-  const wall = BLOCK_WALLS[seed % BLOCK_WALLS.length];
-  const trim = BLOCK_TRIMS[(seed * 3 + 1) % BLOCK_TRIMS.length];
-  const isWarmLit = seed % 3 !== 0;
-
+  const index = seed % styles.length;
+  const style = styles[index], trim = trims[index];
+  const wall = style === 'brick' ? P.terracotta : style === 'office' || style === 'garage' ? P.slateShadow : P.limestoneWarm;
+  const alleyTile = style === 'brick' ? 'ALLEY_brick' : style === 'garage' ? 'ALLEY_metal' : 'ALLEY_concrete';
   h.at(cx, cz, yaw);
-  // Ground-floor dark arcade plinth + brass fascia band
   h.box(0, 2.2, 0, w + 0.5, 4.6, d + 0.5, P.slateDeep);
-  h.box(0, 4.65, 0, w + 0.9, 0.36, d + 0.9, trim);
-  // Main mid-rise masonry tower body
-  const bodyH = Math.max(8, height - 4.8);
-  h.box(0, 4.8 + bodyH * 0.5, 0, w, bodyH, d, wall);
-  // Roof cornice parapet & mechanical penthouse
-  h.box(0, height + 0.35, 0, w + 0.7, 0.72, d + 0.7, P.slateDeep);
-  h.box(-w * 0.14, height + 1.9, d * 0.12, w * 0.44, 2.6, d * 0.42, P.steelBrushed);
-
-  // Horizontal golden-hour glazed window strips on front/back/side faces
-  const floors = Math.max(2, Math.min(low ? 4 : 6, Math.floor(bodyH / 4.2)));
-  for (let f = 0; f < floors; f++) {
-    const fy = 7.0 + f * ((bodyH - 2.6) / floors);
-    const glass = (f + seed) % 3 === 0 ? P.warmWindow : P.skyDeckGlass;
-    h.box(0, fy, d * 0.5 + 0.08, w * 0.84, 1.55, 0.14, glass);
-    h.box(0, fy, -d * 0.5 - 0.08, w * 0.84, 1.55, 0.14, glass);
-    if (!low) {
-      h.box(w * 0.5 + 0.08, fy, 0, 0.14, 1.55, d * 0.82, glass);
-      h.box(-w * 0.5 - 0.08, fy, 0, 0.14, 1.55, d * 0.82, glass);
+  h.box(0, 4.55, 0, w + 0.9, 0.36, d + 0.9, trim);
+  const body = height - 4.72;
+  h.box(0, 4.72 + body / 2, 0, w, body, d, wall);
+  const bands = Math.max(1, Math.round(body / 10.5));
+  const bandHeight = body / bands;
+  // Tangent and outward normal of each elevation in the building frame.
+  // Only road-facing sides receive LOBBY entrances; side/rear alleys receive weathered party walls.
+  for (let face = 0; face < 4; face++) {
+    const angle = face * Math.PI / 2, nx = Math.sin(angle), nz = Math.cos(angle);
+    const width = face % 2 ? d : w, offset = (face % 2 ? w : d) / 2;
+    const isFront = frontMask[face];
+    const tile = isFront ? ('FACADE_' + style + (width < 18 ? '_small' : '_wide')) : alleyTile;
+    for (let b = 0; b < bands; b++) {
+      h.panel(nx * (offset + 0.06), 4.72 + (b + 0.5) * bandHeight, nz * (offset + 0.06), width - 0.55, bandHeight - 0.12, tile, 0xffffff, angle);
+    }
+    if (isFront) {
+      const bays = Math.ceil(width / 14);
+      for (let i = 0; i < bays; i++) {
+        const u = (i - (bays - 1) / 2) * width / bays;
+        const lobbyIdx = (index + i) % lobbies.length;
+        h.panel(nx * (offset + 0.32) + nz * u, 2.24, nz * (offset + 0.32) - nx * u, width / bays - 0.36, 4, 'LOBBY_' + lobbies[lobbyIdx], 0xffffff, angle);
+      }
+    } else {
+      h.panel(nx * (offset + 0.08), 2.24, nz * (offset + 0.08), width - 0.55, 4.1, alleyTile, 0xffffff, angle);
+    }
+    if (low || !isFront) continue;
+    if (style==='flats' || style==='garage') {
+      for (let j=0;j<bands*3;j++) {
+        const y=4.85+j*bandHeight/3;
+        h.box(nx*(offset+0.56),y,nz*(offset+0.56),width-0.8,0.25,1.25,P.limestoneLight,angle);
+        if (style==='flats') h.box(nx*(offset+1.12),y+0.52,nz*(offset+1.12),width-0.9,0.89,0.13,P.concourseGlass,angle);
+      }
+    } else if (style==='office' || style==='hotel') {
+      const cols=width<18 ? 3 : 6;
+      for (let j=0;j<=cols;j++) {
+        const u=(j/cols-0.5)*(width-0.55);
+        h.box(nx*(offset+0.19)+nz*u,4.72+body/2,nz*(offset+0.19)-nx*u,0.28,body,0.54,trim,angle);
+      }
+    }
+    h.box(nx*(offset+0.82),4.22,nz*(offset+0.82),style==='hotel' ? width*0.65 : width,0.23,1.58,trim,angle);
+  }
+  h.box(0,height+0.25,0,w+0.66,0.5,d+0.66,P.slateDeep);
+  if (style==='brick' || style==='store') {
+    for (let b=1;b<=bands;b++) h.box(0,4.72+b*bandHeight,0,w+0.85,0.35,d+0.85,trim);
+  }
+  if (style==='office' || style==='hotel') {
+    h.box(0,height+1.6,0,w*0.72,2.25,d*0.72,P.skyDeckGlass);
+    h.box(0,height+2.9,0,w*0.78,0.38,d*0.78,trim);
+  } else {
+    h.box(-w*0.18,height+1.55,d*0.12,w*0.36,2.2,d*0.44,P.steelBrushed);
+    if (!low) for (const sign of [-1,1]) {
+      h.cylinder(w*0.22,height+1,sign*d*0.2,2.1,1,P.steelLight);
+      h.cylinder(w*0.22,height+1.5,sign*d*0.2,1.7,0.14,P.steelDark);
     }
   }
-  if (isWarmLit && !low && height >= 20) {
+  if (seed % 3 !== 0 && !low && height >= 20) {
     batches.glow.push({
       x: cx,
       y: height + 0.9,
@@ -111,6 +136,34 @@ function emitUrbanBlock(
       sz: 0.24,
       color: cityAccent(P.amberGlow, RENDER.neonBrightness * 0.85, cx, cz),
     });
+  }
+}
+
+/** Street blocks between the race frontage and the metropolitan silhouette. */
+export function emitYotsubaBlocks(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean, plan?: NetworkCityPlan) {
+  const lots = new SceneryLots(route,h,plan);
+  lots.block(164,42,248,168); // Overpass landing and clock
+  lots.block(324,-346,438,-114); // Railway and its sunken approaches
+  lots.block(62,70,160,150); // Public gardens
+  for (const [w,d,dx,dz,range] of [[30,22,42,34,215],[16,13,22,21,110],[9,8,9,9,56]]) {
+    const halfW = w/2+2, halfD = d/2+2;
+    for (let z=-632;z<=392;z+=dz) for (let x=-212;x<=650;x+=dx) {
+      if (!lots.free(x,z,halfW,halfD)) continue;
+      const dist = lots.distance(x,z);
+      if (dist>range) continue;
+      const seed = Math.floor(yotsubaHash(x,z,43)*10000);
+      let height = 14+3.5*(seed%(dist<60 ? 4 : 8));
+      for (const cap of route.definition.yotsubaArea!.heightCaps) {
+        if (x+halfW>=cap.minX && x-halfW<=cap.maxX && z+halfD>=cap.minZ && z-halfD<=cap.maxZ)
+          height = Math.min(height,cap.maxH-3.2);
+      }
+      const distant = dist > 95;
+      const mask = lots.roadFacingMask(x, z);
+      emitUrbanBlock(h, batches, x, z, 0, w, d, height, seed, low || distant, mask);
+      // A raised pavement and contrasting apron leave grey service alleys between blocks.
+      h.box(0, 0, 0, w + 3.8, 0.4, d + 3.8, P.copingStone);
+      lots.block(x - halfW, z - halfD, x + halfW, z + halfD);
+    }
   }
 }
 
@@ -192,22 +245,12 @@ export function emitYotsubaUrbanBackdrop(
       h.box(0, th + 6.5, 0, w * 0.68, 13.0, d * 0.68, P.slateDeep);
       h.box(0, th + 0.5, 0, w * 1.02, 1.0, d * 1.02, P.brassTrim);
     }
-    // Two broad evening window bands facing inward toward the circuit
-    const inwardYaw = Math.atan2(ringCx - x, ringCz - z) - yaw;
-    const faceR = Math.min(w, d) * 0.5 + 0.2;
-    if (!low) {
-      for (const frac of [0.42, 0.72]) {
-        h.box(
-          Math.sin(inwardYaw) * faceR,
-          th * frac,
-          Math.cos(inwardYaw) * faceR,
-          Math.min(w, d) * 0.72,
-          4.2,
-          0.3,
-          (i + Math.round(frac * 10)) % 2 === 0 ? P.warmWindow : P.skyDeckGlass,
-          inwardYaw,
-        );
-      }
+    // Attach windows to actual faces. Angled strips used to disappear inside the tower.
+    const tiers=Math.max(1,Math.round(th/45));
+    for (const sign of [-1,1]) for (let j=0;j<tiers;j++) {
+      const y=(j+0.5)*th/tiers;
+      h.panel(0,y,sign*(d/2+0.12),w-1,th/tiers-0.5,'FACADE_tower',0xffffff,sign<0 ? Math.PI : 0);
+      h.panel(sign*(w/2+0.12),y,0,d-1,th/tiers-0.5,'FACADE_tower',0xffffff,sign*Math.PI/2);
     }
     // Subtle aviation red marker atop tallest silhouettes
     if (th > 78) {

@@ -7,6 +7,7 @@ import type { DrivetrainState } from '../car/drivetrain';
 import type { DriveInput } from '../input/Keyboard';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { DrivingRoute } from '../track/DrivingRoute';
+import type { AceDuelState } from './systems/aceDuel';
 import type { RaceState } from './systems/race';
 
 /** What a car is for. */
@@ -20,8 +21,10 @@ export interface CarEntity {
   readonly driver: AIDriver | null;
   /** 0-based human player index when `role === 'player'`. */
   playerIndex?: number;
-  /** Display label for multiplayer grids/HUD (e.g. `P1`, `P2`, or peer name). */
+  /** Display label for grids/HUD (e.g. `P1`, `P2`, peer name, or rival callsign). */
   label?: string;
+  /** Roster id from `src/game/rivals.ts` when `role === 'rival'`. */
+  rivalId?: string;
 }
 
 export interface World<C extends CarEntity = CarEntity> {
@@ -47,6 +50,8 @@ export interface World<C extends CarEntity = CarEntity> {
   race: RaceState | null;
   /** Read-only telemetry owned by the DDA system. */
   dda: Readonly<DdaDiagnostics>;
+  /** Ace duel state, owned by the Ace duel system; absent in ordinary races. */
+  aceDuel?: Readonly<AceDuelState>;
   /** Callbacks invoked by `restartRace(world)` after resetting physics and cars, so systems clear closure state. */
   resetHooks: (() => void)[];
 }

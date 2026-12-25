@@ -93,15 +93,116 @@ class SplitRenderPass extends Pass {
   }
 }
 
+/** Up to this many flame bands distort the air at once (every boosting racer on screen). */
+export const MAX_HAZE = 8;
+const MAX_SAMPLES = 12;
+
 /**
- * One output pass: three's tone mapping, then the sRGB transfer, then the daylight colour grade, in one
- * fragment shader. It replaces OutputPass + a separate grade ShaderPass (one full-screen pass and one
- * HalfFloat round trip fewer). The grade still runs after tone mapping and sRGB, so the look is unchanged.
+ * Computes the exact 5-mip Gaussian bloom buffer into `renderTargetsHorizontal[0]` without running
+ * UnrealBloomPass's final additive blend back into `readBuffer` (avoiding a 4x MSAA full-screen
+ * composite and a second 4x MSAA resolve on High). `GradeOutputPass` adds `bloomTexture` in-shader.
  */
-const GradeOutputShader = {
-  name: 'GradeOutputShader',
-  uniforms: {
+const BLOOM_DIR_X = new THREE.Vector2(1.0, 0.0);
+const BLOOM_DIR_Y = new THREE.Vector2(0.0, 1.0);
+
+class DeferredBloomPass extends UnrealBloomPass {
+  private readonly quad = new FullScreenQuad();
+  private readonly savedClearColor = new THREE.Color();
+
+  get bloomTexture(): THREE.Texture {
+    return this.renderTargetsHorizontal[0].texture;
+  }
+
+  override render(
+    renderer: THREE.WebGLRenderer,
+    writeBuffer: THREE.WebGLRenderTarget,
+    readBuffer: THREE.WebGLRenderTarget,
+    deltaTime: number,
+    maskActive: boolean,
+  ) {
+    if (this.renderToScreen) {
+      super.render(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+      return;
+    }
+    renderer.getClearColor(this.savedClearColor);
+    const savedClearAlpha = renderer.getClearAlpha();
+    const oldAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setClearColor(this.clearColor, 0);
+    if (maskActive) renderer.state.buffers.stencil.setTest(false);
+
+    // 1. Extract bright areas
+    const hp = this.highPassUniforms as Record<string, THREE.IUniform>;
+    hp.tDiffuse.value = readBuffer.texture;
+    hp.luminosityThreshold.value = this.threshold;
+    this.quad.material = this.materialHighPassFilter;
+    renderer.setRenderTarget(this.renderTargetBright);
+    renderer.clear();
+    this.quad.render(renderer);
+
+    // 2. Blur all mips progressively
+    let input = this.renderTargetBright;
+    for (let i = 0; i < this.nMips; i++) {
+      const mat = this.separableBlurMaterials[i];
+      this.quad.material = mat;
+
+      mat.uniforms.colorTexture.value = input.texture;
+      mat.uniforms.direction.value = BLOOM_DIR_X;
+      renderer.setRenderTarget(this.renderTargetsHorizontal[i]);
+      renderer.clear();
+      this.quad.render(renderer);
+
+      mat.uniforms.colorTexture.value = this.renderTargetsHorizontal[i].texture;
+      mat.uniforms.direction.value = BLOOM_DIR_Y;
+      renderer.setRenderTarget(this.renderTargetsVertical[i]);
+      renderer.clear();
+      this.quad.render(renderer);
+
+      input = this.renderTargetsVertical[i];
+    }
+
+    // 3. Composite all mips into renderTargetsHorizontal[0] (non-MSAA HalfFloat); GradeOutputPass adds it.
+    this.quad.material = this.compositeMaterial;
+    this.compositeMaterial.uniforms.bloomStrength.value = this.strength;
+    this.compositeMaterial.uniforms.bloomRadius.value = this.radius;
+    this.compositeMaterial.uniforms.bloomTintColors.value = this.bloomTintColors;
+    renderer.setRenderTarget(this.renderTargetsHorizontal[0]);
+    renderer.clear();
+    this.quad.render(renderer);
+
+    if (maskActive) renderer.state.buffers.stencil.setTest(true);
+    renderer.setClearColor(this.savedClearColor, savedClearAlpha);
+    renderer.autoClear = oldAutoClear;
+  }
+
+  override dispose() {
+    this.quad.dispose();
+    super.dispose();
+  }
+}
+
+/**
+ * One fused output pass: optional bloom add + screen-edge motion blur / exhaust heat haze / nitro flash
+ * in linear HDR, then ACES tone mapping, sRGB transfer, and the colour grade + vignette, in one
+ * fragment shader. Replaces Bloom composite + MotionBlurPass + OutputPass + GradePass with one pass
+ * and zero extra 4x MSAA resolves; output is mathematically identical.
+ */
+function gradeOutputUniforms() {
+  return {
     tDiffuse: { value: null as THREE.Texture | null },
+    tBloom: { value: null as THREE.Texture | null },
+    uHasBloom: { value: 0 },
+    uMotionActive: { value: 0 },
+    uStrength: { value: 0 },
+    uFlash: { value: 0 },
+    uCentre: { value: new THREE.Vector2(0.5, 0.5) },
+    uAspect: { value: 1.78 },
+    uRadii: { value: new THREE.Vector4(0.2, 0.95, 8, 0) },
+    uHazeCount: { value: 0 },
+    uHazeStrength: { value: 0.0075 },
+    uHazeSpeed: { value: 11 },
+    uHaze: { value: Array.from({ length: MAX_HAZE }, () => new THREE.Vector4()) },
+    uHazeK: { value: Array.from({ length: MAX_HAZE }, () => new THREE.Vector2()) },
     toneMappingExposure: { value: 1 },
     uSaturation: { value: RENDER.saturation },
     uContrast: { value: RENDER.contrast },
@@ -109,7 +210,11 @@ const GradeOutputShader = {
     uHighlightWarm: { value: RENDER.highlightWarm },
     uShadowTint: { value: new THREE.Color(RENDER.shadowTint) },
     uVignette: { value: RENDER.vignetteStrength },
-  },
+  };
+}
+
+const GradeOutputShader = {
+  name: 'GradeOutputShader',
   vertexShader: /* glsl */ `
     precision highp float;
     uniform mat4 modelViewMatrix;
@@ -125,6 +230,19 @@ const GradeOutputShader = {
   fragmentShader: /* glsl */ `
     precision highp float;
     uniform sampler2D tDiffuse;
+    uniform sampler2D tBloom;
+    uniform float uHasBloom;
+    uniform float uMotionActive;
+    uniform float uStrength;
+    uniform float uFlash;
+    uniform vec2 uCentre;
+    uniform float uAspect;
+    uniform vec4 uRadii;
+    uniform int uHazeCount;
+    uniform float uHazeStrength;
+    uniform float uHazeSpeed;
+    uniform vec4 uHaze[${MAX_HAZE}];
+    uniform vec2 uHazeK[${MAX_HAZE}];
     uniform float uSaturation;
     uniform float uContrast;
     uniform float uShadowCool;
@@ -135,8 +253,60 @@ const GradeOutputShader = {
     #include <colorspace_pars_fragment>
     varying vec2 vUv;
 
+    vec4 sampleHdr(vec2 uv) {
+      vec4 c = texture2D(tDiffuse, uv);
+      if (uHasBloom > 0.5) c.rgb += texture2D(tBloom, uv).rgb;
+      return c;
+    }
+
     void main() {
-      vec4 tex = texture2D(tDiffuse, vUv);
+      vec4 tex;
+      if (uMotionActive > 0.5) {
+        vec2 asp = vec2(uAspect, 1.0);
+        vec2 uv = vUv;
+        // Heat haze: the air along each flame band wobbles with a tapered plume and upward shimmer.
+        for (int k = 0; k < ${MAX_HAZE}; k++) {
+          if (k >= uHazeCount) break;
+          vec2 a = uHaze[k].xy * asp;
+          vec2 b = uHaze[k].zw * asp;
+          vec2 p = uv * asp;
+          vec2 ab = b - a;
+          float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+          float distToAxis = length(p - (a + ab * h));
+          float radial = pow(1.0 - smoothstep(0.0, uHazeK[k].x * (1.0 + 0.35 * h), distToAxis), 1.6);
+          float plume = smoothstep(0.0, 0.14, h) * (1.0 - 0.85 * h);
+          float m = radial * (0.28 + 0.72 * plume) * uHazeK[k].y;
+          if (m > 0.001) {
+            float t = uRadii.w * uHazeSpeed;
+            vec2 w1 = vec2(sin(p.y * 74.0 - t + p.x * 23.0), cos(p.y * 55.0 - t * 0.85 - p.x * 31.0));
+            vec2 w2 = vec2(cos(p.y * 131.0 - t * 1.4 - p.x * 41.0), sin(p.y * 107.0 - t * 1.2 + p.x * 37.0)) * 0.45;
+            uv += (w1 + w2) * m * uHazeStrength / asp;
+          }
+        }
+        // Edge blur: smear toward the sharp centre, more toward the screen edge.
+        vec2 toC = uCentre - uv;
+        float halfDiag = 0.5 * length(asp);
+        float dist = length(toC * asp) / halfDiag;
+        float edge = smoothstep(uRadii.x, uRadii.y, dist);
+        float amt = uStrength * edge;
+        if (amt < 0.0004) {
+          tex = sampleHdr(uv);
+        } else {
+          int n = int(uRadii.z);
+          vec4 sum = vec4(0.0);
+          for (int i = 0; i < ${MAX_SAMPLES}; i++) {
+            if (i >= n) break;
+            float t = (float(i) + 0.5) / float(n);
+            sum += sampleHdr(uv + toC * amt * t);
+          }
+          tex = sum / float(n);
+        }
+        // Nitro punch: a warm flash at the edges (HDR, tone-mapped below).
+        tex.rgb += vec3(1.0, 0.78, 0.45) * uFlash * smoothstep(0.3, 1.0, dist);
+      } else {
+        tex = sampleHdr(vUv);
+      }
+
       // As three's OutputPass: tone mapping (ACES in this game), then the sRGB transfer.
       #if defined(ACES_FILMIC_TONE_MAPPING)
         tex.rgb = ACESFilmicToneMapping(tex.rgb);
@@ -176,7 +346,7 @@ const TONE_MAPPING_DEFINES: Partial<Record<THREE.ToneMapping, string>> = {
 };
 
 class GradeOutputPass extends Pass {
-  readonly uniforms = THREE.UniformsUtils.clone(GradeOutputShader.uniforms);
+  readonly uniforms = gradeOutputUniforms();
   private readonly material = new THREE.RawShaderMaterial({
     name: GradeOutputShader.name,
     uniforms: this.uniforms,
@@ -186,9 +356,52 @@ class GradeOutputPass extends Pass {
   private readonly quad = new FullScreenQuad(this.material);
   private colorSpace: string | null = null;
   private toneMapping: THREE.ToneMapping | null = null;
+  private bloomSource: DeferredBloomPass | null = null;
+  private motionSource: MotionBlurPass | null = null;
+
+  attachBloom(bloom: DeferredBloomPass) {
+    this.bloomSource = bloom;
+  }
+
+  attachMotion(motion: MotionBlurPass) {
+    this.motionSource = motion;
+  }
+
+  override setSize(w: number, h: number) {
+    this.motionSource?.setSize(w, h);
+  }
 
   render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget) {
+    // Only swap when writing into writeBuffer (Low preset before FXAA); on High (renderToScreen = true)
+    // keep readBuffer anchored on the 4x MSAA scene target across frames.
+    this.needsSwap = !this.renderToScreen;
     this.uniforms.tDiffuse.value = readBuffer.texture;
+    const hasBloom = Boolean(this.bloomSource?.enabled);
+    this.uniforms.uHasBloom.value = hasBloom ? 1 : 0;
+    this.uniforms.tBloom.value = hasBloom ? this.bloomSource!.bloomTexture : readBuffer.texture;
+
+    const m = this.motionSource;
+    const motionOn = Boolean(m?.enabled);
+    this.uniforms.uMotionActive.value = motionOn ? 1 : 0;
+    if (motionOn && m) {
+      const mu = m.uniforms;
+      this.uniforms.uStrength.value = mu.uStrength.value;
+      this.uniforms.uFlash.value = mu.uFlash.value;
+      this.uniforms.uCentre.value.copy(mu.uCentre.value as THREE.Vector2);
+      this.uniforms.uAspect.value = mu.uAspect.value;
+      this.uniforms.uRadii.value.copy(mu.uRadii.value as THREE.Vector4);
+      this.uniforms.uHazeCount.value = mu.uHazeCount.value;
+      this.uniforms.uHazeStrength.value = mu.uHazeStrength.value;
+      this.uniforms.uHazeSpeed.value = mu.uHazeSpeed.value;
+      const srcHaze = mu.uHaze.value as THREE.Vector4[];
+      const srcHazeK = mu.uHazeK.value as THREE.Vector2[];
+      const count = mu.uHazeCount.value as number;
+      for (let i = 0; i < count; i++) {
+        this.uniforms.uHaze.value[i].copy(srcHaze[i]);
+        this.uniforms.uHazeK.value[i].copy(srcHazeK[i]);
+      }
+    }
+
     // RENDER is the source of truth, so preset switches and tuning edits always take effect.
     renderer.toneMappingExposure = RENDER.exposure;
     this.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
@@ -222,10 +435,6 @@ class FxaaPass extends ShaderPass {
     (this.uniforms.resolution.value as THREE.Vector2).set(1 / Math.max(w, 1), 1 / Math.max(h, 1));
   }
 }
-
-/** Up to this many flame bands distort the air at once (every boosting racer on screen). */
-export const MAX_HAZE = 8;
-const MAX_SAMPLES = 12;
 
 function motionBlurShader() {
   return {
@@ -362,16 +571,33 @@ export class MotionBlurPass extends ShaderPass {
   }
 }
 
-function makeTarget(w: number, h: number, samples: number) {
+function makeTarget(w: number, h: number, samples: number, depthBuffer = true) {
   return new THREE.WebGLRenderTarget(w, h, {
     type: THREE.HalfFloatType, // keep HDR values > 1 so emissive colours bloom
     samples,
+    depthBuffer,
     // Nothing after RenderPass reads depth, so skip the MSAA depth/stencil resolve that three.js
     // otherwise blits after every pass into this target. On ANGLE/D3D11 that blit cost ~15 ms a frame
-    // on an Intel UHD 770 at 1080p; output is pixel-identical. The composer's clone inherits these.
+    // on an Intel UHD 770 at 1080p; output is pixel-identical.
     resolveDepthBuffer: false,
     resolveStencilBuffer: false,
   });
+}
+
+/**
+ * Assigns an asymmetric pair to `composer`: `renderTarget1` (`readBuffer`) holds the 3D scene with
+ * optional MSAA + depth, while `renderTarget2` (`writeBuffer`) is a lightweight non-MSAA, depthless
+ * target used only by post-FX swaps (e.g. GradeOutputPass → FxaaPass on Low).
+ */
+function assignComposerTargets(composer: EffectComposer, samples: number) {
+  composer.renderTarget1.dispose();
+  composer.renderTarget2.dispose();
+  const sceneTarget = makeTarget(1, 1, samples, true);
+  const postTarget = makeTarget(1, 1, 0, false);
+  composer.renderTarget1 = sceneTarget;
+  composer.renderTarget2 = postTarget;
+  composer.readBuffer = sceneTarget;
+  composer.writeBuffer = postTarget;
 }
 
 interface ActivePostFx {
@@ -383,7 +609,8 @@ interface ActivePostFx {
 let active: ActivePostFx | null = null;
 
 /**
- * Post-fx chain: scene → bloom → motion blur / haze → grade output (tone map + sRGB + grade) → FXAA (Low only).
+ * Post-fx chain: scene (4x MSAA on High) → deferred bloom mips → fused output (bloom add + motion
+ * blur / haze + tone map + sRGB + grade) → FXAA (Low only).
  * When `splitViews` (>1 viewport) is passed, renders all split viewports into one shared composer
  * and scales heavy passes down for lab/integrated GPU budgets.
  */
@@ -394,13 +621,15 @@ export function createPostFx(
   splitViews?: readonly SplitCameraViewport[],
 ) {
   const splitCount = splitViews && splitViews.length > 1 ? splitViews.length : 1;
-  const composer = new EffectComposer(renderer, makeTarget(1, 1, GFX_SETTINGS[RENDER.gfxPreset].samples));
+  const composer = new EffectComposer(renderer, makeTarget(1, 1, GFX_SETTINGS[RENDER.gfxPreset].samples, true));
+  assignComposerTargets(composer, GFX_SETTINGS[RENDER.gfxPreset].samples);
   composer.addPass(splitCount > 1 ? new SplitRenderPass(scene, splitViews!) : new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), RENDER.bloomStrength, RENDER.bloomRadius, RENDER.bloomThreshold);
+  const bloom = new DeferredBloomPass(new THREE.Vector2(1, 1), RENDER.bloomStrength, RENDER.bloomRadius, RENDER.bloomThreshold);
   composer.addPass(bloom);
   const motion = new MotionBlurPass();
-  composer.addPass(motion);
   const grade = new GradeOutputPass();
+  grade.attachBloom(bloom);
+  grade.attachMotion(motion);
   composer.addPass(grade);
   const fxaa = new FxaaPass();
   composer.addPass(fxaa);
@@ -420,8 +649,7 @@ export function createPostFx(
       renderer.setSize(w, h, false);
     }
     if (composer.renderTarget1.samples !== s.samples) {
-      // New ping-pong pair at the preset's sample count; reset() disposes the old pair.
-      composer.reset(makeTarget(1, 1, s.samples));
+      assignComposerTargets(composer, s.samples);
     }
     fxaa.enabled = s.fxaa;
     motion.allowed = splitCount === 1 && preset !== 'low';
@@ -455,6 +683,7 @@ export function createPostFx(
       sync(w, h);
     },
     dispose() {
+      motion.dispose();
       for (const pass of composer.passes) {
         (pass as { dispose?: () => void }).dispose?.();
       }

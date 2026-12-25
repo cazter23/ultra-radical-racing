@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+const NET_PROTOCOL_VERSION = 1;
 
 function randomCode() {
   let code = '';
@@ -216,6 +217,14 @@ export function startRelayServer(port = Number(process.env.PORT ?? 8787)) {
       }
 
       if (msg.type === 'room:create') {
+        if (msg.protocolVersion !== undefined && msg.protocolVersion !== NET_PROTOCOL_VERSION) {
+          ws.sendText({
+            type: 'room:error',
+            code: 'VERSION_MISMATCH',
+            message: `Incompatible multiplayer protocol (client v${String(msg.protocolVersion)}, relay v${NET_PROTOCOL_VERSION}). Refresh to update.`,
+          });
+          return;
+        }
         let code = typeof msg.code === 'string' ? msg.code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4) : '';
         if (code.length !== 4 || rooms.has(code)) {
           do { code = randomCode(); } while (rooms.has(code));
@@ -254,6 +263,14 @@ export function startRelayServer(port = Number(process.env.PORT ?? 8787)) {
       }
 
       if (msg.type === 'room:join') {
+        if (msg.protocolVersion !== undefined && msg.protocolVersion !== NET_PROTOCOL_VERSION) {
+          ws.sendText({
+            type: 'room:error',
+            code: 'VERSION_MISMATCH',
+            message: `Incompatible multiplayer protocol (client v${String(msg.protocolVersion)}, relay v${NET_PROTOCOL_VERSION}). Refresh to update.`,
+          });
+          return;
+        }
         const code = String(msg.code ?? '').toUpperCase().trim();
         const room = rooms.get(code);
         if (!room) {

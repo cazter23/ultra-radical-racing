@@ -80,22 +80,27 @@ function bakeWheels(
   return result;
 }
 
-/** Builds and caches forged rim, sidewall-UV tyre, slotted rotor, and multi-piston caliper geometry. */
-export function wheelGeometry(axle: AxleStyle, style: ModelStyle): WheelGeometry {
-  const key = `${style.rim}:${axle.radius}:${axle.width}`;
+/** Builds and caches forged rim, sidewall-UV tyre, slotted rotor, and multi-piston caliper geometry for one side (+1 left, -1 right). */
+export function wheelGeometry(axle: AxleStyle, style: ModelStyle, side: 1 | -1 = 1): WheelGeometry {
+  const key = `${style.rim}:${axle.radius}:${axle.width}:${side}`;
   const cached = wheels.get(key);
   if (cached) return cached;
 
   const { radius: r, width } = axle;
   const rimR = r * 0.74;
+  const innerSide = -side;
   const tyre: THREE.BufferGeometry[] = [
     zeroUv(new THREE.CylinderGeometry(r, r, width * 0.78, 40, 1, true).rotateZ(Math.PI / 2)),
+    // Closed inner tyre sidewall on the hidden axle-facing side (zero visible holes from underbody angles).
+    zeroUv(new THREE.RingGeometry(rimR * 0.92, r, 24).rotateY(innerSide * Math.PI / 2).translate(innerSide * width * 0.39, 0, 0)),
   ];
-  const rim: THREE.BufferGeometry[] = [];
+  const rim: THREE.BufferGeometry[] = [
+    tagLip(new THREE.CircleGeometry(rimR * 0.935, 20).rotateY(innerSide * Math.PI / 2).translate(innerSide * width * 0.38, 0, 0), -1),
+  ];
   const brake: THREE.BufferGeometry[] = [];
   const caliper: THREE.BufferGeometry[] = [];
 
-  for (const side of [-1, 1]) {
+  {
     const face = side * width * 0.51;
     const dish = style.rim === 'deep-dish' ? 0.082
       : style.rim === 'mesh' ? 0.052
@@ -114,12 +119,12 @@ export function wheelGeometry(axle: AxleStyle, style: ModelStyle): WheelGeometry
     tyre.push(zeroUv(new THREE.TorusGeometry(r * 0.91, r * 0.09, 9, 40).rotateY(Math.PI / 2).translate(side * width * 0.39, 0, 0)));
     tyre.push(zeroUv(new THREE.TorusGeometry(r * 0.81, 0.011, 6, 40).rotateY(Math.PI / 2).translate(face * 0.96, 0, 0)));
 
-    // Stepped outer lip (aLip = +1), dark inner barrel (aLip = -1), spokes/hub (aLip = 0).
+    // Stepped outer lip (aLip = +1), full-width dark inner barrel (aLip = -1), spokes/hub (aLip = 0).
     rim.push(tagLip(new THREE.TorusGeometry(rimR, 0.016, 8, 40).rotateY(Math.PI / 2).translate(face, 0, 0), 1));
     rim.push(tagLip(new THREE.CylinderGeometry(rimR, rimR * 0.955, dish + 0.015, 40, 1, true)
       .rotateZ(Math.PI / 2).translate(face - side * (dish + 0.015) / 2, 0, 0), 1));
-    rim.push(tagLip(new THREE.CylinderGeometry(rimR * 0.935, rimR * 0.935, width * 0.44, 32, 1, true)
-      .rotateZ(Math.PI / 2).translate(outerX - side * width * 0.22, 0, 0), -1));
+    rim.push(tagLip(new THREE.CylinderGeometry(rimR * 0.935, rimR * 0.935, width * 0.80, 32, 1, true)
+      .rotateZ(Math.PI / 2).translate(outerX - side * width * 0.40, 0, 0), -1));
     rim.push(tagLip(new THREE.CylinderGeometry(0.068, 0.074, 0.024, 20).rotateZ(Math.PI / 2).translate(hubX, 0, 0), 0));
 
     // Hardware: center-lock nut or perimeter lugs/bolts.
@@ -231,11 +236,13 @@ export function rearBrakeGeometry(axle: AxleStyle, style: ModelStyle, camberZ: n
   const key = `${style.rim}:${axle.radius}:${axle.width}:${axle.track}:${camberZ}`;
   const cached = rearBrakes.get(key);
   if (cached) return cached;
-  const wheel = wheelGeometry(axle, style);
-  const corners = [1, -1].map(side => wheelMatrix(side * axle.track, axle.radius, -1.45, side * camberZ));
+  const corners = ([1, -1] as const).map(side => ({
+    wheel: wheelGeometry(axle, style, side),
+    matrix: wheelMatrix(side * axle.track, axle.radius, -1.45, side * camberZ),
+  }));
   const built = {
-    brake: bakeWheels(corners.map(matrix => ({ geometry: wheel.brake, matrix })), ['position', 'normal', 'rotorLocal']),
-    caliper: bakeWheels(corners.map(matrix => ({ geometry: wheel.caliper, matrix })), ['position', 'normal']),
+    brake: bakeWheels(corners.map(({ wheel, matrix }) => ({ geometry: wheel.brake, matrix })), ['position', 'normal', 'rotorLocal']),
+    caliper: bakeWheels(corners.map(({ wheel, matrix }) => ({ geometry: wheel.caliper, matrix })), ['position', 'normal']),
   };
   rearBrakes.set(key, built);
   return built;
@@ -250,9 +257,9 @@ export function farWheelGeometry(style: ModelStyle, wheelStyle: ModelStyle, camb
   if (cached) return cached;
   const entries: Parameters<typeof bakeWheels>[0] = [];
   for (const z of [1.45, -1.45]) {
-    for (const side of [1, -1]) {
+    for (const side of [1, -1] as const) {
       const axle = z > 0 ? style.front : style.rear;
-      const wheel = wheelGeometry(axle, wheelStyle);
+      const wheel = wheelGeometry(axle, wheelStyle, side);
       const matrix = wheelMatrix(side * axle.track, axle.radius, z, side * (z > 0 ? camberF : camberR));
       entries.push({ geometry: wheel.tyre, matrix, part: 0, hex: tyreHex }, { geometry: wheel.rim, matrix, part: 3 });
     }

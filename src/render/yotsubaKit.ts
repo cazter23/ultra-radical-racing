@@ -3,6 +3,7 @@
 // Emits <= 2 custom meshes (`yotsuba-structures` + `yotsuba-drift-rubber`, under the <= 4 guardrail),
 // both with `userData.disposeMaterial = true` and zero per-frame allocations. Node-safe.
 import * as THREE from 'three';
+import { emitYotsubaBlocks } from './districtPasses/yotsubaHorizon';
 import type { CompiledEdge, NetworkRoute } from '../track/NetworkRoute';
 import type { CityBatches } from './cityKit';
 import { rectPoints, TAKEN, type Occupancy } from './cityGrid';
@@ -10,6 +11,7 @@ import { edgeFrame, type NetworkCityPlan, type RoadLookup } from './cityPlanning
 import { Harbour } from './harbourArt';
 import { RENDER } from './renderConfig';
 import { emitBrakingBoard, emitCornerChevron, emitDoubleCornerChevron } from './streetscape';
+import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
 import { acquireYotsubaAtlas, yotsubaAtlasRows } from './districtPasses/yotsubaArt';
 import {
   headingOf,
@@ -180,22 +182,9 @@ function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, 
   }
 }
 
-/**
- * Emits all static Course 5 ("Yotsuba Metro Circuit") golden-hour structures, Glass Concourse,
- * Arcade Grid storefronts, 3D-stacked trench/sky-deck split, Central Station hairpin, Golden Skybridge,
- * 62 m Clock Tower, drift rubber & signage into shared `CityBatches` + 2 disposable custom meshes (`<= 4`).
- */
-export function emitYotsubaKit(batches: CityBatches, route: NetworkRoute, low: boolean, _plan?: NetworkCityPlan): void {
-  const h = new Harbour();
-  registerYotsubaSurfaces(h);
-
-  emitYotsubaConcourseAndPlaza(h, batches, route, low);
-  emitYotsubaTransitAndLandmarks(h, batches, route, low);
-
-  // Restrain additive street lamp pools so damp late-afternoon gold tarmac stays rich without washout
-  for (const pool of batches.pools) pool.color?.multiplyScalar(0.42);
-
+function finishYotsubaMesh(h: Harbour, name: string, low: boolean): THREE.Mesh {
   const data = h.finish();
+  data.geometry.userData.tiles = data.tiles;
   const atlas = acquireYotsubaAtlas(data.tiles);
   const atlasRows = yotsubaAtlasRows(data.tiles.length);
   if (atlasRows !== 8) {
@@ -212,9 +201,7 @@ export function emitYotsubaKit(batches: CityBatches, route: NetworkRoute, low: b
   });
   if (atlas) structMat.addEventListener('dispose', atlas.release);
 
-  // Procedural golden-hour PBR shader: limestone ashlar masonry joints, brushed transit steel grain,
-  // concourse/sky-deck glazing sky-sheen, and look-responsive backlit signs + Clock Tower dials.
-  structMat.customProgramCacheKey = () => `yotsuba-struct-${atlasRows}`;
+  structMat.customProgramCacheKey = () => `yotsuba-struct-v2-${atlasRows}-${low ? 'l' : 'h'}`;
   structMat.onBeforeCompile = shader => {
     shader.uniforms.uNightGlow = yotsubaUniforms.uNightGlow;
     shader.vertexShader =
@@ -230,32 +217,20 @@ export function emitYotsubaKit(batches: CityBatches, route: NetworkRoute, low: b
     shader.fragmentShader =
       'uniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vYotUv;\nvarying vec3 vYotWorldPos;\nvarying vec3 vYotWorldNorm;\n' +
       shader.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
         .replace(
           '#include <color_fragment>',
-          `#include <color_fragment>
-          {
-            bool isBlankTile = vYotUv.x < 0.25 && vYotUv.y > ${(1 - 1 / atlasRows).toFixed(6)};
-            if (isBlankTile) {
-              vec3 wn = normalize(vYotWorldNorm);
-              float horiz = vYotWorldPos.x * 0.72 + vYotWorldPos.z * 0.69;
-              if (vPbr.x < 0.25) {
-                // Concourse & sky-deck glazing: warm golden-hour reflection ribs
-                float sheen = smoothstep(-0.2, 0.8, fract(vYotWorldPos.y * 0.34)) * 0.14;
-                diffuseColor.rgb = diffuseColor.rgb * (0.91 + 0.09 * sin(vYotWorldPos.y * 18.0)) + vec3(0.14, 0.10, 0.05) * sheen;
-              } else if (vPbr.y > 0.55) {
-                // Brushed transit steel: fine structural seam lines
-                float seam = 1.0 - 0.06 * (1.0 - smoothstep(0.0, 0.04, abs(fract(horiz * 0.28) - 0.5)));
-                diffuseColor.rgb *= seam;
-              } else if (vPbr.x >= 0.83) {
-                // Warm limestone ashlar & poured retaining-wall formwork joints
-                float wallMask = 1.0 - abs(wn.y);
-                float courseH = 1.0 - 0.075 * (1.0 - smoothstep(0.0, 0.045, abs(fract(vYotWorldPos.y * 0.42) - 0.5)));
-                float jointV = 1.0 - 0.055 * (1.0 - smoothstep(0.0, 0.035, abs(fract(horiz * 0.20) - 0.5)));
-                diffuseColor.rgb *= mix(1.0, courseH * jointV, wallMask);
-              }
-            }
-          }`,
+          '#include <color_fragment>\n' +
+            harbourBlankTileColorChunk({
+              uvVar: 'vYotUv',
+              posVar: 'vYotWorldPos',
+              normVar: 'vYotWorldNorm',
+              blankVMin: 1 - 1 / atlasRows,
+              theme: 'yotsuba',
+              low,
+            }),
         )
+        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
@@ -271,7 +246,7 @@ export function emitYotsubaKit(batches: CityBatches, route: NetworkRoute, low: b
         )
         .replace(
           '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = vPbr.x;',
+          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.06, 0.98);',
         )
         .replace(
           '#include <metalnessmap_fragment>',
@@ -293,18 +268,41 @@ export function emitYotsubaKit(batches: CityBatches, route: NetworkRoute, low: b
         );
   };
 
-  // Custom Mesh #1: Batched Yotsuba Metro golden-hour infrastructure & Clock Tower
-  const structMesh = new THREE.Mesh(data.geometry, structMat);
-  structMesh.name = 'yotsuba-structures';
-  structMesh.userData.disposeMaterial = true;
-  structMesh.castShadow = !low;
-  structMesh.receiveShadow = true;
-  structMesh.onBeforeRender = () => {
+  const mesh = new THREE.Mesh(data.geometry, structMat);
+  mesh.name = name;
+  mesh.userData.disposeMaterial = true;
+  mesh.castShadow = !low;
+  mesh.receiveShadow = true;
+  mesh.onBeforeRender = () => {
     yotsubaUniforms.uNightGlow.value = RENDER.nightGlow;
   };
-  batches.customMeshes.push(structMesh);
+  return mesh;
+}
 
-  // Custom Mesh #2: Drift-corner tyre rubber on S3 hairpin & S5 double-apex chicane
+/**
+ * Emits all static Course 5 ("Yotsuba Metro Circuit") golden-hour structures, Glass Concourse,
+ * Arcade Grid storefronts, 3D-stacked trench/sky-deck split, Central Station hairpin, Golden Skybridge,
+ * 62 m Clock Tower, split urban blocks (`yotsuba-blocks` keeping both atlases <= 4096 px), drift rubber
+ * & signage into shared `CityBatches` + 3 disposable custom meshes (`<= 4`).
+ */
+export function emitYotsubaKit(batches: CityBatches, route: NetworkRoute, low: boolean, plan?: NetworkCityPlan): void {
+  const h = new Harbour();
+  const hBlocks = new Harbour();
+  registerYotsubaSurfaces(h);
+  registerYotsubaSurfaces(hBlocks);
+
+  emitYotsubaConcourseAndPlaza(h, batches, route, low);
+  emitYotsubaTransitAndLandmarks(h, batches, route, low);
+  emitYotsubaBlocks(hBlocks, batches, route, low, plan);
+
+  // Restrain additive street lamp pools so damp late-afternoon gold tarmac stays rich without washout
+  for (const pool of batches.pools) pool.color?.multiplyScalar(0.42);
+
+  // Custom Meshes #1 & #2: Split Yotsuba landmarks/market shops & urban blocks (each atlas <= 4096 px)
+  batches.customMeshes.push(finishYotsubaMesh(h, 'yotsuba-structures', low));
+  batches.customMeshes.push(finishYotsubaMesh(hBlocks, 'yotsuba-blocks', low));
+
+  // Custom Mesh #3: Drift-corner tyre rubber on S3 hairpin & S5 double-apex chicane
   addYotsubaDriftRubberMesh(batches, route);
 
   // Corner countdown braking boards + backed single-sided directional chevrons

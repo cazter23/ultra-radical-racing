@@ -54,6 +54,8 @@ export interface RaceState {
   standings: CarRaceState[];
   /** Final results once `phase === 'finished'`, else null. */
   results: RaceResult[] | null;
+  /** Set by the Ace duel system when the duel is decided early (Gap Battle): ends the race on the next step. */
+  forceFinish?: boolean;
 }
 
 export interface RaceOptions {
@@ -467,8 +469,10 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
         }
       }
 
-      let shouldFinish = false;
-      if (world.players.length === 1) {
+      let shouldFinish = race.forceFinish === true;
+      if (shouldFinish) {
+        // Decided early: nothing else to wait for.
+      } else if (world.players.length === 1) {
         const playerState = carsMap.get(world.player)!;
         if (playerState.finishTime !== null) {
           const allFinished = trackers.every((t) => t.state.finishTime !== null);

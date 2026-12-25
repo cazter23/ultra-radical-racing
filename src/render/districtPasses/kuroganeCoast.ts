@@ -10,6 +10,7 @@ import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
 import type { Harbour } from '../harbourArt';
 import { emitPalmTree } from '../streetscape';
+import { isClearOfRouteEnvelope } from '../roadsideKit';
 import { RENDER } from '../renderConfig';
 import {
   isClearOfAllEdges,
@@ -17,6 +18,7 @@ import {
   kuroganeWaterClearance,
   KUROGANE_PALETTE as P,
 } from './kuroganeCommon';
+import { emitKuroganeHeadland } from './kuroganeHeadland';
 
 const SPIRE_X = -137.0;
 const SPIRE_Z = 427.5;
@@ -770,10 +772,146 @@ function addPromenadeHotelsAndBeacon(h: Harbour, batches: CityBatches, route: Ne
 }
 
 /**
+ * Visual Polish V2 Phase C: Frames the Kurogane Strait bridge crossing (`s5BridgeJump`) and
+ * open bay vistas (`s0Causeway`) with rugged basalt sea stacks + surf collars, concrete breakwater
+ * jetties with harbour beacons, moored coastal fishing trawlers, and low-profile bridge shoulder beacons.
+ */
+function addStraitSeaStacksAndBreakwaters(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  const s5 = route.edgeById('s5BridgeJump');
+  const waterY = -1.8;
+
+  // 1. Sculpted basalt sea stacks with white surf-foam collars & windswept pines flanking s5BridgeJump
+  if (s5) {
+    const stacks: readonly { u: number; side: -1 | 1; lat: number; r: number; height: number }[] = [
+      { u: 96, side: -1, lat: 34, r: 9.5, height: 15.5 },
+      { u: 128, side: 1, lat: 42, r: 12.0, height: 21.0 },
+      { u: 175, side: -1, lat: 36, r: 10.5, height: 18.0 },
+      { u: 224, side: 1, lat: 38, r: 11.5, height: 19.5 },
+      { u: 268, side: -1, lat: 32, r: 8.8, height: 14.0 },
+      { u: 306, side: 1, lat: 34, r: 9.8, height: 16.5 },
+      { u: 332, side: -1, lat: 28, r: 8.2, height: 12.5 },
+    ];
+    for (let i = 0; i < stacks.length; i++) {
+      const st = stacks[i];
+      if (st.u >= s5.length - 12) continue;
+      const f = edgeFrame(s5, st.u, 0.56, 0.56);
+      const yaw = headingOf(f.tx, f.tz) + i * 0.7;
+      const cx = f.x + f.rx * st.side * (Math.max(f.leftOuter, f.rightOuter) + st.lat);
+      const cz = f.z + f.rz * st.side * (Math.max(f.leftOuter, f.rightOuter) + st.lat);
+      if (!isClearOfRouteEnvelope(route, cx, f.y, cz, st.r + 3.0, 20.0)) continue;
+      if (kuroganeWaterClearance(route, cx, cz) > -2.5) continue;
+
+      h.at(cx, cz, yaw);
+      // White coastal surf-foam collar resting right on the bay waterline
+      h.cylinder(0, waterY + 0.08, 0, st.r * 2.35, 0.22, 0xd8eaf2);
+      // Multi-tier jagged basalt sea-stack crag rising out of the strait
+      h.cylinder(0, waterY + st.height * 0.28, 0, st.r * 1.9, st.height * 0.56, P.basaltDark);
+      h.cylinder(st.r * 0.22, waterY + st.height * 0.62, -st.r * 0.14, st.r * 1.25, st.height * 0.52, P.basaltMid);
+      h.cone(-st.r * 0.12, waterY + st.height * 0.92, st.r * 0.08, st.r * 0.95, st.height * 0.42, P.basaltCap);
+      // Windswept coastal pine clinging to the crag shoulder
+      const topY = waterY + st.height * 0.78;
+      batches.palmTrunks.push({ x: cx, y: topY + 1.2, z: cz, yaw, sx: 0.28, sy: 2.8, sz: 0.28 });
+      batches.treeCrowns.push({ x: cx, y: topY + 3.1, z: cz, yaw, sx: 3.1, sy: 2.4, sz: 2.9 });
+    }
+
+    // 2. Concrete breakwater jetties with red/green harbour channel beacons & coastal trawlers
+    const buoys: readonly { u: number; side: -1 | 1; lat: number; kind: 'jetty' | 'trawler' }[] = [
+      { u: 112, side: 1, lat: 24, kind: 'jetty' },
+      { u: 158, side: -1, lat: 22, kind: 'trawler' },
+      { u: 204, side: 1, lat: 25, kind: 'trawler' },
+      { u: 248, side: -1, lat: 23, kind: 'jetty' },
+      { u: 292, side: -1, lat: 21, kind: 'trawler' },
+      { u: 292, side: 1, lat: 24, kind: 'jetty' },
+      { u: 320, side: 1, lat: 22, kind: 'trawler' },
+    ];
+    for (let i = 0; i < buoys.length; i++) {
+      const b = buoys[i];
+      if (b.u >= s5.length - 12) continue;
+      const f = edgeFrame(s5, b.u, 0.56, 0.56);
+      const yaw = headingOf(f.tx, f.tz);
+      const cx = f.x + f.rx * b.side * (Math.max(f.leftOuter, f.rightOuter) + b.lat);
+      const cz = f.z + f.rz * b.side * (Math.max(f.leftOuter, f.rightOuter) + b.lat);
+      if (!isClearOfRouteEnvelope(route, cx, f.y, cz, 8.5, 18.0)) continue;
+      if (kuroganeWaterClearance(route, cx, cz) > -2.5) continue;
+
+      h.at(cx, cz, yaw + (b.kind === 'trawler' ? 0.35 * b.side : 0));
+      if (b.kind === 'jetty') {
+        // Concrete breakwater block + tetrapod riprap collar + red/green harbour entrance light tower
+        h.box(0, waterY + 0.9, 0, 6.2, 2.2, 16.0, P.concreteMid);
+        h.box(0, waterY + 2.15, 0, 5.4, 0.38, 15.2, P.concreteDark);
+        h.cylinder(0, waterY + 5.2, 5.8, 1.5, 6.2, b.side > 0 ? P.terracotta : P.coastalTeal);
+        h.cylinder(0, waterY + 8.5, 5.8, 1.9, 0.85, P.plasterLight);
+        batches.glow.push({
+          x: cx + f.tx * 5.8, y: waterY + 9.2, z: cz + f.tz * 5.8, yaw,
+          sx: 0.72, sy: 0.72, sz: 0.72,
+          color: glow(b.side > 0 ? 0xff4646 : 0x32f0a8, RENDER.neonBrightness * 1.45),
+        });
+      } else {
+        // Moored Japanese coastal fishing trawler with white wheelhouse, boom mast & warm cabin glow
+        h.box(0, waterY + 0.75, 0, 4.2, 1.6, 12.6, P.coastalNavy);
+        h.box(0, waterY + 1.65, 0, 4.4, 0.25, 12.8, P.plasterLight);
+        h.box(0, waterY + 2.8, -1.6, 3.0, 2.2, 4.2, P.plasterCream);
+        h.box(0, waterY + 3.0, -0.2, 2.6, 0.9, 1.8, P.curtainGlass);
+        h.cylinder(0, waterY + 5.6, 1.8, 0.22, 6.4, P.steelMid);
+        h.beam([0, waterY + 4.4, 1.8], [0, waterY + 6.8, -2.4], 0.16, P.steelMid);
+        batches.glow.push({
+          x: cx, y: waterY + 2.95, z: cz, yaw,
+          sx: 2.2, sy: 0.65, sz: 0.45, color: glow(P.warmLobby, RENDER.neonBrightness * 1.15),
+        });
+      }
+    }
+
+    // 3. Low-profile illuminated bridge-deck shoulder pylons lining s5BridgeJump span (strictly outside barriers!)
+    const lampStep = low ? 34 : 22;
+    for (let u = 74; u <= 356; u += lampStep) {
+      const f = edgeFrame(s5, u, 0.56, 0.56);
+      const yaw = headingOf(f.tx, f.tz);
+      for (const side of [-1, 1] as const) {
+        const outer = side < 0 ? f.leftOuter : f.rightOuter;
+        const lx = f.x + f.rx * side * (outer + 1.85);
+        const lz = f.z + f.rz * side * (outer + 1.85);
+        if (!isClearOfRouteEnvelope(route, lx, f.y + 1.5, lz, 0.9, 4.0)) continue;
+        // Sleek 3.6 m tapered brushed-steel bridge deck bollard-mast (stays clear of high jump apex!)
+        batches.dark.push({ x: lx, y: f.y + 1.85, z: lz, yaw, sx: 0.26, sy: 3.7, sz: 0.34 });
+        batches.glow.push({
+          x: lx - f.rx * side * 0.18, y: f.y + 3.55, z: lz - f.rz * side * 0.18, yaw,
+          sx: 0.28, sy: 0.24, sz: 0.55,
+          color: cityAccent(Math.floor(u / lampStep) % 2 === 0 ? P.cyan : P.amber, RENDER.neonBrightness * 1.25, lx, lz),
+        });
+      }
+    }
+  }
+
+  // 4. Outer bayside breakwater & moored boats framing S0 Causeway launch straight
+  const s0 = route.edgeById('s0Causeway');
+  if (s0) {
+    for (let u = 36; u <= s0.length - 36; u += low ? 58 : 38) {
+      const f = edgeFrame(s0, u, 0.56, 0.56);
+      const yaw = headingOf(f.tx, f.tz);
+      const cx = f.x + f.rx * (f.rightOuter + 24.0);
+      const cz = f.z + f.rz * (f.rightOuter + 24.0);
+      if (!isClearOfRouteEnvelope(route, cx, 0, cz, 7.5, 10.0)) continue;
+      if (kuroganeWaterClearance(route, cx, cz) > -3.0) continue;
+      h.at(cx, cz, yaw + 0.18);
+      h.box(0, waterY + 0.72, 0, 3.8, 1.5, 11.4, P.terracottaDark);
+      h.box(0, waterY + 1.55, 0, 4.0, 0.22, 11.6, P.plasterCream);
+      h.box(0, waterY + 2.55, -1.2, 2.7, 1.9, 3.8, P.plasterLight);
+      h.cylinder(0, waterY + 5.0, 1.8, 0.2, 5.4, P.steelMid);
+      batches.glow.push({
+        x: cx, y: waterY + 2.75, z: cz, yaw,
+        sx: 1.8, sy: 0.55, sz: 0.4, color: glow(P.warmLobby, RENDER.neonBrightness * 1.1),
+      });
+    }
+  }
+}
+
+/**
  * Emits K6 Observatory Plaza, Kurogane Span upgrades, Strait Marina & Coastal Promenade hotels/cafés.
  */
 export function emitKuroganeCoast(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
   addObservatoryPlazaAndSpanUpgrades(h, batches, route, low);
   addStraitMarina(h, batches, route, low);
   addPromenadeHotelsAndBeacon(h, batches, route, low);
+  addStraitSeaStacksAndBreakwaters(h, batches, route, low);
+  emitKuroganeHeadland(h, batches, route, low);
 }

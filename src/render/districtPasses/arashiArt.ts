@@ -1,162 +1,176 @@
 // Procedural canvas atlas for Arashi Dam & Canyon (`c4-arashi-dam`) hydro infrastructure signage:
-// Arashi Dam Circuit gateway, Powerhouse Turbine Hall bay signs, West Bore / East Gallery split
-// tunnel portal boards, Spillway caution plates, and Relay 04 substation plaques.
+// 22+ bespoke hydro/alpine plaques, spillway flow gauges, avalanche-gallery warnings, switchyard
+// hazard plates, tunnel rescue boards, maintenance depot headers, and shared streetFacades tiles.
 // Node-safe: returns null when `document` is unavailable.
 import * as THREE from 'three';
+import { paintCircuitPortal } from '../signTypography';
+import { isStreetTile, paintStreetTile } from './streetFacades';
 
 type Pen = CanvasRenderingContext2D;
 
+function drawHazardPlaque(c: Pen, title: string, sub: string, stripe: string, bg = '#1c1914'): void {
+  c.fillStyle = bg;
+  c.fillRect(0, 0, 512, 256);
+  for (let x = -64; x < 576; x += 64) {
+    c.fillStyle = stripe;
+    c.beginPath();
+    c.moveTo(x, 0);
+    c.lineTo(x + 32, 0);
+    c.lineTo(x + 12, 30);
+    c.lineTo(x - 20, 30);
+    c.fill();
+    c.beginPath();
+    c.moveTo(x, 226);
+    c.lineTo(x + 32, 226);
+    c.lineTo(x + 12, 256);
+    c.lineTo(x - 20, 256);
+    c.fill();
+  }
+  c.fillStyle = '#fff5df';
+  c.textAlign = 'center';
+  c.font = '900 50px "Barlow Condensed", Arial, sans-serif';
+  c.fillText(title, 256, 118, 464);
+  c.fillStyle = stripe;
+  c.font = 'bold 26px monospace';
+  c.fillText(sub, 256, 178, 464);
+  c.textAlign = 'start';
+}
+
+function drawTelemetryBoard(c: Pen, title: string, sub: string, barTop: string, barBot: string): void {
+  c.fillStyle = '#101b29';
+  c.fillRect(0, 0, 512, 256);
+  c.fillStyle = barTop;
+  c.fillRect(0, 0, 512, 16);
+  c.fillStyle = barBot;
+  c.fillRect(0, 240, 512, 16);
+  c.strokeStyle = 'rgba(255,255,255,0.14)';
+  c.lineWidth = 2;
+  c.strokeRect(18, 28, 476, 200);
+  c.fillStyle = '#eef7ff';
+  c.textAlign = 'center';
+  c.font = '900 48px "Barlow Condensed", monospace';
+  c.fillText(title, 256, 116, 456);
+  c.fillStyle = barTop;
+  c.font = 'bold 26px monospace';
+  c.fillText(sub, 256, 180, 456);
+  c.textAlign = 'start';
+}
+
+function drawFlowGauge(c: Pen): void {
+  c.fillStyle = '#0d1a24';
+  c.fillRect(0, 0, 512, 256);
+  c.fillStyle = '#2ae8ff';
+  c.fillRect(0, 0, 512, 14);
+  c.fillStyle = '#f2a830';
+  c.fillRect(0, 242, 512, 14);
+  // Water level gauge ticks on left
+  for (let y = 36; y <= 216; y += 22) {
+    c.fillStyle = y > 120 ? '#2ae8ff' : '#f2a830';
+    c.fillRect(28, y, y % 44 === 0 ? 44 : 26, 6);
+  }
+  c.fillStyle = '#eef7ff';
+  c.font = '900 44px monospace';
+  c.fillText('SPILLWAY FLOW', 102, 92, 382);
+  c.fillStyle = '#2ae8ff';
+  c.font = '900 58px monospace';
+  c.fillText('420 m3/s', 102, 162, 382);
+  c.fillStyle = '#f2a830';
+  c.font = 'bold 24px monospace';
+  c.fillText('CREST EL +24.0M  //  NORMAL', 102, 212, 382);
+}
+
 function drawArashiTile(c: Pen, label: string): void {
+  if (isStreetTile(label)) return paintStreetTile(c, label);
   if (!label) {
     c.fillStyle = '#ffffff';
     c.fillRect(0, 0, 512, 256);
     return;
   }
 
-  if (label === 'ARASHI DAM') {
-    c.fillStyle = '#111829';
-    c.fillRect(0, 0, 512, 256);
-    c.fillStyle = '#ffa63a';
-    c.fillRect(0, 0, 512, 18);
-    c.fillStyle = '#2ae8ff';
-    c.fillRect(0, 238, 512, 18);
-    // Hazard corner chevrons
-    c.fillStyle = '#26344a';
-    for (let i = 0; i < 4; i++) {
-      c.fillRect(14 + i * 20, 32, 10, 14);
-      c.fillRect(422 + i * 20, 32, 10, 14);
-    }
-    c.fillStyle = '#f6f8fc';
-    c.textAlign = 'center';
-    c.font = 'italic 900 62px Arial';
-    c.fillText('ARASHI DAM', 256, 134, 468);
-    c.fillStyle = '#ffc66e';
-    c.font = 'bold 26px monospace';
-    c.fillText('HYDRO CANYON CIRCUIT  //  +24M CREST', 256, 196, 468);
-    c.textAlign = 'start';
-    return;
-  }
-
-  if (label === 'POWERHOUSE') {
-    c.fillStyle = '#17202e';
-    c.fillRect(0, 0, 512, 256);
-    c.fillStyle = '#ffa63a';
-    c.fillRect(0, 0, 24, 256);
-    c.fillRect(488, 0, 24, 256);
-    c.strokeStyle = '#4e5d70';
-    c.lineWidth = 4;
-    c.strokeRect(32, 16, 448, 224);
-    c.fillStyle = '#eef4fa';
-    c.textAlign = 'center';
-    c.font = '900 54px Arial';
-    c.fillText('ARASHI HYDRO', 256, 108, 420);
-    c.fillStyle = '#ffa63a';
-    c.font = 'bold 34px monospace';
-    c.fillText('POWERHOUSE  //  UNITS 01-04', 256, 168, 420);
-    c.fillStyle = '#8fd8eb';
-    c.font = 'bold 22px monospace';
-    c.fillText('TAILRACE ELEV 0.0M  //  680 MW', 256, 214, 420);
-    c.textAlign = 'start';
-    return;
-  }
-
-  if (label === 'WEST BORE') {
-    c.fillStyle = '#1b140c';
-    c.fillRect(0, 0, 512, 256);
-    c.fillStyle = '#ffa63a';
-    c.fillRect(0, 0, 512, 20);
-    c.fillRect(0, 236, 512, 20);
-    c.strokeStyle = '#ffbe55';
-    c.lineWidth = 6;
-    c.strokeRect(16, 30, 480, 196);
-    c.fillStyle = '#ffbc52';
-    c.font = '900 56px Arial';
-    c.textAlign = 'center';
-    c.fillText('WEST BORE  >>>', 256, 118, 456);
-    c.fillStyle = '#fff1d4';
-    c.font = 'bold 30px monospace';
-    c.fillText('10.5M ROCK TUNNEL  //  FAST LINE', 256, 184, 456);
-    c.textAlign = 'start';
-    return;
-  }
-
-  if (label === 'EAST GALLERY') {
-    c.fillStyle = '#0d1d2a';
-    c.fillRect(0, 0, 512, 256);
-    c.fillStyle = '#2ae8ff';
-    c.fillRect(0, 0, 512, 20);
-    c.fillRect(0, 236, 512, 20);
-    c.strokeStyle = '#6cf0ff';
-    c.lineWidth = 6;
-    c.strokeRect(16, 30, 480, 196);
-    c.fillStyle = '#8ef5ff';
-    c.font = '900 54px Arial';
-    c.textAlign = 'center';
-    c.fillText('<<<  EAST GALLERY', 256, 118, 456);
-    c.fillStyle = '#e8f9ff';
-    c.font = 'bold 30px monospace';
-    c.fillText('13.0M CLIFF ARCH  //  WIDE LINE', 256, 184, 456);
-    c.textAlign = 'start';
-    return;
-  }
-
-  if (label === 'SPILLWAY') {
-    c.fillStyle = '#241b10';
-    c.fillRect(0, 0, 512, 256);
-    for (let x = -64; x < 576; x += 64) {
+  switch (label) {
+    case 'ARASHI DAM':
+      paintCircuitPortal(c, { theme: 'hydroUtility', title: 'ARASHI DAM', subtitle: 'HYDRO CANYON CIRCUIT  ELEV +24M CREST', accent: '#f2a830' });
+      return;
+    case 'POWERHOUSE':
+      paintCircuitPortal(c, { theme: 'hydroUtility', title: 'ARASHI HYDRO', subtitle: 'POWERHOUSE UNITS 01–04  680 MW', accent: '#f2a830' });
+      return;
+    case 'WEST BORE':
+      paintCircuitPortal(c, { theme: 'hydroUtility', title: 'WEST BORE  >>>', subtitle: '10.5M ROCK TUNNEL  FAST LINE', accent: '#ffa63a' });
+      return;
+    case 'EAST GALLERY':
+      paintCircuitPortal(c, { theme: 'hydroUtility', title: '<<<  EAST GALLERY', subtitle: '13.0M CLIFF ARCH  WIDE LINE', accent: '#3ad4e8' });
+      return;
+    case 'SPILLWAY':
+      drawHazardPlaque(c, 'SPILLWAY CHUTE', 'CAUTION  //  HIGH DROP  -14M', '#ffa63a', '#241b10');
+      return;
+    case 'RELAY 04':
+      drawTelemetryBoard(c, 'HYDRO RELAY 04', 'GORGE SUBSTATION  //  68M MAST', '#2ae8ff', '#ffa63a');
+      return;
+    case 'AVALANCHE_ZONE':
+      drawHazardPlaque(c, 'ROCKFALL GALLERY', '嵐渓谷覆道  //  STAY ON LINE', '#f2a830', '#1e2028');
+      return;
+    case 'CREST_ELEV_24M':
+      paintCircuitPortal(c, { theme: 'hydroUtility', title: 'DAM CREST +24M', subtitle: 'ARASHI RESERVOIR  //  SECTOR 03', accent: '#3ad4e8' });
+      return;
+    case 'SWITCHYARD_220KV':
+      drawHazardPlaque(c, '220KV SWITCHYARD', 'HIGH VOLTAGE  //  AUTHORIZED ONLY', '#ffb830', '#1b1d24');
+      return;
+    case 'HYDRO_SECTOR_02':
+      drawTelemetryBoard(c, 'INTAKE CONTROL 02', 'UPPER RESERVOIR GATEHOUSE', '#f2a830', '#2ae8ff');
+      return;
+    case 'TUNNEL_RESCUE':
+      drawTelemetryBoard(c, 'TUNNEL EMERGENCY', 'SOS ALCOVE  //  EXIT 120M', '#32e896', '#f2a830');
+      return;
+    case 'SPILLWAY_MONITOR':
+      paintCircuitPortal(c, { theme: 'hydroUtility', title: 'SPILLWAY MONITOR', subtitle: 'DISCHARGE DECK  //  JUMP AHEAD', accent: '#ffa63a' });
+      return;
+    case 'FLOW_GAUGE':
+      drawFlowGauge(c);
+      return;
+    case 'TAILRACE_DEPOT':
+      paintCircuitPortal(c, { theme: 'hydroUtility', title: 'TAILRACE DEPOT', subtitle: 'ARASHI MAINTENANCE & TURBINE WORKS', accent: '#f2a830' });
+      return;
+    case 'PENSTOCK_HIGH':
+      drawHazardPlaque(c, 'PENSTOCK MANIFOLD', 'HIGH PRESSURE CONDUIT  //  680 MW', '#e8682c', '#1c1816');
+      return;
+    case 'OVERLOOK_PA':
+      paintCircuitPortal(c, { theme: 'hydroUtility', title: 'ARASHI OVERLOOK', subtitle: '嵐展望台  //  CANYON VIEWPOINT', accent: '#3ad4e8' });
+      return;
+    case 'DAM_DISPATCH':
+      drawTelemetryBoard(c, 'CANYON DISPATCH', 'ALPINE ROAD SERVICE  //  BAY 04', '#3ad4e8', '#f2a830');
+      return;
+    case 'TURBINE_BAY_HALL':
+      drawTelemetryBoard(c, 'GENERATOR BAY', 'FRANCIS TURBINES  01 — 04', '#f2a830', '#3ad4e8');
+      return;
+    case 'HYDRO_WALL_CONCRETE':
+      // Architectural hydro concrete wall with recessed clerestory & inspection ladder band
+      c.fillStyle = '#5c6470';
+      c.fillRect(0, 0, 512, 256);
+      c.fillStyle = '#474f5a';
+      for (let y = 0; y < 256; y += 64) c.fillRect(0, y, 512, 3);
+      for (let x = 0; x < 512; x += 128) c.fillRect(x, 0, 3, 256);
+      c.fillStyle = '#182430';
+      c.fillRect(28, 36, 456, 62);
+      for (let x = 36; x < 476; x += 56) {
+        c.fillStyle = x % 112 === 36 ? '#f2c874' : '#3a566b';
+        c.fillRect(x, 44, 46, 46);
+      }
+      c.fillStyle = '#f2a830';
+      c.fillRect(0, 212, 512, 16);
+      return;
+    default:
+      // Fallback numbered hydro gate plaque (e.g. 'GATE 01'..'GATE 04')
+      c.fillStyle = '#1a2330';
+      c.fillRect(0, 0, 512, 256);
       c.fillStyle = '#ffa63a';
-      c.beginPath();
-      c.moveTo(x, 0);
-      c.lineTo(x + 32, 0);
-      c.lineTo(x + 12, 34);
-      c.lineTo(x - 20, 34);
-      c.fill();
-      c.beginPath();
-      c.moveTo(x, 222);
-      c.lineTo(x + 32, 222);
-      c.lineTo(x + 12, 256);
-      c.lineTo(x - 20, 256);
-      c.fill();
-    }
-    c.fillStyle = '#fff3d6';
-    c.textAlign = 'center';
-    c.font = '900 54px Arial';
-    c.fillText('SPILLWAY CHUTE', 256, 118, 464);
-    c.fillStyle = '#ffa63a';
-    c.font = 'bold 28px monospace';
-    c.fillText('CAUTION  //  HIGH DROP  -14M', 256, 178, 464);
-    c.textAlign = 'start';
-    return;
+      c.fillRect(0, 212, 512, 20);
+      c.fillStyle = '#eef4fa';
+      c.textAlign = 'center';
+      c.font = '900 76px monospace';
+      c.fillText(label, 256, 146, 460);
+      c.textAlign = 'start';
+      return;
   }
-
-  if (label === 'RELAY 04') {
-    c.fillStyle = '#101b29';
-    c.fillRect(0, 0, 512, 256);
-    c.fillStyle = '#2ae8ff';
-    c.fillRect(0, 0, 512, 16);
-    c.fillStyle = '#ffa63a';
-    c.fillRect(0, 240, 512, 16);
-    c.fillStyle = '#eef7ff';
-    c.textAlign = 'center';
-    c.font = '900 52px monospace';
-    c.fillText('HYDRO RELAY 04', 256, 118, 456);
-    c.fillStyle = '#8ceeff';
-    c.font = 'bold 28px monospace';
-    c.fillText('GORGE SUBSTATION  //  68M MAST', 256, 182, 456);
-    c.textAlign = 'start';
-    return;
-  }
-
-  // Fallback numbered hydro gate plaque (e.g. 'GATE 01'..'GATE 04')
-  c.fillStyle = '#1a2330';
-  c.fillRect(0, 0, 512, 256);
-  c.fillStyle = '#ffa63a';
-  c.fillRect(0, 212, 512, 20);
-  c.fillStyle = '#eef4fa';
-  c.textAlign = 'center';
-  c.font = '900 76px monospace';
-  c.fillText(label, 256, 146, 460);
-  c.textAlign = 'start';
 }
 
 const atlasCache = new Map<string, { map: THREE.CanvasTexture; refs: number }>();

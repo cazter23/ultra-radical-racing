@@ -75,7 +75,6 @@ export function applyKazanDistrictPass(ctx: Ctx): void {
 
   const cutouts = ctx.route.definition.groundCutouts ?? [];
   const kept: PlannedBuilding[] = [];
-  let row1Count = 0;
   let idx = 0;
 
   for (const b of ctx.plan.buildings) {
@@ -86,8 +85,6 @@ export function applyKazanDistrictPass(ctx: Ctx): void {
     if (footprintTouchesRect(b, KAZAN_QUARRY_RIM_RECT, 4)) continue;
     if (cutouts.some(poly => footprintTouchesPoly(b, poly))) continue;
     if (footprintTouchesPoly(b, KAZAN_HARBOUR_WATER_POLY)) continue;
-    // Keep density crisp & low-poly on surviving outer foundry utility blocks
-    if (b.row === 1 && row1Count++ % 3 !== 0) continue;
 
     let h = Math.min(b.h, 14.0);
     for (const cap of area.heightCaps) {

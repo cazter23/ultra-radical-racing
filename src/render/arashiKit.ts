@@ -9,6 +9,7 @@ import { rectPoints, TAKEN, type Occupancy } from './cityGrid';
 import { edgeFrame, type NetworkCityPlan, type RoadLookup } from './cityPlanning';
 import { Harbour } from './harbourArt';
 import { RENDER } from './renderConfig';
+import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
 import { emitBrakingBoard, emitCornerChevron, emitDoubleCornerChevron } from './streetscape';
 import { acquireArashiAtlas, arashiAtlasRows } from './districtPasses/arashiArt';
 import {
@@ -21,6 +22,7 @@ import {
 } from './districtPasses/arashiCommon';
 import { emitArashiDamStructures } from './districtPasses/arashiDamStructures';
 import { emitArashiTerrain, emitArashiWater } from './districtPasses/arashiTerrain';
+import { SceneryLots } from './districtPasses/sceneryLots';
 import { bakeBoreCoordinates, addArashiDriftRubberMesh, emitArashiTunnelsAndWalls } from './districtPasses/arashiTunnels';
 
 function edgeCurveSign(e: CompiledEdge, u: number): 1 | -1 | 0 {
@@ -168,7 +170,7 @@ function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, 
  * terrain massifs, two-level reservoir/gorge water, drift rubber, and braking/chevron signage
  * into shared `CityBatches` + exactly 4 disposable custom meshes.
  */
-export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: boolean, _plan?: NetworkCityPlan): void {
+export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: boolean, plan?: NetworkCityPlan): void {
   const h = new Harbour();
   registerArashiSurfaces(h);
   emitArashiDamStructures(h, batches, route, low);
@@ -178,6 +180,7 @@ export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: bo
   for (const pool of batches.pools) pool.color?.multiplyScalar(0.45);
 
   const data = h.finish({ constantBlankUV: true });
+  data.geometry.userData.tiles = data.tiles;
   bakeBoreCoordinates(data.geometry, bays);
   const atlas = acquireArashiAtlas(data.tiles);
   const atlasRows = arashiAtlasRows(data.tiles.length);
@@ -195,7 +198,7 @@ export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: bo
   });
   if (atlas) structMat.addEventListener('dispose', atlas.release);
 
-  structMat.customProgramCacheKey = () => `arashi-struct-${atlasRows}`;
+  structMat.customProgramCacheKey = () => `arashi-struct-v2-${atlasRows}-${low ? 'l' : 'h'}`;
   structMat.onBeforeCompile = shader => {
     shader.uniforms.uNightGlow = arashiUniforms.uNightGlow;
     shader.vertexShader =
@@ -212,31 +215,20 @@ export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: bo
     shader.fragmentShader =
       'varying vec3 vBore;\nuniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vArashiUv;\nvarying vec3 vArashiWorldPos;\nvarying vec3 vArashiWorldNorm;\n' +
       shader.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
         .replace(
           '#include <color_fragment>',
-          `#include <color_fragment>
-          {
-            bool isBlankTile = vArashiUv.x < 0.25 && vArashiUv.y > ${(1 - 1 / atlasRows).toFixed(6)};
-            if (isBlankTile) {
-              vec3 wn = normalize(vArashiWorldNorm);
-              float horiz = vArashiWorldPos.x * 0.72 + vArashiWorldPos.z * 0.69;
-              if (vPbr.x < 0.25) {
-                // Powerhouse glazing: subtle louver sheen
-                float louver = 0.90 + 0.10 * sin(vArashiWorldPos.y * 22.0);
-                diffuseColor.rgb *= louver;
-              } else if (vPbr.x >= 0.84) {
-                // Weathered hydroelectric concrete formwork lifts, vertical monolith joints & water-stain streaks
-                float liftH = 1.0 - 0.10 * (1.0 - smoothstep(0.0, 0.055, abs(fract(vArashiWorldPos.y * 0.28) - 0.5)));
-                float jointV = 1.0 - 0.08 * (1.0 - smoothstep(0.0, 0.035, abs(fract(horiz * 0.16) - 0.5)));
-                float wallMask = (1.0 - abs(wn.y)) * (1.0 - smoothstep(0.85, 0.93, vPbr.x));
-                float formJoint = mix(1.0, liftH * jointV, wallMask);
-                float strata = sin(vArashiWorldPos.y * 0.44 + vArashiWorldPos.x * 0.06 + vArashiWorldPos.z * 0.06);
-                float stain = pow(max(0.0, sin(horiz * 1.45 + vArashiWorldPos.x * 0.35)), 10.0) * 0.10 * (1.0 - abs(wn.y));
-                diffuseColor.rgb *= formJoint * (0.96 + strata * 0.05 - stain);
-              }
-            }
-          }`,
+          '#include <color_fragment>\n' +
+            harbourBlankTileColorChunk({
+              uvVar: 'vArashiUv',
+              posVar: 'vArashiWorldPos',
+              normVar: 'vArashiWorldNorm',
+              blankVMin: 1 - 1 / atlasRows,
+              theme: 'arashi',
+              low,
+            }),
         )
+        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
@@ -264,7 +256,7 @@ export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: bo
         )
         .replace(
           '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = vPbr.x;',
+          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.06, 0.98);',
         )
         .replace(
           '#include <metalnessmap_fragment>',
@@ -300,7 +292,7 @@ export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: bo
   batches.customMeshes.push(structMesh);
 
   // Custom Mesh #2: Sculpted volcanic canyon terrain & mountain massifs
-  emitArashiTerrain(batches, route, low);
+  emitArashiTerrain(batches, route, low, new SceneryLots(route,h,plan));
   // Custom Mesh #3: Two-level dusk water (Upper Reservoir + Gorge Tailrace River)
   emitArashiWater(batches);
   // Custom Mesh #4: S2a & S6a opposing hairpin drift rubber decals

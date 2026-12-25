@@ -8,6 +8,7 @@ import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
 import type { Harbour } from '../harbourArt';
 import { RENDER } from '../renderConfig';
+import { createWaterMaterial } from '../waterShader';
 import {
   headingOf,
   TATSUMI_PALETTE as P,
@@ -207,11 +208,35 @@ function emitImmersedTubeVentTowers(h: Harbour, batches: CityBatches, route: Net
         // local +X = left, so x = -lat
         h.box(-lat, f.y + wallH * 0.5, 0, 2.2, wallH, segLen, P.trenchConcrete);
         h.box(-lat, 0.55, 0, 2.5, 0.45, segLen, P.concreteLight);
+        const face=-lat+side*1.14;
+        h.box(face,f.y+wallH/2,0,0.28,wallH,0.66,P.steelSlate);
+        h.box(face,f.y+1.1,0,0.18,0.24,segLen,P.tealCyan);
+        if (wallH>4) {
+          h.box(face,f.y+1.6,2,0.26,3.2,1.76,P.steelDeep);
+          h.box(face+side*0.17,f.y+2.7,2,0.16,0.32,1.54,P.amberGold);
+        }
       }
     }
   };
   emitCuttingBand(14, tunnel.startU - 2);
   emitCuttingBand(tunnel.endU + 2, s3.length - 14);
+
+  // Service chases and lit emergency cabinets in the bore, clear of the ribbon.
+  for (let u=tunnel.startU+6;u<tunnel.endU-5;u+=10) {
+    const f=edgeFrame(s3,u,0.56,0.56);
+    const yaw=headingOf(f.tx,f.tz);
+    h.at(f.x,f.z,yaw);
+    for (const side of [-1,1]) {
+      const x=side*((side>0 ? f.leftOuter : f.rightOuter)+0.48);
+      h.box(x,f.y+3,0,0.5,5.8,0.52,P.concreteLight);
+      for (const y of [1.8,4.35]) h.box(x,f.y+y,0,0.36,0.19,10.5,P.steelSilver);
+      if ((u-tunnel.startU-6)%40===0) {
+        h.box(x,f.y+2.35,2,0.62,2.25,1.25,P.lngStripe);
+        batches.glow.push({x:f.x-f.rx*x+2*f.tx,y:f.y+3.55,z:f.z-f.rz*x+2*f.tz,yaw,
+          sx:0.64,sy:0.2,sz:1.25,color:cityAccent(P.tealCyan,RENDER.neonBrightness*1.4,f.x,f.z)});
+      }
+    }
+  }
 
   // Twin monumental Immersed Tube Ventilation Towers straddling entry & exit portals (safely outside walls!)
   const portalUs: readonly [number, boolean][] = [
@@ -374,57 +399,187 @@ function emitSplitPortalsAndPaDeck(h: Harbour, batches: CityBatches, route: Netw
   }
 }
 
+/**
+ * T1b: Shuto Expressway Viaduct Highway Lamp Masts & Overhead Directional Sign Gantries
+ * framing `s1RainbowViaduct` and `s2BayHop` so the elevated bay highway reads with authentic
+ * Tokyo Wangan rhythm and scale (all spans >= f.y + 9.0 m, strictly clear of jump crest & pylons).
+ */
+function emitViaductExpresswayDressing(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  const s1 = route.edgeById('s1RainbowViaduct');
+  const s2 = route.edgeById('s2BayHop');
+
+  // 1. Overhead Shuto Expressway Steel Truss Sign Gantries across open viaduct straights
+  const gantries: readonly { edge: CompiledEdge | undefined; u: number; sign: string; accent: number }[] = [
+    { edge: s1, u: 112, sign: 'WANGAN_EAST', accent: P.tealCyan },
+    { edge: s1, u: s1 ? s1.length - 148 : 340, sign: 'RAINBOW_LOOP', accent: P.amberGold },
+    { edge: s2, u: 255, sign: 'BAY_EXPRESS', accent: P.tealCyan },
+  ];
+  for (const g of gantries) {
+    if (!g.edge || g.u <= 12 || g.u >= g.edge.length - 12) continue;
+    const f = edgeFrame(g.edge, g.u, 0.56, 0.56);
+    const yaw = headingOf(f.tx, f.tz);
+    const leftX = f.leftOuter + 1.35;
+    const rightX = f.rightOuter + 1.35;
+    const midX = (leftX - rightX) * 0.5;
+    const span = leftX + rightX + 1.8;
+    const baseY = Math.max(-1.0, f.y - 0.6);
+    const clearY = f.y + 9.2;
+    const colH = clearY + 2.2 - baseY;
+
+    h.at(f.x, f.z, yaw);
+    for (const px of [leftX, -rightX]) {
+      h.box(px, baseY + colH * 0.5, 0, 0.95, colH, 1.1, P.steelSlate);
+      h.box(px, f.y + 0.9, 0, 1.3, 1.8, 1.45, P.concreteMid);
+      h.box(px, clearY + 2.0, 0, 1.25, 0.45, 1.35, g.accent);
+    }
+    // Open twin-chord highway box truss behind the green/navy Shuto directional board
+    h.box(midX, clearY + 1.75, 0.52, span, 0.44, 0.48, P.steelSilver);
+    h.box(midX, clearY + 0.55, 0.52, span, 0.38, 0.46, P.steelDeep);
+    h.box(midX, clearY + 1.15, 0.04, Math.min(13.8, span - 3.6), 2.15, 0.46, P.steelDark);
+    h.panel(midX, clearY + 1.15, -0.26, Math.min(13.2, span - 4.2), 1.9, g.sign, 0xffffff, Math.PI);
+    batches.glow.push({
+      x: f.x - f.rx * midX,
+      y: clearY - 0.05,
+      z: f.z - f.rz * midX,
+      yaw,
+      sx: Math.min(13.2, span - 4.4),
+      sy: 0.16,
+      sz: 0.22,
+      color: cityAccent(g.accent, RENDER.neonBrightness * 1.2, f.x, f.z),
+    });
+  }
+
+  // 2. Swept Shuto Expressway Light Masts along `s1RainbowViaduct` & `s2BayHop` shoulders
+  const emitMastRow = (edge: CompiledEdge | undefined, uStart: number, uEnd: number, skipUs: readonly number[]) => {
+    if (!edge) return;
+    const step = low ? 64 : 38;
+    for (let u = uStart; u <= uEnd; u += step) {
+      if (skipUs.some(su => Math.abs(u - su) < 22)) continue;
+      const f = edgeFrame(edge, u, 0.56, 0.56);
+      const yaw = headingOf(f.tx, f.tz);
+      const mastH = 8.8;
+      h.at(f.x, f.z, yaw);
+      for (const side of [-1, 1] as const) {
+        const outer = side < 0 ? f.leftOuter : f.rightOuter;
+        const px = -side * (outer + 0.82); // local +X = road left (side = -1)
+        const dirIn = side; // points inward toward road centre
+        h.box(px, f.y + 0.65, 0, 0.55, 1.3, 0.65, P.concreteMid);
+        h.box(px, f.y + mastH * 0.5, 0, 0.28, mastH, 0.28, P.steelSlate);
+        // Swept overhead luminaire arm staying >= f.y + 8.6 m (well above 6–8 m headroom)
+        h.beam([px, f.y + mastH - 0.4, 0], [px + dirIn * 2.2, f.y + mastH + 0.45, 0], 0.16, P.steelSilver, 0.16);
+        h.box(px + dirIn * 2.1, f.y + mastH + 0.35, 0, 1.15, 0.2, 0.44, P.steelDark);
+        batches.glow.push({
+          x: f.x - f.rx * (px + dirIn * 2.1),
+          y: f.y + mastH + 0.22,
+          z: f.z - f.rz * (px + dirIn * 2.1),
+          yaw,
+          sx: 0.95,
+          sy: 0.12,
+          sz: 0.34,
+          color: cityAccent(side < 0 ? P.tealCyan : P.sodiumWarm, RENDER.neonBrightness * 1.15, f.x, f.z),
+        });
+      }
+    }
+  };
+
+  if (s1) {
+    emitMastRow(s1, 32, s1.length - 20, [112, s1.length - 148, s1.length - 64, s1.length - 26]);
+
+    // 3. Signature Tokyo Bay Twin-Arch Steel Through-Truss Bridge framing S1 (`u = 88..178`, clear >= f.y + 9.4 m!)
+    // Visually grounds the causeway over Tokyo Bay so the crossing reads unmistakably as a harbour bridge.
+    const u0 = 88;
+    const u1 = 178;
+    const archLen = u1 - u0;
+    const segs = low ? 6 : 10;
+    const fMid = edgeFrame(s1, (u0 + u1) * 0.5, 0.56, 0.56);
+    const halfSpan = Math.max(fMid.leftOuter, fMid.rightOuter) + 1.55;
+    const fStart = edgeFrame(s1, u0, 0.56, 0.56);
+    const bridgeYaw = headingOf(fStart.tx, fStart.tz);
+    h.at(fMid.x, fMid.z, bridgeYaw);
+
+    // Concrete marine bridge abutment caissons at both ends of the 90 m arch span
+    for (const endZ of [-archLen * 0.5, archLen * 0.5]) {
+      for (const side of [-1, 1]) {
+        const px = side * (halfSpan + 0.5);
+        h.box(px, 0.8, endZ, 3.2, 4.4, 5.2, P.concreteMid);
+        h.box(px, 3.3, endZ, 3.6, 0.7, 5.6, P.concreteLight);
+      }
+    }
+    // Sweeping parabolic twin steel arches + vertical hangers + overhead wind bracing
+    const archPeak = 21.5;
+    const deckBaseY = fMid.y + 1.0;
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs;
+      const t1 = (i + 1) / segs;
+      const z0 = (t0 - 0.5) * archLen;
+      const z1 = (t1 - 0.5) * archLen;
+      const y0 = deckBaseY + 2.2 + Math.sin(t0 * Math.PI) * archPeak;
+      const y1 = deckBaseY + 2.2 + Math.sin(t1 * Math.PI) * archPeak;
+      for (const side of [-1, 1]) {
+        const px = side * halfSpan;
+        // Twin-chord arched steel rib (white outer chord + teal inner web)
+        h.beam([px, y0, z0], [px, y1, z1], 0.92, P.steelWhite, 0.92);
+        h.beam([px, y0 - 1.1, z0], [px, y1 - 1.1, z1], 0.42, P.tealCyan, 0.52);
+        // Vertical suspender hanger down to bridge deck parapet
+        if (i > 0) {
+          h.box(px, (deckBaseY + y0) * 0.5, z0, 0.28, y0 - deckBaseY, 0.28, P.steelSilver);
+        }
+      }
+      // Overhead K-bracing cross struts strictly where arch clears >= fMid.y + 11.0 m
+      if (i >= 2 && i <= segs - 2 && y0 >= fMid.y + 11.2) {
+        h.box(0, y0 - 0.45, z0, halfSpan * 2 + 0.6, 0.65, 0.65, P.steelWhite);
+        if (i < segs - 2 && y1 >= fMid.y + 11.2) {
+          h.beam([-halfSpan, y0 - 0.45, z0], [halfSpan, y1 - 0.45, z1], 0.34, P.steelSilver, 0.34);
+          h.beam([halfSpan, y0 - 0.45, z0], [-halfSpan, y1 - 0.45, z1], 0.34, P.steelSilver, 0.34);
+        }
+      }
+    }
+    // Crown accent glow bar along the arch apex
+    batches.glow.push({
+      x: fMid.x,
+      y: deckBaseY + 2.2 + archPeak + 0.55,
+      z: fMid.z,
+      yaw: bridgeYaw,
+      sx: halfSpan * 2.0,
+      sy: 0.24,
+      sz: 0.32,
+      color: cityAccent(P.tealCyan, RENDER.neonBrightness * 1.25, fMid.x, fMid.z),
+    });
+  }
+  if (s2) {
+    emitMastRow(s2, 130, s2.length - 22, [255]);
+  }
+}
+
 /** Emits all static Tatsumi Wangan Loop hero structures into `Harbour` + shared `CityBatches`. */
 export function emitTatsumiLandmarks(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
   emitStartPortalAndSeawall(h, batches);
   emitTwinSuspensionPylons(h, batches, route, low);
+  emitViaductExpresswayDressing(h, batches, route, low);
   emitBayRefineryAndLngSpheres(h, batches, route, low);
   emitImmersedTubeVentTowers(h, batches, route, low);
   emitSplitPortalsAndPaDeck(h, batches, route, low);
 }
 
 /**
- * Adds one shimmering golden-hour East Tokyo Bay water surface mesh (`tatsumi-bay-water`,
+ * Adds one shimmering animated East Tokyo Bay water surface mesh (`tatsumi-bay-water`,
  * strictly East of `x = +21 m` so it never clips S0/S6 or the sunken S3 immersed tube).
  */
 export function addTatsumiBayWaterMesh(batches: CityBatches): void {
   const geo = new THREE.PlaneGeometry(780, 1280, 1, 1);
   geo.rotateX(-Math.PI * 0.5);
-  // Placed at y = -0.06 m (cleanly above the -0.15 m environment floor and below all y >= 0.0 m roads,
-  // strictly East of the x = +21 m seawall so it never touches S0/S6 or the sunken S3 immersed tube).
-  geo.translate(411, -0.06, -110); // covers x in [21, 801], z in [-750, +530]
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0x164460,
-    roughness: 0.22,
-    metalness: 0.62,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
+  // Placed at y = -0.13 m with gentle positive polygonOffset (+0.5) so y = 0.0 roads (offset 0) ALWAYS win
+  // depth cleanly at every grazing angle while water stays strictly above the y = -0.15 m floor (offset +1).
+  geo.translate(411, -0.13, -110); // covers x in [21, 801], z in [-750, +530]
+  const { material: mat, syncUniforms } = createWaterMaterial('bay', {
+    polygonOffset: { factor: 0.5, units: 0.5 },
   });
-  mat.customProgramCacheKey = () => 'tatsumi-bay-water';
-  mat.onBeforeCompile = shader => {
-    shader.vertexShader =
-      'varying vec3 vBayWPos;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvBayWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
-      );
-    shader.fragmentShader =
-      'varying vec3 vBayWPos;\n' +
-      shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        {
-          float ripple = sin(vBayWPos.x * 0.14 + vBayWPos.z * 0.09) * cos(vBayWPos.z * 0.16 - vBayWPos.x * 0.05);
-          float shimmer = smoothstep(0.35, 0.95, ripple) * 0.22;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.62, 0.28), shimmer);
-        }`,
-      );
-  };
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'tatsumi-bay-water';
   mesh.userData.disposeMaterial = true;
   mesh.userData.noShadowCast = true;
   mesh.receiveShadow = true;
+  mesh.onBeforeRender = syncUniforms;
   batches.customMeshes.push(mesh);
 }
 

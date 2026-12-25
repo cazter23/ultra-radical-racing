@@ -288,11 +288,11 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       // Crisp glowing accent bar along the lower street-facing eaves
       const eaveY = y0 + h * 0.42;
       out.glow.push({
-        x: cx - nx * (d * 0.5 + 0.08),
+        x: cx - nx * (d * 0.5 + 0.14),
         y: eaveY,
-        z: cz - nz * (d * 0.5 + 0.08),
+        z: cz - nz * (d * 0.5 + 0.14),
         yaw,
-        sx: 0.16,
+        sx: 0.18,
         sy: 0.16,
         sz: w * 0.94,
         color: cityAccent(accentHex, RENDER.neonBrightness * 1.15, cx, cz),
@@ -459,9 +459,9 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     });
     // Illuminated beacon strip at the spire shoulder
     out.glow.push({
-      x: cx - nx * (crownD * 0.5 + 0.08),
+      x: cx - nx * (crownD * 0.5 + 0.14),
       y: y0 + h + 0.32,
-      z: cz - nz * (crownD * 0.5 + 0.08),
+      z: cz - nz * (crownD * 0.5 + 0.14),
       yaw,
       sx: 0.22,
       sy: 0.26,
@@ -731,9 +731,9 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
     });
 
     out.glow.push({
-      x: cx - nx * (cd / 2 + 0.08),
+      x: cx - nx * (cd / 2 + 0.16),
       y: y0 + h * 0.58,
-      z: cz - nz * (cd / 2 + 0.08),
+      z: cz - nz * (cd / 2 + 0.16),
       yaw,
       sx: 0.24,
       sy: h * 0.66,
@@ -934,7 +934,7 @@ export function emitNeoTokyoBuilding(out: CityBatches, plot: BuildingPlot) {
       const c = warm
         ? new THREE.Color(0x4b7499).multiplyScalar(shade + 0.02)
         : new THREE.Color(0x325b82).multiplyScalar(shade);
-      out.glow.push({ x: fx - nx * 0.06, y: y0 + 1.5, z: fz - nz * 0.06, yaw, sx: 0.1, sy: 2.5, sz: w * 0.84, color: c });
+      out.glow.push({ x: fx - nx * 0.14, y: y0 + 1.5, z: fz - nz * 0.14, yaw, sx: 0.16, sy: 2.5, sz: w * 0.84, color: c });
       if (detail) {
         const proj = Math.min(0.85, Math.max(0.25, RENDER.citySetback * 0.36));
         out.dark.push({ x: fx - nx * (proj / 2), y: y0 + 3.22, z: fz - nz * (proj / 2), yaw, sx: proj, sy: 0.26, sz: w * 0.88 });

@@ -116,6 +116,12 @@ function addWestBoreTunnel(h: Harbour, batches: CityBatches, route: NetworkRoute
     // Thick rock-cut concrete roof crown spanning overhead (bottom at f.y + clearH = f.y + 8.4 m)
     h.box(0, f.y + clearH + 0.95, 0, halfSpan * 2 + 2.8, 1.9, segLen, P.basaltFace);
     h.box(0, f.y + clearH + 0.1, -segLen * 0.44, halfSpan * 1.45, 0.55, 0.95, P.damConcreteDark);
+    // Suspended twin steel hydro-bore ventilation duct trunks along the upper crown (y >= f.y + 7.75 m)
+    if (!low) {
+      for (const side of [-1, 1]) {
+        h.box(side * (halfSpan * 0.34), f.y + clearH - 0.32, 0, 1.25, 0.44, segLen * 0.96, P.steelDark);
+      }
+    }
 
     // Rhythmic warm amber sodium light ring tucked beneath each rib (classic Japanese hydro-tunnel strobe!)
     const ringCol = glow(P.sodium, RENDER.neonBrightness * 1.38);
@@ -347,6 +353,17 @@ function addRockBoltRetainingWalls(h: Harbour, route: NetworkRoute, low: boolean
       // Battered concrete cribbing wall + upper drainage coping ledge
       h.box(0, (wallTop - 2.0) * 0.5, 0, 2.6, wallH, segLen, P.damConcreteDark);
       h.box(0, wallTop + 0.28, 0, 3.0, 0.55, segLen, P.damConcreteMid);
+      // Drainage piers and a cable rockfall fence follow each terrace.
+      const face = spec.side * 1.52;
+      h.box(face,f.y+spec.rise/2,0,0.55,spec.rise,0.86,P.damConcrete);
+      h.box(face,f.y+0.92,0,0.42,0.58,segLen,P.damStain);
+      h.box(0,wallTop+1.8,0,0.26,2.6,0.26,P.steelMid);
+      for (const rise of [1.3,2.15,3])
+        h.box(0,wallTop+rise,0,0.11,0.11,segLen,P.cableSteel);
+      if (!low) {
+        h.box(face,wallTop-0.8,0,0.68,0.76,1.5,P.steelDark);
+        h.box(spec.side*1.89,wallTop-0.88,0,0.1,0.32,1.28,0xffc86a);
+      }
       // Steel rock-bolt anchor plates grid across the road-facing concrete face
       if (!low) {
         const faceX = spec.side > 0 ? 1.38 : -1.38;

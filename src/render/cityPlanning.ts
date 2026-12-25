@@ -1,7 +1,7 @@
 import { type Business, type ShopType, type Furniture } from './districts';
 import { RENDER } from './renderConfig';
 import { CLEAR, DECK, Occupancy, ROAD, STEP, TAKEN, rectPoints } from './cityGrid';
-import { type BarrierPoint, type BarrierRun, type BlockedSideStreet, type StationArea, type DocksArea, type WaterfrontArea } from '../track/route';
+import { type BarrierPoint, type BarrierRun, type BlockedSideStreet, type StationArea, type DocksArea, type WaterfrontArea, type TunnelTheme } from '../track/route';
 import type { CompiledEdge, NetworkRoute } from '../track/NetworkRoute';
 import type { BuildingArchetype, DistrictKind } from './buildingPrefabs';
 import type { BuildingStyle } from './buildingMaterials';
@@ -190,6 +190,12 @@ export interface PlannedTunnel {
   edgeId: string | null;
   frames: PlanFrame[];
   authored: boolean;
+  customShell?: boolean;
+  customLights?: boolean;
+  archHeadroom?: number;
+  tunnelTheme?: TunnelTheme;
+  accentA?: number;
+  accentB?: number;
 }
 
 /** One pavement ribbon beside ground-level barrier faces: inner (barrier face) and outer edges, v in 4 m units. */

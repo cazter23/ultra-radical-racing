@@ -5,6 +5,7 @@ import { LOOK_PRESETS, type LookPresetId } from './lookPresets';
 import type { DrivingRoute } from '../track/DrivingRoute';
 import { NetworkRoute } from '../track/NetworkRoute';
 import { buildCity, rebuildCity, refreshCityMaterials, seeded } from './city';
+import { buildHorizonBackdrop } from './horizonBackdrop';
 import { refreshPostFx } from './postfx';
 import { refreshTrackMaterials } from '../track/trackMesh';
 import { refreshCarMaterials } from '../car/carMesh';
@@ -278,14 +279,17 @@ export function buildEnvironment(
     new THREE.SphereGeometry(3000, 32, 16),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
+      depthTest: true,
       depthWrite: false,
+      depthFunc: THREE.LessEqualDepth,
       fog: false,
       uniforms: skyUniforms,
       vertexShader: `
         varying vec3 vP;
         void main() {
           vP = normalize(position);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position = clip.xyww;
         }
       `,
       fragmentShader: `
@@ -372,7 +376,10 @@ export function buildEnvironment(
     }),
   );
   sky.position.set(cx, 0, cz);
-  sky.renderOrder = -10;
+  // Render after opaque world geometry (renderOrder = 0) and before transparent passes so
+  // hardware Early-Z skips shading sky pixels occluded by road, buildings, terrain and cars.
+  sky.renderOrder = 100;
+  sky.frustumCulled = false;
   scene.add(sky);
 
   // Daytime paved urban ground beyond the road and pavements.
@@ -395,6 +402,11 @@ export function buildEnvironment(
     floor.receiveShadow = true;
     floor.userData.noShadowCast = true;
     scene.add(floor);
+  }
+
+  // Distant horizon silhouette ring framing daylight, golden-hour, dusk, and night vistas cleanly into fog.
+  if (!options?.skipCity && track && (!(track instanceof NetworkRoute) || track.definition.presentation === 'city')) {
+    scene.add(buildHorizonBackdrop(track, cx, cz, RENDER.gfxPreset === 'low'));
   }
 
   env = { scene, cx, cz, hemi, sun, sky, skyUniforms, envTex };

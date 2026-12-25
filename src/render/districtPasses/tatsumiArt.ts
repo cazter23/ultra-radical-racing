@@ -1,3 +1,5 @@
+import { isStreetTile, paintStreetTile } from './streetFacades';
+import { paintCircuitPortal } from '../signTypography';
 // Procedural canvas texture atlas for Course 6 ("Tatsumi Wangan Loop", `c6-tatsumi-wangan`):
 // - Start/Finish Tatsumi Wangan Expressway portal
 // - Late-lap J1 split portals (`TATSUMI PA 14M` vs `ETC TOLL EXPRESS 11.5M`)
@@ -9,6 +11,7 @@ import * as THREE from 'three';
 type Pen = CanvasRenderingContext2D;
 
 function drawTatsumiTile(c: Pen, label: string): void {
+  if (isStreetTile(label)) return paintStreetTile(c, label);
   if (!label) {
     c.fillStyle = '#ffffff';
     c.fillRect(0, 0, 512, 256);
@@ -16,80 +19,22 @@ function drawTatsumiTile(c: Pen, label: string): void {
   }
 
   if (label === 'TATSUMI_START') {
-    c.fillStyle = '#0e2230';
-    c.fillRect(0, 0, 512, 256);
-    c.fillStyle = '#ffbe46';
-    c.fillRect(0, 0, 512, 18);
-    c.fillRect(0, 238, 512, 18);
-    c.fillStyle = '#32e8f4';
-    c.fillRect(18, 28, 12, 200);
-    c.fillRect(482, 28, 12, 200);
-    c.fillStyle = '#fff5dc';
-    c.textAlign = 'center';
-    c.font = 'italic 900 50px Arial';
-    c.fillText('TATSUMI WANGAN', 256, 116, 444);
-    c.fillStyle = '#32e8f4';
-    c.font = 'bold 28px monospace';
-    c.fillText('BAY EXPRESSWAY LOOP  //  辰巳湾岸線', 256, 184, 444);
-    c.textAlign = 'start';
+    paintCircuitPortal(c, { theme: 'shutoExpress', title: 'TATSUMI WANGAN', subtitle: '辰巳湾岸線  BAY EXPRESSWAY LOOP', badge: 'B', accent: '#0c5e40' });
     return;
   }
 
   if (label === 'SPLIT_PA') {
-    c.fillStyle = '#241a0d';
-    c.fillRect(0, 0, 512, 256);
-    c.fillStyle = '#ffbe46';
-    c.fillRect(0, 0, 512, 20);
-    c.fillRect(0, 236, 512, 20);
-    c.strokeStyle = '#ffd57a';
-    c.lineWidth = 5;
-    c.strokeRect(16, 30, 480, 196);
-    c.fillStyle = '#ffd57a';
-    c.textAlign = 'center';
-    c.font = '900 50px Arial';
-    c.fillText('<<< TATSUMI PA', 256, 116, 456);
-    c.fillStyle = '#fff4da';
-    c.font = 'bold 28px monospace';
-    c.fillText('14M WIDE SWEEP  //  SLIPSTREAM', 256, 182, 456);
-    c.textAlign = 'start';
+    paintCircuitPortal(c, { theme: 'shutoExpress', title: '<<< TATSUMI PA', subtitle: '14M WIDE SWEEP  SLIPSTREAM', badge: 'PA', accent: '#12505c' });
     return;
   }
 
   if (label === 'SPLIT_TOLL') {
-    c.fillStyle = '#0c2330';
-    c.fillRect(0, 0, 512, 256);
-    c.fillStyle = '#32e8f4';
-    c.fillRect(0, 0, 512, 20);
-    c.fillRect(0, 236, 512, 20);
-    c.strokeStyle = '#7cf5ff';
-    c.lineWidth = 5;
-    c.strokeRect(16, 30, 480, 196);
-    c.fillStyle = '#7cf5ff';
-    c.textAlign = 'center';
-    c.font = '900 50px Arial';
-    c.fillText('ETC EXPRESS >>>', 256, 116, 456);
-    c.fillStyle = '#fff5dc';
-    c.font = 'bold 28px monospace';
-    c.fillText('11.5M TOLL LANE  //  DIRECT LINE', 256, 182, 456);
-    c.textAlign = 'start';
+    paintCircuitPortal(c, { theme: 'shutoExpress', title: 'ETC EXPRESS >>>', subtitle: '11.5M TOLL LANE  DIRECT LINE', badge: 'C1', accent: '#173e6a' });
     return;
   }
 
   if (label === 'ETC_PLAZA') {
-    c.fillStyle = '#181432';
-    c.fillRect(0, 0, 512, 256);
-    c.fillStyle = '#7858ff';
-    c.fillRect(0, 0, 512, 24);
-    c.fillStyle = '#2ee89a';
-    c.fillRect(0, 232, 512, 24);
-    c.fillStyle = '#ffffff';
-    c.textAlign = 'center';
-    c.font = '900 54px Arial';
-    c.fillText('ETC  TOLL  EXPRESS', 256, 120, 464);
-    c.fillStyle = '#2ee89a';
-    c.font = 'bold 28px monospace';
-    c.fillText('OPEN NON-STOP  //  辰巳料金所', 256, 186, 464);
-    c.textAlign = 'start';
+    paintCircuitPortal(c, { theme: 'shutoExpress', title: 'ETC TOLL EXPRESS', subtitle: '辰巳料金所  OPEN NON-STOP', badge: 'ETC', accent: '#2c2262' });
     return;
   }
 
@@ -142,6 +87,21 @@ function drawTatsumiTile(c: Pen, label: string): void {
     c.font = 'bold 28px monospace';
     c.fillText('SECTOR 02  //  REFINERY GATE', 256, 184, 464);
     c.textAlign = 'start';
+    return;
+  }
+
+  if (label === 'WANGAN_EAST') {
+    paintCircuitPortal(c, { theme: 'shutoExpress', title: 'RAINBOW VIADUCT', subtitle: '湾岸東行  BAY LOOP  >>>', badge: 'B', accent: '#0e5c45' });
+    return;
+  }
+
+  if (label === 'RAINBOW_LOOP') {
+    paintCircuitPortal(c, { theme: 'shutoExpress', title: 'BAY CROSSING 13M', subtitle: '羽田・大井方面  LNG JUMP AHEAD', badge: 'B1', accent: '#124b6b' });
+    return;
+  }
+
+  if (label === 'BAY_EXPRESS') {
+    paintCircuitPortal(c, { theme: 'shutoExpress', title: 'IMMERSED TUBE', subtitle: '海底トンネル  -7.0M  KEEP SPEED', badge: 'B2', accent: '#1a4258' });
     return;
   }
 

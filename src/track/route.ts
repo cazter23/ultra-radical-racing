@@ -105,6 +105,43 @@ export interface JunctionDefinition {
 export type DistrictPass = 'akiba' | 'boulevard' | 'docks' | 'waterfront' | 'station' | 'skyway';
 export type DistrictPasses = Partial<Record<DistrictPass, true | number>>;
 export type CityDecorator = 'shinkai-bay' | 'kurogane-ridge' | 'minato-interchange' | 'arashi-dam' | 'yotsuba-metro' | 'tatsumi-wangan' | 'sakuragi-canal' | 'kazan-steelworks';
+export type BarrierTheme = 'cyber' | 'touge' | 'harbour' | 'dam' | 'metro' | 'shuto' | 'heritage' | 'industrial';
+export type TunnelTheme = 'cyber' | 'immersed' | 'masonry';
+export type RoadSurfaceTheme = 'cyber' | 'touge' | 'harbour' | 'dam' | 'metro' | 'wangan' | 'heritage' | 'industrial';
+export type EdgeSurfaceOverlay = 'cobble' | 'tramRails' | 'concreteDeck' | 'steelGrate' | 'freightRails' | 'expansionJoints';
+
+export function defaultRoadThemeFor(decorator?: CityDecorator): RoadSurfaceTheme {
+  switch (decorator) {
+    case 'kurogane-ridge': return 'touge';
+    case 'minato-interchange': return 'harbour';
+    case 'arashi-dam': return 'dam';
+    case 'yotsuba-metro': return 'metro';
+    case 'tatsumi-wangan': return 'wangan';
+    case 'sakuragi-canal': return 'heritage';
+    case 'kazan-steelworks': return 'industrial';
+    default: return 'cyber';
+  }
+}
+
+/** Resolves the effective CityDecorator on a NetworkRouteDefinition (including Shinkai Bay's implicit startArea). */
+export function resolvedCityDecorator(
+  def: Pick<NetworkRouteDefinition, 'cityDecorator' | 'startArea'>,
+): CityDecorator | undefined {
+  return def.cityDecorator ?? (def.startArea ? 'shinkai-bay' : undefined);
+}
+
+export function defaultBarrierThemeFor(decorator?: CityDecorator): BarrierTheme {
+  switch (decorator) {
+    case 'kurogane-ridge': return 'touge';
+    case 'minato-interchange': return 'harbour';
+    case 'arashi-dam': return 'dam';
+    case 'yotsuba-metro': return 'metro';
+    case 'tatsumi-wangan': return 'shuto';
+    case 'sakuragi-canal': return 'heritage';
+    case 'kazan-steelworks': return 'industrial';
+    default: return 'cyber';
+  }
+}
 
 /** One physical road edge in a multi-edge 3D road network. */
 export interface NetworkEdgeDefinition {
@@ -120,12 +157,30 @@ export interface NetworkEdgeDefinition {
   barrierGaps?: readonly BarrierGap[];
   /** Optional visual barrier style override; physics collider always stays 4 m tall (0011 §2). */
   visualBarrierStyle?: 'jersey' | 'parapet' | 'soundwall' | 'tunnel';
+  /** Optional per-edge visual road-border theme override (visual only; colliders stay unchanged). */
+  barrierTheme?: BarrierTheme;
+  /** Optional visual road-surface inlay overlay (cobbles, tram rails, concrete deck, steel grate, freight rails). Visual only. */
+  surfaceOverlay?: EdgeSurfaceOverlay;
   /** Optional explicit district override for the 3D city placer. */
   district?: 'downtown' | 'commercial' | 'industrial' | 'waterfront';
   /** Pass opt-ins. A number limits the pass to that many metres back from the edge end. */
   districtPass?: DistrictPass | DistrictPasses;
   /** Optional covered tunnel interval(s) along the edge (metres u). */
-  tunnels?: readonly { startU: number; endU: number }[];
+  tunnels?: readonly {
+    startU: number;
+    endU: number;
+    /** Skip generic emitNeonTunnel shell when the circuit kit renders a custom bore (e.g., damTunnelWest, slagTunnel). */
+    customShell?: boolean;
+    /** Skip generic sequential wall light strip in cityMotion. */
+    customLights?: boolean;
+    /** Override architectural vault headroom (m) (e.g., canalUnderpass: 6.4, s3ImmersedTube: 8.2). */
+    archHeadroom?: number;
+    /** Optional architectural tunnel archetype ('cyber' | 'immersed' | 'masonry'). */
+    tunnelTheme?: TunnelTheme;
+    /** Optional accent hex overrides for generic architectural tunnel portals. */
+    accentA?: number;
+    accentB?: number;
+  }[];
   /** Optional shortcut tag for an off-route branch. */
   shortcut?: ShortcutTag;
   /** Optional opt-out from T6 off-route reachability dead-end validation. */
@@ -209,6 +264,8 @@ export interface NetworkRouteDefinition {
   presentation?: 'fixture' | 'city';
   /** Opt in to location-specific city assets authored for this circuit. */
   cityDecorator?: CityDecorator;
+  /** Optional visual road-border architecture theme (visual only; colliders unchanged). */
+  barrierTheme?: BarrierTheme;
   /** Optional hand-placed hero landmarks for 'city' presentation (placed before any guessed landmark). */
   landmarks?: readonly AuthoredLandmark[];
   /** Optional hand-placed monorail / skybridge / skytube spans for 'city' presentation (placed before any guessed span). */

@@ -4,6 +4,8 @@ import type { DriveInput } from '../input/Keyboard';
 import type { RaceSetup } from '../game/raceSetup';
 import type { LookPresetId } from '../render/lookPresets';
 
+export const NET_PROTOCOL_VERSION = 1;
+
 export const PACKET_CLIENT_INPUT = 0x01;
 export const PACKET_WORLD_SNAPSHOT = 0x02;
 export const PACKET_RACE_EVENT = 0x03;
@@ -52,8 +54,8 @@ export interface CarAssignment {
 }
 
 export type LobbyMessage =
-  | { type: 'room:create'; code?: string; name: string; loadout: CarLoadout; config?: Partial<LobbyConfig> }
-  | { type: 'room:join'; code: string; name: string; loadout: CarLoadout }
+  | { type: 'room:create'; code?: string; name: string; loadout: CarLoadout; config?: Partial<LobbyConfig>; protocolVersion?: number }
+  | { type: 'room:join'; code: string; name: string; loadout: CarLoadout; protocolVersion?: number }
   | { type: 'room:joined'; peerId: number; code: string }
   | { type: 'room:state'; state: RoomState }
   | { type: 'room:error'; code: string; message: string }

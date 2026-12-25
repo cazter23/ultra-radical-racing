@@ -62,6 +62,19 @@ export const AI = {
   nitroBurstMax: 0.95, // s max continuous boost burst so rivals spread nitro across laps
   nitroCooldown: 3.5, // s minimum gap between rival nitro bursts
   nitroInitialDelayMax: 30, // s cap on seeded initial readiness delay
+
+  // Track Ace pace profile (docs/TRACK_ACES_SPEC.md §5), competitive circuits only. An Ace runs the pace preset one
+  // notch above the selected difficulty, near-top skill, almost no unforced mistakes and a constant chase intent.
+  ace: {
+    skill: 0.995, // just under 1: skill >= 1 is the player-autopilot reference path
+    paceNotch: { easy: 'normal', normal: 'hard', hard: 'hard' } as Record<RaceDifficulty, RaceDifficulty>,
+    mistakeRate: { easy: 0.12, normal: 0.03, hard: 0 } as Record<RaceDifficulty, number>, // per minute (grid: 1.75 / 0.3 / 0)
+    // Standing share (0..1) of the DDA assist budget (DDA.speedBonus / accelBonus / cornerBudgetBonus) an Ace always
+    // runs. Corner and top-speed planning are already saturated at the grid's hard preset, so this bounded, existing
+    // assist is the Ace's real pace edge. Ordinary rivals only earn it while the player dominates.
+    assist: { easy: 0.25, normal: 0.6, hard: 1 } as Record<RaceDifficulty, number>,
+    pursuitFloor: { easy: 0.4, normal: 0.8, hard: 1 } as Record<RaceDifficulty, number>, // never below this chase pressure
+  },
 };
 
 // Opt-in pace for authored circuits; all values are live planning controls, not physical bonuses.
@@ -117,7 +130,7 @@ export const COMPETITIVE_AI = {
 };
 
 export type RaceDifficulty = 'easy' | 'normal' | 'hard';
-type PacePreset = Pick<typeof COMPETITIVE_AI,
+export type PacePreset = Pick<typeof COMPETITIVE_AI,
   'lateralGrip' | 'cornerBudgetMax' | 'sustainedCornerBudget' | 'topSpeedBase'
   | 'topSpeedSpread' | 'cornerSkillSpread' | 'mistakeRate' | 'lookAheadPerSpeed'
   | 'steerGain' | 'wallMargin' | 'closeRacingBudget' | 'closeSustainedBudget'>;
@@ -137,6 +150,20 @@ export const COMPETITIVE_PACES: Record<RaceDifficulty, PacePreset> = {
     mistakeRate: 0, lookAheadPerSpeed: 0.55, steerGain: 2.8, wallMargin: 4.0,
   },
 };
+
+/**
+ * Fills `out` with the pace an Ace runs at `difficulty`: the preset one notch up and the Ace mistake rate.
+ * Reads live config each call, so panel edits apply at once. Allocation-free.
+ */
+export function acePace(difficulty: RaceDifficulty, out: PacePreset): PacePreset {
+  Object.assign(out, COMPETITIVE_PACES[AI.ace.paceNotch[difficulty]]);
+  out.mistakeRate = AI.ace.mistakeRate[difficulty];
+  return out;
+}
+
+export function newPacePreset(): PacePreset {
+  return { ...COMPETITIVE_PACES.normal };
+}
 
 /** Bounded, opt-in race catch-up; independent from tactical pursuit. */
 export const CATCHUP = {

@@ -6,8 +6,9 @@ import type { NetworkRoute } from '../../track/NetworkRoute';
 import type { XZ } from '../../track/route';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
-import { createWaterNormalTexture } from '../infrastructure';
+import { createWaterMaterial } from '../waterShader';
 import { RENDER } from '../renderConfig';
+import { terrainSurfaceColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from '../surfaceShader';
 import {
   KAZAN_HARBOUR_WATER_POLY,
   KAZAN_SLAG_CANAL_POLY,
@@ -20,11 +21,13 @@ interface Pt {
   z: number;
 }
 
-const C_SHADOW = new THREE.Color(0x262d3e);
-const C_BASALT = new THREE.Color(0x384156);
-const C_FACE = new THREE.Color(0x525c72);
-const C_CAP = new THREE.Color(0x6e7890);
-const C_ORE = new THREE.Color(0x6e4e40);
+const C_SHADOW = new THREE.Color(0x282d3c);
+const C_BASALT = new THREE.Color(0x3f475b);
+const C_FACE = new THREE.Color(0x5f687c);
+const C_CAP = new THREE.Color(0x82848c);
+const C_ORE = new THREE.Color(0x945238);
+const C_OCHRE = new THREE.Color(0xa86c40);
+const C_SANDSTONE = new THREE.Color(0x7c6b58);
 const C_TMP = new THREE.Color();
 const V_AB = new THREE.Vector3();
 const V_AC = new THREE.Vector3();
@@ -43,17 +46,22 @@ function pushFlatTri(pos: number[], norm: number[], col: number[], a: Pt, b: Pt,
   const cx = (a.x + b.x + c.x) / 3;
   const cz = (a.z + b.z + c.z) / 3;
   const n = kazanHash(Math.round(cx * 0.12), Math.round(cz * 0.12), Math.round(avgY * 0.32));
+  // Pronounced stratified iron-ore & sandstone geological bands across quarry benches
+  const band = 0.5 + 0.5 * Math.sin(avgY * 0.72 + cx * 0.015 - cz * 0.012);
+  const oreVein = Math.max(0, Math.sin(avgY * 0.38 + n * 2.1));
 
   if (ny > 0.72) {
-    // Stepped horizontal quarry bench ledges catch dusk sky + subtle iron-ore ochre streaks
-    C_TMP.copy(C_FACE).lerp(n > 0.68 ? C_ORE : C_CAP, 0.25 + n * 0.42);
+    // Stepped horizontal quarry bench ledges catch dusk light with warm iron-ore ochre & sandstone dust
+    C_TMP.copy(C_FACE).lerp(band > 0.58 ? C_OCHRE : C_CAP, 0.32 + n * 0.36);
+    if (oreVein > 0.55) C_TMP.lerp(C_ORE, 0.34);
   } else if (ny > 0.28) {
-    C_TMP.copy(C_BASALT).lerp(C_FACE, 0.28 + n * 0.45);
+    // Sloped quarry cut faces alternate dark ironstone basalt with exposed rust-red hematite strata
+    C_TMP.copy(C_BASALT).lerp(band > 0.52 ? C_ORE : C_SANDSTONE, 0.28 + band * 0.34);
   } else {
-    C_TMP.copy(C_SHADOW).lerp(C_BASALT, 0.28 + n * 0.48);
+    C_TMP.copy(C_SHADOW).lerp(band > 0.62 ? C_ORE : C_BASALT, 0.28 + n * 0.40);
   }
-  const strata = 0.90 + 0.16 * Math.sin(avgY * 0.42 + cx * 0.02 + cz * 0.02);
-  const pitDepthTint = avgY < -1.0 ? 0.80 + 0.20 * Math.max(0, (avgY + 9.0) / 8.0) : 1.0;
+  const strata = 0.86 + 0.22 * Math.sin(avgY * 0.52 + cx * 0.02 + cz * 0.02);
+  const pitDepthTint = avgY < -1.0 ? 0.86 + 0.14 * Math.max(0, (avgY + 9.0) / 8.0) : 1.0;
   C_TMP.multiplyScalar(strata * pitDepthTint);
 
   pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
@@ -119,6 +127,38 @@ function fbm(t: number, salt: number): number {
     Math.sin(t * 0.11 + salt * 2.1) * 0.30 +
     Math.sin(t * 0.22 + salt * 3.7) * 0.15
   );
+}
+
+// Anchor angular scree to the actual triangle surface, including sloping benches.
+function addTalus(pos:number[],norm:number[],col:number[],route:NetworkRoute,low:boolean) {
+  const count=pos.length;
+  const clearances=route.compiledEdges.flatMap(e=>Array.from({length:Math.ceil(e.length/6)+1},(_,i)=>{
+    const f=edgeFrame(e,Math.min(i*6,e.length),0,0);
+    return {x:f.x,z:f.z,r:Math.max(f.leftOuter,f.rightOuter)+9};
+  }));
+  for (let i=0;i<count;i+=9) {
+    if (pos[i+1]<-7 || norm[i+1]<0.08) continue;
+    const span=Math.hypot(pos[i]-pos[i+3],pos[i+2]-pos[i+5]);
+    const n=Math.min(low ? 4 : 10,Math.ceil(span/9));
+    for (let j=0;j<n;j++) {
+      const u=kazanHash(i,j,3), v=(1-u)*kazanHash(i,j,9);
+      const at=(k:number)=>pos[i+k]*u+pos[i+k+3]*v+pos[i+k+6]*(1-u-v);
+      const x=at(0),y=at(1),z=at(2);
+      if (Math.abs(x)>570 || Math.abs(z)>650 || clearances.some(c=>(c.x-x)**2+(c.z-z)**2<c.r*c.r)) continue;
+      const r=0.7+4.1*kazanHash(i,j,41);
+      const top={x:x+r*0.25,y:y+r*1.14,z};
+      const ring=Array.from({length:6},(_,k)=>{
+        const a=k*Math.PI/3;
+        return {x:x+r*Math.cos(a),y:y-r*0.25+r*kazanHash(i,j,k)*0.7,z:z+r*Math.sin(a)};
+      });
+      const root={x,y:y-r*1.6,z};
+      for (let k=0;k<6;k++) {
+        const a=ring[k],b=ring[(k+1)%6];
+        pushFlatTri(pos,norm,col,top,b,a);
+        pushFlatTri(pos,norm,col,root,a,b);
+      }
+    }
+  }
 }
 
 /** Builds a sculpted stepped volcanic basalt cliff massif sweeping outward along normal `(nx, nz)`. */
@@ -324,7 +364,7 @@ function buildSlagTunnelMantle(pos: number[], norm: number[], col: number[], rou
 }
 
 /** Emits Custom Mesh #2 (`kazan-terrain`): terraced open-pit quarry, rim cliffs & furnace ridge. */
-export function emitKazanTerrain(batches: CityBatches, route: NetworkRoute, low: boolean): void {
+export function emitKazanTerrain(batches: CityBatches, route: NetworkRoute, low: boolean) {
   const pos: number[] = [];
   const norm: number[] = [];
   const col: number[] = [];
@@ -373,6 +413,63 @@ export function emitKazanTerrain(batches: CityBatches, route: NetworkRoute, low:
     11.4,
   );
 
+  // 5. Northeast Harbour Headland bridging East Quarry Rim to East Harbour Bay (seals the NE vista gap)
+  buildQuarryMassif(
+    pos, norm, col,
+    [
+      [410, -490, 54],
+      [478, -405, 46],
+      [548, -325, 38],
+      [630, -255, 30],
+    ],
+    1,
+    -2.5,
+    130,
+    27.3,
+  );
+
+  // 6. Northwest Overburden Spoil Ridge framing the distant horizon behind slagTunnel & S1/S2b
+  buildQuarryMassif(
+    pos, norm, col,
+    [
+      [-520, -420, 42],
+      [-430, -510, 50],
+      [-310, -565, 54],
+      [-185, -595, 48],
+      [-65, -575, 40],
+    ],
+    1,
+    -2.5,
+    135,
+    33.7,
+  );
+
+  // 7. South-Southeast Quarry Spoil Berms sealing the distant plain south of S6 & East Harbour
+  buildQuarryMassif(
+    pos, norm, col,
+    [
+      [-120, 555, 34],
+      [20, 548, 38],
+      [165, 525, 36],
+      [310, 495, 32],
+      [455, 470, 28],
+    ],
+    1,
+    -2.5,
+    125,
+    41.9,
+  );
+
+  // Outer volcanic rim behind the working benches.
+  const rim: [number,number,number][]=[];
+  for (let i=0;i<=72;i++) {
+    const a=i*Math.PI/36;
+    const r=746+55*kazanHash(i%72,87);
+    rim.push([-45+r*Math.cos(a),-45+r*Math.sin(a),82+96*kazanHash(i%72,10)]);
+  }
+  buildQuarryMassif(pos,norm,col,rim,-1,-6,155,19);
+  addTalus(pos,norm,col,route,low);
+
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
@@ -384,7 +481,7 @@ export function emitKazanTerrain(batches: CityBatches, route: NetworkRoute, low:
     roughness: 0.91,
     metalness: 0.04,
   });
-  mat.customProgramCacheKey = () => 'kazan-terrain-v1';
+  mat.customProgramCacheKey = () => `kazan-terrain-v2-${low ? 'l' : 'h'}`;
   mat.onBeforeCompile = shader => {
     shader.uniforms.uNightGlow = terrainUniforms.uNightGlow;
     shader.vertexShader =
@@ -397,11 +494,28 @@ export function emitKazanTerrain(batches: CityBatches, route: NetworkRoute, low:
       );
     shader.fragmentShader =
       'uniform float uNightGlow;\nvarying vec3 vKazanTNorm;\nvarying vec3 vKazanTPos;\n' +
-      shader.fragmentShader.replace(
-        '#include <lights_fragment_end>',
+      shader.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
+        .replace(
+          '#include <color_fragment>',
+          '#include <color_fragment>\n' +
+            terrainSurfaceColorChunk({ posVar: 'vKazanTPos', normVar: 'vKazanTNorm', theme: 'kazan', low }),
+        )
+        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
+        .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + urrRoughDelta, 0.72, 0.98);',
+        )
+        .replace(
+          '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
         {
           float ng = clamp(uNightGlow, 0.0, 1.0);
+          // Uneven basalt seams and warm pools beneath the bench lighting.
+          float seam = vKazanTPos.y + 0.75*sin(vKazanTPos.x*0.105) + 0.5*cos(vKazanTPos.z*0.13);
+          float beds = 0.85 + 0.13*sin(seam*2.3) + 0.07*sin(seam*7.5);
+          float pool = pow(0.5+0.5*cos((vKazanTPos.x+vKazanTPos.z)*0.089),5.0);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * beds * (vec3(0.18,0.21,0.34) + vec3(0.52,0.23,0.07)*pool);
           if (ng > 0.001) {
             vec3 wn = normalize(vKazanTNorm);
             float up = clamp(wn.y * 0.5 + 0.5, 0.0, 1.0);
@@ -424,6 +538,7 @@ export function emitKazanTerrain(batches: CityBatches, route: NetworkRoute, low:
     terrainUniforms.uNightGlow.value = RENDER.nightGlow;
   };
   batches.customMeshes.push(mesh);
+  return pos;
 }
 
 /** Triangulates one flat horizontal polygon at elevation `y` into `pos` / `uv` / `col` / `idx`. */
@@ -475,7 +590,9 @@ export function emitKazanSlagAndWater(batches: CityBatches): void {
   const idx: number[] = [];
 
   appendFlatSurface(pos, uv, col, idx, KAZAN_SLAG_CANAL_POLY, 0.4, new THREE.Color(0xff6b1c), 0.035);
-  appendFlatSurface(pos, uv, col, idx, KAZAN_HARBOUR_WATER_POLY, -1.6, new THREE.Color(0x132b42), 0.014);
+  // Sit East Harbour water cleanly above the y = 0 concrete floor (with polygonOffset) so the entire
+  // harbour basin renders as animated coastal water rather than being hidden beneath the ground plane.
+  appendFlatSurface(pos, uv, col, idx, KAZAN_HARBOUR_WATER_POLY, 0.18, new THREE.Color(0x132b42), 0.014);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -484,47 +601,16 @@ export function emitKazanSlagAndWater(batches: CityBatches): void {
   geo.setIndex(idx);
   geo.computeVertexNormals();
 
-  const normalMap = createWaterNormalTexture();
-  const waterUniforms = { uNightGlow: { value: RENDER.nightGlow } };
-  const mat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.14,
-    metalness: 0.58,
-    normalMap,
-    normalScale: new THREE.Vector2(0.32, 0.32),
+  const { material: mat, syncUniforms } = createWaterMaterial('slag', {
+    splitY: 0.28,
+    polygonOffset: { factor: -1, units: -1 },
   });
-  mat.addEventListener('dispose', () => normalMap.dispose());
-  mat.customProgramCacheKey = () => 'kazan-slag-water-v1';
-  mat.onBeforeCompile = shader => {
-    shader.uniforms.uNightGlow = waterUniforms.uNightGlow;
-    shader.vertexShader =
-      'varying vec3 vSlagPos;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvSlagPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
-      );
-    shader.fragmentShader =
-      'uniform float uNightGlow;\nvarying vec3 vSlagPos;\n' +
-      shader.fragmentShader.replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-        {
-          // Molten Slag Canal sits at y > -0.2 m; Harbour Basin sits at y = -1.6 m.
-          float isSlag = smoothstep(-0.5, 0.1, vSlagPos.y);
-          float vein = 0.5 + 0.5 * sin(vSlagPos.x * 0.22 + vSlagPos.z * 0.18) * cos(vSlagPos.x * 0.13 - vSlagPos.z * 0.27);
-          vec3 slagGlow = mix(vec3(0.85, 0.22, 0.04), vec3(1.9, 0.78, 0.18), vein);
-          totalEmissiveRadiance += slagGlow * isSlag * (0.65 + 0.65 * clamp(uNightGlow, 0.0, 1.0));
-        }`,
-      );
-  };
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'kazan-slag-water';
   mesh.userData.disposeMaterial = true;
   mesh.userData.noShadowCast = true;
   mesh.receiveShadow = true;
-  mesh.onBeforeRender = () => {
-    waterUniforms.uNightGlow.value = RENDER.nightGlow;
-  };
+  mesh.onBeforeRender = syncUniforms;
   batches.customMeshes.push(mesh);
 }

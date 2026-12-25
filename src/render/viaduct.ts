@@ -15,6 +15,8 @@ export interface ViaductPierOptions {
   capWidth?: number;
   /** Optional HDR cyan/magenta vertical accent strip on hero piers (e.g. framing Shinkai Blvd). */
   heroAccentHex?: number;
+  /** Optional circuit-specific concrete/steel colour override. */
+  baseColor?: THREE.Color;
 }
 
 export interface ViaductFrame {
@@ -77,11 +79,14 @@ export function emitViaductPier(
   const shaftH = Math.max(0.8, h - plinthH - capH);
   const shaftY = y0 + plinthH + shaftH * 0.5;
 
+  const colLight = options.baseColor ?? CONCRETE_LIGHT;
+  const colMid = options.baseColor ? options.baseColor.clone().multiplyScalar(0.88) : CONCRETE_MID;
+
   // Precast concrete plinth
-  out.containers.push({ x, y: y0 + plinthH * 0.5, z, yaw, sx: 2.8, sy: plinthH, sz: 2.8, color: CONCRETE_MID });
+  out.containers.push({ x, y: y0 + plinthH * 0.5, z, yaw, sx: 2.8, sy: plinthH, sz: 2.8, color: colMid });
 
   // Main column shaft + recessed vertical shadow flutes
-  out.containers.push({ x, y: shaftY, z, yaw, sx: 2.2, sy: shaftH, sz: 2.2, color: CONCRETE_LIGHT });
+  out.containers.push({ x, y: shaftY, z, yaw, sx: 2.2, sy: shaftH, sz: 2.2, color: colLight });
   const cos = Math.cos(yaw);
   const sin = Math.sin(yaw);
   for (const s of [-0.72, 0.72]) {
@@ -106,7 +111,7 @@ export function emitViaductPier(
     sx: capW * 0.68,
     sy: capH * 0.52,
     sz: 2.4,
-    color: CONCRETE_MID,
+    color: colMid,
   });
   out.containers.push({
     x,
@@ -116,7 +121,7 @@ export function emitViaductPier(
     sx: capW,
     sy: capH * 0.52,
     sz: 2.6,
-    color: CONCRETE_LIGHT,
+    color: colLight,
   });
 
   // Elastomeric bearing pads under the box girder

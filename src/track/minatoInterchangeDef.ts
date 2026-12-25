@@ -314,6 +314,7 @@ function buildMinatoInterchangeTrack(): NetworkRouteDefinition {
   edges.push({
     id: 's2cUpperCollector',
     profile: 'interchange13',
+    barrierTheme: 'shuto',
     profileKeys: [
       { u: 0, profile: 'interchange13' },
       { u: 8, profile: 'dockApron18' },
@@ -381,6 +382,7 @@ function buildMinatoInterchangeTrack(): NetworkRouteDefinition {
       id: 'portFlyover',
       profile: 'flyover11',
       slabThickness: 1.0,
+      barrierTheme: 'shuto',
       district: 'industrial',
       plan: flyoverMid.plan,
       vertical: {
@@ -419,6 +421,7 @@ function buildMinatoInterchangeTrack(): NetworkRouteDefinition {
       profile: 'railYard14',
       slabThickness: 1.0,
       district: 'industrial',
+      surfaceOverlay: 'freightRails',
       plan: railYardMid.plan,
       vertical: {
         startY: 18.0,

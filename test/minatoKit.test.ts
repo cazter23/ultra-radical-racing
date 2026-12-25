@@ -1,3 +1,5 @@
+import { terminalUse } from '../src/render/districtPasses/minatoTerminals';
+import { checkSceneryCoverage } from './sceneryCoverage';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Harbour } from '../src/render/harbourArt';
@@ -5,6 +7,7 @@ import { emitMinatoLogistics } from '../src/render/districtPasses/minatoLogistic
 import { createCityBatches } from '../src/render/cityKit';
 import { planNetworkCity, polygonSignedDistance } from '../src/render/cityPlan';
 import { emitMinatoKit, reserveMinato } from '../src/render/minatoKit';
+import { minatoCustomsCars, minatoSpectators } from '../src/render/districtPasses/minatoInterchange';
 import { createMinatoMotionRig } from '../src/render/minatoMotion';
 import { createNetworkDecor } from '../src/render/networkDecor';
 import { MINATO_RADAR_Y, MINATO_TOWER_X, MINATO_TOWER_Z } from '../src/render/districtPasses/minatoCommon';
@@ -87,6 +90,18 @@ describe('C3 Milestone 2: Minato Freight & Interchange daylight harbour art kit 
 
   afterEach(() => {
     while (disposables.length) disposables.pop()!.dispose();
+  });
+
+  it('keeps the quay canyon and mixes distinct port uses outside it', () => {
+    const uses = (x:number,z:number) => Array.from({length:1000},(_,seed)=>terminalUse(x,z,seed));
+    expect(new Set(uses(0,380))).toEqual(new Set(['cargo']));
+    expect(uses(240,270).filter(use=>use==='fuel').length).toBeGreaterThan(500);
+    expect(uses(40,-240)).toContain('cold');
+    expect(uses(-200,290)).toContain('workshop');
+    expect(uses(25,-70)).toContain('office');
+    const cargo = uses(45,90).filter(use=>use==='cargo').length;
+    expect(cargo).toBeGreaterThanOrEqual(350);
+    expect(cargo).toBeLessThanOrEqual(500);
   });
 
   it('keeps loading bays and parked freight clear of the live siding and harbour on both presets', () => {
@@ -204,6 +219,16 @@ describe('C3 Milestone 2: Minato Freight & Interchange daylight harbour art kit 
     for (const low of [false, true]) {
       const batches = createCityBatches();
       emitMinatoKit(batches, route, low, plan);
+      checkSceneryCoverage(route, plan, batches, {
+        minAtlasTiles: 22,
+        maxAtlasHeightPx: 4096,
+        forbidShinkaiSigns: true,
+        decorPlan: decor.plan,
+        minParkedCars: 14,
+        parkedCarsCount: minatoCustomsCars(route).length,
+        minSpectators: low ? 0 : 48,
+        spectatorsCount: minatoSpectators(route, low).length,
+      });
       expect(batches.customMeshes.length).toBeLessThanOrEqual(4);
       expect(batches.customMeshes.length).toBe(2);
       expect(batches.signs.length).toBeGreaterThan(20); // backed corner chevrons across R <= 45 m corners

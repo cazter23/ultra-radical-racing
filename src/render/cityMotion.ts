@@ -7,14 +7,7 @@ import type { CityDecorator, StartArea } from '../track/route';
 import type { NetworkRoute } from '../track/NetworkRoute';
 import type { NetworkCityPlan, PlanFrame } from './cityPlanning';
 import { createShinkaiCityActivity, type CityActivityRig } from './cityActivity';
-import { createArashiMotionRig } from './arashiMotion';
-import { createKuroganeMotionRig } from './kuroganeMotion';
-import { createMinatoMotionRig } from './minatoMotion';
-import { createYotsubaMotionRig } from './yotsubaMotion';
-import { createTatsumiMotionRig } from './tatsumiMotion';
-import { createSakuragiMotionRig } from './sakuragiMotion';
-import { createKazanMotionRig } from './kazanMotion';
-import { kuroganeGalleryFrames } from './districtPasses/kuroganeRidge';
+import { getLoadedCircuitArtPlugin, type CircuitArtPlugin } from './circuitArtRegistry';
 import { expresswayInfrastructure, tunnelSequenceIntensity } from './smartInfrastructure';
 import { gridLights, gridSignal, type StartPose } from './startFestival';
 import { createShinkaiTransitRig, type TransitRig } from './transitArt';
@@ -118,44 +111,37 @@ export function cityMotion(
   plan: NetworkCityPlan,
   low: boolean,
   start: StartPose,
-  options: { decorator?: CityDecorator; area?: StartArea; waterY?: number; skywayEdgeId?: string; route?: NetworkRoute } = {},
+  options: {
+    decorator?: CityDecorator;
+    artPlugin?: CircuitArtPlugin;
+    area?: StartArea;
+    waterY?: number;
+    skywayEdgeId?: string;
+    route?: NetworkRoute;
+  } = {},
 ) {
   const tunnelWaves: TunnelWave[] = [];
   const state: CityAnimationState = { clock: { value: 0 }, parked: [], lights: gridLights(start), tunnelWaves };
   group.add(state.lights.mesh);
   const { decorator, area, waterY = -1.8, skywayEdgeId, route } = options;
   const shinkai = decorator === 'shinkai-bay';
+  const plugin = options.artPlugin ?? getLoadedCircuitArtPlugin(decorator);
   if (shinkai) {
     state.transit = createShinkaiTransitRig(group, plan, low, skywayEdgeId);
     if (!low) state.activity = createShinkaiCityActivity(group, plan, state.clock, area, start.z, waterY);
-  } else if (decorator === 'kurogane-ridge' && route) {
-    state.transit = createKuroganeMotionRig(group, route, low);
-    const galleryFrames = kuroganeGalleryFrames(route);
-    if (galleryFrames.length >= 2) tunnelWaves.push(tunnelWave(group, galleryFrames, low, false));
-  } else if (decorator === 'minato-interchange' && route) {
-    state.transit = createMinatoMotionRig(group, route, low);
-  } else if (decorator === 'arashi-dam' && route) {
-    state.transit = createArashiMotionRig(group, route, low);
-    state.tunnelWarm = true;
-  } else if (decorator === 'yotsuba-metro' && route) {
-    state.transit = createYotsubaMotionRig(group, route, low);
-  } else if (decorator === 'tatsumi-wangan' && route) {
-    state.transit = createTatsumiMotionRig(group, route, low);
-  } else if (decorator === 'sakuragi-canal' && route) {
-    state.transit = createSakuragiMotionRig(group, route, low);
-  } else if (decorator === 'kazan-steelworks' && route) {
-    state.transit = createKazanMotionRig(group, route, low);
-    state.tunnelWarm = true;
+  } else if (plugin && route) {
+    if (plugin.createMotionRig) state.transit = plugin.createMotionRig(group, route, low);
+    if (plugin.warmTunnelLighting) state.tunnelWarm = true;
+    const extraFrames = plugin.extraTunnelFrames?.(route);
+    if (extraFrames && extraFrames.length >= 2) tunnelWaves.push(tunnelWave(group, extraFrames, low, false));
   }
-  const arashi = decorator === 'arashi-dam';
-  const kazan = decorator === 'kazan-steelworks';
   for (const tunnel of plan.tunnels) {
     if (!tunnel.authored || tunnel.frames.length < 2) continue;
     if (shinkai && tunnel.edgeId === skywayEdgeId && !state.tunnel) {
       state.tunnel = tunnel.frames;
       expresswayInfrastructure(group, tunnel.frames, state.clock, low);
     } else {
-      tunnelWaves.push(tunnelWave(group, tunnel.frames, low, !(arashi && tunnel.edgeId === 'damTunnelWest') && !(kazan && tunnel.edgeId === 'slagTunnel')));
+      tunnelWaves.push(tunnelWave(group, tunnel.frames, low, !tunnel.customLights));
     }
   }
   return state;

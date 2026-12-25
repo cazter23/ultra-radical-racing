@@ -1,3 +1,4 @@
+import { checkSceneryCoverage } from './sceneryCoverage';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { createCityBatches } from '../src/render/cityKit';
@@ -8,6 +9,7 @@ import {
   kazanSlagTunnelFrames,
 } from '../src/render/districtPasses/kazanCommon';
 import { emitKazanKit, reserveKazan } from '../src/render/kazanKit';
+import { kazanSpectators, kazanYardCars } from '../src/render/districtPasses/kazanDistrict';
 import { createKazanMotionRig } from '../src/render/kazanMotion';
 import { LOOK_PRESET_IDS } from '../src/render/lookPresets';
 import { createNetworkDecor } from '../src/render/networkDecor';
@@ -183,6 +185,17 @@ describe('C8 Milestone 2: Kazan Steelworks & Quarry dusk art kit, clearances, mo
     for (const low of [false, true]) {
       const batches = createCityBatches();
       emitKazanKit(batches, route, low, plan);
+      checkSceneryCoverage(route, plan, batches, {
+        checkFlanks: true,
+        minAtlasTiles: 18,
+        maxAtlasHeightPx: 4096,
+        forbidShinkaiSigns: true,
+        decorPlan: decor.plan,
+        minParkedCars: 12,
+        parkedCarsCount: kazanYardCars(route).length,
+        minSpectators: low ? 0 : 32,
+        spectatorsCount: kazanSpectators(route, low).length,
+      });
       expect(batches.customMeshes.length).toBeLessThanOrEqual(4);
       expect(batches.customMeshes.length).toBeGreaterThanOrEqual(3);
       expect(batches.gantrySigns.length).toBe(2); // J1_FURNACE_SPLIT fork gantry
@@ -194,6 +207,14 @@ describe('C8 Milestone 2: Kazan Steelworks & Quarry dusk art kit, clearances, mo
         expect(m.userData.disposeMaterial).toBe(true);
         verts.push(m.geometry.attributes.position.count);
         if (m.name === 'kazan-structures') {
+          // Look down into the yard between S1 and S2b, excluding the ridge and distant mills.
+          const p=m.geometry.attributes.position;
+          const bays=new Set<number>();
+          for (let i=0;i<p.count;i++) {
+            const x=p.getX(i), z=p.getZ(i);
+            if (x>85 && x<276 && Math.abs(z+0.86*x+248)<9 && p.getY(i)>12) bays.add(Math.floor(x/24));
+          }
+          expect(bays.size).toBeGreaterThanOrEqual(7);
           const uv = m.geometry.attributes.uv;
           for (let i = 0; i < uv.count; i++) {
             if (uv.getY(i) < 0 || uv.getY(i) > 1) throw new Error('atlas V out of range');

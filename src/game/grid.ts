@@ -16,7 +16,7 @@ export function gridSlot(k: number, total: number, startS: number, humanCount = 
   const lane = col ? 4.5 : -4.5;
   const humans = Math.max(1, Math.min(total, humanCount));
   const isPlayer = humans === 1 ? k === total - 1 : k >= total - humans;
-  const denom = humans === 1 ? AI.count : Math.max(AI.count, total - humans);
+  const denom = Math.max(AI.count, total - humans);
   return {
     s: startS - 14 - row * 12 - col * 6,
     lane,

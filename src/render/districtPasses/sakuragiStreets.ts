@@ -1,19 +1,15 @@
-// S0, S1, S2 & S3 District Pass for Course 7 ("Sakuragi Old Town & Canal"):
-// - S0: Sakuragi Tram Avenue — parallel West streetcar track bed, overhead heritage tramway catenary poles & wires,
-//       Start/Finish brick-and-iron arch portal (`SAKURAGI_START`), and sunlit East old-town shopfronts
-// - S1: Old-Town Shop Alley (`s1OldTownEast`) — warm cream & terracotta 2-3 storey shophouses with pitched slate eaves
-// - S2: Legal Split #1 (`marketSplit`) — J3 overhead split portal (`MARKET_LEFT` / `MARKET_RIGHT`) + divider prow,
-//       covered-awning timber-and-steel Market Arcade sun-canopy over `marketArcade`, and open granite seawall
-//       promenade along `canalEmbankment`
-// - S3: Red-Brick Warehouse Link (`s3WarehouseLink`) — historic red-brick canal warehouses along the southbound run
-// Pure Node-safe geometry batched into the shared Harbour mesh + CityBatches.
+import { shop } from './sakuragiDistrict';
+import { CREWS } from '../../car/crews';
 import type { NetworkRoute } from '../../track/NetworkRoute';
 import { glow } from '../../track/trackMesh';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
 import type { Harbour } from '../harbourArt';
+import type { DisplayCar } from '../meetCars';
+import type { KuroganeFigure } from './kuroganePaddock';
 import { RENDER } from '../renderConfig';
+import { emitRoadsideStrip, isClearOfRouteEnvelope } from '../roadsideKit';
 import {
   headingOf,
   isClearOfSakuragiRoads,
@@ -93,7 +89,6 @@ function addTramAvenue(h: Harbour, batches: CityBatches, route: NetworkRoute, lo
   });
 
   // 4. Sunlit East Old-Town Shopfront Row flanking S0 (`x = +15.8 m`, `z = -182..-26`)
-  const shopSigns = ['SHOP_A', 'SHOP_B', 'SHOP_C'] as const;
   const walls = [P.creamPlaster, P.limestoneWarm, P.redBrick, P.creamPlaster] as const;
   const awnings = [P.awningCoral, P.awningTeal, P.terracotta, P.awningCream] as const;
   const step = low ? 26 : 17;
@@ -107,7 +102,7 @@ function addTramAvenue(h: Harbour, batches: CityBatches, route: NetworkRoute, lo
     h.box(0, hBld + 0.4, 0, 7.8, 0.8, w + 0.4, P.slateRoof);
     h.box(-3.65, 1.9, 0, 0.22, 2.4, w - 2.0, P.warmWindow);
     h.box(-4.35, 3.85, 0, 1.6, 0.26, w - 0.6, awnings[idx % awnings.length]);
-    h.panel(-3.68, 4.95, 0, Math.min(8.6, w - 2.0), 1.35, shopSigns[idx % shopSigns.length], 0xffffff, -Math.PI * 0.5);
+    shop(h,-3.6,-1,w,hBld,idx,low);
     idx++;
   }
 }
@@ -116,7 +111,6 @@ function addTramAvenue(h: Harbour, batches: CityBatches, route: NetworkRoute, lo
 function addOldTownAlley(h: Harbour, route: NetworkRoute, low: boolean): void {
   const s1 = route.edgeById('s1OldTownEast');
   if (!s1) return;
-  const shopSigns = ['SHOP_B', 'SHOP_A', 'SHOP_C'] as const;
   const walls = [P.creamPlaster, P.terracotta, P.limestoneWarm] as const;
   const step = low ? 22 : 14;
   let idx = 0;
@@ -131,7 +125,7 @@ function addOldTownAlley(h: Harbour, route: NetworkRoute, low: boolean): void {
       const cz = f.z + f.rz * side * bodyLat;
       if (!isClearOfSakuragiRoads(route, cx, 2.0, cz, depth * 0.5 + 1.4, 6.0)) continue;
       const lxSign = -side;
-      const faceYaw = side < 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
+
       const w = step - 1.5;
       const hBld = 7.6 + (idx % 3) * 2.0;
       h.at(f.x, f.z, yaw);
@@ -139,7 +133,7 @@ function addOldTownAlley(h: Harbour, route: NetworkRoute, low: boolean): void {
       h.box(lxSign * bodyLat, hBld + 0.35, 0, depth + 0.6, 0.7, w + 0.4, P.slateRoof);
       h.box(lxSign * (outer + 2.35), 1.85, 0, 0.2, 2.2, w - 1.8, P.warmWindow);
       h.box(lxSign * (outer + 1.65), 3.75, 0, 1.5, 0.24, w - 0.6, idx % 2 === 0 ? P.awningCoral : P.awningTeal);
-      h.panel(lxSign * (outer + 2.32), 4.85, 0, Math.min(7.8, w - 1.6), 1.3, shopSigns[idx % shopSigns.length], 0xffffff, faceYaw);
+      shop(h,lxSign*(outer+2.4),side,w,hBld,idx+7,low);
       idx++;
     }
   }
@@ -183,18 +177,18 @@ function addMarketSplitDistrict(h: Harbour, batches: CityBatches, route: Network
     );
   }
 
-  // 2. Covered-Awning Sunlit Market Arcade Canopy spanning `marketArcade` (`u = 16..156 m`, underside y = 6.9 m!)
+  // 2. Covered Shotengai Vaulted Glass-and-Iron Market Arcade spanning `marketArcade` (`u = 16..156 m`, clear y >= 7.0 m)
   const arcade = route.edgeById('marketArcade');
   if (arcade) {
     const step = low ? 18 : 11;
-    const awningCols = [P.awningCream, P.awningCoral, P.awningCream, P.awningTeal] as const;
+    const awningCols = [P.awningCoral, P.awningTeal, P.awningCream, P.terracotta] as const;
     let idx = 0;
     for (let u = 16; u <= arcade.length - 14; u += step) {
       const f = edgeFrame(arcade, u, 0.56, 0.56);
       const yaw = headingOf(f.tx, f.tz);
       const leftPost = f.leftOuter + 0.95;
       const rightPost = f.rightOuter + 0.95;
-      const clearY = 7.0;
+      const clearY = 7.1;
       const pLX = f.x - f.rx * leftPost;
       const pLZ = f.z - f.rz * leftPost;
       const pRX = f.x + f.rx * rightPost;
@@ -207,32 +201,49 @@ function addMarketSplitDistrict(h: Harbour, batches: CityBatches, route: Network
       }
 
       h.at(f.x, f.z, yaw);
-      h.box(leftPost, clearY * 0.5, 0, 0.42, clearY + 0.3, 0.42, P.timberWarm);
-      h.box(-rightPost, clearY * 0.5, 0, 0.42, clearY + 0.3, 0.42, P.timberWarm);
-      // Gently arched timber-and-steel roof truss + sunlit fabric awning louvers (`y = 7.05..7.95 m`)
-      h.beam([leftPost, clearY, 0], [0, clearY + 1.05, 0], 0.26, P.timberWarm, 0.34);
-      h.beam([-rightPost, clearY, 0], [0, clearY + 1.05, 0], 0.26, P.timberWarm, 0.34);
-      const clothW = leftPost + rightPost - 1.2;
-      h.box(0, clearY + 0.72, 0, clothW, 0.14, step * 0.56, awningCols[idx % awningCols.length]);
-      if (!low) {
-        // Hanging warm paper lantern glow under every other arcade truss (y = 6.65 m, clear of cars)
-        if (idx % 2 === 0) {
+      // Heritage cast-iron fluted arcade columns with granite plinths & side corbel brackets
+      for (const px of [leftPost, -rightPost]) {
+        h.box(px, 0.55, 0, 0.72, 1.1, 0.72, P.graniteMid);
+        h.box(px, clearY * 0.5, 0, 0.42, clearY + 0.2, 0.42, P.ironDark);
+        h.box(px, clearY - 0.15, 0, 0.62, 0.34, 0.62, P.trussTeal);
+      }
+      // Arched shotengai iron truss ribs + pitched vaulted skylight glass roof panels (y = 7.1..9.3 m)
+      const halfSpan = (leftPost + rightPost) * 0.5;
+      const midX = (leftPost - rightPost) * 0.5;
+      const apexY = clearY + 2.15;
+      h.beam([leftPost, clearY, 0], [midX + halfSpan * 0.48, clearY + 1.45, 0], 0.24, P.trussTeal, 0.32);
+      h.beam([midX + halfSpan * 0.48, clearY + 1.45, 0], [midX, apexY, 0], 0.24, P.trussTeal, 0.32);
+      h.beam([-rightPost, clearY, 0], [midX - halfSpan * 0.48, clearY + 1.45, 0], 0.24, P.trussTeal, 0.32);
+      h.beam([midX - halfSpan * 0.48, clearY + 1.45, 0], [midX, apexY, 0], 0.24, P.trussTeal, 0.32);
+      // Horizontal lower tie-chord + decorative festival cross-valance
+      h.box(midX, clearY + 0.22, 0, halfSpan * 1.92, 0.18, 0.22, P.ironDark);
+      // Pitched glazed skylight bay & solid shaded cornice eaves (replaces flat dark box!)
+      h.beam([leftPost - 0.2, clearY + 0.28, 0], [midX, apexY - 0.08, 0], 0.12, P.glassSky, step * 0.72);
+      h.beam([-rightPost + 0.2, clearY + 0.28, 0], [midX, apexY - 0.08, 0], 0.12, P.glassSky, step * 0.72);
+      h.box(midX, apexY + 0.12, 0, 0.46, 0.36, step + 0.3, P.trussTeal);
+      // Colored cloth market bunting stripe along eaves
+      h.box(leftPost - 0.3, clearY + 0.12, 0, 0.16, 0.55, step * 0.85, awningCols[idx % awningCols.length]);
+      h.box(-rightPost + 0.3, clearY + 0.12, 0, 0.16, 0.55, step * 0.85, awningCols[(idx + 1) % awningCols.length]);
+      if (!low && idx % 2 === 0) {
+        // Warm glowing shotengai pendant lanterns suspended from arch chord (y = 6.65 m, clear of cars)
+        for (const ox of [-2.4, 2.4]) {
           batches.glow.push({
-            x: f.x, y: clearY - 0.25, z: f.z, yaw, sx: 0.42, sy: 0.48, sz: 0.42,
-            color: cityAccent(P.amberLamp, RENDER.neonBrightness * 0.95, f.x, f.z),
+            x: f.x + f.rx * ox, y: clearY - 0.32, z: f.z + f.rz * ox, yaw, sx: 0.42, sy: 0.52, sz: 0.42,
+            color: cityAccent(P.amberLamp, RENDER.neonBrightness * 1.05, f.x + ox, f.z),
           });
         }
       }
 
       // Flanking East old-town market stalls/shops (`side = +1`, local -X) outside `marketArcade`
-      const shopLat = f.rightOuter + 5.2;
+      const shopLat = f.rightOuter + 6.9;
       const sx = f.x + f.rx * shopLat;
       const sz = f.z + f.rz * shopLat;
       if (idx % 2 === 0 && isClearOfSakuragiRoads(route, sx, 2.0, sz, 4.2, 6.0)) {
         h.at(f.x, f.z, yaw);
         h.box(-shopLat, 4.2, 0, 5.6, 8.4, step * 1.45, idx % 4 === 0 ? P.creamPlaster : P.limestoneWarm);
         h.box(-shopLat, 8.65, 0, 6.2, 0.55, step * 1.5, P.slateRoof);
-        h.box(-(f.rightOuter + 2.35), 1.9, 0, 0.18, 2.2, step * 1.1, P.warmWindow);
+        shop(h,-(f.rightOuter+4.1),1,Math.min(17,step*1.45),8.4,idx/2,low,true);
+        h.box(-(f.rightOuter + 4.05), 1.9, 0, 0.18, 2.2, step * 1.1, P.warmWindow);
       }
       idx++;
     }
@@ -286,7 +297,7 @@ function addBrickWarehouses(h: Harbour, route: NetworkRoute, low: boolean): void
       const lxSign = -side;
       const faceYaw = side < 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
       const w = step - 2.6;
-      const hWh = 10.2 + (idx % 2) * 2.2;
+      const hWh = [10.2,12.4,14.6,10.2,12.4][idx%5];
 
       h.at(f.x, f.z, yaw);
       h.box(lxSign * bodyLat, hWh * 0.5, 0, depth, hWh, w, idx % 2 === 0 ? P.redBrick : P.redBrickDark);
@@ -298,10 +309,64 @@ function addBrickWarehouses(h: Harbour, route: NetworkRoute, low: boolean): void
       const faceX = lxSign * (outer + 3.15);
       h.box(faceX, 2.4, 0, 0.22, 3.4, w - 3.6, P.ironDark);
       h.box(faceX, 6.6, 0, 0.22, 1.6, w - 3.2, P.warmWindow);
-      if (idx % 2 === 0) {
-        h.panel(lxSign * (outer + 3.10), 8.6, 0, Math.min(11.5, w - 3.0), 1.65, 'WAREHOUSE', 0xffffff, faceYaw);
+      h.panel(faceX+side*0.18,2.54,0,w-2,3.9,'LOBBY_'+['DOCK 04','CANAL ROAST','KURA  STUDIO','RED  BRICK','SEN  MARKET','PIER  06'][idx%6],0xffffff,faceYaw);
+      h.panel(faceX+side*0.18,6.43,0,w-1,3.4,idx%3 ? 'FACADE_brick_wide' : 'FACADE_office_wide',0xffffff,faceYaw);
+      h.box(faceX+side*0.8,4.59,0,1.9,0.25,w-0.3,idx%3===1 ? P.awningTeal : P.ironDark);
+      for (let z=-w/2+0.6;z<w/2;z+=4) h.box(faceX+side*0.3,hWh/2,z,0.7,hWh,0.46,P.graniteMid);
+      if (idx%3===0) {
+        h.panel(faceX+side*0.72,8.98,0,9.4,1.48,'WAREHOUSE',0xffffff,faceYaw);
+        h.box(faceX+side*0.49,8.98,0,0.42,1.6,9.6,P.ironDark);
+      } else if (idx%3===1) {
+        // A timber loading loft with projecting ridge and exposed hoist.
+        h.box(faceX+side*0.5,hWh-1.7,0,1.28,3.4,5.5,P.timberWarm);
+        h.box(faceX+side*1.2,hWh-1.7,0,0.2,2.9,3.4,P.ironDark);
+        h.box(faceX+side*1.3,hWh+0.24,0,3.4,0.42,0.38,P.timberWarm);
+        h.box(faceX+side*2.8,hWh-1,0,0.1,2.5,0.12,P.ironDark);
+      } else {
+        for (const end of [-1,1]) {
+          h.panel(faceX+side*0.74,9.1,end*w/4,5.8,1.68,'BOARD_'+(idx%12),0xffffff,faceYaw);
+          h.box(faceX+side*0.48,9.1,end*w/4,0.5,1.87,6,P.timberWarm);
+        }
+      }
+      for (const end of [-1,1]) {
+        h.panel(lxSign*bodyLat,5.9,end*(w/2+0.08),depth-0.8,7.4,'FACADE_brick_small',0xffffff,end<0 ? Math.PI : 0);
       }
       idx++;
+    }
+  }
+}
+
+/** Dresses protected straight-road sidewalks behind solid barriers with granite planters, bollards & benches. */
+function addPlazaDressing(h: Harbour, route: NetworkRoute, low: boolean): void {
+  const s3 = route.edgeById('s3WarehouseLink');
+  if (!s3) return;
+  const junctions = route.junctions;
+  const clearOfJunctions = (wx: number, wz: number) =>
+    junctions.every(j => Math.hypot(wx - j.cx, wz - j.cz) >= 28);
+
+  const step = low ? 38 : 26;
+  for (let u = 240; u <= s3.length - 74; u += step) {
+    const f = edgeFrame(s3, u, 0.56, 0.56);
+    const yaw = headingOf(f.tx, f.tz);
+    for (const side of [-1, 1] as const) {
+      const lat = (side < 0 ? f.leftOuter : f.rightOuter) + 1.65;
+      const wx = f.x + f.rx * side * lat;
+      const wz = f.z + f.rz * side * lat;
+      if (!clearOfJunctions(wx, wz)) continue;
+      if (!isClearOfSakuragiRoads(route, wx, 0.5, wz, 1.35, 3.6)) continue;
+      h.at(wx, wz, yaw);
+      // Moulded granite planter bed + low clipped hedge + heritage iron bollards tucked behind barrier
+      h.box(0, 0.34, 0, 1.2, 0.68, 3.8, P.graniteLight);
+      h.box(0, 0.72, 0, 0.9, 0.42, 3.3, P.foliageGreen);
+      for (const bz of [-2.4, 2.4]) {
+        h.cylinder(0, 0.42, bz, 0.22, 0.84, P.ironDark);
+        h.cylinder(0, 0.88, bz, 0.26, 0.14, P.brassTrim);
+      }
+      if (!low && Math.floor(u / step) % 2 === 0) {
+        // Timber-and-iron old-town bench tucked beside planter
+        h.box(side * 0.1, 0.46, 3.4, 0.52, 0.12, 1.6, P.timberWarm);
+        for (const lz of [2.75, 4.05]) h.box(side * 0.1, 0.22, lz, 0.48, 0.44, 0.12, P.ironDark);
+      }
     }
   }
 }
@@ -317,4 +382,105 @@ export function emitSakuragiStreets(
   addOldTownAlley(h, route, low);
   addMarketSplitDistrict(h, batches, route, low);
   addBrickWarehouses(h, route, low);
+  addPlazaDressing(h, route, low);
+  // Heritage iron lantern posts & tree planters along S5 Drawbridge approaches, S6 Depot Hairpin & Canal Return
+  for (const [edgeId, side] of [
+    ['s5DrawbridgeJump', -1],
+    ['s5DrawbridgeJump', 1],
+    ['s6DepotHairpin', -1],
+    ['s6DepotHairpin', 1],
+    ['s6CanalReturn', -1],
+    ['s6CanalReturn', 1],
+  ] as const) {
+    const e = route.edgeById(edgeId);
+    if (!e) continue;
+    emitRoadsideStrip(h, batches, {
+      route, edge: e, fromU: 16, toU: e.length - 16, side,
+      theme: 'oldTown', low, spacing: low ? 34 : 22, seed: 71 + (side > 0 ? 1 : 0),
+    });
+  }
+}
+
+/** Street-parked heritage/tuner cars tucked cleanly across S0 Tram Ave, S3 Warehouses & S6 Depot/Canal bays (12+ cars). */
+export function sakuragiStreetCars(route: NetworkRoute): DisplayCar[] {
+  const [apex, redshift, pixel] = CREWS;
+  const models = ['kanjo-r', 'shinkai-rs', 'breaker-gt', 'velox-gt', 'solstice-lm', 'apex-v8'] as const;
+  const crews = [pixel, apex, redshift] as const;
+  const cars: DisplayCar[] = [];
+  const anchors: readonly [string, number, -1 | 1][] = [
+    ['s0TramAve', 42, 1],
+    ['s0TramAve', 74, 1],
+    ['s0TramAve', 106, 1],
+    ['s0TramAve', 138, 1],
+    ['s3WarehouseLink', 64, -1],
+    ['s3WarehouseLink', 120, -1],
+    ['s3WarehouseLink', 180, 1],
+    ['s3WarehouseLink', 260, 1],
+    ['s3WarehouseLink', 320, -1],
+    ['s3WarehouseLink', 380, 1],
+    ['s6DepotHairpin', 32, 1],
+    ['s6DepotHairpin', 58, 1],
+    ['s6CanalReturn', 68, -1],
+    ['s6CanalReturn', 124, -1],
+    ['s6CanalReturn', 188, 1],
+    ['s6CanalReturn', 244, 1],
+  ];
+  anchors.forEach(([edgeId, u, side], i) => {
+    const e = route.edgeById(edgeId);
+    if (!e) return;
+    const f = edgeFrame(e, Math.min(e.length - 10, u), 0.56, 0.56);
+    if (f.y > 1.2 || f.y < -1.0) return;
+    const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 3.1);
+    const wx = f.x + f.rx * lat;
+    const wz = f.z + f.rz * lat;
+    if (!isClearOfRouteEnvelope(route, wx, f.y + 0.4, wz, 1.9, 4.5)) return;
+    cars.push({
+      x: wx,
+      y: f.y + 0.08,
+      z: wz,
+      yaw: headingOf(f.tx, f.tz),
+      crew: crews[i % crews.length],
+      modelId: models[i % models.length],
+      wing: i % 3 === 0 ? 'gt' : 'ducktail',
+      groupKey: `sakuragi-street-${i % 3}`,
+    });
+  });
+  return cars;
+}
+
+/** Spectators, shoppers & canal strollers across Tram Ave, Market Arcade, Warehouses & Tram Depot (empty on gfx=low). */
+export function sakuragiSpectators(route: NetworkRoute, low: boolean): KuroganeFigure[] {
+  if (low) return [];
+  const poses: KuroganeFigure['pose'][] = ['stand', 'cheer', 'film', 'lean', 'point'];
+  const list: KuroganeFigure[] = [];
+  const clusters: readonly [string, number, number, -1 | 1, number][] = [
+    ['s0TramAve', 26, 186, 1, 18],
+    ['marketArcade', 22, 148, 1, 14],
+    ['canalEmbankment', 22, 166, -1, 14],
+    ['s3WarehouseLink', 240, 420, 1, 12],
+    ['s6DepotHairpin', 20, 88, 1, 10],
+    ['s6CanalReturn', 60, 260, -1, 12],
+  ];
+  let idx = 0;
+  for (const [edgeId, u0, u1, side, count] of clusters) {
+    const e = route.edgeById(edgeId);
+    if (!e) continue;
+    for (let k = 0; k < count; k++) {
+      const u = u0 + ((u1 - u0) * k) / Math.max(1, count - 1);
+      const f = edgeFrame(e, Math.min(e.length - 4, u), 0.56, 0.56);
+      if (f.y > 1.5 || f.y < -1.0) continue;
+      const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 2.1 + (k % 2) * 0.8);
+      const wx = f.x + f.rx * lat;
+      const wz = f.z + f.rz * lat;
+      if (!isClearOfRouteEnvelope(route, wx, f.y + 0.4, wz, 1.3, 3.8)) continue;
+      list.push({
+        x: wx,
+        y: f.y + 0.12,
+        z: wz,
+        yaw: headingOf(f.tx, f.tz) + (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5) + ((k % 3) - 1) * 0.16,
+        pose: poses[idx++ % poses.length],
+      });
+    }
+  }
+  return list;
 }

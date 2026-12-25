@@ -14,6 +14,7 @@ import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
 import type { Harbour } from '../harbourArt';
 import { RENDER } from '../renderConfig';
+import { createWaterMaterial } from '../waterShader';
 import {
   headingOf,
   isClearOfSakuragiRoads,
@@ -224,18 +225,42 @@ function addDrawbridgeAndTramDepot(h: Harbour, batches: CityBatches, route: Netw
       h.at(f.x, f.z, yaw);
       for (const side of [-1, 1]) {
         const px = side * halfSpan;
-        // Granite bascule pier plinth + red-brick shaft + glazed bridge-keeper control cabin + verdigris hip roof
-        h.box(px, 3.0, 0, 3.4, 6.0, 3.8, P.graniteMid);
-        h.box(px, 9.0, 0, 2.8, 6.4, 3.2, P.redBrick);
-        h.box(px, 13.4, 0, 3.2, 2.6, 3.6, P.creamPlaster);
-        h.box(px, 13.4, 0, 3.35, 1.35, 2.6, P.glassSky);
-        h.box(px, 15.2, 0, 3.6, 1.1, 4.0, P.verdigris);
-        h.box(px, 16.3, 0, 2.0, 1.2, 2.2, P.verdigris);
-        h.cylinder(px, 17.5, 0, 0.16, 1.5, P.brassTrim);
+        // Stepped rusticated granite pier plinth + moulded coping stone
+        h.box(px, 2.7, 0, 3.8, 5.4, 4.2, P.graniteDark);
+        h.box(px, 5.55, 0, 4.1, 0.45, 4.5, P.graniteLight);
+        // Red-brick shaft with corner granite quoins & inset arched tall windows
+        h.box(px, 8.9, 0, 2.9, 6.2, 3.3, P.redBrick);
+        for (const qx of [-1.42, 1.42]) {
+          for (const qz of [-1.62, 1.62]) {
+            h.box(px + qx, 8.9, qz, 0.36, 6.1, 0.36, P.graniteLight);
+          }
+        }
+        h.box(px, 8.8, 0, 3.04, 3.1, 1.4, P.ironDark);
+        h.box(px, 8.8, 0, 3.08, 2.7, 1.08, P.warmWindow);
+        h.box(px, 8.8, 0, 1.35, 3.1, 3.44, P.ironDark);
+        h.box(px, 8.8, 0, 1.05, 2.7, 3.48, P.warmWindow);
+        // Bracketed cantilevered observation balcony & cast-iron handrail
+        h.box(px, 12.15, 0, 4.2, 0.32, 4.6, P.graniteLight);
+        for (const bs of [-1, 1]) {
+          h.box(px, 12.75, bs * 2.15, 4.1, 0.14, 0.14, P.ironDark);
+          h.box(px + bs * 1.95, 12.75, 0, 0.14, 0.14, 4.4, P.ironDark);
+          for (const bz of [-2.0, -0.7, 0.7, 2.0]) h.box(px + bs * 1.95, 12.5, bz, 0.10, 0.65, 0.10, P.ironDark);
+        }
+        // Glazed bridge-keeper control cabin with mullioned corner posts & cornice
+        h.box(px, 13.55, 0, 3.05, 2.45, 3.45, P.creamPlaster);
+        h.box(px, 13.55, 0, 3.18, 1.55, 2.75, P.glassSky);
+        h.box(px, 13.55, 0, 2.45, 1.55, 3.58, P.glassSky);
+        for (const mx of [-1.52, 0, 1.52]) {
+          h.box(px + mx, 13.55, 0, 0.14, 1.75, 3.62, P.ironDark);
+        }
+        h.box(px, 14.88, 0, 3.75, 0.34, 4.15, P.trussTeal);
+        // Sloped pyramidal verdigris copper hip roof & brass lightning finial
+        h.cone(px, 16.05, 0, 4.2, 2.2, P.verdigris);
+        h.cylinder(px, 17.6, 0, 0.16, 1.6, P.brassTrim);
 
         // Glowing amber marine navigation beacon atop each tower
         batches.glow.push({
-          x: f.x - f.rx * px, y: 18.2, z: f.z - f.rz * px, yaw, sx: 0.45, sy: 0.45, sz: 0.45,
+          x: f.x - f.rx * px, y: 18.4, z: f.z - f.rz * px, yaw, sx: 0.45, sy: 0.45, sz: 0.45,
           color: glow(P.amberLamp, RENDER.neonBrightness * 1.35),
         });
       }
@@ -367,15 +392,15 @@ export function addSakuragiCanalWaterMesh(batches: CityBatches): void {
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
   geo.setIndex(idx);
 
-  const mat = new THREE.MeshStandardMaterial({
-    color: P.canalWater,
-    roughness: 0.16,
-    metalness: 0.32,
+  const { material: mat, syncUniforms } = createWaterMaterial('canal', {
+    flow: [0, 0.75],
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'sakuragi-canal-water';
   mesh.userData.disposeMaterial = true;
+  mesh.userData.noShadowCast = true;
   mesh.receiveShadow = true;
+  mesh.onBeforeRender = syncUniforms;
   batches.customMeshes.push(mesh);
 }
 

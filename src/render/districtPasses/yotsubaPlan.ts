@@ -70,7 +70,6 @@ export function applyYotsubaDistrictPass(ctx: Ctx): void {
   };
 
   const kept: PlannedBuilding[] = [];
-  let row1Count = 0;
   let styleIdx = 0;
 
   for (const b of plan.buildings) {
@@ -80,9 +79,6 @@ export function applyYotsubaDistrictPass(ctx: Ctx): void {
     if (b.cx < -190 || b.cx > 550 || b.cz < -540 || b.cz > 320) continue;
     if (area.suppressRects.some(r => footprintTouchesRect(b, r, 2))) continue;
     if (nearTrench(b.cx, b.cz)) continue;
-
-    // Keep row=0 street fronts tight & vivid, and keep two-thirds of row=1 for grounded urban depth
-    if (b.row === 1 && row1Count++ % 3 === 2) continue;
 
     let h = Math.min(b.h, 28);
     for (const cap of area.heightCaps) {

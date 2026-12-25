@@ -1,0 +1,563 @@
+/* Multiplayer Hub, Splitscreen Setup & Online Room Lobby */
+#shell aside.mp-card {
+  position: fixed;
+  left: auto;
+  right: 4vw;
+  top: 13vh;
+  width: min(44vw, 72vh);
+  max-height: 75vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2vh 1.6vw;
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--cyan);
+  display: grid;
+  gap: 1.3vh;
+  align-content: start;
+}
+#shell aside.mp-card div { display: block; grid-template-columns: none; border-bottom: 0; padding: 0 }
+#shell aside.mp-card .mp-advanced[hidden] { display: none }
+#shell aside.mp-card h2 { font-size: var(--item); color: var(--cyan) }
+#shell aside.mp-card .mp-note {
+  font-size: var(--small);
+  line-height: 1.38;
+  text-transform: none;
+  letter-spacing: 0;
+  opacity: .9;
+}
+#shell aside.mp-card .mp-roster { display: grid; gap: .9vh }
+#shell aside.mp-card .mp-player-row {
+  padding: .9vh 1vw;
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 3px solid var(--p-accent, var(--cyan));
+  display: grid;
+  gap: .6vh;
+}
+#shell aside.mp-card .mp-player-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8vw;
+  flex-wrap: wrap;
+}
+#shell aside.mp-card .mp-player-head small {
+  font-size: var(--micro);
+  text-transform: none;
+  letter-spacing: 0;
+  opacity: .8;
+}
+#shell aside.mp-card .mp-pbadge {
+  padding: .25vh .7vw;
+  background: var(--p-accent, var(--cyan));
+  color: var(--navy);
+  font: 800 italic var(--small)/1 var(--type);
+}
+#shell aside.mp-card .mp-player-opts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .6vw;
+}
+#shell aside.mp-card .mp-player-opts .option {
+  grid-template-columns: auto auto 1fr auto;
+  padding: .62vh .45vw;
+  gap: 0 .12vw;
+  font-size: var(--small);
+  min-width: 0;
+}
+#shell aside.mp-card .mp-player-opts .option b {
+  font-size: var(--micro);
+  opacity: .78;
+}
+#shell aside.mp-card .mp-player-opts .option span { font-size: var(--body); padding: 0 .12em }
+#shell aside.mp-card .mp-player-opts .option strong {
+  font-size: var(--small);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.split-setup .list { width: min(38vw, 54vh) }
+#shell.split-setup .option { padding: .85vh 1.1vw; font-size: var(--body) }
+#shell aside.mp-card .mp-status-pill,
+.mp-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .6vw;
+  padding: .55vh 1vw;
+  font-size: var(--small);
+  border: 1px solid var(--line);
+  background: rgba(7, 14, 24, 0.72);
+  width: max-content;
+}
+.mp-status-pill.ok { border-color: #7cff4d66; color: #7cff4d }
+.mp-status-pill.err { border-color: #ff246a88; color: #ff5b8d }
+#shell aside.mp-card .mp-field-row,
+.mp-field-row { display: grid; gap: .6vh }
+.mp-field-row label { font-size: var(--small); opacity: .82; letter-spacing: .08em }
+.mp-input {
+  font: 700 var(--value)/1 var(--type);
+  padding: .9vh 1vw;
+  background: rgba(5, 10, 18, 0.85);
+  color: var(--white);
+  border: 1px solid var(--line-cyan);
+  text-transform: uppercase;
+  outline: none;
+}
+.mp-input.lower { text-transform: none; font-size: var(--body) }
+.mp-input:focus { border-color: var(--cyan); box-shadow: 0 0 12px rgba(0, 229, 255, 0.25) }
+#shell aside.mp-card .mp-code-hero,
+.mp-code-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.2vh 1.2vw;
+  background: rgba(0, 229, 255, 0.08);
+  border: 1px solid var(--line-cyan);
+}
+.mp-code-hero strong { font: 800 italic var(--heading)/1 var(--type); letter-spacing: .12em; color: var(--cyan) }
+#shell aside.mp-card .mp-inline-actions,
+.mp-inline-actions { display: flex; gap: .8vw; flex-wrap: wrap }
+/* Multiplayer screen prints */
+#shell.mp-hub article { padding: 0; align-items: center; gap: 4vh }
+#shell.mp-hub h1 { border: none; padding: 0; margin: 0; font-size: 8vh }
+#shell.mp-hub .list { width: min(84vw, 150vh); grid-template-columns: repeat(2,1fr); gap: 3vw }
+#shell.mp-hub .list .mp-mode-btn {
+  --ink: #ff592c;
+  --paper: #fff1ce;
+  --paint: #ff4921;
+  padding: .55vh;
+  border: none;
+  background: var(--paper);
+  color: #0c1021;
+  text-align: left;
+  box-shadow: 0 1vh 2vh #0008;
+  transform: rotate(-2deg) scale(.94);
+  filter: saturate(.58) brightness(.8);
+  transition: transform 180ms ease-out, filter 180ms;
+  animation: none;
+}
+#shell.mp-hub .list .mp-mode-btn:last-child {
+  --ink: #2073fb;
+  --paper: #deeff7;
+  --paint: #38e5ff;
+  transform: rotate(2deg) scale(.94);
+}
+#shell.mp-hub .list .mp-mode-btn:is(:focus,.print-active) {
+  transform: scale(1.035);
+  filter: none;
+  outline: .45vh solid #faff43;
+  outline-offset: .55vh;
+}
+#shell.mp-hub .list button:focus::before { content: none }
+.duel-print { display: block; position: relative; overflow: hidden; background: var(--ink) }
+.duel-print svg { display: block; width: 100% }
+.duel-print svg { transition: transform 240ms ease-out }
+.mp-mode-btn.print-active .duel-print svg { transform: scale(1.025) }
+.duel-print::after {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(#08092638 .8px, transparent 1px) 0 0 / 4px 4px;
+}
+#shell.mp-hub .mp-mode-btn strong {
+  display: block; margin: 1vh 3% .5vh; font: italic 800 min(6vw,10vh)/.94 var(--type);
+  letter-spacing: -.035em;
+}
+#shell.mp-hub .mp-mode-btn small {
+  display: block; padding: .8vh 3%; background: #101326; color: var(--paper);
+  font-size: min(2.8vw, 3vh); letter-spacing: .12em;
+}
+#shell.mp-hub .battle-entry { font: 600 min(3vw, 3vh)/1 var(--type); letter-spacing: .13em; text-transform: uppercase }
+#shell aside.mp-card .mp-pill {
+  display: inline-block;
+  width: max-content;
+  padding: .3vh .75vw;
+  font-size: var(--micro);
+  font-weight: 700;
+  letter-spacing: .1em;
+  color: var(--yellow);
+  background: rgba(255, 207, 51, 0.12);
+  border: 1px solid rgba(255, 207, 51, 0.35);
+}
+#shell aside.mp-card .mp-subnote { color: var(--cyan); opacity: .88 }
+#shell aside.mp-card .mp-code-actions { display: flex; gap: .55vw; flex-wrap: wrap }
+#shell aside.mp-card .mp-code-actions button { padding: .65vh .95vw; font-size: var(--small) }
+#shell aside.mp-card .mp-track-preview {
+  display: grid;
+  grid-template-columns: 8.8vh 1fr;
+  align-items: center;
+  gap: 1vw;
+  padding: .9vh 1vw;
+  background: rgba(0, 229, 255, 0.06);
+  border: 1px solid var(--line);
+}
+#shell aside.mp-card .mp-track-svg {
+  width: 8.8vh;
+  height: 8.8vh;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 10, 18, 0.72);
+  border: 1px solid var(--line);
+}
+#shell aside.mp-card .mp-track-svg svg { width: 92%; height: 92%; display: block }
+#shell aside.mp-card .mp-track-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .35vh .7vw;
+}
+#shell aside.mp-card .mp-track-name {
+  flex: 1 1 100%;
+  font: italic 800 var(--value)/1 var(--type);
+  color: var(--white);
+}
+#shell aside.mp-card .mp-track-stats {
+  font-size: var(--micro);
+  color: var(--cyan);
+  letter-spacing: .06em;
+}
+#shell aside.mp-card .mp-track-look {
+  padding: .15vh .55vw;
+  font-size: var(--micro);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--line);
+  color: var(--yellow);
+}
+#shell aside.mp-card .mp-roster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8vw;
+}
+#shell aside.mp-card .mp-col-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: .35vw;
+  font-size: var(--micro);
+  opacity: .72;
+  white-space: nowrap;
+}
+#shell aside.mp-card .mp-col-hint kbd { white-space: nowrap }
+#shell aside.mp-card .mp-badge-group { display: inline-flex; align-items: center; gap: .45vw }
+#shell aside.mp-card .mp-preview-tag {
+  padding: .15vh .45vw;
+  font-size: var(--micro);
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--cyan);
+  background: rgba(0, 229, 255, 0.14);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+}
+#shell aside.mp-card .mp-preview-tag[hidden] { display: none }
+#shell aside.mp-card .mp-player-row.previewing {
+  background: rgba(0, 229, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.25);
+}
+#shell aside.mp-card .mp-pad-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: .45vw;
+  flex-wrap: wrap;
+}
+#shell aside.mp-card .mp-pad-badge {
+  padding: .12vh .45vw;
+  font-size: var(--micro);
+  font-weight: 700;
+  background: rgba(124, 255, 77, 0.16);
+  border: 1px solid rgba(124, 255, 77, 0.45);
+  color: #7cff4d;
+  text-transform: uppercase;
+}
+#shell aside.mp-card .mp-mini-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6vw;
+  flex-wrap: wrap;
+  padding-top: .2vh;
+}
+#shell aside.mp-card .mp-class-tag {
+  font-size: var(--micro);
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--cyan);
+  opacity: .9;
+}
+#shell aside.mp-card .mp-class-tag.tuned { color: var(--yellow) }
+#shell aside.mp-card .mp-stat-chips { display: inline-flex; gap: .55vw; flex-wrap: wrap }
+#shell aside.mp-card .mp-stat-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .22vw;
+  font-size: var(--micro);
+  font-variant-numeric: tabular-nums;
+}
+#shell aside.mp-card .mp-stat-chip i { font-style: normal; opacity: .62 }
+#shell aside.mp-card .mp-stat-chip b { color: var(--white); font-weight: 700 }
+
+/* Pre-race shell (Solo Options, Splitscreen Setup, Online Room Lobby) */
+#shell.pre-race {
+  background: linear-gradient(90deg, rgba(5, 10, 18, 0.78) 0%, rgba(5, 10, 18, 0.10) 48%, rgba(5, 10, 18, 0.72) 100%);
+  backdrop-filter: none;
+}
+#shell.pre-race article {
+  inset: 0 0 6.8vh;
+  padding: 3.2vh 4vw 2vh;
+  justify-content: flex-start;
+  gap: 1.4vh;
+}
+#shell.pre-race h1 { margin-bottom: 0 }
+#shell.pre-race .pre-race-summary {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5vh .9vw;
+  padding: .65vh 1.2vw;
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--cyan);
+  font-size: var(--small);
+  letter-spacing: .05em;
+}
+#shell.pre-race .pre-race-summary strong { color: var(--cyan); font-weight: 700 }
+#shell.pre-race .pre-race-summary span { opacity: .88; text-transform: none; letter-spacing: .02em }
+#shell.pre-race .pre-race-summary .pre-race-best { color: var(--yellow) }
+#shell.pre-race .pre-race-grid {
+  display: grid;
+  grid-template-columns: min(35vw, 54vh) 1fr min(39vw, 64vh);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: start;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+#shell.pre-race .pre-race-controls {
+  grid-column: 1;
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--cyan);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  padding: 1.6vh 1.4vw;
+  display: flex;
+  flex-direction: column;
+  gap: 1vh;
+  max-height: 100%;
+}
+#shell.pre-race .pre-race-scroll {
+  overflow-y: auto;
+  display: grid;
+  gap: .7vh;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+#shell.pre-race .pre-race-scroll .list { width: 100%; gap: .7vh }
+#shell.pre-race .option[hidden] { display: none }
+#shell.pre-race .option-help {
+  font-size: var(--small);
+  line-height: 1.3;
+  text-transform: none;
+  letter-spacing: .01em;
+  color: rgba(242, 246, 252, 0.85);
+  border-left: 2px solid var(--cyan);
+  padding: .55vh .8vw;
+  background: rgba(0, 229, 255, 0.06);
+  min-height: 2.2em;
+  display: flex;
+  align-items: center;
+}
+#shell.pre-race .pre-race-cta {
+  display: flex;
+  gap: .8vw;
+  padding-top: .8vh;
+  border-top: 1px solid var(--line);
+  flex-shrink: 0;
+}
+#shell.pre-race .pre-race-cta button {
+  padding: 1.25vh 1.3vw;
+  font-size: var(--value);
+  text-align: center;
+}
+#shell.pre-race .pre-race-cta button.primary { flex: 1 }
+#shell.pre-race .pre-race-cta button:not(.primary) {
+  background: rgba(7, 14, 24, 0.72);
+  color: var(--white);
+  border: 1px solid var(--line);
+}
+#shell.pre-race .pre-race-cta button:not(.primary):focus {
+  background: var(--cyan);
+  color: var(--navy);
+  border-color: var(--cyan);
+}
+#shell.pre-race aside.risk-card,
+#shell.pre-race aside.mp-card {
+  position: static;
+  left: auto;
+  right: auto;
+  top: auto;
+  width: 100%;
+  grid-column: 3;
+  max-height: 100%;
+  overflow-y: auto;
+  backdrop-filter: blur(12px);
+}
+#shell.pre-race .option strong:has(.opt-delta) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .38em;
+}
+#shell.pre-race .opt-delta {
+  padding: .14vh .4vw;
+  font-size: var(--micro);
+  font-weight: 700;
+  line-height: 1;
+  background: rgba(255, 255, 255, 0.1);
+}
+#shell.pre-race .opt-delta[hidden] { display: none }
+#shell.pre-race .opt-delta.pos { color: var(--yellow); background: rgba(255, 207, 51, 0.16) }
+#shell.pre-race .opt-delta.neg { color: var(--magenta); background: rgba(255, 36, 106, 0.16) }
+#shell.pre-race .option:focus .opt-delta { background: rgba(5, 10, 18, 0.22); color: #050a12 }
+#shell.pre-race .risk-podium {
+  display: flex;
+  justify-content: space-between;
+  gap: .8vw;
+  font-size: var(--small);
+  color: rgba(242, 246, 252, 0.85);
+  border: 0;
+  padding: .15vh 0;
+}
+#shell.pre-race .risk-podium span { color: var(--cyan) }
+.mp-paint-dot {
+  display: inline-block;
+  width: .85em;
+  height: .85em;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  vertical-align: -.08em;
+  margin-right: .32em;
+  flex-shrink: 0;
+}
+#shell aside.mp-card:has(.mp-roster.compact-grid) {
+  padding: 1.5vh 1.4vw;
+  gap: .95vh;
+}
+#shell aside.mp-card .mp-roster.compact-grid {
+  grid-template-columns: 1fr 1fr;
+  gap: .75vh .75vw;
+}
+#shell aside.mp-card .mp-roster.compact-grid .mp-player-row {
+  padding: .75vh .8vw;
+  gap: .45vh;
+}
+#shell aside.mp-card .mp-roster.compact-grid .mp-player-opts {
+  grid-template-columns: 1fr;
+  gap: .45vh;
+}
+#shell aside.mp-card .mp-peer-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: .5vw;
+}
+#shell aside.mp-card .mp-ready-pill {
+  padding: .18vh .55vw;
+  font-size: var(--micro);
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+#shell aside.mp-card .mp-ready-pill.ready {
+  color: #7cff4d;
+  background: rgba(124, 255, 77, 0.14);
+  border: 1px solid rgba(124, 255, 77, 0.4);
+}
+#shell aside.mp-card .mp-ready-pill.waiting {
+  color: var(--yellow);
+  background: rgba(255, 207, 51, 0.14);
+  border: 1px solid rgba(255, 207, 51, 0.4);
+}
+#shell aside.mp-card .mp-ping {
+  font-size: var(--micro);
+  opacity: .75;
+  text-transform: none;
+}
+#shell.pre-race .mp-match-summary {
+  display: grid;
+  gap: .9vh;
+  padding-bottom: .6vh;
+  border-bottom: 1px solid var(--line);
+}
+#shell.pre-race .mp-match-summary .mp-track-preview {
+  display: grid;
+  grid-template-columns: 7.4vh 1fr;
+  align-items: center;
+  gap: .8vw;
+  padding: .75vh .85vw;
+  background: rgba(0, 229, 255, 0.06);
+  border: 1px solid var(--line);
+}
+#shell.pre-race .mp-match-summary .mp-track-svg {
+  width: 7.4vh;
+  height: 7.4vh;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 10, 18, 0.72);
+  border: 1px solid var(--line);
+}
+#shell.pre-race .mp-match-summary .mp-track-svg svg { width: 92%; height: 92%; display: block }
+#shell.pre-race .mp-match-summary .mp-track-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .3vh .6vw;
+}
+#shell.pre-race .mp-match-summary .mp-track-name {
+  flex: 1 1 100%;
+  font: italic 800 var(--value)/1 var(--type);
+}
+#shell.pre-race .mp-match-summary .mp-track-stats { font-size: var(--micro); color: var(--cyan) }
+#shell.pre-race .mp-match-summary .mp-track-look {
+  padding: .15vh .5vw;
+  font-size: var(--micro);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--line);
+  color: var(--yellow);
+}
+#shell.pre-race .mp-rule-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45vh .45vw;
+}
+#shell.pre-race .mp-rule-pill {
+  padding: .28vh .6vw;
+  font-size: var(--micro);
+  letter-spacing: .06em;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  color: var(--white);
+}
+#shell.pre-race .mp-self-picker {
+  display: grid;
+  gap: .75vh;
+}
+#shell.pre-race .mp-self-picker h2 {
+  font-size: var(--value);
+  color: var(--cyan);
+}
+#shell.pre-race .mp-self-picker .option {
+  padding: .85vh 1vw;
+  font-size: var(--body);
+}
+@media (max-aspect-ratio: 4/3) {
+  #shell.pre-race .pre-race-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 2.4vw;
+  }
+  #shell.pre-race aside.risk-card,
+  #shell.pre-race aside.mp-card {
+    grid-column: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #shell.mp-hub .list .mp-mode-btn, .duel-print svg { transition: none }
+}
+.reduced-motion #shell.mp-hub .list .mp-mode-btn, .reduced-motion .duel-print svg { transition: none }

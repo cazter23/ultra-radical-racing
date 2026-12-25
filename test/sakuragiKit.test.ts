@@ -1,3 +1,6 @@
+import { Harbour } from '../src/render/harbourArt';
+import { emitSakuragiStreets } from '../src/render/districtPasses/sakuragiStreets';
+import { checkSceneryCoverage } from './sceneryCoverage';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { createCityBatches } from '../src/render/cityKit';
@@ -5,6 +8,7 @@ import { planNetworkCity } from '../src/render/cityPlan';
 import { LOOK_PRESET_IDS } from '../src/render/lookPresets';
 import { createNetworkDecor } from '../src/render/networkDecor';
 import { emitSakuragiKit, reserveSakuragi } from '../src/render/sakuragiKit';
+import { sakuragiSpectators, sakuragiStreetCars } from '../src/render/districtPasses/sakuragiStreets';
 import { createSakuragiMotionRig } from '../src/render/sakuragiMotion';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { SAKURAGI_CANAL_TRACK } from '../src/track/sakuragiCanalDef';
@@ -81,6 +85,18 @@ describe('C7 Milestone 2: Sakuragi Old Town & Canal daylight art kit, motion rig
     while (disposables.length) disposables.pop()!.dispose();
   });
 
+  it('keeps multiple merchant signs and lattice patterns in the old town', () => {
+    const route=new NetworkRoute(SAKURAGI_CANAL_TRACK);
+    for (const low of [true,false]) {
+      const h=new Harbour();
+      emitSakuragiStreets(h,createCityBatches(),route,low);
+      const {tiles,geometry}=h.finish();
+      geometry.dispose();
+      expect(tiles.filter(t=>t.startsWith('BOARD_')).length).toBeGreaterThanOrEqual(8);
+      expect(tiles.filter(t=>t.startsWith('UPPER_'))).toHaveLength(4);
+    }
+  });
+
   it('registers sakuragi-canal decorator, sakuragiArea, selectable=true, 4-look print, and zero broadcastSpire landmarks', () => {
     expect(SAKURAGI_CANAL_TRACK.cityDecorator).toBe('sakuragi-canal');
     expect(SAKURAGI_CANAL_TRACK.sakuragiArea).toBeDefined();
@@ -154,8 +170,19 @@ describe('C7 Milestone 2: Sakuragi Old Town & Canal daylight art kit, motion rig
     for (const low of [false, true]) {
       const batches = createCityBatches();
       emitSakuragiKit(batches, route, low, plan);
+      checkSceneryCoverage(route, plan, batches, {
+        checkFlanks: true,
+        minAtlasTiles: 32,
+        maxAtlasHeightPx: 4096,
+        forbidShinkaiSigns: true,
+        decorPlan: decor.plan,
+        minParkedCars: 12,
+        parkedCarsCount: sakuragiStreetCars(route).length,
+        minSpectators: low ? 0 : 60,
+        spectatorsCount: sakuragiSpectators(route, low).length,
+      });
       expect(batches.customMeshes.length).toBeLessThanOrEqual(4);
-      expect(batches.customMeshes.length).toBe(3);
+      expect(batches.customMeshes.length).toBe(4);
       expect(batches.glow.length).toBeGreaterThan(20);
       expect(batches.signs.length).toBeGreaterThan(20);
 
@@ -163,7 +190,7 @@ describe('C7 Milestone 2: Sakuragi Old Town & Canal daylight art kit, motion rig
       for (const m of batches.customMeshes) {
         expect(m.userData.disposeMaterial).toBe(true);
         verts.push(m.geometry.attributes.position.count);
-        if (m.name === 'sakuragi-structures') {
+        if (m.name === 'sakuragi-structures' || m.name === 'sakuragi-town') {
           const uv = m.geometry.attributes.uv;
           for (let i = 0; i < uv.count; i++) {
             if (uv.getY(i) < 0 || uv.getY(i) > 1) throw new Error('atlas V out of range');

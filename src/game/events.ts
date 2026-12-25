@@ -31,6 +31,10 @@ export interface GameEvents {
   carFinished: { car: CarEntity; position: number; time: number };
   /** The race is over (player finished and all cars finished or grace elapsed). */
   raceFinish: { results: RaceResult[] };
+  /** An Ace duel was decided (once per race). gapM is the signed player-minus-Ace progress at that moment. */
+  duelFinish: { winner: 'player' | 'ace'; reason: 'gap' | 'finish'; gapM: number; player: CarEntity; ace: CarEntity };
+  /** Clean Line: a wall hit drained nitro from car (drained is the fraction of a full tank removed). */
+  cleanPenalty: { car: CarEntity; drained: number };
 }
 
 type Listener<T> = (payload: T) => void;

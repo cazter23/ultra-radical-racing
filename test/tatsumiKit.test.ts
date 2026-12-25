@@ -1,3 +1,4 @@
+import { checkSceneryCoverage } from './sceneryCoverage';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { createCityBatches } from '../src/render/cityKit';
@@ -5,6 +6,7 @@ import { planNetworkCity } from '../src/render/cityPlan';
 import { LOOK_PRESET_IDS } from '../src/render/lookPresets';
 import { createNetworkDecor } from '../src/render/networkDecor';
 import { emitTatsumiKit, reserveTatsumi } from '../src/render/tatsumiKit';
+import { tatsumiPaCars, tatsumiSpectators } from '../src/render/districtPasses/tatsumiDistrict';
 import { createTatsumiMotionRig } from '../src/render/tatsumiMotion';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { TATSUMI_WANGAN_TRACK } from '../src/track/tatsumiWanganDef';
@@ -154,8 +156,19 @@ describe('C6 Milestone 2: Tatsumi Wangan golden-hour art kit, clearances, motion
     for (const low of [false, true]) {
       const batches = createCityBatches();
       emitTatsumiKit(batches, route, low, plan);
+      checkSceneryCoverage(route, plan, batches, {
+        checkFlanks: true,
+        minAtlasTiles: 24,
+        maxAtlasHeightPx: 4096,
+        forbidShinkaiSigns: true,
+        decorPlan: decor.plan,
+        minParkedCars: 14,
+        parkedCarsCount: tatsumiPaCars(route).length,
+        minSpectators: low ? 0 : 40,
+        spectatorsCount: tatsumiSpectators(route, low).length,
+      });
       expect(batches.customMeshes.length).toBeLessThanOrEqual(4);
-      expect(batches.customMeshes.length).toBe(3);
+      expect(batches.customMeshes.length).toBe(4);
       expect(batches.glow.length).toBeGreaterThan(20);
       expect(batches.signs.length).toBeGreaterThan(10);
 
@@ -164,6 +177,20 @@ describe('C6 Milestone 2: Tatsumi Wangan golden-hour art kit, clearances, motion
         expect(m.userData.disposeMaterial).toBe(true);
         verts.push(m.geometry.attributes.position.count);
         if (m.name === 'tatsumi-structures') {
+          // A distant skyline or channel markers alone cannot cover this foreground.
+          const p=m.geometry.attributes.position;
+          const berths=new Set<number>();
+          for (let i=0;i<p.count;i++) {
+            const x=p.getX(i), z=p.getZ(i);
+            if (x>=25 && x<=55 && z>=-180 && z<210 && p.getY(i)>2.5) berths.add(Math.floor((z+180)/45));
+          }
+          expect(berths.size).toBeGreaterThanOrEqual(7);
+          const uv = m.geometry.attributes.uv;
+          for (let i = 0; i < uv.count; i++) {
+            if (uv.getY(i) < 0 || uv.getY(i) > 1) throw new Error('atlas V out of range');
+          }
+          checkGeometryRoadClearance(route, m.geometry, m.name);
+        } else if (m.name === 'tatsumi-districts') {
           const uv = m.geometry.attributes.uv;
           for (let i = 0; i < uv.count; i++) {
             if (uv.getY(i) < 0 || uv.getY(i) > 1) throw new Error('atlas V out of range');

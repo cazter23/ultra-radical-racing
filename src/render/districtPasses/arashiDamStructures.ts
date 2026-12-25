@@ -4,13 +4,17 @@
 // - A3: Monumental Curved Arashi Concrete Arch Dam (+24 m) with 4 illuminated spillway bays & crest intake towers
 // - A5/A6: Spillway Canyon Viaduct Piers & bespoke 68 m Canyon Hydro Relay Mast + Substation behind S6a
 // Pure Node-safe geometry batched into the shared Harbour mesh + CityBatches.
+import { CREWS } from '../../car/crews';
 import type { NetworkRoute } from '../../track/NetworkRoute';
 import { glow } from '../../track/trackMesh';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
 import type { Harbour } from '../harbourArt';
+import type { DisplayCar } from '../meetCars';
+import type { KuroganeFigure } from './kuroganePaddock';
 import { RENDER } from '../renderConfig';
+import { emitRoadsideStrip, isClearOfRouteEnvelope } from '../roadsideKit';
 import {
   ARASHI_CABLEWAY_PATH,
   ARASHI_FOOTBRIDGE_U,
@@ -702,6 +706,195 @@ function addHydroTransmissionLineAndOverlooks(
   }
 }
 
+/** Adds hydro conduit pipes, rockfall catch-fence stanchions & cable trays along barren canyon climbs. */
+function addCanyonRoadsideDressing(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  const edges = ['s1EastClimb', 's4bTunnelExit'] as const;
+  const step = low ? 32 : 20;
+  for (const id of edges) {
+    const e = route.edgeById(id);
+    if (!e) continue;
+    for (let u = 18; u < e.length - 16; u += step) {
+      const f = edgeFrame(e, u, 0.56, 0.56);
+      const yaw = headingOf(f.tx, f.tz);
+      for (const side of [-1, 1] as const) {
+        const lat = (side < 0 ? f.leftOuter : f.rightOuter) + 2.6;
+        const wx = f.x + f.rx * side * lat;
+        const wz = f.z + f.rz * side * lat;
+        if (!isClearOfAllEdges(route, wx, wz, 2.2)) continue;
+        if (polyClearance(ARASHI_GORGE_RIVER_POLY, wx, wz) < 3.0) continue;
+        h.at(wx, wz, yaw);
+        h.box(0, f.y + 0.35, 0, 0.85, 0.9, 1.2, P.damConcreteDark);
+        h.box(0, f.y + 2.2, 0, 0.24, 3.6, 0.24, P.steelMid);
+        h.box(0, f.y + 3.1, 0, 0.18, 0.18, step * 0.45, P.cableSteel);
+        if (!low && Math.floor(u / step) % 2 === 0) {
+          h.box(0, f.y + 1.05, 0, 0.58, 0.58, step * 0.82, P.steelDark);
+          batches.glow.push({
+            x: wx, y: f.y + 1.65, z: wz, yaw,
+            sx: 0.22, sy: 0.32, sz: 0.14,
+            color: cityAccent(P.sodiumWarm, RENDER.neonBrightness * 1.1, wx, wz),
+          });
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Phase 2 C4 Overhaul: dresses every bare canyon stretch (`s2bRimClimb`, `s3bDamExit`,
+ * `jSplit*`/`jRejoin*`, `s5SpillwayJump`, `s6bGorgeReturn`) with an avalanche half-gallery,
+ * hydro gatehouse/switchyard, spillway monitoring station & penstock gantry, tailrace maintenance
+ * depot, canyon roadside strips, and expanded hydro/alpine signage plaques.
+ */
+function addArashiCanyonOverhaul(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  const placeFacility = (
+    edgeId: string,
+    u: number,
+    side: -1 | 1,
+    latExtra: number,
+    w: number,
+    d: number,
+    height: number,
+    signLabel: string,
+    wallTile: string,
+    accentHex: number,
+  ) => {
+    const e = route.edgeById(edgeId);
+    if (!e) return;
+    const f = edgeFrame(e, Math.min(e.length - 4, Math.max(4, u)), 0.56, 0.56);
+    const yaw = headingOf(f.tx, f.tz);
+    const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + latExtra + w * 0.5);
+    const cx = f.x + f.rx * lat;
+    const cz = f.z + f.rz * lat;
+    // Check center + 4 corners against every compiled edge so no vertex intrudes into any road
+    for (const sx of [-1, 0, 1]) {
+      for (const sz of [-1, 0, 1]) {
+        const px = cx + f.rx * (sx * (w * 0.5 + 0.8)) + f.tx * (sz * (d * 0.5 + 0.8));
+        const pz = cz + f.rz * (sx * (w * 0.5 + 0.8)) + f.tz * (sz * (d * 0.5 + 0.8));
+        if (!isClearOfRouteEnvelope(route, px, f.y + 1.5, pz, 1.2, 6.8)) return;
+      }
+    }
+    h.at(cx, cz, yaw, f.y);
+    // Grounded foundation skirt down into canyon slope so nothing ever floats
+    h.box(0, -3.5, 0, w + 1.8, 7.6, d + 1.8, P.damConcreteDark);
+    h.box(0, height * 0.5, 0, w, height, d, P.turbineWall);
+    h.box(0, height + 0.35, 0, w + 0.8, 0.65, d + 0.8, P.steelDark);
+    h.box(0, height + 1.25, 0, w * 0.52, 1.3, d * 0.48, P.steelMid);
+    // Road-facing wall panel + illuminated header plaque
+    const faceX = side < 0 ? w * 0.5 + 0.08 : -(w * 0.5 + 0.08);
+    const faceYaw = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+    h.panel(faceX, height * 0.48, 0, d - 1.2, Math.max(3.2, height - 1.6), wallTile, 0xffffff, faceYaw);
+    h.panel(faceX + (side < 0 ? 0.08 : -0.08), height - 1.15, 0, Math.min(d - 1.4, 9.6), 1.95, signLabel, 0xffffff, faceYaw);
+    // Warm dusk clerestory glow bar facing the road
+    batches.glow.push({
+      x: cx + f.rx * (-side * (w * 0.5 + 0.2)),
+      y: f.y + height - 2.35,
+      z: cz + f.rz * (-side * (w * 0.5 + 0.2)),
+      yaw: yaw + faceYaw,
+      sx: Math.min(d - 2.0, 11.0),
+      sy: 0.22,
+      sz: 0.22,
+      color: glow(accentHex, Math.max(1.0, RENDER.lampBrightness * 1.1)),
+    });
+  };
+
+  // 1. S2b Rim Climb (currently 67% bare) & S2a Intake Hairpin: concrete avalanche half-gallery + overlook post
+  const s2b = route.edgeById('s2bRimClimb');
+  if (s2b) {
+    emitRoadsideStrip(h, batches, {
+      route,
+      edge: s2b,
+      fromU: 16,
+      toU: s2b.length - 16,
+      side: 1,
+      theme: 'canyon',
+      low,
+      avalancheGallery: true,
+      seed: 41,
+    });
+    emitRoadsideStrip(h, batches, {
+      route,
+      edge: s2b,
+      fromU: 12,
+      toU: s2b.length - 12,
+      side: -1,
+      theme: 'canyon',
+      low,
+      spacing: low ? 28 : 18,
+      seed: 42,
+    });
+    placeFacility('s2bRimClimb', 34, -1, 2.4, 9.0, 14.0, 7.6, 'AVALANCHE_ZONE', 'HYDRO_WALL_CONCRETE', P.sodium);
+    placeFacility('s2bRimClimb', 142, 1, 2.4, 9.5, 16.0, 8.2, 'CREST_ELEV_24M', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
+  }
+  const s2a = route.edgeById('s2aIntakeHairpin');
+  if (s2a) {
+    emitRoadsideStrip(h, batches, { route, edge: s2a, fromU: 10, toU: s2a.length - 10, side: 1, theme: 'canyon', low, spacing: 20, seed: 43 });
+    placeFacility('s2aIntakeHairpin', 58, 1, 2.8, 10.0, 14.0, 7.4, 'OVERLOOK_PA', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
+  }
+
+  // 2. S3b Dam Exit (100% bare) + J1 Split / J2 Rejoin (67-100% bare): Gatehouse, 220kV Switchyard & Tunnel Rescue
+  const s3b = route.edgeById('s3bDamExit');
+  if (s3b) {
+    emitRoadsideStrip(h, batches, { route, edge: s3b, fromU: 8, toU: s3b.length - 8, side: -1, theme: 'canyon', low, spacing: 18, seed: 44 });
+    emitRoadsideStrip(h, batches, { route, edge: s3b, fromU: 8, toU: s3b.length - 8, side: 1, theme: 'industrial', low, spacing: 22, seed: 45 });
+    placeFacility('s3bDamExit', 46, -1, 2.6, 10.5, 16.0, 8.8, 'HYDRO_SECTOR_02', 'HYDRO_WALL_CONCRETE', P.sodium);
+    placeFacility('s3bDamExit', 52, 1, 2.6, 9.5, 14.0, 7.8, 'SWITCHYARD_220KV', 'HYDRO_WALL_CONCRETE', P.sodiumWarm);
+  }
+  for (const [edgeId, label] of [
+    ['jSplitMain', 'PENSTOCK_HIGH'],
+    ['jSplitBranch', 'DAM_DISPATCH'],
+    ['jRejoinMain', 'TUNNEL_RESCUE'],
+    ['jRejoinBranch', 'TURBINE_BAY_HALL'],
+  ] as const) {
+    const e = route.edgeById(edgeId);
+    if (!e) continue;
+    emitRoadsideStrip(h, batches, { route, edge: e, fromU: 6, toU: e.length - 6, side: -1, theme: 'industrial', low, spacing: 18, seed: 46 });
+    emitRoadsideStrip(h, batches, { route, edge: e, fromU: 6, toU: e.length - 6, side: 1, theme: 'canyon', low, spacing: 18, seed: 47 });
+    placeFacility(edgeId, e.length * 0.5, 1, 2.6, 8.5, 12.0, 7.2, label, 'HYDRO_WALL_CONCRETE', P.sodium);
+    placeFacility(edgeId, e.length * 0.5, -1, 2.6, 8.5, 12.0, 7.2, label, 'HYDRO_WALL_CONCRETE', P.cyanHazard);
+  }
+
+  // 3. S5 Spillway Jump (409 m, currently 85% bare / 220 m gap!): monitoring station, pipe gantries & full roadside dressing
+  const s5 = route.edgeById('s5SpillwayJump');
+  if (s5) {
+    emitRoadsideStrip(h, batches, {
+      route,
+      edge: s5,
+      fromU: 14,
+      toU: s5.length - 14,
+      side: -1,
+      theme: 'canyon',
+      low,
+      spacing: low ? 26 : 16,
+      seed: 48,
+    });
+    emitRoadsideStrip(h, batches, {
+      route,
+      edge: s5,
+      fromU: 14,
+      toU: s5.length - 14,
+      side: 1,
+      theme: 'industrial',
+      low,
+      spacing: low ? 28 : 18,
+      overheadPipes: true,
+      seed: 49,
+    });
+    placeFacility('s5SpillwayJump', 68, 1, 2.6, 11.0, 18.0, 9.2, 'SPILLWAY_MONITOR', 'HYDRO_WALL_CONCRETE', P.sodium);
+    placeFacility('s5SpillwayJump', 155, -1, 2.8, 10.0, 16.0, 8.4, 'FLOW_GAUGE', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
+    placeFacility('s5SpillwayJump', 245, 1, 2.8, 10.5, 16.0, 8.6, 'PENSTOCK_HIGH', 'HYDRO_WALL_CONCRETE', P.sodium);
+    placeFacility('s5SpillwayJump', 325, -1, 2.8, 10.5, 16.0, 8.4, 'DAM_DISPATCH', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
+  }
+
+  // 4. S6b Gorge Return (223 m, 55% bare) & S0 Tailrace approach: Tailrace Maintenance Depot & canyon dressing
+  const s6b = route.edgeById('s6bGorgeReturn');
+  if (s6b) {
+    emitRoadsideStrip(h, batches, { route, edge: s6b, fromU: 12, toU: s6b.length - 12, side: -1, theme: 'industrial', low, spacing: 20, overheadPipes: true, seed: 50 });
+    emitRoadsideStrip(h, batches, { route, edge: s6b, fromU: 12, toU: s6b.length - 12, side: 1, theme: 'canyon', low, spacing: 18, seed: 51 });
+    placeFacility('s6bGorgeReturn', 66, -1, 2.8, 12.0, 22.0, 9.4, 'TAILRACE_DEPOT', 'HYDRO_WALL_CONCRETE', P.sodium);
+    placeFacility('s6bGorgeReturn', 152, 1, 2.8, 10.5, 16.0, 8.2, 'TURBINE_BAY_HALL', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
+  }
+}
+
 /** Emits all A0, A1, A3, A5, A6 & A7 hero hydro-dam structures into the shared `Harbour` mesh + batches. */
 export function emitArashiDamStructures(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
   addPowerhouseAndGateway(h, batches, low);
@@ -709,4 +902,102 @@ export function emitArashiDamStructures(h: Harbour, batches: CityBatches, route:
   addArashiArchDam(h, batches, route, low);
   addSpillwayViaductAndRelayMast(h, batches, route, low);
   addHydroTransmissionLineAndOverlooks(h, batches, route, low);
+  addCanyonRoadsideDressing(h, batches, route, low);
+  addArashiCanyonOverhaul(h, batches, route, low);
+}
+
+/** Crew, marshal & touge cars parked across Arashi Powerhouse apron, Gorge Substation & S6 return. */
+export function arashiYardCars(route: NetworkRoute): DisplayCar[] {
+  const [apex, redshift, pixel] = CREWS;
+  const crews = [apex, redshift, pixel] as const;
+  const models = ['shinkai-rs', 'breaker-gt', 'kanjo-r', 'velox-gt', 'apex-v8', 'solstice-lm'] as const;
+  const spots: DisplayCar[] = [
+    // S0 Powerhouse apron (5 cars)
+    { x: -17.5, y: 0.12, z: -160, yaw: 0.96, crew: apex, modelId: 'shinkai-rs', wing: 'gt', groupKey: 'arashi-yard' },
+    { x: -17.8, y: 0.12, z: -144, yaw: 1.04, crew: redshift, modelId: 'breaker-gt', wing: 'ducktail', groupKey: 'arashi-yard' },
+    { x: -17.5, y: 0.12, z: -128, yaw: 0.92, crew: pixel, modelId: 'kanjo-r', wing: 'gt', groupKey: 'arashi-yard' },
+    { x: -17.8, y: 0.12, z: -112, yaw: 1.02, crew: apex, modelId: 'velox-gt', wing: 'gt', groupKey: 'arashi-yard' },
+    { x: -17.5, y: 0.12, z: -96, yaw: 0.98, crew: redshift, modelId: 'apex-v8', wing: 'ducktail', groupKey: 'arashi-yard' },
+    // S0 East Tailrace deck & S6b return service apron (7 more candidates along clear road flanks)
+  ];
+  const extraAnchors: readonly [string, number, -1 | 1][] = [
+    ['s0Tailrace', 64, 1],
+    ['s0Tailrace', 82, 1],
+    ['s0Tailrace', 100, 1],
+    ['s6bGorgeReturn', 50, -1],
+    ['s6bGorgeReturn', 68, -1],
+    ['s6bGorgeReturn', 86, -1],
+    ['s6bGorgeReturn', 142, 1],
+    ['s6bGorgeReturn', 160, 1],
+    ['s1EastClimb', 92, 1],
+    ['s1EastClimb', 110, 1],
+  ];
+  extraAnchors.forEach(([edgeId, u, side], i) => {
+    const e = route.edgeById(edgeId);
+    if (!e) return;
+    const f = edgeFrame(e, Math.min(e.length - 6, u), 0.56, 0.56);
+    const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 3.4);
+    const x = f.x + f.rx * lat;
+    const z = f.z + f.rz * lat;
+    if (!isClearOfRouteEnvelope(route, x, f.y + 0.5, z, 2.0, 5.0)) return;
+    spots.push({
+      x,
+      y: f.y + 0.12,
+      z,
+      yaw: headingOf(f.tx, f.tz) + (side > 0 ? -0.42 : 0.42),
+      crew: crews[i % crews.length],
+      modelId: models[i % models.length],
+      wing: i % 2 === 0 ? 'gt' : 'ducktail',
+      groupKey: `arashi-outpost-${i % 3}`,
+    });
+  });
+  return spots.filter(c => isClearOfRouteEnvelope(route, c.x, c.y + 0.4, c.z, 1.8, 5.0));
+}
+
+/** Spectators & hydro marshals across Powerhouse apron, Gorge Return, Dam Overlooks & S1 Climb (empty on gfx=low). */
+export function arashiSpectators(route: NetworkRoute, low: boolean): KuroganeFigure[] {
+  if (low) return [];
+  const poses: KuroganeFigure['pose'][] = ['stand', 'cheer', 'film', 'lean', 'point'];
+  const list: KuroganeFigure[] = [];
+  // S0 Powerhouse apron (18 figures)
+  for (let i = 0; i < 18; i++) {
+    const x = -14.8 - (i % 2) * 1.1;
+    const z = -168 + i * 4.2;
+    if (!isClearOfAllEdges(route, x, z, 2.2)) continue;
+    list.push({
+      x,
+      y: 0.16,
+      z,
+      yaw: Math.PI * 0.5 + ((i % 3) - 1) * 0.18,
+      pose: poses[i % poses.length],
+    });
+  }
+  // Additional roadside overlook & hairpin spectator clusters (28 figures)
+  const clusters: readonly [string, number, number, -1 | 1, number][] = [
+    ['s0Tailrace', 58, 98, 1, 8],
+    ['s2aIntakeHairpin', 36, 92, 1, 8],
+    ['s6aGorgeHairpin', 24, 78, 1, 8],
+    ['s6bGorgeReturn', 48, 112, -1, 8],
+  ];
+  let idx = 0;
+  for (const [edgeId, u0, u1, side, count] of clusters) {
+    const e = route.edgeById(edgeId);
+    if (!e) continue;
+    for (let k = 0; k < count; k++) {
+      const u = u0 + ((u1 - u0) * k) / Math.max(1, count - 1);
+      const f = edgeFrame(e, Math.min(e.length - 4, u), 0.56, 0.56);
+      const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 2.2 + (k % 2) * 0.9);
+      const x = f.x + f.rx * lat;
+      const z = f.z + f.rz * lat;
+      if (!isClearOfRouteEnvelope(route, x, f.y + 0.5, z, 1.4, 4.0)) continue;
+      list.push({
+        x,
+        y: f.y + 0.14,
+        z,
+        yaw: headingOf(f.tx, f.tz) + (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5),
+        pose: poses[idx++ % poses.length],
+      });
+    }
+  }
+  return list;
 }

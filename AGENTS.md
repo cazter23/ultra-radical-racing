@@ -27,7 +27,7 @@ game/                 Game (systems, event bus, loop, dispose), world, fixed-ste
 ui/                   menus, screen stack, garage/setup UI, title/showroom and race shell
 meta/                 saves, car catalog/classes, garage and cash economy
 car/                  CarPhysics on Rapier, handling, collision, ground/air, nitro, near-miss, per-car stats (cars.ts),
-                      six-car roster and procedural models (models/)
+                      15-car roster and procedural models (models/)
 physics/             Rapier world, wall colliders, ground index
 ai/                  AIDriver: pure-pursuit racer with overtaking, mistakes, legal-split selection
 track/               route types (route.ts), flat routes, NetworkRoute (3D multi-edge + junctions), validator,
@@ -77,8 +77,8 @@ Every task fits one of three lanes. A brief may name the lane; otherwise pick th
 | Lane | What it covers | Checks | Docs | Screenshots |
 |---|---|---|---|---|
 | **1. Tweak** | Numbers, feel, art tweaks, small fixes, copy | `npm run build` + the test file(s) for the code you touched | None | None, unless asked |
-| **2. Feature** | New tracks, assets, systems, UI | Touched test files while working; `npm test` **once at the end**. **Only if** you changed simulation code (`car/`, `physics/`, `traffic/`, `ai/`, fixed-step `game/` systems, track geometry): `npm run test:full` + parity once at the end instead | One line in ROADMAP | Up to 3, only for visual work |
-| **3. Risky** | Physics, determinism, traffic core, track format, anything parity guards | `npm run test:full` + parity once at the end, plus the tests the brief asks for | ROADMAP line; a short decision note only for hard-to-reverse choices | As needed |
+| **2. Feature** | New tracks, assets, systems, UI | Touched test files while working; `npm test` **once at the end**. **Only if** you changed simulation code (`car/`, `physics/`, `ai/`, fixed-step `game/` systems, track geometry): `npm run test:full` + parity once at the end instead | One line in ROADMAP | Up to 3, only for visual work |
+| **3. Risky** | Physics, determinism, track format, anything parity guards | `npm run test:full` + parity once at the end, plus the tests the brief asks for | ROADMAP line; a short decision note only for hard-to-reverse choices | As needed |
 
 Rules for every lane:
 - **Never repeat a full run that already passed on the same code.** Run again only after a fix, or if main moved and you rebased.

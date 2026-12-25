@@ -228,6 +228,7 @@ function buildKazanSteelworksTrack(): NetworkRouteDefinition {
     id: 's0FoundryStraight',
     profile: 'foundryGrid4',
     district: 'industrial',
+    surfaceOverlay: 'freightRails',
     plan: s0.plan,
     vertical: { startY: 0, segments: [] },
   });
@@ -248,6 +249,7 @@ function buildKazanSteelworksTrack(): NetworkRouteDefinition {
   edges.push({
     id: 's1QuarryClimb',
     profile: 'foundryGrid4',
+    barrierTheme: 'touge',
     profileKeys: [
       { u: 0, profile: 'foundryGrid4' },
       { u: s1Arc1Len + 4, profile: 'foundryGrid4' },
@@ -427,6 +429,7 @@ function buildKazanSteelworksTrack(): NetworkRouteDefinition {
       ],
       slabThickness: 1.0,
       district: 'industrial',
+      surfaceOverlay: 'steelGrate',
       plan: conveyor.plan,
       vertical: {
         startY: 20.0,
@@ -481,7 +484,7 @@ function buildKazanSteelworksTrack(): NetworkRouteDefinition {
         startY: 20.0,
         segments: verticalTransition(slagTunnel.planLen, -16.0, 0.062, 420, 580, 18),
       },
-      tunnels: [{ startU: Math.round(tunMidU - tunHalfLen), endU: Math.round(tunMidU + tunHalfLen) }],
+      tunnels: [{ startU: Math.round(tunMidU - tunHalfLen), endU: Math.round(tunMidU + tunHalfLen), customShell: true, customLights: true }],
     },
     {
       id: 'jRejoinBranch',
@@ -514,6 +517,7 @@ function buildKazanSteelworksTrack(): NetworkRouteDefinition {
   edges.push({
     id: 's4QuarryPlunge',
     profile: 'foundryApron18',
+    barrierTheme: 'touge',
     profileKeys: [
       { u: 0, profile: 'foundryApron18' },
       { u: 22, profile: 'slagTunnel13' },

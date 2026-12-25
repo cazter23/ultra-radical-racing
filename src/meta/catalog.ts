@@ -1,7 +1,9 @@
 import { getCar, ROSTER } from '../car/cars';
 import type { CarLoadout } from '../car/customization';
 import type { RaceDifficulty } from '../ai/aiConfig';
-import { defaultRaceSetup, type RaceMode, type RaceSetup } from '../game/raceSetup';
+import { gridSlot } from '../game/grid';
+import { defaultRaceSetup, type RaceEntrant, type RaceMode, type RaceSetup } from '../game/raceSetup';
+import { selectRivals, type CarClassId } from '../game/rivals';
 import { LOOK_PRESET_IDS, type LookPresetId } from '../render/lookPresets';
 import { getTrackDef, type TrackDef } from '../tracks/registry';
 
@@ -74,7 +76,7 @@ export const MODES: Mode[] = [{
   options: [
     { key: 'laps', name: 'Laps', values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], default: 3 },
     { key: 'difficulty', name: 'Difficulty', values: ['easy', 'normal', 'hard'], default: 'normal' },
-    { key: 'rivals', name: 'Rivals', values: [0, 1, 2, 3, 4, 5], default: 5 },
+    { key: 'rivals', name: 'Rivals', values: [0, 1, 2, 3, 4, 5, 6, 7], default: 5 },
     { key: 'look', name: 'Time of day', values: LOOK_PRESET_IDS, default: 'night' },
   ],
   defaultsFor(track) {
@@ -87,13 +89,15 @@ export const MODES: Mode[] = [{
     const setup = defaultRaceSetup({
       trackId, mode: this.id, laps, difficulty, look,
     });
-    const playerClass = players[0] ? getCar(players[0].loadout.carId).class : 'street';
-    const classCars = carsFor(playerClass);
+    const rawClass = players[0] ? getCar(players[0].loadout.carId).class : 'street';
+    const playerClass: CarClassId = rawClass === 'tuner' || rawClass === 'super' ? rawClass : 'street';
     const playerTier = players[0] ? playerTuneTier(players[0].loadout.slots) : 0;
-    setup.entrants = setup.entrants.filter(e => e.driver !== 'player').slice(0, rivals);
-    const rivalCount = setup.entrants.length;
-    setup.entrants.forEach((e, i) => {
-      const rivalCarId = classCars.length > 0 ? classCars[i % classCars.length].id : (e.carId ?? 'default');
+    const pickedRivals = selectRivals({ count: rivals, carClass: playerClass });
+    const rivalCount = pickedRivals.length;
+    const total = rivalCount + players.length;
+    const rivalEntrants: RaceEntrant[] = pickedRivals.map((rival, i) => {
+      const slot = gridSlot(i, total, 0, players.length);
+      const rivalCarId = rival.cars[playerClass];
       const isFrontRival = i >= Math.max(0, rivalCount - 2);
       const tier = difficulty === 'easy'
         ? Math.max(0, playerTier - 1)
@@ -101,18 +105,25 @@ export const MODES: Mode[] = [{
           ? Math.min(3, Math.max(isFrontRival ? 2 : 1, playerTier + 1))
           : playerTier;
       const suffix = TUNE_TIER_SUFFIXES[tier];
-      e.carId = rivalCarId;
-      e.loadout = {
+      return {
+        driver: { ai: { skill: slot.skill, style: rival.style } },
+        rivalId: rival.id,
+        label: rival.name,
+        crewNumber: rival.number,
         carId: rivalCarId,
-        slots: {
-          ...(e.loadout?.slots ?? {}),
-          engine: `engine:${suffix}`,
-          turbo: `turbo:${suffix}`,
-          tyres: `tyres:${suffix}`,
-          drift: `drift:${suffix}`,
+        loadout: {
+          carId: rivalCarId,
+          slots: {
+            ...rival.visualSlots,
+            engine: `engine:${suffix}`,
+            turbo: `turbo:${suffix}`,
+            tyres: `tyres:${suffix}`,
+            drift: `drift:${suffix}`,
+          },
         },
       };
     });
+    setup.entrants = rivalEntrants;
     for (const { index, loadout } of players) {
       setup.entrants.push({ driver: 'player', playerIndex: index, carId: loadout.carId,
         loadout: { carId: loadout.carId, slots: { ...loadout.slots } } });

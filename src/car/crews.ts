@@ -9,13 +9,16 @@ export interface BrandDefinition {
 export interface CrewDefinition extends BrandDefinition {
   numbers: readonly string[];
   sponsors: readonly string[];
-  id: 'apex' | 'redshift' | 'pixel';
+  id: 'apex' | 'redshift' | 'pixel' | 'kurogane' | 'wangan' | 'voltage';
   underglow: number;
 }
 export const CREWS = [
   { id:'apex', numbers:['01','07'], sponsors:['VELUNE','VOLTIDE'], name:'APEX//01', primary:0xffffff, accent:0x00eaff, ink:0x091825, trade:'SHUTO   /   VELOCITY DIVISION', underglow:0x00e5ff },
   { id:'redshift', numbers:['13','86'], sponsors:['KORU','TREAD 7'], name:'REDSHIFT', primary:0xf52339, accent:0xff8d16, ink:0x221820, trade:'KUROSHIO   /   MOTOR WORKS', underglow:0xff2848 },
-  { id:'pixel', numbers:['404'], sponsors:['NAMI'], name:'PIXEL RIOT', primary:0xff28de, accent:0xbaff19, ink:0x371467, trade:'AKIBA   /   DIGITAL CUSTOMS', underglow:0xff2488 },
+  { id:'pixel', numbers:['404','08'], sponsors:['NAMI'], name:'PIXEL RIOT', primary:0xff28de, accent:0xbaff19, ink:0x371467, trade:'AKIBA   /   DIGITAL CUSTOMS', underglow:0xff2488 },
+  { id:'kurogane', numbers:['24','99'], sponsors:['KORU','TREAD 7'], name:'KUROGANE', primary:0xe6b422, accent:0xff6224, ink:0x161922, trade:'KUROGANE   /   TOUGE SYNDICATE', underglow:0xff9a18 },
+  { id:'wangan', numbers:['300','77'], sponsors:['AORA','VELUNE'], name:'WANGAN//X', primary:0x1d68ff, accent:0x7ae8ff, ink:0x08142b, trade:'TATSUMI   /   EXPRESS CLUB', underglow:0x1c84ff },
+  { id:'voltage', numbers:['09','55'], sponsors:['VOLTIDE','NAMI'], name:'VOLT//09', primary:0x52ff38, accent:0x00e5c8, ink:0x0d221c, trade:'MINATO   /   DOCK WORKS', underglow:0x38ff4a },
 ] as const satisfies readonly CrewDefinition[];
 export const BRANDS: BrandDefinition[] = [
   {name:'TREAD 7',trade:'SLICK SERIES   /   275',primary:0xffb819,accent:0xff5125,ink:0x242737},

@@ -12,6 +12,7 @@ import type { Harbour } from '../harbourArt';
 import type { DisplayCar } from '../meetCars';
 import { CREWS } from '../../car/crews';
 import { RENDER } from '../renderConfig';
+import { emitRoadsideStrip, isClearOfRouteEnvelope } from '../roadsideKit';
 import {
   isClearOfAllEdges,
   kuroganeHash,
@@ -77,6 +78,36 @@ export function kuroganeOverlookCars(route: NetworkRoute): DisplayCar[] {
     wing: s.wing,
     groupKey: 'k-overlook',
   }));
+}
+
+/** Additional coastal promenade street-meet cars along S6 bayside apron. */
+export function kuroganePromenadeCars(route: NetworkRoute): DisplayCar[] {
+  const [apex, redshift, pixel] = CREWS;
+  const crews = [apex, redshift, pixel] as const;
+  const models = ['shinkai-rs', 'kanjo-r', 'strada-evo', 'breaker-gt', 'velox-gt', 'solstice-lm'] as const;
+  const s6 = route.edgeById('s6Promenade');
+  if (!s6) return [];
+  const cars: DisplayCar[] = [];
+  for (let i = 0; i < 6; i++) {
+    const f = edgeFrame(s6, Math.min(s6.length - 14, 52 + i * 54), 0.56, 0.56);
+    if (f.y > 1.2) continue;
+    const lat = f.rightOuter + 3.4;
+    const x = f.x + f.rx * lat;
+    const z = f.z + f.rz * lat;
+    if (!isClearOfRouteEnvelope(route, x, 0.4, z, 2.0, 4.5)) continue;
+    if (kuroganeWaterClearance(route, x, z) < 4.5) continue;
+    cars.push({
+      x,
+      y: 0.14,
+      z,
+      yaw: headingOf(f.tx, f.tz),
+      crew: crews[i % crews.length],
+      modelId: models[i % models.length],
+      wing: i % 2 === 0 ? 'gt' : 'ducktail',
+      groupKey: 'k-promenade',
+    });
+  }
+  return cars;
 }
 
 function addEscarpmentAndSubstation(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
@@ -581,6 +612,264 @@ function addSkylineHeroTowers(h: Harbour, batches: CityBatches, route: NetworkRo
 }
 
 /**
+ * Dresses the otherwise bare mountain climb (`s1ViaductClimb`, `s2CliffGallery`, `ridgeUpper`) with
+ * rock-cut buttress ribs, steel rockfall catch-fences, coastal scrub pines & emergency reflector posts.
+ */
+function addTougeClimbDressing(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  const edges = ['s1ViaductClimb', 's2CliffGallery', 'ridgeUpper'] as const;
+  const step = low ? 34 : 20;
+  for (const id of edges) {
+    const e = route.edgeById(id);
+    if (!e) continue;
+    for (let u = 16; u < e.length - 16; u += step) {
+      const f = edgeFrame(e, u, 0.56, 0.56);
+      const yaw = headingOf(f.tx, f.tz);
+      // Mountain side (+right on climb/gallery) gets rockfall catch-fences, buttress ribs & scrub pines
+      // Note: in Harbour local coords (yaw = heading), local -X points along +right (outward into the mountain).
+      const lat = f.rightOuter + 2.9;
+      const wx = f.x + f.rx * lat;
+      const wz = f.z + f.rz * lat;
+      if (!isClearOfAllEdges(route, wx, wz, 2.6)) continue;
+      if (kuroganeWaterClearance(route, wx, wz) < 3.0) continue;
+      h.at(wx, wz, yaw);
+      // Stepped concrete rockfall kerb + tall angled catch-fence H-post + top rail
+      h.box(0, f.y + 0.55, 0, 1.2, 1.4, 2.2, P.concreteMid);
+      h.box(-0.25, f.y + 2.6, 0, 0.26, 4.1, 0.26, P.steelMid);
+      h.box(-0.25, f.y + 4.3, 0, 0.18, 0.22, step * 0.42, P.cableSteel);
+      h.box(-0.25, f.y + 2.9, 0, 0.14, 0.16, step * 0.42, P.steelMid);
+      // Sculpted coastal cliff scrub pine cluster perched outward behind the catch-fence
+      if (!low && Math.floor(u / step) % 2 === 0 && isClearOfAllEdges(route, wx + f.rx * 2.4, wz + f.rz * 2.4, 2.6)) {
+        h.cylinder(-2.4, f.y + 1.8, 0, 0.36, 3.6, P.cedarDark);
+        h.cone(-2.4, f.y + 3.9, 0, 3.1, 2.4, P.mossRock);
+        h.cone(-2.4, f.y + 5.2, 0, 2.2, 2.0, P.foliageLight);
+      }
+      // Subtle amber roadside touge delineation strobe on every other stanchion
+      if (Math.floor(u / step) % 2 === 1) {
+        batches.glow.push({
+          x: wx - f.rx * 0.35, y: f.y + 1.45, z: wz - f.rz * 0.35, yaw,
+          sx: 0.24, sy: 0.38, sz: 0.18,
+          color: cityAccent(P.amber, RENDER.neonBrightness * 1.15, wx, wz),
+        });
+      }
+    }
+  }
+
+  // Phase 5 + Visual Polish V2 Phase C: dress every previously bare ridge, cliffside & switchback flank
+  const s1 = route.edgeById('s1ViaductClimb');
+  if (s1) {
+    // Inner/bay left flank of S1 viaduct climb: canyon railing posts, coastal pines & stone buttresses
+    emitRoadsideStrip(h, batches, {
+      route, edge: s1, fromU: 16, toU: s1.length - 16, side: -1,
+      theme: 'canyon', low, spacing: low ? 26 : 16, seed: 18,
+    });
+    const s1Step = low ? 34 : 22;
+    for (let u = 28; u <= s1.length - 20; u += s1Step) {
+      const f = edgeFrame(s1, u, 0.56, 0.56);
+      const yaw = headingOf(f.tx, f.tz);
+      const lat = -(f.leftOuter + 7.5 + (kuroganeHash(u, 5, 2) * 5.0));
+      const px = f.x + f.rx * lat;
+      const pz = f.z + f.rz * lat;
+      if (!isClearOfRouteEnvelope(route, px, f.y, pz, 4.2, 6.0)) continue;
+      if (kuroganeWaterClearance(route, px, pz) < 3.5) continue;
+      // Stepped coastal basalt rock outcrop + hillside pine grove down the inner slope
+      const baseY = Math.max(-0.6, f.y - 3.6);
+      h.at(px, pz, yaw);
+      h.box(0, baseY + 1.4, 0, 5.2, 3.6, 6.4, P.basaltMid);
+      h.box(0.5, baseY + 3.2, 0.4, 3.8, 1.4, 4.8, P.mossRock);
+      emitCliffPine(batches, px, baseY + 3.6, pz, yaw + u * 0.17, 1.05 + kuroganeHash(u, 7, 1) * 0.45);
+      if (!low && kuroganeHash(u, 13, 4) > 0.35) {
+        const px2 = f.x + f.rx * (lat - 5.2);
+        const pz2 = f.z + f.rz * (lat - 5.2);
+        if (isClearOfRouteEnvelope(route, px2, baseY, pz2, 3.4, 5.0) && kuroganeWaterClearance(route, px2, pz2) > 4.0) {
+          emitCliffPine(batches, px2, Math.max(0, baseY + 1.2), pz2, yaw + 1.4, 0.92);
+        }
+      }
+    }
+  }
+
+  const s2 = route.edgeById('s2CliffGallery');
+  if (s2) {
+    // Open coastal bay flank (left / south) past the covered gallery mouth (u = 114..end)
+    emitRoadsideStrip(h, batches, {
+      route, edge: s2, fromU: 116, toU: s2.length - 14, side: -1,
+      theme: 'canyon', low, spacing: low ? 26 : 18, seed: 19,
+    });
+    for (let u = 128; u <= s2.length - 24; u += low ? 44 : 28) {
+      const f = edgeFrame(s2, u, 0.56, 0.56);
+      const yaw = headingOf(f.tx, f.tz);
+      const px = f.x - f.rx * (f.leftOuter + 6.4);
+      const pz = f.z - f.rz * (f.leftOuter + 6.4);
+      if (!isClearOfRouteEnvelope(route, px, f.y, pz, 3.8, 6.0)) continue;
+      if (kuroganeWaterClearance(route, px, pz) < 3.0) continue;
+      // Low cedar/stone scenic cliff overlook perch & wind-sculpted coastal pine framing the bay vista
+      const deckY = Math.max(0.4, f.y - 1.2);
+      h.at(px, pz, yaw);
+      h.box(0, deckY * 0.5, 0, 4.4, deckY + 1.2, 5.6, P.basaltDark);
+      h.box(0, deckY + 0.65, 0, 4.8, 0.22, 6.0, P.cedar);
+      emitCliffPine(batches, px - f.rx * 3.2, Math.max(0, deckY - 1.8), pz - f.rz * 3.2, yaw + 0.8, 0.95);
+    }
+  }
+
+  const s3a = route.edgeById('s3aRidgeClimb');
+  if (s3a) {
+    emitRoadsideStrip(h, batches, {
+      route, edge: s3a, fromU: 14, toU: s3a.length - 14, side: 1,
+      theme: 'canyon', low, avalancheGallery: true, spacing: low ? 26 : 18, seed: 21,
+    });
+    emitRoadsideStrip(h, batches, {
+      route, edge: s3a, fromU: 12, toU: s3a.length - 12, side: -1,
+      theme: 'canyon', low, spacing: low ? 26 : 18, seed: 22,
+    });
+  }
+
+  // Dress both flanks of ridgeUpper, ridgeLower, s3bSplitExit, and all J1/J2 split legs
+  for (const [id, seedBase] of [
+    ['ridgeUpper', 27],
+    ['ridgeLower', 29],
+    ['s3bSplitExit', 31],
+    ['jSplitMain', 23],
+    ['jSplitBranch', 24],
+    ['jRejoinMain', 33],
+    ['jRejoinBranch', 35],
+  ] as const) {
+    const e = route.edgeById(id);
+    if (!e) continue;
+    const margin = Math.min(10, e.length * 0.15);
+    if (e.length > margin * 2 + 6) {
+      emitRoadsideStrip(h, batches, { route, edge: e, fromU: margin, toU: e.length - margin, side: 1, theme: 'canyon', low, spacing: low ? 24 : 16, seed: seedBase });
+      emitRoadsideStrip(h, batches, { route, edge: e, fromU: margin, toU: e.length - margin, side: -1, theme: 'canyon', low, spacing: low ? 24 : 16, seed: seedBase + 1 });
+    }
+  }
+
+  // Touge roadside tea-and-vending rest shelter + pine grove on s3bSplitExit (previously props: 0!)
+  const s3b = route.edgeById('s3bSplitExit');
+  if (s3b) {
+    for (const [u, side] of [[24, 1], [54, -1], [82, 1]] as const) {
+      if (u >= s3b.length - 8) continue;
+      const f = edgeFrame(s3b, u, 0.56, 0.56);
+      const yaw = headingOf(f.tx, f.tz);
+      const outer = side < 0 ? f.leftOuter : f.rightOuter;
+      const px = f.x + f.rx * side * (outer + 7.4);
+      const pz = f.z + f.rz * side * (outer + 7.4);
+      if (!isClearOfRouteEnvelope(route, px, f.y, pz, 4.5, 6.5)) continue;
+      if (kuroganeWaterClearance(route, px, pz) < 3.0) continue;
+      h.at(px, pz, yaw);
+      h.box(0, f.y * 0.5, 0, 6.4, f.y + 0.5, 8.8, P.concreteDark);
+      h.box(0, f.y + 1.85, 0, 5.2, 3.2, 7.6, P.plasterCream);
+      h.box(0, f.y + 3.65, 0, 6.0, 0.45, 8.6, P.tileRoof);
+      h.box(0, f.y + 4.15, 0, 4.2, 0.65, 7.4, P.tileRoof);
+      // Warm vending-machine kiosk & lantern glow along roadside face
+      const faceSign = side > 0 ? 1 : -1;
+      h.box(faceSign * 2.7, f.y + 1.25, -1.6, 0.55, 2.0, 1.2, P.coastalNavy);
+      h.box(faceSign * 2.7, f.y + 1.25, 0.4, 0.55, 2.0, 1.2, P.terracotta);
+      batches.glow.push({
+        x: px - f.rx * side * 3.05, y: f.y + 1.55, z: pz - f.rz * side * 3.05, yaw,
+        sx: 0.14, sy: 0.9, sz: 2.8, color: glow(P.warmLobby, RENDER.neonBrightness * 1.15),
+      });
+      emitCliffPine(batches, px + f.rx * side * 4.4, f.y, pz + f.rz * side * 4.4, yaw + 0.5, 1.15);
+    }
+  }
+
+  // S4 Touge Switchback Hairpins (`s4aSwitchback1`, `s4bChute`, `s4cSwitchback2`):
+  // Fill gaps between village houses with oldTown roadside strips, dense black-pine hillside groves,
+  // reflective red-and-white touge hairpin chevron boards, and a vermilion roadside Torii Shrine lookout!
+  for (const [edgeId, seedBase] of [
+    ['s4aSwitchback1', 41],
+    ['s4bChute', 43],
+    ['s4cSwitchback2', 45],
+  ] as const) {
+    const e = route.edgeById(edgeId);
+    if (!e) continue;
+    emitRoadsideStrip(h, batches, { route, edge: e, fromU: 10, toU: e.length - 10, side: 1, theme: 'oldTown', low, spacing: low ? 26 : 16, seed: seedBase });
+    emitRoadsideStrip(h, batches, { route, edge: e, fromU: 10, toU: e.length - 10, side: -1, theme: 'oldTown', low, spacing: low ? 26 : 16, seed: seedBase + 1 });
+
+    // Outer hairpin reflective touge chevron boards + dense hillside black-pine clusters
+    const cStep = low ? 24 : 15;
+    for (let u = 14; u <= e.length - 12; u += cStep) {
+      const f = edgeFrame(e, u, 0.56, 0.56);
+      const yaw = headingOf(f.tx, f.tz);
+      for (const side of [-1, 1] as const) {
+        const outer = side < 0 ? f.leftOuter : f.rightOuter;
+        const bx = f.x + f.rx * side * (outer + 2.4);
+        const bz = f.z + f.rz * side * (outer + 2.4);
+        if (!isClearOfRouteEnvelope(route, bx, f.y, bz, 1.4, 4.5)) continue;
+        // Preserve S4c Bridge Reveal Gate vista window (x in [-375, -285], z in [-55, 35])
+        if (edgeId === 's4cSwitchback2' && bx >= -375 && bx <= -285 && bz >= -55 && bz <= 35) continue;
+        // Bold red-and-white Japanese touge hairpin chevron board on outer apex curves
+        if ((edgeId === 's4aSwitchback1' && side === 1) || (edgeId === 's4cSwitchback2' && side === -1)) {
+          h.at(bx, bz, yaw);
+          h.box(0, f.y + 1.35, 0, 0.16, 2.7, 0.16, P.steelMid);
+          h.box(0, f.y + 2.15, 0, 0.18, 0.95, 1.75, P.terracotta);
+          h.box(side > 0 ? 0.12 : -0.12, f.y + 2.15, 0, 0.08, 0.52, 1.35, P.plasterLight);
+          batches.glow.push({
+            x: bx - f.rx * side * 0.16, y: f.y + 2.68, z: bz - f.rz * side * 0.16, yaw,
+            sx: 0.18, sy: 0.18, sz: 0.18, color: glow(P.amber, RENDER.neonBrightness * 1.15),
+          });
+        }
+        // Layered Japanese black-pine & cedar hillside grove behind roadside verge
+        const tx = f.x + f.rx * side * (outer + 12.2 + kuroganeHash(u, side + 9, 5) * 5.0);
+        const tz = f.z + f.rz * side * (outer + 12.2 + kuroganeHash(u, side + 9, 5) * 5.0);
+        if (
+          !(edgeId === 's4cSwitchback2' && tx >= -375 && tx <= -285 && tz >= -55 && tz <= 35) &&
+          isClearOfRouteEnvelope(route, tx, f.y, tz, 4.0, 6.0) &&
+          kuroganeWaterClearance(route, tx, tz) > 4.0
+        ) {
+          emitCliffPine(batches, tx, Math.max(0.2, f.y - 0.6), tz, yaw + u * 0.21, 1.1 + kuroganeHash(u, 3, side + 2) * 0.45);
+        }
+      }
+    }
+  }
+
+  // Vermilion Japanese Hillside Torii Shrine Gate & stone lantern terrace overlooking S4a switchback
+  const s4a = route.edgeById('s4aSwitchback1');
+  if (s4a && s4a.length > 68) {
+    const f = edgeFrame(s4a, 64, 0.56, 0.56);
+    const yaw = headingOf(f.tx, f.tz);
+    const sx = f.x + f.rx * (f.rightOuter + 14.5);
+    const sz = f.z + f.rz * (f.rightOuter + 14.5);
+    if (isClearOfRouteEnvelope(route, sx, f.y, sz, 5.5, 8.0) && kuroganeWaterClearance(route, sx, sz) > 5.0) {
+      const baseY = f.y + 0.6;
+      h.at(sx, sz, yaw + Math.PI * 0.5);
+      // Stone shrine plinth & stepped access stairs
+      h.box(0, baseY * 0.5, 0, 9.4, baseY + 0.8, 7.6, P.basaltMid);
+      // Classic vermilion Torii twin columns + curved upper kasagi crossbeam + lower nuki tie-beam
+      const vermilion = 0xc93828;
+      for (const lx of [-2.4, 2.4]) {
+        h.cylinder(lx, baseY + 3.2, 0, 0.52, 6.0, vermilion);
+        h.box(lx, baseY + 0.55, 0, 0.85, 0.9, 0.85, P.basaltDark);
+      }
+      h.box(0, baseY + 6.35, 0, 7.2, 0.46, 0.72, vermilion);
+      h.box(0, baseY + 6.68, 0, 7.8, 0.28, 0.86, P.basaltDark);
+      h.box(0, baseY + 5.15, 0, 6.2, 0.34, 0.48, vermilion);
+      h.box(0, baseY + 5.75, 0, 0.58, 0.85, 0.36, P.basaltDark);
+      // Pair of warm glowing stone toro shrine lanterns
+      for (const lx of [-3.8, 3.8]) {
+        h.box(lx, baseY + 1.15, 1.8, 0.62, 1.9, 0.62, P.concreteMid);
+        batches.glow.push({
+          x: sx + f.tx * lx - f.rx * 1.8, y: baseY + 1.85, z: sz + f.tz * lx - f.rz * 1.8, yaw,
+          sx: 0.34, sy: 0.38, sz: 0.34, color: glow(P.amber, RENDER.neonBrightness * 1.25),
+        });
+      }
+    }
+  }
+
+  // Dress S5 Bridge Jump solid approaches (leave the mid-bay jump flight path completely open)
+  const s5 = route.edgeById('s5BridgeJump');
+  if (s5) {
+    for (const [u0, u1] of [[10, 72], [360, s5.length - 10]] as const) {
+      emitRoadsideStrip(h, batches, {
+        route, edge: s5, fromU: u0, toU: u1, side: -1,
+        theme: 'canyon', low, spacing: low ? 26 : 18, seed: 25,
+      });
+      emitRoadsideStrip(h, batches, {
+        route, edge: s5, fromU: u0, toU: u1, side: 1,
+        theme: 'canyon', low, spacing: low ? 26 : 18, seed: 26,
+      });
+    }
+  }
+}
+
+/**
  * Emits K2 Sculpted Basalt Escarpment & Substation, K3 Cliff Gallery Rock-Cut & Touge Overlook PA,
  * K4 Ridge Expressway rooftops, Interchange Station, Split Core, and Skyline Hero Towers.
  */
@@ -595,4 +884,5 @@ export function emitKuroganeRidge(
   addGalleryAndOverlookPA(h, batches, route, low);
   addRidgeExpresswayAndStation(h, batches, route, plan, low);
   addSkylineHeroTowers(h, batches, route, low);
+  addTougeClimbDressing(h, batches, route, low);
 }

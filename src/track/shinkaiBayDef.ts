@@ -278,11 +278,11 @@ const EDGES: NetworkEdgeDefinition[] = [
     jumps: [{ startU: 30, endU: 60 }],
   },
   {
-    id: 'pierHairpin', district: 'waterfront', profile: 'hairpin4', vertical: flat,
+    id: 'pierHairpin', district: 'waterfront', barrierTheme: 'harbour', profile: 'hairpin4', vertical: flat,
     plan: [{ kind: 'arc', center: [-192, 410], radius: R.hairpin, startAngle: Math.PI, sweep: -Math.PI }],
   },
   {
-    id: 'dockExit', district: 'industrial', profile: 'avenue4', vertical: flat,
+    id: 'dockExit', district: 'industrial', barrierTheme: 'harbour', profile: 'avenue4', vertical: flat,
     plan: [{ kind: 'line', from: [-152, 410], to: [-152, 350] }],
     profileKeys: [{ u: 0, profile: 'hairpin4' }, { u: 45, profile: 'avenue4' }],
   },

@@ -12,6 +12,7 @@ import type { Harbour } from '../harbourArt';
 import type { DisplayCar } from '../meetCars';
 import type { KuroganeFigure } from './kuroganePaddock';
 import { RENDER } from '../renderConfig';
+import { emitRoadsideStrip, isClearOfRouteEnvelope } from '../roadsideKit';
 import {
   CARGO_COLORS,
   headingOf,
@@ -398,6 +399,166 @@ function addInterchangeInfield(h: Harbour, batches: CityBatches, route: NetworkR
 }
 
 /**
+ * Phase 3 C3 Overhaul: eliminates the 47–94% bare interchange/flyover/rail-yard stretches,
+ * replaces the sterile concrete desert with elevated expressway acoustic barriers, port-authority
+ * overhead gantries, multi-storey port logistics halls/offices, coastal windbreak pine planters,
+ * and painted truck-marshalling aprons.
+ */
+function addMinatoInterchangeOverhaul(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  const placePortBuilding = (
+    edgeId: string,
+    u: number,
+    side: -1 | 1,
+    latExtra: number,
+    w: number,
+    d: number,
+    topAboveDeck: number,
+    wallTile: string,
+    signTile: string,
+    stripeHex: number,
+  ) => {
+    const e = route.edgeById(edgeId);
+    if (!e) return;
+    const f = edgeFrame(e, Math.min(e.length - 4, Math.max(4, u)), 0.56, 0.56);
+    const yaw = headingOf(f.tx, f.tz);
+    const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + latExtra + w * 0.5);
+    const cx = f.x + f.rx * lat;
+    const cz = f.z + f.rz * lat;
+    if (minatoWaterClearance(route, cx, cz) < Math.hypot(w, d) * 0.5 + 2.0) return;
+    const totalH = Math.max(8.5, f.y + topAboveDeck);
+    for (const sx of [-1, 0, 1]) {
+      for (const sz of [-1, 0, 1]) {
+        const px = cx + f.rx * (sx * (w * 0.5 + 0.9)) + f.tx * (sz * (d * 0.5 + 0.9));
+        const pz = cz + f.rz * (sx * (w * 0.5 + 0.9)) + f.tz * (sz * (d * 0.5 + 0.9));
+        if (!isClearOfRouteEnvelope(route, px, 1.5, pz, 1.3, 6.8)) return;
+        if (!isClearOfRouteEnvelope(route, px, f.y + 1.5, pz, 1.3, 6.8)) return;
+      }
+    }
+    h.at(cx, cz, yaw, 0);
+    // Painted asphalt marshalling apron & concrete curb around building base
+    h.box(0, 0.08, 0, w + 3.2, 0.34, d + 3.2, P.apronGrey);
+    h.box(0, totalH * 0.5, 0, w, totalH, d, wallTile === 'PORT_HQ_OFFICE' ? P.concreteLight : P.galvanized);
+    h.box(0, totalH + 0.32, 0, w + 0.8, 0.58, d + 0.8, P.steelDark);
+    h.box(0, totalH - 1.0, 0, w + 0.3, 0.72, d + 0.3, stripeHex);
+    // Rooftop mechanical penthouse / comms mast
+    h.box(-w * 0.15, totalH + 1.45, 0, w * 0.48, 2.2, d * 0.45, P.steelMid);
+    const faceX = side < 0 ? w * 0.5 + 0.08 : -(w * 0.5 + 0.08);
+    const faceYaw = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+    const panelH = Math.min(totalH - 1.2, 11.5);
+    h.panel(faceX, totalH - panelH * 0.5 - 0.5, 0, d - 1.2, panelH, wallTile, 0xffffff, faceYaw);
+    h.panel(faceX + (side < 0 ? 0.08 : -0.08), totalH - 1.6, 0, Math.min(d - 1.4, 10.4), 2.1, signTile, 0xffffff, faceYaw);
+    // Coastal windbreak pine planter tucked beside ground-level buildings
+    if (!low && f.y < 2.0) {
+      h.box(faceX + (side < 0 ? 1.1 : -1.1), 0.38, d * 0.38, 1.8, 0.62, 2.4, P.concreteMid);
+      h.cylinder(faceX + (side < 0 ? 1.1 : -1.1), 2.2, d * 0.38, 0.34, 3.4, 0x5c4132);
+      h.cone(faceX + (side < 0 ? 1.1 : -1.1), 4.8, d * 0.38, 2.6, 3.6, 0x3b6944);
+    }
+  };
+
+  // 1. Port Flyover (318 m, previously 94% bare!) & S2c Upper Collector (57% bare):
+  //    acoustic walls, expressway gantries & tall multi-storey port logistics halls reaching deck height
+  const pf = route.edgeById('portFlyover');
+  if (pf) {
+    emitRoadsideStrip(h, batches, {
+      route, edge: pf, fromU: 12, toU: pf.length - 12, side: -1,
+      theme: 'expressway', low, acousticWall: true, overheadGantries: true, spacing: low ? 34 : 24, seed: 31,
+    });
+    emitRoadsideStrip(h, batches, {
+      route, edge: pf, fromU: 12, toU: pf.length - 12, side: 1,
+      theme: 'expressway', low, acousticWall: true, spacing: low ? 34 : 24, seed: 32,
+    });
+    placePortBuilding('portFlyover', 68, -1, 3.0, 14.0, 22.0, 9.5, 'PORT_HQ_OFFICE', 'INTERCHANGE_L3', P.cargoCobalt);
+    placePortBuilding('portFlyover', 156, 1, 3.0, 14.0, 24.0, 10.5, 'FREIGHT_DEPOT_WALL', 'COLD_CHAIN_02', P.cargoTeal);
+    placePortBuilding('portFlyover', 242, -1, 3.0, 13.0, 20.0, 9.5, 'PORT_HQ_OFFICE', 'CRANE_OPS_CTRL', P.craneRed);
+  }
+  const s2c = route.edgeById('s2cUpperCollector');
+  if (s2c) {
+    emitRoadsideStrip(h, batches, {
+      route, edge: s2c, fromU: 10, toU: s2c.length - 10, side: -1,
+      theme: 'expressway', low, acousticWall: true, spacing: 24, seed: 33,
+    });
+    emitRoadsideStrip(h, batches, {
+      route, edge: s2c, fromU: 10, toU: s2c.length - 10, side: 1,
+      theme: 'expressway', low, acousticWall: true, spacing: 24, seed: 34,
+    });
+    placePortBuilding('s2cUpperCollector', 68, -1, 3.0, 13.0, 20.0, 8.5, 'PORT_HQ_OFFICE', 'INTERCHANGE_L2', P.cargoCobalt);
+    placePortBuilding('s2cUpperCollector', 72, 1, 3.0, 13.0, 20.0, 8.5, 'FREIGHT_DEPOT_WALL', 'STEVEDORE_HALL', P.craneOrange);
+  }
+
+  // 2. Port Rail Yard (328 m, 56% bare) & J1 Split approaches (100% bare):
+  //    dense intermodal rail corridor, overhead pipe/signal bridges & freight terminals
+  const pr = route.edgeById('portRailYard');
+  if (pr) {
+    emitRoadsideStrip(h, batches, {
+      route, edge: pr, fromU: 12, toU: pr.length - 12, side: -1,
+      theme: 'industrial', low, overheadPipes: true, spacing: low ? 28 : 20, seed: 35,
+    });
+    emitRoadsideStrip(h, batches, {
+      route, edge: pr, fromU: 12, toU: pr.length - 12, side: 1,
+      theme: 'industrial', low, spacing: low ? 28 : 20, seed: 36,
+    });
+    placePortBuilding('portRailYard', 72, -1, 2.8, 12.0, 22.0, 10.0, 'FREIGHT_DEPOT_WALL', 'RAIL_TRANSFER_03', P.craneRed);
+    placePortBuilding('portRailYard', 168, 1, 2.8, 12.0, 20.0, 9.2, 'FREIGHT_DEPOT_WALL', 'MARITIME_SUPPLY', P.cargoCobalt);
+    placePortBuilding('portRailYard', 256, -1, 2.8, 12.0, 20.0, 9.5, 'PORT_HQ_OFFICE', 'BERTH_DISPATCH', P.cargoTeal);
+  }
+  for (const [edgeId, signA, signB] of [
+    ['jSplitFlyover', 'TRUCK_MARSHALLING', 'STEVEDORE_HALL'],
+    ['jSplitRailYard', 'RAIL_TRANSFER_03', 'BERTH_DISPATCH'],
+  ] as const) {
+    const e = route.edgeById(edgeId);
+    if (!e) continue;
+    emitRoadsideStrip(h, batches, { route, edge: e, fromU: 6, toU: e.length - 6, side: -1, theme: 'industrial', low, spacing: 18, seed: 37 });
+    emitRoadsideStrip(h, batches, { route, edge: e, fromU: 6, toU: e.length - 6, side: 1, theme: 'expressway', low, acousticWall: true, spacing: 18, seed: 38 });
+    placePortBuilding(edgeId, e.length * 0.5, -1, 2.8, 10.5, 14.0, 8.5, 'FREIGHT_DEPOT_WALL', signA, P.craneOrange);
+    placePortBuilding(edgeId, e.length * 0.5, 1, 2.8, 10.5, 14.0, 8.5, 'PORT_HQ_OFFICE', signB, P.cargoCobalt);
+  }
+
+  // 3. S2b Helical Climb (382 m, 47% bare / 360 m R gap): expressway acoustic wall + commercial port buildings
+  const s2b = route.edgeById('s2bHelicalClimb');
+  if (s2b) {
+    emitRoadsideStrip(h, batches, {
+      route, edge: s2b, fromU: 16, toU: s2b.length - 16, side: 1,
+      theme: 'expressway', low, acousticWall: true, overheadGantries: true, spacing: low ? 34 : 24, seed: 39,
+    });
+    emitRoadsideStrip(h, batches, {
+      route, edge: s2b, fromU: 16, toU: s2b.length - 16, side: -1,
+      theme: 'expressway', low, acousticWall: true, spacing: low ? 34 : 24, seed: 40,
+    });
+    placePortBuilding('s2bHelicalClimb', 75, 1, 3.2, 13.0, 20.0, 9.0, 'PORT_HQ_OFFICE', 'PORT_CANTEEN', P.craneOrange);
+    placePortBuilding('s2bHelicalClimb', 175, -1, 3.2, 13.0, 22.0, 9.5, 'FREIGHT_DEPOT_WALL', 'HARBOR_DIESEL', P.safetyYellow);
+    placePortBuilding('s2bHelicalClimb', 275, 1, 3.2, 13.0, 20.0, 9.0, 'PORT_HQ_OFFICE', 'QUAYSIDE_COFFEE', P.cargoTeal);
+  }
+
+  // 4. Coastal windbreak pine strips & landscaped curb medians breaking up the grey concrete apron
+  const pineStrips: readonly [string, number, number, -1 | 1][] = [
+    ['s0CustomsStraight', 24, 176, 1],
+    ['s1EastBerthRamp', 20, 140, -1],
+    ['s6bCausewaySprint', 32, 440, -1],
+    ['s6bCausewaySprint', 48, 380, 1],
+  ];
+  const pineStep = low ? 36 : 22;
+  for (const [edgeId, u0, u1, side] of pineStrips) {
+    const e = route.edgeById(edgeId);
+    if (!e) continue;
+    for (let u = u0; u <= Math.min(e.length - 10, u1); u += pineStep) {
+      const f = edgeFrame(e, u, 0.56, 0.56);
+      if (f.y > 1.2) continue;
+      const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 3.2);
+      const px = f.x + f.rx * lat;
+      const pz = f.z + f.rz * lat;
+      if (!isClearOfRouteEnvelope(route, px, 1.5, pz, 2.0, 6.0)) continue;
+      if (minatoWaterClearance(route, px, pz) < 4.5) continue;
+      h.at(px, pz, headingOf(f.tx, f.tz), 0);
+      h.box(0, 0.32, 0, 2.6, 0.64, 3.6, P.concreteMid);
+      h.box(0, 0.66, 0, 2.1, 0.14, 3.1, 0x456b3c);
+      h.cylinder(0, 2.2, 0, 0.36, 3.2, 0x5c4230);
+      h.cone(0, 4.3, 0, 3.0, 3.2, 0x325e3c);
+      h.cone(0, 6.1, 0, 2.1, 2.5, 0x3d6e46);
+    }
+  }
+}
+
+/**
  * Emits M0–M2 static interchange structures, Customs bays, Start/Finish Freight Portal,
  * 3-tier Central Concrete Interchange T-piers & haunches, and interchange infield yards.
  */
@@ -405,21 +566,63 @@ export function emitMinatoInterchange(h: Harbour, batches: CityBatches, route: N
   addCustomsStraightAndPortal(h, batches, route, low);
   addThreeTierInterchange(h, batches, route, low);
   addInterchangeInfield(h, batches, route, low);
+  addMinatoInterchangeOverhaul(h, batches, route, low);
 }
 
-/** Angled crew display cars parked on the S0 Customs inspection apron & S6 Control Tower plaza. */
+/** Angled crew display cars & port service vehicles across S0 Customs, S4 Drydock & S6 Control Tower plaza. */
 export function minatoCustomsCars(route: NetworkRoute): DisplayCar[] {
   const [apex, redshift, pixel] = CREWS;
-  const spots: readonly DisplayCar[] = [
-    { x: -19.2, y: 0.27, z: -48, yaw: 1.24, crew: apex, modelId: 'shinkai-rs', wing: 'gt', groupKey: 'm-customs' },
-    { x: -19.4, y: 0.27, z: -36, yaw: 1.32, crew: redshift, modelId: 'breaker-gt', wing: 'ducktail', groupKey: 'm-customs' },
-    { x: -19.2, y: 0.27, z: -24, yaw: 1.28, crew: pixel, modelId: 'kanjo-r', wing: 'gt', groupKey: 'm-customs' },
-    { x: -19.4, y: 0.27, z: -12, yaw: 1.36, crew: apex, modelId: 'solstice-lm', wing: 'gt', groupKey: 'm-customs' },
+  const crews = [apex, redshift, pixel] as const;
+  const models = ['shinkai-rs', 'breaker-gt', 'kanjo-r', 'solstice-lm', 'velox-gt', 'apex-v8'] as const;
+  const spots: DisplayCar[] = [
+    { x: -19.2, y: 0.27, z: -52, yaw: 1.24, crew: apex, modelId: 'shinkai-rs', wing: 'gt', groupKey: 'm-customs' },
+    { x: -19.4, y: 0.27, z: -40, yaw: 1.32, crew: redshift, modelId: 'breaker-gt', wing: 'ducktail', groupKey: 'm-customs' },
+    { x: -19.2, y: 0.27, z: -28, yaw: 1.28, crew: pixel, modelId: 'kanjo-r', wing: 'gt', groupKey: 'm-customs' },
+    { x: -19.4, y: 0.27, z: -16, yaw: 1.36, crew: apex, modelId: 'solstice-lm', wing: 'gt', groupKey: 'm-customs' },
+    { x: -19.2, y: 0.27, z: -4, yaw: 1.22, crew: redshift, modelId: 'velox-gt', wing: 'ducktail', groupKey: 'm-customs' },
   ];
-  return spots.filter(c => isClearOfAllEdges(route, c.x, c.z, 3.2) && minatoWaterClearance(route, c.x, c.z) > 4.0);
+  const extraAnchors: readonly [string, number, -1 | 1][] = [
+    ['s0CustomsStraight', 42, 1],
+    ['s0CustomsStraight', 60, 1],
+    ['s0CustomsStraight', 78, 1],
+    ['s4bDrydockChicane', 42, -1],
+    ['s4bDrydockChicane', 64, -1],
+    ['s4bDrydockChicane', 86, -1],
+    ['s6aTerminalHairpin', 38, 1],
+    ['s6aTerminalHairpin', 58, 1],
+    ['s6aTerminalHairpin', 78, 1],
+    ['s6bCausewaySprint', 110, -1],
+    ['s6bCausewaySprint', 128, -1],
+    ['s6bCausewaySprint', 146, -1],
+    ['s6bCausewaySprint', 320, -1],
+    ['s6bCausewaySprint', 338, -1],
+    ['s6bCausewaySprint', 356, -1],
+  ];
+  extraAnchors.forEach(([edgeId, u, side], i) => {
+    const e = route.edgeById(edgeId);
+    if (!e) return;
+    const f = edgeFrame(e, Math.min(e.length - 6, u), 0.56, 0.56);
+    if (f.y > 1.2) return;
+    const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 3.8);
+    const x = f.x + f.rx * lat;
+    const z = f.z + f.rz * lat;
+    if (!isClearOfRouteEnvelope(route, x, 0.5, z, 2.0, 5.0)) return;
+    if (minatoWaterClearance(route, x, z) < 4.5) return;
+    spots.push({
+      x,
+      y: 0.14,
+      z,
+      yaw: headingOf(f.tx, f.tz) + (side > 0 ? -0.42 : 0.42),
+      crew: crews[i % crews.length],
+      modelId: models[i % models.length],
+      wing: i % 2 === 0 ? 'gt' : 'ducktail',
+      groupKey: `m-port-${i % 3}`,
+    });
+  });
+  return spots.filter(c => isClearOfRouteEnvelope(route, c.x, c.y + 0.4, c.z, 1.8, 5.0) && minatoWaterClearance(route, c.x, c.z) > 4.0);
 }
 
-/** Port spectators & start marshal along the S0 Customs apron for gfx=high (empty on gfx=low). */
+/** Port spectators & start marshals across S0 Customs, S4b Drydock, S6a Hairpin & Control Tower plaza (empty on gfx=low). */
 export function minatoSpectators(route: NetworkRoute, low: boolean): KuroganeFigure[] {
   if (low) return [];
   const poses: KuroganeFigure['pose'][] = ['stand', 'cheer', 'film', 'lean', 'point'];
@@ -429,10 +632,10 @@ export function minatoSpectators(route: NetworkRoute, low: boolean): KuroganeFig
   if (isClearOfAllEdges(route, marshalX, marshalZ, 2.5)) {
     list.push({ x: marshalX, y: 0.28, z: marshalZ, yaw: Math.PI * 0.5, pose: 'cheer', flagger: true });
   }
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 18; i++) {
     const x = -16.8 - (i % 2) * 1.1;
-    const z = -50 + i * 2.4;
-    if (!isClearOfAllEdges(route, x, z, 2.5)) continue;
+    const z = -54 + i * 2.5;
+    if (!isClearOfAllEdges(route, x, z, 2.4)) continue;
     list.push({
       x,
       y: 0.28,
@@ -440,6 +643,35 @@ export function minatoSpectators(route: NetworkRoute, low: boolean): KuroganeFig
       yaw: Math.PI * 0.5 + ((i % 3) - 1) * 0.16,
       pose: poses[i % poses.length],
     });
+  }
+  const clusters: readonly [string, number, number, -1 | 1, number][] = [
+    ['s0CustomsStraight', 36, 92, 1, 10],
+    ['s4bDrydockChicane', 36, 98, -1, 10],
+    ['s6aTerminalHairpin', 28, 92, 1, 12],
+    ['s6bCausewaySprint', 100, 175, -1, 12],
+    ['s6bCausewaySprint', 310, 375, -1, 10],
+  ];
+  let idx = 0;
+  for (const [edgeId, u0, u1, side, count] of clusters) {
+    const e = route.edgeById(edgeId);
+    if (!e) continue;
+    for (let k = 0; k < count; k++) {
+      const u = u0 + ((u1 - u0) * k) / Math.max(1, count - 1);
+      const f = edgeFrame(e, Math.min(e.length - 4, u), 0.56, 0.56);
+      if (f.y > 1.2) continue;
+      const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 2.3 + (k % 2) * 0.9);
+      const x = f.x + f.rx * lat;
+      const z = f.z + f.rz * lat;
+      if (!isClearOfRouteEnvelope(route, x, 0.5, z, 1.4, 4.0)) continue;
+      if (minatoWaterClearance(route, x, z) < 3.5) continue;
+      list.push({
+        x,
+        y: 0.16,
+        z,
+        yaw: headingOf(f.tx, f.tz) + (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5),
+        pose: poses[idx++ % poses.length],
+      });
+    }
   }
   return list;
 }

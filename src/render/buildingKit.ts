@@ -25,47 +25,109 @@ function frontage(out: CityBatches, b: PlannedBuilding) {
 function store(out: CityBatches, b: PlannedBuilding, paint: Color, trim: Color) {
   const { point, box } = frontage(out, b);
   const w = b.w - 0.06;
-  for (const side of [-1, 1]) box(side*(w/2 - 0.15), 1.6, 0.05, 0.28, 3.2, 0.22, trim);
   const { type, slot } = b.business!;
-  const { layout, board } = BUSINESSES[type];
-  const depth = layout === 'band' ? 0.68 : layout === 'hanging' ? 1.14 : 1.6 + b.seed*0.18;
-  // Leave a recessed door between the display and a projecting return at one end.
+  const { layout, board, frontage: style } = BUSINESSES[type];
+  const depth = layout === 'band' ? 0.68 : layout === 'hanging' ? 1.14 : 1.55 + b.seed * 0.22;
   const side = b.seed < 0.5 ? -1 : 1;
-  const door = side*(w/2 - 1.17);
+  const door = side * (w / 2 - 1.17);
   const glass = new Color(0x254659);
-  box(door, 1.32, 0.08, 1.56, 2.64, 0.18, glass);
-  box(door, 1.22, 0.19, 1.48, 0.095, 0.08, trim);
-  if (b.seed < 0.65) {
-    for (const dx of [-0.82, 0.82]) box(door+dx, 1.35, 0.26, 0.14, 2.7, 0.55, trim);
-    box(-side*0.9, 0.19, 0.22, w-2.25, 0.38, 0.51, paint);
-  }
-  box(0, 3.1, depth/2, w, 0.18, depth, paint);
-  box(0, 2.92, depth - 0.09, w, 0.42, 0.13, paint);
-  box(0, 2.72, depth - 0.08, w, 0.055, 0.14, trim);
-  if (layout === 'cream') {
+  const warmWood = new Color(0x5b3724);
+  const brick = new Color(0x8a4838);
+  const steel = new Color(0x5d6a78);
+
+  // Distinct ground-floor architectural treatments per store category
+  if (style === 'norenTimber') {
+    // Traditional wooden pilasters, koshi lattice mullions & tiled projecting eave (hisashi)
+    for (const s of [-1, 1]) box(s * (w / 2 - 0.16), 1.65, 0.14, 0.34, 3.3, 0.34, warmWood);
+    box(door, 1.32, 0.08, 1.52, 2.64, 0.18, glass);
+    for (let k = -2; k <= 2; k++) {
+      const lx = -side * 0.9 + k * ((w - 2.6) / 6);
+      box(lx, 1.5, 0.20, 0.08, 2.35, 0.14, warmWood);
+    }
+    // Stepped dark slate eave roof + hanging cloth noren valance
+    box(0, 3.16, depth * 0.45, w + 0.2, 0.24, depth * 0.95, new Color(0x2a333e));
+    box(0, 3.34, depth * 0.25, w + 0.1, 0.20, depth * 0.55, new Color(0x2a333e));
+    for (let i = -2; i <= 2; i++) {
+      box(i * (w / 5.4), 2.62, depth * 0.85, w / 6.2, 0.78, 0.08, paint);
+    }
+  } else if (style === 'shutterGarage') {
+    // Wide open industrial steel bay with ribbed shutter box, gooseneck frame & hazard kickplate
+    for (const s of [-1, 1]) box(s * (w / 2 - 0.22), 1.65, 0.16, 0.44, 3.3, 0.42, steel);
+    box(0, 3.05, 0.28, w, 0.62, 0.56, steel);
+    box(0, 2.74, 0.30, w - 0.4, 0.12, 0.58, paint);
+    box(door, 1.32, 0.08, 1.56, 2.64, 0.18, glass);
+    box(0, 0.16, 0.22, w - 0.3, 0.32, 0.36, trim);
+  } else if (style === 'brickArch') {
+    // Masonry piers, recessed transom arch header & timber shop plinth
+    for (const s of [-1, 1]) box(s * (w / 2 - 0.24), 1.65, 0.16, 0.48, 3.3, 0.38, brick);
+    box(0, 3.12, 0.18, w, 0.44, 0.42, brick);
+    box(0, 2.86, 0.22, w - 0.2, 0.12, 0.46, new Color(0xd8cbb4));
+    box(door, 1.32, 0.08, 1.52, 2.64, 0.18, glass);
+    box(-side * 0.9, 0.28, 0.22, w - 2.3, 0.56, 0.44, warmWood);
+    box(0, 3.05, depth * 0.52, w - 0.2, 0.18, depth * 0.85, paint);
+  } else if (style === 'neonArcade') {
+    // Stepped cantilevered high-tech portal frame with glowing side fins
+    for (const s of [-1, 1]) {
+      box(s * (w / 2 - 0.18), 1.7, 0.24, 0.36, 3.4, 0.62, trim);
+      out.glow.push({ ...point(s * (w / 2 - 0.18), 1.7, 0.58), yaw: b.yaw, sx: 0.12, sy: 2.9, sz: 0.12, color: paint });
+    }
+    box(0, 3.18, depth * 0.5, w + 0.18, 0.36, depth, trim);
+    box(0, 2.94, depth - 0.05, w + 0.12, 0.18, 0.16, paint);
+    box(door, 1.32, 0.08, 1.64, 2.64, 0.18, glass);
+  } else if (style === 'cornerGlass') {
+    // Clean modern brushed-steel mullioned showroom canopy
+    for (const s of [-1, 1]) box(s * (w / 2 - 0.14), 1.6, 0.10, 0.26, 3.2, 0.26, steel);
+    box(door, 1.32, 0.08, 1.56, 2.64, 0.18, glass);
+    box(door, 1.22, 0.19, 1.48, 0.09, 0.08, steel);
+    box(0, 3.10, depth * 0.48, w, 0.20, depth * 0.96, steel);
+    box(0, 2.94, depth * 0.92, w, 0.28, 0.14, paint);
+  } else {
+    // awningTerrace: classic striped fabric cafe/florist awning & recessed door surround
+    for (const s of [-1, 1]) box(s * (w / 2 - 0.15), 1.6, 0.05, 0.28, 3.2, 0.22, trim);
+    box(door, 1.32, 0.08, 1.56, 2.64, 0.18, glass);
+    box(door, 1.22, 0.19, 1.48, 0.095, 0.08, trim);
+    for (const dx of [-0.82, 0.82]) box(door + dx, 1.35, 0.26, 0.14, 2.7, 0.55, trim);
+    box(-side * 0.9, 0.19, 0.22, w - 2.25, 0.38, 0.51, paint);
+    box(0, 3.12, depth / 2, w, 0.18, depth, paint);
+    box(0, 2.92, depth - 0.09, w, 0.42, 0.13, paint);
+    box(0, 2.72, depth - 0.08, w, 0.055, 0.14, trim);
     for (let i = -3; i <= 3; i++) {
-      box(w*i/8, 2.96, depth - 0.02, w/16, 0.32, 0.018, trim);
-      box(w*i/8, 3.20, depth/2, w/16, 0.025, depth, trim);
+      box((w * i) / 8, 2.96, depth + 0.02, w / 16, 0.32, 0.08, new Color(0xf4ead8));
+      box((w * i) / 8, 3.24, depth / 2, w / 16, 0.07, depth, new Color(0xf4ead8));
     }
   }
 
   const [scale, height, projection] = board;
-  const width = scale*w;
-  const yBoard = 3.23 + height/2;
+  const width = scale * w;
+  const yBoard = 3.28 + height / 2;
   if (layout === 'hanging') {
-    for (const u of [-width/3, width/3]) box(u, 4.47, projection/2, 0.08, 0.56, projection, glass);
+    for (const u of [-width / 3, width / 3]) box(u, 4.47, projection / 2, 0.08, 0.56, projection, glass);
   }
-  box(0, yBoard, projection/2, width, height, projection, trim);
-  out.buildings.push({ ...point(0, yBoard, projection), yaw: b.yaw + Math.PI/2,
-    sx: width - 0.1, sy: height - 0.1, sz: 0.1, color: paint, style: { face: 'board', index: slot } });
+  box(0, yBoard, projection / 2, width, height, projection, trim);
+  out.buildings.push({
+    ...point(0, yBoard, projection + 0.08),
+    yaw: b.yaw + Math.PI / 2,
+    sx: width - 0.1,
+    sy: height - 0.1,
+    sz: 0.12,
+    color: paint,
+    style: { face: 'board', index: slot },
+  });
   if (b.corner || b.seed < 0.24) return;
 
-  const u = (b.seed < 0.6 ? 1 : -1) * (w/2 - 0.54);
-  const h = Math.min(b.h - 5, 6 + (b.seed*11 % 1)*3);
-  const y = 5 + h/2;
-  box(u, y, 0.9, 0.28, h + 0.18, 1.8, trim);
-  out.buildings.push({ ...point(u, y, 0.9), yaw: b.yaw, sx: 1.72, sy: h, sz: 0.34,
-    color: paint, style: { face: 'blade', index: slot } });
+  const u = (b.seed < 0.6 ? 1 : -1) * (w / 2 - 0.54);
+  const h = Math.min(b.h - 5, 6 + ((b.seed * 11) % 1) * 3);
+  const y = 5 + h / 2;
+  box(u, y, 0.9, 0.24, h + 0.18, 1.8, trim);
+  out.buildings.push({
+    ...point(u, y, 0.9),
+    yaw: b.yaw,
+    sx: 1.72,
+    sy: h,
+    sz: 0.42,
+    color: paint,
+    style: { face: 'blade', index: slot },
+  });
 }
 
 function middle(out: CityBatches, b: PlannedBuilding, paint: Color, trim: Color) {
@@ -74,22 +136,22 @@ function middle(out: CityBatches, b: PlannedBuilding, paint: Color, trim: Color)
   for (let y = b.corner === 'billboard' ? 5*FLOOR : 2*FLOOR; y < b.h - 0.1; y += FLOOR) {
     const variant = Math.floor(b.seed*113 + y/FLOOR) % 5;
     if ((b.shop === 'bay') !== (variant === 0)) {
-      if (variant === 2) box(-width*0.37, y+1.6, 0.39, width*0.19, 1.72, 0.05, trim);
+      if (variant === 2) box(-width*0.37, y+1.6, 0.44, width*0.19, 1.72, 0.09, trim);
       box(0, y + 1.6, 0.18, width, 1.85, 0.4, new Color(0x53819a));
       box(0, y + 2.57, 0.24, width + 0.16, 0.13, 0.54, trim);
       box(0, y + 0.65, 0.24, width + 0.16, 0.18, 0.54, paint);
-      for (const side of [-1, 1]) box(side*width/5, y + 1.6, 0.4, 0.09, 1.73, 0.09, trim);
+      for (const side of [-1, 1]) box(side*width/5, y + 1.6, 0.42, 0.09, 1.73, 0.11, trim);
     } else {
       if (variant === 1) {
         box(-width*0.28, y+0.85, 0.39, 0.58, 1.2, 0.5, new Color(0x438455));
       } else if (variant === 3) {
         box(width*0.26, y+1.46, 0.23, 1, 0.7, 0.42, trim);
-        box(width*0.26, y+1.46, 0.46, 0.75, 0.44, 0.05, new Color(0x516774));
+        box(width*0.26, y+1.46, 0.50, 0.75, 0.44, 0.09, new Color(0x516774));
       }
       box(0, y + 0.12, 0.43, width, 0.24, 0.92, trim);
       box(0, y + 0.6, 0.82, width, 0.8, 0.12, trim);
       box(0, y + 1.05, 0.82, width, 0.12, 0.14, paint);
-      for (const side of [-1, 1]) box(side*(width/2 - 0.07), y + 0.6, 0.37, 0.14, 0.8, 0.8, trim);
+      for (const side of [-1, 1]) box(side*(width/2 - 0.07), y + 0.6, 0.34, 0.14, 0.76, 0.74, trim);
     }
   }
 }

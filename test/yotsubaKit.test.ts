@@ -1,8 +1,10 @@
+import { emitYotsubaBlocks } from '../src/render/districtPasses/yotsubaHorizon';
+import { checkSceneryCoverage } from './sceneryCoverage';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { tenants } from '../src/render/districtPasses/yotsubaShops';
 import { Harbour } from '../src/render/harbourArt';
-import { emitYotsubaConcourseAndPlaza } from '../src/render/districtPasses/yotsubaConcourse';
+import { emitYotsubaConcourseAndPlaza, yotsubaPlazaCars, yotsubaSpectators } from '../src/render/districtPasses/yotsubaConcourse';
 import { createCityBatches } from '../src/render/cityKit';
 import { planNetworkCity } from '../src/render/cityPlan';
 import { createNetworkDecor } from '../src/render/networkDecor';
@@ -84,6 +86,21 @@ describe('C5 Milestone 2: Yotsuba Metro golden-hour art kit, stacked split clear
     while (disposables.length) disposables.pop()!.dispose();
   });
 
+  it('retains all six facade families and entrances on both presets', () => {
+    const route = new NetworkRoute(YOTSUBA_METRO_TRACK);
+    for (const low of [true,false]) {
+      const h = new Harbour();
+      emitYotsubaBlocks(h,createCityBatches(),route,low);
+      const { geometry,tiles } = h.finish();
+      geometry.dispose();
+      for (const style of ['office','hotel','flats','brick','garage','store']) {
+        expect(tiles).toContain('FACADE_'+style+'_wide');
+        expect(tiles).toContain('FACADE_'+style+'_small');
+      }
+      expect(tiles.filter(tile=>tile.startsWith('LOBBY_'))).toHaveLength(6);
+    }
+  });
+
   it('keeps a different business at every market frontage on both presets', () => {
     const route = new NetworkRoute(YOTSUBA_METRO_TRACK);
     for (const low of [true, false]) {
@@ -159,8 +176,18 @@ describe('C5 Milestone 2: Yotsuba Metro golden-hour art kit, stacked split clear
     for (const low of [false, true]) {
       const batches = createCityBatches();
       emitYotsubaKit(batches, route, low, plan);
+      checkSceneryCoverage(route, plan, batches, {
+        minAtlasTiles: 40,
+        maxAtlasHeightPx: 4096,
+        forbidShinkaiSigns: true,
+        decorPlan: decor.plan,
+        minParkedCars: 12,
+        parkedCarsCount: yotsubaPlazaCars(route).length,
+        minSpectators: low ? 0 : 54,
+        spectatorsCount: yotsubaSpectators(route, low).length,
+      });
       expect(batches.customMeshes.length).toBeLessThanOrEqual(4);
-      expect(batches.customMeshes.length).toBe(2);
+      expect(batches.customMeshes.length).toBe(3);
       expect(batches.glow.length).toBeGreaterThan(40);
       expect(batches.signs.length).toBeGreaterThan(16);
 
@@ -168,7 +195,7 @@ describe('C5 Milestone 2: Yotsuba Metro golden-hour art kit, stacked split clear
       for (const m of batches.customMeshes) {
         expect(m.userData.disposeMaterial).toBe(true);
         verts.push(m.geometry.attributes.position.count);
-        if (m.name === 'yotsuba-structures') {
+        if (m.name === 'yotsuba-structures' || m.name === 'yotsuba-blocks') {
           const uv = m.geometry.attributes.uv;
           for (let i = 0; i < uv.count; i++) {
             if (uv.getY(i) < 0 || uv.getY(i) > 1) throw new Error('atlas V out of range');

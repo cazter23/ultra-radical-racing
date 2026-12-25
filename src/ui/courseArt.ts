@@ -1,45 +1,15 @@
+import { getCircuitUiMeta, type CircuitTitleMark } from './circuitMeta';
 import { landscape } from './landscapes';
 import type { TrackDef } from '../tracks/registry';
 import type { LookPresetId } from '../render/lookPresets';
 import { el } from './widgets';
 
-const prints = {
-  'c1-shinkai-bay': {
-    name: ['SHINKAI', 'BAY'], kana: '新海湾　高速環状線', ink: '#48ffdc', spot: '#ff396b',
-    line: 'Six lanes. Three districts. One city after midnight.', type: 'Expressway',
-  },
-  'c2-kurogane-ridge': {
-    name: ['KUROGANE', 'RIDGE'], kana: '黒鉄峠　湾岸高架線', ink: '#ff6937', spot: '#ffcf65',
-    line: 'Above the clouds. Below the limit.', type: 'Switchbacks',
-  },
-  'c3-minato-interchange': {
-    name: ['MINATO', 'FREIGHT & INTERCHANGE'], kana: '港貨物　立体交差', ink: '#ffda48', spot: '#25ddef',
-    line: 'Take the flyover or run the rails.', type: 'Freight port',
-  },
-  'c4-arashi-dam': {
-    name: ['ARASHI', 'DAM & CANYON'], kana: '嵐ダム　渓谷道路', ink: '#b69aff', spot: '#cfff49',
-    line: 'Cross the crest. Drop into the spillway.', type: 'Canyon',
-  },
-  'c5-yotsuba-metro': {
-    name: ['YOTSUBA', 'METRO CIRCUIT'], kana: '四葉メトロ　立体環状', ink: '#ffca45', spot: '#2ee2d8',
-    line: 'Drop into the rail trench or hold the upper glass deck.', type: 'Metro circuit',
-  },
-  'c6-tatsumi-wangan': {
-    name: ['TATSUMI', 'WANGAN LOOP'], kana: '辰巳湾岸　高速環状線', ink: '#ffbe46', spot: '#32e8f4',
-    line: 'Flat out over Tokyo Bay. Choose ETC Express or Tatsumi PA at the finish.', type: 'Bay expressway',
-  },
-  'c7-sakuragi-canal': {
-    name: ['SAKURAGI', 'OLD TOWN & CANAL'], kana: '桜木旧市街　運河通り', ink: '#ff785a', spot: '#22c9b8',
-    line: 'Two splits, barricaded crossroads, and a sunlit leap across the canal.', type: 'Street & canal',
-  },
-  'c8-kazan-steelworks': {
-    name: ['KAZAN', 'STEELWORKS & QUARRY'], kana: '火山製鉄所　採石場環状', ink: '#ff8a3d', spot: '#58e0ff',
-    line: 'Leap the molten slag canal or carve the curved furnace bore.', type: 'Steelworks & quarry',
-  },
-};
+export function hasCourseEdition(trackId: string): boolean {
+  return Boolean(getCircuitUiMeta(trackId)?.edition);
+}
 
 export function edition(def: TrackDef) {
-  return prints[def.id as keyof typeof prints] ?? {
+  return getCircuitUiMeta(def.id)?.edition ?? {
     name: [def.name], kana: '', ink: '#ffdb67', spot: '#ff4770',
     line: def.description, type: def.poster?.subtitle ?? 'Circuit',
   };
@@ -112,45 +82,8 @@ export function cut(text: string) {
   return `<svg viewBox="0 0 ${Math.max(1, x)} 60" fill="currentColor" fill-rule="evenodd" aria-hidden="true">${paths.join('')}</svg>`;
 }
 
-// Reserve the left end of each subtitle for a spot-colour silhouette.
-// The type and mark share one coordinate system even on narrow menus.
-const titleMarks = {
-  'c3-minato-interchange': {
-    width: 90, height: 46,
-    // Loaded container ship, with a notched bow and wake.
-    art: '<path d="M0 24H64L89 17L76 36H13Z M7 21V10H4V5H21V10H18V21Z M22 21V13H39V21Z M42 21V13H59V21Z M62 21V13H78V17L64 21Z M32 10V2H49V10Z M52 10V2H69V10Z M2 40H81L59 45H20Z"/>',
-  },
-  'c4-arashi-dam': {
-    width: 114, height: 62,
-    // Spillway gates between the canyon walls.
-    art: '<path d="M0 0L26 11H88L114 0L96 32L88 27V18H26V27L18 32Z M30 22H43L35 48L4 56L21 43Z M50 22H64L69 52L57 61L45 52Z M71 22H84L93 43L110 56L79 48Z"/>',
-  },
-  'c5-yotsuba-metro': {
-    width: 111, height: 60,
-    // Express train with a swept windscreen and twin rails.
-    art: '<path d="M0 4H72Q87 4 106 32L110 41H8L2 32H77L95 29L79 14H67V26H56V14H49V26H38V14H31V26H20V14H7Z M1 46H109L96 51H18Z M22 55H91L78 60H37Z"/>',
-  },
-  'c6-tatsumi-wangan': {
-    width: 124, height: 62,
-    // Twin cable-stayed pylons on the bay crossing.
-    art: '<path d="M0 43H124L113 50H11Z M25 60V3H34V60Z M90 60V3H99V60Z M1 39L22 10V21L10 39Z M37 10L60 39H51L37 21Z M64 39L87 10V21L73 39Z M102 10L123 39H114L102 21Z M17 39L22 29V39Z M37 29L43 39H37Z M81 39L87 29V39Z M102 29L107 39H102Z"/>',
-  },
-  'c7-sakuragi-canal': {
-    width: 90, height: 52,
-    // Five notched cherry petals and canal reflections.
-    art: Array.from({ length: 5 }, (_, i) =>
-      `<path transform="rotate(${72 * i} 44 22)" d="M44 19Q31 10 38 0L44 5L50 0Q57 10 44 19Z"/>`
-    ).join('') + '<path d="M0 34H20L27 40H12Z M63 38L68 32H90L78 38Z M13 45H77L57 51H30Z"/>',
-  },
-  'c8-kazan-steelworks': {
-    width: 77, height: 46,
-    // Furnace flame rising from a steel ladle.
-    art: '<path d="M0 19H14L23 33H54L63 19H77L60 45H17Z M27 29L19 16L31 21L40 0L44 14L58 6L50 29H42L40 21L35 29Z"/>',
-  },
-};
-
-function markedSubtitle(id: keyof typeof titleMarks) {
-  const { width, height, art } = titleMarks[id];
+function markedSubtitle(mark: CircuitTitleMark) {
+  const { width, height, art } = mark;
   const start = width + 16;
   return `<svg viewBox="0 0 480 ${height}" aria-hidden="true">
     <g fill="var(--spot)">${art}</g>
@@ -168,9 +101,10 @@ export function titleArt(def: TrackDef) {
   else {
     n.innerHTML = cut(a);
     const tail = el('span');
-    if (def.id in titleMarks) {
+    const mark = getCircuitUiMeta(def.id)?.titleMark;
+    if (mark) {
       tail.className = 'marked-subtitle';
-      tail.innerHTML = markedSubtitle(def.id as keyof typeof titleMarks);
+      tail.innerHTML = markedSubtitle(mark);
       tail.querySelector('text')!.textContent = b;
     } else if (b.includes(' ')) tail.textContent = b;
     else tail.innerHTML = cut(b);

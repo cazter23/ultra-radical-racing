@@ -38,6 +38,8 @@ export interface NitroFillState {
   slip: number;
   nearMissWall: boolean;
   airborne?: boolean;
+  /** Refill multiplier (default 1). */
+  nitroGain?: number;
 }
 
 /**
@@ -47,15 +49,16 @@ export interface NitroFillState {
  */
 export function fillNitro(c: NitroFillState, wallGap: number, sinceWallTouch: number, dt: number) {
   const fwd = c.fwdSpeed;
+  const gain = c.nitroGain ?? 1;
   const canFill = !c.boosting || NITRO.refillWhileBoosting;
   // Drift gates on road speed, not speed along the nose: at a 35° slip the nose component is only
   // 82% of it, which starved tight hairpin drifts. The fill amount still scales with the nose component.
   if (canFill && c.drifting && !c.airborne && Math.hypot(c.vx, c.vz) > NITRO.driftFillMinSpeed) {
-    c.nitro += NITRO.driftFill * Math.min(1, c.slip / 0.5) * Math.min(1, fwd / c.stats.maxSpeed) * dt;
+    c.nitro += NITRO.driftFill * Math.min(1, c.slip / 0.5) * Math.min(1, fwd / c.stats.maxSpeed) * dt * gain;
   }
   if (fwd > NITRO.minSpeedForFill) {
     if (wallGap < NITRO.wallNearMissDist && sinceWallTouch > 0.4) {
-      if (canFill) c.nitro += NITRO.wallNearMissFill * (1 - wallGap / NITRO.wallNearMissDist) * dt;
+      if (canFill) c.nitro += NITRO.wallNearMissFill * (1 - wallGap / NITRO.wallNearMissDist) * dt * gain;
       c.nearMissWall = true;
     }
   }
@@ -63,9 +66,9 @@ export function fillNitro(c: NitroFillState, wallGap: number, sinceWallTouch: nu
 }
 
 /** Car near-miss fill for one car passing another at `relSpeed` (from `proximity.relativeSpeed`). */
-export function fillCarNearMiss(c: Pick<NitroFillState, 'nitro' | 'boosting' | 'fwdSpeed'> & { nearMissCar: boolean }, relSpeed: number, dt: number) {
+export function fillCarNearMiss(c: Pick<NitroFillState, 'nitro' | 'boosting' | 'fwdSpeed' | 'nitroGain'> & { nearMissCar: boolean }, relSpeed: number, dt: number) {
   if (c.fwdSpeed > NITRO.minSpeedForFill && relSpeed > 4) {
-    if (!c.boosting || NITRO.refillWhileBoosting) c.nitro = Math.min(1, c.nitro + NITRO.carNearMissFill * dt);
+    if (!c.boosting || NITRO.refillWhileBoosting) c.nitro = Math.min(1, c.nitro + NITRO.carNearMissFill * dt * (c.nitroGain ?? 1));
     c.nearMissCar = true;
   }
 }

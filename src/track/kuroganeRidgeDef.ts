@@ -216,6 +216,7 @@ function buildKuroganeRidgeTrack(): NetworkRouteDefinition {
     id: 's1ViaductClimb',
     profile: 'galleryTight',
     slabThickness: 1.0,
+    barrierTheme: 'shuto',
     district: 'industrial',
     plan: s1.plan,
     vertical: {
@@ -467,6 +468,7 @@ function buildKuroganeRidgeTrack(): NetworkRouteDefinition {
   edges.push({
     id: 's5BridgeJump',
     profile: 'bridgeSpan',
+    barrierTheme: 'shuto',
     profileKeys: [
       { u: 0, profile: 'bridgeSpan' },
       { u: 310, profile: 'bridgeSpan' },

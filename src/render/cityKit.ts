@@ -44,6 +44,7 @@ import {
   type RoadDecalMaterial,
   type RoadDecalVariant,
 } from './junctionMarkings';
+import { spatialChunkInstanced, spatialChunkMesh } from './spatialChunk';
 
 export interface BoxInstance {
   x: number;
@@ -159,8 +160,9 @@ export function createCityKitResources(biome: BiomeThemeId = RENDER.cityBiome): 
   });
   const foliageMat = new THREE.MeshStandardMaterial({
     color: pal.foliageBase,
-    roughness: 0.78,
-    metalness: 0.04,
+    vertexColors: true,
+    roughness: 0.80,
+    metalness: 0.03,
     side: THREE.DoubleSide,
   });
   const containerMat = new THREE.MeshStandardMaterial({
@@ -267,22 +269,28 @@ export function assembleCityGroup(
   for (const obj of extraMeshes) group.add(obj);
 
   if (batches.buildings.length) {
-    group.add(instanced(createBuildingBoxGeometry(batches.buildings.map(b => b.style)), res.materials.facade, batches.buildings));
+    group.add(spatialChunkInstanced(batches.buildings, sub =>
+      instanced(createBuildingBoxGeometry(sub.map(b => b.style)), res.materials.facade, sub)));
   }
   if (batches.chamfered.length) {
-    group.add(instanced(createChamferedBuildingGeometry(batches.chamfered.map(b => b.style)), res.materials.facade, batches.chamfered));
+    group.add(spatialChunkInstanced(batches.chamfered, sub =>
+      instanced(createChamferedBuildingGeometry(sub.map(b => b.style)), res.materials.facade, sub)));
   }
   if (batches.cylinders.length) {
-    group.add(instanced(createCylinderBuildingGeometry(batches.cylinders.map(b => b.style)), res.materials.facade, batches.cylinders));
+    group.add(spatialChunkInstanced(batches.cylinders, sub =>
+      instanced(createCylinderBuildingGeometry(sub.map(b => b.style)), res.materials.facade, sub)));
   }
   if (batches.tapered.length) {
-    group.add(instanced(createTaperedBuildingGeometry(batches.tapered.map(b => b.style)), res.materials.facade, batches.tapered));
+    group.add(spatialChunkInstanced(batches.tapered, sub =>
+      instanced(createTaperedBuildingGeometry(sub.map(b => b.style)), res.materials.facade, sub)));
   }
   if (batches.wedges.length) {
-    group.add(instanced(createWedgeBuildingGeometry(batches.wedges.map(b => b.style)), res.materials.facade, batches.wedges));
+    group.add(spatialChunkInstanced(batches.wedges, sub =>
+      instanced(createWedgeBuildingGeometry(sub.map(b => b.style)), res.materials.facade, sub)));
   }
   if (batches.domes.length) {
-    group.add(instanced(createDomeGeometry(batches.domes.map(b => b.style)), res.materials.facade, batches.domes));
+    group.add(spatialChunkInstanced(batches.domes, sub =>
+      instanced(createDomeGeometry(sub.map(b => b.style)), res.materials.facade, sub)));
   }
 
   for (const [boxes, geo, mat] of [
@@ -297,34 +305,41 @@ export function assembleCityGroup(
     [batches.containers, res.boxGeo, res.containerMat],
     [batches.parkedCars, res.parkedCarGeo, res.parkedCarMat],
   ] as const) {
-    if (boxes.length) group.add(instanced(geo, mat, boxes));
+    if (boxes.length) group.add(spatialChunkInstanced(boxes, sub => instanced(geo, mat, sub)));
   }
 
   if (batches.roadDecals.length) {
-    const dMesh = instanced(
-      createRoadDecalGeometry(batches.roadDecals.map(b => b.variant)),
-      res.roadDecalMaterial.material,
-      batches.roadDecals,
-    );
-    dMesh.renderOrder = 1;
-    group.add(dMesh);
+    group.add(spatialChunkInstanced(batches.roadDecals, sub => {
+      const dMesh = instanced(
+        createRoadDecalGeometry(sub.map(b => b.variant)),
+        res.roadDecalMaterial.material,
+        sub,
+      );
+      dMesh.renderOrder = 1;
+      return dMesh;
+    }));
   }
 
   if (batches.gantrySigns.length) {
-    group.add(instanced(createGantryBoxGeometry(batches.gantrySigns.map(b => b.variant)), res.propMaterials.gantrySign, batches.gantrySigns));
+    group.add(spatialChunkInstanced(batches.gantrySigns, sub =>
+      instanced(createGantryBoxGeometry(sub.map(b => b.variant)), res.propMaterials.gantrySign, sub)));
   }
   if (batches.signs.length) {
-    const sMesh = instanced(createVariantBoxGeometry(batches.signs.map(b => b.variant)), res.propMaterials.streetSign, batches.signs);
-    sMesh.renderOrder = 3;
-    group.add(sMesh);
+    group.add(spatialChunkInstanced(batches.signs, sub => {
+      const sMesh = instanced(createVariantBoxGeometry(sub.map(b => b.variant)), res.propMaterials.streetSign, sub);
+      sMesh.renderOrder = 3;
+      return sMesh;
+    }));
   }
   if (batches.curvedSigns.length) {
-    const cMesh = instanced(createCurvedBillboardGeometry(batches.curvedSigns.map(b => b.variant)), res.propMaterials.streetSign, batches.curvedSigns);
-    cMesh.renderOrder = 3;
-    group.add(cMesh);
+    group.add(spatialChunkInstanced(batches.curvedSigns, sub => {
+      const cMesh = instanced(createCurvedBillboardGeometry(sub.map(b => b.variant)), res.propMaterials.streetSign, sub);
+      cMesh.renderOrder = 3;
+      return cMesh;
+    }));
   }
 
-  for (const m of batches.customMeshes) group.add(m);
+  for (const m of batches.customMeshes) group.add(spatialChunkMesh(m));
 
   group.userData.counts = {
     buildings: batches.buildings.length,

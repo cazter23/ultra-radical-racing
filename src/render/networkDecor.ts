@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CompiledEdge, CompiledJunction, NetworkRoute } from '../track/NetworkRoute';
-import { createSection, type BarrierRun, type Lane } from '../track/route';
+import { createSection, defaultRoadThemeFor, resolvedCityDecorator, type BarrierRun, type Lane, type RoadSurfaceTheme } from '../track/route';
 import { getBlockedBarricadePlacements, type BlockedBarricadePlacement } from '../track/networkCityMesh';
 import { RENDER } from './renderConfig';
 import { CELL, DECK, Occupancy, TAKEN, rectPoints } from './cityGrid';
@@ -32,6 +32,7 @@ import {
   emitForkOverheadGantry,
   emitParkedCar,
   emitSidewalkCanopy,
+  emitSplitGoreAttenuator,
   emitUtilityCluster,
   emitVendingKiosk,
 } from './streetscape';
@@ -61,7 +62,7 @@ export const PROP_END_MARGIN = 7;
 /** Jump approach board distances before the jump range start (m). */
 export const JUMP_BOARDS = [100, 50, 0] as const;
 
-export type DecorPropKind = 'kiosk' | 'utility' | 'canopy' | 'floodlight' | 'parkedCar' | 'signPole' | 'forkLeg' | 'brakingBoard';
+export type DecorPropKind = 'kiosk' | 'utility' | 'canopy' | 'floodlight' | 'parkedCar' | 'signPole' | 'forkLeg' | 'brakingBoard' | 'splitGore';
 
 /** A placed prop's plan footprint: centre, unit axis (ax, az) with half-length hu, perpendicular half hv. */
 export interface DecorFootprint {
@@ -163,6 +164,16 @@ export interface DecorBrakingBoard {
   yaw: number;
 }
 
+export interface DecorSplitGore {
+  splitId: string;
+  junctionId: string;
+  x: number;
+  y0: number;
+  z: number;
+  yaw: number;
+  theme: RoadSurfaceTheme;
+}
+
 export interface DecorJump {
   edgeId: string;
   spec: JumpDressingSpec;
@@ -176,6 +187,7 @@ export interface DecorWaterfront {
 }
 
 export interface NetworkDecorPlan {
+  theme: RoadSurfaceTheme;
   crosswalks: DecorCrosswalk[];
   arrows: DecorArrow[];
   barricades: BlockedBarricadePlacement[];
@@ -187,6 +199,7 @@ export interface NetworkDecorPlan {
   signs: DecorSign[];
   forks: DecorFork[];
   brakingBoards: DecorBrakingBoard[];
+  splitGores: DecorSplitGore[];
   props: DecorProp[];
   /** Every M6 pole / leg and M7 prop footprint (checked by the tests). */
   footprints: DecorFootprint[];
@@ -624,9 +637,12 @@ function planJumps(ctx: Ctx) {
 // ---- M6: junction signage ----------------------------------------------------------------------------------
 
 const TURN_VARIANT: Record<Turn, GantryVariant> = { right: 4, left: 5, straight: 2 };
+const GENERIC_TURN_VARIANT: Record<Turn, GantryVariant> = { right: 13, left: 14, straight: 15 };
 
 function planSignage(ctx: Ctx) {
   const { route, plan, grid } = ctx;
+  const decorator = route.definition.cityDecorator;
+  const defaultTurns = decorator && decorator !== 'shinkai-bay' ? GENERIC_TURN_VARIANT : TURN_VARIANT;
   const raceEdges = new Set(route.occurrences.map(o => o.edgeId));
   const start = route.sampleAt(route.startS, createSection());
   const busy: [number, number][] = [[start.x, start.z]];
@@ -688,8 +704,8 @@ function planSignage(ctx: Ctx) {
           rz,
           leftPier: leftFace + poleOff,
           rightPier: rightFace + poleOff,
-          leftVariant: (override?.forkLeft ?? TURN_VARIANT[left.turn]) as GantryVariant,
-          rightVariant: (override?.forkRight ?? TURN_VARIANT[right.turn]) as GantryVariant,
+          leftVariant: (override?.forkLeft ?? defaultTurns[left.turn]) as GantryVariant,
+          rightVariant: (override?.forkRight ?? defaultTurns[right.turn]) as GantryVariant,
         });
         for (const f of legs) claimFootprint(ctx, f);
         keepGantriesAway(grid, s.x, s.z, tx, tz, rx, rz, leftFace, rightFace);
@@ -714,7 +730,7 @@ function planSignage(ctx: Ctx) {
         inX: -rx,
         inZ: -rz,
         armLen,
-        variant: (override?.primary ?? TURN_VARIANT[primary.turn]) as GantryVariant,
+        variant: (override?.primary ?? defaultTurns[primary.turn]) as GantryVariant,
       });
       claimFootprint(ctx, pole);
       keepGantriesAway(grid, s.x, s.z, tx, tz, rx, rz, leftFace, rightFace);
@@ -805,6 +821,71 @@ function planBrakingBoards(ctx: Ctx) {
           break;
         }
       }
+    }
+  }
+}
+
+// ---- Split-fork V-gore crash attenuators ----------------------------------------------------------------------
+
+function sampleEdgeChain(edges: readonly CompiledEdge[], dist: number) {
+  let rem = dist;
+  for (const e of edges) {
+    if (rem <= e.length) return edgeFrame(e, Math.max(0, rem), 0, 0);
+    rem -= e.length;
+  }
+  const last = edges[edges.length - 1];
+  return last ? edgeFrame(last, last.length, 0, 0) : null;
+}
+
+function planSplitGores(ctx: Ctx) {
+  const { route, plan } = ctx;
+  const splits = route.definition.legalSplits;
+  if (!splits?.length) return;
+  const theme = defaultRoadThemeFor(resolvedCityDecorator(route.definition));
+
+  for (const split of splits) {
+    const mainEdges = split.mainEdgeIds.map(id => route.edgeById(id)).filter((e): e is CompiledEdge => Boolean(e));
+    const branchEdges = split.branchEdgeIds.map(id => route.edgeById(id)).filter((e): e is CompiledEdge => Boolean(e));
+    if (!mainEdges.length || !branchEdges.length) continue;
+
+    for (let d = 10; d <= 165; d += 2) {
+      const m = sampleEdgeChain(mainEdges, d);
+      const b = sampleEdgeChain(branchEdges, d);
+      if (!m || !b) break;
+      const sep = Math.hypot(m.x - b.x, m.z - b.z);
+      if (sep < 8 || sep > 52 || Math.abs(m.y - b.y) > 6.0) continue;
+
+      const cx = 0.5 * (m.x + b.x);
+      const cy = 0.5 * (m.y + b.y);
+      const cz = 0.5 * (m.z + b.z);
+      if (ctx.drivable.clearance(cx, cz) < 1.25) continue;
+
+      let tx = m.tx + b.tx;
+      let tz = m.tz + b.tz;
+      const tl = Math.hypot(tx, tz) || 1;
+      tx /= tl;
+      tz /= tl;
+
+      const fp: DecorFootprint = { kind: 'splitGore', cx, cz, ax: tx, az: tz, hu: 1.4, hv: 1.0 };
+      const clear = footprintPoints(fp, (x, z) => {
+        if (ctx.drivable.clearance(x, z) < 0.85) return false;
+        if (cy <= GROUND_MAX_Y && ctx.grid.has(x, z, TAKEN)) return false;
+        return ctx.roads.fits(x, z, cy + 0.6, 3.6);
+      });
+      if (!clear) continue;
+
+      if (cy <= GROUND_MAX_Y) claimFootprint(ctx, fp, 0.3);
+      else plan.footprints.push(fp);
+      plan.splitGores.push({
+        splitId: split.id,
+        junctionId: split.splitJunctionId,
+        x: cx,
+        y0: cy,
+        z: cz,
+        yaw: headingOf(tx, tz),
+        theme,
+      });
+      break;
     }
   }
 }
@@ -968,18 +1049,57 @@ function planWaterfront(ctx: Ctx) {
   minZ = Math.max(minZ, grid.z0);
   maxX = Math.min(maxX, grid.x0 + grid.w * CELL);
   maxZ = Math.min(maxZ, grid.z0 + grid.h * CELL);
-  for (let x = minX + CELL / 2; x < maxX; x += CELL) {
-    for (let z = minZ + CELL / 2; z < maxZ; z += CELL) {
-      // Any cell the polygon touches (centre or a corner) is water.
-      if (
-        pointInPolygon(polygon, x, z) ||
-        pointInPolygon(polygon, x - CELL / 2, z - CELL / 2) ||
-        pointInPolygon(polygon, x + CELL / 2, z - CELL / 2) ||
-        pointInPolygon(polygon, x - CELL / 2, z + CELL / 2) ||
-        pointInPolygon(polygon, x + CELL / 2, z + CELL / 2)
-      ) {
-        grid.mark(x, z, TAKEN);
+  // Scanline rasterization producing byte-identical grid.bits to testing the centre + 4 corners of every
+  // cell `(minX + (ix + 0.5) * CELL, minZ + (iz + 0.5) * CELL)` with `pointInPolygon`.
+  const nx = Math.max(0, Math.ceil((maxX - (minX + CELL / 2)) / CELL));
+  const nz = Math.max(0, Math.ceil((maxZ - (minZ + CELL / 2)) / CELL));
+  if (nx > 0 && nz > 0) {
+    const xs: number[] = [];
+    const scanAt = (z: number) => {
+      xs.length = 0;
+      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+        const [xi, zi] = polygon[i];
+        const [xj, zj] = polygon[j];
+        if (zi > z !== zj > z) xs.push(((xj - xi) * (z - zi)) / (zj - zi) + xi);
       }
+      if (xs.length > 1) xs.sort((a, b) => a - b);
+    };
+    const markSpan = (x0: number, x1: number, zCell: number, isCorner: boolean) => {
+      const offset = isCorner ? 0 : 0.5;
+      const maxIdx = isCorner ? nx : nx - 1;
+      let i0 = Math.max(0, Math.ceil((x0 - minX) / CELL - offset));
+      let i1 = Math.min(maxIdx, Math.ceil((x1 - minX) / CELL - offset) - 1);
+      // Adjust boundaries for exact `< x1` / `>= x0` parity with `pointInPolygon` float arithmetic.
+      while (i0 > 0 && minX + (i0 - 1 + offset) * CELL >= x0) i0--;
+      while (i0 <= maxIdx && minX + (i0 + offset) * CELL < x0) i0++;
+      while (i1 < maxIdx && minX + (i1 + 1 + offset) * CELL < x1) i1++;
+      while (i1 >= 0 && minX + (i1 + offset) * CELL >= x1) i1--;
+      if (i0 > i1) return;
+      if (!isCorner) {
+        const z = minZ + (zCell + 0.5) * CELL;
+        for (let ix = i0; ix <= i1; ix++) grid.mark(minX + (ix + 0.5) * CELL, z, TAKEN);
+      } else {
+        const cMin = Math.max(0, i0 - 1);
+        const cMax = Math.min(nx - 1, i1);
+        if (zCell > 0) {
+          const zPrev = minZ + (zCell - 0.5) * CELL;
+          for (let ix = cMin; ix <= cMax; ix++) grid.mark(minX + (ix + 0.5) * CELL, zPrev, TAKEN);
+        }
+        if (zCell < nz) {
+          const zNext = minZ + (zCell + 0.5) * CELL;
+          for (let ix = cMin; ix <= cMax; ix++) grid.mark(minX + (ix + 0.5) * CELL, zNext, TAKEN);
+        }
+      }
+    };
+    // 1. Cell-centre scanlines
+    for (let iz = 0; iz < nz; iz++) {
+      scanAt(minZ + (iz + 0.5) * CELL);
+      for (let k = 0; k + 1 < xs.length; k += 2) markSpan(xs[k], xs[k + 1], iz, false);
+    }
+    // 2. Cell-corner scanlines (each interior corner marks up to 4 adjacent cells)
+    for (let cz = 0; cz <= nz; cz++) {
+      scanAt(minZ + cz * CELL);
+      for (let k = 0; k + 1 < xs.length; k += 2) markSpan(xs[k], xs[k + 1], cz, true);
     }
   }
   for (let i = 0; i + 1 < seawall.length; i++) {
@@ -1004,6 +1124,7 @@ function planWaterfront(ctx: Ctx) {
  */
 export function planNetworkDecor(route: NetworkRoute, grid: Occupancy, roads: RoadLookup, seed = RENDER.citySeed): NetworkDecorPlan {
   const plan: NetworkDecorPlan = {
+    theme: defaultRoadThemeFor(resolvedCityDecorator(route.definition)),
     crosswalks: [],
     arrows: [],
     barricades: getBlockedBarricadePlacements(route),
@@ -1015,6 +1136,7 @@ export function planNetworkDecor(route: NetworkRoute, grid: Occupancy, roads: Ro
     signs: [],
     forks: [],
     brakingBoards: [],
+    splitGores: [],
     props: [],
     footprints: [],
     waterfront: null,
@@ -1029,6 +1151,7 @@ export function planNetworkDecor(route: NetworkRoute, grid: Occupancy, roads: Ro
   planJumps(ctx);
   planSignage(ctx);
   planBrakingBoards(ctx);
+  planSplitGores(ctx);
   planProps(ctx, route.barriers);
   return plan;
 }
@@ -1066,27 +1189,46 @@ function appendBatches(into: CityBatches, from: CityBatches) {
   }
 }
 
+const VIADUCT_THEME_PALETTE: Readonly<Record<RoadSurfaceTheme, { hex: number; roughness: number; metalness: number; heroAccent: number }>> = {
+  cyber: { hex: 0xc8ced8, roughness: 0.84, metalness: 0.06, heroAccent: 0x00e8ff },
+  touge: { hex: 0x9fa8b4, roughness: 0.86, metalness: 0.08, heroAccent: 0xffaa40 },
+  harbour: { hex: 0x788492, roughness: 0.74, metalness: 0.24, heroAccent: 0xf5a623 },
+  dam: { hex: 0x8a929c, roughness: 0.90, metalness: 0.04, heroAccent: 0xffa638 },
+  metro: { hex: 0x6a727e, roughness: 0.76, metalness: 0.18, heroAccent: 0xeab308 },
+  wangan: { hex: 0x8fa2b8, roughness: 0.72, metalness: 0.22, heroAccent: 0xffbe46 },
+  heritage: { hex: 0xb8b0a0, roughness: 0.92, metalness: 0.03, heroAccent: 0xcfa14e },
+  industrial: { hex: 0x504c4e, roughness: 0.66, metalness: 0.34, heroAccent: 0xff6e1f },
+};
+
 /** Emits a planned kit into the city batches (browser side; called from the `decorate` hook). */
 export function emitNetworkDecor(batches: CityBatches, plan: NetworkDecorPlan) {
+  const theme = plan.theme ?? 'cyber';
+  const vPal = VIADUCT_THEME_PALETTE[theme];
+  const pierBaseColor = new THREE.Color(vPal.hex);
+
   // M1: markings (1 instanced draw call shared with every decal).
   for (const c of plan.crosswalks) emitCrosswalk(batches, c.x, c.y, c.z, c.yaw, c.width, c.depth);
   for (const a of plan.arrows) emitLaneArrow(batches, a.x, a.y, a.z, a.yaw, a.kind);
 
-  // M2: barricade sets on the collider faces.
-  for (const b of plan.barricades) emitBlockedStreetBarricade(batches, b);
+  // M2: themed barricade sets on the collider faces.
+  for (const b of plan.barricades) emitBlockedStreetBarricade(batches, b, theme);
 
-  // M3: piers into the shared batches; girders, abutment faces and retaining walls into one concrete mesh.
+  // M3: piers into the shared batches; girders, abutment faces and retaining walls into one themed concrete/steel mesh.
   const scratch = createCityBatches();
   for (const p of plan.piers) {
-    emitViaductPier(scratch, p.x, p.y0, p.z, p.yaw, p.height, { capWidth: p.capWidth, heroAccentHex: p.hero ? 0x00e8ff : undefined });
+    emitViaductPier(scratch, p.x, p.y0, p.z, p.yaw, p.height, {
+      capWidth: p.capWidth,
+      heroAccentHex: p.hero ? vPal.heroAccent : undefined,
+      baseColor: pierBaseColor,
+    });
   }
   for (const g of plan.girders) emitViaductBoxGirder(scratch, g.frames, g.slab);
   for (const r of plan.retaining) emitRetainingWall(scratch, r.samples);
-  const abutColor = new THREE.Color(0xc2c9d4);
+  const abutColor = pierBaseColor.clone().multiplyScalar(0.95);
   for (const a of plan.abutments) scratch.containers.push({ ...a, color: abutColor });
   const concrete = mergeCustomMeshes(
     scratch.customMeshes,
-    new THREE.MeshStandardMaterial({ color: 0xc8ced8, roughness: 0.84, metalness: 0.06, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ color: vPal.hex, roughness: vPal.roughness, metalness: vPal.metalness, side: THREE.DoubleSide }),
   );
   if (concrete) {
     concrete.name = 'viaduct-concrete';
@@ -1094,27 +1236,28 @@ export function emitNetworkDecor(batches: CityBatches, plan: NetworkDecorPlan) {
   }
   appendBatches(batches, scratch);
 
-  // M5: jump boards, lip pylons and landing markers.
-  for (const j of plan.jumps) emitJumpDressing(batches, j.spec);
+  // M5: themed jump boards, launch towers and landing markers.
+  for (const j of plan.jumps) emitJumpDressing(batches, { ...j.spec, theme });
 
-  // M6: cantilever junction signs, fork gantries, and braking distance boards.
+  // M6: cantilever junction signs, fork gantries, and themed braking distance boards.
   for (const s of plan.signs) emitJunctionCantileverSign(batches, s.x, s.y0, s.z, s.yaw, s.inX, s.inZ, s.variant, s.armLen);
   for (const f of plan.forks) {
     emitForkOverheadGantry(batches, f.x, f.y0, f.z, f.yaw, f.rx, f.rz, f.leftPier, f.rightPier, f.leftVariant, f.rightVariant);
   }
-  for (const b of plan.brakingBoards ?? []) emitBrakingBoard(batches, b.x, b.y0, b.z, b.yaw, b.distance);
+  for (const b of plan.brakingBoards ?? []) emitBrakingBoard(batches, b.x, b.y0, b.z, b.yaw, b.distance, theme);
+  for (const g of plan.splitGores ?? []) emitSplitGoreAttenuator(batches, g.x, g.y0, g.z, g.yaw, g.theme);
 
-  // M7: friction props.
+  // M7: themed friction props.
   for (const p of plan.props) {
     switch (p.kind) {
       case 'kiosk':
-        emitVendingKiosk(batches, p.x, p.y0, p.z, p.yaw, p.hex);
+        emitVendingKiosk(batches, p.x, p.y0, p.z, p.yaw, p.hex, theme);
         break;
       case 'utility':
-        emitUtilityCluster(batches, p.x, p.y0, p.z, p.yaw);
+        emitUtilityCluster(batches, p.x, p.y0, p.z, p.yaw, theme);
         break;
       case 'canopy':
-        emitSidewalkCanopy(batches, p.x, p.y0, p.z, p.yaw, p.hex);
+        emitSidewalkCanopy(batches, p.x, p.y0, p.z, p.yaw, p.hex, theme);
         break;
       case 'floodlight':
         emitHarbourFloodlight(batches, p.x, p.y0, p.z, p.yaw, true);

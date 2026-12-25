@@ -1,3 +1,5 @@
+import { isStreetTile, paintStreetTile } from './streetFacades';
+import { paintCircuitPortal } from '../signTypography';
 // Procedural canvas texture atlas for Course 7 ("Sakuragi Old Town & Canal", `c7-sakuragi-canal`):
 // - Start/Finish Tram Avenue arch board (`SAKURAGI_START`)
 // - Dual legalSplit portals (`MARKET_LEFT`/`MARKET_RIGHT` & `CANAL_LEFT`/`CANAL_RIGHT`)
@@ -56,26 +58,92 @@ function drawClockDial(c: Pen): void {
   c.fill();
 }
 
-function drawBanner(c: Pen, bg: string, bar: string, title: string, titleCol: string, sub: string, subCol: string): void {
-  c.fillStyle = bg;
-  c.fillRect(0, 0, 512, 256);
-  c.fillStyle = bar;
-  c.fillRect(0, 0, 512, 18);
-  c.fillRect(0, 238, 512, 18);
-  c.strokeStyle = bar;
-  c.lineWidth = 4;
-  c.strokeRect(14, 28, 484, 200);
-  c.fillStyle = titleCol;
-  c.textAlign = 'center';
-  c.font = '900 48px Arial';
-  c.fillText(title, 256, 118, 456);
-  c.fillStyle = subCol;
-  c.font = 'bold 27px monospace';
-  c.fillText(sub, 256, 182, 456);
-  c.textAlign = 'start';
+function drawBanner(c: Pen, _bg: string, bar: string, title: string, _titleCol: string, sub: string, _subCol: string): void {
+  paintCircuitPortal(c, { theme: 'heritageBronze', title, subtitle: sub, accent: bar });
+}
+
+// Painted timber, split noren, inset plaster lettering and framed paper signs.
+// The window grid and sign belong to the same tenant on each elevation.
+const merchants=[
+  ['桜木茶舗','SAKURAGI TEA','#385749'],['珈琲','CANAL COFFEE','#763b28'],
+  ['音楽堂','VINYL & ART','#274260'],['古書店','SAKURA BOOKS','#804737'],
+  ['魚市','NORI FISH','#254462'],['青果','MORI FRUIT','#557449'],
+  ['うどん','UDON 88','#a53626'],['柚子堂','YUZU BAKERY','#c07a32'],
+  ['呉服店','SILK HOUSE','#7a465e'],['陶器','RIVER POTTERY','#326e76'],
+  ['旅館','KURA INN','#4a3430'],['花屋','AOI FLOWERS','#97575a'],
+] as const;
+
+function heritage(c:Pen,label:string) {
+  const [kind,id]=label.split('_');
+  const n=Number(id), [jp,en,dye]=merchants[n%merchants.length];
+  const timber=['#42291f','#693c2b','#292327','#56362d'][n%4];
+  const paper='#f6e3b5';
+  const rect=(x:number,y:number,w:number,h:number,col:string)=>{
+    c.fillStyle=col; c.fillRect(x,y,w,h);
+  };
+  const text=(t:string,x:number,y:number,w:number,size:number,col:string,serif=true)=>{
+    c.fillStyle=col;
+    c.textAlign='center';
+    c.font='bold '+size+'px '+(serif ? '"Yu Mincho",serif' : '"Yu Gothic",sans-serif');
+    c.fillText(t,x,y,w);
+  };
+  rect(0,0,512,256,timber);
+  if (kind==='UPPER' || kind==='FRONT') {
+    const upper=kind==='UPPER', bays=upper ? 3+n%3 : 6;
+    const w=492/bays;
+    rect(4,8,504,239,upper ? ['#d8c5a8','#e8dbbf','#795746','#434149'][n%4] : timber);
+    for (let j=0;j<bays;j++) {
+      const x=10+j*w, gap=upper && n%2 ? w*0.15 : 3;
+      const pane=upper ? 34 : 65;
+      rect(x+gap,pane,w-gap*2,169,timber);
+      rect(x+gap+5,pane+7,w-gap*2-10,146,(j+n)%3 ? '#61504a' : '#b68a5e');
+      if (n%4===0 || (!upper && j===2)) rect(x+gap+6,pane+7,w-gap*2-12,144,paper);
+      const count=n%3===1 ? 8 : 4;
+      for (let k=1;k<count;k++) rect(x+gap+(w-2*gap)*k/count,pane,3,160,timber);
+      for (const y of [43,104,145]) rect(x+gap,pane+y,w-2*gap,4,timber);
+      if (!upper && n%3!==0) {
+        rect(x+1,13,w-3,76+(j%2)*8,dye);
+        text(jp[j%jp.length],x+w/2,70,w-14,42,paper);
+      }
+    }
+    if (upper) {
+      rect(0,201,512,8,timber);
+      rect(0,235,512,12,timber);
+      for (let j=10;j<510;j+=13) rect(j,198,5,43,timber);
+    } else if (n%3===0) text(en,256,56,410,46,paper);
+    return;
+  }
+  switch (n%4) {
+    case 0:
+      for (let y=8;y<250;y+=11) rect(5,y,502,3,'#784936');
+      text(jp,256,180,431,166,paper);
+      break;
+    case 1:
+      rect(0,0,512,256,paper);
+      c.beginPath(); c.arc(99,126,78,0,Math.PI*2); c.fillStyle=dye; c.fill();
+      text(jp[0],99,163,110,100,paper);
+      text(en,337,150,288,77,timber,false);
+      rect(193,172,277,10,dye);
+      break;
+    case 2:
+      rect(0,0,512,256,dye);
+      for (let j=0;j<jp.length;j++) {
+        const width=500/jp.length;
+        rect(6+j*width,29,5,227,timber);
+        text(jp[j],6+(j+0.5)*width,177,width-15,136,paper,false);
+      }
+      break;
+    default:
+      rect(12,16,488,224,'#e0bf87');
+      rect(21,26,470,204,dye);
+      text(en,256,129,420,89,paper);
+      text(jp,256,207,266,59,paper);
+  }
 }
 
 function drawSakuragiTile(c: Pen, label: string): void {
+  if (/^(FRONT|UPPER|BOARD)_/.test(label)) return heritage(c,label);
+  if (isStreetTile(label)) return paintStreetTile(c, label);
   if (!label) {
     c.fillStyle = '#ffffff';
     c.fillRect(0, 0, 512, 256);

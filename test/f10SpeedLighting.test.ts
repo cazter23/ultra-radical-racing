@@ -49,7 +49,7 @@ describe('F10 speed, lighting and finishing pass', () => {
       for (const model of models) {
         // Garage preview build must start with static zeroed motion/tunnel/boost/rotor uniforms.
         const preview = model.build(PAINTS[0].spec);
-        expect(preview.surfaceUniforms?.uSpeedHighlight.value).toBe(0);
+        expect(preview.surfaceUniforms?.uMotionPhase.value).toBe(0);
         expect(preview.surfaceUniforms?.uTunnelLevel.value).toBe(0);
         expect(preview.surfaceUniforms?.uBoostRear.value).toBe(0);
         expect(preview.rotorHeatUniform?.value).toBe(0);
@@ -86,7 +86,7 @@ describe('F10 speed, lighting and finishing pass', () => {
         // Reset and compare low-speed cooling from same heated state.
         car.resetVisual();
         expect(car.vis.rotorHeatUniform!.value).toBe(0);
-        expect(car.vis.surfaceUniforms!.uSpeedHighlight.value).toBe(0);
+        expect(car.vis.surfaceUniforms!.uMotionPhase.value).toBe(0);
         car.phys.fwdSpeed = 45;
         for (let k = 0; k < 21; k++) car.syncVisual(1, 0.05, 4.0 + k * 0.05, 1.0);
         car.phys.fwdSpeed = 5; // 18 km/h low airflow
@@ -94,20 +94,13 @@ describe('F10 speed, lighting and finishing pass', () => {
         const slowCooled = car.vis.rotorHeatUniform!.value;
         expect(fastCooled).toBeLessThan(slowCooled);
 
-        // Moving highlight strength scales up on High vs Low, and zeroes when FX is off.
-        RENDER.gfxPreset = 'high';
+        // Motion phase advances with speed for tunnel rib bands; FX off zeroes brake/rotor visuals.
         car.phys.fwdSpeed = 60;
         car.syncVisual(1, 0.1, 7.0, 0);
-        const highHighlight = car.vis.surfaceUniforms!.uSpeedHighlight.value;
-        RENDER.gfxPreset = 'low';
-        car.syncVisual(1, 0.1, 7.1, 0);
-        const lowHighlight = car.vis.surfaceUniforms!.uSpeedHighlight.value;
-        expect(highHighlight).toBeGreaterThan(lowHighlight);
-        expect(lowHighlight).toBeGreaterThan(0);
+        expect(car.vis.surfaceUniforms!.uMotionPhase.value).toBeGreaterThan(0);
 
         FX.enabled = false;
         car.syncVisual(1, 0.1, 7.2, 1.0);
-        expect(car.vis.surfaceUniforms!.uSpeedHighlight.value).toBe(0);
         expect(car.vis.rotorHeatUniform!.value).toBe(0);
         expect(car.vis.tailMat!.color.r).toBeCloseTo(2.2, 4);
         FX.enabled = true;

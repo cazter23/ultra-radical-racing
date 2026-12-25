@@ -53,6 +53,7 @@ export class Car implements CarEntity {
   readonly vis: CarVisual;
   playerIndex?: number;
   label?: string;
+  rivalId?: string;
   input!: DriveInput;
   boostVis = 0; // smoothed 0..1 for visuals/camera
   private roll = 0;
@@ -81,7 +82,7 @@ export class Car implements CarEntity {
   ) {
     this.hex = paint.base;
     this.phys = new CarPhysics(track, physics, definition.stats);
-    this.vis = getCarModel(definition.model).build(paint, mods);
+    this.vis = getCarModel(definition.model).build(paint, mods, { liveEditable: false });
     this.vis.root.rotation.order = 'YXZ';
   }
 
@@ -98,7 +99,6 @@ export class Car implements CarEntity {
     if (this.vis.surfaceUniforms) {
       const su = this.vis.surfaceUniforms;
       su.uMotionPhase.value = 0;
-      su.uSpeedHighlight.value = 0;
       su.uTunnelLevel.value = 0;
       su.uTunnelWave.value = 0;
       su.uTunnelPortal.value = 0;
@@ -220,9 +220,7 @@ export class Car implements CarEntity {
 
     this.motionPhase += p.fwdSpeed * dt * 0.42;
     if (surfaceUniforms) {
-      const speedHighlight = FX.enabled ? THREE.MathUtils.smoothstep(kmh, 30, 175) * (RENDER.gfxPreset === 'low' ? 0.35 : 1) : 0;
       surfaceUniforms.uMotionPhase.value = this.motionPhase;
-      surfaceUniforms.uSpeedHighlight.value = speedHighlight;
       surfaceUniforms.uTunnelLevel.value = 0;
       surfaceUniforms.uTunnelWave.value = 0;
       surfaceUniforms.uTunnelPortal.value = 0;

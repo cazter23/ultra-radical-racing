@@ -1,42 +1,13 @@
 import type { BodyKitStyle } from '../customization';
 import { box, profile, type ModelStyle, type Parts } from './kit';
+import { CAR_MODEL_META, hasCarModelMeta, type BodyKitSpec } from './modelMeta';
 import { axleArch, block, neutralUv, planarUv, rail } from './shapes';
-import { STREET_KIT_SPECS } from './streetShapes';
-import { SUPER_KIT_SPECS } from './superShapes';
-import { TUNER_KIT_SPECS } from './tunerShapes';
 
-interface KitSpec {
-  frontFlare: number;
-  rearFlare: number;
-  noseZ: number;
-  chinY: number;
-  hoodZ0: number;
-  hoodZ1: number;
-  hoodY0: number;
-  hoodY1: number;
-  hoodW: number;
-  roofZ: number;
-  roofY: number;
-  diffuserY: number;
-  squared?: boolean;
+export function hasBodyKitSpec(modelId: string): boolean {
+  return hasCarModelMeta(modelId);
 }
-
-const KIT_SPECS: Record<string, KitSpec> = {
-  'arcade-coupe': { frontFlare: 1.03, rearFlare: 1.065, noseZ: 2.28, chinY: 0.258, hoodZ0: 1.05, hoodZ1: 1.56, hoodY0: 0.80, hoodY1: 0.72, hoodW: 0.72, roofZ: -0.95, roofY: 1.29, diffuserY: 0.29 },
-  'bay-muscle': { frontFlare: 1.055, rearFlare: 1.125, noseZ: 2.26, chinY: 0.278, hoodZ0: 0.72, hoodZ1: 1.38, hoodY0: 1.04, hoodY1: 0.99, hoodW: 0.78, roofZ: -1.48, roofY: 1.48, diffuserY: 0.31 },
-  'vector-wedge': { frontFlare: 1.045, rearFlare: 1.095, noseZ: 2.28, chinY: 0.222, hoodZ0: 1.44, hoodZ1: 1.88, hoodY0: 0.65, hoodY1: 0.54, hoodW: 0.64, roofZ: -0.52, roofY: 1.14, diffuserY: 0.28 },
-  'kanjo-hatch': { frontFlare: 1.00, rearFlare: 1.01, noseZ: 2.22, chinY: 0.258, hoodZ0: 1.10, hoodZ1: 1.58, hoodY0: 0.82, hoodY1: 0.75, hoodW: 0.72, roofZ: -1.94, roofY: 1.42, diffuserY: 0.29, squared: true },
-  'rally-sedan': { frontFlare: 1.07, rearFlare: 1.08, noseZ: 2.26, chinY: 0.258, hoodZ0: 1.06, hoodZ1: 1.58, hoodY0: 0.90, hoodY1: 0.82, hoodW: 0.74, roofZ: -1.32, roofY: 1.42, diffuserY: 0.30 },
-  'solstice-gt': { frontFlare: 1.04, rearFlare: 1.12, noseZ: 2.28, chinY: 0.224, hoodZ0: 1.44, hoodZ1: 1.88, hoodY0: 0.66, hoodY1: 0.55, hoodW: 0.64, roofZ: -0.56, roofY: 1.16, diffuserY: 0.28 },
-};
-
-// Merged lazily on first use so ESM imports stay free of circular TDZ with shapes.ts.
-let allKitSpecs: Record<string, KitSpec> | null = null;
-function kitSpecFor(modelId: string): KitSpec {
-  if (!allKitSpecs) {
-    allKitSpecs = { ...KIT_SPECS, ...STREET_KIT_SPECS, ...TUNER_KIT_SPECS, ...SUPER_KIT_SPECS };
-  }
-  return allKitSpecs[modelId] ?? allKitSpecs['arcade-coupe'];
+function kitSpecFor(modelId: string): BodyKitSpec {
+  return hasCarModelMeta(modelId) ? CAR_MODEL_META[modelId].bodyKit : CAR_MODEL_META['arcade-coupe'].bodyKit;
 }
 
 function addOverfender(

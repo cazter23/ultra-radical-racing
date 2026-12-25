@@ -1,5 +1,6 @@
 import { cut, edition, panorama } from './courseArt';
 import { MARQUES } from './circuit';
+import { getCircuitUiMeta } from './circuitMeta';
 import { resultsTier } from '../audio/uiSfx';
 import { gridIdentities, paintBadge } from '../game/racerIdentity';
 import type { Car } from '../car/Car';
@@ -329,18 +330,8 @@ export function results(
     const place = el('h1', 'ink-place');
     place.setAttribute('aria-label', ordinal(summary.place) + ' ' + summary.label);
     place.innerHTML = cut(String(summary.place).padStart(2, '0'));
-    const titles: Record<string, string[]> = {
-      'c1-shinkai-bay': ['Bay champion', 'Bay podium', 'Bay after dark'],
-      'c2-kurogane-ridge': ['Ridge king', 'Ridge podium', 'Over the ridge'],
-      'c3-minato-interchange': ['Port champion', 'Port podium', 'Last freight'],
-      'c4-arashi-dam': ['Canyon crown', 'Canyon podium', 'Through the canyon'],
-      'c5-yotsuba-metro': ['Metro champion', 'Metro podium', 'After the last train'],
-      'c6-tatsumi-wangan': ['Wangan champion', 'Wangan podium', 'Sunset over Tatsumi'],
-      'c7-sakuragi-canal': ['Canal champion', 'Canal podium', 'Across the drawbridge'],
-      'c8-kazan-steelworks': ['Foundry champion', 'Foundry podium', 'Out of the quarry'],
-    };
     const tier = summary.isWin ? 0 : summary.place <= 3 ? 1 : 2;
-    const headline = titles[trackId ?? '']?.[tier] ?? ['Victory', 'Podium', 'Finish'][tier];
+    const headline = getCircuitUiMeta(trackId ?? '')?.resultHeadlines[tier] ?? ['Victory', 'Podium', 'Finish'][tier];
     const stamp = el('span', 'ink-stamp', isMp && !isOnline ? summary.label : headline);
     const winnerTime = winner.finishTime === null ? '—' : formatTime(winner.finishTime);
     const ticker = el('div', 'press-ticker');

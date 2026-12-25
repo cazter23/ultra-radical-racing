@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { emitBoulevard, emitPromenadeBridge, towerLooks, emitTower, emitAkibaCrossing, emitMidrise, emitPole, emitShop } from './buildingKit';
 import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
+import { defaultRoadThemeFor, type CityDecorator } from '../track/route';
 import type { NetworkRoute } from '../track/NetworkRoute';
 import { cityDecoratorFor } from '../tracks/registry';
 import { cityAccent, seeded } from './buildingMaterials';
@@ -32,19 +33,57 @@ import {
 } from './streetscape';
 import { emitHarbourIndustrialYard, emitMonorailViaduct, emitNeonTunnel, emitPedestrianSkybridge } from './infrastructure';
 import { emitAkibaRailViaduct } from './transitArt';
-import { emitArashiKit, reserveArashi } from './arashiKit';
-import { emitKuroganeKit, reserveKurogane } from './kuroganeKit';
-import { emitMinatoKit, reserveMinato } from './minatoKit';
-import { emitYotsubaKit, reserveYotsuba } from './yotsubaKit';
-import { emitTatsumiKit, reserveTatsumi } from './tatsumiKit';
-import { emitSakuragiKit, reserveSakuragi } from './sakuragiKit';
-import { emitKazanKit, reserveKazan } from './kazanKit';
-import { kuroganePaddockCars, kuroganeSpectators } from './districtPasses/kuroganePaddock';
-import { kuroganeOverlookCars } from './districtPasses/kuroganeRidge';
-import { minatoCustomsCars, minatoSpectators } from './districtPasses/minatoInterchange';
-import { yotsubaPlazaCars, yotsubaSpectators } from './districtPasses/yotsubaConcourse';
+import { getLoadedCircuitArtPlugin, type CircuitArtPlugin } from './circuitArtRegistry';
 import { planNetworkCity, type NetworkCityPlan, type NetworkCityPlanOptions, type PavementStrip } from './cityPlan';
-import { createNetworkDecor, type DecorProp } from './networkDecor';
+import { createNetworkDecor, emitNetworkDecor, type DecorProp, type NetworkDecorPlan } from './networkDecor';
+import { spatialChunkMesh } from './spatialChunk';
+
+interface CachedNetworkPlan {
+  plan: NetworkCityPlan;
+  decorPlan: NetworkDecorPlan | null;
+  decorPropsSnapshot: DecorProp[];
+}
+
+const PLAN_CACHE_MAX = 3;
+const networkPlanCache = new Map<string, CachedNetworkPlan>();
+const defIds = new WeakMap<object, number>();
+let nextDefId = 1;
+function definitionKey(def: object): number {
+  let id = defIds.get(def);
+  if (id === undefined) defIds.set(def, (id = nextDefId++));
+  return id;
+}
+
+function networkPlanCacheKey(route: NetworkRoute, seed: number, decorator: string | undefined, hasPlugin: boolean): string {
+  return [
+    definitionKey(route.definition),
+    route.length.toFixed(2),
+    seed,
+    decorator ?? '',
+    hasPlugin ? 1 : 0,
+    RENDER.cityDensity,
+    RENDER.cityLayers,
+    RENDER.cityBiome,
+    RENDER.cityDistricts ? 1 : 0,
+    RENDER.buildingDetail,
+    RENDER.landmarks ? 1 : 0,
+    RENDER.streetscape ? 1 : 0,
+    RENDER.tunnels ? 1 : 0,
+    RENDER.skytubes ? 1 : 0,
+    RENDER.monorail ? 1 : 0,
+    RENDER.gantrySpacing,
+    RENDER.lampSpacing,
+    RENDER.citySetback,
+    RENDER.citySetbackPerWidth,
+    RENDER.cityHeightMin,
+    RENDER.cityHeightMax,
+  ].join('|');
+}
+
+/** Clears cached deterministic network city plans (called on full city resource teardown). */
+export function clearNetworkPlanCache(): void {
+  networkPlanCache.clear();
+}
 
 /** Salt so the emitter's styling stream never aliases the planner's plot stream. */
 const EMIT_SALT = 0x5c17a4;
@@ -61,32 +100,169 @@ export interface NetworkCityOptions extends NetworkCityPlanOptions {
   decorate?: (batches: CityBatches, plan: NetworkCityPlan, route: NetworkRoute) => void;
 }
 
-function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number, route: NetworkRoute) {
+/** Emits a circuit-themed street lamp silhouette & luminaire colour temperature into existing instanced batches (+0 draw calls). */
+export function emitThemedStreetLamp(
+  batches: CityBatches,
+  l: NetworkCityPlan['lamps'][number],
+  decorator: CityDecorator | undefined,
+  lampIndex: number,
+) {
+  const arm = l.reach + 1.1;
+
+  if (decorator === 'sakuragi-canal') {
+    // Intimate 5.8 m ornamental cast-iron heritage lantern pole with warm glowing glass globe & brass finial
+    const H = 5.8;
+    const brass = new THREE.Color(0xcfa14e);
+    batches.dark.push({ x: l.x, y: l.y0 + 0.45, z: l.z, yaw: l.yaw, sx: 0.42, sy: 0.9, sz: 0.42 });
+    batches.dark.push({ x: l.x, y: l.y0 + H / 2, z: l.z, yaw: l.yaw, sx: 0.18, sy: H, sz: 0.18 });
+    const bx = l.x - l.nx * 0.68;
+    const bz = l.z - l.nz * 0.68;
+    batches.dark.push({ x: l.x - l.nx * 0.36, y: l.y0 + H - 0.18, z: l.z - l.nz * 0.36, yaw: l.yaw, sx: 0.78, sy: 0.12, sz: 0.12 });
+    batches.containers.push({ x: bx, y: l.y0 + H + 0.08, z: bz, yaw: l.yaw, sx: 0.46, sy: 0.14, sz: 0.46, color: brass });
+    batches.glow.push({ x: bx, y: l.y0 + H - 0.32, z: bz, yaw: l.yaw, sx: 0.42, sy: 0.56, sz: 0.42, color: glow(0xffcf78, RENDER.lampBrightness * 1.1) });
+    batches.pools.push({ x: bx, y: l.y0 + 0.05, z: bz, yaw: l.yaw, sx: 13, sy: 1, sz: 13, color: new THREE.Color(0xffc868).multiplyScalar(RENDER.lampPoolStrength) });
+    return;
+  }
+
+  if (decorator === 'kurogane-ridge') {
+    // 8.2 m galvanized curved cobra-head coastal mountain highway lamp (warm sodium amber)
+    const H = 8.2;
+    const galv = new THREE.Color(0xa6b2be);
+    batches.containers.push({ x: l.x, y: l.y0 + H * 0.46, z: l.z, yaw: l.yaw, sx: 0.2, sy: H * 0.92, sz: 0.2, color: galv });
+    batches.containers.push({ x: l.x - l.nx * (arm * 0.42), y: l.y0 + H - 0.32, z: l.z - l.nz * (arm * 0.42), yaw: l.yaw, sx: arm * 0.9, sy: 0.14, sz: 0.14, color: galv });
+    const hx = l.x - l.nx * (arm - 0.45);
+    const hz = l.z - l.nz * (arm - 0.45);
+    batches.dark.push({ x: hx, y: l.y0 + H - 0.12, z: hz, yaw: l.yaw, sx: 0.95, sy: 0.18, sz: 0.42 });
+    batches.glow.push({ x: hx, y: l.y0 + H - 0.26, z: hz, yaw: l.yaw, sx: 0.82, sy: 0.12, sz: 0.34, color: glow(0xffaa40, RENDER.lampBrightness) });
+    batches.pools.push({ x: hx, y: l.y0 + 0.05, z: hz, yaw: l.yaw, sx: 15, sy: 1, sz: 15, color: new THREE.Color(0xffa638).multiplyScalar(RENDER.lampPoolStrength) });
+    return;
+  }
+
+  if (decorator === 'minato-interchange') {
+    // Tall 10.5 m galvanized twin-head industrial harbour mast (crisp white metal-halide)
+    const H = 10.5;
+    const galv = new THREE.Color(0x98a4b2);
+    batches.containers.push({ x: l.x, y: l.y0 + 0.4, z: l.z, yaw: l.yaw, sx: 0.56, sy: 0.8, sz: 0.56, color: new THREE.Color(0x6e7682) });
+    batches.containers.push({ x: l.x, y: l.y0 + H / 2, z: l.z, yaw: l.yaw, sx: 0.26, sy: H, sz: 0.26, color: galv });
+    const hx = l.x - l.nx * (arm * 0.72);
+    const hz = l.z - l.nz * (arm * 0.72);
+    batches.containers.push({ x: l.x - l.nx * (arm * 0.36), y: l.y0 + H - 0.15, z: l.z - l.nz * (arm * 0.36), yaw: l.yaw, sx: arm * 0.85, sy: 0.18, sz: 0.18, color: galv });
+    batches.dark.push({ x: hx, y: l.y0 + H - 0.04, z: hz, yaw: l.yaw, sx: 0.65, sy: 0.24, sz: 1.45 });
+    batches.glow.push({ x: hx, y: l.y0 + H - 0.22, z: hz, yaw: l.yaw, sx: 0.52, sy: 0.14, sz: 1.28, color: glow(0xeef6ff, RENDER.lampBrightness * 1.08) });
+    batches.pools.push({ x: hx, y: l.y0 + 0.05, z: hz, yaw: l.yaw, sx: 17, sy: 1, sz: 17, color: new THREE.Color(0xe4f0ff).multiplyScalar(RENDER.lampPoolStrength) });
+    return;
+  }
+
+  if (decorator === 'arashi-dam') {
+    // Rugged 6.8 m concrete-plinth hydro-dam parapet lamp with angled dark hood & deep sodium amber
+    const H = 6.8;
+    batches.containers.push({ x: l.x, y: l.y0 + 0.65, z: l.z, yaw: l.yaw, sx: 0.62, sy: 1.3, sz: 0.62, color: new THREE.Color(0x88909a) });
+    batches.dark.push({ x: l.x, y: l.y0 + H / 2, z: l.z, yaw: l.yaw, sx: 0.24, sy: H, sz: 0.24 });
+    const hx = l.x - l.nx * (arm * 0.7);
+    const hz = l.z - l.nz * (arm * 0.7);
+    batches.dark.push({ x: l.x - l.nx * (arm * 0.35), y: l.y0 + H - 0.12, z: l.z - l.nz * (arm * 0.35), yaw: l.yaw, sx: arm * 0.75, sy: 0.18, sz: 0.2 });
+    batches.dark.push({ x: hx, y: l.y0 + H - 0.1, z: hz, yaw: l.yaw, sx: 0.9, sy: 0.26, sz: 0.56 });
+    batches.glow.push({ x: hx, y: l.y0 + H - 0.28, z: hz, yaw: l.yaw, sx: 0.76, sy: 0.14, sz: 0.44, color: glow(0xff9a2e, RENDER.lampBrightness * 1.1) });
+    batches.pools.push({ x: hx, y: l.y0 + 0.05, z: hz, yaw: l.yaw, sx: 15, sy: 1, sz: 15, color: new THREE.Color(0xff9628).multiplyScalar(RENDER.lampPoolStrength) });
+    return;
+  }
+
+  if (decorator === 'yotsuba-metro') {
+    // 8.6 m dark-slate urban metro pole with cantilevered golden transit banner bracket & warm golden-white head
+    const H = 8.6;
+    batches.dark.push({ x: l.x, y: l.y0 + H / 2, z: l.z, yaw: l.yaw, sx: 0.22, sy: H, sz: 0.22 });
+    // Golden-slate metro route banner suspended cleanly outside the road edge
+    batches.containers.push({ x: l.x + l.nx * 0.48, y: l.y0 + 5.1, z: l.z + l.nz * 0.48, yaw: l.yaw, sx: 0.68, sy: 1.55, sz: 0.08, color: new THREE.Color(lampIndex % 2 === 0 ? 0xeab308 : 0x384252) });
+    batches.dark.push({ x: l.x - l.nx * (arm / 2), y: l.y0 + H - 0.1, z: l.z - l.nz * (arm / 2), yaw: l.yaw, sx: arm, sy: 0.15, sz: 0.15 });
+    const hx = l.x - l.nx * (arm - 0.5);
+    const hz = l.z - l.nz * (arm - 0.5);
+    batches.glow.push({ x: hx, y: l.y0 + H - 0.26, z: hz, yaw: l.yaw, sx: 1.05, sy: 0.16, sz: 0.44, color: glow(0xffe4a0, RENDER.lampBrightness) });
+    batches.pools.push({ x: hx, y: l.y0 + 0.05, z: hz, yaw: l.yaw, sx: 16, sy: 1, sz: 16, color: new THREE.Color(0xffdf94).multiplyScalar(RENDER.lampPoolStrength) });
+    return;
+  }
+
+  if (decorator === 'tatsumi-wangan') {
+    // Tall 10.0 m sleek Wangan expressway high-mast with curved twin-tier arm & alternating sodium gold / white
+    const H = 10.0;
+    const silver = new THREE.Color(0xc4ceda);
+    batches.containers.push({ x: l.x, y: l.y0 + H / 2, z: l.z, yaw: l.yaw, sx: 0.22, sy: H, sz: 0.22, color: silver });
+    batches.containers.push({ x: l.x - l.nx * (arm * 0.52), y: l.y0 + H - 0.08, z: l.z - l.nz * (arm * 0.52), yaw: l.yaw, sx: arm * 1.06, sy: 0.14, sz: 0.16, color: silver });
+    const hx = l.x - l.nx * (arm - 0.35);
+    const hz = l.z - l.nz * (arm - 0.35);
+    const lampHex = lampIndex % 2 === 0 ? 0xffc248 : 0xe2f2ff;
+    batches.glow.push({ x: hx, y: l.y0 + H - 0.24, z: hz, yaw: l.yaw, sx: 1.25, sy: 0.16, sz: 0.46, color: glow(lampHex, RENDER.lampBrightness * 1.05) });
+    batches.pools.push({ x: hx, y: l.y0 + 0.05, z: hz, yaw: l.yaw, sx: 18, sy: 1, sz: 18, color: new THREE.Color(lampHex).multiplyScalar(RENDER.lampPoolStrength) });
+    return;
+  }
+
+  if (decorator === 'kazan-steelworks') {
+    // Chunky 9.4 m dark-iron I-beam caged refinery flood-mast with double floodlights & red-orange top safety beacon
+    const H = 9.4;
+    batches.containers.push({ x: l.x, y: l.y0 + 0.45, z: l.z, yaw: l.yaw, sx: 0.65, sy: 0.9, sz: 0.65, color: new THREE.Color(0x5a463c) });
+    batches.dark.push({ x: l.x, y: l.y0 + H / 2, z: l.z, yaw: l.yaw, sx: 0.32, sy: H, sz: 0.32 });
+    const hx = l.x - l.nx * (arm * 0.72);
+    const hz = l.z - l.nz * (arm * 0.72);
+    batches.dark.push({ x: l.x - l.nx * (arm * 0.36), y: l.y0 + H - 0.2, z: l.z - l.nz * (arm * 0.36), yaw: l.yaw, sx: arm * 0.85, sy: 0.24, sz: 0.24 });
+    batches.glow.push({ x: hx, y: l.y0 + H - 0.38, z: hz, yaw: l.yaw, sx: 0.92, sy: 0.22, sz: 0.96, color: glow(0xff9e36, RENDER.lampBrightness * 1.12) });
+    batches.glow.push({ x: l.x, y: l.y0 + H + 0.28, z: l.z, yaw: l.yaw, sx: 0.28, sy: 0.28, sz: 0.28, color: glow(0xff4818, RENDER.lampBrightness * 1.2) });
+    batches.pools.push({ x: hx, y: l.y0 + 0.05, z: hz, yaw: l.yaw, sx: 16, sy: 1, sz: 16, color: new THREE.Color(0xff9830).multiplyScalar(RENDER.lampPoolStrength) });
+    return;
+  }
+
+  // Default / 'shinkai-bay': sleek 8.5 m Neo-Tokyo cyber cantilever pole (+ festival pennants)
+  const H = 8.5;
+  if (l.banner !== undefined) {
+    const colors = [0x00e5ff, 0xff246a, 0xffda28, 0x101b38, 0xff246a];
+    for (let i = 0; i < 6; i++) {
+      const sx = 2.3 - Math.abs(i - 2.5) * 0.28;
+      batches.containers.push({
+        x: l.x + l.nx * sx / 2, y: 7.8 - i * 0.25, z: l.z, sx, sy: 0.26, sz: 0.07, yaw: 0,
+        color: new THREE.Color(i === 4 ? 0xfff8e9 : colors[l.banner]),
+      });
+      batches.containers.push({
+        x: l.x, y: 1.7 + i * 0.22, z: l.z, sx: 0.25, sy: 0.15, sz: 0.25, yaw: i,
+        color: new THREE.Color(colors[i % 5]),
+      });
+    }
+  }
+  batches.dark.push({ x: l.x, y: l.y0 + H / 2, z: l.z, yaw: l.yaw, sx: 0.22, sy: H, sz: 0.22 });
+  batches.dark.push({ x: l.x - l.nx * (arm / 2), y: l.y0 + H - 0.1, z: l.z - l.nz * (arm / 2), yaw: l.yaw, sx: arm, sy: 0.15, sz: 0.15 });
+  const hx = l.x - l.nx * (arm - 0.5);
+  const hz = l.z - l.nz * (arm - 0.5);
+  batches.glow.push({ x: hx, y: l.y0 + H - 0.28, z: hz, yaw: l.yaw, sx: 1, sy: 0.16, sz: 0.45, color: glow(l.hex, RENDER.lampBrightness) });
+  batches.pools.push({ x: hx, y: l.y0 + 0.05, z: hz, yaw: l.yaw, sx: 16, sy: 1, sz: 16, color: new THREE.Color(l.hex).multiplyScalar(RENDER.lampPoolStrength) });
+}
+
+function emitPlan(
+  batches: CityBatches,
+  plan: NetworkCityPlan,
+  rnd: () => number,
+  route: NetworkRoute,
+  artPlugin?: CircuitArtPlugin,
+) {
   const decorator = cityDecoratorFor(route.definition);
   const shinkai = decorator === 'shinkai-bay';
-  const kurogane = decorator === 'kurogane-ridge';
-  const minato = decorator === 'minato-interchange';
-  const arashi = decorator === 'arashi-dam';
-  const yotsuba = decorator === 'yotsuba-metro';
-  const sakuragi = decorator === 'sakuragi-canal';
-  const kazan = decorator === 'kazan-steelworks';
   const area = plan.boulevard ? route.definition.startArea : undefined;
   // Tunnels (authored edge.tunnels with true 3D frames, or a guessed showcase tunnel). Authored tunnels get
   // the M4 architectural portals and a lane board with one arrow per lane (C1a-5).
   for (const t of plan.tunnels) {
-    if (arashi && t.edgeId === 'damTunnelWest') continue;
-    if (kazan && t.edgeId === 'slagTunnel') continue;
+    if (t.customShell) continue;
     if (!t.authored || !t.edgeId) {
       emitNeonTunnel(batches, t.frames, 0x00e8ff, 0xff36c6);
       continue;
     }
     if (plan.portals && t.edgeId === route.definition.skywayArea?.tunnel) {
-      emitNeonTunnel(batches,t.frames,0x64eaff,0xfff3d9,{portalStyle:'external'});
+      emitNeonTunnel(batches, t.frames, 0x64eaff, 0xfff3d9, { portalStyle: 'external' });
       continue;
     }
     const e = route.edgeById(t.edgeId);
     const laneCount = e ? e.profileAt(e.length / 2).lanes.length : 3;
-    emitNeonTunnel(batches, t.frames, 0x00e8ff, 0xff36c6, { portalStyle: 'architectural', laneCount });
+    emitNeonTunnel(batches, t.frames, t.accentA ?? 0x00e8ff, t.accentB ?? 0xff36c6, {
+      portalStyle: 'architectural',
+      laneCount,
+      ...(t.archHeadroom !== undefined ? { archHeadroom: t.archHeadroom } : {}),
+      ...(t.tunnelTheme ? { tunnelTheme: t.tunnelTheme } : {}),
+    });
   }
 
   // Overhead spans.
@@ -124,27 +300,9 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
     }
   }
 
-  // Street lamps.
-  for (const l of plan.lamps) {
-    const H = 8.5;
-    if (l.banner !== undefined) {
-      const colors = [0x00e5ff,0xff246a,0xffda28,0x101b38,0xff246a];
-      // Stagger the cloth strips to give each pennant a cut tail.
-      for (let i=0;i<6;i++) {
-        const sx = 2.3-Math.abs(i-2.5)*0.28;
-        batches.containers.push({x:l.x+l.nx*sx/2,y:7.8-i*0.25,z:l.z,sx,sy:0.26,sz:0.07,yaw:0,
-          color:new THREE.Color(i===4 ? 0xfff8e9 : colors[l.banner])});
-        batches.containers.push({x:l.x,y:1.7+i*0.22,z:l.z,sx:0.25,sy:0.15,sz:0.25,yaw:i,
-          color:new THREE.Color(colors[i%5])});
-      }
-    }
-    const arm = l.reach + 1.1;
-    batches.dark.push({ x: l.x, y: l.y0 + H / 2, z: l.z, yaw: l.yaw, sx: 0.22, sy: H, sz: 0.22 });
-    batches.dark.push({ x: l.x - l.nx * (arm / 2), y: l.y0 + H - 0.1, z: l.z - l.nz * (arm / 2), yaw: l.yaw, sx: arm, sy: 0.15, sz: 0.15 });
-    const hx = l.x - l.nx * (arm - 0.5);
-    const hz = l.z - l.nz * (arm - 0.5);
-    batches.glow.push({ x: hx, y: l.y0 + H - 0.28, z: hz, yaw: l.yaw, sx: 1, sy: 0.16, sz: 0.45, color: glow(l.hex, RENDER.lampBrightness) });
-    batches.pools.push({ x: hx, y: l.y0 + 0.05, z: hz, yaw: l.yaw, sx: 16, sy: 1, sz: 16, color: new THREE.Color(l.hex).multiplyScalar(RENDER.lampPoolStrength) });
+  // Street lamps (per-circuit themed pole silhouettes & luminaire temperatures; +0 draw calls).
+  for (let i = 0; i < plan.lamps.length; i++) {
+    emitThemedStreetLamp(batches, plan.lamps[i], decorator, i);
   }
 
   // Buildings: street rows, back rows and skyline, in plan order.
@@ -194,9 +352,9 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
   if (shinkai && area) emitBoulevard(batches,area);
   for (const p of plan.poles) emitPole(batches, p);
 
-  // Hero landmarks (kurogane-ridge, minato-interchange, arashi-dam & yotsuba-metro render their bespoke towers inside their kits).
+  // Hero landmarks (circuits with bespoke towers suppress the generic broadcastSpire via plugin config).
   for (const lm of plan.landmarks) {
-    if ((kurogane || minato || arashi || yotsuba || sakuragi || kazan) && lm.kind === 'broadcastSpire') continue;
+    if (artPlugin?.skipGenericBroadcastSpire && lm.kind === 'broadcastSpire') continue;
     emitLandmark(batches, { daylightSpire: plan.boulevard, kind: lm.kind, x: lm.x, y0: lm.y0, z: lm.z, yaw: lm.yaw, scale: lm.scale });
   }
 
@@ -224,7 +382,7 @@ function emitPlan(batches: CityBatches, plan: NetworkCityPlan, rnd: () => number
         emitSidewalkGuardrail(batches, p.x, p.y0, p.z, p.yaw, p.tx, p.tz, p.len);
         break;
       case 'chevron':
-        emitCornerChevron(batches, p.x, p.y0, p.z, p.yaw, p.turnSign, p.hex);
+        emitCornerChevron(batches, p.x, p.y0, p.z, p.yaw, p.turnSign, p.hex, defaultRoadThemeFor(decorator));
         break;
     }
   }
@@ -273,90 +431,68 @@ function pavementGeometry(strips: readonly PavementStrip[]) {
 export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitResources, options: NetworkCityOptions = {}) {
   const seed = options.seed ?? RENDER.citySeed;
   const decor = createNetworkDecor(route, seed);
-  const kurogane = cityDecoratorFor(route.definition) === 'kurogane-ridge';
-  const minato = cityDecoratorFor(route.definition) === 'minato-interchange';
-  const arashi = cityDecoratorFor(route.definition) === 'arashi-dam';
-  const yotsuba = cityDecoratorFor(route.definition) === 'yotsuba-metro';
-  const tatsumi = cityDecoratorFor(route.definition) === 'tatsumi-wangan';
-  const sakuragi = cityDecoratorFor(route.definition) === 'sakuragi-canal';
-  const kazan = cityDecoratorFor(route.definition) === 'kazan-steelworks';
-  const plan = planNetworkCity(route, {
-    ...options,
-    reserve: (grid, roads) => {
-      decor.reserve(grid, roads);
-      if (kurogane) reserveKurogane(route, grid, roads);
-      if (minato) reserveMinato(route, grid, roads);
-      if (arashi) reserveArashi(route, grid, roads);
-      if (yotsuba) reserveYotsuba(route, grid, roads);
-      if (tatsumi) reserveTatsumi(route, grid, roads);
-      if (sakuragi) reserveSakuragi(route, grid, roads);
-      if (kazan) reserveKazan(route, grid, roads);
-      options.reserve?.(grid, roads);
-    },
-  });
+  const decorator = cityDecoratorFor(route.definition);
+  const artPlugin = getLoadedCircuitArtPlugin(decorator);
+  const shinkai = decorator === 'shinkai-bay';
+  const canCache = !options.reserve;
+  const cacheKey = canCache ? networkPlanCacheKey(route, seed, decorator, Boolean(artPlugin)) : '';
+  const cached = canCache ? networkPlanCache.get(cacheKey) : undefined;
+  let plan: NetworkCityPlan;
+  let decorPlan: NetworkDecorPlan | null;
+  if (cached) {
+    // Refresh LRU order and restore an unmutated copy of decor props for filterDecor/Shinkai edits.
+    networkPlanCache.delete(cacheKey);
+    networkPlanCache.set(cacheKey, cached);
+    plan = cached.plan;
+    decorPlan = cached.decorPlan ? { ...cached.decorPlan, props: [...cached.decorPropsSnapshot] } : null;
+  } else {
+    plan = planNetworkCity(route, {
+      ...options,
+      reserve: (grid, roads) => {
+        decor.reserve(grid, roads);
+        artPlugin?.reserve?.(route, grid, roads);
+        options.reserve?.(grid, roads);
+      },
+    });
+    decorPlan = decor.plan;
+    if (canCache && decorPlan) {
+      if (networkPlanCache.size >= PLAN_CACHE_MAX) {
+        const oldest = networkPlanCache.keys().next().value;
+        if (oldest !== undefined) networkPlanCache.delete(oldest);
+      }
+      networkPlanCache.set(cacheKey, {
+        plan,
+        decorPlan: { ...decorPlan, props: [...decorPlan.props] },
+        decorPropsSnapshot: [...decorPlan.props],
+      });
+    }
+  }
   const batches = createCityBatches();
   resources.materials.setShopSigns(plan.buildings.flatMap(b => b.business ? [b.business] : []));
-  const sites=emitPlan(batches, plan, seeded((seed ^ EMIT_SALT) >>> 0), route);
-  const decorator = cityDecoratorFor(route.definition);
-  const shinkai = decorator === 'shinkai-bay';
+  resources.propMaterials.setGantryTheme(decorator);
+  const sites = emitPlan(batches, plan, seeded((seed ^ EMIT_SALT) >>> 0), route, artPlugin);
   const area = plan.boulevard ? route.definition.startArea : undefined;
   let upgradedUtilities: DecorProp[] = [];
-  if (shinkai && area && decor.plan) {
+  if (shinkai && area && decorPlan) {
     // Keep the original M7 reservations, but leave the spectator pavement open.
-    decor.plan.props = decor.plan.props.filter(p => Math.abs(p.x) > area.street.lampX || p.z < area.street.from || p.z > area.street.to);
-    const upgradeSet = upgradedUtilityIndices(decor.plan);
-    upgradedUtilities = decor.plan.props.filter((_, i) => upgradeSet.has(i));
-    decor.plan.props = decor.plan.props.filter((_, i) => !upgradeSet.has(i));
-  }
-  if (arashi && decor.plan) {
-    // Keep Arashi Dam's mountain hydro canyon free of generic urban kiosks/canopies/parked cars,
-    // and clear S0 Powerhouse straight of extra floodlight masts so the Arch Dam vista stays clean.
-    decor.plan.props = decor.plan.props.filter(
-      p => (p.kind === 'floodlight' || p.kind === 'utility') && !(p.x > -24 && p.x < 24 && p.z > -255 && p.z < -25),
-    );
-  }
-  if (yotsuba && decor.plan) {
-    // Keep S0 concourse & S2 sunken rail cutting clear of generic sidewalk canopies/kiosks,
-    // and strip generic neon canopies across S1 market storefronts & S5 plaza planters.
-    decor.plan.props = decor.plan.props.filter(
-      p => p.kind !== 'canopy' && !(p.x >= -20 && p.x <= 20 && p.z >= -180 && p.z <= -10) && !(p.x >= 320 && p.x <= 435 && p.z >= -340 && p.z <= -120),
-    );
-  }
-  if (tatsumi && decor.plan) {
-    // Keep East Tokyo Bay water, S3 immersed tube cutting, and S5 PA/ETC plazas clear of generic urban props,
-    // and suppress generic Shinkai fork gantries (tatsumiKit authors dedicated J1/J2 Wangan split portals).
-    decor.plan.forks = [];
-    decor.plan.props = decor.plan.props.filter(
-      p => p.kind !== 'canopy' && p.x <= 18 && !(p.x >= -525 && p.x <= -135 && p.z >= 170 && p.z <= 350),
-    );
-  }
-  if (sakuragi && decor.plan) {
-    // Keep S0 tramway, S2 Market Arcade canopy & Main Canal basin clear of generic neon canopies/kiosks.
-    decor.plan.props = decor.plan.props.filter(
-      p => p.kind !== 'canopy' && !(p.x >= -20 && p.x <= -8 && p.z >= -205 && p.z <= -8) && !(p.x >= 18 && p.x <= 58 && p.z >= -30 && p.z <= 155),
-    );
-  }
-  if (kazan && decor.plan) {
-    // Keep Kazan Steelworks & open-pit quarry free of generic urban kiosks/canopies/parked cars & floating rim masts.
-    decor.plan.props = decor.plan.props.filter(
-      p => (p.kind === 'floodlight' || p.kind === 'utility')
-        && !(p.x > -24 && p.x < 24 && p.z > -255 && p.z < -20)
-        && !(p.x >= -520 && p.x <= 20 && p.z >= 100 && p.z <= 580),
-    );
+    decorPlan.props = decorPlan.props.filter(p => Math.abs(p.x) > area.street.lampX || p.z < area.street.from || p.z > area.street.to);
+    const upgradeSet = upgradedUtilityIndices(decorPlan);
+    upgradedUtilities = decorPlan.props.filter((_, i) => upgradeSet.has(i));
+    decorPlan.props = decorPlan.props.filter((_, i) => !upgradeSet.has(i));
+  } else if (decorPlan) {
+    artPlugin?.filterDecor?.(decorPlan, route, plan);
   }
   const low = RENDER.gfxPreset === 'low';
-  decor.decorate(batches, plan);
-  if (kurogane) emitKuroganeKit(batches, route, low, plan);
-  if (minato) emitMinatoKit(batches, route, low, plan);
-  if (arashi) emitArashiKit(batches, route, low, plan);
-  if (yotsuba) emitYotsubaKit(batches, route, low, plan);
-  if (tatsumi) emitTatsumiKit(batches, route, low, plan);
-  if (sakuragi) emitSakuragiKit(batches, route, low, plan);
-  if (kazan) emitKazanKit(batches, route, low, plan);
+  if (cached && decorPlan) {
+    emitNetworkDecor(batches, decorPlan);
+  } else {
+    decor.decorate(batches, plan);
+  }
+  artPlugin?.emitKit?.(batches, route, low, plan);
   options.decorate?.(batches, plan, route);
   const splitDynamic = Boolean(shinkai && !low);
   const harbour = plan.docks || plan.promenade
-    ? harbourMesh(harbourGeometry(batches, plan.docks, plan.promenade, decor.plan?.waterfront?.waterY, splitDynamic))
+    ? harbourMesh(harbourGeometry(batches, plan.docks, plan.promenade, decorPlan?.waterfront?.waterY, splitDynamic))
     : undefined;
   const paveMesh = new THREE.Mesh(pavementGeometry(plan.pavement), resources.materials.pavement);
   const group = assembleCityGroup(batches, resources, [paveMesh], {
@@ -367,14 +503,15 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     lampsPlanned: plan.lamps.length,
     skippedUnderDeck: plan.skippedUnderDeck,
   });
-  if (harbour) group.add(harbour);
-  if (plan.station || plan.roofs) group.add(stationMesh({...plan,
-    roofs:plan.roofs?.filter(r=>!sites.some(s=>s.tower==='aero' && s.x===r.x && s.z===r.z))}));
+  if (harbour) group.add(spatialChunkMesh(harbour));
+  if (plan.station || plan.roofs) group.add(spatialChunkMesh(stationMesh({...plan,
+    roofs:plan.roofs?.filter(r=>!sites.some(s=>s.tower==='aero' && s.x===r.x && s.z===r.z))})));
   const start = festivalPose(route);
   const motion = cityMotion(group, plan, low, start, {
     decorator,
+    artPlugin,
     area,
-    waterY: decor.plan?.waterfront?.waterY,
+    waterY: decorPlan?.waterfront?.waterY,
     skywayEdgeId: route.definition.skywayArea?.tunnel,
     route,
   });
@@ -384,40 +521,18 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     const people = crowdMesh(spectators(area,plan.overheads.find(o => o.kind === 'skytube'),low),low);
     const culture = streetCulture(plan, area, motion.clock, low, start);
     const garages = tuningGarages(plan,route,motion.clock,low);
-    const infra = smartInfrastructure(plan,route,decor.plan,upgradedUtilities,motion.clock,low);
+    const infra = smartInfrastructure(plan,route,decorPlan,upgradedUtilities,motion.clock,low);
     motion.parked=meetCars(area,[...culture.cars,...garages.cars]);
     group.add(people, ...motion.parked, meetProps(area),culture.mesh,garages.group,infra);
     group.userData.crowdState = people.userData.crowdState;
-  } else if (kurogane) {
-    motion.parked = meetCars(undefined, [...kuroganePaddockCars(), ...kuroganeOverlookCars(route)]);
-    group.add(...motion.parked);
-    if (!low) {
-      const people = crowdMesh(kuroganeSpectators(low), low);
-      group.add(people);
-      group.userData.crowdState = people.userData.crowdState;
-    }
-  } else if (minato) {
-    const cars = minatoCustomsCars(route);
+  } else if (artPlugin && (artPlugin.parkedCars || artPlugin.spectators)) {
+    const cars = artPlugin.parkedCars?.(route) ?? [];
     if (cars.length) {
       motion.parked = meetCars(undefined, cars);
       group.add(...motion.parked);
     }
-    if (!low) {
-      const figs = minatoSpectators(route, low);
-      if (figs.length) {
-        const people = crowdMesh(figs, low);
-        group.add(people);
-        group.userData.crowdState = people.userData.crowdState;
-      }
-    }
-  } else if (yotsuba) {
-    const cars = yotsubaPlazaCars(route);
-    if (cars.length) {
-      motion.parked = meetCars(undefined, cars);
-      group.add(...motion.parked);
-    }
-    if (!low) {
-      const figs = yotsubaSpectators(route, low);
+    if (!low && artPlugin.spectators) {
+      const figs = artPlugin.spectators(route, low);
       if (figs.length) {
         const people = crowdMesh(figs, low);
         group.add(people);
@@ -429,7 +544,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     startFestival(festival, route.definition.startArea, start);
     group.add(harbourMesh(festival.finish(), festivalArt));
   }
-  const kit = decor.plan;
+  const kit = decorPlan;
   group.userData.networkPlan = { stubs: plan.stubs, piers: plan.piers, warnings: [...plan.warnings, ...(kit?.warnings ?? [])] };
   group.userData.decor = kit
     ? {

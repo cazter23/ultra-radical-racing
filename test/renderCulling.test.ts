@@ -59,9 +59,12 @@ afterAll(() => vi.unstubAllGlobals());
 
 describe('instanced mesh bounds', () => {
   it('are computed for delineators, the crowd and the grid lights', () => {
-    for (const root of [buildTrackMesh(new Track()), buildNetworkCityMesh(new NetworkRoute(SHINKAI_BAY_TRACK))]) {
+    for (const [root, expectedCount] of [
+      [buildTrackMesh(new Track()), 2],
+      [buildNetworkCityMesh(new NetworkRoute(SHINKAI_BAY_TRACK)), 3], // delineator housings, reflectors, and cat's-eye studs
+    ] as const) {
       const instanced = meshes(root).filter(o => o instanceof THREE.InstancedMesh);
-      expect(instanced).toHaveLength(2);
+      expect(instanced).toHaveLength(expectedCount);
       instanced.forEach(expectBounded);
     }
     expectBounded(crowdMesh([{ x: -40, y: 0, z: 5, yaw: 0, pose: 'cheer' }, { x: 60, y: 3, z: 90, yaw: 1, pose: 'sit' }], false));

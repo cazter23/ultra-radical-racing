@@ -8,16 +8,20 @@
 }
 .event-type { font:italic 800 min(12.5vh,7.8vw)/.78 'Barlow Condensed'; letter-spacing:-.043em; width:max-content; transform:rotate(-3deg); color:#fff7e4 }
 .event-type strong { display:block; font-weight:800; text-shadow:.033em .032em #007887,.066em .062em #061725 }
-.event-type strong+strong { color:var(--mint); text-align:right; position:relative }
+/* Long descriptors use the full second line. Only the short Bay and Ridge
+   marks have room for the stripe, which flexes into the remaining space. */
+.event-type strong+strong {
+  color:var(--mint); font-size:.66em; line-height:.92; margin-top:.08em; letter-spacing:-.025em;
+}
+.event-type:is([data-course="c3-minato-interchange"],[data-course="c8-kazan-steelworks"]) strong+strong { font-size:.48em }
+.event-type[data-course="c7-sakuragi-canal"] strong+strong { font-size:.56em }
+.event-type:is([data-course="c1-shinkai-bay"],[data-course="c2-kurogane-ridge"]) strong+strong {
+  display:flex; align-items:center; gap:.13em; font-size:inherit; line-height:inherit; margin:0; letter-spacing:inherit;
+}
 .event-type strong+strong::before {
-  content:''; position:absolute; left:-.08em; top:.24em; width:52%; height:.47em;
+  content:''; flex:1; height:.47em;
   transform:skew(-22deg); background:linear-gradient(var(--orange) 45%,transparent 45% 55%,var(--orange) 55% 78%,transparent 78% 88%,var(--orange) 88%);
 }
-.event-type:is([data-course="c3-minato-interchange"],[data-course="c4-arashi-dam"],[data-course="c5-yotsuba-metro"]) strong+strong {
-  text-align:left; font-size:.66em; line-height:.92; margin-top:.08em; letter-spacing:-.025em;
-}
-.event-type[data-course="c3-minato-interchange"] strong+strong { font-size:.48em }
-.event-type:is([data-course="c3-minato-interchange"],[data-course="c4-arashi-dam"],[data-course="c5-yotsuba-metro"]) strong+strong::before { display:none }
 .c1-tag { display:flex; align-items:center; gap:1em; color:var(--mint); font:900 .155em/1 sans-serif; letter-spacing:.12em; margin:0 0 .45em 1.1em }
 .c1-tag svg { width:4.6em; height:1.72em }
 .local-note p { text-transform:none; font:600 min(2.5vh,1.65vw)/1.16 'Barlow Condensed'; max-width:25em }
@@ -53,7 +57,7 @@
 .entry { max-width:26vw }
 .rev-rail { margin-top:2vh; height:1.4vh; transform:skew(-18deg); background:#364655; mask:repeating-linear-gradient(90deg,black 0 1%, transparent 1% 1.25%) }
 .rev-rail div { width:100%; height:100%; background:linear-gradient(90deg,#fff 65%,#ffc12e 65% 84%,#ff3656 84%); clip-path:inset(0 calc((1 - var(--progress))*100%) 0 0); transition:clip-path .16s linear }
-.grid-stamp { display:none; position:absolute; top:43%; left:50%; background:var(--orange); color:#081726; font:italic 800 var(--heading)/1 var(--type); padding:.1em .4em; transform:translate(-50%,-50%) rotate(-6deg); border:.075em solid; outline:.04em solid var(--orange) }
+.grid-stamp { display:none; position:absolute; top:50%; left:78%; white-space:nowrap; background:var(--orange); color:#081726; font:italic 800 var(--heading)/1 var(--type); padding:.1em .4em; transform:translate(-50%,-50%) rotate(-6deg); border:.075em solid; outline:.04em solid var(--orange) }
 .poster.ready .grid-stamp { display:block }
 @media (prefers-reduced-motion:no-preference) {
   .poster.ready .grid-stamp { animation:register .14s ease-out }
@@ -63,7 +67,7 @@
   }
   #shell.poster.reveal::after { left:49.8%; right:-20%; border:0; border-left:.55vw solid var(--orange); animation-name:split-right }
 }
-@keyframes register { from { scale:1.45; opacity:0 } }
+@keyframes register { from { transform:translate(-50%,-50%) rotate(-6deg) scale(1.2); opacity:0 } }
 @keyframes split-left { 0%,30%,100% { translate:-110% } 48%,55% { translate:0 } }
 @keyframes split-right { 0%,30%,100% { translate:110% } 48%,55% { translate:0 } }
 @media (max-aspect-ratio:9/10) {
@@ -74,7 +78,8 @@
   .entry { max-width:none }
   .entry>div { font-size:3.7vw }
   .entry>div+div,.entry .rh-badge { font-size:2.5vw }
-  .poster-stage .event-type { top:13vh; font-size:15vw }
+  .poster-stage .event-type { top:15vh; font-size:13vw }
+  .grid-stamp { top:49%; left:72% }
   .local-note { width:85vw; bottom:32vh }
   .race-print { width:160%; left:-57%; object-position:right }
 }

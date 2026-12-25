@@ -152,6 +152,10 @@ function wheel(x:number, y:number, scale:number, count:number) {
   </g>`;
 }
 
+export function hasBattleCarPlate(id: string): boolean {
+  return Object.hasOwn(plates, id);
+}
+
 export function battleCar(id:string) {
   const p = plates[id as keyof typeof plates] ?? plates['shinkai-rs'];
   const body = `M24 142L17 95L38 81${p.roof}L505 106L551 127L558 177L546 192L410 225L35 162Z`;

@@ -1,3 +1,4 @@
+import { emitKazanDistrict } from './districtPasses/kazanDistrict';
 // Kazan Steelworks & Quarry (`c8-kazan-steelworks`) bespoke dusk steelworks & quarry art kit.
 // Visual only: zero colliders, zero runtime impact on fixed-step physics or parity.
 // Emits <= 4 custom meshes (`kazan-structures`, `kazan-terrain`, `kazan-slag-water`, `kazan-drift-rubber`),
@@ -9,6 +10,7 @@ import { rectPoints, TAKEN, type Occupancy } from './cityGrid';
 import { edgeFrame, type NetworkCityPlan, type RoadLookup } from './cityPlanning';
 import { Harbour } from './harbourArt';
 import { RENDER } from './renderConfig';
+import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
 import { emitBrakingBoard, emitCornerChevron, emitDoubleCornerChevron } from './streetscape';
 import { acquireKazanAtlas, kazanAtlasRows } from './districtPasses/kazanArt';
 import {
@@ -147,15 +149,18 @@ function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, 
  * amphitheatre, glowing Slag Canal + East Harbour water, drift rubber, and braking/chevron signage
  * into shared `CityBatches` + exactly 4 disposable custom meshes.
  */
-export function emitKazanKit(batches: CityBatches, route: NetworkRoute, low: boolean, _plan?: NetworkCityPlan): void {
+export function emitKazanKit(batches: CityBatches, route: NetworkRoute, low: boolean, plan?: NetworkCityPlan): void {
   const h = new Harbour();
   registerKazanSurfaces(h);
   emitKazanStructures(h, batches, route, low);
+  const terrain = emitKazanTerrain(batches, route, low);
+  emitKazanDistrict(h, batches, route, low, plan, terrain);
 
   // Restrain additive ground lamp pools so dusk wet-asphalt reflections stay crisp without washout.
   for (const pool of batches.pools) pool.color?.multiplyScalar(0.48);
 
   const data = h.finish();
+  data.geometry.userData.tiles = data.tiles;
   const atlas = acquireKazanAtlas(data.tiles);
   const atlasRows = kazanAtlasRows(data.tiles.length);
   if (atlasRows !== 8) {
@@ -172,7 +177,7 @@ export function emitKazanKit(batches: CityBatches, route: NetworkRoute, low: boo
   });
   if (atlas) structMat.addEventListener('dispose', atlas.release);
 
-  structMat.customProgramCacheKey = () => `kazan-struct-${atlasRows}`;
+  structMat.customProgramCacheKey = () => `kazan-struct-v2-${atlasRows}-${low ? 'l' : 'h'}`;
   structMat.onBeforeCompile = shader => {
     shader.uniforms.uNightGlow = kazanUniforms.uNightGlow;
     shader.vertexShader =
@@ -188,29 +193,20 @@ export function emitKazanKit(batches: CityBatches, route: NetworkRoute, low: boo
     shader.fragmentShader =
       'uniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vKazanUv;\nvarying vec3 vKazanWorldPos;\nvarying vec3 vKazanWorldNorm;\n' +
       shader.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
         .replace(
           '#include <color_fragment>',
-          `#include <color_fragment>
-          {
-            bool isBlankTile = vKazanUv.x < 0.25 && vKazanUv.y > ${(1 - 1 / atlasRows).toFixed(6)};
-            if (isBlankTile) {
-              vec3 wn = normalize(vKazanWorldNorm);
-              float horiz = vKazanWorldPos.x * 0.71 + vKazanWorldPos.z * 0.70;
-              if (vPbr.y >= 0.50) {
-                // Heavy corrugated mill steel & riveted blast-furnace plating seams
-                float rib = 0.92 + 0.08 * sin(horiz * 3.8);
-                float plateH = 1.0 - 0.09 * (1.0 - smoothstep(0.0, 0.06, abs(fract(vKazanWorldPos.y * 0.35) - 0.5)));
-                diffuseColor.rgb *= rib * plateH;
-              } else if (vPbr.x >= 0.84) {
-                // Weathered industrial concrete lift joints & soot streaking
-                float liftH = 1.0 - 0.09 * (1.0 - smoothstep(0.0, 0.055, abs(fract(vKazanWorldPos.y * 0.28) - 0.5)));
-                float jointV = 1.0 - 0.07 * (1.0 - smoothstep(0.0, 0.04, abs(fract(horiz * 0.16) - 0.5)));
-                float soot = pow(max(0.0, sin(horiz * 1.35 + vKazanWorldPos.x * 0.28)), 9.0) * 0.11 * (1.0 - abs(wn.y));
-                diffuseColor.rgb *= liftH * jointV * (0.97 - soot);
-              }
-            }
-          }`,
+          '#include <color_fragment>\n' +
+            harbourBlankTileColorChunk({
+              uvVar: 'vKazanUv',
+              posVar: 'vKazanWorldPos',
+              normVar: 'vKazanWorldNorm',
+              blankVMin: 1 - 1 / atlasRows,
+              theme: 'kazan',
+              low,
+            }),
         )
+        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
@@ -226,7 +222,7 @@ export function emitKazanKit(batches: CityBatches, route: NetworkRoute, low: boo
         )
         .replace(
           '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = vPbr.x;',
+          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.06, 0.98);',
         )
         .replace(
           '#include <metalnessmap_fragment>',
@@ -250,7 +246,7 @@ export function emitKazanKit(batches: CityBatches, route: NetworkRoute, low: boo
         );
   };
 
-  // Custom Mesh #1: Batched Harbour steelworks & quarry hero structures
+  // Custom Mesh #2: Batched Harbour steelworks & quarry hero structures
   const structMesh = new THREE.Mesh(data.geometry, structMat);
   structMesh.name = 'kazan-structures';
   structMesh.userData.disposeMaterial = true;
@@ -261,8 +257,6 @@ export function emitKazanKit(batches: CityBatches, route: NetworkRoute, low: boo
   };
   batches.customMeshes.push(structMesh);
 
-  // Custom Mesh #2: Sculpted terraced basalt open-pit quarry & cliff massifs
-  emitKazanTerrain(batches, route, low);
   // Custom Mesh #3: Molten Slag Canal & East Harbour Basin water
   emitKazanSlagAndWater(batches);
   // Custom Mesh #4: Opposing S2a & S5 hairpin drift rubber decals

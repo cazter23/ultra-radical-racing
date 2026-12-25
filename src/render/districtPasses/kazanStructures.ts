@@ -297,21 +297,29 @@ function addFurnaceSplitStructures(h: Harbour, batches: CityBatches, route: Netw
       // Heavy refractory steel-plate roof crown (bottom at f.y + clearH = f.y + 8.4 m!)
       h.box(0, f.y + clearH + 0.95, 0, halfSpan * 2 + 2.8, 1.9, segLen, P.steelDark);
       h.box(0, f.y + clearH + 0.1, -segLen * 0.44, halfSpan * 1.5, 0.55, 1.0, P.rustSteel);
+      // Continuous riveted overhead furnace exhaust duct trunk & side refractory slag-grate channels
+      if (!low) {
+        h.box(0, f.y + clearH - 0.30, 0, 2.6, 0.46, segLen * 0.96, P.steelMid);
+        for (const side of [-1, 1]) {
+          h.box(side * (halfSpan - 0.12), f.y + 0.46, 0, 0.24, 0.88, segLen * 0.94, P.steelDark);
+        }
+      }
 
-      // Rhythmic molten-orange blast-furnace ceiling light rings & warm road-edge reflectors
+      // Rhythmic molten-orange blast-furnace ceiling light rings & glowing lower slag-grate vents
       const ringCol = glow(P.moltenOrange, RENDER.neonBrightness * 1.42);
       const warmCol = glow(P.sodiumWarm, RENDER.neonBrightness * 1.18);
       const ringZ = -segLen * 0.44;
       const rxW = f.x + f.tx * ringZ;
       const rzW = f.z + f.tz * ringZ;
       batches.glow.push({
-        x: rxW, y: f.y + clearH - 0.35, z: rzW, yaw, sx: halfSpan * 0.95, sy: 0.18, sz: 0.36, color: ringCol,
+        x: rxW, y: f.y + clearH - 0.58, z: rzW, yaw, sx: halfSpan * 0.95, sy: 0.18, sz: 0.36, color: ringCol,
       });
       for (const side of [-1, 1]) {
         const lat = side * (halfSpan - 1.35);
         batches.glow.push(
           { x: rxW + f.rx * lat, y: f.y + clearH - 1.45, z: rzW + f.rz * lat, yaw, sx: 1.55, sy: 0.16, sz: 0.28, color: warmCol },
           { x: f.x + f.rx * (side * (halfSpan - 0.25)), y: f.y + 1.55, z: f.z + f.rz * (side * (halfSpan - 0.25)), yaw, sx: 0.12, sy: 0.14, sz: 2.2, color: ringCol },
+          { x: f.x + f.rx * (side * (halfSpan - 0.28)), y: f.y + 0.42, z: f.z + f.rz * (side * (halfSpan - 0.28)), yaw, sx: 0.08, sy: 0.22, sz: segLen * 0.62, color: ringCol },
         );
       }
     }
@@ -392,15 +400,46 @@ function addQuarrySumpAndHarbourPier(h: Harbour, batches: CityBatches, route: Ne
       h.at(wx, wz, headingOf(f.tx, f.tz));
       h.box(0, f.y + 1.8, 0, 1.8, 7.2, wStep + 0.8, P.concreteDark);
       h.box(0, f.y + 5.5, 0, 2.2, 0.45, wStep + 0.8, P.steelDark);
+      // Exposed drainage, segmented buttresses and amber bench markers.
+      h.box(side*0.93,f.y+2.5,0,0.45,5.6,1.35,P.steelLight);
+      h.box(side*1.05,f.y+4.65,0,0.32,0.4,wStep+0.4,P.rustSteel);
+      h.box(side*1.1,f.y+3.7,0,0.24,0.68,1.6,P.hazardYellow);
+      if (!low) for (const dz of [-3,3]) {
+        h.box(side*0.94,f.y+2.3,dz,0.18,4.6,0.25,P.steelMid);
+      }
+      batches.glow.push({x:wx-f.rx*side*1.28,y:f.y+3.67,z:wz-f.rz*side*1.28,
+        yaw:headingOf(f.tx,f.tz),sx:0.18,sy:0.22,sz:1.1,color:glow(P.sodiumWarm,1.85)});
     }
   }
 
-  // 3. Distant East Harbour Ore Pier, Unloader Gantry Cranes & Bulk Ore Carrier (`x ~ +275..+365`)
-  h.at(292, 160, 0);
-  h.box(0, -0.5, 0, 28, 2.4, 340, P.concreteMid); // coastal ore quay deck
-  h.box(-14, 0.8, 0, 1.2, 0.8, 340, P.hazardYellow);
-  for (const cz of [40, 145, 250]) {
-    h.at(294, cz, Math.PI * 0.5);
+  // 3. Distant East Harbour Ore Pier, Unloader Gantry Cranes, Bulk Ore Carriers & North Seawall (`x ~ +260..+520`)
+  // Concrete seawall quay apron framing the entire western shoreline of the East Harbour Basin
+  h.at(286, 150, 0);
+  h.box(0, 0.8, 0, 32, 2.6, 400, P.concreteMid); // main southern ore quay deck
+  h.box(-15, 2.2, 0, 1.4, 0.85, 400, P.hazardYellow);
+  h.at(306, -140, 0);
+  h.box(0, 0.8, 0, 22, 2.6, 210, P.concreteMid); // northern harbour bulkhead quay (z = -245..-35)
+  h.box(-10, 2.2, 0, 1.2, 0.8, 210, P.hazardYellow);
+  // Coastal fuel/LNG storage tanks along the northern harbour apron (breaks up the skyline behind S1/S2b)
+  for (const [tx, tz, dia, th] of [
+    [262, -205, 22, 16],
+    [262, -165, 22, 16],
+    [262, -125, 20, 14],
+    [262, -85, 20, 14],
+  ] as const) {
+    h.at(tx, tz, 0);
+    h.cylinder(0, th * 0.5, 0, dia, th, P.concreteLight);
+    h.cylinder(0, th - 1.4, 0, dia + 0.6, 1.8, P.craneOrange);
+    h.cylinder(0, th + 0.5, 0, dia * 0.96, 0.9, P.steelDark);
+  }
+  // Distant eastern breakwater jetty & maritime channel beacon framing the harbour water horizon
+  h.at(510, -236, 0);
+  h.box(0, 1.4, 0, 340, 3.6, 14, P.concreteDark);
+  h.at(520, 456, 0);
+  h.box(0, 1.4, 0, 320, 3.6, 14, P.concreteDark);
+  for (const cz of [-160, -60, 40, 145, 250]) {
+    const cx = cz < -30 ? 306 : 294;
+    h.at(cx, cz, Math.PI * 0.5);
     // Heavy steel-framed ship-to-shore ore unloader crane (44 m tall silhouette against dusk horizon)
     for (const lx of [-8.5, 8.5]) {
       for (const lz of [-6.5, 6.5]) {
@@ -415,18 +454,20 @@ function addQuarrySumpAndHarbourPier(h: Harbour, batches: CityBatches, route: Ne
       h.beam([0, 42.5, -4.0], [0, 36.5, -19.0], 0.32, P.galvSteel);
     }
     batches.glow.push({
-      x: 294, y: 43.2, z: cz, yaw: 0, sx: 1.4, sy: 1.4, sz: 1.4,
+      x: cx, y: 43.2, z: cz, yaw: 0, sx: 1.4, sy: 1.4, sz: 1.4,
       color: glow(P.beaconRed, RENDER.neonBrightness * 1.4),
     });
   }
-  // Moored bulk iron-ore carrier silhouette alongside East Ore Pier (`x = 342, z = 145`)
-  h.at(342, 145, 0);
-  h.box(0, 2.6, 0, 28, 9.0, 175, P.rustDark);
-  h.box(0, 7.6, 0, 26, 1.4, 168, P.steelDark);
-  for (const hz of [-48, -16, 16, 48]) {
-    h.box(0, 9.2, hz, 18, 2.2, 22, P.oreOchre); // raw iron-ore cargo hatches
+  // Two moored bulk iron-ore carriers alongside East Ore Pier (`z = 145` & `z = -110`)
+  for (const [sx, sz, sLen] of [[342, 145, 175], [352, -110, 148]] as const) {
+    h.at(sx, sz, 0);
+    h.box(0, 3.2, 0, 28, 9.2, sLen, P.rustDark);
+    h.box(0, 8.2, 0, 26, 1.4, sLen - 7, P.steelDark);
+    for (const hz of [-0.30, -0.10, 0.10, 0.30]) {
+      h.box(0, 9.8, hz * sLen, 18, 2.2, 22, P.oreOchre); // raw iron-ore cargo hatches
+    }
+    h.box(0, 17.0, -sLen * 0.38, 22, 17.0, 24, P.concreteLight); // aft bridge superstructure
   }
-  h.box(0, 16.5, -66, 22, 17.0, 24, P.concreteLight); // aft bridge superstructure
 }
 
 /** Emits all static Kazan steelworks & quarry structures into the shared `Harbour` builder. */

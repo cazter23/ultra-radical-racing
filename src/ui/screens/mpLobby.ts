@@ -760,6 +760,9 @@ export function mpLobbyScreen(relay: RelayClient): Screen {
             apex: 'M0 31L23 1H34L13 31ZM20 31L40 1H48L65 31H51L43 17L34 31Z',
             redshift: 'M0 31L16 1H29L13 31ZM18 31L34 1H47L31 31ZM36 31L52 1H65L49 31Z',
             pixel: 'M1 1H17V12H28V1H39V12H50V1H65V31H50V21H39V31H28V21H17V31H1Z',
+            kurogane: 'M4 31L26 1H38L16 31ZM30 31L52 1H64L42 31Z',
+            wangan: 'M2 5H64V11H2ZM8 14H58V20H8ZM14 23H52V29H14Z',
+            voltage: 'M36 1L10 19H28L20 33L56 14H36Z',
           };
           const make = MARQUES[peerLoadout.carId];
           const path = crew ? marks[crew.id] : make?.[1];

@@ -72,8 +72,6 @@ export function applyTatsumiDistrictPass(ctx: Ctx): void {
   };
 
   const kept: PlannedBuilding[] = [];
-  let row0Count = 0;
-  let row1Count = 0;
   let styleIdx = 0;
 
   for (const b of plan.buildings) {
@@ -84,9 +82,6 @@ export function applyTatsumiDistrictPass(ctx: Ctx): void {
     if (area.suppressRects.some(r => footprintTouchesRect(b, r, 2))) continue;
     if (nearTube(b.cx, b.cz)) continue;
 
-    // Keep reclaimed-island density crisp and tri-friendly (avoid dense city canyon clutter on a bay expressway)
-    if (b.row === 0 && row0Count++ % 2 !== 0) continue;
-    if (b.row === 1 && row1Count++ % 4 !== 0) continue;
 
     let h = Math.min(b.h, 24);
     for (const cap of area.heightCaps) {

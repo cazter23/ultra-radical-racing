@@ -339,6 +339,7 @@ function buildYotsubaMetroTrack(): NetworkRouteDefinition {
       id: 'trenchLower',
       profile: 'alley12',
       district: 'industrial',
+      surfaceOverlay: 'steelGrate',
       plan: trench.plan,
       vertical: {
         startY: 0,

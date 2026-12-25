@@ -1,50 +1,28 @@
-import { arashiPrint, minatoPrint, yotsubaPrint } from './coursePrints';
-import { kuroganePrint } from './kuroganePrint';
-import { kazanPrint } from './kazanPrint';
-import { racePrint } from './racePrint';
-import { tatsumiPrint } from './tatsumiPrint';
-import { sakuragiPrint } from './sakuragiPrint';
-import { getCar } from '../car/cars';
+import { CIRCUIT_UI_META, getCircuitUiMeta } from './circuitMeta';
+import { getCar, ROSTER } from '../car/cars';
 import { resolveLoadout } from '../car/customization';
 import { entrantPaint, type RaceSetup } from '../game/raceSetup';
 import { NetworkRoute } from '../track/NetworkRoute';
 import type { TrackDef } from '../tracks/registry';
-import { gridGraphics } from '../car/crews';
+import { CREWS, gridGraphics } from '../car/crews';
+import { DRIVING_STYLES } from '../ai/personality';
 import { racerIdentity } from '../game/racerIdentity';
+import { getRival } from '../game/rivals';
 import type { LookPresetId } from '../render/lookPresets';
 import { el } from './widgets';
 import type { Screen } from './stack';
 
-/** Fictional marque SVG crests shared by Garage and Multiplayer bays. */
-export const MARQUES: Record<string, readonly [name: string, path: string]> = {
-  'shinkai-rs': ['Aomi', 'M0 30 28 2H46L18 30ZM25 30 48 7 65 30H49L46 24H34Z'],
-  'kanjo-r': ['Kuroi', 'M0 2H16V14L36 2H56L30 17L58 32H38L16 19V32H0Z'],
-  'kitsune': ['Kuroi', 'M0 2H16V14L36 2H56L30 17L58 32H38L16 19V32H0Z'],
-  'sora-spyder': ['Aomi', 'M0 30 28 2H46L18 30ZM25 30 48 7 65 30H49L46 24H34Z'],
-  'bayside-280': ['Shuto Motors', 'M0 10H28L23 16H4ZM38 10H66L62 16H43ZM33 3L43 17L33 31L23 17Z'],
-  'breaker-gt': ['Redline Works', 'M0 4H63L55 12H36L32 17H51L36 32H22L28 24H13L21 14H9Z'],
-  'strada-evo': ['Kazan', 'M4 32L24 2H40L60 32H44L32 13L20 32ZM24 22H40L32 32Z'],
-  'ronin-rx': ['Koru', 'M4 2H18L13 32H0ZM24 2H42L27 16L40 32H22L14 17ZM48 2H64L50 17L62 32H46L34 17Z'],
-  'kurogane-tourer': ['Kazan', 'M4 32L24 2H40L60 32H44L32 13L20 32ZM24 22H40L32 32Z'],
-  'koru-spec-v': ['Koru', 'M4 2H18L13 32H0ZM24 2H42L27 16L40 32H22L14 17ZM48 2H64L50 17L62 32H46L34 17Z'],
-  'vector-s': ['Velora', 'M0 1H19L30 20 45 1H64L36 31H25ZM24 1H40L31 13Z'],
-  'solstice-lm': ['Velora', 'M0 1H19L30 20 45 1H64L36 31H25ZM24 1H40L31 13Z'],
-  'sirocco': ['Scuderia Veloce', 'M0 6L24 6L30 16L18 16ZM42 6L66 6L48 16L36 16ZM16 20H50L33 33Z'],
-  'velune-45': ['Velune', 'M2 30L20 2H34L16 30ZM26 30L42 12L32 12L46 2H64L42 20L52 20L38 32Z'],
-  'helios-9': ['Velora', 'M0 1H19L30 20 45 1H64L36 31H25ZM24 1H40L31 13Z'],
-};
+/** Fictional marque SVG crests shared by Garage and Multiplayer bays (sourced from CarDef.marque). */
+export const MARQUES: Readonly<Record<string, readonly [name: string, path: string]>> = Object.fromEntries(
+  ROSTER.map(id => {
+    const { name, crestPath } = getCar(id).marque;
+    return [id, [name, crestPath] as const];
+  }),
+);
 
 /** Screen-printed SVG illustration for a circuit + time-of-day look, when available. */
 export function circuitPrintSvg(trackId: string, look: LookPresetId): string | null {
-  if (trackId === 'c1-shinkai-bay') return racePrint(look);
-  if (trackId === 'c2-kurogane-ridge') return kuroganePrint(look);
-  if (trackId === 'c3-minato-interchange') return minatoPrint(look);
-  if (trackId === 'c4-arashi-dam') return arashiPrint(look);
-  if (trackId === 'c5-yotsuba-metro') return yotsubaPrint(look);
-  if (trackId === 'c6-tatsumi-wangan') return tatsumiPrint(look);
-  if (trackId === 'c7-sakuragi-canal') return sakuragiPrint(look);
-  if (trackId === 'c8-kazan-steelworks') return kazanPrint(look);
-  return null;
+  return getCircuitUiMeta(trackId)?.printSvg(look) ?? null;
 }
 
 const outlines = new WeakMap<TrackDef, ReturnType<typeof outline>>();
@@ -176,67 +154,14 @@ export function artwork(node: HTMLElement, def: TrackDef) {
 export function wordmark(def: TrackDef) {
   const word = el('div','event-type');
   word.dataset.course = def.id;
-  if (def.id === 'c1-shinkai-bay') {
+  const wm = getCircuitUiMeta(def.id)?.wordmark;
+  if (wm) {
     const tag = el('div','c1-tag');
     tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
-    <path stroke="#061826" stroke-width="2" fill="none" d="M8 23H49M17 31V5Q29 31 41 5V31M12 16L17 6M46 15L41 6"/>
-    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C1</text></svg>`;
-    tag.append(el('span','','新海湾　高速環状線'));
-    word.append(tag,el('strong','','Shinkai'),el('strong','','Bay'));
-    return word;
-  }
-  if (def.id === 'c2-kurogane-ridge') {
-    const tag = el('div','c1-tag');
-    tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
-    <path stroke="#061826" stroke-width="2" fill="none" d="M8 25H48M15 25L24 7L33 25M24 7V25M17 17L24 7L31 17M34 25L41 11L47 25"/>
-    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C2</text></svg>`;
-    tag.append(el('span','','黒鉄峠　湾岸高架線'));
-    word.append(tag,el('strong','','Kurogane'),el('strong','','Ridge'));
-    return word;
-  }
-  if (def.id === 'c3-minato-interchange') {
-    const tag = el('div','c1-tag');
-    tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
-    <path stroke="#061826" stroke-width="2" fill="none" d="M8 26H48M8 18H48M8 10H48M17 28V8M39 28V8"/>
-    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C3</text></svg>`;
-    tag.append(el('span','','港貨物　立体交差'));
-    word.append(tag,el('strong','','Minato'),el('strong','','Freight & Interchange'));
-    return word;
-  }
-  if (def.id === 'c4-arashi-dam') {
-    const tag = el('div','c1-tag');
-    tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
-    <path stroke="#061826" stroke-width="2" fill="none" d="M8 10H48M10 26H46M14 10V26M24 10V26M34 10V26M44 10V26"/>
-    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C4</text></svg>`;
-    tag.append(el('span','','嵐ダム　渓谷道路'));
-    word.append(tag,el('strong','','Arashi'),el('strong','','Dam & Canyon'));
-    return word;
-  }
-  if (def.id === 'c5-yotsuba-metro') {
-    const tag = el('div','c1-tag');
-    tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
-    <path stroke="#061826" stroke-width="2" fill="none" d="M8 26Q22 7 36 26M14 13H44M14 23H44M39 7V28"/>
-    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C5</text></svg>`;
-    tag.append(el('span','','四葉メトロ　立体環状'));
-    word.append(tag,el('strong','','Yotsuba'),el('strong','','Metro Circuit'));
-    return word;
-  }
-  if (def.id === 'c7-sakuragi-canal') {
-    const tag = el('div','c1-tag');
-    tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
-    <path stroke="#061826" stroke-width="2" fill="none" d="M8 25H48M14 25V12A10 10 0 0 1 34 12V25M12 10H36M38 25L43 9L48 25"/>
-    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C7</text></svg>`;
-    tag.append(el('span','','桜木旧市街　運河通り'));
-    word.append(tag,el('strong','','Sakuragi'),el('strong','','Old Town & Canal'));
-    return word;
-  }
-  if (def.id === 'c8-kazan-steelworks') {
-    const tag = el('div','c1-tag');
-    tag.innerHTML = `<svg viewBox="0 0 96 36" aria-hidden="true"><path fill="currentColor" d="M0 36L8 0H96L88 36Z"/>
-    <path stroke="#061826" stroke-width="2" fill="none" d="M10 27V12L15 7H22L27 12V27M31 27V14L35 9H41L45 14V27M8 18H47"/>
-    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">C8</text></svg>`;
-    tag.append(el('span','','火山製鉄所　採石場環状'));
-    word.append(tag,el('strong','','Kazan'),el('strong','','Steelworks & Quarry'));
+    <path stroke="#061826" stroke-width="2" fill="none" d="${wm.iconPath}"/>
+    <text x="51" y="29" font-family="Barlow Condensed" font-size="31" font-style="italic" font-weight="800" fill="#061826">${wm.code}</text></svg>`;
+    tag.append(el('span','',wm.kana));
+    word.append(tag,el('strong','',wm.lines[0]),el('strong','',wm.lines[1]));
     return word;
   }
   word.append(el('strong','',def.name));
@@ -248,13 +173,30 @@ export function startingGrid(def:TrackDef, setup: RaceSetup) {
   return setup.entrants.map((e,i) => {
     const player = e.driver === 'player';
     const resolved = e.loadout && resolveLoadout(e.loadout);
+    if (!player) {
+      const profile = getRival(e.rivalId);
+      if (profile || e.label) {
+        rival++;
+        const crew = CREWS.find(c => c.id === (profile?.crewId ?? resolved?.mods.livery));
+        const styleId = profile?.style ?? (e.driver !== 'player' ? e.driver.ai.style : undefined);
+        return {
+          name: e.label ?? profile?.name ?? `RIVAL ${rival}`,
+          crew,
+          number: e.crewNumber ?? profile?.number ?? (crew ? crew.numbers[0] : ''),
+          styleLabel: styleId ? DRIVING_STYLES[styleId].label : '',
+          player,
+          car: resolved?.car ?? getCar(e.carId),
+          paint: resolved?.paint.base ?? entrantPaint(e, i).base,
+        };
+      }
+    }
     const graphics = !player && def.crewLiveries && !e.loadout?.slots.livery ? gridGraphics(rival) : resolved?.mods;
     const identity = racerIdentity(player ? -1 : rival++, graphics);
     return { ...identity, player, car:resolved?.car ?? getCar(e.carId), paint:resolved?.paint.base ?? entrantPaint(e,i).base };
   });
 }
 
-const roofs: Record<string,string> = {
+export const CAR_ROOF_PATHS: Readonly<Record<string, string>> = {
   'shinkai-rs':'L35 6H57L76 15', 'breaker-gt':'L32 5H63L76 13H88V9H92',
   'kanjo-r':'L31 4H71L80 8L84 15', 'strada-evo':'L33 5H63L74 13H87V8H93',
   'vector-s':'L44 7H62L87 15', 'solstice-lm':'L43 8H55L77 13H89V5H93',
@@ -273,7 +215,7 @@ const hex = (n:number) => '#' + n.toString(16).padStart(6,'0');
 /** Paint-tinted side-profile SVG for any roster car (reused by loading grid and splitscreen bays). */
 export function carProfileSvg(carId: string, paintHexColor: string): string {
   return `<svg viewBox="0 0 100 32" aria-hidden="true">
-    <path fill="${paintHexColor}" stroke="#ffffff94" d="M3 25L5 18L23 15${roofs[carId] ?? roofs['shinkai-rs']}L96 16V26H3Z"/>
+    <path fill="${paintHexColor}" stroke="#ffffff94" d="M3 25L5 18L23 15${CAR_ROOF_PATHS[carId] ?? CAR_ROOF_PATHS['shinkai-rs']}L96 16V26H3Z"/>
     <path fill="#102334" d="M31 15L41 9H50V15ZM53 9H59L67 15H53Z"/>
     <path fill="#061527" opacity=".47" d="M3 24L37 21H72L96 18V26H3Z"/>
     <path fill="#fff7cc" d="M5 18L17 17L14 20H5ZM32 24H68V25H32Z"/>
@@ -286,81 +228,26 @@ export function carProfileSvg(carId: string, paintHexColor: string): string {
 
 function lineup(def:TrackDef,setup:RaceSetup) {
   const grid = el('div','start-strip');
-  startingGrid(def,setup).forEach(({car,player,crew,number,name,paint},i)=>{
+  startingGrid(def,setup).forEach(({car,player,crew,number,name,paint,styleLabel},i)=>{
     const cell = el('div',player?'entry local':'entry');
     const badge = el('span','rh-badge',number);
     badge.dataset.crew = crew?.id ?? '';
     badge.style.setProperty('--badge',hex(crew?.primary ?? paint));
-    badge.title = crew?.name ?? car.name;
+    badge.title = crew ? `${crew.name}${styleLabel ? ' · ' + styleLabel : ''}` : (styleLabel || car.name);
     const driver = el('div');
     driver.append(el('small','',String(i+1).padStart(2,'0')),el('b','',name),badge);
     const machine = el('div');
     machine.innerHTML = carProfileSvg(car.id, hex(paint));
-    machine.append(el('span','',car.name));
+    machine.append(el('span','',styleLabel ? `${car.name} · ${styleLabel}` : car.name));
     cell.append(driver,machine);
     grid.append(cell);
   });
   return grid;
 }
 
-const advice = [
-  'Straighten up before the harbour jump. Save the turn for the landing.',
-  'Brake early for Pier 7. A clean exit sets up the run along the waterfront.',
-  'Use the tunnel lights to judge your closing speed on the Skyway.',
-];
-
-const kuroganeAdvice = [
-  'Take the upper left ridge split for the tight apex, or dive right for two-wide braking.',
-  'Tap Shift into the S4 switchbacks — rotating the rear beats pure grip on exit.',
-  'Boost the Kurogane Span crest carefully: the coastal turn arrives fast below the Spire.',
-];
-
-const minatoAdvice = [
-  'Take the narrow right-hand Port Flyover for the shorter line, or plunge left into the wide Rail Yard.',
-  'Line up straight down the S5 container canyon before the quay jump — the Control Tower marks the hairpin.',
-  'Brake hard on touchdown after Quay 05 and tap Shift to rotate around the Terminal Hairpin.',
-];
-
-const arashiAdvice = [
-  'Stay narrow across the 11.5 m dam crest, then choose the tight West Bore or wide East Cliff Gallery.',
-  'Tap Shift to rotate through both opposing canyon hairpins — right at S2 Intake, left at S6 Gorge.',
-  'Line up straight toward the 68 m Relay Mast over the Spillway Plunge and brake hard on touchdown.',
-];
-
-const yotsubaAdvice = [
-  'Drop into the sunken rail trench for the shorter inside line, or hold the upper glass deck for clean carry speed.',
-  'Tap Shift early into Central Station Hairpin — tight exit rotation beats late braking on the narrow streets.',
-  'Line up straight for the Golden Overpass hop; the 62 m Clock Tower marks the braking zone beyond the crest.',
-];
-
-const tatsumiAdvice = [
-  'Carry full speed across the Rainbow Viaduct and pitch straight into the fast right-hander beneath the Refinery Gate.',
-  'Use the pulsing blue-gold light rings inside the 300 m Immersed Bay Tube to hold your arc at 270+ km/h.',
-  'At the late-lap fork, thread the narrow ETC Toll Express for solo speed or sweep wide past Tatsumi PA to slipstream.',
-];
-
-const sakuragiAdvice = [
-  'Two splits in one lap: thread the narrow Market Arcade or sweep the wide Canal Bank, then pick Underpass or Truss Overpass.',
-  'Watch the barricaded old-town crossroads at J1 and J2 — brake early by the 75 m boards to keep exit speed clean.',
-  'Aim straight at the Red-Brick Tram Depot Clock Archway over Sakuragi Drawbridge, then tap Shift to rotate the Depot Hairpin.',
-];
-
-const kazanAdvice = [
-  'Choose left at the Furnace Split to launch across the molten Slag Canal, or dive right into the wide Slag Tunnel.',
-  'Tap Shift through both opposing R=28 m hairpins — right at the Ore Crusher (+12 m), left on the -8 m quarry floor.',
-  'Carry clean exit drive out of the open-pit floor up the 28 m climb into the Twin Blast-Furnace finish straight.',
-];
-
-const TIPS_BY_TRACK: Record<string, readonly string[]> = {
-  'c1-shinkai-bay': advice,
-  'c2-kurogane-ridge': kuroganeAdvice,
-  'c3-minato-interchange': minatoAdvice,
-  'c4-arashi-dam': arashiAdvice,
-  'c5-yotsuba-metro': yotsubaAdvice,
-  'c6-tatsumi-wangan': tatsumiAdvice,
-  'c7-sakuragi-canal': sakuragiAdvice,
-  'c8-kazan-steelworks': kazanAdvice,
-};
+export const TIPS_BY_TRACK: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  Object.entries(CIRCUIT_UI_META).map(([id, meta]) => [id, meta.tips]),
+);
 
 
 export function loading(def: TrackDef, setup: RaceSetup): LoadingScreen {

@@ -1,3 +1,4 @@
+import { emitTatsumiDistrict } from './districtPasses/tatsumiDistrict';
 // Course 6 ("Tatsumi Wangan Loop", `c6-tatsumi-wangan`) golden-hour bay expressway art kit.
 // Visual only: zero colliders, zero runtime impact on fixed-step physics or parity.
 // Emits 3 disposable custom meshes (`tatsumi-structures`, `tatsumi-bay-water`, `tatsumi-drift-rubber`,
@@ -10,6 +11,7 @@ import { edgeFrame, type NetworkCityPlan, type RoadLookup } from './cityPlanning
 import { Harbour } from './harbourArt';
 import { RENDER } from './renderConfig';
 import { emitBrakingBoard, emitCornerChevron, emitDoubleCornerChevron } from './streetscape';
+import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
 import { acquireTatsumiAtlas, tatsumiAtlasRows } from './districtPasses/tatsumiArt';
 import {
   headingOf,
@@ -143,21 +145,9 @@ function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, 
   }
 }
 
-/**
- * Emits all static Course 6 ("Tatsumi Wangan Loop") golden-hour structures, bay water,
- * portals, twin pylons, LNG spheres & Refinery Gate, immersed-tube vent towers, ETC Toll Plaza,
- * Tatsumi PA car-meet deck, drift rubber & signage into shared `CityBatches` + 3 disposable meshes (`<= 4`).
- */
-export function emitTatsumiKit(batches: CityBatches, route: NetworkRoute, low: boolean, _plan?: NetworkCityPlan): void {
-  const h = new Harbour();
-  registerTatsumiSurfaces(h);
-
-  emitTatsumiLandmarks(h, batches, route, low);
-
-  // Restrain additive street lamp pools so golden-hour tarmac stays crisp across all 4 looks
-  for (const pool of batches.pools) pool.color?.multiplyScalar(0.42);
-
+function finishTatsumiMesh(h: Harbour, name: string, low: boolean): THREE.Mesh {
   const data = h.finish();
+  data.geometry.userData.tiles = data.tiles;
   const atlas = acquireTatsumiAtlas(data.tiles);
   const atlasRows = tatsumiAtlasRows(data.tiles.length);
   if (atlasRows !== 8) {
@@ -174,7 +164,7 @@ export function emitTatsumiKit(batches: CityBatches, route: NetworkRoute, low: b
   });
   if (atlas) structMat.addEventListener('dispose', atlas.release);
 
-  structMat.customProgramCacheKey = () => `tatsumi-struct-${atlasRows}`;
+  structMat.customProgramCacheKey = () => `tatsumi-struct-v2-${atlasRows}-${low ? 'l' : 'h'}`;
   structMat.onBeforeCompile = shader => {
     shader.uniforms.uNightGlow = tatsumiUniforms.uNightGlow;
     shader.vertexShader =
@@ -190,30 +180,23 @@ export function emitTatsumiKit(batches: CityBatches, route: NetworkRoute, low: b
     shader.fragmentShader =
       'uniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vTatUv;\nvarying vec3 vTatWorldPos;\nvarying vec3 vTatWorldNorm;\n' +
       shader.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
         .replace(
           '#include <color_fragment>',
-          `#include <color_fragment>
-          {
-            bool isBlankTile = vTatUv.x < 0.25 && vTatUv.y > ${(1 - 1 / atlasRows).toFixed(6)};
-            if (isBlankTile) {
-              float horiz = vTatWorldPos.x * 0.71 + vTatWorldPos.z * 0.70;
-              if (vPbr.x < 0.25) {
-                float sheen = smoothstep(-0.2, 0.8, fract(vTatWorldPos.y * 0.32)) * 0.14;
-                diffuseColor.rgb = diffuseColor.rgb * (0.92 + 0.08 * sin(vTatWorldPos.y * 16.0)) + vec3(0.16, 0.11, 0.05) * sheen;
-              } else if (vPbr.y > 0.55) {
-                float seam = 1.0 - 0.06 * (1.0 - smoothstep(0.0, 0.04, abs(fract(horiz * 0.24) - 0.5)));
-                diffuseColor.rgb *= seam;
-              } else if (vPbr.x >= 0.84) {
-                float course = 1.0 - 0.05 * (1.0 - smoothstep(0.0, 0.05, abs(fract(vTatWorldPos.y * 0.42) - 0.5)));
-                float joint = 1.0 - 0.03 * (1.0 - smoothstep(0.0, 0.04, abs(fract(horiz * 0.18) - 0.5)));
-                diffuseColor.rgb *= course * joint;
-              }
-            }
-          }`,
+          '#include <color_fragment>\n' +
+            harbourBlankTileColorChunk({
+              uvVar: 'vTatUv',
+              posVar: 'vTatWorldPos',
+              normVar: 'vTatWorldNorm',
+              blankVMin: 1 - 1 / atlasRows,
+              theme: 'tatsumi',
+              low,
+            }),
         )
+        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
         .replace(
           '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vPbr.x, 0.08, 0.96);',
+          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.08, 0.96);',
         )
         .replace(
           '#include <metalnessmap_fragment>',
@@ -233,13 +216,35 @@ export function emitTatsumiKit(batches: CityBatches, route: NetworkRoute, low: b
         );
   };
 
-  const structMesh = new THREE.Mesh(data.geometry, structMat);
-  structMesh.name = 'tatsumi-structures';
-  structMesh.userData.disposeMaterial = true;
-  structMesh.userData.lookUniforms = tatsumiUniforms;
-  structMesh.castShadow = !low;
-  structMesh.receiveShadow = true;
-  batches.customMeshes.push(structMesh);
+  const mesh = new THREE.Mesh(data.geometry, structMat);
+  mesh.name = name;
+  mesh.userData.disposeMaterial = true;
+  mesh.userData.lookUniforms = tatsumiUniforms;
+  mesh.castShadow = !low;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * Emits all static Course 6 ("Tatsumi Wangan Loop") golden-hour structures, bay water,
+ * portals, twin pylons, LNG spheres & Refinery Gate, immersed-tube vent towers, ETC Toll Plaza,
+ * Tatsumi PA car-meet deck, drift rubber & signage into shared `CityBatches` + 4 disposable meshes (`<= 4`).
+ * Multi-tenant coastal districts sit in a second `<= 4096 px` atlas sheet (`tatsumi-districts`).
+ */
+export function emitTatsumiKit(batches: CityBatches, route: NetworkRoute, low: boolean, plan?: NetworkCityPlan): void {
+  const h = new Harbour();
+  const hDistrict = new Harbour();
+  registerTatsumiSurfaces(h);
+  registerTatsumiSurfaces(hDistrict);
+
+  emitTatsumiLandmarks(h, batches, route, low);
+  emitTatsumiDistrict(h, batches, route, low, plan, hDistrict);
+
+  // Restrain additive street lamp pools so golden-hour tarmac stays crisp across all 4 looks
+  for (const pool of batches.pools) pool.color?.multiplyScalar(0.42);
+
+  batches.customMeshes.push(finishTatsumiMesh(h, 'tatsumi-structures', low));
+  batches.customMeshes.push(finishTatsumiMesh(hDistrict, 'tatsumi-districts', low));
 
   addTatsumiBayWaterMesh(batches);
   addTatsumiDriftRubberMesh(batches, route);

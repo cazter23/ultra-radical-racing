@@ -1,3 +1,4 @@
+import { emitSakuragiDistrict } from './districtPasses/sakuragiDistrict';
 // Course 7 ("Sakuragi Old Town & Canal", `c7-sakuragi-canal`) daylight old-town & canal art kit.
 // Visual only: zero colliders, zero runtime impact on fixed-step physics or parity.
 // Emits <= 3 custom meshes (`sakuragi-structures`, `sakuragi-canal-water`, `sakuragi-drift-rubber`,
@@ -10,6 +11,7 @@ import { edgeFrame, type NetworkCityPlan, type RoadLookup } from './cityPlanning
 import { Harbour } from './harbourArt';
 import { RENDER } from './renderConfig';
 import { emitBrakingBoard, emitCornerChevron, emitDoubleCornerChevron } from './streetscape';
+import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
 import { acquireSakuragiAtlas, sakuragiAtlasRows } from './districtPasses/sakuragiArt';
 import {
   addSakuragiCanalWaterMesh,
@@ -182,23 +184,9 @@ function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, 
   }
 }
 
-/**
- * Emits all static Course 7 ("Sakuragi Old Town & Canal") daylight structures, Tram Avenue,
- * Market Arcade sun-canopy, Canal Embankment seawall, Red-Brick Warehouses, 3D Canal Underpass
- * & Warren-Truss Overpass, Twin Drawbridge Towers, Red-Brick Tram Depot & Clock Archway,
- * turquoise canal water, drift rubber & signage into shared `CityBatches` + 3 disposable custom meshes (`<= 4`).
- */
-export function emitSakuragiKit(batches: CityBatches, route: NetworkRoute, low: boolean, _plan?: NetworkCityPlan): void {
-  const h = new Harbour();
-  registerSakuragiSurfaces(h);
-
-  emitSakuragiStreets(h, batches, route, low);
-  emitSakuragiCanalAndLandmarks(h, batches, route, low);
-
-  // Restrain additive street lamp pools so crisp sunlit daylight tarmac reads clean without over-brightening
-  for (const pool of batches.pools) pool.color?.multiplyScalar(0.35);
-
+function finishSakuragiMesh(h: Harbour, name: string, low: boolean): THREE.Mesh {
   const data = h.finish();
+  data.geometry.userData.tiles = data.tiles;
   const atlas = acquireSakuragiAtlas(data.tiles);
   const atlasRows = sakuragiAtlasRows(data.tiles.length);
   if (atlasRows !== 8) {
@@ -215,8 +203,7 @@ export function emitSakuragiKit(batches: CityBatches, route: NetworkRoute, low: 
   });
   if (atlas) structMat.addEventListener('dispose', atlas.release);
 
-  // Procedural daylight masonry/red-brick/painted-truss PBR shader + 4-look responsive sign glow.
-  structMat.customProgramCacheKey = () => `sakuragi-struct-${atlasRows}`;
+  structMat.customProgramCacheKey = () => `sakuragi-struct-v2-${atlasRows}-${low ? 'l' : 'h'}`;
   structMat.onBeforeCompile = shader => {
     shader.uniforms.uNightGlow = sakuragiUniforms.uNightGlow;
     shader.vertexShader =
@@ -232,30 +219,20 @@ export function emitSakuragiKit(batches: CityBatches, route: NetworkRoute, low: 
     shader.fragmentShader =
       'uniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vSakUv;\nvarying vec3 vSakWorldPos;\nvarying vec3 vSakWorldNorm;\n' +
       shader.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
         .replace(
           '#include <color_fragment>',
-          `#include <color_fragment>
-          {
-            bool isBlankTile = vSakUv.x < 0.25 && vSakUv.y > ${(1 - 1 / atlasRows).toFixed(6)};
-            if (isBlankTile) {
-              vec3 wn = normalize(vSakWorldNorm);
-              float horiz = vSakWorldPos.x * 0.71 + vSakWorldPos.z * 0.70;
-              if (vPbr.x < 0.25) {
-                float sheen = smoothstep(-0.2, 0.8, fract(vSakWorldPos.y * 0.38)) * 0.14;
-                diffuseColor.rgb = diffuseColor.rgb * (0.92 + 0.08 * sin(vSakWorldPos.y * 16.0)) + vec3(0.10, 0.14, 0.16) * sheen;
-              } else if (vPbr.y > 0.55) {
-                float seam = 1.0 - 0.055 * (1.0 - smoothstep(0.0, 0.04, abs(fract(horiz * 0.30) - 0.5)));
-                diffuseColor.rgb *= seam;
-              } else if (vPbr.x >= 0.83) {
-                // Sunlit red-brick & cut-granite masonry courses
-                float wallMask = 1.0 - abs(wn.y);
-                float courseH = 1.0 - 0.085 * (1.0 - smoothstep(0.0, 0.045, abs(fract(vSakWorldPos.y * 0.65) - 0.5)));
-                float jointV = 1.0 - 0.055 * (1.0 - smoothstep(0.0, 0.035, abs(fract(horiz * 0.35 + floor(vSakWorldPos.y * 0.65) * 0.5) - 0.5)));
-                diffuseColor.rgb *= mix(1.0, courseH * jointV, wallMask);
-              }
-            }
-          }`,
+          '#include <color_fragment>\n' +
+            harbourBlankTileColorChunk({
+              uvVar: 'vSakUv',
+              posVar: 'vSakWorldPos',
+              normVar: 'vSakWorldNorm',
+              blankVMin: 1 - 1 / atlasRows,
+              theme: 'sakuragi',
+              low,
+            }),
         )
+        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
@@ -271,7 +248,7 @@ export function emitSakuragiKit(batches: CityBatches, route: NetworkRoute, low: 
         )
         .replace(
           '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = vPbr.x;',
+          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.06, 0.98);',
         )
         .replace(
           '#include <metalnessmap_fragment>',
@@ -293,21 +270,45 @@ export function emitSakuragiKit(batches: CityBatches, route: NetworkRoute, low: 
         );
   };
 
-  // Custom Mesh #1: Batched Sakuragi Old Town & Canal architecture & landmarks
-  const structMesh = new THREE.Mesh(data.geometry, structMat);
-  structMesh.name = 'sakuragi-structures';
-  structMesh.userData.disposeMaterial = true;
-  structMesh.castShadow = false;
-  structMesh.receiveShadow = true;
-  structMesh.onBeforeRender = () => {
+  const mesh = new THREE.Mesh(data.geometry, structMat);
+  mesh.name = name;
+  mesh.userData.disposeMaterial = true;
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  mesh.onBeforeRender = () => {
     sakuragiUniforms.uNightGlow.value = RENDER.nightGlow;
   };
-  batches.customMeshes.push(structMesh);
+  return mesh;
+}
 
-  // Custom Mesh #2: Turquoise sunlit canal water sheets
+/**
+ * Emits all static Course 7 ("Sakuragi Old Town & Canal") daylight structures, Tram Avenue,
+ * vaulted Shotengai Market Arcade, Canal Embankment seawall, Red-Brick Warehouses, 3D Canal Underpass
+ * & Warren-Truss Overpass, Twin Drawbridge Towers, Red-Brick Tram Depot & Clock Archway,
+ * multi-tenant old-town blocks (`sakuragi-town`, keeping both atlases <= 4096 px), turquoise canal
+ * water, drift rubber & signage into shared `CityBatches` + 4 disposable custom meshes (`<= 4`).
+ */
+export function emitSakuragiKit(batches: CityBatches, route: NetworkRoute, low: boolean, plan?: NetworkCityPlan): void {
+  const h = new Harbour();
+  const hTown = new Harbour();
+  registerSakuragiSurfaces(h);
+  registerSakuragiSurfaces(hTown);
+
+  emitSakuragiStreets(h, batches, route, low);
+  emitSakuragiCanalAndLandmarks(h, batches, route, low);
+  emitSakuragiDistrict(h, batches, route, low, plan, hTown);
+
+  // Restrain additive street lamp pools so crisp sunlit daylight tarmac reads clean without over-brightening
+  for (const pool of batches.pools) pool.color?.multiplyScalar(0.35);
+
+  // Custom Meshes #1 & #2: Split Sakuragi structures & multi-tenant old-town blocks (each atlas <= 4096 px)
+  batches.customMeshes.push(finishSakuragiMesh(h, 'sakuragi-structures', low));
+  batches.customMeshes.push(finishSakuragiMesh(hTown, 'sakuragi-town', low));
+
+  // Custom Mesh #3: Turquoise sunlit canal water sheets
   addSakuragiCanalWaterMesh(batches);
 
-  // Custom Mesh #3: Dark drift rubber across S3 & S6 hairpins
+  // Custom Mesh #4: Dark drift rubber across S3 & S6 hairpins
   addSakuragiDriftRubberMesh(batches, route);
 
   // Braking boards (150 m / 75 m) & backed directional chevrons

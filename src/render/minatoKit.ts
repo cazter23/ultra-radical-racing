@@ -3,6 +3,7 @@
 // Emits <= 2 custom meshes (`minato-structures` + `minato-tower`, well under the <= 4 guardrail),
 // both with `userData.disposeMaterial = true` and zero per-frame allocations.
 // Node-safe: builds cleanly in Vitest without DOM canvas.
+import { emitMinatoTerminals } from './districtPasses/minatoTerminals';
 import * as THREE from 'three';
 import type { CompiledEdge, NetworkRoute } from '../track/NetworkRoute';
 import { RENDER } from './renderConfig';
@@ -11,6 +12,7 @@ import { edgeFrame, type NetworkCityPlan, type RoadLookup } from './cityPlanning
 import type { CityBatches } from './cityKit';
 import { Harbour } from './harbourArt';
 import { emitBrakingBoard, emitCornerChevron, emitDoubleCornerChevron } from './streetscape';
+import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
 import { acquireMinatoAtlas, minatoAtlasRows } from './districtPasses/minatoArt';
 import {
   headingOf,
@@ -184,18 +186,20 @@ function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, 
  * quay gantry cranes, 75 m Control Tower, and braking/chevron signage into shared `CityBatches`
  * + 2 disposable custom meshes (`<= 4` guardrail).
  */
-export function emitMinatoKit(batches: CityBatches, route: NetworkRoute, low: boolean, _plan?: NetworkCityPlan): void {
+export function emitMinatoKit(batches: CityBatches, route: NetworkRoute, low: boolean, plan?: NetworkCityPlan): void {
   const h = new Harbour();
   registerMinatoSurfaces(h);
 
   emitMinatoInterchange(h, batches, route, low);
   emitMinatoFreight(h, batches, route, low);
   emitMinatoHarbour(h, batches, route, low);
+  emitMinatoTerminals(h, route, low, plan);
 
   // Restrain additive lamp pools so sunlit concrete never washes out and night tarmac stays crisp
   for (const pool of batches.pools) pool.color?.multiplyScalar(0.32);
 
   const data = h.finish({ constantBlankUV: true });
+  data.geometry.userData.tiles = data.tiles;
   const atlas = acquireMinatoAtlas(data.tiles);
   const atlasRows = minatoAtlasRows(data.tiles.length);
   if (atlasRows !== 8) {
@@ -214,7 +218,7 @@ export function emitMinatoKit(batches: CityBatches, route: NetworkRoute, low: bo
 
   // Procedural harbour PBR surface shading: concrete formwork joints, corrugated steel shipping
   // containers & shutters, VTS sky-sheen glazing, and look-responsive signage/night harbour fill.
-  structMat.customProgramCacheKey = () => `minato-struct-${atlasRows}`;
+  structMat.customProgramCacheKey = () => `minato-struct-v2-${atlasRows}-${low ? 'l' : 'h'}`;
   structMat.onBeforeCompile = shader => {
     shader.uniforms.uNightGlow = minatoUniforms.uNightGlow;
     shader.vertexShader =
@@ -230,37 +234,20 @@ export function emitMinatoKit(batches: CityBatches, route: NetworkRoute, low: bo
     shader.fragmentShader =
       'uniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vMinUv;\nvarying vec3 vMinWorldPos;\nvarying vec3 vMinWorldNorm;\n' +
       shader.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
         .replace(
           '#include <color_fragment>',
-          `#include <color_fragment>
-          {
-            bool isBlankTile = vMinUv.x < 0.25 && vMinUv.y > ${(1 - 1 / atlasRows).toFixed(6)};
-            if (isBlankTile) {
-              vec3 wn = normalize(vMinWorldNorm);
-              float horiz = vMinWorldPos.x * 0.71 + vMinWorldPos.z * 0.70;
-              if (vPbr.x < 0.24) {
-                // Harbour VTS glazing: crisp sky reflection sheen + recessed deck bands
-                float sheen = smoothstep(-0.15, 0.85, fract(vMinWorldPos.y * 0.35)) * 0.14;
-                diffuseColor.rgb = diffuseColor.rgb * (0.90 + 0.10 * sin(vMinWorldPos.y * 20.0)) + vec3(0.06, 0.11, 0.14) * sheen;
-              } else if (vPbr.x > 0.53 && vPbr.x < 0.60 && vPbr.y > 0.32 && vPbr.y < 0.45) {
-                // Corrugated ISO shipping containers: crisp vertical steel panel ribs
-                float wallMask = 1.0 - abs(wn.y);
-                float rib = sin(horiz * 14.0);
-                diffuseColor.rgb *= mix(1.0, 0.88 + 0.13 * rib, wallMask);
-              } else if (vPbr.x >= 0.83) {
-                // Sunlit weathered coastal concrete formwork tie-joints & aggregate grit
-                float jointH = 1.0 - 0.085 * (1.0 - smoothstep(0.0, 0.045, abs(fract(vMinWorldPos.y * 0.36) - 0.5)));
-                float jointV = 1.0 - 0.055 * (1.0 - smoothstep(0.0, 0.03, abs(fract(horiz * 0.22) - 0.5)));
-                float wallMask = 1.0 - abs(wn.y);
-                float archJoint = mix(1.0, jointH * jointV, wallMask);
-                vec3 cell = floor(vMinWorldPos * 14.0);
-                float grit = fract(sin(dot(cell, vec3(12.9898, 78.233, 39.425))) * 43758.5453);
-                float weather = sin(vMinWorldPos.x * 0.18 + vMinWorldPos.z * 0.15) * 0.035;
-                diffuseColor.rgb *= archJoint * (0.95 + grit * 0.07 + weather);
-              }
-            }
-          }`,
+          '#include <color_fragment>\n' +
+            harbourBlankTileColorChunk({
+              uvVar: 'vMinUv',
+              posVar: 'vMinWorldPos',
+              normVar: 'vMinWorldNorm',
+              blankVMin: 1 - 1 / atlasRows,
+              theme: 'minato',
+              low,
+            }),
         )
+        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>

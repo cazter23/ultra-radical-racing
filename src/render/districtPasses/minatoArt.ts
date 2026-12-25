@@ -3,25 +3,14 @@
 // stencils, customs bay shutters, drydock markings, and Port Control Tower signage.
 // Safe to import in Node tests: returns null when `document` is unavailable.
 import * as THREE from 'three';
+import { paintCircuitPortal } from '../signTypography';
+import { isStreetTile, paintStreetTile } from './streetFacades';
 
 type Pen = CanvasRenderingContext2D;
 
 function drawPortalTile(c: Pen, label: string): boolean {
   if (label === 'MINATO_START') {
-    c.fillStyle = '#12263a'; c.fillRect(0, 0, 512, 256);
-    c.fillStyle = '#e8b42c'; c.fillRect(0, 0, 512, 22); c.fillRect(0, 234, 512, 22);
-    // Checkered coastal motorsport border blocks
-    for (let i = 0; i < 6; i++) {
-      c.fillStyle = i % 2 === 0 ? '#f4f8fc' : '#1b3550';
-      c.fillRect(16 + i * 16, 36, 16, 16);
-      c.fillRect(400 + i * 16, 36, 16, 16);
-    }
-    c.fillStyle = '#ffffff'; c.textAlign = 'center';
-    c.font = 'italic 900 58px Arial';
-    c.fillText('MINATO FREIGHT', 256, 134, 470);
-    c.fillStyle = '#5ee8f5'; c.font = 'bold 26px monospace';
-    c.fillText('C3 PORT INTERCHANGE  //  START', 256, 198, 470);
-    c.textAlign = 'start';
+    paintCircuitPortal(c, { theme: 'maritimePort', title: 'MINATO FREIGHT', subtitle: 'TOKYO PORT INTERCHANGE  START GATE', badge: 'C3', accent: '#e2a424' });
     return true;
   }
 
@@ -76,21 +65,57 @@ function drawPortalTile(c: Pen, label: string): boolean {
 }
 
 function drawHarbourBuildingTile(c: Pen, label: string): boolean {
-  const banner = (bg: string, stripe: string, title: string, sub: string) => {
-    c.fillStyle = bg; c.fillRect(0, 0, 512, 256);
-    c.fillStyle = stripe; c.fillRect(0, 0, 512, 20); c.fillRect(0, 236, 512, 20);
-    c.fillStyle = '#ffffff'; c.textAlign = 'center';
-    c.font = '900 54px Arial';
-    c.fillText(title, 256, 126, 468);
-    c.fillStyle = stripe; c.font = 'bold 26px monospace';
-    c.fillText(sub, 256, 192, 468);
-    c.textAlign = 'start';
+  const banner = (_bg: string, stripe: string, title: string, sub: string) => {
+    paintCircuitPortal(c, { theme: 'maritimePort', title, subtitle: sub, accent: stripe });
   };
 
   if (label === 'CUSTOMS_BAY') { banner('#1a3044', '#f2bd38', 'MINATO CUSTOMS', 'INSPECTION BAYS  01 — 04'); return true; }
   if (label === 'DRYDOCK_04') { banner('#2b2422', '#e8682c', 'DRYDOCK NO. 04', 'MINATO HEAVY SHIPYARD'); return true; }
   if (label === 'QUAY_05') { banner('#143542', '#3ad6e8', 'CONTAINER QUAY 05', 'BARGE SLIP  //  BERTH S5'); return true; }
   if (label === 'TOWER_VTS') { banner('#11283c', '#f4d35e', 'MINATO PORT CONTROL', 'VESSEL TRAFFIC SERVICE  //  75M'); return true; }
+  if (label === 'INTERCHANGE_L2') { banner('#14384c', '#f2bd38', 'MINATO INTERCHANGE', 'TIER 2  +9M  //  HELIX CLIMB'); return true; }
+  if (label === 'INTERCHANGE_L3') { banner('#12445c', '#3ad6e8', 'PORT FLYOVER +18M', 'EXPRESS DECK  //  UPPER SPAN'); return true; }
+  if (label === 'COLD_CHAIN_02') { banner('#143850', '#48c8f0', 'COLD CHAIN DEPOT', 'REEFER LOGISTICS  //  BAY 02'); return true; }
+  if (label === 'RAIL_TRANSFER_03') { banner('#282220', '#e8682c', 'RAIL TRANSFER 03', 'INTERMODAL FREIGHT SIDING'); return true; }
+  if (label === 'STEVEDORE_HALL') { banner('#1a3444', '#e8b42c', 'STEVEDORE HALL', 'CARGO DISPATCH  //  TOKYO PORT'); return true; }
+  if (label === 'BERTH_DISPATCH') { banner('#143c44', '#38d6c8', 'BERTH DISPATCH', 'TERMINAL GATE  //  CUSTOMS CLEAR'); return true; }
+  if (label === 'MARITIME_SUPPLY') { banner('#1c3048', '#f0a832', 'MARITIME SUPPLY', 'SHIPS CHANDLERY  //  MARINE PARTS'); return true; }
+  if (label === 'TRUCK_MARSHALLING') { banner('#22262e', '#f2bd38', 'TRUCK MARSHALLING', 'FREIGHT STAGING  //  LANES 01–12'); return true; }
+  if (label === 'CRANE_OPS_CTRL') { banner('#182a3c', '#e85a32', 'CRANE OPS CONTROL', 'STS GANTRY SECTOR  //  NORTH QUAY'); return true; }
+  if (label === 'PORT_CANTEEN') { banner('#2c1c18', '#e88238', 'DOCKSIDE CANTEEN', '埠頭食堂  //  OPEN 05:00 – 23:00'); return true; }
+  if (label === 'HARBOR_DIESEL') { banner('#1e242c', '#f0a42c', 'HARBOR DIESEL WORKS', '港湾ディーゼル  //  HEAVY SERVICE'); return true; }
+  if (label === 'QUAYSIDE_COFFEE') { banner('#241c18', '#d89a48', 'QUAYSIDE COFFEE', '岸壁珈琲  //  ROASTERY & BAKERY'); return true; }
+  if (label === 'PORT_HQ_OFFICE') {
+    c.fillStyle = '#33485c'; c.fillRect(0, 0, 512, 256);
+    for (let j = 0; j < 4; j++) {
+      const y = 8 + j * 61;
+      c.fillStyle = '#203040'; c.fillRect(0, y, 512, 8);
+      for (let i = 0; i < 8; i++) {
+        const x = 8 + i * 62;
+        const lit = (i * 5 + j * 3) % 7 === 0;
+        const g = c.createLinearGradient(0, y + 8, 0, y + 54);
+        g.addColorStop(0, lit ? '#f4d48c' : '#8cb2c8');
+        g.addColorStop(1, lit ? '#8e683a' : '#2c4a62');
+        c.fillStyle = g; c.fillRect(x, y + 10, 52, 44);
+        c.fillStyle = 'rgba(20,30,42,0.36)'; c.fillRect(x, y + 10, 52, 10);
+      }
+    }
+    return true;
+  }
+  if (label === 'FREIGHT_DEPOT_WALL') {
+    c.fillStyle = '#8b96a0'; c.fillRect(0, 0, 512, 256);
+    for (let x = 0; x < 512; x += 16) {
+      c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(x, 0, 5, 256);
+      c.fillStyle = 'rgba(24,32,42,0.16)'; c.fillRect(x + 8, 0, 5, 256);
+    }
+    c.fillStyle = '#1e3044'; c.fillRect(18, 24, 476, 54);
+    for (let x = 26; x < 486; x += 58) {
+      c.fillStyle = '#7ea6be'; c.fillRect(x, 32, 48, 38);
+    }
+    c.fillStyle = '#24568c'; c.fillRect(0, 198, 512, 24);
+    c.fillStyle = '#f2bd38'; c.fillRect(0, 222, 512, 10);
+    return true;
+  }
   if (label === 'SHIP_NAME') {
     c.fillStyle = '#182838'; c.fillRect(0, 0, 512, 256);
     c.fillStyle = '#e8b42c'; c.fillRect(0, 216, 512, 18);
@@ -140,6 +165,13 @@ function drawHarbourBuildingTile(c: Pen, label: string): boolean {
       c.fillStyle = cfg.dark; c.fillRect(x, 12, 6, 232);
       c.fillStyle = cfg.hi; c.fillRect(x + 6, 12, 3, 232);
     }
+    // Salt streaks below the top rail and chipped paint along the sill.
+    for (let i=0;i<34;i++) {
+      const x=14+(i*137)%482;
+      c.fillStyle='rgba(91,44,24,0.42)';
+      c.fillRect(x,10,2+i%5,10+(i*29)%52);
+      c.fillRect(x,229+i%9,6+i%18,14);
+    }
     c.strokeStyle = cfg.dark; c.lineWidth = 14; c.strokeRect(7, 7, 498, 242);
     c.fillStyle = 'rgba(255,255,255,0.92)';
     c.fillRect(28, 74, 304, 72);
@@ -156,6 +188,7 @@ function drawHarbourBuildingTile(c: Pen, label: string): boolean {
 }
 
 function drawMinatoTile(c: Pen, label: string): void {
+  if (isStreetTile(label)) return paintStreetTile(c, label);
   c.fillStyle = '#ffffff';
   c.fillRect(0, 0, 512, 256);
   if (!label) return;

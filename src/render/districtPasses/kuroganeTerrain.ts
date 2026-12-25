@@ -6,6 +6,7 @@ import type { NetworkRoute } from '../../track/NetworkRoute';
 import { edgeFrame } from '../cityPlanning';
 import type { CityBatches } from '../cityKit';
 import { RENDER } from '../renderConfig';
+import { terrainSurfaceColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from '../surfaceShader';
 import { isClearOfAllEdges, kuroganeHash, kuroganeWaterClearance } from './kuroganeCommon';
 
 interface ProfilePt {
@@ -383,6 +384,7 @@ export function emitKuroganeTerrain(batches: CityBatches, route: NetworkRoute, l
     roughness: 0.93,
     metalness: 0.02,
   });
+  mat.customProgramCacheKey = () => `kurogane-terrain-v2-${low ? 'l' : 'h'}`;
   mat.onBeforeCompile = shader => {
     shader.uniforms.uNightGlow = uniforms.uNightGlow;
     shader.vertexShader =
@@ -396,12 +398,16 @@ export function emitKuroganeTerrain(batches: CityBatches, route: NetworkRoute, l
     shader.fragmentShader =
       'uniform float uNightGlow;\nvarying vec3 vTerrainWorldPos;\nvarying vec3 vTerrainWorldNorm;\n' +
       shader.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
         .replace(
           '#include <color_fragment>',
-          `#include <color_fragment>
-          float tStrata = sin(vTerrainWorldPos.y * 0.52 + vTerrainWorldPos.x * 0.045 + vTerrainWorldPos.z * 0.038);
-          float tCrag = sin(vTerrainWorldPos.x * 0.19 - vTerrainWorldPos.z * 0.17 + vTerrainWorldPos.y * 0.24);
-          diffuseColor.rgb *= 1.0 + tStrata * 0.08 + tCrag * 0.05;`,
+          '#include <color_fragment>\n' +
+            terrainSurfaceColorChunk({ posVar: 'vTerrainWorldPos', normVar: 'vTerrainWorldNorm', theme: 'kurogane', low }),
+        )
+        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
+        .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + urrRoughDelta, 0.72, 0.98);',
         )
         .replace(
           '#include <lights_fragment_end>',

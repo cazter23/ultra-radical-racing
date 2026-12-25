@@ -7,6 +7,7 @@ import { cityAccent } from './buildingMaterials';
 import { RENDER } from './renderConfig';
 import { glow } from '../track/trackMesh';
 import type { BlockedBarricadePlacement } from '../track/networkCityMesh';
+import type { RoadSurfaceTheme } from '../track/route';
 import type { CityBatches } from './cityKit';
 
 const CONCRETE_LIGHT = new THREE.Color(0xc8ced8);
@@ -383,8 +384,83 @@ export function emitPortGateBarricade(out: CityBatches, p: BlockedBarricadePlace
   }
 }
 
-/** Dispatches a `BlockedBarricadePlacement` to the matching M2 barricade emitter. */
-export function emitBlockedStreetBarricade(out: CityBatches, p: BlockedBarricadePlacement) {
+/** Heritage Old-Town barricade: dressed-stone bollards, cedar festival sawhorses & warm lantern posts (no cyber holos). */
+function emitHeritageBarricade(out: CityBatches, p: BlockedBarricadePlacement) {
+  const w = Math.max(6, p.width);
+  const stone = new THREE.Color(0xbdb6a6);
+  const cedar = new THREE.Color(0x4a3428);
+  const verm = new THREE.Color(0xb84232);
+  const brass = new THREE.Color(0xcfa14e);
+  const warm = glow(0xffcf78, Math.max(1.0, RENDER.lampBrightness));
+
+  const count = Math.max(3, Math.round(w / 2.2));
+  const spacing = (w - 0.8) / count;
+  for (let i = 0; i < count; i++) {
+    const lat = -((count - 1) * 0.5 - i) * spacing;
+    const base = localToWorld(p, lat, 0.5, 0.35);
+    out.containers.push({ x: base.x, y: base.y, z: base.z, yaw: p.yaw, sx: 0.44, sy: 1.0, sz: 0.44, color: stone });
+    const cap = localToWorld(p, lat, 1.04, 0.35);
+    out.containers.push({ x: cap.x, y: cap.y, z: cap.z, yaw: p.yaw, sx: 0.32, sy: 0.12, sz: 0.32, color: brass });
+  }
+  // Cedar cross-rail sawhorse bar + vermilion cloth warning banner
+  const rail = localToWorld(p, 0, 0.88, 0.95);
+  out.containers.push({ x: rail.x, y: rail.y, z: rail.z, yaw: p.yaw, sx: w - 0.8, sy: 0.22, sz: 0.16, color: cedar });
+  const banner = localToWorld(p, 0, 0.62, 0.92);
+  out.containers.push({ x: banner.x, y: banner.y, z: banner.z, yaw: p.yaw, sx: Math.min(w - 1.4, 5.2), sy: 0.34, sz: 0.08, color: verm });
+  for (const s of [-w * 0.38, w * 0.38]) {
+    const post = localToWorld(p, s, 1.3, 1.25);
+    out.dark.push({ x: post.x, y: post.y, z: post.z, yaw: p.yaw, sx: 0.16, sy: 2.6, sz: 0.16 });
+    const lantern = localToWorld(p, s, 2.7, 1.25);
+    out.glow.push({ x: lantern.x, y: lantern.y, z: lantern.z, yaw: p.yaw, sx: 0.38, sy: 0.48, sz: 0.38, color: warm });
+  }
+  if (p.turnDir) emitDirectionalChevronBoard(out, p, 2.55, 1.55, Math.min(w * 0.6, 5.0), true);
+}
+
+/** Industrial / Foundry barricade: yellow/black steel drums, rusted swing-gate beam & amber hazard flashers. */
+function emitIndustrialBarricade(out: CityBatches, p: BlockedBarricadePlacement) {
+  const w = Math.max(6, p.width);
+  const drumA = new THREE.Color(0xe6a622);
+  const drumB = new THREE.Color(0x262a32);
+  const rust = new THREE.Color(0x7c442c);
+  const amber = glow(0xff781c, Math.max(1.15, RENDER.neonBrightness * 1.35));
+
+  const count = Math.max(4, Math.round(w / 1.9));
+  const step = (w - 0.8) / count;
+  for (let i = 0; i < count; i++) {
+    const lat = -((count - 1) * 0.5 - i) * step;
+    const drum = localToWorld(p, lat, 0.48, 0.4);
+    out.containers.push({ x: drum.x, y: drum.y, z: drum.z, yaw: p.yaw, sx: 0.68, sy: 0.96, sz: 0.68, color: i % 2 === 0 ? drumA : drumB });
+  }
+  const gateBeam = localToWorld(p, 0, 1.15, 1.2);
+  out.containers.push({ x: gateBeam.x, y: gateBeam.y, z: gateBeam.z, yaw: p.yaw, sx: w - 0.6, sy: 0.28, sz: 0.22, color: rust });
+  for (const s of [-w * 0.44, w * 0.44]) {
+    const post = localToWorld(p, s, 1.1, 1.2);
+    out.dark.push({ x: post.x, y: post.y, z: post.z, yaw: p.yaw, sx: 0.28, sy: 2.2, sz: 0.28 });
+    const beacon = localToWorld(p, s, 2.35, 1.2);
+    out.glow.push({ x: beacon.x, y: beacon.y, z: beacon.z, yaw: p.yaw, sx: 0.34, sy: 0.3, sz: 0.34, color: amber });
+  }
+  if (p.turnDir) emitDirectionalChevronBoard(out, p, 2.65, 1.55, Math.min(w * 0.62, 5.2), true);
+}
+
+/** Dispatches a `BlockedBarricadePlacement` to the matching themed M2 barricade emitter. */
+export function emitBlockedStreetBarricade(
+  out: CityBatches,
+  p: BlockedBarricadePlacement,
+  theme: RoadSurfaceTheme = 'cyber',
+) {
+  if (theme === 'heritage') {
+    emitHeritageBarricade(out, p);
+    return;
+  }
+  if (theme === 'industrial') {
+    emitIndustrialBarricade(out, p);
+    return;
+  }
+  if ((theme === 'touge' || theme === 'dam') && p.blockerStyle === 'bollards') {
+    // Avoid floating Neo-Tokyo magenta holo sign on mountain/dam roads
+    emitRoadworksBarricade(out, p);
+    return;
+  }
   switch (p.blockerStyle) {
     case 'roadworks':
       emitRoadworksBarricade(out, p);

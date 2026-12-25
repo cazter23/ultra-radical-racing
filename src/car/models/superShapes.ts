@@ -17,24 +17,6 @@ import {
 } from './shapes';
 import { box, profile, type Anchor, type ModelStyle, type Parts } from './kit';
 
-type KitSpec = {
-  frontFlare: number;
-  rearFlare: number;
-  noseZ: number;
-  chinY: number;
-  hoodZ0: number;
-  hoodZ1: number;
-  hoodY0: number;
-  hoodY1: number;
-  hoodW: number;
-  roofZ: number;
-  roofY: number;
-  diffuserY: number;
-  squared?: boolean;
-};
-
-type PanelRow = readonly [number, number, number, number, number, number, number];
-
 export const SUPER_MODEL_STYLES: Record<string, { name: string; style: ModelStyle }> = {
   'sirocco-gt': {
     name: 'Sirocco',
@@ -69,36 +51,6 @@ export const SUPER_MODEL_STYLES: Record<string, { name: string; style: ModelStyl
       rim: 'turbine', caliper: 0xff246a, neon: true, boostHex: 0x9c66ff,
     },
   },
-};
-
-export const SUPER_KIT_SPECS: Record<string, KitSpec> = {
-  'sirocco-gt': {
-    frontFlare: 1.04, rearFlare: 1.115, noseZ: 2.32, chinY: 0.244,
-    hoodZ0: 0.96, hoodZ1: 1.62, hoodY0: 0.839, hoodY1: 0.726, hoodW: 0.72,
-    roofZ: -1.12, roofY: 1.28, diffuserY: 0.28,
-  },
-  'velune-gt': {
-    frontFlare: 1.04, rearFlare: 1.105, noseZ: 2.30, chinY: 0.232,
-    hoodZ0: 1.46, hoodZ1: 1.94, hoodY0: 0.664, hoodY1: 0.560, hoodW: 0.64,
-    roofZ: -0.24, roofY: 1.28, diffuserY: 0.28,
-  },
-  'helios-lt': {
-    frontFlare: 1.04, rearFlare: 1.12, noseZ: 2.31, chinY: 0.224,
-    hoodZ0: 1.44, hoodZ1: 1.94, hoodY0: 0.609, hoodY1: 0.500, hoodW: 0.58,
-    roofZ: -0.50, roofY: 1.23, diffuserY: 0.27,
-  },
-};
-
-export const SUPER_DECAL_PANELS: Record<string, PanelRow> = {
-  'sirocco-gt': [0.0, 1.54, 0.40, 0.38, -0.62, 1.00, 0.66],
-  'velune-gt': [0.26, 1.18, 0.39, 0.33, 0.08, 0.64, 0.65],
-  'helios-lt': [0.26, 1.12, 0.38, 0.31, 0.04, 1.08, 0.66],
-};
-
-export const SUPER_PLATE_CODES: Record<string, string> = {
-  'sirocco-gt': 'V12',
-  'velune-gt': '45',
-  'helios-lt': 'H9',
 };
 
 /** Front-mid V12 exotic GT: long sculpted hood, cab-back glasshouse, sweeping haunches, fast Kammback tail. */

@@ -1,4 +1,5 @@
 import type { RaceDifficulty } from '../ai/aiConfig';
+import { getCar, ROSTER } from '../car/cars';
 import type { GameBus } from '../game/events';
 import type { RaceSetup } from '../game/raceSetup';
 import type { RaceResult } from '../game/systems/race';
@@ -17,14 +18,22 @@ export const STARTER_PARTS = [
   'tyre:stock',
   'caliper:stock',
   'stance:stock',
-  'livery:clean', 'livery:apex', 'livery:redshift', 'livery:pixel', 'livery:skyline-twin',
+  'livery:clean', 'livery:skyline-twin',
   'accent:stock',
   'kit:stock',
   'wing:stock',
   'head:xenon',
   'glow:stock',
-  'glow:blue',
   'glow:off',
+] as const;
+
+/**
+ * Ace spoils that used to be free starter parts. They are `aceOnly` now (earned by beating their Ace), but every
+ * pre-v3 save already owned them, so loading a v1/v2 save grandfathers them back in.
+ */
+export const LEGACY_STARTER_ACE_PARTS = [
+  'livery:apex', 'livery:redshift', 'livery:pixel', 'livery:kurogane', 'livery:wangan', 'livery:voltage',
+  'glow:blue',
 ] as const;
 
 export const STARTER_TUNES = ['engine:stock', 'turbo:stock', 'tyres:stock', 'drift:stock'] as const;
@@ -34,23 +43,9 @@ export function isTuneSlot(slotKey: string): boolean {
   return TUNE_SLOTS.has(slotKey);
 }
 
-export const CAR_PRICES: Record<string, number> = {
-  'shinkai-rs': 0,
-  'kanjo-r': 9000,
-  'kitsune': 7500,
-  'sora-spyder': 11000,
-  'bayside-280': 13500,
-  'breaker-gt': 18000,
-  'strada-evo': 28000,
-  'ronin-rx': 24000,
-  'kurogane-tourer': 31000,
-  'koru-spec-v': 36000,
-  'vector-s': 45000,
-  'solstice-lm': 75000,
-  'sirocco': 54000,
-  'velune-45': 64000,
-  'helios-9': 85000,
-};
+export const CAR_PRICES: Record<string, number> = Object.fromEntries(
+  ROSTER.map(id => [id, getCar(id).price]),
+);
 
 export const PART_PRICES: Record<string, number> = {
   // Paints
@@ -129,6 +124,7 @@ export const PART_PRICES: Record<string, number> = {
   // Liveries
   'livery:clean': 0,
   'livery:apex': 0, 'livery:redshift': 0, 'livery:pixel': 0,
+  'livery:kurogane': 0, 'livery:wangan': 0, 'livery:voltage': 0,
   'livery:skyline-twin': 0,
   'livery:stripes': 1600,
   'livery:carbon-hood': 2200,

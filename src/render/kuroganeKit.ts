@@ -12,6 +12,7 @@ import type { CityBatches } from './cityKit';
 import type { NetworkCityPlan } from './cityPlanning';
 import { Harbour } from './harbourArt';
 import { emitBrakingBoard, emitCornerChevron, emitDoubleCornerChevron, emitForkOverheadGantry, emitPalmTree } from './streetscape';
+import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
 import { emitKuroganeCoast } from './districtPasses/kuroganeCoast';
 import { emitKuroganePaddock } from './districtPasses/kuroganePaddock';
 import { emitKuroganeRidge } from './districtPasses/kuroganeRidge';
@@ -648,7 +649,7 @@ export function emitKuroganeKit(batches: CityBatches, route: NetworkRoute, low: 
   // concrete formwork joints, volcanic strata), illuminate painted canvas atlas panels at night,
   // and provide subtle look-responsive coastal moonlight fill without affecting Shinkai or global presets.
   // The row count is baked into the shader text, which three's default cache key cannot see.
-  structMat.customProgramCacheKey = () => `kurogane-struct-${atlasRows}`;
+  structMat.customProgramCacheKey = () => `kurogane-struct-v2-${atlasRows}-${low ? 'l' : 'h'}`;
   structMat.onBeforeCompile = shader => {
     shader.uniforms.uNightGlow = kuroUniforms.uNightGlow;
     shader.vertexShader =
@@ -664,54 +665,20 @@ export function emitKuroganeKit(batches: CityBatches, route: NetworkRoute, low: 
     shader.fragmentShader =
       'uniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vKuroUv;\nvarying vec3 vKuroWorldPos;\nvarying vec3 vKuroWorldNorm;\n' +
       shader.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
         .replace(
           '#include <color_fragment>',
-          `#include <color_fragment>
-          {
-            bool isBlankTile = vKuroUv.x < 0.25 && vKuroUv.y > ${(1 - 1 / atlasRows).toFixed(6)};
-            if (isBlankTile) {
-              vec3 wn = normalize(vKuroWorldNorm);
-              float horiz = vKuroWorldPos.x * 0.72 + vKuroWorldPos.z * 0.69;
-              if (vPbr.x < 0.26) {
-                // Architectural glazing: subtle sky reflection sheen + recessed Venetian blinds / interior room depth
-                float blind = 0.90 + 0.10 * sin(vKuroWorldPos.y * 28.0);
-                float roomVar = 0.86 + 0.26 * fract(sin(floor(vKuroWorldPos.x * 0.35 + vKuroWorldPos.z * 0.35) * 19.7 + floor(vKuroWorldPos.y * 0.32) * 41.3) * 43758.5453);
-                float topSheen = smoothstep(-0.2, 0.8, fract(vKuroWorldPos.y * 0.33)) * 0.14;
-                diffuseColor.rgb = diffuseColor.rgb * blind * roomVar + vec3(0.05, 0.08, 0.11) * topSheen;
-              } else if (vPbr.x > 0.52 && vPbr.x < 0.60 && vPbr.y > 0.35) {
-                // Corrugated steel workshop shutters: tight horizontal slat shading
-                float rib = sin(vKuroWorldPos.y * 34.0);
-                diffuseColor.rgb *= 0.88 + 0.15 * rib;
-              } else if (vPbr.x > 0.70 && vPbr.x < 0.77) {
-                // Japanese coastal kawara / slate tile roof courses
-                float rowY = vKuroWorldPos.y * 4.2 + horiz * 0.15;
-                float course = smoothstep(0.0, 0.18, fract(rowY));
-                float tileCol = smoothstep(0.0, 0.12, fract(horiz * 2.1 + floor(rowY) * 0.5));
-                diffuseColor.rgb *= 0.82 + 0.14 * course + 0.07 * tileCol;
-              } else if (vPbr.x > 0.78 && vPbr.x < 0.83 && vPbr.y < 0.03) {
-                // Cedar timber clapboard planks & warm vertical grain
-                float plank = smoothstep(0.0, 0.16, fract(vKuroWorldPos.y * 5.2));
-                float grain = sin(horiz * 7.5 + floor(vKuroWorldPos.y * 5.2) * 3.1) * 0.05;
-                diffuseColor.rgb *= 0.87 + 0.15 * plank + grain;
-              } else if (vPbr.x >= 0.83) {
-                // Architectural concrete formwork / plaster stucco & volcanic basalt strata
-                float strata = sin(vKuroWorldPos.y * 0.48 + vKuroWorldPos.x * 0.08 + vKuroWorldPos.z * 0.07);
-                float grain = sin(vKuroWorldPos.x * 0.27 - vKuroWorldPos.z * 0.23 + vKuroWorldPos.y * 0.19);
-                float rockBreak = 1.0 + (strata * 0.085 + grain * 0.055) * smoothstep(0.83, 0.93, vPbr.x);
-                // Crisp architectural panel joints on concrete/plaster vertical walls
-                float jointH = 1.0 - 0.09 * (1.0 - smoothstep(0.0, 0.05, abs(fract(vKuroWorldPos.y * 0.33) - 0.5)));
-                float jointV = 1.0 - 0.06 * (1.0 - smoothstep(0.0, 0.03, abs(fract(horiz * 0.25) - 0.5)));
-                float wallMask = (1.0 - abs(wn.y)) * smoothstep(0.92, 0.85, vPbr.x);
-                float archJoint = mix(1.0, jointH * jointV, wallMask);
-                vec3 cell = floor(vKuroWorldPos * 18.0);
-                float grit = fract(sin(dot(cell, vec3(12.9898, 78.233, 39.425))) * 43758.5453);
-                float rain = sin(vKuroWorldPos.x * 2.1 + vKuroWorldPos.z * 2.7);
-                rockBreak *= archJoint * (0.96 + grit * 0.075 - pow(max(0.0, rain), 12.0) * 0.055);
-                diffuseColor.rgb *= rockBreak;
-              }
-            }
-          }`,
+          '#include <color_fragment>\n' +
+            harbourBlankTileColorChunk({
+              uvVar: 'vKuroUv',
+              posVar: 'vKuroWorldPos',
+              normVar: 'vKuroWorldNorm',
+              blankVMin: 1 - 1 / atlasRows,
+              theme: 'kurogane',
+              low,
+            }),
         )
+        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>

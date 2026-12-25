@@ -18,24 +18,6 @@ import {
 } from './shapes';
 import { box, profile, type Anchor, type ModelStyle, type Parts } from './kit';
 
-interface TunerKitSpec {
-  frontFlare: number;
-  rearFlare: number;
-  noseZ: number;
-  chinY: number;
-  hoodZ0: number;
-  hoodZ1: number;
-  hoodY0: number;
-  hoodY1: number;
-  hoodW: number;
-  roofZ: number;
-  roofY: number;
-  diffuserY: number;
-  squared?: boolean;
-}
-
-type DecalPanelRow = readonly [number, number, number, number, number, number, number];
-
 function afterburnerTail(p: Parts, x: number, y: number, z: number, radius = 0.088) {
   p.dark.push(new THREE.CylinderGeometry(radius, radius, 0.036, 24).rotateX(Math.PI / 2).translate(x, y, z));
   p.chrome.push(new THREE.TorusGeometry(radius * 0.9, 0.008, 8, 24).translate(x, y, z - 0.018));
@@ -332,34 +314,4 @@ export const TUNER_MODEL_STYLES: Record<string, { name: string; style: ModelStyl
       rim: 'mesh', caliper: 0xd99b26, neon: false, boostHex: 0x3b82ff,
     },
   },
-};
-
-export const TUNER_KIT_SPECS: Record<string, TunerKitSpec> = {
-  'ronin-coupe': {
-    frontFlare: 1.03, rearFlare: 1.075, noseZ: 2.28, chinY: 0.256,
-    hoodZ0: 1.04, hoodZ1: 1.56, hoodY0: 0.79, hoodY1: 0.71, hoodW: 0.72,
-    roofZ: -0.98, roofY: 1.285, diffuserY: 0.29,
-  },
-  'kurogane-wagon': {
-    frontFlare: 1.035, rearFlare: 1.055, noseZ: 2.26, chinY: 0.26,
-    hoodZ0: 1.04, hoodZ1: 1.56, hoodY0: 0.88, hoodY1: 0.80, hoodW: 0.74,
-    roofZ: -1.96, roofY: 1.41, diffuserY: 0.30, squared: true,
-  },
-  'koru-gt': {
-    frontFlare: 1.055, rearFlare: 1.085, noseZ: 2.26, chinY: 0.258,
-    hoodZ0: 1.02, hoodZ1: 1.58, hoodY0: 0.95, hoodY1: 0.88, hoodW: 0.78,
-    roofZ: -1.32, roofY: 1.41, diffuserY: 0.30, squared: true,
-  },
-};
-
-export const TUNER_DECAL_PANELS: Record<string, DecalPanelRow> = {
-  'ronin-coupe': [-0.08, 1.54, 0.39, 0.37, -0.42, 0.90, 0.66],
-  'kurogane-wagon': [-0.02, 1.62, 0.40, 0.40, -0.86, 1.85, 0.67],
-  'koru-gt': [0.02, 1.62, 0.40, 0.41, -0.54, 1.18, 0.70],
-};
-
-export const TUNER_PLATE_CODES: Record<string, string> = {
-  'ronin-coupe': 'RX',
-  'kurogane-wagon': 'GTW',
-  'koru-gt': 'SV',
 };

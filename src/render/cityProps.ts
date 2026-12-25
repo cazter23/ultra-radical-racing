@@ -3,11 +3,15 @@
 //  2) Translucent futuristic holographic street, blade, corner-chevron & curved media signs (4×2 = 8 variants)
 // Decoupled from city.ts's flat-route placer so future 3D city circuits can reuse them directly.
 import * as THREE from 'three';
+import type { CityDecorator } from '../track/route';
 import { RENDER } from './renderConfig';
 import { seeded } from './buildingMaterials';
 
 export type GantryVariant = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
 export type PropVariant = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+/** Gantry variants carrying Shinkai Bay / Akiba-specific route copy (forbidden on C2+ circuits). */
+export const SHINKAI_ONLY_GANTRY_VARIANTS: ReadonlySet<GantryVariant> = new Set<GantryVariant>([4, 5, 6, 7, 8, 9, 10, 11, 12]);
 
 const GANTRY_QUADS: readonly (readonly [number, number])[] = [
   [0.0, 0.0],   // 0: SKYLINE DIST / DOWNTOWN LOOP (legacy/test unchanged)
@@ -468,13 +472,28 @@ function streetSignAtlasTexture() {
   return t;
 }
 
+export const GANTRY_THEME_PALETTES: Readonly<Record<CityDecorator | 'default', { bg: number; ink: number }>> = {
+  default: { bg: 0x166d54, ink: 0xf6faff },
+  'shinkai-bay': { bg: 0x166d54, ink: 0xf6faff },
+  'kurogane-ridge': { bg: 0x164886, ink: 0xf6faff },
+  'minato-interchange': { bg: 0x1b3452, ink: 0xffe2a8 },
+  'arashi-dam': { bg: 0x2b3844, ink: 0xf5d47a },
+  'yotsuba-metro': { bg: 0x242c38, ink: 0xffe894 },
+  'tatsumi-wangan': { bg: 0x14664e, ink: 0xf6faff },
+  'sakuragi-canal': { bg: 0x3f2e24, ink: 0xf5ecd8 },
+  'kazan-steelworks': { bg: 0x23262c, ink: 0xffc660 },
+};
+
 export function createCityPropMaterials() {
   const gantryTex = gantrySignAtlasTexture();
   const streetTex = streetSignAtlasTexture();
 
-  // 1. Overhead green/warning highway gantry signs (4×4 atlas) + galvanized corrugated steel backs
+  // 1. Overhead highway gantry signs (4×4 atlas, per-circuit themed bg/ink uniforms) + corrugated steel backs
+  const defPal = GANTRY_THEME_PALETTES.default;
   const gantryUniforms = {
     uGantryBright: { value: RENDER.gantrySignBrightness },
+    uGantryBg: { value: new THREE.Color(defPal.bg) },
+    uGantryInk: { value: new THREE.Color(defPal.ink) },
   };
   const gantrySign = new THREE.MeshBasicMaterial({ map: gantryTex });
   gantrySign.onBeforeCompile = shader => {
@@ -500,6 +519,8 @@ export function createCityPropMaterials() {
         '#include <common>',
         `#include <common>
         uniform float uGantryBright;
+        uniform vec3 uGantryBg;
+        uniform vec3 uGantryInk;
         varying vec2 vSignUv;
         varying vec2 vLocalUv;
         varying float vFaceKind;`,
@@ -508,7 +529,14 @@ export function createCityPropMaterials() {
         '#include <map_fragment>',
         `#ifdef USE_MAP
           if (vFaceKind < -0.5) {
-            diffuseColor *= texture2D(map, vSignUv);
+            vec4 tex = texture2D(map, vSignUv);
+            float greenMask = smoothstep(0.03, 0.10, tex.g - tex.r);
+            float inkMask = smoothstep(0.45, 0.72, min(tex.r, min(tex.g, tex.b)));
+            float bgShade = clamp(tex.g * 3.1, 0.55, 1.25);
+            vec3 themedBg = uGantryBg * bgShade;
+            vec3 themedCol = mix(themedBg, uGantryInk * tex.rgb, inkMask);
+            diffuseColor.rgb *= mix(tex.rgb, themedCol, greenMask * (1.0 - inkMask) + inkMask * 0.9);
+            diffuseColor.a *= tex.a;
           } else if (vFaceKind > 0.5) {
             float rib = 0.5 + 0.5 * sin(vLocalUv.y * 32.0);
             float strut = step(abs(vLocalUv.x - 0.24), 0.025) + step(abs(vLocalUv.x - 0.76), 0.025);
@@ -516,7 +544,7 @@ export function createCityPropMaterials() {
             steel = mix(steel, vec3(0.30, 0.34, 0.39), clamp(strut, 0.0, 1.0));
             diffuseColor.rgb *= steel;
           } else {
-            diffuseColor.rgb *= vec3(0.08, 0.14, 0.13);
+            diffuseColor.rgb *= uGantryBg * 0.45;
           }
         #endif`,
       )
@@ -594,6 +622,11 @@ export function createCityPropMaterials() {
     signUniforms,
     gantrySign,
     streetSign,
+    setGantryTheme(decorator?: CityDecorator) {
+      const pal = GANTRY_THEME_PALETTES[decorator ?? 'default'] ?? GANTRY_THEME_PALETTES.default;
+      gantryUniforms.uGantryBg.value.setHex(pal.bg);
+      gantryUniforms.uGantryInk.value.setHex(pal.ink);
+    },
     dispose() {
       gantryTex.dispose();
       streetTex.dispose();

@@ -33,8 +33,8 @@ function footprintTouchesRect(b: PlannedBuilding, r: KuroganeRect, pad = 0): boo
   return false;
 }
 
-// Warm daylight cream masonry, terracotta brick, and crisp contemporary canal-ward styles.
-const SAKURAGI_STYLES: readonly BuildingStyle[] = [1, 2, 5, 16, 17, 0, 19, 15] as const;
+// Heritage daylight stone, sandstone, terracotta brick, and warm classic hotel styles (no futuristic neon glass).
+const SAKURAGI_STYLES: readonly BuildingStyle[] = [15, 16, 17, 19, 5, 1, 18, 16] as const;
 const SAKURAGI_ARCHS: readonly BuildingArchetype[] = ['monolith', 'podium', 'ziggurat', 'monolith', 'podium'] as const;
 
 function styleSakuragiBuilding(h: number, idx: number): {
@@ -42,7 +42,7 @@ function styleSakuragiBuilding(h: number, idx: number): {
   archetype: BuildingArchetype;
 } {
   if (h <= 16) {
-    return { archetype: 'monolith', style: idx % 2 === 0 ? 1 : 2 };
+    return { archetype: 'monolith', style: idx % 2 === 0 ? 15 : 16 };
   }
   return {
     style: SAKURAGI_STYLES[idx % SAKURAGI_STYLES.length],
@@ -77,7 +77,6 @@ export function applySakuragiDistrictPass(ctx: Ctx): void {
   };
 
   const kept: PlannedBuilding[] = [];
-  let row1Count = 0;
   let styleIdx = 0;
 
   for (const b of plan.buildings) {
@@ -86,8 +85,6 @@ export function applySakuragiDistrictPass(ctx: Ctx): void {
     if (area.suppressRects.some(r => footprintTouchesRect(b, r, 2))) continue;
     if (nearSunken(b.cx, b.cz)) continue;
 
-    // Keep row=0 street fronts lively and decimate row=1 to keep triangle counts well below budget.
-    if (b.row === 1 && row1Count++ % 3 !== 0) continue;
 
     let h = Math.min(b.h, 24);
     for (const cap of area.heightCaps) {

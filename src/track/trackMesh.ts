@@ -76,6 +76,9 @@ export function buildTrackMesh(track: Track): THREE.Group {
   }
 
   const mats = createStreetMaterials();
+  mats.barrierTrimMat.dispose();
+  mats.accentMarkMat.dispose();
+  mats.catEyeMat.dispose();
 
   // 1. Road surface (must remain group.children[0] with collider-aligned edge vertices for testTrack.test.ts)
   const road = new THREE.Mesh(

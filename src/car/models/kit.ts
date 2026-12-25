@@ -42,7 +42,6 @@ export interface ModelStyle {
 }
 export interface CarSurfaceUniforms {
   uMotionPhase: { value: number };
-  uSpeedHighlight: { value: number };
   uTunnelLevel: { value: number };
   uTunnelWave: { value: number };
   uTunnelPortal: { value: number };
@@ -89,6 +88,17 @@ const finishes: Record<PaintFinish, {
 };
 const materials = new Set<{ paints: { material: THREE.MeshPhysicalMaterial; base: THREE.Color }[];
   shadow: THREE.MeshBasicMaterial; under: THREE.MeshBasicMaterial; strip: THREE.MeshBasicMaterial; stripHex: number }>();
+const raceSharedMats = new Map<string, THREE.Material>();
+function sharedRaceMaterial<T extends THREE.Material>(key: string, create: () => T): T {
+  const cached = raceSharedMats.get(key);
+  if (cached) return cached as T;
+  const mat = create();
+  raceSharedMats.set(key, mat);
+  mat.addEventListener('dispose', () => {
+    if (raceSharedMats.get(key) === mat) raceSharedMats.delete(key);
+  });
+  return mat;
+}
 const nightCarRim = { value: RENDER.nightGlow };
 function paintColor(base: THREE.Color, out: THREE.Color) {
   out.copy(base).multiplyScalar(0.72 * RENDER.carPaintBoost);
@@ -101,7 +111,6 @@ export type SurfaceKind = 'paint' | 'glass' | 'carbon' | 'chrome' | 'rim';
 function createSurfaceUniforms(): CarSurfaceUniforms {
   return {
     uMotionPhase: { value: 0 },
-    uSpeedHighlight: { value: 0 },
     uTunnelLevel: { value: 0 },
     uTunnelWave: { value: 0 },
     uTunnelPortal: { value: 0 },
@@ -114,7 +123,6 @@ function createSurfaceUniforms(): CarSurfaceUniforms {
 interface PaintUniforms {
   uFlopColor: { value: THREE.Color };
   uFlopStrength: { value: number };
-  uSheenScale: { value: number };
 }
 
 /** Sun specular can exceed HDR white even with capped albedo. Keep crisp glints just under bloom threshold (1.2). */
@@ -130,7 +138,6 @@ function boundedReflections<T extends THREE.MeshStandardMaterial>(
   const paintUniforms: PaintUniforms = {
     uFlopColor: { value: new THREE.Color(paintFlop?.color ?? 0) },
     uFlopStrength: { value: kind === 'paint' && paintFlop ? paintFlop.strength : 0 },
-    uSheenScale: { value: sheenScale },
   };
   if (kind === 'paint') mat.userData.paintUniforms = paintUniforms;
   mat.onBeforeCompile = shader => {
@@ -178,23 +185,14 @@ function boundedReflections<T extends THREE.MeshStandardMaterial>(
     }
     if (surface) {
       shader.uniforms.uMotionPhase = surface.uMotionPhase;
-      shader.uniforms.uSpeedHighlight = surface.uSpeedHighlight;
       shader.uniforms.uTunnelLevel = surface.uTunnelLevel;
       shader.uniforms.uTunnelWave = surface.uTunnelWave;
       shader.uniforms.uTunnelPortal = surface.uTunnelPortal;
       shader.uniforms.uTunnelColor = surface.uTunnelColor;
       shader.uniforms.uBoostRear = surface.uBoostRear;
       shader.uniforms.uBoostColor = surface.uBoostColor;
-      shader.uniforms.uSheenScale = paintUniforms.uSheenScale;
-      const speedChunk = kind === 'glass'
-        ? `vec3(0.82, 0.94, 1.0) * (sweepA * 0.26 + sweepB * 0.14) * (0.35 + 0.65 * carFresnel)`
-        : kind === 'carbon'
-          ? `vec3(0.65, 0.72, 0.82) * sweepA * 0.06 * (0.2 + 0.8 * carFresnel)`
-          : kind === 'chrome'
-            ? `vec3(1.0, 0.98, 0.94) * (sweepA * 0.22 + sweepB * 0.12) * (0.3 + 0.7 * carFresnel)`
-            : `vec3(0.95, 0.98, 1.0) * (sweepA * 0.14 + sweepB * 0.08) * angleMask * uSheenScale`;
       shader.fragmentShader = `
-        uniform float uMotionPhase, uSpeedHighlight, uTunnelLevel, uTunnelWave, uTunnelPortal, uBoostRear, uNightCarRim, uSheenScale;
+        uniform float uMotionPhase, uTunnelLevel, uTunnelWave, uTunnelPortal, uBoostRear, uNightCarRim;
         uniform vec3 uTunnelColor, uBoostColor;
         varying vec3 vCarLocalPos, vCarLocalNorm;
       ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
@@ -209,12 +207,6 @@ function boundedReflections<T extends THREE.MeshStandardMaterial>(
           float flankSweep = sideMask * (0.22 + 0.78 * carFresnel) * uTunnelWave;
           outgoingLight += (uTunnelColor * overSweep * 0.24 + vec3(0.08, 0.82, 1.0) * flankSweep * 0.22) * uTunnelLevel * ${tunnelWeight.toFixed(3)};
           outgoingLight += vec3(1.0, 0.92, 0.76) * uTunnelPortal * uTunnelLevel * (topMask * 0.16 + carFresnel * 0.18) * ribBand * ${tunnelWeight.toFixed(3)};
-        }
-        if (uSpeedHighlight > 0.001) {
-          float sweepA = pow(0.5 + 0.5 * sin(vCarLocalPos.z * 1.85 + uMotionPhase), 6.0);
-          float sweepB = pow(0.5 + 0.5 * sin(vCarLocalPos.z * 3.1 + uMotionPhase * 1.35 + 1.2), 8.0);
-          float angleMask = smoothstep(-0.1, 0.75, vCarLocalNorm.y) * 0.6 + carFresnel * 0.75;
-          outgoingLight += (${speedChunk}) * uSpeedHighlight;
         }
         if (uBoostRear > 0.001) {
           float rearZone = smoothstep(-1.2, -2.3, vCarLocalPos.z) * smoothstep(1.15, 0.15, vCarLocalPos.y);
@@ -238,7 +230,7 @@ function boundedReflections<T extends THREE.MeshStandardMaterial>(
       `);
     }
   };
-  mat.customProgramCacheKey = () => surface ? `car-surface-${kind}-v6` : `car-bounded-${kind}-v4`;
+  mat.customProgramCacheKey = () => surface ? `car-surface-${kind}-v7` : `car-bounded-${kind}-v4`;
   return mat;
 }
 
@@ -305,7 +297,7 @@ function resolvePaintFlop(spec: PaintSpec) {
   };
 }
 
-function applyPaintProps(mat: THREE.MeshPhysicalMaterial, spec: PaintSpec, baseOut?: THREE.Color) {
+function applyPaintProps(mat: THREE.MeshPhysicalMaterial, spec: PaintSpec, baseOut?: THREE.Color, liveEditable = true) {
   const preset = finishes[spec.finish] ?? finishes.gloss;
   const base = new THREE.Color(spec.base);
   baseOut?.copy(base);
@@ -316,7 +308,9 @@ function applyPaintProps(mat: THREE.MeshPhysicalMaterial, spec: PaintSpec, baseO
   mat.clearcoat = preset.clearcoat * (1 - 0.72 * light);
   mat.clearcoatRoughness = Math.max(preset.clearcoatRoughness, 0.05 + light * 0.22);
   mat.roughness = Math.max(preset.roughness, 0.14 + light * 0.18);
-  mat.iridescence = Math.max(0.0001, preset.iridescence ?? 0);
+  // Keep 0.0001 in live-editable showroom/garage cars so finish switches never stall shader compilation;
+  // during races a car's finish never changes, so non-pearl/chameleon cars skip USE_IRIDESCENCE entirely.
+  mat.iridescence = liveEditable ? Math.max(0.0001, preset.iridescence ?? 0) : (preset.iridescence ?? 0);
   mat.iridescenceIOR = preset.iridescenceIOR ?? 1.38;
   mat.bumpMap = flakeTexture();
   mat.bumpScale = spec.finish === 'chameleon' ? 0.0022
@@ -327,7 +321,6 @@ function applyPaintProps(mat: THREE.MeshPhysicalMaterial, spec: PaintSpec, baseO
   if (pu) {
     pu.uFlopColor.value.setHex(flop.color);
     pu.uFlopStrength.value = flop.strength;
-    pu.uSheenScale.value = sheenScale;
   }
   return { sheenScale, flop };
 }
@@ -337,11 +330,12 @@ export function paintMaterial(
   livery: LiveryPattern = 'clean',
   surface?: CarSurfaceUniforms,
   liveryAccent?: number,
+  liveEditable = true,
 ) {
   const mat = new THREE.MeshPhysicalMaterial();
   const crew = CREWS.find(c => c.id === livery);
   if (crew) mat.map = crewAtlas(crew);
-  const { sheenScale, flop } = applyPaintProps(mat, spec);
+  const { sheenScale, flop } = applyPaintProps(mat, spec, undefined, liveEditable);
   boundedReflections(mat, surface, 'paint', sheenScale, flop);
   if (isTunerPattern(livery)) applyTunerLivery(mat, livery, liveryAccent ?? spec.accent ?? 0x00e5ff);
   return mat;
@@ -357,7 +351,10 @@ export function refreshCarMaterials() {
     entry.strip.color.setHex(entry.stripHex).multiplyScalar(stripGain);
   }
 }
-export function clearCarMaterials() { materials.clear(); }
+export function clearCarMaterials() {
+  materials.clear();
+  raceSharedMats.clear();
+}
 
 // Data textures also allow model construction in Node. Only these two textures live for the app.
 let textures: THREE.DataTexture[] | undefined;
@@ -497,9 +494,14 @@ function lamp(hex:number,intensity:number,segments:number) {
   return mat;
 }
 
-const SHADOWLESS = new Set<Part>(['head', 'tail', 'strip', 'lens', 'marker']);
+const SHADOWLESS = new Set<Part>(['head', 'tail', 'strip', 'lens', 'marker', 'chrome']);
 /** Body parts drawn at every distance: lamps and neon still read as light far down the road. */
 const LOD_KEEP = new Set<Part>(['head', 'tail', 'strip']);
+
+export interface BuildVisualOptions {
+  /** True in Garage/Showroom where `updateCarVisual` mutates finishes/calipers/headlights live. False in races. */
+  liveEditable?: boolean;
+}
 
 interface VisualHandles {
   paint: THREE.MeshPhysicalMaterial;
@@ -594,7 +596,14 @@ export function updateCarVisual(visual: CarVisual, spec: PaintSpec, style: Model
   return true;
 }
 
-export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: ModelStyle, mods?: CarMods): CarVisual {
+export function buildVisual(
+  geometry: ModelGeometry,
+  spec: PaintSpec,
+  style: ModelStyle,
+  mods?: CarMods,
+  options?: BuildVisualOptions,
+): CarVisual {
+  const liveEditable = options?.liveEditable ?? true;
   const root = new THREE.Group(), body = new THREE.Group();
   // The switch is projected before the meshes it toggles, so a swap never lags a frame.
   const lod = new CarDetailLod(); lod.name = 'car_lod';
@@ -604,14 +613,26 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
   const glowBoost = mods?.underglowBoost ?? 1;
   const surfaceUniforms = createSurfaceUniforms();
   surfaceUniforms.uBoostColor.value.setHex(style.boostHex);
-  const paint = paintMaterial(spec, mods?.livery ?? 'clean', surfaceUniforms, mods?.liveryAccent);
+  const paint = paintMaterial(spec, mods?.livery ?? 'clean', surfaceUniforms, mods?.liveryAccent, liveEditable);
   const crew = CREWS.find(c=>c.id===mods?.livery);
   const accentHex = crew?.accent ?? mods?.liveryAccent ?? spec.accent ?? spec.base;
-  const accent = paintMaterial({ ...spec, base: accentHex }, 'clean', surfaceUniforms);
+  const accent = paintMaterial({ ...spec, base: accentHex }, 'clean', surfaceUniforms, undefined, liveEditable);
   const stripMat = new THREE.MeshBasicMaterial({ color: glow(glowHex, 0.55 + 1.25 * RENDER.nightGlow) });
   const tailMat = lamp(0xff1430, 2.2, style.lampSegments);
   const headlightHex = mods?.headlightColor ?? 0xf2f8ff;
-  const headMat = lamp(headlightHex, 1.65, style.headSegments);
+  const headMat = liveEditable
+    ? lamp(headlightHex, 1.65, style.headSegments)
+    : sharedRaceMaterial(`head:${headlightHex}:${style.headSegments}`, () => lamp(headlightHex, 1.65, style.headSegments));
+  const lensMat = liveEditable
+    ? boundedReflections(new THREE.MeshPhysicalMaterial({
+        color: 0xc8d8e0, roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.22, depthWrite: false, clearcoat: 0.6,
+      }))
+    : sharedRaceMaterial('lens', () => boundedReflections(new THREE.MeshPhysicalMaterial({
+        color: 0xc8d8e0, roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.22, depthWrite: false, clearcoat: 0.6,
+      })));
+  const markerMat = liveEditable
+    ? new THREE.MeshStandardMaterial({ color: 0xd9481c, roughness: 0.3 })
+    : sharedRaceMaterial('marker', () => new THREE.MeshStandardMaterial({ color: 0xd9481c, roughness: 0.3 }));
   let wingPivot: THREE.Object3D | undefined;
   let stripMesh: THREE.Object3D | undefined;
   const mats: Record<Part, THREE.Material> = {
@@ -629,10 +650,8 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
     chrome: boundedReflections(new THREE.MeshStandardMaterial({
       color: 0xc2cbd4, roughness: 0.18, metalness: 0.94,
     }), surfaceUniforms, 'chrome'),
-    lens: boundedReflections(new THREE.MeshPhysicalMaterial({
-      color: 0xc8d8e0, roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.22, depthWrite: false, clearcoat: 0.6,
-    })),
-    marker: new THREE.MeshStandardMaterial({ color: 0xd9481c, roughness: 0.3 }),
+    lens: lensMat,
+    marker: markerMat,
   };
   if (crew) {
     const alt=crew.numbers.length>1 && mods?.crewNumber===crew.numbers[1];
@@ -649,8 +668,13 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
       mesh.visible = glowBoost > 0;
       stripMesh = mesh;
     }
-    // Lamps, lens covers and markers are too small to read in the shadow map: skip their shadow draws.
-    mesh.castShadow = !SHADOWLESS.has(key);
+    // Lamps, lens covers, markers and thin chrome tips are sub-texel in the shadow map: keep out of shadow pass.
+    if (SHADOWLESS.has(key)) {
+      mesh.castShadow = false;
+      mesh.userData.noShadowCast = true;
+    } else {
+      mesh.castShadow = true;
+    }
     mesh.receiveShadow = true;
     if (key === 'blade' && mods?.wing === 'gt') {
       wingPivot = new THREE.Group();
@@ -676,7 +700,10 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
   const frontPivots: THREE.Object3D[] = [], spinners: THREE.Object3D[] = [];
   const allPivots: { pivot: THREE.Object3D; side: number; front: boolean }[] = [];
   const wheelStyle = mods?.rim ? { ...style, rim: mods.rim } : style;
-  const tyreMat = createTyreMaterial(mods?.tyreWall ?? 'stock');
+  const tyreWall = mods?.tyreWall ?? 'stock';
+  const tyreMat = liveEditable
+    ? createTyreMaterial(tyreWall)
+    : sharedRaceMaterial(`tyre:${tyreWall}`, () => createTyreMaterial(tyreWall));
   const rimHex = mods?.rimColor ?? (wheelStyle.rim === 'turbine' || wheelStyle.rim === 'cyber-disc' ? 0x596370 : wheelStyle.rim === 'deep-dish' || wheelStyle.rim === 'mesh' ? 0xcad2da : 0x8c96a2);
   const rimRoughness = mods?.rimRoughness ?? 0.22;
   const rimMat = decorateRimMaterial(
@@ -690,20 +717,29 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
   );
   const rotorHeatUniform: RotorHeatUniform = { value: 0 };
   const brakeMat = createBrakeMaterial(rotorHeatUniform);
-  const caliperMat = new THREE.MeshStandardMaterial({ color: mods?.caliperColor ?? style.caliper, roughness: 0.34, metalness: 0.42 });
+  const caliperHex = mods?.caliperColor ?? style.caliper;
+  const caliperMat = liveEditable
+    ? new THREE.MeshStandardMaterial({ color: caliperHex, roughness: 0.34, metalness: 0.42 })
+    : sharedRaceMaterial(`caliper:${caliperHex}`, () => new THREE.MeshStandardMaterial({ color: caliperHex, roughness: 0.34, metalness: 0.42 }));
   const camber = style.camber ?? { front: 0.02, rear: 0.038 };
   const camberAdd = mods?.camberAdd ?? 0;
-  for (const z of [1.45, -1.45]) for (const side of [1, -1]) {
+  const noShadow = (mesh: THREE.Mesh) => {
+    mesh.castShadow = false;
+    mesh.userData.noShadowCast = true;
+    return mesh;
+  };
+  for (const z of [1.45, -1.45]) for (const side of [1, -1] as const) {
     const axle = z > 0 ? style.front : style.rear, x = side * axle.track;
-    const wheel = wheelGeometry(axle, wheelStyle);
+    const wheel = wheelGeometry(axle, wheelStyle, side);
     const pivot = new THREE.Object3D(), spinner = new THREE.Object3D();
     pivot.rotation.order = 'YXZ';
     pivot.rotation.z = side * ((z > 0 ? camber.front : camber.rear) + camberAdd);
     pivot.position.set(x, axle.radius, z); pivot.add(spinner); root.add(pivot);
     spinner.userData.wheelRadius = axle.radius;
-    spinner.add(new THREE.Mesh(wheel.tyre, tyreMat), new THREE.Mesh(wheel.rim, rimMat));
+    // Tyres cast the wheel silhouette; interior rims, rotors and calipers are enclosed & sub-texel in the shadow map.
+    spinner.add(new THREE.Mesh(wheel.tyre, tyreMat), noShadow(new THREE.Mesh(wheel.rim, rimMat)));
     // Front brakes steer with the upright but never spin with the rim.
-    if (z > 0) pivot.add(new THREE.Mesh(wheel.brake, brakeMat), new THREE.Mesh(wheel.caliper, caliperMat));
+    if (z > 0) pivot.add(noShadow(new THREE.Mesh(wheel.brake, brakeMat)), noShadow(new THREE.Mesh(wheel.caliper, caliperMat)));
     spinners.push(spinner);
     allPivots.push({ pivot, side, front: z > 0 });
     if (z > 0) frontPivots.push(pivot);
@@ -714,7 +750,8 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
   // Both rear corners share one brake draw and one caliper draw.
   const rearCamber = camber.rear + camberAdd;
   const rear = rearBrakeGeometry(style.rear, wheelStyle, rearCamber);
-  const rearBrake = new THREE.Mesh(rear.brake, brakeMat), rearCaliper = new THREE.Mesh(rear.caliper, caliperMat);
+  const rearBrake = noShadow(new THREE.Mesh(rear.brake, brakeMat));
+  const rearCaliper = noShadow(new THREE.Mesh(rear.caliper, caliperMat));
   root.add(rearBrake, rearCaliper); lod.near.push(rearBrake, rearCaliper);
   farRim.copy(rimMat.color);
   const farWheels = new THREE.Mesh(farWheelGeometry(style, wheelStyle, camber.front + camberAdd, rearCamber, FAR.tyre), farMat);
@@ -737,8 +774,12 @@ export function buildVisual(geometry: ModelGeometry, spec: PaintSpec, style: Mod
     const m = new THREE.Mesh(poolPlanes()[i], mat); m.rotation.x = -Math.PI / 2;
     m.position.y = 0.036 + i * 0.009; m.renderOrder = i + 1; root.add(m);
   }
-  // A missing optional group must not leave an undisposed per-car material behind.
-  for (const key of Object.keys(mats) as Part[]) if (!geometry.parts[key] && key !== 'blade' && !(key==='accent' && geometry.parts.blade)) mats[key].dispose();
+  // A missing optional group must not leave an undisposed per-car material behind (skip shared race materials).
+  for (const key of Object.keys(mats) as Part[]) {
+    if (!geometry.parts[key] && key !== 'blade' && !(key==='accent' && geometry.parts.blade)) {
+      if (liveEditable || (key !== 'head' && key !== 'lens' && key !== 'marker')) mats[key].dispose();
+    }
+  }
   const entry = { paints: [{ material: paint, base: color.clone() },
     { material: accent, base: new THREE.Color(accentHex) }], shadow, under: underglowMat, strip: stripMat, stripHex: glowHex };
   materials.add(entry);

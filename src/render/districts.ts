@@ -100,18 +100,18 @@ export function isShoppingStreet(edgeId: string, district?: DistrictKind) {
 
 // Board width as a fraction of the frontage, height and projection in metres.
 export const BUSINESSES = [
-  { word: 'CAFE', icon: 'cup', display: 'tables', prop: 'seats', board: [0.76, 1.24, 0.52], layout: 'cream', color: 0x16796c },
-  { word: 'MART', icon: 'bag', display: 'goods', prop: 'crates', board: [1, 1.45, 1.26], layout: 'band', color: 0x00868a },
-  { word: 'NOODLES', icon: 'bowl', display: 'counter', prop: 'board', board: [0.92, 1.62, 0.94], layout: 'solid', color: 0xd53631 },
-  { word: 'BAKERY', icon: 'loaf', display: 'bread', prop: 'board', board: [0.86, 1.34, 0.62], layout: 'cream', color: 0xb45521 },
-  { word: 'BLOOMS', icon: 'flower', display: 'flowers', prop: 'buckets', board: [0.8, 1.45, 0.86], layout: 'solid', color: 0xd73874 },
-  { word: 'BOOKS', icon: 'book', display: 'books', prop: 'board', board: [0.62, 1.06, 0.33], layout: 'hanging', color: 0x284768 },
-  { word: 'PHARMACY', icon: 'cross', display: 'medicine', prop: 'board', board: [1, 1.34, 0.73], layout: 'cream', color: 0x008751 },
-  { word: 'TECH', icon: 'plug', display: 'screens', prop: 'crates', board: [0.98, 1.49, 1.12], layout: 'band', color: 0x1857c8 },
-  { word: 'GAMES', icon: 'pad', display: 'games', prop: 'capsules', board: [1, 1.68, 1.38], layout: 'solid', color: 0x783bb7 },
-  { word: 'WEAR', icon: 'shirt', display: 'racks', prop: 'board', board: [0.7, 1.16, 0.43], layout: 'hanging', color: 0x25304a },
-  { word: 'BIKES', icon: 'bike', display: 'bikes', prop: 'bicycle', board: [0.88, 1.39, 0.92], layout: 'solid', color: 0xe45022 },
-  { word: 'WASH', icon: 'washer', display: 'washers', prop: 'vending', board: [1, 1.22, 0.83], layout: 'band', color: 0x1579b4 },
+  { word: 'CAFE', icon: 'cup', display: 'tables', prop: 'seats', board: [0.76, 1.24, 0.52], layout: 'cream', color: 0x16796c, signFamily: 'handcraftedScript', frontage: 'awningTerrace' },
+  { word: 'MART', icon: 'bag', display: 'goods', prop: 'crates', board: [1, 1.45, 1.26], layout: 'band', color: 0x00868a, signFamily: 'retailBand', frontage: 'cornerGlass' },
+  { word: 'NOODLES', icon: 'bowl', display: 'counter', prop: 'board', board: [0.92, 1.62, 0.94], layout: 'solid', color: 0xd53631, signFamily: 'traditionalCjk', frontage: 'norenTimber' },
+  { word: 'BAKERY', icon: 'loaf', display: 'bread', prop: 'board', board: [0.86, 1.34, 0.62], layout: 'cream', color: 0xb45521, signFamily: 'handcraftedScript', frontage: 'brickArch' },
+  { word: 'BLOOMS', icon: 'flower', display: 'flowers', prop: 'buckets', board: [0.8, 1.45, 0.86], layout: 'solid', color: 0xd73874, signFamily: 'handcraftedScript', frontage: 'awningTerrace' },
+  { word: 'BOOKS', icon: 'book', display: 'books', prop: 'board', board: [0.62, 1.06, 0.33], layout: 'hanging', color: 0x284768, signFamily: 'editorialSerif', frontage: 'brickArch' },
+  { word: 'PHARMACY', icon: 'cross', display: 'medicine', prop: 'board', board: [1, 1.34, 0.73], layout: 'cream', color: 0x008751, signFamily: 'pharmacyClean', frontage: 'cornerGlass' },
+  { word: 'TECH', icon: 'plug', display: 'screens', prop: 'crates', board: [0.98, 1.49, 1.12], layout: 'band', color: 0x1857c8, signFamily: 'cyberArcade', frontage: 'neonArcade' },
+  { word: 'GAMES', icon: 'pad', display: 'games', prop: 'capsules', board: [1, 1.68, 1.38], layout: 'solid', color: 0x783bb7, signFamily: 'cyberArcade', frontage: 'neonArcade' },
+  { word: 'WEAR', icon: 'shirt', display: 'racks', prop: 'board', board: [0.7, 1.16, 0.43], layout: 'hanging', color: 0x25304a, signFamily: 'minimalGallery', frontage: 'cornerGlass' },
+  { word: 'BIKES', icon: 'bike', display: 'bikes', prop: 'bicycle', board: [0.88, 1.39, 0.92], layout: 'solid', color: 0xe45022, signFamily: 'garageStencil', frontage: 'shutterGarage' },
+  { word: 'WASH', icon: 'washer', display: 'washers', prop: 'vending', board: [1, 1.22, 0.83], layout: 'band', color: 0x1579b4, signFamily: 'retailBand', frontage: 'shutterGarage' },
 ] as const;
 
 export interface Business { type: number; name: string; slot: number }
@@ -119,15 +119,35 @@ export const SIGN_CAPACITY = 128;
 export const BLOCKLIST = ['SONY', 'NIKE', 'SEGA', 'VISA', 'PUMA', 'ASUS', 'ZARA', 'LEGO', 'PEPSI',
   'ROLO', 'TAKI', 'KONI', 'MIFI', 'PONZU', 'DATA', 'PITA', 'PIZA', 'KUM', 'VIVO', 'KIA', 'MILO', 'NIKO', 'MUJI', 'TESLA', 'DICK', 'FUCK', 'SHIT', 'ASS', 'PISS', 'TIT', 'CUNT', 'DONG', 'POO'];
 
-const starts = ['KUN', 'PI', 'ZAN', 'VA', 'MI', 'NE', 'SEN', 'LU', 'TE', 'NO', 'RIN', 'SA', 'YUN', 'DA', 'FE', 'KO', 'TA', 'RO', 'KE', 'PON'];
-const ends = ['BO', 'VA', 'LU', 'ZA', 'KI', 'MO', 'RU', 'TA', 'FI', 'KO', 'RA', 'BE', 'NI', 'SO', 'YU', 'LO', 'DA', 'ZU', 'BI', 'VO'];
+// Curated 144-word Neo-Tokyo & Japanese street brand roster replacing random syllable gibberish
+// (`KUNRU`, `ZANMO`, `KOLU`…). Pairs naturally with BUSINESSES[type].word (`HOSHINO CAFE`, `KANDA TECH`).
+const AKIBA_BRANDS: readonly string[] = [
+  'KANDA', 'HOSHINO', 'KUROSHIO', 'SHINKAI', 'KOMOREBI', 'TSUBAKI', 'SAKURA', 'MIDORI',
+  'KAIYO', 'TAIYO', 'DENKI', 'TORII', 'HIGASHI', 'ASAHI', 'KAZE', 'SORA',
+  'AOI', 'MANGA', 'STARLIGHT', 'BITWAVE', 'VELVET', 'PULSE', 'SYNTH', 'MONO',
+  'APEX', 'HARBOR', 'BAYSIDE', 'MARU', 'YUZU', 'MATSU', 'YANAGI', 'SUMIDA',
+  'ARIAKE', 'TOYOSU', 'DAIBA', 'KURA', 'MORI', 'FUJI', 'TAKUMI', 'MINATO',
+  'NISHI', 'SHIBUYA', 'GINZA', 'UENO', 'KAWABE', 'MOMIJI', 'HIKARI', 'AKARI',
+  'RENGA', 'ICHIBAN', 'KOTOBUKI', 'TSUKI', 'HANA', 'KAMO', 'NAGISA', 'ARASHI',
+  'KAZAN', 'TATSUMI', 'SAKURAGI', 'YOTSUBA', 'KUROGANE', 'SHUTO', 'WANGAN', 'PACIFIC',
+  'HORIZON', 'VECTOR', 'CHROME', 'DRIFT', 'TURBO', 'NITRO', 'SOLSTICE', 'BREAKER',
+  'KANJO', 'VELOX', 'STRADA', 'SPARK', 'PRISM', 'VERTEX', 'AERO', 'VOLT',
+  'ORBIT', 'NOVA', 'ECHO', 'ZENITH', 'CANYON', 'COAST', 'PIER', 'QUAY',
+  'METRO', 'PLAZA', 'TOWER', 'GARDEN', 'TERRACE', 'LOUNGE', 'ATELIER', 'STUDIO',
+  'WORKS', 'CRAFT', 'HOUSE', 'HALL', 'CLUB', 'LANE', 'CROSS', 'GATE',
+  'ARCH', 'BRIDGE', 'RIDGE', 'CREST', 'VALE', 'PEAK', 'GROVE', 'BLOOM',
+  'PETAL', 'CEDAR', 'PINE', 'BAMBOO', 'MAPLE', 'WILLOW', 'LOTUS', 'AMBER',
+  'COBALT', 'BRONZE', 'IVORY', 'SLATE', 'VERMILION', 'INDIGO', 'EMERALD', 'CORAL',
+  'KOTO', 'CHUO', 'SHIBA', 'MEGUR', 'NAKANO', 'SETAGAYA', 'OTEMA', 'KAIGAN',
+  'TOKAIDO', 'HOKUTO', 'RYUSEI', 'SUZAKU', 'GENBU', 'SEIRYU', 'BYAKKO', 'TENKU',
+];
 
 export function shopName(hash: number, used: Set<string>) {
-  const count = starts.length * ends.length;
-  // A coprime stride visits every pair even on repeated hash collisions.
+  const count = AKIBA_BRANDS.length;
+  // Coprime stride (37 is coprime to 144) visits every curated brand on repeated hash collisions.
   for (let i = 0; i < count; i++) {
-    const n = (Math.floor(hash * count) + 73*i) % count;
-    const name = starts[Math.floor(n / ends.length)] + ends[n % ends.length];
+    const n = (Math.floor(hash * count) + 37 * i) % count;
+    const name = AKIBA_BRANDS[n];
     if (!used.has(name) && !BLOCKLIST.some(word => name.includes(word))) return name;
   }
   throw new Error('Akiba shop names exhausted');

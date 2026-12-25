@@ -1,23 +1,7 @@
 import * as THREE from 'three';
 import type { CrewDefinition } from '../crews';
 import type { Parts } from './kit';
-import type { CarModelId } from './index';
-import { STREET_DECAL_PANELS, STREET_PLATE_CODES } from './streetShapes';
-import { SUPER_DECAL_PANELS, SUPER_PLATE_CODES } from './superShapes';
-import { TUNER_DECAL_PANELS, TUNER_PLATE_CODES } from './tunerShapes';
-
-type PanelRow = readonly [number,number,number,number,number,number,number];
-
-// Each row gives door centre Z, width, lower edge, height, roof centre Z,
-// roof length and the height of the rear-quarter sponsor on that shell.
-const panels: Partial<Record<CarModelId, PanelRow>> = {
-  'arcade-coupe': [-0.02,1.66,0.39,0.38,-0.38,0.86,0.65],
-  'bay-muscle': [-0.04,1.63,0.41,0.44,-1.08,0.68,0.71],
-  'kanjo-hatch': [0,1.68,0.39,0.39,-0.84,1.45,0.65],
-  'rally-sedan': [0.03,1.64,0.4,0.41,-0.51,1.18,0.68],
-  'vector-wedge': [0.29,1.08,0.39,0.32,0.15,0.98,0.64],
-  'solstice-gt': [0.28,1.14,0.38,0.32,0.05,0.8,0.63],
-};
+import { CAR_MODEL_META, hasCarModelMeta, type DecalPanelRow } from './modelMeta';
 
 // Original five-column signage alphabet. Each digit is one horizontal scanline
 // in base 32. Rasterising here keeps the actual graphics identical in Node.
@@ -33,30 +17,19 @@ const glyph: Record<string,string> = {
 
 const cache = new Map<string,THREE.DataTexture>();
 
-const plateCodes: Partial<Record<CarModelId,string>> = {
-  'arcade-coupe':'RS','bay-muscle':'GT','kanjo-hatch':'R',
-  'rally-sedan':'EVO','vector-wedge':'S','solstice-gt':'LM',
-};
-// Merged lazily on first use so ESM imports stay free of circular TDZ with shapes.ts.
-let allPanels: Record<string, PanelRow> | null = null;
-let allPlateCodes: Record<string, string> | null = null;
-function getPanels(): Record<string, PanelRow> {
-  if (!allPanels) allPanels = { ...panels, ...STREET_DECAL_PANELS, ...TUNER_DECAL_PANELS, ...SUPER_DECAL_PANELS };
-  return allPanels;
+export function hasDecalPanel(modelId: string): boolean {
+  return hasCarModelMeta(modelId);
 }
-function getPlateCodes(): Record<string, string> {
-  if (!allPlateCodes) allPlateCodes = { ...plateCodes, ...STREET_PLATE_CODES, ...TUNER_PLATE_CODES, ...SUPER_PLATE_CODES };
-  return allPlateCodes;
+export function hasPlateCode(modelId: string): boolean {
+  return hasCarModelMeta(modelId);
 }
 /** An unlisted model gets its initials (e.g. 'neo-coupe' -> 'NC') and the hero coupe's panel layout. */
 function codeFor(id:string) {
-  const codes = getPlateCodes();
-  if(Object.hasOwn(codes,id)) return codes[id];
+  if (hasCarModelMeta(id)) return CAR_MODEL_META[id].plateCode;
   return id.split(/[^a-z0-9]+/i).map(w=>w[0]?.toUpperCase() ?? '').filter(c=>glyph[c]).join('').slice(0,3);
 }
-const panelsFor = (id:string): PanelRow => {
-  const map = getPanels();
-  return Object.hasOwn(map,id) ? map[id] : map['arcade-coupe'];
+const panelsFor = (id:string): DecalPanelRow => {
+  return hasCarModelMeta(id) ? CAR_MODEL_META[id].decalPanel : CAR_MODEL_META['arcade-coupe'].decalPanel;
 };
 
 // Raised lettering on the stock plate shares the carbon draw call. Merge
@@ -87,7 +60,7 @@ export function crewAtlas(c:CrewDefinition) {
   if(cached) return cached;
   const size=1024, pixels=new Uint8Array(size*size*4);
   const {primary,accent,ink}=c;
-  const apex=c.id==='apex', red=c.id==='redshift';
+  const apex=c.id==='apex', red=c.id==='redshift', kuro=c.id==='kurogane', wangan=c.id==='wangan', volt=c.id==='voltage';
   function rect(x:number,y:number,w:number,h:number,color:number) {
     const end=Math.min(size,Math.round(x+w)), bottom=Math.min(size,Math.round(y+h));
     for(let j=Math.max(0,Math.round(y));j<bottom;j++)
@@ -122,6 +95,21 @@ export function crewAtlas(c:CrewDefinition) {
     } else if(red) {
       for(let i=0;i<3;i++) for(let j=0;j<h*(0.58+i*0.2);j++)
         rect(x+w*(i*0.26+j/h*0.2),y+h-1-j,w*0.21,1,i===2?accent:primary);
+    } else if(kuro) {
+      for(let i=0;i<h;i++) {
+        const half=Math.abs(i-h*0.5)/h;
+        rect(x+w*(0.12+half*0.55),y+i,w*0.24,1,primary);
+        rect(x+w*(0.52-half*0.35),y+i,w*0.18,1,accent);
+      }
+    } else if(wangan) {
+      for(let i=0;i<3;i++) {
+        rect(x+w*0.05,y+h*(0.14+i*0.3),w*(0.9-i*0.16),h*0.17,i===1?accent:primary);
+      }
+    } else if(volt) {
+      for(let i=0;i<h;i++) {
+        const zig=i<h*0.5?(0.55-i/h*0.65):(0.68-(i/h-0.5)*0.8);
+        rect(x+w*zig,y+i,w*0.26,1,i<h*0.5?primary:accent);
+      }
     } else {
       for(let i=0;i<16;i++) if(0xb7ed&(1<<i))
         rect(x+i%4*w/4,y+Math.floor(i/4)*h/4,w*0.22,h*0.22,i%3?primary:accent);
@@ -143,6 +131,40 @@ export function crewAtlas(c:CrewDefinition) {
       rect(x+182,i,20,1,accent);
       for(let k=0;k<12;k++) rect(x+14+k*12,i,12,1,primary+k*0x0800-k*3);
     }
+  } else if(kuro) {
+    // Kurogane Touge Syndicate: asymmetric gold/amber ridge chevrons with dark ink border.
+    for(let i=0;i<512;i++) {
+      const band=Math.abs(((i*1.6)%320)-160);
+      rect(180+band*1.2,i,108,1,ink);
+      rect(194+band*1.2,i,64,1,primary);
+      rect(264+band*1.2,i,16,1,accent);
+    }
+    rect(680,0,18,512,accent);
+    rect(704,0,8,512,primary);
+  } else if(wangan) {
+    // Wangan//X Express Club: sleek twin highway speed rails down the centerline and flanks.
+    rect(412,0,200,512,ink);
+    rect(428,0,66,512,primary);
+    rect(530,0,66,512,primary);
+    rect(504,0,16,512,accent);
+    for(let i=0;i<32;i++) {
+      rect(140,i*16,28,8,accent);
+      rect(856,i*16,28,8,accent);
+    }
+  } else if(volt) {
+    // Volt//09 Dock Works: industrial hazard slashes and neon voltage bus bars.
+    for(let i=0;i<512;i++) {
+      const x=(i*2)%220;
+      if(x<96) {
+        rect(220+x,i,42,1,ink);
+        rect(228+x,i,24,1,primary);
+      }
+      if(x>110 && x<180) {
+        rect(640+x-110,i,28,1,accent);
+      }
+    }
+    rect(496,0,32,512,ink);
+    rect(504,0,16,512,primary);
   } else {
     for(let i=0;i<32;i++) for(let j=0;j<32;j++){
       if((i*7+j*3)%17<5) rect(i*32,j*16,32,16,(i+j)%3?primary:ink);
