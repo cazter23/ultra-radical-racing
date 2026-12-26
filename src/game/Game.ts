@@ -365,7 +365,6 @@ export class Game {
           this.stepSystems = createStepSystems(world, this.bus, () => input.read(), {
             mode: setup.mode,
             laps: setup.laps,
-            aceDuel: setup.aceDuel,
           });
         }
         const cam = cameraSystem(world, this.bus, camera);

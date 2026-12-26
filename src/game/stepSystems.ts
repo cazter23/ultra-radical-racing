@@ -9,24 +9,22 @@ import { nitroSystem } from './systems/nitro';
 import { physicsSystem } from './systems/physics';
 import { raceSystem, type RaceOptions } from './systems/race';
 import { createModeStepSystems } from './modeRuntime';
-import type { AceDuelConfig, RaceMode } from './raceSetup';
+import type { RaceMode } from './raceSetup';
 import type { System } from './system';
 import type { CarEntity, World } from './world';
 
 export interface StepRaceOptions extends RaceOptions {
-  /** Game mode id; defaults to `'race'` (or `'ace-duel'` when `aceDuel` is present). */
+  /** Game mode id; defaults to `'race'`. */
   mode?: RaceMode;
   /** Allow AI catch-up against the lead human in multiplayer (defaults to false). */
   mpCatchup?: boolean;
   /** Disconnected remote human cars temporarily steered by AI. */
   takeovers?: ReadonlySet<CarEntity>;
-  /** Track Ace 1v1 rules; adds the `aceDuel` system right after `race`. */
-  aceDuel?: AceDuelConfig;
 }
 
 /**
  * Order matters: rival assistance → drive → physics (Rapier) → nitro + near-miss →
- * detect events → gears → race → Ace duel (Ace races only) → DDA telemetry.
+ * detect events → gears → race → mode systems → DDA telemetry.
  * `race` comes after `physics` (and the other per-step car systems) because it needs this step's
  * projected track positions (`phys.s`) to update progress, laps, standings and finish state; when
  * its countdown ends, `driving` releases every car on the very next step.
@@ -45,7 +43,7 @@ export function createStepSystems(
     eventDetectionSystem(world, bus),
     gearSystem(world, bus),
     raceSystem(world, bus, raceOpts),
-    ...createModeStepSystems(world, bus, { mode: raceOpts?.mode, aceDuel: raceOpts?.aceDuel }),
+    ...createModeStepSystems(world, bus, { mode: raceOpts?.mode }),
     ddaSystem(world, bus),
   ];
 }

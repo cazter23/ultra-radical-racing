@@ -7,7 +7,6 @@ import type { DrivetrainState } from '../car/drivetrain';
 import type { DriveInput } from '../input/Keyboard';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { DrivingRoute } from '../track/DrivingRoute';
-import type { AceDuelState } from './systems/aceDuel';
 import type { RaceState } from './systems/race';
 
 /** What a car is for. */
@@ -50,8 +49,6 @@ export interface World<C extends CarEntity = CarEntity> {
   race: RaceState | null;
   /** Read-only telemetry owned by the DDA system. */
   dda: Readonly<DdaDiagnostics>;
-  /** Ace duel state, owned by the Ace duel system; absent in ordinary races. */
-  aceDuel?: Readonly<AceDuelState>;
   /** Callbacks invoked by `restartRace(world)` after resetting physics and cars, so systems clear closure state. */
   resetHooks: (() => void)[];
 }

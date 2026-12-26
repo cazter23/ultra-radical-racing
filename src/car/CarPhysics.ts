@@ -58,8 +58,6 @@ export class CarPhysics {
   driftInputActive = false;
 
   nitro: number;
-  /** Multiplier on this car's nitro refills (Express duel). 1 leaves them exactly unchanged. */
-  nitroGain = 1;
   boosting = false;
   nearMissWall = false;
   nearMissCar = false;

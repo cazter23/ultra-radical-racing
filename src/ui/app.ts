@@ -32,7 +32,7 @@ type Showroom = ReturnType<typeof createShowroom>;
 type State = { kind: 'menu'; showroom: Showroom } | { kind: 'race'; game: Game };
 
 /** URL flags that skip the menus and launch a race directly (unless `?menu` is also present). */
-export const RACE_FLAGS = ['track', 'car', 'paint', 'laps', 'seed', 'autopilot', 'difficulty', 'look', 'players', 'ace'] as const;
+export const RACE_FLAGS = ['track', 'car', 'paint', 'laps', 'seed', 'autopilot', 'difficulty', 'look', 'players'] as const;
 export function launchesRace(params: URLSearchParams) {
   return !params.has('menu') && RACE_FLAGS.some(f => params.has(f));
 }

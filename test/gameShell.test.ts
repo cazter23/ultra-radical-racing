@@ -175,8 +175,15 @@ it('uses the profile for access independently of price and supports the freeAll 
   expect(priceOf('car', 'helios-9')).toBe(85000);
 
   expect(isUnlocked('paint', 'paint:sunset-orange', profile)).toBe(true);
+  expect(isUnlocked('part', 'livery:apex', profile)).toBe(true);
+  expect(isUnlocked('part', 'glow:blue', profile)).toBe(true);
   expect(priceOf('paint', 'paint:cherry')).toBe(1400);
+  expect(priceOf('paint', 'paint:liquid-titanium')).toBe(3200);
+  expect(priceOf('part', 'finish:chrome')).toBe(3400);
+  expect(priceOf('part', 'rim:bronze')).toBe(1100);
+  expect(priceOf('part', 'livery:full-carbon')).toBe(3800);
   expect(isUnlocked('paint', 'paint:cherry', profile)).toBe(false);
+  expect(isUnlocked('paint', 'paint:liquid-titanium', profile)).toBe(false);
 
   expect(isUnlocked('part', 'wheel:stock', profile)).toBe(true);
   expect(priceOf('part', 'wing:gt')).toBe(3800);
@@ -193,6 +200,12 @@ it('uses the profile for access independently of price and supports the freeAll 
   expect(profile.cash).toBe(100000);
   expect(buyCar(profile, 'kanjo-r')).toBe(true);
   expect(isUnlocked('car', 'kanjo-r', profile)).toBe(true);
+  expect(buyParts(profile, 'shinkai-rs', [
+    { slotKey: 'paint', id: 'paint:liquid-titanium' },
+    { slotKey: 'rimFinish', id: 'rim:bronze' },
+  ])).toBe(true);
+  expect(isUnlocked('paint', 'paint:liquid-titanium', profile)).toBe(true);
+  expect(isUnlocked('part', 'rim:bronze', profile)).toBe(true);
 });
 
 it('round trips settings under v1 and handles corrupt, invalid and blocked storage', () => {
@@ -297,6 +310,20 @@ it('migrates v1 without losing cash, ownership, stats, or loadouts', () => {
   saveGarage(profile, store);
   expect(map.get('urr.garage.v1')).toBe(v1);
   expect(loadGarage(store)).toEqual(profile);
+
+  // Legacy v3 saves with removed turf/rivalRecords fields hydrate cleanly without losing garage data.
+  map.set('urr.garage.v3', JSON.stringify({
+    version: 3, cash: 4200, totalEarned: 9000, racesFinished: 5, activeCarId: 'kanjo-r',
+    ownedCars: ['shinkai-rs', 'kanjo-r'], ownedParts: ['wing:gt'],
+    turf: { 'c1-shinkai-bay': { rep: 3, calloutUnlocked: true, claimed: true, duelAttempts: 1, duelWins: 1 } },
+    rivalRecords: { ren: { racesAgainst: 2, wins: 1, losses: 1 } },
+  }));
+  const cleaned = loadGarage(store);
+  expect(cleaned.cash).toBe(4200);
+  expect(cleaned.activeCarId).toBe('kanjo-r');
+  expect(cleaned.ownedParts).toContain('wing:gt');
+  expect('turf' in cleaned).toBe(false);
+  expect('rivalRecords' in cleaned).toBe(false);
 });
 
 it('awards race content once and keeps independent improvements by track, car and lap count', () => {

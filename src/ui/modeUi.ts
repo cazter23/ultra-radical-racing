@@ -40,10 +40,6 @@ export const MODE_UI_PLUGINS: Readonly<Record<RaceMode, ModeUiPlugin>> = {
     id: 'race',
     onRaceFinish: standardRaceFinish,
   },
-  'ace-duel': {
-    id: 'ace-duel',
-    onRaceFinish: standardRaceFinish,
-  },
 };
 
 export function getModeUiPlugin(mode: RaceMode): ModeUiPlugin {

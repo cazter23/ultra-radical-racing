@@ -18,22 +18,16 @@ export const STARTER_PARTS = [
   'tyre:stock',
   'caliper:stock',
   'stance:stock',
-  'livery:clean', 'livery:skyline-twin',
+  'livery:clean',
+  'livery:apex', 'livery:redshift', 'livery:pixel', 'livery:kurogane', 'livery:wangan', 'livery:voltage',
+  'livery:skyline-twin',
   'accent:stock',
   'kit:stock',
   'wing:stock',
   'head:xenon',
   'glow:stock',
-  'glow:off',
-] as const;
-
-/**
- * Ace spoils that used to be free starter parts. They are `aceOnly` now (earned by beating their Ace), but every
- * pre-v3 save already owned them, so loading a v1/v2 save grandfathers them back in.
- */
-export const LEGACY_STARTER_ACE_PARTS = [
-  'livery:apex', 'livery:redshift', 'livery:pixel', 'livery:kurogane', 'livery:wangan', 'livery:voltage',
   'glow:blue',
+  'glow:off',
 ] as const;
 
 export const STARTER_TUNES = ['engine:stock', 'turbo:stock', 'tyres:stock', 'drift:stock'] as const;

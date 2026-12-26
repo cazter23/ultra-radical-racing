@@ -17,17 +17,6 @@ export const RACE = {
   cooldownSpeedMul: 0.6,
 };
 
-/** Ace duel rules (docs/TRACK_ACES_SPEC.md §4). Mutable and read at the point of use. */
-export const ACE_DUEL = {
-  /** Gap Battle arms once the leading car is this far past the start line, so launch jitter can't decide it. */
-  armDistanceM: 150,
-  /** Clean Line: wall impacts (m/s) below this scuff the paint but don't drain nitro. */
-  wallImpactMin: 3,
-  /** Used when an `AceDuelConfig` omits them. */
-  defaultGapTargetM: 75,
-  defaultWallNitroPenalty: 0.35,
-};
-
 export type SpeedUnit = 'kmh' | 'mph';
 export type HudLayout = 'full' | 'minimal' | 'off';
 

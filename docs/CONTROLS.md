@@ -9,7 +9,6 @@ Reference for playing and testing. `AGENTS.md` has the short version.
 - **`?difficulty=easy|normal|hard`**: competitive AI planning pace; invalid or missing values use Normal.
 - **`?look=daylight|goldenHour|dusk|night`**: race lighting and city look.
 - **`?autopilot`**, **`?laps=N`**, **`?seed=N`**: AI-drive the player, set laps, or set a deterministic u32 seed.
-- **`?ace`**: 1v1 against the Track Ace of `?track` (C1-C8), with that Ace's duel rule, laps and look, e.g. `?track=c2-kurogane-ridge&ace&mute`. Honours `?car` (the Ace drives its car for your class), `?difficulty`, `?seed`, `?laps`, `?paint`, `?autopilot`, and `?tune=0..3` (your engine/turbo/tyres/drift stage; the Ace matches or exceeds it). Ignored on circuits without an Ace.
 - **`?paint=<id>`**: set the player's catalogue paint, e.g. `paint:bay-blue`. Unknown ids use Sunset Orange. A saved Garage loadout normally controls the race car's appearance.
 - **`?showroom`**: standalone daytime car preview, e.g. `?showroom&car=vector-s&mute`.
 - **`?menu`**: force the Title/menu shell even when race flags are present.

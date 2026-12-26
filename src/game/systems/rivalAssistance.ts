@@ -41,8 +41,7 @@ export function rivalAssistanceSystem(world: World, laps?: number, mpCatchup = f
       const active = race?.phase === 'racing' && player?.finishTime === null && own?.finishTime === null;
       const freeze = Math.abs(gap) < DDA.closeGap ||
         (player?.progress ?? 0) >= world.track.length * ((laps ?? RACE.laps) - DDA.finishFraction);
-      // An Ace's standing assist doesn't depend on the player's DDA eligibility.
-      car.driver.updateDifficulty?.(car.phys, active ? world.dda.requested : 0, dt, freeze, !active || (!world.dda.eligible && !car.driver.isAce));
+      car.driver.updateDifficulty?.(car.phys, active ? world.dda.requested : 0, dt, freeze, !active || !world.dda.eligible);
     }
   } };
 }

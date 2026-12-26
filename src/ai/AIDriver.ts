@@ -1,4 +1,4 @@
-import { AI, acePace, newPacePreset, COMPETITIVE_AI, COMPETITIVE_PACES, CATCHUP, DDA, type RaceDifficulty } from './aiConfig';
+import { AI, COMPETITIVE_AI, COMPETITIVE_PACES, CATCHUP, DDA, type RaceDifficulty } from './aiConfig';
 import type { DriverPersonality } from './personality';
 import { advancePursuit, cornerApproachSpeed, nitroRunwayTime, yieldsToRacer } from './racing';
 import { advanceDifficulty } from './dda';
@@ -17,12 +17,6 @@ function mulberry32(state: number): number {
 }
 
 type MistakeKind = 'none' | 'earlyBrake' | 'lift' | 'wideLine';
-
-/** Marks a driver as a Track Ace: one-notch-up pace profile, fixed pace (no DDA), optional catch-up lockout. */
-export interface AceDriverMode {
-  /** KURO: the bounded rubber-band assist never applies. */
-  disableCatchup?: boolean;
-}
 
 /** Signed shortest wrapped delta from `fromS` to `toS` on a closed route of length `length`. */
 function wrapDelta(fromS: number, toS: number, length: number): number {
@@ -113,8 +107,6 @@ export class AIDriver {
     if (!DDA.enabled || DDA.strength <= 0 || !this.competitive || this.isAutopilot || inactive) {
       this.clearDifficulty(); return;
     }
-    // An Ace holds a fixed share of the assist budget instead of adapting to the player.
-    if (this.ace) { this.difficulty = AI.ace.assist[this.raceDifficulty]; return; }
     this.difficulty = advanceDifficulty(this.difficulty, Math.max(-1, Math.min(1, target)), dt, freeze);
   }
   private catchup = 0;
@@ -129,7 +121,7 @@ export class AIDriver {
     if (this.catchupRevision !== car.placementRevision) this.clearCatchup();
     this.catchupRevision = car.placementRevision;
     this.modifiers.speed = this.modifiers.acceleration = 1;
-    if (!this.competitive || this.isAutopilot || !CATCHUP.enabled || CATCHUP.strength <= 0 || this.ace?.disableCatchup) {
+    if (!this.competitive || this.isAutopilot || !CATCHUP.enabled || CATCHUP.strength <= 0) {
       this.clearCatchup(); return;
     }
     const raw = Math.max(0, Math.min(1, (gap - CATCHUP.startGap) / Math.max(1, CATCHUP.fullGap - CATCHUP.startGap)));
@@ -146,8 +138,6 @@ export class AIDriver {
 
   /** Player autopilot (skill >= 1) keeps today's reference behaviour so `?autopilot` tests stay comparable. */
   private readonly isAutopilot: boolean;
-  /** True for a Track Ace driver. */
-  get isAce() { return this.ace !== undefined; }
 
   constructor(
     private track: RaceRoute,
@@ -158,7 +148,6 @@ export class AIDriver {
     private readonly competitive = false,
     readonly raceDifficulty: RaceDifficulty = 'normal',
     readonly personality?: DriverPersonality,
-    readonly ace?: AceDriverMode,
   ) {
     this.isAutopilot = skill >= 1;
     this.hasLegalSplits = track instanceof NetworkRoute && track.legalSplits.length > 0;
@@ -173,10 +162,7 @@ export class AIDriver {
   }
 
   private get pace() { return this.competitive ? COMPETITIVE_AI : AI; }
-  private readonly acePaceScratch = newPacePreset();
-  private get profile() {
-    return this.ace ? acePace(this.raceDifficulty, this.acePaceScratch) : COMPETITIVE_PACES[this.raceDifficulty];
-  }
+  private get profile() { return COMPETITIVE_PACES[this.raceDifficulty]; }
 
   /** Clamped physical cornering capability ratio vs DEFAULT_CAR (competitive rivals only). */
   private carCornerScale(car: CarPhysics): number {
@@ -336,7 +322,6 @@ export class AIDriver {
     }
     if (this.competitive) {
       this.pursuit = advancePursuit(this.pursuit, speedMul < 1 ? 0 : gapAhead, dt);
-      if (this.ace) this.pursuit = Math.max(this.pursuit, AI.ace.pursuitFloor[this.raceDifficulty]);
       // Count real fixed-step time, including corners and following, rather than eligible boost time.
       this.nitroCooldown = Math.max(0, this.nitroCooldown - dt);
     }

@@ -4,7 +4,6 @@ import { CARS, ROSTER, getCar } from '../src/car/cars';
 import { CAR_MODEL_META, isCarModelId } from '../src/car/models';
 import { hasBodyKitSpec } from '../src/car/models/bodyKits';
 import { hasDecalPanel, hasPlateCode } from '../src/car/models/crewDecals';
-import { getTurf } from '../src/game/turf';
 import { restoreRuntimeConfig, snapshotRuntimeConfig } from '../src/game/configGuard';
 import { MODE_SIM_PLUGINS, resolveRaceMode } from '../src/game/modeRuntime';
 import { RACE } from '../src/game/raceConfig';
@@ -68,7 +67,7 @@ describe('extensibility contracts — car roster', () => {
 describe('extensibility contracts — selectable circuits', () => {
   const selectable = TRACKS.filter(t => t.selectable);
 
-  it('every selectable circuit has TrackDef visual metadata, TurfDef, and UI metadata', () => {
+  it('every selectable circuit has TrackDef visual metadata and UI metadata', () => {
     expect(selectable.length).toBeGreaterThanOrEqual(8);
 
     for (const track of selectable) {
@@ -90,11 +89,6 @@ describe('extensibility contracts — selectable circuits', () => {
         expect(planPlugin!.id).toBe(decorator);
         expect(hasCircuitArtLoader(decorator), `${track.id} missing CircuitArtPlugin loader`).toBe(true);
       }
-
-      // Track Aces turf definition
-      const turf = getTurf(track.id);
-      expect(turf, `${track.id} missing TurfDef in src/game/turf.ts`).toBeDefined();
-      expect(turf!.trackId).toBe(track.id);
 
       // Consolidated UI metadata
       expect(Object.hasOwn(CIRCUIT_UI_META, track.id), `${track.id} missing CIRCUIT_UI_META entry`).toBe(true);
@@ -121,12 +115,10 @@ describe('extensibility contracts — selectable circuits', () => {
 });
 
 describe('extensibility contracts — runtime guards, modes, saves & protocol', () => {
-  it('registers ModeSimPlugin for race and ace-duel and preserves legacy aceDuel resolution', () => {
+  it('registers ModeSimPlugin for race and defaults unspecified mode to race', () => {
     expect(MODE_SIM_PLUGINS.race.id).toBe('race');
-    expect(MODE_SIM_PLUGINS['ace-duel'].id).toBe('ace-duel');
     expect(resolveRaceMode({ mode: 'race' })).toBe('race');
-    expect(resolveRaceMode({ mode: 'ace-duel' })).toBe('ace-duel');
-    expect(resolveRaceMode({ mode: 'race', aceDuel: { aceId: 'ren', rule: 'sprint' } })).toBe('ace-duel');
+    expect(resolveRaceMode({})).toBe('race');
   });
 
   it('snapshots and restores RACE and RENDER look/biome fields cleanly via configGuard', () => {

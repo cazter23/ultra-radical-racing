@@ -2,7 +2,6 @@
 // Each rival has a callsign, crew (or independent), driving style, class cars, and custom visual loadout.
 import type { DrivingStyleId } from '../ai/personality';
 import type { CrewDefinition } from '../car/crews';
-import { getTurf } from './turf';
 
 export type CarClassId = 'street' | 'tuner' | 'super';
 
@@ -362,17 +361,7 @@ export interface SelectRivalsOptions {
   /** Optional u32 seed for deterministic selection; when omitted, mixes fresh entropy. */
   seed?: number;
   excludeIds?: readonly string[];
-  /**
-   * Circuit being raced. On C1-C6 up to 2 non-Ace members of that circuit's Home Crew take the first
-   * grid slots (docs/TRACK_ACES_SPEC.md §3.1) and the circuit's Ace stays off the regular grid.
-   * Omitted or on any other circuit, selection is unchanged.
-   */
-  trackId?: string;
-  /** The circuit's Ace is already claimed: they may join the regular grid like any other rival. */
-  aceClaimed?: boolean;
 }
-
-export const HOME_CREW_SLOTS = 2;
 
 /**
  * Picks `count` distinct rivals from the roster.
@@ -383,9 +372,6 @@ export function selectRivals(opts: SelectRivalsOptions): RivalProfile[] {
   const count = Math.max(0, Math.min(RIVALS.length, Math.round(opts.count)));
   if (count === 0) return [];
   const excluded = new Set(opts.excludeIds ?? []);
-  const turf = getTurf(opts.trackId);
-  const homeCrewId = turf?.crewId;
-  if (turf && homeCrewId && !opts.aceClaimed) excluded.add(turf.aceId);
   const seed = opts.seed !== undefined
     ? (opts.seed >>> 0)
     : ((Math.floor(Math.random() * 0xffffffff) ^ (Date.now() >>> 0)) >>> 0);
@@ -395,19 +381,6 @@ export function selectRivals(opts: SelectRivalsOptions): RivalProfile[] {
   const picked: RivalProfile[] = [];
   const usedCars = new Set<string>();
   const usedIds = new Set<string>();
-
-  // Pass 0: Home Crew bias. `pool` is already shuffled, so this consumes no extra RNG.
-  if (homeCrewId && turf) {
-    for (const rival of pool) {
-      if (picked.length >= Math.min(count, HOME_CREW_SLOTS)) break;
-      if (rival.crewId !== homeCrewId || rival.id === turf.aceId) continue;
-      const carId = rival.cars[opts.carClass];
-      if (usedCars.has(carId)) continue;
-      usedCars.add(carId);
-      usedIds.add(rival.id);
-      picked.push(rival);
-    }
-  }
 
   // Pass 1: maximize car variety in the chosen class.
   for (const rival of pool) {

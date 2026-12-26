@@ -1,18 +1,14 @@
-import type { RaceDifficulty } from '../ai/aiConfig';
 import { DEFAULT_CAR, getCar, ROSTER } from '../car/cars';
 import { CUSTOM_SLOTS, defaultSlots, resolveLoadout, type CarLoadout } from '../car/customization';
-import type { CarClassId } from '../game/rivals';
 import type { RaceResult } from '../game/systems/race';
 import { isUnlocked, priceOf, RACE_UNLOCKS, unlockKey, type ContentKind } from './access';
 import {
   STARTING_CASH,
   STARTER_CARS,
-  LEGACY_STARTER_ACE_PARTS,
   STARTER_PARTS,
   carPrice,
   isTuneSlot,
 } from './economy';
-import { defaultTurf, loadRivalRecords, loadTurf, syncTurf } from './turf';
 
 export const GARAGE_SCHEMA_VERSION = 3 as const;
 
@@ -52,16 +48,9 @@ const SAVE_MIGRATIONS: readonly SaveMigration[] = [
     from: 2,
     to: 3,
     migrate(raw) {
-      // Pre-v3 saves owned the crew liveries and glow:blue as starter parts; grandfather them in.
-      const existingParts = Array.isArray(raw.ownedParts)
-        ? raw.ownedParts.filter((id): id is string => typeof id === 'string')
-        : [];
       return {
         ...raw,
         version: 3,
-        ownedParts: [...new Set([...existingParts, ...LEGACY_STARTER_ACE_PARTS])],
-        turf: raw.turf ?? {},
-        rivalRecords: raw.rivalRecords ?? {},
       };
     },
   },
@@ -85,28 +74,6 @@ function migrateRawGarage(parsed: unknown): RawSave | null {
   return current;
 }
 
-export type TurfStatus = 'locked' | 'building' | 'callout' | 'claimed';
-
-export interface CircuitTurfProgress {
-  /** Turf Rep pips, 0..3. */
-  rep: number;
-  calloutUnlocked: boolean;
-  claimed: boolean;
-  claimedDifficulty?: RaceDifficulty;
-  claimedCarClass?: CarClassId;
-  duelAttempts: number;
-  duelWins: number;
-  bestDuelMarginSec?: number;
-}
-
-export interface RivalRecord {
-  racesAgainst: number;
-  /** Player finished ahead of this rival. */
-  wins: number;
-  /** Rival finished ahead of the player. */
-  losses: number;
-}
-
 export interface PersonalBest {
   lap?: number;
   /** Compare total times across races of the same distance. */
@@ -125,10 +92,6 @@ export interface GarageState {
   ownedParts: string[];
   ownedTunes: Record<string, string[]>;
   builds: Record<string, Record<string, string>>;
-  /** Track Aces turf progress keyed by trackId (c1..c8). */
-  turf: Record<string, CircuitTurfProgress>;
-  /** Head-to-head record keyed by rivalId. */
-  rivalRecords: Record<string, RivalRecord>;
 }
 
 function defaultGarage(): GarageState {
@@ -144,8 +107,6 @@ function defaultGarage(): GarageState {
     ownedParts: [...STARTER_PARTS],
     ownedTunes: {},
     builds: {},
-    turf: defaultTurf(),
-    rivalRecords: {},
   };
 }
 
@@ -168,7 +129,7 @@ export function isSlotOwned(
     || (isTuneSlot(slotKey) && (state.ownedTunes[carId]?.includes(id) ?? false));
 }
 
-function hydrateGarageV3(data: RawSave): GarageState | null {
+function hydrateGarage(data: RawSave): GarageState | null {
   // Legacy pre-economy saves lack `cash`: reject so caller falls back cleanly to starter state.
   if (typeof data.cash !== 'number' || !Number.isFinite(data.cash) || data.cash < 0) return null;
 
@@ -212,10 +173,6 @@ function hydrateGarageV3(data: RawSave): GarageState | null {
     state.unlockedIds = [...new Set<string>(data.unlockedIds.filter((id): id is string => typeof id === 'string'))];
   }
   loadBestTimes(state, data.bestTimes);
-  state.turf = loadTurf(data.turf);
-  state.rivalRecords = loadRivalRecords(data.rivalRecords);
-  // Keep callouts consistent with crowns and re-grant spoils of claimed Aces (before builds are clamped).
-  syncTurf(state);
 
   if (typeof data.activeCarId === 'string' && ROSTER.includes(data.activeCarId) && isCarOwned(state, data.activeCarId)) {
     state.activeCarId = data.activeCarId;
@@ -247,7 +204,7 @@ export function loadGarage(storage?: StorageAdapter): GarageState {
     if (!raw) return defaultGarage();
     const migrated = migrateRawGarage(JSON.parse(raw));
     if (!migrated) return defaultGarage();
-    return hydrateGarageV3(migrated) ?? defaultGarage();
+    return hydrateGarage(migrated) ?? defaultGarage();
   } catch { /* Corrupt or unavailable storage uses clean defaults. */ }
   return defaultGarage();
 }
@@ -373,8 +330,8 @@ export function exportGarage(state: GarageState): string {
 }
 
 const IMPORT_ARRAY_FIELDS = ['ownedCars', 'ownedParts', 'unlockedIds'] as const;
-const IMPORT_OBJECT_FIELDS = ['ownedTunes', 'builds', 'bestTimes', 'turf', 'rivalRecords'] as const;
-const IMPORT_DOMAIN_KEYS = ['version', 'ownedCars', 'ownedParts', 'builds', 'activeCarId', 'turf', 'bestTimes'] as const;
+const IMPORT_OBJECT_FIELDS = ['ownedTunes', 'builds', 'bestTimes'] as const;
+const IMPORT_DOMAIN_KEYS = ['version', 'ownedCars', 'ownedParts', 'builds', 'activeCarId', 'bestTimes'] as const;
 
 function validateImportedRaw(parsed: unknown): boolean {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
@@ -397,7 +354,7 @@ export function importGarage(raw: string): GarageState | null {
     if (!validateImportedRaw(parsed)) return null;
     const migrated = migrateRawGarage(parsed);
     if (!migrated) return null;
-    return hydrateGarageV3(migrated);
+    return hydrateGarage(migrated);
   } catch {
     return null;
   }
