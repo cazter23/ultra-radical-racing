@@ -12,6 +12,23 @@ export const KUROGANE_PALETTE = {
   basaltFace: 0x546476,
   basaltCap: 0x677788,
   mossRock: 0x3b5244,
+  cedarDeep: 0x183224,
+  cedarMid: 0x244733,
+  cedarShadow: 0x102319,
+  cedarBark: 0x382820,
+  rockMeshSteel: 0x5d6772,
+  mirrorOrange: 0xe66a22,
+  cloudSilver: 0x9cb4c8,
+  cloudMist: 0xbcd0df,
+  fishingHull: 0x26384a,
+  fishingDeck: 0xd6d2c8,
+  forestSoil: 0x3b352c,
+  leafLitter: 0x4e4234,
+  fernGreen: 0x2d5434,
+  fernBright: 0x456e3e,
+  gravelGrey: 0x6c737c,
+  shingleSand: 0x8f8878,
+  culvertWater: 0x2b4e5a,
   // Engineered concrete & structural steel
   concrete: 0xbac4d0,
   concreteMid: 0x8f9ba8,
@@ -68,6 +85,23 @@ export function registerKuroganeSurfaces(h: Harbour): void {
   h.surface(P.basaltFace, 0.88, 0.03);
   h.surface(P.basaltCap, 0.87, 0.04);
   h.surface(P.mossRock, 0.92, 0.01);
+  h.surface(P.cedarDeep, 0.90, 0.02);
+  h.surface(P.cedarMid, 0.88, 0.02);
+  h.surface(P.cedarShadow, 0.92, 0.02);
+  h.surface(P.cedarBark, 0.92, 0.02);
+  h.surface(P.rockMeshSteel, 0.48, 0.65);
+  h.surface(P.mirrorOrange, 0.42, 0.12);
+  h.surface(P.cloudSilver, 0.96, 0.0);
+  h.surface(P.cloudMist, 0.96, 0.0);
+  h.surface(P.fishingHull, 0.72, 0.14);
+  h.surface(P.fishingDeck, 0.82, 0.06);
+  h.surface(P.forestSoil, 0.96, 0.01);
+  h.surface(P.leafLitter, 0.95, 0.01);
+  h.surface(P.fernGreen, 0.88, 0.01);
+  h.surface(P.fernBright, 0.86, 0.01);
+  h.surface(P.gravelGrey, 0.92, 0.03);
+  h.surface(P.shingleSand, 0.93, 0.02);
+  h.surface(P.culvertWater, 0.22, 0.15);
   h.surface(P.foliageLight, 0.86, 0.01);
   h.surface(P.concrete, 0.84, 0.04);
   h.surface(P.concreteMid, 0.86, 0.04);

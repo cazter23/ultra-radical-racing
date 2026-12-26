@@ -20,6 +20,12 @@ import {
   KAZAN_SUMP_POS,
   KAZAN_TUNNEL_FAN_US,
 } from './kazanCommon';
+import {
+  emitClimbRockAndCrusherPipes,
+  emitFurnaceHall,
+  emitPitHairpinCragsAndReturnPipes,
+  emitSlagCrossingDetails,
+} from './kazanScenes';
 
 /**
  * K0: Foundry Yard Start/Finish Portal (`z = -105`), overhead industrial pipe-bridges (`z = -56, -158`),
@@ -29,31 +35,12 @@ function addFoundryYardAndFurnaces(h: Harbour, batches: CityBatches, route: Netw
   const s0 = route.edgeById('s0FoundryStraight');
   if (!s0) return;
 
-  // 1. Heavy riveted steel Foundry Yard Portal at z = -192 (ahead of the z = -105 start arch, framing the +20 m viaduct!)
-  const fStart = edgeFrame(s0, 192, 0.56, 0.56);
-  const startHalf = Math.max(fStart.leftOuter, fStart.rightOuter) + 2.2; // ~11.2 m
-  h.at(fStart.x, fStart.z, headingOf(fStart.tx, fStart.tz));
-  for (const side of [-1, 1]) {
-    const px = side * startHalf;
-    h.box(px, 5.8, 0, 2.2, 11.6, 3.2, P.steelDark);
-    h.box(px, 11.9, 0, 2.7, 0.6, 3.6, P.rustSteel);
-    h.box(px, 1.4, 0, 2.8, 2.8, 3.8, P.concreteMid);
-  }
-  // Overhead steel box-truss gantry (bottom at y = 8.8 m)
-  h.box(0, 10.1, 0, startHalf * 2 + 2.8, 2.6, 2.4, P.steelDark);
-  h.box(0, 11.6, 0, startHalf * 2 + 3.2, 0.45, 2.8, P.steelMid);
-  h.panel(0, 10.1, -1.26, 11.2, 2.2, 'KAZAN STEEL', 0xffffff, Math.PI);
-  h.panel(0, 10.1, 1.26, 11.2, 2.2, 'KAZAN STEEL', 0xffffff, 0);
+  // 1. Working Rolling Mill Furnace Hall enclosing `s0FoundryStraight` (`z = -124..-206`, strictly ahead of z = -105 start portal!)
+  emitFurnaceHall(h, batches, low);
   const amber = glow(P.sodiumAmber, RENDER.neonBrightness * 1.45);
-  const cyan = cityAccent(P.cyanTelemetry, RENDER.neonBrightness * 1.35, 0, -192);
-  batches.glow.push(
-    { x: 0, y: 8.65, z: -192, yaw: 0, sx: startHalf * 1.75, sy: 0.22, sz: 0.32, color: amber },
-    { x: 0, y: 11.45, z: -192, yaw: 0, sx: startHalf * 1.75, sy: 0.18, sz: 0.28, color: cyan },
-  );
 
-  // 2. Overhead industrial pipe-bridge & ore-conveyor truss spanning S0 between BF-01 & BF-02 at z = -158 (bottom y = 12.2 m)
-  //    (Conveyor hopper buckets in kazanMotion.ts ride along y = 14.4 m right atop this truss!)
-  h.at(0, -158, 0);
+  // 2. Overhead industrial pipe-bridge & ore-conveyor truss spanning S0 at z = -114 (frames the Furnace Hall mouth; buckets ride at y = 14.4 m!)
+  h.at(0, -114, 0);
   for (const px of [-24, -13.5, 13.5, 24]) {
     h.box(px, 6.2, 0, 1.6, 12.4, 2.2, P.steelDark);
   }
@@ -257,6 +244,9 @@ function addFurnaceSplitStructures(h: Harbour, batches: CityBatches, route: Netw
       }
     }
 
+    // Exposed Slag Crossing cooling crust plates, molten seams & hot-lit conveyor trestle supports
+    emitSlagCrossingDetails(h, batches, route, low);
+
     // Parallel elevated steel ore-conveyor truss gallery along KAZAN_SLAG_CONVEYOR_PATH (for animated buckets)
     for (let i = 0; i + 1 < KAZAN_SLAG_CONVEYOR_PATH.length; i++) {
       const [x0, y0, z0] = KAZAN_SLAG_CONVEYOR_PATH[i];
@@ -285,42 +275,63 @@ function addFurnaceSplitStructures(h: Harbour, batches: CityBatches, route: Netw
       const f = edgeFrame(tun, uMid, 0.56, 0.56);
       const yaw = headingOf(f.tx, f.tz);
       const halfSpan = Math.max(f.leftOuter, f.rightOuter) + 1.5; // strictly outside barrier
+      const isCoolExit = uMid > uEnd - 38;
+      const isApertureBay = !isCoolExit && uMid > uStart + 22 && Math.floor((uMid - uStart) / segStep) % 3 === 1;
       h.at(f.x, f.z, yaw);
 
       for (const side of [-1, 1]) {
         const wx = side * (halfSpan + 0.9);
-        h.box(wx, f.y + 3.4, 0, 2.0, 8.8, segLen, P.refractoryDark);
+        h.box(wx, f.y + 3.4, 0, 2.0, 8.8, segLen, isCoolExit ? P.steelDark : P.refractoryDark);
         h.beam([side * (halfSpan + 0.2), f.y + 6.4, 0], [side * (halfSpan - 2.6), f.y + clearH + 0.4, 0], 1.5, P.steelDark, segLen);
-        // Heavy riveted furnace-arch rib every bay
-        h.box(side * (halfSpan + 0.12), f.y + 3.8, -segLen * 0.44, 0.7, 7.8, 0.95, P.rustDark);
+        // Deep ribbed refractory-brick & blackened-steel arch ribs every bay
+        h.box(side * (halfSpan + 0.12), f.y + 3.8, -segLen * 0.44, 0.82, 7.8, 1.05, isCoolExit ? P.steelMid : P.rustDark);
+        // Elevated maintenance walkway catwalk & safety handrail tucked cleanly along tunnel walls
+        h.box(side * (halfSpan + 0.16), f.y + 1.28, 0, 0.64, 0.22, segLen * 0.96, P.steelMid);
+        if (!low) {
+          h.box(side * (halfSpan - 0.08), f.y + 2.15, 0, 0.10, 0.10, segLen * 0.94, P.hazardYellow);
+        }
       }
       // Heavy refractory steel-plate roof crown (bottom at f.y + clearH = f.y + 8.4 m!)
       h.box(0, f.y + clearH + 0.95, 0, halfSpan * 2 + 2.8, 1.9, segLen, P.steelDark);
-      h.box(0, f.y + clearH + 0.1, -segLen * 0.44, halfSpan * 1.5, 0.55, 1.0, P.rustSteel);
-      // Continuous riveted overhead furnace exhaust duct trunk & side refractory slag-grate channels
+      h.box(0, f.y + clearH + 0.1, -segLen * 0.44, halfSpan * 1.5, 0.55, 1.0, isCoolExit ? P.steelLight : P.rustSteel);
+      // Continuous riveted overhead furnace exhaust duct trunk
       if (!low) {
         h.box(0, f.y + clearH - 0.30, 0, 2.6, 0.46, segLen * 0.96, P.steelMid);
-        for (const side of [-1, 1]) {
-          h.box(side * (halfSpan - 0.12), f.y + 0.46, 0, 0.24, 0.88, segLen * 0.94, P.steelDark);
-        }
       }
 
-      // Rhythmic molten-orange blast-furnace ceiling light rings & glowing lower slag-grate vents
-      const ringCol = glow(P.moltenOrange, RENDER.neonBrightness * 1.42);
-      const warmCol = glow(P.sodiumWarm, RENDER.neonBrightness * 1.18);
+      // Protected furnace inspection aperture revealing hot metal behind vertical steel bars (right wall, local -X!)
+      if (isApertureBay) {
+        const ax = -(halfSpan + 0.06);
+        h.box(ax, f.y + 3.6, 0, 0.46, 2.8, 5.4, P.steelDark);
+        for (const bz of [-2.0, -1.0, 0, 1.0, 2.0]) {
+          h.box(ax + 0.22, f.y + 3.6, bz, 0.14, 2.4, 0.14, P.steelDark);
+        }
+        // Contained white-hot -> molten-orange furnace hearth visible strictly inside the armored aperture!
+        const wPosX = f.x + f.rx * (halfSpan + 0.04);
+        const wPosZ = f.z + f.rz * (halfSpan + 0.04);
+        batches.glow.push(
+          { x: wPosX, y: f.y + 3.6, z: wPosZ, yaw, sx: 0.16, sy: 2.1, sz: 4.5, color: glow(P.moltenOrange, 2.0) },
+          { x: wPosX, y: f.y + 3.45, z: wPosZ, yaw, sx: 0.12, sy: 1.15, sz: 2.8, color: glow(P.moltenWhite, 2.35) },
+        );
+      }
+
+      // Contained ceiling service lights: warm refractory glow inside -> cool ash-blue airlock transition at exit!
+      const ringCol = isCoolExit
+        ? cityAccent(0x9ed4e8, RENDER.neonBrightness * 1.05, f.x, f.z)
+        : glow(P.sodiumWarm, RENDER.neonBrightness * 1.08);
       const ringZ = -segLen * 0.44;
       const rxW = f.x + f.tx * ringZ;
       const rzW = f.z + f.tz * ringZ;
       batches.glow.push({
-        x: rxW, y: f.y + clearH - 0.58, z: rzW, yaw, sx: halfSpan * 0.95, sy: 0.18, sz: 0.36, color: ringCol,
+        x: rxW, y: f.y + clearH - 0.58, z: rzW, yaw, sx: halfSpan * 0.72, sy: 0.16, sz: 0.30, color: ringCol,
       });
-      for (const side of [-1, 1]) {
-        const lat = side * (halfSpan - 1.35);
-        batches.glow.push(
-          { x: rxW + f.rx * lat, y: f.y + clearH - 1.45, z: rzW + f.rz * lat, yaw, sx: 1.55, sy: 0.16, sz: 0.28, color: warmCol },
-          { x: f.x + f.rx * (side * (halfSpan - 0.25)), y: f.y + 1.55, z: f.z + f.rz * (side * (halfSpan - 0.25)), yaw, sx: 0.12, sy: 0.14, sz: 2.2, color: ringCol },
-          { x: f.x + f.rx * (side * (halfSpan - 0.28)), y: f.y + 0.42, z: f.z + f.rz * (side * (halfSpan - 0.28)), yaw, sx: 0.08, sy: 0.22, sz: segLen * 0.62, color: ringCol },
-        );
+      if (!isCoolExit) {
+        for (const side of [-1, 1]) {
+          batches.glow.push({
+            x: f.x + f.rx * (side * (halfSpan - 0.18)), y: f.y + 0.62, z: f.z + f.rz * (side * (halfSpan - 0.18)),
+            yaw, sx: 0.08, sy: 0.16, sz: segLen * 0.42, color: glow(P.moltenOrange, RENDER.neonBrightness * 1.1),
+          });
+        }
       }
     }
 
@@ -473,9 +484,11 @@ function addQuarrySumpAndHarbourPier(h: Harbour, batches: CityBatches, route: Ne
 /** Emits all static Kazan steelworks & quarry structures into the shared `Harbour` builder. */
 export function emitKazanStructures(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
   addFoundryYardAndFurnaces(h, batches, route, low);
+  emitClimbRockAndCrusherPipes(h, batches, route, low);
   addOreCrusherHouse(h, batches, route, low);
   addFurnaceSplitStructures(h, batches, route, low);
   addQuarrySumpAndHarbourPier(h, batches, route, low);
+  emitPitHairpinCragsAndReturnPipes(h, batches, route, low);
 }
 
 /**

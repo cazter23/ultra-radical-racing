@@ -8,6 +8,7 @@ import { glow } from '../../track/trackMesh';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
 import type { Harbour } from '../harbourArt';
+import { edgeFrame } from '../cityPlanning';
 import type { DisplayCar } from '../meetCars';
 import { RENDER } from '../renderConfig';
 import { KUROGANE_PALETTE as P } from './kuroganeCommon';
@@ -241,8 +242,8 @@ export interface KuroganeFigure {
   flagger?: boolean;
 }
 
-/** Grandstand spectators & start marshal for gfx=high (empty on gfx=low). */
-export function kuroganeSpectators(low: boolean): KuroganeFigure[] {
+/** Grandstand spectators, start marshal & Touge Overlook Meet photographers/guests for gfx=high (empty on gfx=low). */
+export function kuroganeSpectators(low: boolean, route?: NetworkRoute): KuroganeFigure[] {
   if (low) return [];
   const poses: KuroganeFigure['pose'][] = ['stand', 'cheer', 'film', 'sit', 'lean'];
   const list: KuroganeFigure[] = [
@@ -254,6 +255,34 @@ export function kuroganeSpectators(low: boolean): KuroganeFigure[] {
     for (let k = 0; k < 11; k++) {
       const z = -128 + k * 3.6 + (tier % 2) * 0.9;
       list.push({ x, y, z, yaw: Math.PI / 2, pose: poses[(k + tier * 2) % poses.length] });
+    }
+  }
+  // Overlook car-meet photographers & guests gathered around the open bonnet, vending shelter & lookout rail!
+  const s2 = route?.edgeById('s2CliffGallery');
+  if (s2) {
+    const f = edgeFrame(s2, 232, 0.5, 0.5);
+    const lat = f.rightOuter + 11.5;
+    const cx = f.x + f.rx * lat;
+    const cz = f.z + f.rz * lat;
+    const yaw = Math.atan2(f.tx, f.tz);
+    const meetPeople: readonly [number, number, number, KuroganeFigure['pose']][] = [
+      [-6.8, -1.6, yaw + 0.4, 'film'],
+      [-2.0, -2.2, yaw + 1.1, 'lean'],
+      [0.4, -2.0, yaw - 0.8, 'point'],
+      [4.2, -1.8, yaw + 2.4, 'film'],
+      [6.4, 2.2, yaw + 1.6, 'stand'],
+      [-4.2, 6.2, yaw + 0.2, 'stand'],
+      [1.8, 7.6, yaw - 0.4, 'lean'],
+      [7.8, 7.2, yaw + 0.5, 'film'],
+    ];
+    for (const [du, dLat, pYaw, pose] of meetPeople) {
+      list.push({
+        x: cx + f.tx * du + f.rx * dLat,
+        y: f.y + 0.14,
+        z: cz + f.tz * du + f.rz * dLat,
+        yaw: pYaw,
+        pose,
+      });
     }
   }
   return list;

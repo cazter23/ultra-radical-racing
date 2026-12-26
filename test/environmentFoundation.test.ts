@@ -21,6 +21,12 @@ import {
   type BuildingMassingArchetype,
 } from '../src/render/districtPasses/storefrontKit';
 import { emitRoadsideStrip, isClearOfRouteEnvelope, type RoadsideTheme } from '../src/render/roadsideKit';
+import {
+  groundBiomeSpecFor,
+  GroundMeshBuilder,
+  isGroundContinuityCircuit,
+  triangleIntersectsPolygon2D,
+} from '../src/render/groundContinuityPlan';
 import { SAKURAGI_CANAL_TRACK } from '../src/track/sakuragiCanalDef';
 import { ARASHI_DAM_TRACK } from '../src/track/arashiDamDef';
 
@@ -199,5 +205,85 @@ describe('Phase 1 anti-slop environment foundation', () => {
       expect(intruding, `theme ${theme} had vertices inside road envelope`).toBe(0);
       geometry.dispose();
     }
+  });
+
+  it('opts in only C7/C2/C8 for ground continuity while preserving null fallback for unaffected circuits and showroom', () => {
+    const optedIn = ['sakuragi-canal', 'kurogane-ridge', 'kazan-steelworks'] as const;
+    const baseColors = new Set<number>();
+    const paveColors = new Set<number>();
+    for (const dec of optedIn) {
+      expect(isGroundContinuityCircuit(dec)).toBe(true);
+      const spec = groundBiomeSpecFor(dec);
+      expect(spec).not.toBeNull();
+      baseColors.add(spec!.baseHex);
+      paveColors.add(spec!.pavementBaseHex);
+    }
+    // All three opted-in circuits have distinct base ground & pavement palettes
+    expect(baseColors.size).toBe(3);
+    expect(paveColors.size).toBe(3);
+
+    // Unaffected circuits & showroom (`undefined`) fall back cleanly to legacy floor/pavement
+    for (const dec of ['shinkai-bay', 'arashi-dam', 'yotsuba-metro', 'minato-interchange', 'tatsumi-wangan', undefined] as const) {
+      expect(isGroundContinuityCircuit(dec)).toBe(false);
+      expect(groundBiomeSpecFor(dec)).toBeNull();
+    }
+  });
+
+  it('GroundMeshBuilder rejects protruding triangles crossing cutouts and emits finite soft/curbed surface patches', () => {
+    const canal: readonly (readonly [number, number])[] = [
+      [10, -20],
+      [20, -20],
+      [20, 20],
+      [10, 20],
+    ];
+    // Protruding triangle whose 3 vertices are ALL outside the canal yet spans directly across it!
+    expect(triangleIntersectsPolygon2D(0, 0, 30, -2, 30, 2, canal)).toBe(true);
+    // Triangle cleanly clear on the west bank
+    expect(triangleIntersectsPolygon2D(-15, -5, -2, -5, -2, 5, canal)).toBe(false);
+
+    const b = new GroundMeshBuilder([canal]);
+    // Attempt to add a protruding triangle across the canal -> rejected!
+    expect(b.addTriangle({ x: 0, y: 0, z: 0 }, { x: 30, y: 0, z: -2 }, { x: 30, y: 0, z: 2 }, 0x627c4c)).toBe(false);
+    // Add a valid soft-feathered garden patch & hard-curbed stone yard clear of the canal
+    b.addSurfacePolygon([[-30, -10], [-5, -10], [-5, 10], [-30, 10]], -0.04, 0x627c4c, {
+      featherWidth: 2.0,
+      skirtY: -0.22,
+    });
+    b.addSurfacePolygon([[26, -8], [40, -8], [40, 8], [26, 8]], -0.04, 0xc2b69f, {
+      curbWidth: 0.4,
+      curbHeight: 0.12,
+      skirtY: -0.22,
+    });
+    const geo = b.finish();
+    const pos = geo.attributes.position;
+    expect(pos.count).toBeGreaterThan(24);
+    for (let i = 0; i < pos.count; i += 3) {
+      const ax = pos.getX(i), az = pos.getZ(i);
+      const bx = pos.getX(i + 1), bz = pos.getZ(i + 1);
+      const cx = pos.getX(i + 2), cz = pos.getZ(i + 2);
+      expect(Number.isFinite(ax) && Number.isFinite(pos.getY(i)) && Number.isFinite(az)).toBe(true);
+      expect(triangleIntersectsPolygon2D(ax, az, bx, bz, cx, cz, canal)).toBe(false);
+    }
+    geo.dispose();
+  });
+
+  it('SceneryLots.blockPolygon & tryReserveCluster enforce atomic cluster + access-lane reservations', () => {
+    const route = new NetworkRoute(SAKURAGI_CANAL_TRACK);
+    const h = new Harbour();
+    const lots = new SceneryLots(route, h);
+
+    // Block an irregular water pocket at (-120, -140) and verify interior cells are no longer free
+    lots.blockPolygon([[-130, -150], [-110, -150], [-110, -130], [-130, -130]], 1);
+    expect(lots.free(-120, -140, 2, 2)).toBe(false);
+    expect(lots.free(-140, -140, 4, 4)).toBe(true);
+
+    // Cluster whose access lane runs directly into the blocked polygon is atomically rejected without reserving its body
+    expect(lots.tryReserveCluster(-140, -140, 4, 4, [1, 0], 14, 1.5)).toBe(false);
+    expect(lots.free(-140, -140, 4, 4)).toBe(true);
+
+    // Same cluster with a clear westward access lane succeeds and atomically marks both body & access lane
+    expect(lots.tryReserveCluster(-140, -140, 4, 4, [-1, 0], 10, 1.5)).toBe(true);
+    expect(lots.free(-140, -140, 4, 4)).toBe(false);
+    expect(lots.free(-148, -140, 1, 1)).toBe(false);
   });
 });

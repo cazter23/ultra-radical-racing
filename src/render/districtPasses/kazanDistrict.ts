@@ -11,6 +11,7 @@ import { SceneryLots } from './sceneryLots';
 import { elevations, placePlots } from './districtBuildings';
 import { emitRoadsideStrip, isClearOfRouteEnvelope } from '../roadsideKit';
 import { headingOf, isClearOfAllEdges, KAZAN_SLAG_CONVEYOR_PATH } from './kazanCommon';
+import { emitHeroFaceShovelExcavator } from './kazanScenes';
 
 const steel=0x495463, iron=0x283344, zinc=0xa3abba, orange=0xde5627, gold=0xffaf21;
 const glass=0x294d63, rust=0x8a4834, basalt=0x383c44, oreDark=0x4c352d, coalDark=0x252830;
@@ -398,10 +399,25 @@ function emitQuarryHeroSetpieces(
     polygonSignedDistance(xs, zs, cx, cz) < -(rad + 4) &&
     isClearOfRouteEnvelope(route, cx, pitY + 4.0, cz, rad + 2.0, 26.0);
 
-  // 1. Two colossal Bucket-Wheel Excavators chewing into the iron-ore pit benches
+  // 1. Hero Giant Hydraulic Face-Shovel Excavator loading an awaiting 180-ton Haul Truck + distant Bucket-Wheel Excavator
+  if (pitClear(-264, 342, 16)) {
+    emitHeroFaceShovelExcavator(h, b, -264, 342, 0.72, pitY, low);
+    lots.block(-284, 322, -244, 362);
+  }
+  // Awaiting 180-ton mining haul truck positioned right beneath the face-shovel bucket arc!
+  if (pitClear(-248, 358, 9)) {
+    h.at(-248, 358, -0.82, pitY);
+    h.box(0, 0.16, 0, 16, 0.32, 11, 0x4d4742);
+    haulTruck(h);
+    b.glow.push(
+      { x: -248, y: pitY + 6.9, z: 358, yaw: -0.82, sx: 0.55, sy: 0.45, sz: 0.55, color: glow(0xff8a20, 2.2) },
+    );
+    lots.block(-258, 348, -238, 368);
+  }
+
+  // Distant Bucket-Wheel Excavator chewing into the far south-west pit bench
   const excavators: readonly [number, number, number][] = [
-    [-312, 336, 0.62],
-    [-228, 396, -0.78],
+    [-316, 396, 0.45],
   ];
   for (const [ex, ez, yaw] of excavators) {
     if (!pitClear(ex, ez, 18)) continue;
@@ -650,9 +666,15 @@ function emitKazanRoadsideOverhaul(h: Harbour, b: CityBatches, route: NetworkRou
     }
   };
 
-  // 0. S0 Foundry Straight & S1 Quarry Climb + S2a Crusher Hairpin: continuous industrial foreground + varied halls
+  // 0. S0 Foundry Straight (outside the z = -124..-206 Furnace Hall!), S1 Quarry Climb & S2a Crusher Hairpin
+  const s0 = route.edgeById('s0FoundryStraight');
+  if (s0) {
+    emitRoadsideStrip(h, b, { route, edge: s0, fromU: 14, toU: 112, side: -1, theme: 'industrial', low, spacing: low ? 28 : 20, seed: 71 });
+    emitRoadsideStrip(h, b, { route, edge: s0, fromU: 14, toU: 112, side: 1, theme: 'industrial', low, spacing: low ? 28 : 20, seed: 72 });
+    emitRoadsideStrip(h, b, { route, edge: s0, fromU: 214, toU: s0.length - 14, side: -1, theme: 'industrial', low, spacing: 22, seed: 71 });
+    emitRoadsideStrip(h, b, { route, edge: s0, fromU: 214, toU: s0.length - 14, side: 1, theme: 'industrial', low, spacing: 22, seed: 72 });
+  }
   for (const [edgeId, seedBase] of [
-    ['s0FoundryStraight', 71],
     ['s1QuarryClimb', 73],
     ['s2aCrusherHairpin', 75],
   ] as const) {
@@ -662,18 +684,13 @@ function emitKazanRoadsideOverhaul(h: Harbour, b: CityBatches, route: NetworkRou
     emitRoadsideStrip(h, b, { route, edge: e, fromU: 14, toU: e.length - 14, side: 1, theme: 'industrial', low, spacing: low ? 28 : 20, seed: seedBase + 1 });
   }
   placeIndustrialLandmark('s1QuarryClimb', 58, 1, 2.6, 11.0, 16.0, 9.4, 'rollingMill', 'ROLLING_MILL_04', 0xff7b24);
-  placeIndustrialLandmark('s1QuarryClimb', 112, -1, 2.6, 11.0, 16.0, 9.2, 'cowperStoves', 'BLAST FURNACE', 0xff9a38);
   placeIndustrialLandmark('s2aCrusherHairpin', 44, 1, 2.6, 11.0, 16.0, 9.0, 'railOreYard', 'ORE CRUSHER', 0xffba38);
-  placeIndustrialLandmark('s2aCrusherHairpin', 84, -1, 2.6, 10.5, 16.0, 9.2, 'sphericalGasHolder', 'QUARRY PIT', 0x38e4ff);
 
-  // 1. S5 Pit Hairpin: floodlit Quarry Sump Complex with varied silhouettes!
+  // 1. S5 Pit Hairpin: keep outer side focused on close fractured basalt crags & inner side on Sump Pump station!
   const s5 = route.edgeById('s5PitHairpin');
   if (s5) {
-    emitRoadsideStrip(h, b, { route, edge: s5, fromU: 8, toU: s5.length - 8, side: -1, theme: 'industrial', low, spacing: 18, seed: 81 });
-    emitRoadsideStrip(h, b, { route, edge: s5, fromU: 8, toU: s5.length - 8, side: 1, theme: 'industrial', low, spacing: 18, seed: 82 });
+    emitRoadsideStrip(h, b, { route, edge: s5, fromU: 8, toU: s5.length - 8, side: -1, theme: 'industrial', low, spacing: 22, seed: 81 });
     placeIndustrialLandmark('s5PitHairpin', 34, -1, 2.5, 10.0, 14.0, 8.8, 'controlTower', 'SUMP_PUMP_STATION', 0xff9428);
-    placeIndustrialLandmark('s5PitHairpin', 64, 1, 2.5, 9.5, 14.0, 8.6, 'sphericalGasHolder', 'QUARRY_BENCH_M8', 0xffba38);
-    placeIndustrialLandmark('s5PitHairpin', 94, -1, 2.5, 10.0, 14.0, 8.8, 'railOreYard', 'HAUL_YIELD', 0xff7b24);
   }
 
   // 2. S2b Viaduct Climb: overhead hot-blast pipe bridges + 4 distinct steelworks cathedral halls
@@ -732,13 +749,10 @@ function emitKazanRoadsideOverhaul(h: Harbour, b: CityBatches, route: NetworkRou
     placeIndustrialLandmark('conveyorJump', 364, 1, 2.6, 10.0, 15.0, 8.8, 'railOreYard', 'CRANE_MAX_80T', 0xffba38);
   }
 
-  // 4. S4 Quarry Plunge & S6 Pit Exit Return: full industrial strips + varied steelworks cathedrals along the 550 m return!
+  // 4. S4 Quarry Plunge (keep left pit-side wide open so the mill disappears behind the rim!) & S6 Pit Exit Return
   const s4 = route.edgeById('s4QuarryPlunge');
   if (s4) {
-    emitRoadsideStrip(h, b, { route, edge: s4, fromU: 14, toU: s4.length - 14, side: -1, theme: 'industrial', low, spacing: 20, seed: 89 });
-    emitRoadsideStrip(h, b, { route, edge: s4, fromU: 14, toU: s4.length - 14, side: 1, theme: 'industrial', low, spacing: 20, seed: 90 });
-    placeIndustrialLandmark('s4QuarryPlunge', 96, 1, 2.8, 10.5, 16.0, 8.8, 'sphericalGasHolder', 'QUARRY PIT', 0x38e4ff);
-    placeIndustrialLandmark('s4QuarryPlunge', 180, -1, 2.8, 10.5, 16.0, 8.8, 'controlTower', 'QUARRY_BENCH_M8', 0xff9428);
+    emitRoadsideStrip(h, b, { route, edge: s4, fromU: 14, toU: s4.length - 14, side: 1, theme: 'industrial', low, spacing: 26, seed: 90 });
   }
   const s6 = route.edgeById('s6PitExitReturn');
   if (s6) {
@@ -750,13 +764,13 @@ function emitKazanRoadsideOverhaul(h: Harbour, b: CityBatches, route: NetworkRou
     placeIndustrialLandmark('s6PitExitReturn', 460, -1, 2.8, 12.0, 20.0, 9.4, 'railOreYard', 'STEEL_COIL_YARD', 0xff9a38);
   }
 
-  // 5. High-mast warm sodium dusk stadium floodlight towers lining the quarry plunge, hairpin & return straight
-  //    so silhouettes pop dramatically against the twilight sky while filling foreground prop cadence.
+  // 5. High-mast warm sodium dusk stadium floodlight towers (skipped inside the z=-124..-206 Furnace Hall!)
   const mastStep = low ? 48 : 30;
   for (const edgeId of ['s0FoundryStraight', 's1QuarryClimb', 's2aCrusherHairpin', 's4QuarryPlunge', 's5PitHairpin', 's6PitExitReturn'] as const) {
     const e = route.edgeById(edgeId);
     if (!e) continue;
     for (let u = 18; u <= e.length - 14; u += mastStep) {
+      if (edgeId === 's0FoundryStraight' && u >= 116 && u <= 214) continue;
       const f = edgeFrame(e, u, 0.56, 0.56);
       const yaw = headingOf(f.tx, f.tz);
       for (const side of [-1, 1] as const) {

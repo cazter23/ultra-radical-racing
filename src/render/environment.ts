@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { RENDER } from './renderConfig';
-import { LOOK_PRESETS, type LookPresetId } from './lookPresets';
+import { resolveTrackLookPreset, resolveTrackSkyAccent, type LookPresetId } from './lookPresets';
 import type { DrivingRoute } from '../track/DrivingRoute';
+import type { CityDecorator } from '../track/route';
 import { NetworkRoute } from '../track/NetworkRoute';
+import { cityDecoratorFor } from '../tracks/registry';
 import { buildCity, rebuildCity, refreshCityMaterials, seeded } from './city';
 import { buildHorizonBackdrop } from './horizonBackdrop';
+import { createCircuitGroundMaterial } from './groundMaterial';
 import { refreshPostFx } from './postfx';
 import { refreshTrackMaterials } from '../track/trackMesh';
 import { refreshCarMaterials } from '../car/carMesh';
@@ -58,7 +61,7 @@ export function groundTexture() {
  * Gives glossy cars, dark windscreens, brushed steel and satin asphalt crisp daytime sky reflections
  * with zero extra draw calls and zero shadow-map overhead.
  */
-function buildSkyEnvTexture() {
+function buildSkyEnvTexture(decorator?: CityDecorator) {
   const w = 512;
   const h = 256;
   const c = document.createElement('canvas');
@@ -116,15 +119,10 @@ function buildSkyEnvTexture() {
     x += bw;
   }
 
-  // Smooth city-neon horizon bands at dusk/night so glossy car paint, glass & puddles sheen cleanly without specular flicker.
+  // Smooth city-neon / track-local horizon bands at dusk/night so glossy car paint, glass & puddles sheen cleanly.
   if (nightK > 0.15) {
     const neonRnd = seeded(4029);
-    const palette: [number, number, number][] = [
-      [0, 225, 255],   // electric cyan
-      [255, 36, 136],  // hot magenta
-      [255, 165, 64],  // warm sodium amber
-      [48, 124, 255],  // electric blue
-    ];
+    const palette = resolveTrackSkyAccent(decorator).envNeonPalette;
     for (let i = 0; i < 18; i++) {
       const [r, gr, b] = palette[i % palette.length];
       const sx = neonRnd() * w;
@@ -174,6 +172,7 @@ function buildSkyEnvTexture() {
 
 interface EnvState {
   scene: THREE.Scene;
+  decorator?: CityDecorator;
   cx: number;
   cz: number;
   hemi: THREE.HemisphereLight;
@@ -188,6 +187,8 @@ interface EnvState {
     uSunGlow: { value: number };
     uCloudAmount: { value: number };
     uNightGlow: { value: number };
+    uNightHorizonA: { value: THREE.Color };
+    uNightHorizonB: { value: THREE.Color };
   };
   envTex: THREE.CanvasTexture;
 }
@@ -260,7 +261,10 @@ export function buildEnvironment(
   scene.add(sun);
   scene.add(sun.target);
 
-  const envTex = buildSkyEnvTexture();
+  const decorator = track instanceof NetworkRoute ? cityDecoratorFor(track.definition) : undefined;
+  const skyAccent = resolveTrackSkyAccent(decorator);
+
+  const envTex = buildSkyEnvTexture(decorator);
   scene.environment = envTex;
   scene.environmentIntensity = RENDER.envIntensity;
 
@@ -274,6 +278,8 @@ export function buildEnvironment(
     uSunGlow: { value: RENDER.sunGlow },
     uCloudAmount: { value: RENDER.cloudAmount },
     uNightGlow: { value: RENDER.nightGlow },
+    uNightHorizonA: { value: new THREE.Color(...skyAccent.nightHorizonA) },
+    uNightHorizonB: { value: new THREE.Color(...skyAccent.nightHorizonB) },
   };
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(3000, 32, 16),
@@ -301,6 +307,8 @@ export function buildEnvironment(
         uniform float uSunGlow;
         uniform float uCloudAmount;
         uniform float uNightGlow;
+        uniform vec3 uNightHorizonA;
+        uniform vec3 uNightHorizonB;
         varying vec3 vP;
 
         float hash21(vec2 p) {
@@ -338,11 +346,11 @@ export function buildEnvironment(
           // Below horizon softly matches fog/haze
           c = mix(uHorizon * 0.92, c, smoothstep(-0.08, 0.02, dir.y));
 
-          // Subtle coastal city horizon skyglow at night (teal-cyan + soft magenta bounce)
+          // Subtle track-local horizon skyglow at dusk/night
           if (uNightGlow > 0.01) {
             float cityGlow = exp(-max(dir.y, 0.0) * 11.0) * smoothstep(-0.08, 0.02, dir.y) * uNightGlow;
             float azWave = 0.5 + 0.5 * sin(atan(dir.x, dir.z) * 3.0);
-            c += mix(vec3(0.04, 0.24, 0.30), vec3(0.22, 0.06, 0.18), azWave) * cityGlow * 0.55;
+            c += mix(uNightHorizonA, uNightHorizonB, azWave) * cityGlow * 0.55;
           }
 
           // Sun/moon disc + atmospheric Mie glow
@@ -382,25 +390,34 @@ export function buildEnvironment(
   sky.frustumCulled = false;
   scene.add(sky);
 
-  // Daytime paved urban ground beyond the road and pavements.
+  // Ground plane beyond the road and pavements: opted-in circuits use a biome-local procedural
+  // surface with two-scale world-space variation; all other routes keep the legacy urban floor.
   if (!options?.skipGround && track) {
-    const ground = groundTexture();
-    ground.repeat.set(6000 / 24, 6000 / 24);
-    const floor = new THREE.Mesh(
-      floorGeometry(track, cx, cz),
-      new THREE.MeshStandardMaterial({
+    const circuitGround = createCircuitGroundMaterial(decorator, RENDER.gfxPreset === 'low');
+    let floorMat: THREE.MeshStandardMaterial;
+    if (circuitGround) {
+      floorMat = circuitGround.material;
+    } else {
+      const ground = groundTexture();
+      ground.repeat.set(6000 / 24, 6000 / 24);
+      floorMat = new THREE.MeshStandardMaterial({
         map: ground,
         roughness: 0.92,
         metalness: 0.02,
         polygonOffset: true,
         polygonOffsetFactor: 1,
         polygonOffsetUnits: 1,
-      }),
-    );
+      });
+    }
+    const floor = new THREE.Mesh(floorGeometry(track, cx, cz), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(cx, -0.15, cz);
     floor.receiveShadow = true;
     floor.userData.noShadowCast = true;
+    if (circuitGround) {
+      floor.userData.disposeMaterial = true;
+      floor.onBeforeRender = circuitGround.syncUniforms;
+    }
     scene.add(floor);
   }
 
@@ -409,7 +426,7 @@ export function buildEnvironment(
     scene.add(buildHorizonBackdrop(track, cx, cz, RENDER.gfxPreset === 'low'));
   }
 
-  env = { scene, cx, cz, hemi, sun, sky, skyUniforms, envTex };
+  env = { scene, decorator, cx, cz, hemi, sun, sky, skyUniforms, envTex };
   // Flat routes always get the city; a NetworkRoute only with `presentation: 'city'` (C1a-4). 'fixture' stays bare.
   if (!options?.skipCity && track && (!(track instanceof NetworkRoute) || track.definition.presentation === 'city')) {
     buildCity(scene, track);
@@ -450,8 +467,11 @@ export function refreshEnvironment() {
   skyUniforms.uNightGlow.value = RENDER.nightGlow;
 
   scene.environmentIntensity = RENDER.envIntensity;
+  const skyAccent = resolveTrackSkyAccent(env.decorator);
+  skyUniforms.uNightHorizonA.value.setRGB(...skyAccent.nightHorizonA);
+  skyUniforms.uNightHorizonB.value.setRGB(...skyAccent.nightHorizonB);
   // Rebuild tiny 256×128 sky reflection map so live sky/preset changes update car & road reflections cleanly.
-  const nextEnv = buildSkyEnvTexture();
+  const nextEnv = buildSkyEnvTexture(env.decorator);
   env.envTex.dispose();
   env.envTex = nextEnv;
   scene.environment = nextEnv;
@@ -467,7 +487,7 @@ export function applyLookPreset(
   renderer?: THREE.WebGLRenderer,
   bloom?: UnrealBloomPass,
 ) {
-  const preset = LOOK_PRESETS[presetId];
+  const preset = resolveTrackLookPreset(presetId, env?.decorator);
   RENDER.lookPreset = presetId;
   Object.assign(RENDER, preset);
   if (renderer) renderer.toneMappingExposure = RENDER.exposure;

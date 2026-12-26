@@ -242,16 +242,18 @@ export function buildHorizonBackdrop(
   const skyMin = Math.max(bounds.maxR + 280, 860);
   const mtnMin = Math.max(bounds.maxR + 460, 1180);
 
+  const trackDef = trackDefForRoute(track);
+  const isKurogane = trackDef?.id === 'c2-kurogane-ridge';
   if (profile === 'oldTown') {
-    // C7 Sakuragi: continuous surrounding Japanese city fabric ring + soft distant mountain foothills
-    const count = low ? 84 : 165;
+    // C7 Sakuragi: low stepped tile-roof town fabric + layered spring wooded hills (no tall commercial slab wall)
+    const count = low ? 72 : 140;
     appendSkylineRing(
-      pos, norm, col, idx, bounds, cx, cz, skyMin, skyMin + 420, count, 18, 56, 71,
-      [0x8f877d, 0x9e7d6c, 0x76838d, 0xa89b89, 0x67727d, 0x866d5e],
+      pos, norm, col, idx, bounds, cx, cz, skyMin, skyMin + 380, count, 10, 28, 71,
+      [0x9e9282, 0xa88a78, 0x7e8386, 0xb0a390, 0x6f757a, 0x947968],
     );
     appendMountainRing(
-      pos, norm, col, idx, cx, cz, Math.max(mtnMin, 1280), Math.max(mtnMin, 1280) + 600, -4, 65, 165, low ? 48 : 84, 73,
-      new THREE.Color(0x6d7f8b), new THREE.Color(0x8899a4),
+      pos, norm, col, idx, cx, cz, Math.max(mtnMin - 60, 1200), Math.max(mtnMin - 60, 1200) + 560, -4, 72, 178, low ? 48 : 84, 73,
+      new THREE.Color(0x5b7668), new THREE.Color(0x829c8a),
     );
   } else if (profile === 'harbour') {
     // C3 Minato & C6 Tatsumi: inland urban skyline + across-the-bay distant port silhouettes + far foothills
@@ -275,26 +277,29 @@ export function buildHorizonBackdrop(
       (a) => Math.cos(a) > 0.45,
     );
   } else if (profile === 'mountainCanyon') {
-    // C2 Kurogane & C4 Arashi: layered outer mountain range sealing every valley & ridge gap
+    // C2 Kurogane (open coastal sea east/southeast + separated distant peaks) vs C4 Arashi (full alpine ring)
     const nearMtn = Math.max(bounds.maxR + 360, 1020);
+    const seaOpen = isKurogane ? (a: number) => Math.cos(a) > 0.25 && Math.sin(a) > -0.55 : undefined;
     appendMountainRing(
-      pos, norm, col, idx, cx, cz, nearMtn, nearMtn + 500, -8, 95, 220, low ? 52 : 92, 41,
-      new THREE.Color(0x3a465c), new THREE.Color(0x55647c),
+      pos, norm, col, idx, cx, cz, nearMtn, nearMtn + 500, -8, isKurogane ? 88 : 95, isKurogane ? 215 : 220, low ? 52 : 92, 41,
+      new THREE.Color(isKurogane ? 0x26384c : 0x3a465c), new THREE.Color(isKurogane ? 0x456078 : 0x55647c),
+      seaOpen,
     );
     appendMountainRing(
-      pos, norm, col, idx, cx, cz, nearMtn + 440, nearMtn + 1060, -10, 135, 295, low ? 44 : 76, 47,
-      new THREE.Color(0x2f3b52), new THREE.Color(0x4b5874),
+      pos, norm, col, idx, cx, cz, nearMtn + 440, nearMtn + 1060, -10, isKurogane ? 145 : 135, isKurogane ? 315 : 295, low ? 44 : 76, 47,
+      new THREE.Color(isKurogane ? 0x1e2e42 : 0x2f3b52), new THREE.Color(isKurogane ? 0x3f5a75 : 0x4b5874),
+      isKurogane ? (a: number) => Math.cos(a) > 0.45 && Math.sin(a) > -0.35 : undefined,
     );
   } else if (profile === 'industrialBasin') {
-    // C8 Kazan: outer dark basalt mesa rim + distant refinery/steelworks silhouettes
+    // C8 Kazan: outer smoke-darkened basalt mesa rim + distant refinery/blast-furnace silhouettes
     appendSkylineRing(
-      pos, norm, col, idx, bounds, cx, cz, Math.max(skyMin, 920), Math.max(skyMin, 920) + 360, low ? 48 : 96, 20, 68, 81,
-      [0x464e5a, 0x5d453d, 0x3b4450, 0x6c5548],
+      pos, norm, col, idx, bounds, cx, cz, Math.max(skyMin, 920), Math.max(skyMin, 920) + 360, low ? 48 : 96, 22, 74, 81,
+      [0x3a373d, 0x543931, 0x302e34, 0x62463a],
     );
     const kazMtn = Math.max(mtnMin, 1240);
     appendMountainRing(
-      pos, norm, col, idx, cx, cz, kazMtn, kazMtn + 680, -10, 95, 230, low ? 48 : 84, 83,
-      new THREE.Color(0x303644), new THREE.Color(0x4a4c5e),
+      pos, norm, col, idx, cx, cz, kazMtn, kazMtn + 680, -10, 95, 235, low ? 48 : 84, 83,
+      new THREE.Color(0x282328), new THREE.Color(0x473636),
     );
   } else {
     // C1 Shinkai & C5 Yotsuba: outer metropolitan skyline belt + far coastal foothills

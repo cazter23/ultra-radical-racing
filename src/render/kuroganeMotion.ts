@@ -333,6 +333,38 @@ export function createKuroganeMotionRig(group: THREE.Group, route: NetworkRoute,
     group.add(lighthouseBeam);
   }
 
+  // 9. Drifting Silver Sea Mist below the ridge roads & beneath `s5BridgeJump` (High only; leaves road decks clear!)
+  let seaMist: THREE.InstancedMesh | null = null;
+  const mistSeeds: readonly { x: number; y: number; z: number; sx: number; sz: number; yaw: number; speed: number }[] = [
+    // Valley below `s1ViaductClimb` / `s2CliffGallery` (`y = 3.2..5.5 m`, well below `y = 14 m` road!)
+    { x: -165, y: 3.6, z: -335, sx: 68, sz: 34, yaw: 0.25, speed: 1.8 },
+    { x: -295, y: 4.8, z: -368, sx: 76, sz: 38, yaw: -0.18, speed: 1.4 },
+    { x: -410, y: 5.2, z: -340, sx: 72, sz: 36, yaw: 0.32, speed: 1.6 },
+    // Between western ridges below `s3aRidgeClimb` / S4 switchbacks
+    { x: -468, y: 4.4, z: -185, sx: 56, sz: 32, yaw: 0.12, speed: 1.5 },
+    // Floating silver cloud-mist sheets strictly BELOW `s5BridgeJump` (`y = 2.6..4.4 m`, leaving ferry hole clear!)
+    { x: -348, y: 3.8, z: 46, sx: 78, sz: 44, yaw: 0.4, speed: 2.1 },
+    { x: -190, y: 4.2, z: 184, sx: 84, sz: 48, yaw: -0.22, speed: 1.9 },
+    { x: -362, y: 4.4, z: 198, sx: 82, sz: 46, yaw: 0.18, speed: 1.7 },
+  ];
+  if (!low) {
+    const mistGeo = new THREE.PlaneGeometry(1, 1);
+    mistGeo.rotateX(-Math.PI * 0.5);
+    const mistMat = new THREE.MeshBasicMaterial({
+      color: 0xb8cfe0,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    seaMist = new THREE.InstancedMesh(mistGeo, mistMat, mistSeeds.length);
+    seaMist.name = 'Kurogane Silver Sea Mist';
+    seaMist.userData.disposeMaterial = true;
+    seaMist.userData.noShadowCast = true;
+    seaMist.frustumCulled = false;
+    group.add(seaMist);
+  }
+
   const scratchPos = new THREE.Vector3();
   const scratchObj = new THREE.Object3D();
 
@@ -406,10 +438,26 @@ export function createKuroganeMotionRig(group: THREE.Group, route: NetworkRoute,
       const rz = i === 1 ? 26 : 38;
       scratchObj.position.set(cx + Math.cos(a) * rx, 26 + i * 3 + Math.sin(time * 1.8 + i) * 0.7, cz + Math.sin(a) * rz);
       scratchObj.rotation.set(0.08, Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz), -0.06);
+      scratchObj.scale.set(1, 1, 1);
       scratchObj.updateMatrix();
       drones.setMatrixAt(i, scratchObj.matrix);
     }
     drones.instanceMatrix.needsUpdate = true;
+
+    // Slowly drifting silver sea mist hovering below the ridge roads & bridge deck
+    if (seaMist) {
+      for (let i = 0; i < mistSeeds.length; i++) {
+        const ms = mistSeeds[i];
+        const driftX = Math.sin(time * 0.14 * ms.speed + i * 1.3) * 14.0;
+        const driftZ = Math.cos(time * 0.11 * ms.speed + i * 0.9) * 9.0;
+        scratchObj.position.set(ms.x + driftX, ms.y + Math.sin(time * 0.25 + i) * 0.28, ms.z + driftZ);
+        scratchObj.rotation.set(0, ms.yaw, 0);
+        scratchObj.scale.set(ms.sx, 1, ms.sz);
+        scratchObj.updateMatrix();
+        seaMist.setMatrixAt(i, scratchObj.matrix);
+      }
+      seaMist.instanceMatrix.needsUpdate = true;
+    }
   }
 
   update(0);

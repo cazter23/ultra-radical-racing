@@ -12,7 +12,7 @@ export type HarbourSurfaceTheme =
   | 'sakuragi'
   | 'kazan';
 
-export type TerrainSurfaceTheme = 'arashi' | 'kurogane' | 'kazan';
+export type TerrainSurfaceTheme = 'arashi' | 'kurogane' | 'kazan' | 'sakuragi';
 
 /** Common 3D value noise & screen-space derivative normal perturbation (Mikkelsen bump, zero texture reads). */
 export const URR_SURFACE_GLSL_COMMON = /* glsl */ `
@@ -137,8 +137,10 @@ export function harbourBlankTileColorChunk(opts: {
         urrBumpStrength = ${low ? '0.0' : '0.15'};
       } else if (vPbr.x >= 0.82) {
         // Masonry brick / weathered concrete formwork / plaster stucco
-        float isReddish = smoothstep(0.06, 0.22, diffuseColor.r - diffuseColor.b);
+        float isReddish = smoothstep(0.06, 0.22, diffuseColor.r - diffuseColor.g);
+        float isPalePlaster = smoothstep(0.48, 0.68, diffuseColor.g) * smoothstep(0.38, 0.58, diffuseColor.b);
         float brickWeight = clamp(${masonryBias} * 0.65 + isReddish * 0.85, 0.0, 1.0) * wallMask;
+        ${theme === 'sakuragi' ? 'brickWeight *= (1.0 - isPalePlaster * 0.96);' : ''}
         // Running-bond masonry courses
         float bRow = wp.y * 2.4;
         float bCol = horiz * 1.2 + mod(floor(bRow), 2.0) * 0.5;
@@ -200,14 +202,18 @@ export function terrainSurfaceColorChunk(opts: {
     theme === 'arashi'
       ? 'vec3(0.14, 0.22, 0.15)' // alpine moss & pine duff on mountain shelves
       : theme === 'kurogane'
-        ? 'vec3(0.11, 0.20, 0.14)' // coastal volcanic scrub grass
-        : 'vec3(0.24, 0.17, 0.13)'; // iron-ore scree & quarry dust
+        ? 'vec3(0.13, 0.21, 0.14)' // coastal mossy soil & volcanic scrub grass
+        : theme === 'sakuragi'
+          ? 'vec3(0.32, 0.42, 0.22)' // warm sunlit spring meadow & garden moss
+          : 'vec3(0.24, 0.17, 0.13)'; // iron-ore scree & quarry dust
   const strataTint =
     theme === 'kazan'
       ? 'vec3(0.28, 0.18, 0.14)'
       : theme === 'arashi'
         ? 'vec3(0.24, 0.26, 0.34)'
-        : 'vec3(0.16, 0.21, 0.28)';
+        : theme === 'sakuragi'
+          ? 'vec3(0.42, 0.37, 0.30)'
+          : 'vec3(0.16, 0.21, 0.28)';
 
   return /* glsl */ `
   float urrSurfH = 0.0;
@@ -226,6 +232,7 @@ export function terrainSurfaceColorChunk(opts: {
     // Slope-aware blending: steep cliffs show striated fractured rock; flatter shelves gather scrub/scree
     float cliffMask = smoothstep(0.76, 0.42, wn.y);
     float shelfMask = smoothstep(0.62, 0.88, wn.y) * (1.0 - isFoliage);
+    ${theme === 'sakuragi' ? 'float isWarmStone = smoothstep(0.45, 0.62, diffuseColor.r) * (1.0 - smoothstep(0.02, 0.09, diffuseColor.g - diffuseColor.r)); shelfMask *= (1.0 - isWarmStone * 0.88);' : ''}
     vec3 rockCol = mix(diffuseColor.rgb * 0.72, diffuseColor.rgb * 1.14, strataBand);
     rockCol = mix(rockCol, ${strataTint}, (1.0 - strataBand) * 0.28 * cliffMask);
     rockCol *= 0.80 + 0.32 * crack + (fine - 0.5) * 0.14;

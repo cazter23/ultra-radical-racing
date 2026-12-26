@@ -141,6 +141,30 @@ function heritage(c:Pen,label:string) {
   }
 }
 
+function drawStallBoard(c: Pen, titleJp: string, titleEn: string, price: string, dye: string): void {
+  c.fillStyle = '#3b241a';
+  c.fillRect(0, 0, 512, 256);
+  c.fillStyle = '#f6ebd2';
+  c.fillRect(14, 14, 484, 228);
+  c.strokeStyle = dye;
+  c.lineWidth = 10;
+  c.strokeRect(24, 24, 464, 208);
+  c.fillStyle = dye;
+  c.fillRect(32, 32, 118, 192);
+  c.fillStyle = '#fff8e8';
+  c.textAlign = 'center';
+  c.font = 'bold 52px "Yu Mincho", serif';
+  c.fillText(titleJp.slice(0, 2), 91, 118, 102);
+  c.fillText(titleJp.slice(2), 91, 186, 102);
+  c.fillStyle = '#241812';
+  c.font = 'bold 58px "Yu Mincho", serif';
+  c.fillText(titleEn, 318, 122, 300);
+  c.fillStyle = dye;
+  c.font = 'bold 34px "Yu Gothic", sans-serif';
+  c.fillText(price, 318, 188, 300);
+  c.textAlign = 'start';
+}
+
 function drawSakuragiTile(c: Pen, label: string): void {
   if (/^(FRONT|UPPER|BOARD)_/.test(label)) return heritage(c,label);
   if (isStreetTile(label)) return paintStreetTile(c, label);
@@ -153,6 +177,10 @@ function drawSakuragiTile(c: Pen, label: string): void {
     drawClockDial(c);
     return;
   }
+  if (label === 'STALL_YAKITORI') return drawStallBoard(c, '焼鳥屋台', 'YAKITORI', '炭火焼  ¥350', '#b83728');
+  if (label === 'STALL_DANGO') return drawStallBoard(c, '花見団子', 'HANAMI DANGO', '三色団子  ¥280', '#c85a72');
+  if (label === 'STALL_RAMEN') return drawStallBoard(c, '桜木麺', 'OLD TOWN RAMEN', '醤油拉麺  ¥700', '#2b4a68');
+  if (label === 'STALL_TAIYAKI') return drawStallBoard(c, '鯛焼処', 'TAIYAKI', '十勝小豆  ¥250', '#b56e28');
   const tiles: Record<string, [string, string, string, string, string, string]> = {
     SAKURAGI_START: ['#1e2b33', '#ff785a', 'SAKURAGI OLD TOWN', '#fff6e3', 'TRAM AVENUE  //  桜木旧市街', '#3ce0cf'],
     MARKET_LEFT: ['#0f3033', '#22c9b8', '<<< CANAL BANK', '#7ef5e8', '14M WIDE SEAWALL  //  OPEN SWEEP', '#fff5e0'],

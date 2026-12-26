@@ -75,6 +75,72 @@ export class SceneryLots {
     return true;
   }
 
+  /** Rasterizes an arbitrary 2D XZ polygon (water basin, canal, quarry pit) into the 2 m occupancy grid. */
+  blockPolygon(poly: readonly (readonly [number, number])[], pad = 0): void {
+    if (poly.length < 3) return;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const [x, z] of poly) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+    }
+    const i0 = Math.max(0, cell(minX - pad));
+    const i1 = Math.min(width - 1, cell(maxX + pad));
+    const j0 = Math.max(0, cell(minZ - pad));
+    const j1 = Math.min(width - 1, cell(maxZ + pad));
+    for (let j = j0; j <= j1; j++) {
+      const z = (j - width / 2) * 2 + 1;
+      for (let i = i0; i <= i1; i++) {
+        const x = (i - width / 2) * 2 + 1;
+        let inside = false;
+        for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) {
+          const [xa, za] = poly[a];
+          const [xb, zb] = poly[b];
+          if ((za > z) !== (zb > z) && x < ((xb - xa) * (z - za)) / (zb - za) + xa) inside = !inside;
+        }
+        if (inside) {
+          if (pad <= 0) this.occupied[j * width + i] = 1;
+          else this.block(x - pad, z - pad, x + pad, z + pad);
+        }
+      }
+    }
+  }
+
+  /**
+   * Atomically checks and reserves a whole cluster footprint plus an optional access path.
+   * Rejects the entire cluster if any part does not fit (never shrinks objects to fit).
+   */
+  tryReserveCluster(
+    cx: number,
+    cz: number,
+    halfW: number,
+    halfD: number,
+    accessDir?: readonly [number, number],
+    accessLen = 0,
+    accessHalfW = 1.5,
+  ): boolean {
+    if (!this.free(cx, cz, halfW, halfD)) return false;
+    if (accessDir && accessLen > 0) {
+      const dl = Math.hypot(accessDir[0], accessDir[1]) || 1;
+      const dx = accessDir[0] / dl;
+      const dz = accessDir[1] / dl;
+      for (let u = 2; u <= accessLen; u += 2) {
+        if (!this.free(cx + dx * u, cz + dz * u, accessHalfW, accessHalfW)) return false;
+      }
+    }
+    this.block(cx - halfW, cz - halfD, cx + halfW, cz + halfD);
+    if (accessDir && accessLen > 0) {
+      const dl = Math.hypot(accessDir[0], accessDir[1]) || 1;
+      const dx = accessDir[0] / dl;
+      const dz = accessDir[1] / dl;
+      for (let u = 2; u <= accessLen; u += 2) {
+        this.block(cx + dx * u - accessHalfW, cz + dz * u - accessHalfW, cx + dx * u + accessHalfW, cz + dz * u + accessHalfW);
+      }
+    }
+    return true;
+  }
+
   distance(x:number,z:number) {
     let best = Infinity;
     for (const p of this.samples) best = Math.min(best,(x-p.x)**2+(z-p.z)**2);

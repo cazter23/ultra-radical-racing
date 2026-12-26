@@ -84,9 +84,12 @@ export function applySakuragiDistrictPass(ctx: Ctx): void {
     if (b.cx < -290 || b.cx > 550 || b.cz < -760 || b.cz > 400) continue;
     if (area.suppressRects.some(r => footprintTouchesRect(b, r, 2))) continue;
     if (nearSunken(b.cx, b.cz)) continue;
+    // Keep Pagoda wooded hill & its sightline corridor from J1/S1 and S6 Canal Return free of generic modern boxes
+    if (b.cx >= 16 && b.cx <= 104 && b.cz >= -428 && b.cz <= -265) continue;
+    // Keep rooftop panorama between canalOverpass and s5DrawbridgeJump clear of tall modern blocks
+    if (b.cx >= 120 && b.cx <= 290 && b.cz >= -130 && b.cz <= 40 && b.h > 11.5) continue;
 
-
-    let h = Math.min(b.h, 24);
+    let h = Math.min(b.h, 15.5);
     for (const cap of area.heightCaps) {
       if (footprintTouchesRect(b, cap)) {
         h = Math.min(h, Math.max(6.5, cap.maxH - 1.5));
@@ -99,15 +102,16 @@ export function applySakuragiDistrictPass(ctx: Ctx): void {
 
   plan.buildings = kept;
 
-  // Compose a crisp distance-capped outer skyline (<= 14 sunlit urban towers >= 40 m off-road)
+  // Keep outer skyline restrained & heritage-scaled (<= 5 low mid-rise roofs, zero tall modern glass slabs)
   const band = area.skylineBand;
   const rng = seededRandom(0x53414b55);
   let added = 0;
-  for (let tries = 0; tries < 280 && added < 14; tries++) {
+  for (let tries = 0; tries < 240 && added < 5; tries++) {
     const x = band.minX + 20 + rng() * (band.maxX - band.minX - 40);
     const z = band.minZ + 20 + rng() * (band.maxZ - band.minZ - 40);
-    // Keep inner canal basin & Tram Depot sightline open
+    // Keep inner canal basin, Pagoda hill & Tram Depot sightline completely open
     if (x > -245 && x < 185 && z > -40 && z < 345) continue;
+    if (x > -20 && x < 145 && z > -460 && z < -240) continue;
     if (roads.clearance(x, z, 44) < 40) continue;
 
     const w = 18 + rng() * 14;
@@ -115,7 +119,7 @@ export function applySakuragiDistrictPass(ctx: Ctx): void {
     const yaw = rng() < 0.5 ? 0 : Math.PI * 0.5;
     const ax = Math.sin(yaw);
     const az = Math.cos(yaw);
-    const h = band.minH + rng() * (band.maxH - band.minH);
+    const h = Math.min(26, band.minH * 0.72 + rng() * 8);
 
     const candidate: PlannedBuilding = {
       kind: 'building',
@@ -152,10 +156,10 @@ export function applySakuragiDistrictPass(ctx: Ctx): void {
 export function pruneSakuragiProps(ctx: Ctx): void {
   if (!ctx.route.definition.sakuragiArea) return;
   ctx.plan.props = ctx.plan.props.filter(p => {
-    if (p.kind === 'palm' || p.kind === 'chevron') return false;
-    // Keep S0 West parallel tramway belt clear of sidewalk props
+    // Strip all generic street trees, palms, chevrons & shelters (C7 uses cohesive sculpted Japanese instanced foliage)
+    if (p.kind === 'palm' || p.kind === 'chevron' || p.kind === 'shelter' || p.kind === 'tree') return false;
     if (p.x >= -20 && p.x <= -8 && p.z >= -205 && p.z <= -8) return false;
-    // Keep S2 Market Arcade corridor clear of tall trees colliding with sun-canopy
+    // Keep S2 Market Arcade corridor clear of tall trees colliding with lantern & cloth canopy
     if (p.x >= 145 && p.x <= 255 && p.z >= -535 && p.z <= -345) return false;
     // Keep Main Canal basin (x = 18..58, z = -30..155) clear of random street props
     if (p.x >= 18 && p.x <= 58 && p.z >= -30 && p.z <= 155) return false;

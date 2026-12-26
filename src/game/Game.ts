@@ -20,7 +20,7 @@ import { cityMotionSystem } from '../render/cityMotion';
 import { getLoadedCircuitArtPlugin, loadCircuitArtPlugin } from '../render/circuitArtRegistry';
 import { cityMotionState, cityCrowdState, disposeCityBuild } from '../render/city';
 import { buildEnvironment, disposeEnvironment } from '../render/environment';
-import { LOOK_PRESETS } from '../render/lookPresets';
+import { resolveTrackLookPreset } from '../render/lookPresets';
 import { createPostFx } from '../render/postfx';
 import { RENDER } from '../render/renderConfig';
 import { spatialChunkRoadGroup } from '../render/spatialChunk';
@@ -224,8 +224,9 @@ export class Game {
     const configSnapshot = snapshotRuntimeConfig();
     try {
       const look = setup.look ?? 'night';
+      const trackDef = getTrackDef(setup.trackId);
       RENDER.lookPreset = look;
-      Object.assign(RENDER, LOOK_PRESETS[look]);
+      Object.assign(RENDER, resolveTrackLookPreset(look, trackDef.cityDecorator));
       onStage?.('road');
       const track = buildRoad(scene, setup.trackId);
       await yieldFrame();
@@ -285,7 +286,7 @@ export class Game {
       if (!prepared) {
         const look = setup.look ?? 'night';
         RENDER.lookPreset = look;
-        Object.assign(RENDER, LOOK_PRESETS[look]);
+        Object.assign(RENDER, resolveTrackLookPreset(look, trackDef.cityDecorator));
       }
       const track = prepared ?? buildRoad(scene, setup.trackId);
       if (!prepared) buildEnvironment(scene, track);

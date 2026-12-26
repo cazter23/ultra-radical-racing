@@ -30,8 +30,18 @@ export const KAZAN_PALETTE = {
   // Foundry control glazing
   smokedGlass: 0x1a2d40,
   warmWindow: 0xf4bf68,
-  // Dusk lighting accents (molten furnace orange/amber primary + restrained cyan jump/telemetry)
+  // Dusk lighting accents (molten furnace yellow-white -> orange primary + restrained cyan jump/telemetry)
+  moltenWhite: 0xfff0b8,
   moltenOrange: 0xff6a1a,
+  furnaceBounce: 0x9e4b22,
+  ashBasalt: 0x454952,
+  compactedEarth: 0x35373d,
+  ballastDark: 0x484b54,
+  stainedConcrete: 0x5c5e63,
+  haulDust: 0x6f6356,
+  tyreRut: 0x2d2e33,
+  cooledCrust: 0x2a272a,
+  spoilHeap: 0x4e4642,
   sodiumAmber: 0xffa63a,
   sodiumWarm: 0xffc86e,
   cyanTelemetry: 0x38e4ff,
@@ -59,9 +69,27 @@ export function registerKazanSurfaces(h: Harbour): void {
   h.surface(P.galvSteel, 0.36, 0.72);
   h.surface(P.hazardYellow, 0.60, 0.16);
   h.surface(P.craneOrange, 0.52, 0.38);
+  h.surface(P.furnaceBounce, 0.62, 0.42);
+  h.surface(P.ashBasalt, 0.94, 0.03);
+  h.surface(P.compactedEarth, 0.95, 0.03);
+  h.surface(P.ballastDark, 0.94, 0.04);
+  h.surface(P.stainedConcrete, 0.88, 0.06);
+  h.surface(P.haulDust, 0.95, 0.02);
+  h.surface(P.tyreRut, 0.92, 0.04);
+  h.surface(P.cooledCrust, 0.93, 0.08);
+  h.surface(P.spoilHeap, 0.94, 0.04);
   h.surface(P.smokedGlass, 0.14, 0.48);
   h.surface(P.warmWindow, 0.22, 0.14);
 }
+
+/** Rolling Mill Furnace Hall Z span along `s0FoundryStraight` (strictly ahead of z=-105 start portal & clear of s2b at z=-225). */
+export const KAZAN_FURNACE_HALL_Z = [-206, -124] as const;
+
+/** Suspended molten ladle pour coordinates inside the Furnace Hall West side bay. */
+export const KAZAN_LADLE_POS = [-13.8, 5.8, -166] as const;
+
+/** Open-hearth furnace tap mouth coordinates inside the Furnace Hall East side bay. */
+export const KAZAN_HEARTH_POS = [14.2, 3.2, -150] as const;
 
 /** Five recessed ceiling exhaust fan stations inside `slagTunnel` (`tunnels[0]: u = 107..297 m`). */
 export const KAZAN_TUNNEL_FAN_US = [128, 165, 202, 239, 276] as const;
@@ -86,12 +114,12 @@ export const KAZAN_CRUSHER_POS = [368, 12.0, -530] as const;
 /** Quarry Sump Pump Station & Floodlight Tower inside S5 Pit-Floor Hairpin (y = -8.0 m). */
 export const KAZAN_SUMP_POS = [-284, -8.0, 412] as const;
 
-/** Overhead Ore-Conveyor Hopper Path spanning between Blast Furnaces #1 & #2 above S0 (y = 14.4 m). */
+/** Overhead Ore-Conveyor Hopper Path spanning between Blast Furnaces #1 & #2 ahead of the start portal (`z = -114, y = 14.4 m`). */
 export const KAZAN_OVERHEAD_CONVEYOR_PATH: readonly (readonly [number, number, number])[] = [
-  [-36, 14.4, -158],
-  [-14, 14.4, -158],
-  [14, 14.4, -158],
-  [38, 14.4, -158],
+  [-36, 14.4, -114],
+  [-14, 14.4, -114],
+  [14, 14.4, -114],
+  [38, 14.4, -114],
 ] as const;
 
 /** Secondary elevated Ore-Conveyor path running parallel to `conveyorJump` (strictly SE of 18 m landing apron). */

@@ -6,6 +6,7 @@
 // Visual only, Node-safe, zero per-frame allocations, clean GPU disposal via `disposeCityGroup`.
 import * as THREE from 'three';
 import type { NetworkRoute } from '../track/NetworkRoute';
+import { edgeFrame } from './cityPlanning';
 import { Harbour } from './harbourArt';
 import type { TransitRig } from './transitArt';
 import {
@@ -129,6 +130,68 @@ export function createSakuragiMotionRig(group: THREE.Group, route: NetworkRoute,
   lampsMesh.instanceMatrix.needsUpdate = true;
   group.add(lampsMesh);
 
+  // 5. Sparse drifting cherry blossom petals over Blossom Avenue (`s0TramAve` & `s1OldTownEast`)
+  const petalCount = low ? 16 : 44;
+  const petalGeo = new THREE.PlaneGeometry(0.24, 0.16);
+  const petalMat = new THREE.MeshBasicMaterial({
+    color: 0xfad7e2,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.84,
+    depthWrite: false,
+  });
+  const petalsMesh = new THREE.InstancedMesh(petalGeo, petalMat, petalCount);
+  petalsMesh.name = 'Sakuragi Drifting Petals';
+  petalsMesh.userData.disposeMaterial = true;
+  petalsMesh.userData.noShadowCast = true;
+  petalsMesh.frustumCulled = false;
+  const petalSeeds = Array.from({ length: petalCount }, (_, i) => {
+    const h1 = Math.sin(i * 12.9898 + 4.14) * 43758.5453;
+    const h2 = Math.sin(i * 78.233 + 9.21) * 43758.5453;
+    const h3 = Math.sin(i * 39.425 + 1.73) * 43758.5453;
+    const r1 = h1 - Math.floor(h1);
+    const r2 = h2 - Math.floor(h2);
+    const r3 = h3 - Math.floor(h3);
+    // 75% along s0TramAve (x = -10..10, z = -205..-20), 25% along s1OldTownEast (x = 40..124, z = -258..-244)
+    const onS1 = i % 4 === 3;
+    return {
+      bx: onS1 ? 42 + r1 * 82 : -9.5 + r1 * 19.0,
+      bz: onS1 ? -257 + r2 * 14 : -202 + r2 * 182,
+      phase: r3 * Math.PI * 2,
+      speed: 0.72 + r1 * 0.55,
+      driftX: 1.4 + r2 * 2.2,
+    };
+  });
+  group.add(petalsMesh);
+
+  // 6. Subtle rising food-stall steam wisps along Festival Market (`marketArcade`, High only)
+  const arcade = route.edgeById('marketArcade');
+  const steamAnchors: { x: number; z: number; phase: number }[] = [];
+  if (!low && arcade) {
+    for (const u of [34, 68, 102, 134]) {
+      const f = edgeFrame(arcade, Math.min(arcade.length - 12, u), 0.56, 0.56);
+      const lat = f.rightOuter + 2.3;
+      steamAnchors.push({ x: f.x + f.rx * lat, z: f.z + f.rz * lat, phase: u * 0.13 });
+    }
+  }
+  let steamMesh: THREE.InstancedMesh | null = null;
+  if (steamAnchors.length > 0) {
+    const steamGeo = new THREE.PlaneGeometry(1.15, 1.55);
+    const steamMat = new THREE.MeshBasicMaterial({
+      color: 0xfff6e8,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    steamMesh = new THREE.InstancedMesh(steamGeo, steamMat, steamAnchors.length * 2);
+    steamMesh.name = 'Sakuragi Market Stall Steam';
+    steamMesh.userData.disposeMaterial = true;
+    steamMesh.userData.noShadowCast = true;
+    steamMesh.frustumCulled = false;
+    group.add(steamMesh);
+  }
+
   const [tz0, tz1] = SAKURAGI_TRAM_Z_RANGE;
   const tramMinZ = tz0 + 10;
   const tramMaxZ = tz1 - 10;
@@ -176,6 +239,40 @@ export function createSakuragiMotionRig(group: THREE.Group, route: NetworkRoute,
       lampsMesh.setColorAt(i, active ? lampOnCol : lampOffCol);
     }
     if (lampsMesh.instanceColor) lampsMesh.instanceColor.needsUpdate = true;
+
+    // 5. Sparse drifting cherry blossom petals riding the spring breeze (absolute time -> deterministic reset!)
+    for (let i = 0; i < petalCount; i++) {
+      const ps = petalSeeds[i];
+      const cycle = ((time * ps.speed + ps.phase) % 9.0 + 9.0) % 9.0;
+      const frac = cycle / 9.0;
+      const py = 8.4 - frac * 7.8;
+      const px = ps.bx + Math.sin(time * 1.15 + ps.phase) * ps.driftX;
+      const pz = ps.bz + Math.cos(time * 0.9 + ps.phase * 1.4) * 1.6;
+      scratchObj.position.set(px, py, pz);
+      scratchObj.rotation.set(time * 1.8 + ps.phase, time * 1.3 + i, Math.sin(time * 2.2 + i) * 0.9);
+      scratchObj.scale.set(1, 1, 1);
+      scratchObj.updateMatrix();
+      petalsMesh.setMatrixAt(i, scratchObj.matrix);
+    }
+    petalsMesh.instanceMatrix.needsUpdate = true;
+
+    // 6. Gentle rising food-stall steam wisps along Festival Market
+    if (steamMesh) {
+      let si = 0;
+      for (const sa of steamAnchors) {
+        for (let k = 0; k < 2; k++) {
+          const frac = ((time * 0.38 + sa.phase + k * 0.5) % 1 + 1) % 1;
+          const sy = 1.65 + frac * 2.4;
+          const sc = 0.65 + frac * 0.85;
+          scratchObj.position.set(sa.x + Math.sin(time * 1.1 + sa.phase + k) * 0.25, sy, sa.z);
+          scratchObj.rotation.set(0, k * Math.PI * 0.5 + time * 0.25, 0);
+          scratchObj.scale.set(sc, sc * (1 - frac * 0.35), 1);
+          scratchObj.updateMatrix();
+          steamMesh.setMatrixAt(si++, scratchObj.matrix);
+        }
+      }
+      steamMesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   update(0);

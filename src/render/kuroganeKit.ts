@@ -14,10 +14,17 @@ import { Harbour } from './harbourArt';
 import { emitBrakingBoard, emitCornerChevron, emitDoubleCornerChevron, emitForkOverheadGantry, emitPalmTree } from './streetscape';
 import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
 import { emitKuroganeCoast } from './districtPasses/kuroganeCoast';
+import { emitKuroganeForest } from './districtPasses/kuroganeForest';
 import { emitKuroganePaddock } from './districtPasses/kuroganePaddock';
 import { emitKuroganeRidge } from './districtPasses/kuroganeRidge';
 import { emitKuroganeTerrain } from './districtPasses/kuroganeTerrain';
 import { emitKuroganeVillage } from './districtPasses/kuroganeVillage';
+import {
+  emitBridgeRevealCloudsAndBoats,
+  emitCedarCorridor,
+  emitOverlookMeetVignette,
+  emitSplitContrastAndTougeDetails,
+} from './districtPasses/kuroganeScenes';
 import { acquireKuroganeAtlas, kuroganeAtlasRows } from './districtPasses/kuroganeArt';
 import { KUROGANE_PALETTE as KP, registerKuroganeSurfaces } from './districtPasses/kuroganeCommon';
 
@@ -258,28 +265,27 @@ function addCliffGalleryColonnade(h: Harbour, batches: CityBatches, route: Netwo
     // Diagonal structural knee brace between sea column and roof rib
     h.beam([lOff + 0.48, roofTop - 2.2, -len * 0.42], [lOff - 1.9, roofTop - 0.2, -len * 0.42], 0.68, STEEL_MID);
 
-    // Restrained alternating warm amber & cool ceiling luminaires (clear architectural rhythm, less glare)
-    const hex = Math.floor(u / seg) % 2 === 0 ? 0xffb868 : 0x8beeff;
+    // Warm sodium amber ceiling pools contrasting cleanly against the cool pale-blue pre-dawn sea glimpses outside
     batches.glow.push({
       x: f.x + f.rx * midRight - f.tx * (len * 0.42),
       y: roofTop - 0.82,
       z: f.z + f.rz * midRight - f.tz * (len * 0.42),
       yaw,
-      sx: span * 0.46,
+      sx: span * 0.42,
       sy: 0.14,
       sz: 0.22,
-      color: cityAccent(hex, RENDER.neonBrightness * 1.05, f.x, f.z),
+      color: cityAccent(0xffb45c, RENDER.neonBrightness * 0.95, f.x, f.z),
     });
-    // Subtle north retaining-wall navigation reflector ticks (replaces blinding continuous cyan strip)
+    // Subtle warm amber wall reflector ticks preserving dark gallery openings
     batches.glow.push({
       x: f.x + f.rx * (rOff + 0.2),
-      y: f.y + 2.1,
+      y: f.y + 1.85,
       z: f.z + f.rz * (rOff + 0.2),
       yaw,
-      sx: 0.12,
-      sy: 0.14,
-      sz: 1.8,
-      color: cityAccent(0x00e8ff, RENDER.neonBrightness * 0.85, f.x, f.z),
+      sx: 0.10,
+      sy: 0.12,
+      sz: 1.5,
+      color: cityAccent(0xffaa44, RENDER.neonBrightness * 0.78, f.x, f.z),
     });
   }
 }
@@ -331,19 +337,19 @@ function addCableStayedBridge(h: Harbour, batches: CityBatches, route: NetworkRo
     h.box(0, 39.5, 0, 9.5, 1.4, 2.4, STEEL_MID);
     h.box(0, pylonHeight + 0.6, 0, 7.6, 1.4, 2.8, STEEL_DARK);
 
-    // Full-height cyan neon accent strips & red aviation crown beacons
-    const pylonCyan = cityAccent(0x00e8ff, RENDER.neonBrightness * 1.5, fp.x, fp.z);
-    const beaconRed = glow(0xff2c3d, RENDER.neonBrightness * 1.6);
+    // Restrained pre-dawn silver-white architectural flood washes & red aviation crown beacons
+    const pylonSilver = cityAccent(0xcce2f4, RENDER.neonBrightness * 0.92, fp.x, fp.z);
+    const beaconRed = glow(0xff2c3d, RENDER.neonBrightness * 1.55);
     for (const side of [-1, 1]) {
       batches.glow.push({
         x: fp.x + fp.rx * (side * (halfSpread + 0.45)),
         y: (fp.y + pylonHeight) * 0.5,
         z: fp.z + fp.rz * (side * (halfSpread + 0.45)),
         yaw,
-        sx: 0.24,
-        sy: pylonHeight - fp.y - 2,
-        sz: 0.24,
-        color: pylonCyan,
+        sx: 0.18,
+        sy: pylonHeight - fp.y - 4,
+        sz: 0.18,
+        color: pylonSilver,
       });
       batches.glow.push({
         x: fp.x + fp.rx * (side * legTopX),
@@ -362,9 +368,9 @@ function addCableStayedBridge(h: Harbour, batches: CityBatches, route: NetworkRo
       z: fp.z,
       yaw,
       sx: 7.4,
-      sy: 0.34,
+      sy: 0.26,
       sz: 2.55,
-      color: pylonCyan,
+      color: pylonSilver,
     });
 
     // Fan of steel suspender stay cables anchored along outer deck sides
@@ -383,17 +389,17 @@ function addCableStayedBridge(h: Harbour, batches: CityBatches, route: NetworkRo
     }
   }
 
-  // Glowing deck-edge light rails along the cable-stayed span (u = 0 .. 270 m)
+  // Warm sodium amber deck-edge marker lights along the high bridge span (reserving neon for racing cues!)
   const railStep = low ? 22 : 14;
   for (let u = 8; u <= 270; u += railStep) {
     const f = edgeFrame(s5, u, 0.35, 0.35);
     const lLat = -f.leftOuter;
     const rLat = f.rightOuter;
     const isPylonZone = Math.abs(u - PYLON_US[0]) < 12 || Math.abs(u - PYLON_US[1]) < 12;
-    const hex = isPylonZone ? 0xff9a28 : 0x00e8ff;
-    const col = cityAccent(hex, RENDER.neonBrightness * 1.25, f.x, f.z);
+    const hex = isPylonZone ? 0xffaa44 : 0xd0e4f4;
+    const col = cityAccent(hex, RENDER.neonBrightness * 0.95, f.x, f.z);
     for (const lat of [lLat, rLat]) {
-      batches.glow.push({ x: f.x + f.rx * lat, y: f.y + 1.38, z: f.z + f.rz * lat, yaw, sx: 0.24, sy: 0.42, sz: 0.24, color: col });
+      batches.glow.push({ x: f.x + f.rx * lat, y: f.y + 1.38, z: f.z + f.rz * lat, yaw, sx: 0.22, sy: 0.36, sz: 0.22, color: col });
     }
   }
 
@@ -442,18 +448,18 @@ function addObservatorySpire(batches: CityBatches, low: boolean) {
   mesh.receiveShadow = true;
   batches.customMeshes.push(mesh);
 
-  // Unmistakable HDR glowing observatory rings & spire light veins (visible from s5BridgeJump crest 350+ m out)
-  const cyanCol = cityAccent(0x00e8ff, RENDER.neonBrightness * 1.55, SPIRE_X, SPIRE_Z);
-  const magCol = cityAccent(0xff36c6, RENDER.neonBrightness * 1.45, SPIRE_X, SPIRE_Z);
-  const topWhite = glow(0xe8ffff, RENDER.neonBrightness * 1.8);
+  // Coastal lighthouse lantern gallery & pre-dawn silver-amber observatory rings (visible from s5BridgeJump!)
+  const beaconWarm = cityAccent(0xffcc72, RENDER.neonBrightness * 1.35, SPIRE_X, SPIRE_Z);
+  const silverRim = cityAccent(0xcbe4f8, RENDER.neonBrightness * 1.05, SPIRE_X, SPIRE_Z);
+  const topWhite = glow(0xfff4d8, RENDER.neonBrightness * 1.75);
 
   const ringPts = low ? 8 : 12;
   for (let i = 0; i < ringPts; i++) {
     const a = (i / ringPts) * Math.PI * 2;
     const rx = Math.sin(a) * 14.0;
     const rz = Math.cos(a) * 14.0;
-    batches.glow.push({ x: SPIRE_X + rx, y: 59.6, z: SPIRE_Z + rz, yaw: a, sx: 4.8, sy: 0.42, sz: 0.42, color: cyanCol });
-    batches.glow.push({ x: SPIRE_X + rx * 0.94, y: 64.0, z: SPIRE_Z + rz * 0.94, yaw: a, sx: 4.4, sy: 0.36, sz: 0.36, color: magCol });
+    batches.glow.push({ x: SPIRE_X + rx, y: 59.6, z: SPIRE_Z + rz, yaw: a, sx: 4.8, sy: 0.38, sz: 0.38, color: beaconWarm });
+    batches.glow.push({ x: SPIRE_X + rx * 0.94, y: 64.0, z: SPIRE_Z + rz * 0.94, yaw: a, sx: 4.4, sy: 0.30, sz: 0.30, color: silverRim });
   }
   for (let i = 0; i < 4; i++) {
     const a = i * (Math.PI / 2) + 0.35;
@@ -462,10 +468,10 @@ function addObservatorySpire(batches: CityBatches, low: boolean) {
       y: 31.0,
       z: SPIRE_Z + Math.cos(a) * 5.2,
       yaw: a,
-      sx: 0.32,
+      sx: 0.26,
       sy: 48.0,
-      sz: 0.32,
-      color: cyanCol,
+      sz: 0.26,
+      color: silverRim,
     });
   }
   batches.glow.push({ x: SPIRE_X, y: 95.0, z: SPIRE_Z, yaw: 0, sx: 1.0, sy: 2.2, sz: 1.0, color: topWhite });
@@ -624,6 +630,10 @@ export function emitKuroganeKit(batches: CityBatches, route: NetworkRoute, low: 
   emitKuroganeRidge(h, batches, route, plan, low);
   emitKuroganeVillage(h, batches, route, low);
   emitKuroganeCoast(h, batches, route, low);
+  emitCedarCorridor(h, batches, route, low);
+  emitOverlookMeetVignette(h, batches, route, low);
+  emitSplitContrastAndTougeDetails(h, batches, route, low);
+  emitBridgeRevealCloudsAndBoats(h, batches, route, low);
 
   // Painted additive lamp pools otherwise read as oversized cyan reflections.
   // This batch belongs to this city build, so the reduction cannot leak to Shinkai.
@@ -730,7 +740,8 @@ export function emitKuroganeKit(batches: CityBatches, route: NetworkRoute, low: 
   };
   batches.customMeshes.push(structMesh);
 
-  emitKuroganeTerrain(batches, route, low);
+  const terrainSurface = emitKuroganeTerrain(batches, route, low, plan);
+  emitKuroganeForest(batches, route, plan, terrainSurface, low);
   addObservatorySpire(batches, low);
   addElevatedBrakingAndChevrons(batches, route, low);
 }

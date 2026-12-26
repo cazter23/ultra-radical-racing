@@ -25,11 +25,15 @@ import {
   SAKURAGI_DRAWBRIDGE_TOWER_US,
   SAKURAGI_MAIN_CANAL_X,
   SAKURAGI_MAIN_CANAL_Z_RANGE,
+  SAKURAGI_PAGODA_POS,
   SAKURAGI_PALETTE as P,
   SAKURAGI_TRAM_X,
   SAKURAGI_TRAM_Z_RANGE,
+  type SakuragiTreeAnchor,
 } from './districtPasses/sakuragiCommon';
+import { emitSakuragiForest } from './districtPasses/sakuragiForest';
 import { emitSakuragiStreets } from './districtPasses/sakuragiStreets';
+import { emitSakuragiTerrain } from './districtPasses/sakuragiTerrain';
 
 function edgeCurveSign(e: CompiledEdge, u: number): 1 | -1 | 0 {
   const f0 = edgeFrame(e, Math.max(0, u - 2.5), 0, 0);
@@ -66,6 +70,12 @@ export function reserveSakuragi(route: NetworkRoute, grid: Occupancy, _roads: Ro
     grid.mark(x, z, TAKEN, true),
   );
   rectPoints(16.5, -105, 0, 1, 78, 5.2, (x, z) => grid.mark(x, z, TAKEN, true));
+
+  // 1b. Wooded Pagoda rise & sightline gap north of J1/S1 (`SAKURAGI_PAGODA_POS`)
+  rectPoints(SAKURAGI_PAGODA_POS[0], SAKURAGI_PAGODA_POS[2], 0, 1, 32, 32, (x, z) =>
+    grid.mark(x, z, TAKEN, true),
+  );
+  markStrip(grid, 22, -256, SAKURAGI_PAGODA_POS[0], SAKURAGI_PAGODA_POS[2] + 24, 18);
 
   // 2. S2 North Canal Embankment basin along West side of `canalEmbankment`
   rectPoints(126, -432, 0, 1, 76, 15.5, (x, z) => grid.mark(x, z, TAKEN, true));
@@ -293,10 +303,11 @@ export function emitSakuragiKit(batches: CityBatches, route: NetworkRoute, low: 
   const hTown = new Harbour();
   registerSakuragiSurfaces(h);
   registerSakuragiSurfaces(hTown);
+  const treeAnchors: SakuragiTreeAnchor[] = [];
 
-  emitSakuragiStreets(h, batches, route, low);
+  emitSakuragiStreets(h, batches, route, low, treeAnchors);
   emitSakuragiCanalAndLandmarks(h, batches, route, low);
-  emitSakuragiDistrict(h, batches, route, low, plan, hTown);
+  emitSakuragiDistrict(h, batches, route, low, plan, hTown, treeAnchors);
 
   // Restrain additive street lamp pools so crisp sunlit daylight tarmac reads clean without over-brightening
   for (const pool of batches.pools) pool.color?.multiplyScalar(0.35);
@@ -305,10 +316,16 @@ export function emitSakuragiKit(batches: CityBatches, route: NetworkRoute, low: 
   batches.customMeshes.push(finishSakuragiMesh(h, 'sakuragi-structures', low));
   batches.customMeshes.push(finishSakuragiMesh(hTown, 'sakuragi-town', low));
 
-  // Custom Mesh #3: Turquoise sunlit canal water sheets
+  // Custom Mesh #3: Sculpted 3D wooded temple massif, canal park, cutting/abutment banks & district ground layers
+  const terrainSurface = emitSakuragiTerrain(batches, route, low, plan);
+
+  // Custom Meshes #4–#10: GPU-instanced Japanese sakura, willows, temple cedars, maples, bamboo & garden shrubs
+  emitSakuragiForest(batches, route, low, terrainSurface, plan, treeAnchors);
+
+  // Custom Mesh #11: Turquoise sunlit canal water sheets
   addSakuragiCanalWaterMesh(batches);
 
-  // Custom Mesh #4: Dark drift rubber across S3 & S6 hairpins
+  // Custom Mesh #12: Dark drift rubber & Blossom Avenue petal drifts
   addSakuragiDriftRubberMesh(batches, route);
 
   // Braking boards (150 m / 75 m) & backed directional chevrons

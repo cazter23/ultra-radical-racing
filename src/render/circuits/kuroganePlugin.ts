@@ -12,5 +12,5 @@ export const kuroganeArtPlugin: CircuitArtPlugin = {
   createMotionRig: createKuroganeMotionRig,
   extraTunnelFrames: kuroganeGalleryFrames,
   parkedCars: route => [...kuroganePaddockCars(), ...kuroganeOverlookCars(route), ...kuroganePromenadeCars(route)],
-  spectators: (_route, low) => kuroganeSpectators(low),
+  spectators: (route, low) => kuroganeSpectators(low, route),
 };

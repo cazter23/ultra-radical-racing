@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { createCityBatches } from '../src/render/cityKit';
 import { planNetworkCity } from '../src/render/cityPlan';
 import {
+  KAZAN_FURNACE_HALL_Z,
   KAZAN_HARBOUR_WATER_POLY,
   KAZAN_SLAG_CANAL_POLY,
   kazanSlagTunnelFrames,
@@ -253,10 +254,21 @@ describe('C8 Milestone 2: Kazan Steelworks & Quarry dusk art kit, clearances, mo
     for (const low of [false, true]) {
       const group = new THREE.Group();
       const rig = createKazanMotionRig(group, route, low);
-      expect(group.children.length).toBe(low ? 3 : 4);
+      expect(group.children.length).toBe(low ? 4 : 5);
+      const sparks = group.children.find(c => c.name === 'Kazan Furnace Ladle Sparks') as THREE.InstancedMesh;
+      expect(sparks).toBeDefined();
+      expect(sparks.userData.disposeMaterial).toBe(true);
       rig.update(0);
+      const m0 = new THREE.Matrix4();
+      sparks.getMatrixAt(0, m0);
       rig.update(14.5);
+      const m14 = new THREE.Matrix4();
+      sparks.getMatrixAt(0, m14);
+      expect(m14.elements).not.toEqual(m0.elements);
       rig.update(0); // clean reset to t = 0
+      const mReset = new THREE.Matrix4();
+      sparks.getMatrixAt(0, mReset);
+      expect(mReset.elements).toEqual(m0.elements);
       group.traverse(obj => {
         if (obj instanceof THREE.Mesh) {
           disposables.push(obj.geometry);
@@ -265,6 +277,59 @@ describe('C8 Milestone 2: Kazan Steelworks & Quarry dusk art kit, clearances, mo
           }
         }
       });
+    }
+  });
+
+  it('retains Furnace Hall roof trusses (clear of start portal) and pit hydraulic excavator on both High and Low', () => {
+    const route = new NetworkRoute(KAZAN_STEELWORKS_TRACK);
+    const plan = planNetworkCity(route, { seed: 1234, reserve: (g, r) => reserveKazan(route, g, r) });
+    for (const low of [false, true]) {
+      const batches = createCityBatches();
+      emitKazanKit(batches, route, low, plan);
+      const structs = batches.customMeshes.find(m => m.name === 'kazan-structures')!;
+      const pos = structs.geometry.attributes.position;
+      let hallRoofVerts = 0;
+      let startPortalOverhead = 0;
+      let pitExcavatorVerts = 0;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        expect(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)).toBe(true);
+        if (Math.abs(x) < 10 && y > 13.5 && z >= KAZAN_FURNACE_HALL_Z[0] && z <= KAZAN_FURNACE_HALL_Z[1]) {
+          hallRoofVerts++;
+        }
+        if (Math.abs(x) < 9 && y > 6 && z >= -110 && z <= -98) {
+          startPortalOverhead++;
+        }
+        if (Math.hypot(x - -264, z - 342) < 22 && y > -8 && y < 12) {
+          pitExcavatorVerts++;
+        }
+      }
+      expect(hallRoofVerts).toBeGreaterThan(40);
+      expect(startPortalOverhead).toBe(0);
+      expect(pitExcavatorVerts).toBeGreaterThan(40);
+
+      // Phase 1.5 terrain continuity: 3D ore stockpiles, pit spoil heaps & exposed Slag Canal (zero triangles over hot slag)
+      const terrain = batches.customMeshes.find(m => m.name === 'kazan-terrain')!;
+      expect(terrain).toBeDefined();
+      const tPos = terrain.geometry.attributes.position;
+      let stockpileMaxY = -Infinity;
+      let pitSpoilMaxY = -Infinity;
+      let slagInteriorHits = 0;
+      for (let i = 0; i < tPos.count; i++) {
+        const x = tPos.getX(i), y = tPos.getY(i), z = tPos.getZ(i);
+        expect(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)).toBe(true);
+        if (Math.hypot(x - 244, z - -504) < 18) stockpileMaxY = Math.max(stockpileMaxY, y);
+        if (Math.hypot(x - -245, z - 380) < 16) pitSpoilMaxY = Math.max(pitSpoilMaxY, y);
+        if (y > -1.0 && y < 3.0 && pointInPolygon(KAZAN_SLAG_CANAL_POLY, x, z)) slagInteriorHits++;
+      }
+      expect(stockpileMaxY).toBeGreaterThan(5.0);
+      expect(pitSpoilMaxY).toBeGreaterThan(-6.0);
+      expect(slagInteriorHits).toBe(0);
+
+      for (const m of batches.customMeshes) {
+        disposables.push(m.geometry);
+        if (m.material instanceof THREE.Material) disposables.push(m.material);
+      }
     }
   });
 });

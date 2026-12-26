@@ -13,6 +13,7 @@ import type { TransitRig } from './transitArt';
 import {
   KAZAN_CRUSHER_POS,
   KAZAN_FURNACE_TOWERS,
+  KAZAN_LADLE_POS,
   KAZAN_OVERHEAD_CONVEYOR_PATH,
   KAZAN_PALETTE as P,
   KAZAN_SLAG_CONVEYOR_PATH,
@@ -117,14 +118,16 @@ function createSteamPlumeTexture(size = 64): THREE.DataTexture {
   return tex;
 }
 
-/** Builds one merged crossed-quad steam-vent ribbon geometry above Blast Furnaces & Cooling Stack. */
+/** Builds one merged crossed-quad steam-vent & distant quarry bench dust geometry. */
 function buildSteamVentsGeo(): THREE.BufferGeometry {
   const pos: number[] = [];
   const uv: number[] = [];
+  const col: number[] = [];
   const idx: number[] = [];
 
-  const appendCross = (cx: number, y0: number, cz: number, w: number, h: number) => {
+  const appendCross = (cx: number, y0: number, cz: number, w: number, h: number, hex: number) => {
     const hw = w * 0.5;
+    const cc = new THREE.Color(hex);
     for (const yaw of [0, Math.PI * 0.5]) {
       const c = Math.cos(yaw);
       const s = Math.sin(yaw);
@@ -136,19 +139,26 @@ function buildSteamVentsGeo(): THREE.BufferGeometry {
         cx - hw * 1.45 * c, y0 + h, cz + hw * 1.45 * s,
       );
       uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+      for (let k = 0; k < 4; k++) col.push(cc.r, cc.g, cc.b);
       idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
   };
 
   for (const bf of KAZAN_FURNACE_TOWERS) {
-    appendCross(bf.x, bf.y0 + bf.height + 1.8, bf.z, 9.0, 22.0);
+    appendCross(bf.x, bf.y0 + bf.height + 1.8, bf.z, 9.0, 22.0, 0xffd0aa);
   }
-  // Subtle heat-haze plume rising out of the glowing Slag Canal beneath `conveyorJump`
-  appendCross(-176, 0.8, -52, 16.0, 11.0);
+  // Rising steam plume venting up through the Furnace Hall clerestory directly above the ladle quench bay
+  appendCross(KAZAN_LADLE_POS[0] + 0.5, 4.5, KAZAN_LADLE_POS[2] - 4.0, 6.2, 16.5, 0xffe4c8);
+  // Heat-haze steam plume rising out of the glowing Slag Canal beneath `conveyorJump`
+  appendCross(-176, 0.8, -52, 16.0, 11.0, 0xffcaa2);
+  // Restrained cold ash-dust trail drifting along a distant open-pit quarry haul bench (z ~ 350..410)
+  appendCross(-420, 2.0, 355, 18.0, 7.5, 0x9aa0a8);
+  appendCross(-410, 3.2, 398, 16.0, 6.8, 0x9298a0);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(idx);
   return geo;
 }
@@ -214,12 +224,13 @@ export function createKazanMotionRig(group: THREE.Group, route: NetworkRoute, lo
   beaconsMesh.computeBoundingSphere();
   group.add(beaconsMesh);
 
-  // 4. Lightweight UV-scrolling furnace steam/heat vents (skipped on Low to trim alpha overdraw)
+  // 4. Lightweight UV-scrolling furnace steam/heat vents & distant quarry bench dust (skipped on Low)
   let steamTex: THREE.DataTexture | null = null;
   if (!low) {
     steamTex = createSteamPlumeTexture(64);
     const steamMat = new THREE.MeshBasicMaterial({
       map: steamTex,
+      vertexColors: true,
       transparent: true,
       opacity: 0.42,
       depthWrite: false,
@@ -232,6 +243,36 @@ export function createKazanMotionRig(group: THREE.Group, route: NetworkRoute, lo
     steamMesh.userData.noShadowCast = true;
     group.add(steamMesh);
   }
+
+  // 5. Localized ballistic shower of incandescent sparks around the Furnace Hall ladle pour (`KAZAN_LADLE_POS`)
+  const sparkCount = low ? 14 : 36;
+  const sparkGeo = new THREE.BoxGeometry(0.12, 0.34, 0.12);
+  const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const sparksMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, sparkCount);
+  sparksMesh.name = 'Kazan Furnace Ladle Sparks';
+  sparksMesh.userData.disposeMaterial = true;
+  sparksMesh.userData.noShadowCast = true;
+  sparksMesh.frustumCulled = false;
+  const sparkSeeds = Array.from({ length: sparkCount }, (_, i) => {
+    const r = (k: number) => {
+      const v = Math.sin((i + 1) * 31.7 + k * 17.3) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    return {
+      vx: 0.8 + r(1) * 3.8, // spray slightly east toward shoulder edge (stays strictly clear of cars!)
+      vy: 1.8 + r(2) * 4.4,
+      vz: (r(3) - 0.5) * 6.4,
+      phase: r(4) * 1.8,
+      life: 0.85 + r(5) * 0.75,
+    };
+  });
+  const sparkCol = new THREE.Color();
+  for (let i = 0; i < sparkCount; i++) {
+    sparkCol.setHex(i % 3 === 0 ? P.moltenWhite : P.moltenOrange).multiplyScalar(2.1);
+    sparksMesh.setColorAt(i, sparkCol);
+  }
+  if (sparksMesh.instanceColor) sparksMesh.instanceColor.needsUpdate = true;
+  group.add(sparksMesh);
 
   // Pre-allocated scratch objects — zero per-frame allocations!
   const scratchPos = new THREE.Vector3();
@@ -283,10 +324,27 @@ export function createKazanMotionRig(group: THREE.Group, route: NetworkRoute, lo
     }
     if (beaconsMesh.instanceColor) beaconsMesh.instanceColor.needsUpdate = true;
 
-    // 4. Gently rising furnace steam/heat vents
+    // 4. Gently rising furnace steam/heat vents & distant quarry dust
     if (steamTex) {
       steamTex.offset.y = -((time * 0.22) % 1);
     }
+
+    // 5. Localized ballistic shower of sparks spraying from the suspended Furnace Hall ladle pour
+    const [lx, , lz] = KAZAN_LADLE_POS;
+    for (let i = 0; i < sparkCount; i++) {
+      const sp = sparkSeeds[i];
+      const age = (((time + sp.phase) % sp.life) + sp.life) % sp.life;
+      const sx = lx + 1.2 + sp.vx * age;
+      const sy = Math.max(0.25, 1.8 + sp.vy * age - 4.9 * age * age);
+      const sz = lz + sp.vz * age;
+      const fade = Math.max(0.15, 1 - age / sp.life);
+      scratchObj.position.set(sx, sy, sz);
+      scratchObj.rotation.set(age * 4.5, i, age * 3.2);
+      scratchObj.scale.set(fade, fade * 1.4, fade);
+      scratchObj.updateMatrix();
+      sparksMesh.setMatrixAt(i, scratchObj.matrix);
+    }
+    sparksMesh.instanceMatrix.needsUpdate = true;
   }
 
   update(0);

@@ -9,14 +9,23 @@ import type { Harbour } from '../harbourArt';
 import type { DisplayCar } from '../meetCars';
 import type { KuroganeFigure } from './kuroganePaddock';
 import { RENDER } from '../renderConfig';
-import { emitRoadsideStrip, isClearOfRouteEnvelope } from '../roadsideKit';
+import { isClearOfRouteEnvelope } from '../roadsideKit';
 import {
   headingOf,
   isClearOfSakuragiRoads,
   SAKURAGI_PALETTE as P,
   SAKURAGI_TRAM_X,
   SAKURAGI_TRAM_Z_RANGE,
+  type SakuragiTreeAnchor,
 } from './sakuragiCommon';
+import {
+  emitBlossomAvenueTrees,
+  emitCanalEmbankmentPromenade,
+  emitFestivalMarketCanopyAndStalls,
+  emitKuraStorehouses,
+  emitMainCanalFramingAndSignals,
+  emitPagodaOnWoodedRise,
+} from './sakuragiScenes';
 
 /** S0: Parallel streetcar track bed (West promenade), tramway catenary portals, Start Arch & East shopfronts. */
 function addTramAvenue(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
@@ -24,19 +33,19 @@ function addTramAvenue(h: Harbour, batches: CityBatches, route: NetworkRoute, lo
   const trackLen = z1 - z0;
   const zMid = (z0 + z1) * 0.5;
 
-  // 1. Parallel West tramway granite curb bed & dual steel rails (`x = -13.6 m`, well clear of -8.4 m barrier)
+  // 1. Parallel West tramway crushed-stone ballast bed, timber sleepers & granite edging (`x = -13.6 m`)
   h.at(SAKURAGI_TRAM_X, zMid, 0);
-  h.box(0, 0.08, 0, 4.4, 0.16, trackLen + 4, P.graniteLight);
-  h.box(-2.45, 0.22, 0, 0.5, 0.44, trackLen + 4, P.graniteMid);
-  h.box(2.45, 0.22, 0, 0.5, 0.44, trackLen + 4, P.graniteMid);
+  h.box(0, 0.09, 0, 4.6, 0.18, trackLen + 4, P.ballastGrey);
+  h.box(-2.55, 0.22, 0, 0.46, 0.42, trackLen + 4, P.graniteMid);
+  h.box(2.55, 0.22, 0, 0.46, 0.42, trackLen + 4, P.graniteMid);
+  // Low mossy stone-edged planted verge divider separating the tramway from the west cherry gardens
+  h.box(-3.55, 0.24, 0, 1.5, 0.36, trackLen - 6, P.springGrass);
   for (const gauge of [-0.72, 0.72]) {
-    h.box(gauge, 0.20, 0, 0.14, 0.14, trackLen + 2, P.railSteel);
+    h.box(gauge, 0.21, 0, 0.14, 0.14, trackLen + 2, P.railSteel);
   }
-  if (!low) {
-    for (let z = z0 + 2; z <= z1 - 2; z += 4.5) {
-      h.at(SAKURAGI_TRAM_X, z, 0);
-      h.box(0, 0.17, 0, 2.2, 0.08, 0.28, P.timberWarm);
-    }
+  for (let z = z0 + 2; z <= z1 - 2; z += low ? 5.2 : 2.6) {
+    h.at(SAKURAGI_TRAM_X, z, 0);
+    h.box(0, 0.18, 0, 2.3, 0.09, 0.30, P.timberWarm);
   }
 
   // 2. Heritage dark-iron tram catenary poles & overhead span wires flanking S0 (`x = ±10.6 m`, clear of ±8.4 m!)
@@ -103,6 +112,15 @@ function addTramAvenue(h: Harbour, batches: CityBatches, route: NetworkRoute, lo
     h.box(-3.65, 1.9, 0, 0.22, 2.4, w - 2.0, P.warmWindow);
     h.box(-4.35, 3.85, 0, 1.6, 0.26, w - 0.6, awnings[idx % awnings.length]);
     shop(h,-3.6,-1,w,hBld,idx,low);
+    // Low plaster garden wall, narrow stone alley path & rear garden hedge linking homes behind the East shops!
+    if (isClearOfSakuragiRoads(route, 24.5, 1.0, z, 2.8, 5.0)) {
+      h.box(5.6, 0.06, 0, 3.6, 0.12, w + 1.4, P.cobbleWarm);
+      h.box(7.8, 0.95, 0, 0.42, 1.9, w - 3.6, P.ivoryPlaster);
+      h.box(7.8, 1.98, 0, 0.68, 0.24, w - 3.4, P.blackTile);
+      if (!low) {
+        h.box(9.2, 0.48, (idx % 2 === 0 ? 1 : -1) * 2.2, 1.8, 0.85, 4.2, P.foliageGreen);
+      }
+    }
     idx++;
   }
 }
@@ -177,77 +195,8 @@ function addMarketSplitDistrict(h: Harbour, batches: CityBatches, route: Network
     );
   }
 
-  // 2. Covered Shotengai Vaulted Glass-and-Iron Market Arcade spanning `marketArcade` (`u = 16..156 m`, clear y >= 7.0 m)
-  const arcade = route.edgeById('marketArcade');
-  if (arcade) {
-    const step = low ? 18 : 11;
-    const awningCols = [P.awningCoral, P.awningTeal, P.awningCream, P.terracotta] as const;
-    let idx = 0;
-    for (let u = 16; u <= arcade.length - 14; u += step) {
-      const f = edgeFrame(arcade, u, 0.56, 0.56);
-      const yaw = headingOf(f.tx, f.tz);
-      const leftPost = f.leftOuter + 0.95;
-      const rightPost = f.rightOuter + 0.95;
-      const clearY = 7.1;
-      const pLX = f.x - f.rx * leftPost;
-      const pLZ = f.z - f.rz * leftPost;
-      const pRX = f.x + f.rx * rightPost;
-      const pRZ = f.z + f.rz * rightPost;
-      if (
-        !isClearOfSakuragiRoads(route, pLX, 2.0, pLZ, 0.65, 6.0) ||
-        !isClearOfSakuragiRoads(route, pRX, 2.0, pRZ, 0.65, 6.0)
-      ) {
-        continue;
-      }
-
-      h.at(f.x, f.z, yaw);
-      // Heritage cast-iron fluted arcade columns with granite plinths & side corbel brackets
-      for (const px of [leftPost, -rightPost]) {
-        h.box(px, 0.55, 0, 0.72, 1.1, 0.72, P.graniteMid);
-        h.box(px, clearY * 0.5, 0, 0.42, clearY + 0.2, 0.42, P.ironDark);
-        h.box(px, clearY - 0.15, 0, 0.62, 0.34, 0.62, P.trussTeal);
-      }
-      // Arched shotengai iron truss ribs + pitched vaulted skylight glass roof panels (y = 7.1..9.3 m)
-      const halfSpan = (leftPost + rightPost) * 0.5;
-      const midX = (leftPost - rightPost) * 0.5;
-      const apexY = clearY + 2.15;
-      h.beam([leftPost, clearY, 0], [midX + halfSpan * 0.48, clearY + 1.45, 0], 0.24, P.trussTeal, 0.32);
-      h.beam([midX + halfSpan * 0.48, clearY + 1.45, 0], [midX, apexY, 0], 0.24, P.trussTeal, 0.32);
-      h.beam([-rightPost, clearY, 0], [midX - halfSpan * 0.48, clearY + 1.45, 0], 0.24, P.trussTeal, 0.32);
-      h.beam([midX - halfSpan * 0.48, clearY + 1.45, 0], [midX, apexY, 0], 0.24, P.trussTeal, 0.32);
-      // Horizontal lower tie-chord + decorative festival cross-valance
-      h.box(midX, clearY + 0.22, 0, halfSpan * 1.92, 0.18, 0.22, P.ironDark);
-      // Pitched glazed skylight bay & solid shaded cornice eaves (replaces flat dark box!)
-      h.beam([leftPost - 0.2, clearY + 0.28, 0], [midX, apexY - 0.08, 0], 0.12, P.glassSky, step * 0.72);
-      h.beam([-rightPost + 0.2, clearY + 0.28, 0], [midX, apexY - 0.08, 0], 0.12, P.glassSky, step * 0.72);
-      h.box(midX, apexY + 0.12, 0, 0.46, 0.36, step + 0.3, P.trussTeal);
-      // Colored cloth market bunting stripe along eaves
-      h.box(leftPost - 0.3, clearY + 0.12, 0, 0.16, 0.55, step * 0.85, awningCols[idx % awningCols.length]);
-      h.box(-rightPost + 0.3, clearY + 0.12, 0, 0.16, 0.55, step * 0.85, awningCols[(idx + 1) % awningCols.length]);
-      if (!low && idx % 2 === 0) {
-        // Warm glowing shotengai pendant lanterns suspended from arch chord (y = 6.65 m, clear of cars)
-        for (const ox of [-2.4, 2.4]) {
-          batches.glow.push({
-            x: f.x + f.rx * ox, y: clearY - 0.32, z: f.z + f.rz * ox, yaw, sx: 0.42, sy: 0.52, sz: 0.42,
-            color: cityAccent(P.amberLamp, RENDER.neonBrightness * 1.05, f.x + ox, f.z),
-          });
-        }
-      }
-
-      // Flanking East old-town market stalls/shops (`side = +1`, local -X) outside `marketArcade`
-      const shopLat = f.rightOuter + 6.9;
-      const sx = f.x + f.rx * shopLat;
-      const sz = f.z + f.rz * shopLat;
-      if (idx % 2 === 0 && isClearOfSakuragiRoads(route, sx, 2.0, sz, 4.2, 6.0)) {
-        h.at(f.x, f.z, yaw);
-        h.box(-shopLat, 4.2, 0, 5.6, 8.4, step * 1.45, idx % 4 === 0 ? P.creamPlaster : P.limestoneWarm);
-        h.box(-shopLat, 8.65, 0, 6.2, 0.55, step * 1.5, P.slateRoof);
-        shop(h,-(f.rightOuter+4.1),1,Math.min(17,step*1.45),8.4,idx/2,low,true);
-        h.box(-(f.rightOuter + 4.05), 1.9, 0, 0.18, 2.2, step * 1.1, P.warmWindow);
-      }
-      idx++;
-    }
-  }
+  // 2. Festival Market timber frames, staggered cloth awnings with sunlit gaps, sagging lantern strings & stalls
+  emitFestivalMarketCanopyAndStalls(h, batches, route, low);
 
   // 3. Open Granite Canal Seawall & Promenade along the West flank of `canalEmbankment` (`u = 16..176 m`)
   const emb = route.edgeById('canalEmbankment');
@@ -371,34 +320,96 @@ function addPlazaDressing(h: Harbour, route: NetworkRoute, low: boolean): void {
   }
 }
 
+/**
+ * Authentic Sakuragi heritage cast-iron & timber gas-style street lanterns + granite bollards
+ * along S5 Drawbridge, S6 Depot Hairpin & S6 Canal Return — replacing `roadsideKit` `oldTown`
+ * barrel-trees (and placing zero planters/trees on elevated bridge decks!).
+ */
+function addHeritageLampsAndBollards(
+  h: Harbour,
+  batches: CityBatches,
+  route: NetworkRoute,
+  low: boolean,
+): void {
+  const specs: readonly [string, number][] = [
+    ['s5DrawbridgeJump', low ? 38 : 26],
+    ['s6DepotHairpin', low ? 34 : 24],
+    ['s6CanalReturn', low ? 36 : 24],
+  ];
+  for (const [edgeId, step] of specs) {
+    const e = route.edgeById(edgeId);
+    if (!e) continue;
+    for (let u = 18; u <= e.length - 18; u += step) {
+      const f = edgeFrame(e, u, 0.56, 0.56);
+      // Skip directly beside S5 Drawbridge twin towers (`u = 136..180`)
+      if (edgeId === 's5DrawbridgeJump' && u >= 134 && u <= 182) continue;
+      // Skip deeply sunken quay walls where stone coping already frames the cut
+      if (f.y < -0.75) continue;
+      const yaw = headingOf(f.tx, f.tz);
+      const onBridgeDeck = f.y > 0.65;
+      for (const side of [-1, 1] as const) {
+        const outer = side < 0 ? f.leftOuter : f.rightOuter;
+        const lat = side * (outer + (onBridgeDeck ? 0.95 : 1.55));
+        const wx = f.x + f.rx * lat;
+        const wz = f.z + f.rz * lat;
+        if (!isClearOfRouteEnvelope(route, wx, f.y + 1.4, wz, onBridgeDeck ? 0.55 : 1.15, 7.2)) continue;
+
+        h.at(wx, wz, yaw, f.y);
+        if (onBridgeDeck) {
+          // Slim cast-iron heritage bridge parapet lantern mounted cleanly outside the deck coping
+          h.box(0, 0.55, 0, 0.42, 1.1, 0.42, P.graniteMid);
+          h.cylinder(0, 2.6, 0, 0.14, 3.8, P.ironDark);
+          h.box(0, 4.55, 0, 0.44, 0.56, 0.44, P.lanternPaper);
+          h.cone(0, 5.02, 0, 0.62, 0.32, P.trussTeal);
+          if (!low) {
+            batches.glow.push({
+              x: wx, y: f.y + 4.55, z: wz, yaw, sx: 0.36, sy: 0.42, sz: 0.36,
+              color: cityAccent(P.amberLamp, RENDER.neonBrightness * 0.95, wx, wz),
+            });
+          }
+        } else {
+          // Ground-level old-town timber-and-iron lantern post with overhanging bracket & granite bollards
+          h.box(0, 0.38, 0, 0.62, 0.76, 0.62, P.graniteMid);
+          h.cylinder(0, 3.1, 0, 0.18, 5.8, P.ironDark);
+          h.box(-side * 0.48, 5.65, 0, 1.05, 0.14, 0.14, P.ironDark);
+          h.box(-side * 0.88, 5.32, 0, 0.38, 0.54, 0.38, P.lanternPaper);
+          h.cone(-side * 0.88, 5.74, 0, 0.56, 0.28, P.blackTile);
+          if (!low) {
+            batches.glow.push({
+              x: wx + f.rx * side * -0.88, y: f.y + 5.32, z: wz + f.rz * side * -0.88, yaw,
+              sx: 0.32, sy: 0.40, sz: 0.32,
+              color: cityAccent(P.amberLamp, RENDER.neonBrightness * 0.95, wx, wz),
+            });
+            for (const bz of [-3.2, 3.2]) {
+              h.cylinder(0, 0.42, bz, 0.20, 0.84, P.graniteDark);
+              h.cylinder(0, 0.88, bz, 0.24, 0.12, P.brassTrim);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 /** Emits all S0 (Tram Ave), S1 (Old Town), S2 (Market Split) & S3 (Brick Warehouses) assets. */
 export function emitSakuragiStreets(
   h: Harbour,
   batches: CityBatches,
   route: NetworkRoute,
   low: boolean,
+  anchors?: SakuragiTreeAnchor[],
 ): void {
   addTramAvenue(h, batches, route, low);
+  emitBlossomAvenueTrees(h, route, low, anchors);
+  emitPagodaOnWoodedRise(h, batches, low);
   addOldTownAlley(h, route, low);
   addMarketSplitDistrict(h, batches, route, low);
+  emitCanalEmbankmentPromenade(h, batches, route, low, anchors);
+  emitKuraStorehouses(h, route, low, anchors);
   addBrickWarehouses(h, route, low);
+  emitMainCanalFramingAndSignals(h, batches, route, low, anchors);
   addPlazaDressing(h, route, low);
-  // Heritage iron lantern posts & tree planters along S5 Drawbridge approaches, S6 Depot Hairpin & Canal Return
-  for (const [edgeId, side] of [
-    ['s5DrawbridgeJump', -1],
-    ['s5DrawbridgeJump', 1],
-    ['s6DepotHairpin', -1],
-    ['s6DepotHairpin', 1],
-    ['s6CanalReturn', -1],
-    ['s6CanalReturn', 1],
-  ] as const) {
-    const e = route.edgeById(edgeId);
-    if (!e) continue;
-    emitRoadsideStrip(h, batches, {
-      route, edge: e, fromU: 16, toU: e.length - 16, side,
-      theme: 'oldTown', low, spacing: low ? 34 : 22, seed: 71 + (side > 0 ? 1 : 0),
-    });
-  }
+  addHeritageLampsAndBollards(h, batches, route, low);
 }
 
 /** Street-parked heritage/tuner cars tucked cleanly across S0 Tram Ave, S3 Warehouses & S6 Depot/Canal bays (12+ cars). */

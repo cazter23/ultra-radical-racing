@@ -37,8 +37,9 @@ function edgeCurveSign(e: CompiledEdge, u: number): 1 | -1 | 0 {
  * Station, and East Harbour Ore Pier plots before generic city planning runs.
  */
 export function reserveKazan(route: NetworkRoute, grid: Occupancy, _roads: RoadLookup): void {
-  // 1. S0 Start/Finish Gateway & Overhead Conveyor piers
-  for (const gz of [-105, -158, -54]) {
+  // 1. S0 Rolling Mill Furnace Hall & Overhead Conveyor piers
+  rectPoints(0, -165, 0, -1, 46, 24, (x, z) => grid.mark(x, z, TAKEN, true));
+  for (const gz of [-105, -114, -54]) {
     for (const gx of [-13.5, 13.5]) {
       rectPoints(gx, gz, 0, -1, 5, 5, (x, z) => grid.mark(x, z, TAKEN, true));
     }
@@ -233,14 +234,25 @@ export function emitKazanKit(batches: CityBatches, route: NetworkRoute, low: boo
           `#include <lights_fragment_end>
           {
             float ng = clamp(uNightGlow, 0.0, 1.0);
+            vec3 wn = normalize(vKazanWorldNorm);
+            // Localized directional orange bounce from real heat sources (works in daylight & dusk, falls off with distance!)
+            vec3 toLadle = vec3(-13.8, 3.6, -166.0) - vKazanWorldPos;
+            float dLadle = length(toLadle);
+            float fLadle = exp(-dLadle * 0.055) * (0.35 + 0.65 * max(0.0, dot(wn, toLadle / max(dLadle, 0.01))) + 0.45 * max(0.0, -wn.y));
+            vec3 toHearth = vec3(14.2, 3.2, -150.0) - vKazanWorldPos;
+            float dHearth = length(toHearth);
+            float fHearth = exp(-dHearth * 0.058) * (0.35 + 0.65 * max(0.0, dot(wn, toHearth / max(dHearth, 0.01))) + 0.45 * max(0.0, -wn.y));
+            vec3 toSlag = vec3(-168.0, 0.8, -42.0) - vKazanWorldPos;
+            float dSlag = length(toSlag);
+            float fSlag = exp(-dSlag * 0.022) * (0.25 + 0.75 * max(0.0, -wn.y));
+            vec3 localBounce = vec3(1.15, 0.42, 0.09) * (fLadle + fHearth + fSlag * 0.82) * (0.55 + 0.65 * ng);
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor * 0.45) * localBounce;
             if (ng > 0.001) {
-              vec3 wn = normalize(vKazanWorldNorm);
               float skyUp = clamp(wn.y * 0.5 + 0.5, 0.0, 1.0);
-              float duskKey = pow(max(0.0, dot(wn, normalize(vec3(-0.34, 0.52, 0.78)))), 1.3);
-              vec3 twilightFill = mix(vec3(0.12, 0.13, 0.22), vec3(0.28, 0.27, 0.44), skyUp);
-              float lowBand = exp(-max(0.0, vKazanWorldPos.y - 26.0) * 0.045);
-              vec3 furnaceBounce = vec3(0.30, 0.145, 0.062) * lowBand * (1.0 - abs(wn.y) * 0.4);
-              reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor * 0.65) * (twilightFill * (0.48 + 0.88 * duskKey) + furnaceBounce) * (0.30 + 0.70 * ng);
+              float duskKey = pow(max(0.0, dot(wn, normalize(vec3(-0.34, 0.48, 0.80)))), 1.3);
+              // Smoke-darkened red-ash twilight fill (replaces pink/purple alpine tint)
+              vec3 twilightFill = mix(vec3(0.09, 0.08, 0.09), vec3(0.24, 0.15, 0.14), skyUp);
+              reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor * 0.65) * twilightFill * (0.45 + 0.82 * duskKey) * (0.28 + 0.72 * ng);
             }
           }`,
         );

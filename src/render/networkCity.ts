@@ -36,6 +36,7 @@ import { emitAkibaRailViaduct } from './transitArt';
 import { getLoadedCircuitArtPlugin, type CircuitArtPlugin } from './circuitArtRegistry';
 import { planNetworkCity, type NetworkCityPlan, type NetworkCityPlanOptions, type PavementStrip } from './cityPlan';
 import { createNetworkDecor, emitNetworkDecor, type DecorProp, type NetworkDecorPlan } from './networkDecor';
+import { createCircuitPavementMaterial } from './groundMaterial';
 import { spatialChunkMesh } from './spatialChunk';
 
 interface CachedNetworkPlan {
@@ -494,7 +495,9 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
   const harbour = plan.docks || plan.promenade
     ? harbourMesh(harbourGeometry(batches, plan.docks, plan.promenade, decorPlan?.waterfront?.waterY, splitDynamic))
     : undefined;
-  const paveMesh = new THREE.Mesh(pavementGeometry(plan.pavement), resources.materials.pavement);
+  const circuitPaveMat = createCircuitPavementMaterial(decorator, low);
+  const paveMesh = new THREE.Mesh(pavementGeometry(plan.pavement), circuitPaveMat ?? resources.materials.pavement);
+  if (circuitPaveMat) paveMesh.userData.disposeMaterial = true;
   const group = assembleCityGroup(batches, resources, [paveMesh], {
     gantries: plan.gantries.length,
     landmarks: plan.landmarks.length,

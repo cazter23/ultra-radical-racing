@@ -1,5 +1,6 @@
 // Node-safe time-of-day look presets and swappable city biome themes.
 // Aligned with docs/EXTENSIBILITY.md §2.1 so future TrackDef.look entries can reference these directly.
+import type { CityDecorator } from '../track/route';
 
 export type LookPresetId = 'daylight' | 'goldenHour' | 'dusk' | 'night';
 export type BiomeThemeId = 'neoTokyo' | 'coastal' | 'harbour';
@@ -294,3 +295,230 @@ export const BIOME_PALETTES: Readonly<Record<BiomeThemeId, BiomePalette>> = {
     palmShare: 0.15,
   },
 };
+
+export interface TrackSkyAccent {
+  readonly nightHorizonA: readonly [number, number, number];
+  readonly nightHorizonB: readonly [number, number, number];
+  readonly envNeonPalette: readonly (readonly [number, number, number])[];
+}
+
+const DEFAULT_SKY_ACCENT: TrackSkyAccent = {
+  nightHorizonA: [0.04, 0.24, 0.30],
+  nightHorizonB: [0.22, 0.06, 0.18],
+  envNeonPalette: [
+    [0, 225, 255],
+    [255, 36, 136],
+    [255, 165, 64],
+    [48, 124, 255],
+  ],
+};
+
+const TRACK_SKY_ACCENTS: Partial<Readonly<Record<CityDecorator, TrackSkyAccent>>> = {
+  'sakuragi-canal': {
+    nightHorizonA: [0.16, 0.14, 0.10],
+    nightHorizonB: [0.08, 0.16, 0.16],
+    envNeonPalette: [
+      [255, 186, 98],
+      [238, 108, 86],
+      [64, 198, 184],
+      [255, 214, 152],
+    ],
+  },
+  'kazan-steelworks': {
+    nightHorizonA: [0.36, 0.10, 0.04],
+    nightHorizonB: [0.20, 0.07, 0.05],
+    envNeonPalette: [
+      [255, 112, 34],
+      [255, 168, 64],
+      [212, 68, 28],
+      [160, 118, 84],
+    ],
+  },
+  'kurogane-ridge': {
+    nightHorizonA: [0.14, 0.28, 0.42],
+    nightHorizonB: [0.20, 0.34, 0.46],
+    envNeonPalette: [
+      [130, 184, 220],
+      [255, 174, 82],
+      [96, 154, 196],
+      [182, 210, 232],
+    ],
+  },
+};
+
+/** Returns track-local skyglow & reflection-band tints without mutating shared defaults. */
+export function resolveTrackSkyAccent(decorator?: CityDecorator): TrackSkyAccent {
+  return (decorator && TRACK_SKY_ACCENTS[decorator]) || DEFAULT_SKY_ACCENT;
+}
+
+const TRACK_LOOK_ADJUSTMENTS: Partial<
+  Readonly<Record<CityDecorator, Partial<Readonly<Record<LookPresetId, Partial<LookPreset>>>>>>
+> = {
+  // C7 Sakuragi Old Town & Canal: warm spring morning daylight, soft blossom air & clear jade canal.
+  'sakuragi-canal': {
+    daylight: {
+      skyTop: '#2b73a6',
+      skyMid: '#7ab8cf',
+      skyHorizon: '#f0e4d1',
+      cloudAmount: 0.38,
+      fogColor: '#d0dce0',
+      fogDensity: 0.00036,
+      sunAzimuth: 52,
+      sunElevation: 26,
+      sunColor: '#ffe7be',
+      sunIntensity: 3.35,
+      sunGlow: 0.68,
+      hemiSkyColor: '#dcecf5',
+      hemiGroundColor: '#6c6256',
+      hemiIntensity: 0.56,
+      highlightWarm: 0.2,
+      shadowTint: '#254252',
+      saturation: 1.05,
+    },
+    goldenHour: {
+      skyHorizon: '#f4bc88',
+      fogColor: '#dbb89e',
+      fogDensity: 0.00072,
+    },
+    dusk: {
+      skyHorizon: '#b66e64',
+      fogColor: '#2d2c3e',
+      fogDensity: 0.00088,
+    },
+    night: {
+      skyTop: '#06121e',
+      skyMid: '#0e2434',
+      skyHorizon: '#203c4a',
+      fogColor: '#10212c',
+      fogDensity: 0.00082,
+      wetNeonReflection: 0.48,
+      roadWetness: 0.55,
+    },
+  },
+
+  // C8 Kazan Steelworks & Quarry: smoke-darkened red twilight on dusk; crisp daylight stays daylight.
+  'kazan-steelworks': {
+    daylight: {
+      skyTop: '#336285',
+      skyMid: '#6f8ea4',
+      skyHorizon: '#dbd2c4',
+      cloudAmount: 0.52,
+      fogColor: '#bdbbb6',
+      fogDensity: 0.00048,
+      sunColor: '#ffdcb0',
+      sunIntensity: 3.15,
+      hemiGroundColor: '#56504b',
+      saturation: 1.0,
+    },
+    goldenHour: {
+      skyTop: '#1d3654',
+      skyMid: '#596378',
+      skyHorizon: '#e59460',
+      fogColor: '#bf8b6d',
+      fogDensity: 0.00092,
+      cloudAmount: 0.62,
+      saturation: 1.12,
+    },
+    dusk: {
+      skyTop: '#0e0c13',
+      skyMid: '#2b1d22',
+      skyHorizon: '#8c3620',
+      cloudAmount: 0.58,
+      fogColor: '#271a18',
+      fogDensity: 0.00112,
+      sunAzimuth: 256,
+      sunElevation: 7,
+      sunColor: '#ff6e36',
+      sunIntensity: 1.12,
+      sunGlow: 0.62,
+      hemiSkyColor: '#5a3b34',
+      hemiGroundColor: '#1c1514',
+      hemiIntensity: 0.52,
+      shadowTint: '#1f161a',
+      highlightWarm: 0.16,
+      saturation: 1.14,
+      contrast: 1.18,
+      roadWetness: 0.42,
+      wetNeonReflection: 0.45,
+      bloomStrength: 0.32,
+      bloomThreshold: 1.24,
+    },
+    night: {
+      skyTop: '#08070d',
+      skyMid: '#18141c',
+      skyHorizon: '#3c1e1a',
+      fogColor: '#181214',
+      fogDensity: 0.00102,
+      sunColor: '#d49a80',
+      hemiSkyColor: '#3a2b2c',
+      shadowTint: '#1a1216',
+      wetNeonReflection: 0.48,
+      roadWetness: 0.58,
+    },
+  },
+
+  // C2 Kurogane Ridge: coastal mountain before dawn on night — pale blue horizon under dark upper sky,
+  // silver sea mist, restrained saturation so racing cues & cars pop.
+  'kurogane-ridge': {
+    daylight: {
+      skyTop: '#246394',
+      skyMid: '#649fbe',
+      skyHorizon: '#dde5ea',
+      fogColor: '#c2d3de',
+      fogDensity: 0.00044,
+      saturation: 1.02,
+    },
+    goldenHour: {
+      skyHorizon: '#ebba94',
+      fogColor: '#c9b2a4',
+      fogDensity: 0.00078,
+      saturation: 1.1,
+    },
+    dusk: {
+      skyTop: '#09162a',
+      skyMid: '#1b3556',
+      skyHorizon: '#647996',
+      fogColor: '#1f2e44',
+      fogDensity: 0.00095,
+      saturation: 1.1,
+      wetNeonReflection: 0.36,
+    },
+    night: {
+      skyTop: '#060d1b',
+      skyMid: '#132642',
+      skyHorizon: '#4c7596',
+      cloudAmount: 0.36,
+      fogColor: '#1c2f44',
+      fogDensity: 0.00084,
+      sunAzimuth: 118,
+      sunElevation: 11,
+      sunColor: '#a6d2ff',
+      sunIntensity: 0.68,
+      sunGlow: 0.18,
+      hemiSkyColor: '#3a5d7e',
+      hemiGroundColor: '#0e1620',
+      hemiIntensity: 0.5,
+      envIntensity: 0.74,
+      shadowTint: '#102840',
+      highlightWarm: 0.1,
+      saturation: 1.08,
+      contrast: 1.15,
+      roadRoughness: 0.38,
+      roadWetness: 0.52,
+      wetNeonReflection: 0.24,
+      bloomStrength: 0.3,
+      bloomThreshold: 1.24,
+      wallNeonGlow: 1.05,
+    },
+  },
+};
+
+/**
+ * Resolves a fresh `LookPreset` combining the selected base time-of-day preset with any
+ * track-local atmosphere adjustments for `decorator`. Never mutates `LOOK_PRESETS`.
+ */
+export function resolveTrackLookPreset(presetId: LookPresetId, decorator?: CityDecorator): LookPreset {
+  const base = LOOK_PRESETS[presetId];
+  const adj = decorator ? TRACK_LOOK_ADJUSTMENTS[decorator]?.[presetId] : undefined;
+  return adj ? { ...base, ...adj } : { ...base };
+}

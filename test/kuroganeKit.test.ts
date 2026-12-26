@@ -4,6 +4,8 @@ import { createCityBatches } from '../src/render/cityKit';
 import { planNetworkCity, polygonSignedDistance } from '../src/render/cityPlan';
 import { kuroganePaddockCars, kuroganeSpectators } from '../src/render/districtPasses/kuroganePaddock';
 import { kuroganeGalleryFrames, kuroganeOverlookCars } from '../src/render/districtPasses/kuroganeRidge';
+import { emitKuroganeTerrain } from '../src/render/districtPasses/kuroganeTerrain';
+import { edgeFrame } from '../src/render/cityPlanning';
 import { emitKuroganeKit, reserveKurogane } from '../src/render/kuroganeKit';
 import { createKuroganeMotionRig } from '../src/render/kuroganeMotion';
 import { createNetworkDecor } from '../src/render/networkDecor';
@@ -76,6 +78,77 @@ function checkGeometryRoadClearance(
   for (let i = 0; i < pos.count; i++) {
     p.fromBufferAttribute(pos, i);
     checkPt(p.x, p.y, p.z);
+  }
+  expect([...bad].slice(0, 8)).toEqual([]);
+}
+
+function checkInstancedRoadClearance(
+  route: NetworkRoute,
+  mesh: THREE.InstancedMesh,
+  label: string,
+) {
+  const geo = mesh.geometry;
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const bb = geo.boundingBox!;
+  const bad = new Set<string>();
+  const mat = new THREE.Matrix4();
+  const p = new THREE.Vector3();
+
+  // Sample 9 points per instance (8 AABB corners + top-center) transformed to world space
+  const corners: [number, number, number][] = [
+    [bb.min.x, Math.max(0, bb.min.y), bb.min.z],
+    [bb.max.x, Math.max(0, bb.min.y), bb.min.z],
+    [bb.min.x, Math.max(0, bb.min.y), bb.max.z],
+    [bb.max.x, Math.max(0, bb.min.y), bb.max.z],
+    [bb.min.x, bb.max.y, bb.min.z],
+    [bb.max.x, bb.max.y, bb.min.z],
+    [bb.min.x, bb.max.y, bb.max.z],
+    [bb.max.x, bb.max.y, bb.max.z],
+    [0, (Math.max(0, bb.min.y) + bb.max.y) * 0.5, 0],
+  ];
+
+  const edgeBounds = route.compiledEdges.map(e => {
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxOff = 0;
+    for (let i = 0; i < e.sampleCount; i++) {
+      const x = e.px[i], z = e.pz[i];
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+      const off = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
+      if (off > maxOff) maxOff = off;
+    }
+    const pad = maxOff + 2.0;
+    return { e, minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
+  });
+
+  for (let idx = 0; idx < mesh.count; idx++) {
+    mesh.getMatrixAt(idx, mat);
+    for (let c = 0; c < corners.length; c++) {
+      p.set(corners[c][0], corners[c][1], corners[c][2]).applyMatrix4(mat);
+      const x = p.x, y = p.y, z = p.z;
+      for (const eb of edgeBounds) {
+        if (x < eb.minX || x > eb.maxX || z < eb.minZ || z > eb.maxZ) continue;
+        const e = eb.e;
+        for (let i = 0; i < e.sampleCount - 1; i++) {
+          const ax = e.px[i], az = e.pz[i], bx = e.px[i + 1], bz = e.pz[i + 1];
+          const dx = bx - ax, dz = bz - az;
+          const len = Math.hypot(dx, dz) || 1;
+          const tx = dx / len, tz = dz / len;
+          const px = x - ax, pz = z - az;
+          const along = px * tx + pz * tz;
+          if (along < -0.5 || along > len + 0.5) continue;
+          const lat = -px * tz + pz * tx;
+          const lo = Math.abs(e.leftRibbonOffsets[i]);
+          const ro = Math.abs(e.rightRibbonOffsets[i]);
+          const roadY = Math.max(e.py[i], e.py[i + 1]);
+          const minHeadroom = e.id === 's5BridgeJump' ? Math.max(18.5, roadY + 12.0) : roadY + 6.0;
+          if (lat > -lo + 0.05 && lat < ro - 0.05 && y >= roadY - 0.25 && y < minHeadroom) {
+            bad.add(`${label}#${idx}@${e.id}(${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)})`);
+          }
+        }
+      }
+    }
   }
   expect([...bad].slice(0, 8)).toEqual([]);
 }
@@ -177,7 +250,7 @@ describe('C2 Milestone 2 & District Passes K0-K7: Kurogane Ridge art kit & city 
     expect(downtownTall).toBeGreaterThanOrEqual(4);
   });
 
-  it('emits K1-K6 static Kurogane kit with <= 4 disposable custom meshes and clean road clearance', () => {
+  it('emits K1-K6 static & instanced Kurogane kit with <= 12 disposable custom meshes and clean road clearance', () => {
     const route = new NetworkRoute(KUROGANE_RIDGE_TRACK);
     const decor = createNetworkDecor(route, 1234);
     const plan = planNetworkCity(route, {
@@ -188,25 +261,92 @@ describe('C2 Milestone 2 & District Passes K0-K7: Kurogane Ridge art kit & city 
       },
     });
 
+    const treeCounts: Record<string, number> = {};
     for (const low of [false, true]) {
       const batches = createCityBatches();
       emitKuroganeKit(batches, route, low, plan);
       expect(batches.glow.length).toBeGreaterThan(40);
       expect(batches.gantrySigns.length).toBe(2);
       expect(batches.signs.length).toBeGreaterThan(12);
-      expect(batches.customMeshes.length).toBeLessThanOrEqual(4);
-      expect(batches.customMeshes.length).toBeGreaterThanOrEqual(3);
+      // 4 static meshes (structures, terrain, spire, drift-rubber) + 7 GPU-instanced forest/craft meshes
+      expect(batches.customMeshes.length).toBeLessThanOrEqual(12);
+      expect(batches.customMeshes.length).toBeGreaterThanOrEqual(9);
+      let trees = 0;
+      let understory = 0;
+      let tetrapods = 0;
       for (const m of batches.customMeshes) {
         expect(m.userData.disposeMaterial).toBe(true);
         if (m.name === 'kurogane-structures') {
           const uv = m.geometry.attributes.uv;
           for (let i = 0; i < uv.count; i++) if (uv.getY(i) < 0 || uv.getY(i) > 1) throw new Error('atlas V out of range');
         }
-        if (m.name === 'kurogane-structures' || m.name === 'kurogane-spire' || m.name === 'kurogane-terrain') {
+        if (m instanceof THREE.InstancedMesh) {
+          checkInstancedRoadClearance(route, m, m.name);
+          if (m.name === 'kurogane-inst-cedars' || m.name === 'kurogane-inst-pines') trees += m.count;
+          if (m.name === 'kurogane-inst-hydrangeas' || m.name === 'kurogane-inst-bamboo' || m.name === 'kurogane-inst-pampas') understory += m.count;
+          if (m.name === 'kurogane-inst-tetrapods') tetrapods += m.count;
+        } else if (m.name === 'kurogane-structures' || m.name === 'kurogane-spire' || m.name === 'kurogane-terrain') {
           checkGeometryRoadClearance(route, m.geometry, m.name);
+        }
+        if (m.name === 'kurogane-terrain') {
+          const p = m.geometry.attributes.position;
+          let splitRidgeMaxY = -Infinity;
+          let s4aInteriorMaxY = -Infinity;
+          let s6HillMaxY = -Infinity;
+          for (let i = 0; i < p.count; i++) {
+            const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+            expect(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)).toBe(true);
+            if (Math.abs(x - -527.5) < 18 && z >= -180 && z <= -45) splitRidgeMaxY = Math.max(splitRidgeMaxY, y);
+            if (Math.hypot(x - -502, z - 114) < 22) s4aInteriorMaxY = Math.max(s4aInteriorMaxY, y);
+            if (x >= -96 && x <= -40 && z >= 40 && z <= 300) s6HillMaxY = Math.max(s6HillMaxY, y);
+          }
+          expect(splitRidgeMaxY).toBeGreaterThan(10.0);
+          expect(s4aInteriorMaxY).toBeGreaterThan(6.0);
+          expect(s6HillMaxY).toBeGreaterThan(3.0);
         }
         disposables.push(m.geometry);
         if (m.material instanceof THREE.Material) disposables.push(m.material);
+        if (m instanceof THREE.InstancedMesh) disposables.push(m);
+      }
+      treeCounts[low ? 'low' : 'high'] = trees;
+      if (!low) {
+        expect(trees).toBeGreaterThanOrEqual(1200);
+        expect(understory).toBeGreaterThanOrEqual(500);
+        expect(tetrapods).toBeGreaterThanOrEqual(150);
+      } else {
+        expect(trees).toBeGreaterThanOrEqual(450);
+        expect(trees).toBeLessThan(treeCounts.high);
+      }
+    }
+
+    // Regression guard: terrain mounds must NEVER poke into ground-level buildings (Sunset Lounge, S6 hotels, or plan.buildings)
+    const terrBatches = createCityBatches();
+    const surface = emitKuroganeTerrain(terrBatches, route, false, plan);
+    for (const m of terrBatches.customMeshes) {
+      disposables.push(m.geometry);
+      if (m.material instanceof THREE.Material) disposables.push(m.material);
+    }
+    const s5 = route.edgeById('s5BridgeJump')!;
+    for (const u of [348, 386]) {
+      const f = edgeFrame(s5, u, 0.5, 0.5);
+      const cx = f.x - f.rx * 28.0;
+      const cz = f.z - f.rz * 28.0;
+      for (const du of [-10, 0, 10]) {
+        for (const dr of [-5.5, 0, 5.5]) {
+          expect(surface.sample(cx + f.tx * du + f.rx * dr, cz + f.tz * du + f.rz * dr).y).toBeLessThanOrEqual(0.15);
+        }
+      }
+    }
+    for (const b of plan.buildings) {
+      if (b.y0 > 1.5) continue;
+      const f = b.footprint;
+      const rx = -f.az, rz = f.ax;
+      for (const su of [-1, 0, 1]) {
+        for (const sv of [-1, 0, 1]) {
+          const x = f.cx + f.ax * su * f.hu + rx * sv * f.hv;
+          const z = f.cz + f.az * su * f.hu + rz * sv * f.hv;
+          expect(surface.sample(x, z).y).toBeLessThanOrEqual(0.25);
+        }
       }
     }
 
@@ -215,8 +355,13 @@ describe('C2 Milestone 2 & District Passes K0-K7: Kurogane Ridge art kit & city 
     expect(paddockCars).toHaveLength(6);
     expect(overlookCars).toHaveLength(4);
     expect(overlookCars.every(c => c.y > 13.5 && c.y < 15.0)).toBe(true);
+    // Overlook meet cars are parked at varied conversational angles rather than one uniform heading
+    expect(new Set(overlookCars.map(c => c.yaw.toFixed(2))).size).toBeGreaterThanOrEqual(3);
     expect(kuroganeSpectators(false).length).toBeGreaterThan(30);
-    expect(kuroganeSpectators(true)).toHaveLength(0);
+    // With route provided, overlook meet photographers & guests appear at terrace elevation (y > 13.5 m)
+    const allSpectators = kuroganeSpectators(false, route);
+    expect(allSpectators.filter(s => s.y > 13.5).length).toBeGreaterThanOrEqual(6);
+    expect(kuroganeSpectators(true, route)).toHaveLength(0);
 
     const galleryFrames = kuroganeGalleryFrames(route);
     expect(galleryFrames.length).toBeGreaterThanOrEqual(20);
@@ -271,6 +416,21 @@ describe('C2 Milestone 2 & District Passes K0-K7: Kurogane Ridge art kit & city 
       rig.update(36.0);
       const ferry0 = group.children.find(c => c.name === 'Kurogane Bay Ferry 0')!;
       expect(pointInPolygon(KUROGANE_RIDGE_TRACK.waterfront!.water, ferry0.position.x, ferry0.position.z)).toBe(true);
+      const mist = group.children.find(c => c.name === 'Kurogane Silver Sea Mist') as THREE.InstancedMesh | undefined;
+      expect(Boolean(mist)).toBe(!low);
+      if (mist) {
+        rig.update(0);
+        const m0 = new THREE.Matrix4();
+        mist.getMatrixAt(0, m0);
+        rig.update(12.0);
+        const m12 = new THREE.Matrix4();
+        mist.getMatrixAt(0, m12);
+        expect(m12.elements).not.toEqual(m0.elements);
+        rig.update(0);
+        const mReset = new THREE.Matrix4();
+        mist.getMatrixAt(0, mReset);
+        expect(mReset.elements).toEqual(m0.elements);
+      }
       group.traverse(o => {
         if (o instanceof THREE.Mesh) {
           disposables.push(o.geometry);

@@ -19,6 +19,7 @@ import {
   KUROGANE_PALETTE as P,
 } from './kuroganeCommon';
 import { emitKuroganeHeadland } from './kuroganeHeadland';
+import { S6_TERRACED_VILLAGE_LOTS } from './kuroganeForest';
 
 const SPIRE_X = -137.0;
 const SPIRE_Z = 427.5;
@@ -803,15 +804,17 @@ function addStraitSeaStacksAndBreakwaters(h: Harbour, batches: CityBatches, rout
 
       h.at(cx, cz, yaw);
       // White coastal surf-foam collar resting right on the bay waterline
-      h.cylinder(0, waterY + 0.08, 0, st.r * 2.35, 0.22, 0xd8eaf2);
-      // Multi-tier jagged basalt sea-stack crag rising out of the strait
-      h.cylinder(0, waterY + st.height * 0.28, 0, st.r * 1.9, st.height * 0.56, P.basaltDark);
-      h.cylinder(st.r * 0.22, waterY + st.height * 0.62, -st.r * 0.14, st.r * 1.25, st.height * 0.52, P.basaltMid);
-      h.cone(-st.r * 0.12, waterY + st.height * 0.92, st.r * 0.08, st.r * 0.95, st.height * 0.42, P.basaltCap);
-      // Windswept coastal pine clinging to the crag shoulder
-      const topY = waterY + st.height * 0.78;
-      batches.palmTrunks.push({ x: cx, y: topY + 1.2, z: cz, yaw, sx: 0.28, sy: 2.8, sz: 0.28 });
-      batches.treeCrowns.push({ x: cx, y: topY + 3.1, z: cz, yaw, sx: 3.1, sy: 2.4, sz: 2.9 });
+      h.cylinder(0, waterY + 0.08, 0, st.r * 2.45, 0.20, 0xd8eaf2);
+      // Sculpted asymmetric multi-crag volcanic basalt sea-stack (replaces blocky stacked cylinders!)
+      const r = st.r;
+      const ht = st.height;
+      // Stepped wave-cut tidal basalt bench & leaning main crag spire
+      h.cone(0, waterY + ht * 0.44, 0, r * 2.15, ht * 0.92, P.basaltDark);
+      h.cone(r * 0.34, waterY + ht * 0.56, -r * 0.22, r * 1.38, ht * 0.78, P.basaltMid);
+      h.cone(-r * 0.38, waterY + ht * 0.36, r * 0.26, r * 1.48, ht * 0.56, P.basaltFace);
+      h.beam([-r * 0.16, waterY + 0.5, r * 0.1], [r * 0.18, waterY + ht * 0.84, -r * 0.12], r * 0.56, P.basaltCap, r * 0.48);
+      // Mossy upper cliff ledge (crowned by our sculpted instanced coastal black pine from kuroganeForest!)
+      h.cylinder(0, waterY + ht * 0.70, 0, r * 0.78, 0.85, P.mossRock);
     }
 
     // 2. Concrete breakwater jetties with red/green harbour channel beacons & coastal trawlers
@@ -906,12 +909,190 @@ function addStraitSeaStacksAndBreakwaters(h: Harbour, batches: CityBatches, rout
 }
 
 /**
- * Emits K6 Observatory Plaza, Kurogane Span upgrades, Strait Marina & Coastal Promenade hotels/cafés.
+ * Steps traditional Japanese coastal hillside houses up the wooded ridge directly behind
+ * `s6Promenade` hotels (`x = -62..-88, z = 62..276`) with pitched tiled roofs, stone retaining
+ * plinths, stepped access stairs, and warm lit windows so the inland backing reads as a lived-in bay town.
+ */
+function addS6TerracedCoastalVillage(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  const nightMix = Math.min(1, RENDER.nightGlow);
+  const wallTones = [P.plasterCream, P.plasterWarm, P.plasterSage, P.plasterLight] as const;
+  const roofTones = [P.tileRoof, P.slateRoof, P.terracottaDark] as const;
+
+  for (let i = 0; i < S6_TERRACED_VILLAGE_LOTS.length; i++) {
+    const lot = S6_TERRACED_VILLAGE_LOTS[i];
+    if (low && i >= 7) continue; // keep primary first terraced row on Low graphics
+    if (!isClearOfAllEdges(route, lot.x, lot.z, 7.5)) continue;
+    if (kuroganeWaterClearance(route, lot.x, lot.z) < 6.0) continue;
+
+    const isUpper = lot.x < -76;
+    const tY = isUpper ? 11.2 : 6.4 + (i % 3) * 0.85;
+    const stories = isUpper ? 2 : 2 + (i % 2);
+    const bodyH = stories * 3.05;
+    const wallHex = wallTones[i % wallTones.length];
+    const roofHex = roofTones[i % roofTones.length];
+
+    h.at(lot.x, lot.z, lot.yaw);
+    // Grounded mossy stone retaining wall plinth + concrete coping ledge
+    const plinthH = tY + 2.0;
+    h.box(0, tY - plinthH * 0.5, 0, lot.d + 2.4, plinthH, lot.w + 2.2, P.basaltMid);
+    h.box(0, tY - 0.14, 0, lot.d + 2.8, 0.34, lot.w + 2.6, P.concreteMid);
+
+    // Traditional coastal plaster & cedar residence massing (faces +X toward S6 promenade & sea!)
+    h.box(0, tY + bodyH * 0.5, 0, lot.d, bodyH, lot.w, wallHex);
+    h.box(0, tY + 0.52, 0, lot.d + 0.16, 1.0, lot.w + 0.16, P.cedarDark);
+    const faceX = lot.d * 0.5;
+    // Pitched dual-slope Japanese kawara gable roof with overhanging cedar eaves & ridge beam
+    const rise = 2.15;
+    const roofY = tY + bodyH;
+    h.beam([-lot.d * 0.5 - 0.65, roofY - 0.1, 0], [0, roofY + rise, 0], 0.26, roofHex, lot.w + 1.1);
+    h.beam([lot.d * 0.5 + 0.65, roofY - 0.1, 0], [0, roofY + rise, 0], 0.26, roofHex, lot.w + 1.1);
+    h.box(0, roofY + rise + 0.14, 0, 0.38, 0.24, lot.w + 1.25, P.slateRoof);
+    h.box(faceX + 0.62, roofY - 0.18, 0, 0.16, 0.24, lot.w + 1.05, P.cedarDark);
+
+    // Sea-facing (+X) mullioned windows, balcony & warm interior glow
+    for (let fl = 0; fl < stories; fl++) {
+      const wy = tY + fl * 3.05 + 1.55;
+      for (const dz of [-lot.w * 0.28, 0, lot.w * 0.28]) {
+        const lit = kuroganeHash(lot.x + dz, lot.z + fl * 11, i + 3) > 0.32;
+        h.box(faceX + 0.06, wy, dz, 0.18, 1.48, 1.65, P.windowFrame);
+        h.box(faceX + 0.11, wy, dz, 0.08, 1.28, 1.44, lit && nightMix > 0.15 ? P.warmWindow : P.smokedGlass);
+        if (lit && nightMix > 0.15) {
+          batches.glow.push({
+            x: lot.x + Math.cos(lot.yaw) * (faceX + 0.18) + Math.sin(lot.yaw) * dz,
+            y: wy,
+            z: lot.z - Math.sin(lot.yaw) * (faceX + 0.18) + Math.cos(lot.yaw) * dz,
+            yaw: lot.yaw,
+            sx: 0.08, sy: 1.08, sz: 1.24,
+            color: glow(P.warmLobby, 0.62 * nightMix),
+          });
+        }
+      }
+      if (fl === 1) {
+        h.box(faceX + 0.55, tY + 3.05, 0, 1.1, 0.22, lot.w * 0.72, P.concrete);
+        h.box(faceX + 1.02, tY + 3.55, 0, 0.1, 0.85, lot.w * 0.7, P.cedar);
+      }
+    }
+
+    // Stepped mossy stone garden staircase climbing the east face of every second terraced house
+    if (!low && !isUpper && i % 2 === 0) {
+      const steps = 6;
+      for (let st = 0; st < steps; st++) {
+        const sy = (st + 1) * (tY / steps);
+        const sx = faceX + 1.6 + (steps - st) * 0.72;
+        h.box(sx, sy * 0.5, lot.w * 0.44, 0.82, sy + 0.6, 1.8, st % 2 === 0 ? P.concreteMid : P.basaltMid);
+      }
+    }
+  }
+}
+
+/**
+ * Dresses the inner-bay downtown waterfront peninsula (`x in [-245, -105], z in [-34, +14]`,
+ * prominently visible across Kurogane Strait from `s5BridgeJump`) with a granite coastal promenade,
+ * timber harbour boardwalk, 3 bayfront hospitality pavilions, and over-water pier decks so the
+ * downtown skyline meets the bay with rich coastal urbanism instead of bare green turf.
+ */
+function addInnerBayWaterfrontPark(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  const nightMix = Math.min(1, RENDER.nightGlow);
+
+  // 1. Continuous curved granite seawall terrace & cedar boardwalk along the inner downtown shore
+  const shoreSegs: readonly [number, number, number, number][] = [
+    [-234, 8, 32, -0.22],
+    [-204, 1, 34, -0.18],
+    [-172, -3, 34, 0.14],
+    [-140, 6, 36, 0.36],
+    [-112, 18, 30, 0.42],
+  ];
+  for (let i = 0; i < shoreSegs.length; i++) {
+    const [sx, sz, len, yaw] = shoreSegs[i];
+    if (!isClearOfAllEdges(route, sx, sz, 6.0)) continue;
+    h.at(sx, sz, yaw);
+    // Granite seawall quay & raised boardwalk terrace
+    h.box(0, -0.55, 0, len + 2.0, 2.2, 11.5, P.basaltMid);
+    h.box(0, 0.58, 0, len + 2.2, 0.24, 11.8, P.concrete);
+    h.box(0, 0.74, 2.2, len + 1.0, 0.16, 6.4, P.cedar);
+    // Bayside glass/steel parapet rail facing south (+localZ toward s5BridgeJump)
+    h.box(0, 1.25, 5.4, len, 0.88, 0.12, P.balconyGlass);
+    h.box(0, 1.72, 5.4, len + 0.2, 0.08, 0.16, P.brass);
+    // Waterfront promenade lamps along the boardwalk
+    for (const dx of [-len * 0.34, len * 0.34]) {
+      const lx = sx + Math.cos(yaw) * dx + Math.sin(yaw) * 4.2;
+      const lz = sz - Math.sin(yaw) * dx + Math.cos(yaw) * 4.2;
+      batches.dark.push({ x: lx, y: 2.6, z: lz, yaw, sx: 0.2, sy: 4.0, sz: 0.2 });
+      batches.glow.push({
+        x: lx, y: 4.72, z: lz, yaw, sx: 0.36, sy: 0.28, sz: 0.36,
+        color: cityAccent(i % 2 === 0 ? P.amber : P.cyan, RENDER.neonBrightness * 1.1, lx, lz),
+      });
+    }
+  }
+
+  // 2. Three bayfront coastal hospitality pavilions & stone terraces stepping in front of downtown towers
+  const pavilions: readonly { x: number; z: number; yaw: number; w: number; d: number; wall: number; roof: number; sign: string }[] = [
+    { x: -214, z: -12, yaw: -0.18, w: 22, d: 11, wall: P.plasterCream, roof: P.slateRoof, sign: 'CAFE_SEAWALL' },
+    { x: -168, z: -16, yaw: 0.12, w: 24, d: 12, wall: P.plasterWarm, roof: P.coastalNavy, sign: 'MARINA_CLUB' },
+    { x: -124, z: -4, yaw: 0.36, w: 20, d: 11, wall: P.plasterSage, roof: P.terracottaDark, sign: 'CAFE_SUNSET' },
+  ];
+  for (let i = 0; i < pavilions.length; i++) {
+    const pv = pavilions[i];
+    if (!isClearOfAllEdges(route, pv.x, pv.z, 8.0) || kuroganeWaterClearance(route, pv.x, pv.z) < 3.0) continue;
+    h.at(pv.x, pv.z, pv.yaw);
+    // Stone plaza plinth + 2-storey glazed bayfront pavilion facing south (+localZ toward the bridge!)
+    h.box(0, 0.22, 0, pv.w + 6.0, 0.75, pv.d + 5.5, P.concreteMid);
+    h.box(0, 2.35, 0, pv.w, 3.8, pv.d, pv.wall);
+    h.box(0, 5.65, 0, pv.w * 0.82, 2.9, pv.d * 0.84, P.plasterLight);
+    h.box(0, 4.35, 1.2, pv.w + 1.4, 0.28, pv.d + 2.4, P.cedar);
+    h.box(0, 4.92, pv.d * 0.5 + 2.1, pv.w + 1.0, 0.88, 0.1, P.balconyGlass);
+    h.box(0, 5.38, pv.d * 0.5 + 2.1, pv.w + 1.1, 0.08, 0.14, P.brass);
+    // Pitched coastal roof with overhanging cedar eaves
+    h.beam([0, 7.2, -pv.d * 0.48], [0, 8.6, 0], 0.28, pv.roof, pv.w * 0.92);
+    h.beam([0, 7.2, pv.d * 0.48], [0, 8.6, 0], 0.28, pv.roof, pv.w * 0.92);
+    // Glazed bays facing the bridge (+localZ)
+    const faceZ = pv.d * 0.5;
+    for (const dx of [-pv.w * 0.3, 0, pv.w * 0.3]) {
+      h.box(dx, 2.15, faceZ + 0.06, 4.8, 2.45, 0.22, P.windowFrame);
+      h.panel(dx, 2.15, faceZ + 0.20, 4.55, 2.25, i === 1 ? 'LOBBY_INT' : 'SHOP_CAFE', 0xffffff, 0);
+      h.box(dx * 0.85, 5.65, faceZ * 0.84 + 0.06, 4.2, 1.85, 0.2, P.windowFrame);
+      h.box(dx * 0.85, 5.65, faceZ * 0.84 + 0.12, 3.9, 1.65, 0.1, nightMix > 0.15 ? P.warmWindow : P.curtainGlass);
+    }
+    h.box(0, 7.35, faceZ * 0.84 + 0.25, 8.2, 1.25, 0.26, P.coastalNavy);
+    h.panel(0, 7.35, faceZ * 0.84 + 0.42, 7.9, 1.1, pv.sign, 0xffffff, 0);
+    if (!low) {
+      // Striped coastal dining awning + cedar pier jutting cleanly into the strait
+      for (let s = 0; s < 7; s++) {
+        const sx = -pv.w * 0.42 + (s + 0.5) * ((pv.w * 0.84) / 7);
+        h.beam([sx, 3.75, faceZ], [sx, 3.3, faceZ + 2.2], 0.11, s % 2 === 0 ? P.coastalTeal : P.awningCream, (pv.w * 0.84) / 7);
+      }
+    }
+    if (nightMix > 0.15) {
+      batches.glow.push({
+        x: pv.x + Math.sin(pv.yaw) * (faceZ + 0.4), y: 7.4, z: pv.z + Math.cos(pv.yaw) * (faceZ + 0.4), yaw: pv.yaw,
+        sx: pv.w * 0.65, sy: 0.16, sz: 0.16, color: cityAccent(i % 2 === 0 ? P.amber : P.cyan, RENDER.neonBrightness * 1.0, pv.x, pv.z),
+      });
+    }
+  }
+
+  // 3. Two over-water timber viewing piers jutting into Kurogane Strait off the downtown park
+  for (const [px, pz, pyaw] of [[-194, 15, -0.18], [-146, 20, 0.34]] as const) {
+    if (!isClearOfAllEdges(route, px, pz, 8.0)) continue;
+    h.at(px, pz, pyaw);
+    for (const dx of [-3.2, 3.2]) {
+      for (const dz of [-7, 0, 7]) h.cylinder(dx, -1.2, dz, 0.45, 3.2, P.steelDark);
+    }
+    h.box(0, 0.35, 0, 8.4, 0.32, 18.0, P.cedar);
+    h.box(0, 0.92, 8.8, 8.2, 0.85, 0.12, P.balconyGlass);
+    h.box(0, 1.38, 8.8, 8.4, 0.08, 0.16, P.brass);
+  }
+}
+
+/**
+ * Emits K6 Observatory Plaza, Kurogane Span upgrades, Strait Marina, Coastal Promenade hotels/cafés,
+ * inner-bay downtown waterfront park, and the terraced coastal hillside village backing S6.
  */
 export function emitKuroganeCoast(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
   addObservatoryPlazaAndSpanUpgrades(h, batches, route, low);
   addStraitMarina(h, batches, route, low);
   addPromenadeHotelsAndBeacon(h, batches, route, low);
+  addS6TerracedCoastalVillage(h, batches, route, low);
+  addInnerBayWaterfrontPark(h, batches, route, low);
   addStraitSeaStacksAndBreakwaters(h, batches, route, low);
   emitKuroganeHeadland(h, batches, route, low);
 }

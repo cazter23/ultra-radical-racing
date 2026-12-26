@@ -8,9 +8,11 @@ export const sakuragiArtPlugin: CircuitArtPlugin = {
   skipGenericBroadcastSpire: true,
   reserve: reserveSakuragi,
   filterDecor(decorPlan) {
-    // Keep S0 tramway, S2 Market Arcade canopy & Main Canal basin clear of generic neon canopies/kiosks.
+    // Keep Sakuragi free of generic modern urban canopies, kiosks and utility boxes while keeping functional race infrastructure.
     decorPlan.props = decorPlan.props.filter(
       p => p.kind !== 'canopy'
+        && p.kind !== 'kiosk'
+        && p.kind !== 'utility'
         && !(p.x >= -20 && p.x <= -8 && p.z >= -205 && p.z <= -8)
         && !(p.x >= 18 && p.x <= 58 && p.z >= -30 && p.z <= 155),
     );

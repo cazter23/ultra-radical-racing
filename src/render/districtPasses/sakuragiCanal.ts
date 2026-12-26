@@ -101,16 +101,25 @@ function addSunkenCanalCuttings(h: Harbour, batches: CityBatches, route: Network
         h.at(f.x, f.z, yaw);
         for (const side of [-1, 1] as const) {
           const lx = -side * ((side < 0 ? f.leftOuter : f.rightOuter) + 1.55);
-          h.box(lx, wallCy, 0, 1.8, wallH, segLen, P.graniteMid);
+          // Cool damp lower canal masonry contrasting with the bright sunny streets above
+          h.box(lx, wallCy, 0, 1.8, wallH, segLen, f.y < -1.5 ? P.dampMasonry : P.graniteMid);
           h.box(lx, wallTopY - 0.14, 0, 2.05, 0.36, segLen + 0.08, P.graniteLight);
           h.box(lx - -side * 0.75, wallTopY + 0.52, 0, 0.14, 0.72, segLen, P.ironDark);
+          if (!low && f.y < -1.8) {
+            // Damp masonry stone buttress ribs & mossy water-seepage channels
+            h.box(lx + side * 0.85, wallCy, -segLen * 0.42, 0.34, wallH * 0.92, 0.55, P.graniteDark);
+          }
         }
-        if (f.y < -1.8) {
-          batches.glow.push({
-            x: f.x - f.rx * (f.leftOuter + 0.55), y: f.y + 1.65, z: f.z - f.rz * (f.leftOuter + 0.55),
-            yaw, sx: 0.14, sy: 0.14, sz: segLen * 0.58,
-            color: cityAccent(P.tealSign, RENDER.neonBrightness * 0.95, f.x, f.z),
-          });
+        if (f.y < -1.6) {
+          // Reflected jade-water ripple light bands along both sunken underpass walls
+          for (const side of [-1, 1] as const) {
+            const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 0.52);
+            batches.glow.push({
+              x: f.x + f.rx * lat, y: f.y + 2.15 + (Math.floor(u / step) % 2) * 0.45, z: f.z + f.rz * lat,
+              yaw, sx: 0.12, sy: 0.22, sz: segLen * 0.68,
+              color: cityAccent(P.canalShallow, RENDER.neonBrightness * 0.95, f.x, f.z),
+            });
+          }
         }
       }
     }
@@ -404,16 +413,19 @@ export function addSakuragiCanalWaterMesh(batches: CityBatches): void {
   batches.customMeshes.push(mesh);
 }
 
-function appendRubberTrack(
+function appendColoredTrack(
   pos: number[],
   norm: number[],
+  col: number[],
   idx: number[],
   edge: CompiledEdge,
   u0: number,
   u1: number,
   latBase: number,
   latSwing: number,
+  colorHex: number,
   width = 0.56,
+  yOff = 0.032,
 ): void {
   const step = 2.0;
   const pts: { x: number; y: number; z: number; rx: number; rz: number }[] = [];
@@ -422,14 +434,16 @@ function appendRubberTrack(
     const t = (cu - u0) / Math.max(1, u1 - u0);
     const lat = latBase + Math.sin(t * Math.PI) * latSwing;
     const f = edgeFrame(edge, cu, 0, 0);
-    pts.push({ x: f.x + f.rx * lat, y: f.y + 0.032, z: f.z + f.rz * lat, rx: f.rx, rz: f.rz });
+    pts.push({ x: f.x + f.rx * lat, y: f.y + yOff, z: f.z + f.rz * lat, rx: f.rx, rz: f.rz });
   }
   if (pts.length < 2) return;
   const hw = width * 0.5;
+  const c = new THREE.Color(colorHex);
   const base = pos.length / 3;
   for (const pt of pts) {
     pos.push(pt.x - pt.rx * hw, pt.y, pt.z - pt.rz * hw, pt.x + pt.rx * hw, pt.y, pt.z + pt.rz * hw);
     norm.push(0, 1, 0, 0, 1, 0);
+    col.push(c.r, c.g, c.b, c.r, c.g, c.b);
   }
   for (let i = 0; i < pts.length - 1; i++) {
     const a = base + i * 2;
@@ -437,25 +451,53 @@ function appendRubberTrack(
   }
 }
 
-/** Custom Mesh #3: Dark drift rubber across S3 Warehouse 172° R hairpin and S6 Tram Depot 160° L hairpin. */
+/**
+ * Custom Mesh #4 (`sakuragi-drift-rubber`):
+ * - Dark drift rubber across S3 Warehouse & S6 Tram Depot hairpins
+ * - Dappled cherry-tree shade patches & pale pink blossom petal drifts along `s0TramAve` & `s1OldTownEast` gutters!
+ */
 export function addSakuragiDriftRubberMesh(batches: CityBatches, route: NetworkRoute): void {
   const pos: number[] = [];
   const norm: number[] = [];
+  const col: number[] = [];
   const idx: number[] = [];
 
-  // S3 Brick Warehouse 172° R hairpin (`u = 54..192 m`)
-  const s3 = route.edgeById('s3WarehouseLink');
-  if (s3) {
-    for (const [lat0, swing] of [[-3.4, 5.4], [-0.4, 4.2], [2.4, 3.2]] as const) {
-      appendRubberTrack(pos, norm, idx, s3, 56, 188, lat0, swing);
+  // 1. S0 Tram Avenue & S1 Old Town East: pale blossom petal drifts hugging gutters + dappled canopy shade
+  const s0 = route.edgeById('s0TramAve');
+  if (s0) {
+    // Pale pink petal drifts along left & right gutters
+    for (const uStart of [20, 62, 108, 152]) {
+      appendColoredTrack(pos, norm, col, idx, s0, uStart, uStart + 28, -7.25, 0.32, 0xf8d4de, 1.35, 0.026);
+      appendColoredTrack(pos, norm, col, idx, s0, uStart + 8, uStart + 34, 7.25, -0.35, 0xf6c9d6, 1.45, 0.026);
+    }
+    // Dappled spring canopy shade bands cast beneath the cherry tree clusters
+    for (const uShade of [28, 76, 128, 178]) {
+      appendColoredTrack(pos, norm, col, idx, s0, uShade, uShade + 14, 3.4, -1.2, 0x1a2634, 6.2, 0.022);
+      appendColoredTrack(pos, norm, col, idx, s0, uShade + 6, uShade + 20, -3.6, 1.0, 0x1a2634, 5.8, 0.022);
+    }
+  }
+  const s1 = route.edgeById('s1OldTownEast');
+  if (s1) {
+    appendColoredTrack(pos, norm, col, idx, s1, 10, 82, -5.3, 0.25, 0xf8d4de, 1.25, 0.026);
+    appendColoredTrack(pos, norm, col, idx, s1, 12, 84, 5.3, -0.25, 0xf6c9d6, 1.25, 0.026);
+    for (const uShade of [16, 62]) {
+      appendColoredTrack(pos, norm, col, idx, s1, uShade, uShade + 14, 0.0, 0.8, 0x1a2634, 7.4, 0.022);
     }
   }
 
-  // S6 Tram Depot Hairpin (R = 30 m, 160° L)
+  // 2. S3 Brick Warehouse 172° R hairpin (`u = 54..192 m`)
+  const s3 = route.edgeById('s3WarehouseLink');
+  if (s3) {
+    for (const [lat0, swing] of [[-3.4, 5.4], [-0.4, 4.2], [2.4, 3.2]] as const) {
+      appendColoredTrack(pos, norm, col, idx, s3, 56, 188, lat0, swing, 0x12141a);
+    }
+  }
+
+  // 3. S6 Tram Depot Hairpin (R = 30 m, 160° L)
   const s6 = route.edgeById('s6DepotHairpin');
   if (s6) {
     for (const [lat0, swing] of [[3.8, -5.8], [0.6, -4.4], [-2.2, -3.5]] as const) {
-      appendRubberTrack(pos, norm, idx, s6, 14, Math.min(s6.length - 10, 96), lat0, swing);
+      appendColoredTrack(pos, norm, col, idx, s6, 14, Math.min(s6.length - 10, 96), lat0, swing, 0x12141a);
     }
   }
 
@@ -463,11 +505,12 @@ export function addSakuragiDriftRubberMesh(batches: CityBatches, route: NetworkR
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(idx);
   const mat = new THREE.MeshBasicMaterial({
-    color: 0x12141a,
+    vertexColors: true,
     transparent: true,
-    opacity: 0.28,
+    opacity: 0.42,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -1,
