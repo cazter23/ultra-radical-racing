@@ -5,6 +5,7 @@ import { lagOffset, shakeAmplitude, smoothNoise } from './cameraFx';
 import type { Car } from '../car/Car';
 
 const CLEARANCE_PROBE_LIFT = 1.5; // m above cam.y; stays below any stacked overpass deck
+const KICK_ATTACK = 22; // 1/s smooth rise for event kicks so they surge rather than snap in 1 frame
 
 /**
  * Follows in car-relative space (smoothed direction + distance) rather than
@@ -35,6 +36,9 @@ export class ChaseCamera {
   private kickFov = 0;
   private kickShake = 0;
   private kickBack = 0;
+  private kickFovOut = 0;
+  private kickShakeOut = 0;
+  private kickBackOut = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera) {}
 
@@ -67,6 +71,9 @@ export class ChaseCamera {
     this.kickFov = 0;
     this.kickShake = 0;
     this.kickBack = 0;
+    this.kickFovOut = 0;
+    this.kickShakeOut = 0;
+    this.kickBackOut = 0;
     this.swing = 0;
     this.dist = CAMERA.distance;
     this.fov = CAMERA.baseFov;
@@ -83,8 +90,13 @@ export class ChaseCamera {
       this.kickFov *= decay;
       this.kickShake *= decay;
       this.kickBack *= decay;
+      const attack = 1 - Math.exp(-KICK_ATTACK * dt);
+      this.kickFovOut += (this.kickFov - this.kickFovOut) * attack;
+      this.kickShakeOut += (this.kickShake - this.kickShakeOut) * attack;
+      this.kickBackOut += (this.kickBack - this.kickBackOut) * attack;
     } else {
       this.kickFov = this.kickShake = this.kickBack = 0;
+      this.kickFovOut = this.kickShakeOut = this.kickBackOut = 0;
     }
     const pos = car.vis.root.position;
     const h = car.vis.root.rotation.y;
@@ -119,7 +131,7 @@ export class ChaseCamera {
     this.dist += (targetDist - this.dist) * (1 - Math.exp(-4 * dt));
 
     const cam = this.camera;
-    const dist = fxOn ? this.dist + lagOffset(this.lagAccel) + this.kickBack : this.dist;
+    const dist = fxOn ? this.dist + lagOffset(this.lagAccel) + this.kickBackOut : this.dist;
     cam.position.set(
       pos.x - this.dir.x * dist,
       this.carYs + CAMERA.height - speedRatio * 0.3,
@@ -150,7 +162,7 @@ export class ChaseCamera {
       pos.z + this.lookDir.z * CAMERA.lookAhead,
     );
 
-    const fovKick = fxOn ? this.kickFov : 0;
+    const fovKick = fxOn ? this.kickFovOut : 0;
     const targetFov = CAMERA.baseFov + CAMERA.speedFov * Math.min(1, speedRatio) + CAMERA.nitroFov * car.boostVis;
     this.fov += (targetFov - this.fov) * (1 - Math.exp(-5 * dt));
     const fovOut = this.fov + fovKick;
@@ -161,7 +173,7 @@ export class ChaseCamera {
 
     // Speed shake last, in camera space: a smooth noise wobble, never per-frame random.
     if (fxOn) {
-      const amp = shakeAmplitude(p.speed * 3.6, car.boostVis) + this.kickShake;
+      const amp = shakeAmplitude(p.speed * 3.6, car.boostVis) + this.kickShakeOut;
       if (amp > 0) {
         const n = this.time * CAMERA.shakeFreq;
         cam.translateX(smoothNoise(n, 1) * amp);

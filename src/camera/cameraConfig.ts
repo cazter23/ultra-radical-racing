@@ -32,10 +32,10 @@ export const CAMERA = {
   lagDistance: 0.9, // m at lagRefAccel
   lagRefAccel: 30, // m/s² that counts as "hard"
   lagSharpness: 3.5, // how quickly the lag follows longAccel (1/s)
-  // Kicks on events; each decays at kickDecay.
-  gearKickFov: 1.5, // deg, on an upshift
-  gearKickShake: 0.035, // m
-  gearKickBack: 0.2, // m the camera jolts backward
+  // Kicks on events; each rises smoothly and decays at kickDecay.
+  gearKickFov: 0, // deg, on an upshift (off by default so rapid launch shifts stay steady)
+  gearKickShake: 0, // m
+  gearKickBack: 0, // m
   nitroKickFov: 7, // deg, on nitroStart
   nitroKickShake: 0.13, // m
   nitroKickBack: 0.9, // m

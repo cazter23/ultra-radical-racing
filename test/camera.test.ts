@@ -108,6 +108,40 @@ describe('camera effects', () => {
     expect((chase as unknown as { kickFov: number }).kickFov).toBe(CAMERA.nitroKickFov);
   });
 
+  it('smooths event kicks across frames instead of snapping in a single frame, and keeps upshifts steady by default', () => {
+    const makeRig = () => {
+      const car = fakeCar();
+      car.phys.speed = car.phys.fwdSpeed = car.phys.vz = 30;
+      car.phys.longAccel = 0;
+      car.boostVis = 0;
+      const world = { player: car } as unknown as World<Car>;
+      const bus = new EventBus<GameEvents>();
+      const cam = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 7000);
+      const { system, chase } = cameraSystem(world, bus, cam);
+      chase.snap(car);
+      return { car, bus, cam, system };
+    };
+
+    // Upshift defaults produce zero camera jerk compared to an identical unshifted run.
+    const plain = makeRig();
+    const shifted = makeRig();
+    shifted.bus.emit('gearShift', { car: shifted.car as unknown as CarEntity, gear: 2, up: true });
+    plain.system.frame!(1 / 60, 0, 1 / 60);
+    shifted.system.frame!(1 / 60, 0, 1 / 60);
+    expect(shifted.cam.position.distanceTo(plain.cam.position)).toBeCloseTo(0, 9);
+    expect(shifted.cam.fov).toBeCloseTo(plain.cam.fov, 9);
+
+    // Nitro kick eases in over multiple frames instead of teleporting on frame 1.
+    const fovBeforeNitro = shifted.cam.fov;
+    shifted.bus.emit('nitroStart', { car: shifted.car as unknown as CarEntity });
+    shifted.system.frame!(1 / 60, 0, 2 / 60);
+    const firstFrameDelta = shifted.cam.fov - fovBeforeNitro;
+    expect(firstFrameDelta).toBeGreaterThan(0.5);
+    expect(firstFrameDelta).toBeLessThan(CAMERA.nitroKickFov * 0.45);
+    shifted.system.frame!(1 / 60, 0, 3 / 60);
+    expect(shifted.cam.fov - fovBeforeNitro).toBeGreaterThan(firstFrameDelta);
+  });
+
   it('a hard landing shakes the camera even with FX off; a soft one does not', () => {
     FX.enabled = false;
     const car = fakeCar();
