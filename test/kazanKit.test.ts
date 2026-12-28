@@ -254,7 +254,7 @@ describe('C8 Milestone 2: Kazan Steelworks & Quarry dusk art kit, clearances, mo
     for (const low of [false, true]) {
       const group = new THREE.Group();
       const rig = createKazanMotionRig(group, route, low);
-      expect(group.children.length).toBe(low ? 4 : 5);
+      expect(group.children.length).toBe(low ? 6 : 7);
       const sparks = group.children.find(c => c.name === 'Kazan Furnace Ladle Sparks') as THREE.InstancedMesh;
       expect(sparks).toBeDefined();
       expect(sparks.userData.disposeMaterial).toBe(true);

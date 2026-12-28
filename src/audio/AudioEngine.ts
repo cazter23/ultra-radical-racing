@@ -167,14 +167,26 @@ export class AudioEngine {
 
     this.white = ctx.createBuffer(1, rate * 2, rate);
     this.brown = ctx.createBuffer(1, rate * 2, rate);
+    const pink = ctx.createBuffer(1, rate * 2, rate);
     const w = this.white.getChannelData(0);
     const b = this.brown.getChannelData(0);
+    const pk = pink.getChannelData(0);
     let last = 0;
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
     for (let i = 0; i < w.length; i++) {
       const r = Math.random() * 2 - 1;
       w[i] = r;
       last = (last + 0.02 * r) / 1.02; // leaky integrator -> brown noise
       b[i] = last * 3.5;
+      // Pink noise (Paul Kellet's filter): darker than white, closer to real airflow & ambience.
+      b0 = 0.99886 * b0 + r * 0.0555179;
+      b1 = 0.99332 * b1 + r * 0.0750759;
+      b2 = 0.969 * b2 + r * 0.153852;
+      b3 = 0.8665 * b3 + r * 0.3104856;
+      b4 = 0.55 * b4 + r * 0.5329522;
+      b5 = -0.7616 * b5 - r * 0.016898;
+      pk[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + r * 0.5362) * 0.11;
+      b6 = r * 0.115926;
     }
 
     // --- Engine: synth placeholder ------------------------------------------
@@ -277,25 +289,10 @@ export class AudioEngine {
     // --- Engine: recorded loops (wired up once decoded) ------------------------
     this.sampleOut = ctx.createGain();
     this.sampleOut.gain.value = 0;
-    this.stage = new RaceStage(ctx, world, this.road, this.sampleOut);
+    this.stage = new RaceStage(ctx, world, this.road, this.sampleOut, this.white, this.brown, pink);
     void this.loadSamples();
 
     // --- Wind ------------------------------------------------------------
-    // Pink noise (Paul Kellet's filter): darker than white, closer to real airflow.
-    const pink = ctx.createBuffer(1, rate * 2, rate);
-    const pk = pink.getChannelData(0);
-    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-    for (let i = 0; i < pk.length; i++) {
-      const r = Math.random() * 2 - 1;
-      b0 = 0.99886 * b0 + r * 0.0555179;
-      b1 = 0.99332 * b1 + r * 0.0750759;
-      b2 = 0.969 * b2 + r * 0.153852;
-      b3 = 0.8665 * b3 + r * 0.3104856;
-      b4 = 0.55 * b4 + r * 0.5329522;
-      b5 = -0.7616 * b5 - r * 0.016898;
-      pk[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + r * 0.5362) * 0.11;
-      b6 = r * 0.115926;
-    }
     // Gust envelopes: slow, smooth, random and seamless, at a low sample rate. The rush and the
     // buffet share one (a gust moves all the air); the whistle has its own, so it comes and goes.
     const gust = (seconds: number, rateHz: number) => {

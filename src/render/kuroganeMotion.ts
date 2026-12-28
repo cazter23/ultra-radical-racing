@@ -12,6 +12,7 @@ import { kuroganeMarinaMoorings } from './districtPasses/kuroganeCoast';
 import { GALLERY_FAN_US } from './districtPasses/kuroganeRidge';
 import { Harbour } from './harbourArt';
 import { RIDGE_EXPRESS_PATH } from './kuroganeKit';
+import { laterLapFactor, type RacePresentation } from './racePresentation';
 import { RENDER } from './renderConfig';
 import type { TransitRig } from './transitArt';
 
@@ -335,6 +336,7 @@ export function createKuroganeMotionRig(group: THREE.Group, route: NetworkRoute,
 
   // 9. Drifting Silver Sea Mist below the ridge roads & beneath `s5BridgeJump` (High only; leaves road decks clear!)
   let seaMist: THREE.InstancedMesh | null = null;
+  let seaMistMat: THREE.MeshBasicMaterial | null = null;
   const mistSeeds: readonly { x: number; y: number; z: number; sx: number; sz: number; yaw: number; speed: number }[] = [
     // Valley below `s1ViaductClimb` / `s2CliffGallery` (`y = 3.2..5.5 m`, well below `y = 14 m` road!)
     { x: -165, y: 3.6, z: -335, sx: 68, sz: 34, yaw: 0.25, speed: 1.8 },
@@ -350,14 +352,14 @@ export function createKuroganeMotionRig(group: THREE.Group, route: NetworkRoute,
   if (!low) {
     const mistGeo = new THREE.PlaneGeometry(1, 1);
     mistGeo.rotateX(-Math.PI * 0.5);
-    const mistMat = new THREE.MeshBasicMaterial({
+    seaMistMat = new THREE.MeshBasicMaterial({
       color: 0xb8cfe0,
       transparent: true,
       opacity: 0.22,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    seaMist = new THREE.InstancedMesh(mistGeo, mistMat, mistSeeds.length);
+    seaMist = new THREE.InstancedMesh(mistGeo, seaMistMat, mistSeeds.length);
     seaMist.name = 'Kurogane Silver Sea Mist';
     seaMist.userData.disposeMaterial = true;
     seaMist.userData.noShadowCast = true;
@@ -368,7 +370,9 @@ export function createKuroganeMotionRig(group: THREE.Group, route: NetworkRoute,
   const scratchPos = new THREE.Vector3();
   const scratchObj = new THREE.Object3D();
 
-  function update(time: number): void {
+  function update(time: number, presentation?: RacePresentation): void {
+    const lapVar = laterLapFactor(presentation);
+    const lapIdx = presentation ? Math.max(0, presentation.laterLap) : 0;
     // Express sweep: period 48 s, reaches S3a->J1_SPLIT zone (-605, 23, -295..-245) at t ~ 19-22 s
     const trainCycle = (((time - 1.2) % 48) + 48) % 48;
     const headDist = -45 + trainCycle * 35.5;
@@ -445,14 +449,19 @@ export function createKuroganeMotionRig(group: THREE.Group, route: NetworkRoute,
     drones.instanceMatrix.needsUpdate = true;
 
     // Slowly drifting silver sea mist hovering below the ridge roads & bridge deck
-    if (seaMist) {
+    // On later laps, distant fog banks roll thicker & shift gently across the valley/bay while keeping decks clear!
+    if (seaMist && seaMistMat) {
+      const fogSwell = lapIdx % 2 === 1 ? 1.0 : 0.65;
+      seaMistMat.opacity = 0.22 + lapVar * 0.12 * fogSwell;
+      const scaleMult = 1 + lapVar * (0.28 * fogSwell);
+      const liftY = lapVar * (0.75 * fogSwell);
       for (let i = 0; i < mistSeeds.length; i++) {
         const ms = mistSeeds[i];
-        const driftX = Math.sin(time * 0.14 * ms.speed + i * 1.3) * 14.0;
-        const driftZ = Math.cos(time * 0.11 * ms.speed + i * 0.9) * 9.0;
-        scratchObj.position.set(ms.x + driftX, ms.y + Math.sin(time * 0.25 + i) * 0.28, ms.z + driftZ);
+        const driftX = Math.sin(time * (0.14 + lapVar * 0.05) * ms.speed + i * 1.3 + lapIdx * 1.1) * (14.0 + lapVar * 12.0);
+        const driftZ = Math.cos(time * (0.11 + lapVar * 0.04) * ms.speed + i * 0.9 + lapIdx * 0.7) * (9.0 + lapVar * 8.0);
+        scratchObj.position.set(ms.x + driftX, ms.y + liftY + Math.sin(time * 0.25 + i) * 0.28, ms.z + driftZ);
         scratchObj.rotation.set(0, ms.yaw, 0);
-        scratchObj.scale.set(ms.sx, 1, ms.sz);
+        scratchObj.scale.set(ms.sx * scaleMult, 1, ms.sz * scaleMult);
         scratchObj.updateMatrix();
         seaMist.setMatrixAt(i, scratchObj.matrix);
       }

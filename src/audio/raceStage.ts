@@ -5,6 +5,7 @@ import type { World } from '../game/world';
 import type { AudioFrame } from './AudioEngine';
 import { AUDIO } from './audioConfig';
 import { screechGain } from './audioCurves';
+import { LandmarkAudio } from './landmarkAudio';
 import { doppler, engineOrder, loop, play, recording, spatialGain, tone, voiceFor, type Take } from './roadSounds';
 
 const clamp = (x: number) => Math.max(0,Math.min(1,x));
@@ -52,6 +53,7 @@ export class RaceStage {
   private readonly wet;
   private readonly feedback;
   private readonly reflection;
+  private readonly landmarks?: LandmarkAudio;
   private idle?: ReturnType<typeof loop>;
   private tires?: ReturnType<typeof loop>;
   private load=0;
@@ -61,7 +63,15 @@ export class RaceStage {
   private started=false;
   private releasing=false;
 
-  constructor(private ctx: AudioContext, private world: World<Car>, private out: AudioNode, exhaust: GainNode) {
+  constructor(
+    private ctx: AudioContext,
+    private world: World<Car>,
+    private out: AudioNode,
+    exhaust: GainNode,
+    white?: AudioBuffer,
+    brown?: AudioBuffer,
+    pink?: AudioBuffer,
+  ) {
     this.voice=voiceFor(world.player.definition.id);
     this.induction=ctx.createBiquadFilter();
     exhaust.connect(this.induction).connect(out);
@@ -100,6 +110,9 @@ export class RaceStage {
         if(name==='tires') this.tires=loop(ctx,this.tirePan,buffer);
       }).catch(()=>{}); // Missing optional sounds leave the procedural layers intact.
     }
+    if (white && brown && pink) {
+      this.landmarks = new LandmarkAudio(ctx, world, out, white, brown, pink);
+    }
   }
 
   // Share the decoded low-RPM recording. Each nearby engine has its own phase and pitch.
@@ -115,9 +128,11 @@ export class RaceStage {
     this.lastRelease=-1;
     this.feedback.gain.setValueAtTime(0,this.ctx.currentTime);
     this.wet.gain.setValueAtTime(0,this.ctx.currentTime);
+    this.landmarks?.reset();
   }
   dispose() {
     this.cancel.abort();
+    this.landmarks?.dispose();
     this.feedback.disconnect();
   }
   hit(name: Take, volume:number, rate=1, output=this.out) {
@@ -176,6 +191,7 @@ export class RaceStage {
     }
     this.space(t);
     this.passers(t);
+    this.landmarks?.update(f.audible && !AUDIO.muted, f.speed);
     const limiter=rpm>=DRIVETRAIN.redlineRpm-60 && Math.sin(t*95)>0 ? .55 : 1;
     return (1-idle*.9)*limiter;
   }

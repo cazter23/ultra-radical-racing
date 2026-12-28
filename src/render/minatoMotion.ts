@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { NetworkRoute } from '../track/NetworkRoute';
 import { craneTrolleyGeometry, Harbour } from './harbourArt';
+import { laterLapFactor, type RacePresentation } from './racePresentation';
 import type { TransitRig } from './transitArt';
 import {
   MINATO_CRANES,
@@ -118,6 +119,41 @@ function buildRadarDishGeo(): THREE.BufferGeometry {
   return h.finish().geometry;
 }
 
+/** 76 m coastal container feeder ship that stages in open South Harbour on Lap 1 and departs outward on later laps. */
+function buildDepartingShipGeo(low: boolean): THREE.BufferGeometry {
+  const h = new Harbour();
+  // Dark navy hull + boot-red waterline + raked bow (+Z)
+  h.box(0, 0.4, 0, 15.6, 2.2, 62.0, P.hullBootRed);
+  h.box(0, 3.3, 0, 16.0, 4.4, 64.0, P.hullNavy);
+  h.box(0, 5.6, 0, 16.2, 0.35, 64.2, P.shipWhite);
+  h.box(0, 3.6, 35.0, 10.6, 4.8, 10.0, P.hullNavy);
+  h.box(0, 4.0, 41.2, 4.6, 5.2, 5.0, P.hullNavy);
+  // Two container bays amidships
+  const stacks: readonly [number, number][] = [[14, P.cargoCobalt], [0, P.cargoRust], [-12, P.cargoOchre]];
+  for (const [sz, col] of stacks) {
+    for (const sx of [-4.2, 0, 4.2]) {
+      h.box(sx, 7.1, sz, 3.4, 2.7, 11.4, col);
+      if (!low) h.box(sx, 9.8, sz, 3.4, 2.5, 11.4, sx === 0 ? P.cargoTeal : P.cargoCream);
+    }
+  }
+  // Aft white wheelhouse + crimson/dark funnel
+  h.box(0, 10.8, -24.5, 13.4, 10.2, 9.2, P.shipWhite);
+  h.box(0, 14.8, -21.0, 16.8, 1.8, 3.4, P.shipWhite);
+  h.box(0, 14.9, -19.2, 16.2, 0.85, 0.2, P.vtsGlass);
+  h.box(0, 16.4, -27.2, 3.4, 4.6, 4.2, P.craneRed);
+  h.box(0, 18.8, -27.2, 3.5, 0.9, 4.3, P.steelDark);
+  // Crisp white wake ribbon trailing astern
+  if (!low) h.box(0, 0.12, -41.0, 11.5, 0.08, 18.0, 0xd8f4ff);
+  return h.finish().geometry;
+}
+
+/** Deep open South Harbour departure channel (strictly in water south of seawall, clear of MV KUROSHIO STAR & tug slip). */
+const MINATO_DEPART_SHIP_PATH: readonly (readonly [number, number, number])[] = [
+  [145, -1.8, 495],
+  [295, -1.8, 528],
+  [460, -1.8, 568],
+] as const;
+
 export function createMinatoMotionRig(group: THREE.Group, route: NetworkRoute, low: boolean): TransitRig {
   const sharedMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -228,9 +264,21 @@ export function createMinatoMotionRig(group: THREE.Group, route: NetworkRoute, l
     trainUnits.push(mesh);
   });
 
+  // 5. Departing coastal container feeder ship in open South Harbour channel (holds berth on Lap 1, steams seaward on Lap 2+)
+  const departPath = compilePath(MINATO_DEPART_SHIP_PATH);
+  const departShip = new THREE.Mesh(buildDepartingShipGeo(low), sharedMat);
+  departShip.name = 'Minato Departing Ship';
+  departShip.frustumCulled = false;
+  departShip.userData.noShadowCast = true;
+  departShip.receiveShadow = true;
+  group.add(departShip);
+
   const scratchPos = new THREE.Vector3();
 
-  function update(time: number): void {
+  function update(time: number, presentation?: RacePresentation): void {
+    const lapVar = laterLapFactor(presentation);
+    const lapIdx = presentation ? Math.max(0, presentation.laterLap) : 0;
+
     // 1. Sliding quay crane trolleys smoothly traversing each boom (including S5 Hero Straddle Crane over water)
     for (let i = 0; i < trolleys.length; i++) {
       const tr = trolleys[i];
@@ -240,7 +288,7 @@ export function createMinatoMotionRig(group: THREE.Group, route: NetworkRoute, l
 
     // 2. Harbour tugboat crosses directly under S5 jump crest (z ~ 373 m) at t ~ 34-39 s (48 s cycle)
     const tugPeriod = 48.0;
-    const tugFrac = ((((time - 20.6) / tugPeriod) % 1) + 1) % 1;
+    const tugFrac = ((((time - 20.6 + lapIdx * 6.5) / tugPeriod) % 1) + 1) % 1;
     const tugYaw = samplePolylineInto(tugPath, tugFrac * tugPath.total, scratchPos);
     tugMesh.position.set(scratchPos.x, scratchPos.y + Math.sin(time * 1.5) * 0.08, scratchPos.z);
     tugMesh.rotation.set(0, tugYaw, Math.sin(time * 1.1) * 0.025);
@@ -262,6 +310,14 @@ export function createMinatoMotionRig(group: THREE.Group, route: NetworkRoute, l
         unit.rotation.set(0, yaw, 0);
       }
     }
+
+    // 5. Departing coastal feeder ship: holds near outer berth on Lap 1, then steams steadily out to open harbour on Lap 2+
+    const departFrac = lapVar <= 0
+      ? 0.05 + 0.04 * (0.5 + 0.5 * Math.sin(time * 0.08))
+      : Math.min(1, 0.14 + lapVar * 0.34 + (presentation ? presentation.lapProgress * 0.38 : 0) + (((time * 0.008) % 0.14 + 0.14) % 0.14));
+    const shipYaw = samplePolylineInto(departPath, departFrac * departPath.total, scratchPos);
+    departShip.position.set(scratchPos.x, scratchPos.y + Math.sin(time * 1.05 + 0.7) * 0.10, scratchPos.z);
+    departShip.rotation.set(Math.sin(time * 0.8) * 0.008, shipYaw, Math.cos(time * 0.95) * 0.018);
   }
 
   update(0);

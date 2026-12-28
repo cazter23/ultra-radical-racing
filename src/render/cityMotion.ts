@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Car } from '../car/Car';
 import { FX } from '../game/fx';
+import { RACE } from '../game/raceConfig';
 import type { GameBus } from '../game/events';
 import type { World } from '../game/world';
 import type { CityDecorator, StartArea } from '../track/route';
@@ -8,6 +9,10 @@ import type { NetworkRoute } from '../track/NetworkRoute';
 import type { NetworkCityPlan, PlanFrame } from './cityPlanning';
 import { createShinkaiCityActivity, type CityActivityRig } from './cityActivity';
 import { getLoadedCircuitArtPlugin, type CircuitArtPlugin } from './circuitArtRegistry';
+import {
+  createRacePresentation,
+  sampleRacePresentationInto,
+} from './racePresentation';
 import { expresswayInfrastructure, tunnelSequenceIntensity } from './smartInfrastructure';
 import { gridLights, gridSignal, type StartPose } from './startFestival';
 import { createShinkaiTransitRig, type TransitRig } from './transitArt';
@@ -97,6 +102,8 @@ function tunnelWave(group: THREE.Group, frames: readonly PlanFrame[], low: boole
 export interface CityAnimationState {
   lights: ReturnType<typeof gridLights>;
   clock: THREE.IUniform<number>;
+  /** Shared later-lap presentation index (0 on Lap 1, 1 on Lap 2, 2+ on Lap 3+). */
+  lapMode?: THREE.IUniform<number>;
   transit?: TransitRig;
   activity?: CityActivityRig;
   parked: THREE.InstancedMesh[];
@@ -121,7 +128,13 @@ export function cityMotion(
   } = {},
 ) {
   const tunnelWaves: TunnelWave[] = [];
-  const state: CityAnimationState = { clock: { value: 0 }, parked: [], lights: gridLights(start), tunnelWaves };
+  const state: CityAnimationState = {
+    clock: { value: 0 },
+    lapMode: { value: 0 },
+    parked: [],
+    lights: gridLights(start),
+    tunnelWaves,
+  };
   group.add(state.lights.mesh);
   const { decorator, area, waterY = -1.8, skywayEdgeId, route } = options;
   const shinkai = decorator === 'shinkai-bay';
@@ -151,21 +164,29 @@ export function cityMotionSystem(world: World<Car>, bus: GameBus, getState: () =
   let tick = -1;
   const tunnelSample: TunnelLightSample = { level: 0, portal: 0, wave: 0, rib: 0 };
   const candidate: TunnelLightSample = { ...tunnelSample };
+  const presentation = createRacePresentation();
   bus.on('countdown', ({ secondsLeft }) => { tick = secondsLeft; });
-  world.resetHooks.push(() => { tick = -1; });
+  world.resetHooks.push(() => {
+    tick = -1;
+    sampleRacePresentationInto(0, null, world.track.length, RACE.laps, presentation);
+    const state = getState();
+    if (state?.lapMode) state.lapMode.value = 0;
+  });
   return {
     frame() {
       const state = getState();
       if (!state) return;
       const { transit, activity, tunnel, tunnelWaves } = state;
       const time = (state.clock.value = world.time);
+      sampleRacePresentationInto(time, world.race, world.track.length, RACE.laps, presentation);
+      if (state.lapMode) state.lapMode.value = presentation.laterLap;
       state.lights.set(gridSignal(world.race, tick));
       const player = world.player.vis.root.position;
       for (const batch of state.parked) {
         const sphere = batch.boundingSphere!;
         batch.visible = sphere.center.distanceToSquared(player) < (sphere.radius + 155) ** 2;
       }
-      transit?.update(time);
+      transit?.update(time, presentation);
       activity?.update(time, world.race);
       if (!FX.enabled || (!tunnel && !tunnelWaves?.length)) return;
       if (tunnelWaves) for (const wave of tunnelWaves) wave.update(time);

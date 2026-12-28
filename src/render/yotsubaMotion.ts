@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { NetworkRoute } from '../track/NetworkRoute';
 import { edgeFrame } from './cityPlanning';
 import { Harbour } from './harbourArt';
+import { laterLapFactor, type RacePresentation } from './racePresentation';
 import type { TransitRig } from './transitArt';
 import {
   headingOf,
@@ -304,23 +305,29 @@ export function createYotsubaMotionRig(group: THREE.Group, route: NetworkRoute, 
     }
   };
 
-  function update(time: number): void {
-    // 1. Dual-direction commuter trains (28 s loop; continuous across t ~ 13-23 s in deep S2 trench)
-    const period = 28.0;
-    const speed = 11.5;
-    const cycA = (((time - 10.0) % period) + period) % period;
-    const cycB = (((time - 10.4) % period) + period) % period;
-    updateTrain(trainNB, pathNB, cycA * speed);
-    updateTrain(trainSB, pathSB, cycB * speed);
+  function update(time: number, presentation?: RacePresentation): void {
+    const lapVar = laterLapFactor(presentation);
+    const lapIdx = presentation ? Math.max(0, presentation.laterLap) : 0;
 
-    // 1b. Elevated Railway Cathedral Express gliding overhead across S3 Station Hairpin (18 s loop)
+    // 1. Dual-direction commuter trains (Lap 1: 28 s local cadence; later laps: brisk Limited Express SB + fresh crossing phase)
+    const period = 28.0 - lapVar * 4.5;
+    const speedNB = 11.5 + lapVar * 2.0;
+    const speedSB = 11.5 + lapVar * 5.2;
+    const cycA = (((time - 10.0 + lapIdx * 3.5) % period) + period) % period;
+    const cycB = (((time - 10.4 - lapIdx * 2.2) % period) + period) % period;
+    updateTrain(trainNB, pathNB, cycA * speedNB);
+    updateTrain(trainSB, pathSB, cycB * speedSB);
+
+    // 1b. Elevated Railway Cathedral Express gliding overhead across S3 Station Hairpin (faster Limited Express cadence on later laps)
     if (cathedralPath && trainCathedral.length > 0) {
-      const catCyc = (((time - 4.0) % 18.0) + 18.0) % 18.0;
-      updateTrain(trainCathedral, cathedralPath, catCyc * 12.0);
+      const catPeriod = 18.0 - lapVar * 4.5;
+      const catSpeed = 12.0 + lapVar * 6.5;
+      const catCyc = (((time - 4.0 + lapIdx * 2.8) % catPeriod) + catPeriod) % catPeriod;
+      updateTrain(trainCathedral, cathedralPath, catCyc * catSpeed);
     }
 
-    // 2. Scroll golden-hour departure tickers continuously
-    tickerTex.offset.x = (time * 0.14) % 1;
+    // 2. Scroll golden-hour departure tickers continuously (express announcement cadence on later laps)
+    tickerTex.offset.x = (time * (0.14 + lapVar * 0.10)) % 1;
 
     // 3. Subtle concourse banner sway from warm evening draft
     let idx = 0;

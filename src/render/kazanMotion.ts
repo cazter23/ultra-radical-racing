@@ -8,11 +8,13 @@ import * as THREE from 'three';
 import type { NetworkRoute } from '../track/NetworkRoute';
 import { edgeFrame } from './cityPlanning';
 import { Harbour } from './harbourArt';
+import { laterLapFactor, type RacePresentation } from './racePresentation';
 import { RENDER } from './renderConfig';
 import type { TransitRig } from './transitArt';
 import {
   KAZAN_CRUSHER_POS,
   KAZAN_FURNACE_TOWERS,
+  KAZAN_HEARTH_POS,
   KAZAN_LADLE_POS,
   KAZAN_OVERHEAD_CONVEYOR_PATH,
   KAZAN_PALETTE as P,
@@ -274,16 +276,37 @@ export function createKazanMotionRig(group: THREE.Group, route: NetworkRoute, lo
   if (sparksMesh.instanceColor) sparksMesh.instanceColor.needsUpdate = true;
   group.add(sparksMesh);
 
+  // 5b. Animated Open-Hearth Blast Furnace Tap Door & Molten Core Surge (`KAZAN_HEARTH_POS`, x = +14.2, z = -150)
+  //     Lap 1 holds a steady glowing tap slit; later laps lift the heavy blast shutter wider with an intensified hearth surge.
+  const [hx, hy, hz] = KAZAN_HEARTH_POS;
+  const shutterGeo = new THREE.BoxGeometry(0.32, 1.55, 7.6);
+  const shutterMat = new THREE.MeshStandardMaterial({ color: P.steelDark, roughness: 0.48, metalness: 0.65 });
+  const hearthShutter = new THREE.Mesh(shutterGeo, shutterMat);
+  hearthShutter.name = 'Kazan Furnace Hearth Door';
+  hearthShutter.position.set(hx - 0.56, hy + 0.82, hz);
+  hearthShutter.userData.disposeMaterial = true;
+  hearthShutter.userData.noShadowCast = true;
+  group.add(hearthShutter);
+
+  const hearthCoreMat = new THREE.MeshBasicMaterial({ color: P.moltenWhite });
+  const hearthCore = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.45, 6.2), hearthCoreMat);
+  hearthCore.name = 'Kazan Furnace Opening Glow';
+  hearthCore.position.set(hx - 0.36, hy - 0.05, hz);
+  hearthCore.userData.disposeMaterial = true;
+  hearthCore.userData.noShadowCast = true;
+  group.add(hearthCore);
+
   // Pre-allocated scratch objects — zero per-frame allocations!
   const scratchPos = new THREE.Vector3();
   const scratchObj = new THREE.Object3D();
   const scratchCol = new THREE.Color();
 
-  function update(time: number): void {
+  function update(time: number, presentation?: RacePresentation): void {
+    const lapVar = laterLapFactor(presentation);
     // 1. Overhead ore-conveyor hopper buckets gliding smoothly along S0 & S3 trusses
     let idx = 0;
     for (let i = 0; i < s0Count; i++) {
-      const dist = (i / s0Count) * s0Path.total + time * 5.8;
+      const dist = (i / s0Count) * s0Path.total + time * (5.8 + lapVar * 1.4);
       const yaw = samplePathInto(s0Path, dist, scratchPos);
       scratchObj.position.copy(scratchPos);
       scratchObj.rotation.set(0, yaw, Math.sin(time * 2.1 + i) * 0.03);
@@ -292,7 +315,7 @@ export function createKazanMotionRig(group: THREE.Group, route: NetworkRoute, lo
       bucketsMesh.setMatrixAt(idx++, scratchObj.matrix);
     }
     for (let i = 0; i < s3Count; i++) {
-      const dist = (i / s3Count) * s3Path.total + time * 7.2;
+      const dist = (i / s3Count) * s3Path.total + time * (7.2 + lapVar * 1.6);
       const yaw = samplePathInto(s3Path, dist, scratchPos);
       scratchObj.position.copy(scratchPos);
       scratchObj.rotation.set(0, yaw, Math.sin(time * 1.9 + i * 1.3) * 0.025);
@@ -315,29 +338,30 @@ export function createKazanMotionRig(group: THREE.Group, route: NetworkRoute, lo
       fansMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 3. Pulsing molten-orange blast-furnace flare beacons
-    const glowScale = 0.72 + 1.25 * Math.min(1, RENDER.nightGlow);
+    // 3. Pulsing molten-orange blast-furnace flare beacons (brighter flare surge on later laps)
+    const glowScale = (0.72 + 1.25 * Math.min(1, RENDER.nightGlow)) * (1 + lapVar * 0.35);
     for (let i = 0; i < beaconAnchors.length; i++) {
-      const pulse = 0.38 + 0.62 * Math.max(0, Math.sin(time * 2.8 - i * 1.05)) ** 2;
-      scratchCol.setRGB(1.0, 0.44 + 0.16 * pulse, 0.10).multiplyScalar(glowScale * pulse);
+      const pulse = 0.38 + 0.62 * Math.max(0, Math.sin(time * (2.8 + lapVar * 1.1) - i * 1.05)) ** 2;
+      scratchCol.setRGB(1.0, 0.44 + 0.16 * pulse + lapVar * 0.1, 0.10).multiplyScalar(glowScale * pulse);
       beaconsMesh.setColorAt(i, scratchCol);
     }
     if (beaconsMesh.instanceColor) beaconsMesh.instanceColor.needsUpdate = true;
 
     // 4. Gently rising furnace steam/heat vents & distant quarry dust
     if (steamTex) {
-      steamTex.offset.y = -((time * 0.22) % 1);
+      steamTex.offset.y = -((time * (0.22 + lapVar * 0.12)) % 1);
     }
 
     // 5. Localized ballistic shower of sparks spraying from the suspended Furnace Hall ladle pour
     const [lx, , lz] = KAZAN_LADLE_POS;
+    const sparkBoost = 1 + lapVar * 0.25;
     for (let i = 0; i < sparkCount; i++) {
       const sp = sparkSeeds[i];
-      const age = (((time + sp.phase) % sp.life) + sp.life) % sp.life;
-      const sx = lx + 1.2 + sp.vx * age;
-      const sy = Math.max(0.25, 1.8 + sp.vy * age - 4.9 * age * age);
+      const age = (((time * (1 + lapVar * 0.2) + sp.phase) % sp.life) + sp.life) % sp.life;
+      const sx = lx + 1.2 + sp.vx * age * (1 + lapVar * 0.14);
+      const sy = Math.max(0.25, 1.8 + sp.vy * sparkBoost * age - 4.9 * age * age);
       const sz = lz + sp.vz * age;
-      const fade = Math.max(0.15, 1 - age / sp.life);
+      const fade = Math.max(0.15, 1 - age / sp.life) * (1 + lapVar * 0.18);
       scratchObj.position.set(sx, sy, sz);
       scratchObj.rotation.set(age * 4.5, i, age * 3.2);
       scratchObj.scale.set(fade, fade * 1.4, fade);
@@ -345,6 +369,18 @@ export function createKazanMotionRig(group: THREE.Group, route: NetworkRoute, lo
       sparksMesh.setMatrixAt(i, scratchObj.matrix);
     }
     sparksMesh.instanceMatrix.needsUpdate = true;
+
+    // 5b. Open-hearth blast furnace opening: lifts door + intensifies incandescent molten core on later laps
+    const doorLift = lapVar * (1.05 + 0.18 * Math.sin(time * 0.9));
+    hearthShutter.position.y = hy + 0.82 + doorLift;
+    const hearthPulse = 0.85 + 0.15 * Math.sin(time * (3.4 + lapVar * 2.2));
+    const coreScale = (0.75 + lapVar * 0.95) * hearthPulse;
+    hearthCore.scale.set(1, 0.72 + lapVar * 0.42, 0.82 + lapVar * 0.22);
+    hearthCoreMat.color.setRGB(
+      1.6 * coreScale,
+      (0.86 + lapVar * 0.44) * coreScale,
+      (0.28 + lapVar * 0.34) * coreScale,
+    );
   }
 
   update(0);

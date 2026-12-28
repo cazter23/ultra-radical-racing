@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { NetworkRoute } from '../track/NetworkRoute';
 import { edgeFrame } from './cityPlanning';
 import { Harbour } from './harbourArt';
+import { laterLapFactor, type RacePresentation } from './racePresentation';
 import type { TransitRig } from './transitArt';
 import {
   SAKURAGI_MAIN_CANAL_X,
@@ -130,6 +131,28 @@ export function createSakuragiMotionRig(group: THREE.Group, route: NetworkRoute,
   lampsMesh.instanceMatrix.needsUpdate = true;
   group.add(lampsMesh);
 
+  // 4b. Warm glowing Festival Market paper lanterns (`InstancedMesh`, 1 draw call; brightens warmly on later laps)
+  let lanternsMesh: THREE.InstancedMesh | null = null;
+  if (bannerPoses.length > 0) {
+    const lanternGeo = new THREE.BoxGeometry(0.46, 0.58, 0.46);
+    const lanternMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    lanternsMesh = new THREE.InstancedMesh(lanternGeo, lanternMat, bannerPoses.length);
+    lanternsMesh.name = 'Sakuragi Festival Lantern Glows';
+    lanternsMesh.userData.disposeMaterial = true;
+    lanternsMesh.userData.noShadowCast = true;
+    for (let i = 0; i < bannerPoses.length; i++) {
+      const bp = bannerPoses[i];
+      scratchObj.position.set(bp.x, bp.y - 0.58, bp.z);
+      scratchObj.rotation.set(0, bp.yaw, 0);
+      scratchObj.scale.set(1, 1, 1);
+      scratchObj.updateMatrix();
+      lanternsMesh.setMatrixAt(i, scratchObj.matrix);
+    }
+    lanternsMesh.instanceMatrix.needsUpdate = true;
+    lanternsMesh.computeBoundingSphere();
+    group.add(lanternsMesh);
+  }
+
   // 5. Sparse drifting cherry blossom petals over Blossom Avenue (`s0TramAve` & `s1OldTownEast`)
   const petalCount = low ? 16 : 44;
   const petalGeo = new THREE.PlaneGeometry(0.24, 0.16);
@@ -204,8 +227,10 @@ export function createSakuragiMotionRig(group: THREE.Group, route: NetworkRoute,
 
   const lampOnCol = new THREE.Color(P.crossingRed).multiplyScalar(1.8);
   const lampOffCol = new THREE.Color(0x3a1414);
+  const lanternCol = new THREE.Color();
 
-  function update(time: number): void {
+  function update(time: number, presentation?: RacePresentation): void {
+    const lapVar = laterLapFactor(presentation);
     // 1. Vintage streetcar smoothly shuttling North/South beside S0 Tram Avenue (36 s round trip)
     const tramPhase = (time / 36.0) % 1;
     const tramPingPong = tramPhase < 0.5 ? tramPhase * 2 : 2 - tramPhase * 2;
@@ -221,16 +246,35 @@ export function createSakuragiMotionRig(group: THREE.Group, route: NetworkRoute,
     boatMesh.position.set(SAKURAGI_MAIN_CANAL_X, bobY, boatZ);
     boatMesh.rotation.set(0, boatPhase < 0.5 ? 0 : Math.PI, Math.sin(time * 1.6) * 0.015);
 
-    // 3. Gentle daylight breeze sway on overhead Market Arcade hanging banners
+    // 3. Gentle daylight breeze sway on overhead Market Arcade hanging banners (gustier on later laps)
+    const gustWave = lapVar > 0 ? 0.5 + 0.5 * Math.sin(time * 0.65) : 0;
+    const bannerGust = 1 + lapVar * (0.45 + 0.55 * gustWave);
     for (let i = 0; i < bannerPoses.length; i++) {
       const bp = bannerPoses[i];
-      const sway = Math.sin(time * 1.85 + i * 0.75) * 0.085;
+      const sway = Math.sin(time * (1.85 + lapVar * 0.55) + i * 0.75) * 0.085 * bannerGust;
       scratchObj.position.set(bp.x, bp.y, bp.z);
       scratchObj.rotation.set(sway * 0.45, bp.yaw, sway);
+      scratchObj.scale.set(1, 1, 1);
       scratchObj.updateMatrix();
       bannersMesh.setMatrixAt(i, scratchObj.matrix);
     }
     if (bannerPoses.length > 0) bannersMesh.instanceMatrix.needsUpdate = true;
+
+    // 3b. Warm paper festival lanterns: steady cream-amber on Lap 1, heightened golden festival glow pulse on later laps
+    if (lanternsMesh) {
+      const glowGain = 1.0 + lapVar * (0.55 + 0.30 * Math.sin(time * 2.1));
+      for (let i = 0; i < bannerPoses.length; i++) {
+        const wave = 0.88 + 0.12 * Math.sin(time * (1.8 + lapVar * 1.4) + i * 0.9);
+        const warmRed = i % 2 === 0;
+        lanternCol.setRGB(
+          (warmRed ? 1.0 : 1.0) * glowGain * wave,
+          (warmRed ? 0.54 + lapVar * 0.14 : 0.82) * glowGain * wave,
+          (warmRed ? 0.24 : 0.42) * glowGain * wave,
+        );
+        lanternsMesh.setColorAt(i, lanternCol);
+      }
+      if (lanternsMesh.instanceColor) lanternsMesh.instanceColor.needsUpdate = true;
+    }
 
     // 4. Alternating warm red tram crossing flashers (1.6 Hz)
     const blink = Math.floor(time * 3.2) % 2 === 0;
@@ -240,17 +284,21 @@ export function createSakuragiMotionRig(group: THREE.Group, route: NetworkRoute,
     }
     if (lampsMesh.instanceColor) lampsMesh.instanceColor.needsUpdate = true;
 
-    // 5. Sparse drifting cherry blossom petals riding the spring breeze (absolute time -> deterministic reset!)
+    // 5. Sparse drifting cherry blossom petals riding the spring breeze (gust sweep intensifies on later laps)
+    const petalDriftBoost = 1 + lapVar * (0.75 + 0.65 * gustWave);
+    const petalScale = 1 + lapVar * 0.16;
+    petalMat.opacity = 0.84 + lapVar * 0.12 * gustWave;
     for (let i = 0; i < petalCount; i++) {
       const ps = petalSeeds[i];
-      const cycle = ((time * ps.speed + ps.phase) % 9.0 + 9.0) % 9.0;
+      const speed = ps.speed * (1 + lapVar * 0.45);
+      const cycle = ((time * speed + ps.phase) % 9.0 + 9.0) % 9.0;
       const frac = cycle / 9.0;
       const py = 8.4 - frac * 7.8;
-      const px = ps.bx + Math.sin(time * 1.15 + ps.phase) * ps.driftX;
-      const pz = ps.bz + Math.cos(time * 0.9 + ps.phase * 1.4) * 1.6;
+      const px = ps.bx + Math.sin(time * (1.15 + lapVar * 0.45) + ps.phase) * ps.driftX * petalDriftBoost;
+      const pz = ps.bz + Math.cos(time * (0.9 + lapVar * 0.35) + ps.phase * 1.4) * (1.6 + lapVar * 2.2);
       scratchObj.position.set(px, py, pz);
-      scratchObj.rotation.set(time * 1.8 + ps.phase, time * 1.3 + i, Math.sin(time * 2.2 + i) * 0.9);
-      scratchObj.scale.set(1, 1, 1);
+      scratchObj.rotation.set(time * (1.8 + lapVar * 0.9) + ps.phase, time * 1.3 + i, Math.sin(time * 2.2 + i) * 0.9);
+      scratchObj.scale.set(petalScale, petalScale, 1);
       scratchObj.updateMatrix();
       petalsMesh.setMatrixAt(i, scratchObj.matrix);
     }

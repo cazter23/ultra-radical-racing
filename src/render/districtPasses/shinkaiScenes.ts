@@ -642,6 +642,7 @@ function createAkibaDisplayTexture(): THREE.CanvasTexture | null {
 export function buildShinkaiDynamicGroup(
   clock: THREE.IUniform<number>,
   low: boolean,
+  lapMode: THREE.IUniform<number> = { value: 0 },
 ): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Shinkai dynamic scenes';
@@ -681,28 +682,53 @@ export function buildShinkaiDynamicGroup(
   if (tex) screenMat.addEventListener('dispose', () => tex.dispose());
 
   if (!low) {
-    screenMat.customProgramCacheKey = () => 'shinkai-akiba-corner-screen-v1';
+    screenMat.customProgramCacheKey = () => 'shinkai-akiba-corner-screen-v2';
     screenMat.onBeforeCompile = shader => {
       shader.uniforms.uClock = clock;
+      shader.uniforms.uLapMode = lapMode;
       shader.fragmentShader =
-        'uniform float uClock;\n' +
+        'uniform float uClock;\nuniform float uLapMode;\n' +
         shader.fragmentShader.replace(
           '#include <map_fragment>',
           `#include <map_fragment>
           {
-            float sweep = fract(vMapUv.y * 1.4 - uClock * 0.42);
-            float scan = 0.86 + 0.14 * sin(vMapUv.y * 120.0 - uClock * 8.0);
+            float mode = mod(floor(uLapMode + 0.5), 3.0);
+            float sweepRate = mode < 0.5 ? 0.42 : (mode < 1.5 ? 0.72 : 1.05);
+            float sweep = fract(vMapUv.y * (1.4 + mode * 0.35) - uClock * sweepRate);
+            float scan = 0.86 + 0.14 * sin(vMapUv.y * 120.0 - uClock * (8.0 + mode * 3.0));
             float pulse = smoothstep(0.0, 0.14, sweep) * (1.0 - smoothstep(0.14, 0.34, sweep));
-            vec3 accent = mix(vec3(0.0, 0.92, 1.0), vec3(1.0, 0.20, 0.62), 0.5 + 0.5 * sin(uClock * 1.15 + vMapUv.x * 3.14));
-            diffuseColor.rgb = diffuseColor.rgb * scan + accent * pulse * 0.42;
+            vec3 colA = mode < 0.5 ? vec3(0.0, 0.92, 1.0) : (mode < 1.5 ? vec3(1.0, 0.78, 0.18) : vec3(1.0, 0.24, 0.68));
+            vec3 colB = mode < 0.5 ? vec3(1.0, 0.20, 0.62) : (mode < 1.5 ? vec3(0.0, 0.95, 0.88) : vec3(1.0, 0.86, 0.25));
+            vec3 accent = mix(colA, colB, 0.5 + 0.5 * sin(uClock * (1.15 + mode * 0.65) + vMapUv.x * (3.14 + mode * 1.4)));
+            float bannerBand = step(0.84, vMapUv.y) * smoothstep(0.4, 0.95, sin(uClock * 4.2 + vMapUv.x * 6.28) * 0.5 + 0.5);
+            float cutBoost = mode < 0.5 ? 0.0 : (mode < 1.5 ? 0.22 : 0.34);
+            diffuseColor.rgb = diffuseColor.rgb * scan + accent * (pulse * (0.42 + cutBoost) + bannerBand * cutBoost);
           }`,
         );
     };
+  } else {
+    // Low graphics: subtle lap-sequence tint variation without custom shader overhead
+    const baseCol = new THREE.Color(0xffffff);
+    const lap2Col = new THREE.Color(0xfff0d4);
+    const lap3Col = new THREE.Color(0xffd8f0);
+    screenMat.onBeforeCompile = () => {};
+    screenMat.userData.lapMode = lapMode;
+    const origUpdate = () => {
+      const m = Math.round(lapMode.value) % 3;
+      screenMat.color.copy(m === 0 ? baseCol : m === 1 ? lap2Col : lap3Col);
+    };
+    screenMat.userData.syncLapMode = origUpdate;
   }
   const screenMesh = new THREE.Mesh(screenGeo, screenMat);
   screenMesh.name = 'Shinkai Akiba Corner Display';
   screenMesh.userData.disposeMaterial = true;
+  screenMesh.userData.lapMode = lapMode;
   screenMesh.castShadow = false;
+  if (low) {
+    screenMesh.onBeforeRender = () => {
+      (screenMat.userData.syncLapMode as (() => void) | undefined)?.();
+    };
+  }
   group.add(screenMesh);
 
   // 2. Fine midnight rain streaks in light pools (cut under cover inside `bayTunnel`!) + rising alley vent steam

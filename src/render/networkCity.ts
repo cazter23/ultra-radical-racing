@@ -530,7 +530,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     const garages = tuningGarages(plan,route,motion.clock,low);
     const infra = smartInfrastructure(plan,route,decorPlan,upgradedUtilities,motion.clock,low);
     motion.parked=meetCars(area,[...culture.cars,...garages.cars]);
-    const shinkaiDyn = buildShinkaiDynamicGroup(motion.clock, low);
+    const shinkaiDyn = buildShinkaiDynamicGroup(motion.clock, low, motion.lapMode);
     group.add(people, ...motion.parked, meetProps(area),culture.mesh,garages.group,infra,shinkaiDyn);
     group.userData.crowdState = people.userData.crowdState;
   } else if (artPlugin && (artPlugin.parkedCars || artPlugin.spectators)) {

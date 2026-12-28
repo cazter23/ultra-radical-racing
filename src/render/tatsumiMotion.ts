@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { NetworkRoute } from '../track/NetworkRoute';
 import { Harbour } from './harbourArt';
+import { laterLapFactor, type RacePresentation } from './racePresentation';
 import type { TransitRig } from './transitArt';
 import {
   TATSUMI_PALETTE as P,
@@ -230,6 +231,7 @@ export function createTatsumiMotionRig(group: THREE.Group, route: NetworkRoute, 
   group.add(barge);
 
   const airliner = buildApproachAirlinerGroup(low);
+  const noseLandingLight = airliner.children.find(c => c.name === 'Airliner Nose Landing Light') as THREE.Mesh | undefined;
   group.add(airliner);
 
   const { mesh: etcMesh, tex: etcTex } = buildEtcChevronMesh(route);
@@ -247,40 +249,53 @@ export function createTatsumiMotionRig(group: THREE.Group, route: NetworkRoute, 
   const tdX = 212;
   const tdZ = 490;
 
-  function update(time: number): void {
+  function update(time: number, presentation?: RacePresentation): void {
+    const lapVar = laterLapFactor(presentation);
+    const lapIdx = presentation ? Math.max(0, presentation.laterLap) : 0;
+
     // 1. Bay hydrofoil gliding North-South along open East bay channel (`x = 115 m`, Z in [-155, +330])
-    const hydroZ = -155 + (((time * 11.5 + 180) % 485) + 485) % 485;
+    const hydroZ = -155 + (((time * 11.5 + 180 + lapIdx * 64) % 485) + 485) % 485;
     const bobA = Math.sin(time * 2.1) * 0.18;
     hydrofoil.position.set(115, -0.05 + bobA, hydroZ);
     hydrofoil.rotation.set(Math.sin(time * 1.7) * 0.015, 0, Math.cos(time * 1.9) * 0.02);
 
     // 2. Coastal barge moving South-North in outer bay channel (`x = 340 m`, strictly North of Offshore Airport)
-    const bargeZ = 340 - (((time * 5.2 + 210) % 880) + 880) % 880;
+    const bargeZ = 340 - (((time * 5.2 + 210 + lapIdx * 95) % 880) + 880) % 880;
     const bobB = Math.sin(time * 1.1 + 1.4) * 0.12;
     barge.position.set(340, -0.06 + bobB, bargeZ);
     barge.rotation.set(0, Math.PI, Math.cos(time * 0.9) * 0.01);
 
     // 3. Passenger airliner on credible descending final approach across S6 onto the Offshore Airport runway
-    // 22 s cycle (`u in [0, 1]`): d in [-640 m, +320 m] along glideslope; minimum altitude over roads >= 38 m!
-    const cycle = (((time / 22.0 + 0.06) % 1) + 1) % 1;
+    //    Lap 1: 22 s canonical approach; later laps vary arrival phase, glideslope steepness, crosswind crab & landing strobe!
+    const period = 22.0 - lapVar * 2.5;
+    const phaseShift = 0.06 + lapIdx * 0.27;
+    const cycle = (((time / period + phaseShift) % 1) + 1) % 1;
     const d = -640 + cycle * 960;
     const ax = tdX + fx * d;
     const az = tdZ + fz * d;
     let ay: number;
     let pitch: number;
+    let crab = 0;
     if (d < 0) {
-      // Smooth 6.2° glideslope + gentle landing flare in final 110 m before touchdown
-      const rawY = 5.4 + (-d) * 0.112;
-      const flare = d > -110 ? (1 - (-d) / 110) * 1.2 : 0;
+      // Smooth 6.2°-6.9° glideslope + gentle landing flare in final 110 m before touchdown (always >= 38 m over roads!)
+      const slope = 0.112 + lapVar * 0.012;
+      const rawY = 5.4 + (-d) * slope;
+      const flare = d > -110 ? (1 - (-d) / 110) * (1.2 + lapVar * 0.35) : 0;
       ay = rawY - flare * 0.4;
-      pitch = d > -90 ? -0.03 : 0.055; // nose slightly up on flare, gentle descent pitch on approach
+      pitch = d > -90 ? -0.03 - lapVar * 0.015 : 0.055;
+      // Subtle evening bay crosswind crab on later laps that straightens out smoothly before touchdown
+      crab = lapVar * (lapIdx % 2 === 1 ? 0.045 : -0.038) * Math.min(1, Math.max(0, (-d - 40) / 180));
     } else {
       // Smooth runway rollout down Runway 05/23
       ay = 5.4;
       pitch = 0.0;
     }
     airliner.position.set(ax, ay, az);
-    airliner.rotation.set(pitch, airYaw, Math.sin(time * 0.7) * 0.018);
+    airliner.rotation.set(pitch, airYaw + crab, Math.sin(time * 0.7) * (0.018 + lapVar * 0.012));
+    if (noseLandingLight) {
+      const strobe = lapVar > 0 && Math.sin(time * 10.5) > 0.55 ? 1.55 : 1.0;
+      noseLandingLight.scale.setScalar(strobe);
+    }
 
     // 4. Scroll animated ETC lane-open chevron bars continuously
     etcTex.offset.x = -(time * 0.85) % 1;

@@ -4,6 +4,7 @@ import { cityAccent } from './buildingMaterials';
 import type { CityBatches } from './cityKit';
 import type { NetworkCityPlan, PlannedOverhead } from './cityPlanning';
 import { Harbour } from './harbourArt';
+import type { RacePresentation } from './racePresentation';
 import {
   SHINKAI_TRANSIT,
   createTransitSample,
@@ -15,7 +16,7 @@ import {
 } from './transit';
 
 export interface TransitRig {
-  update(time: number): void;
+  update(time: number, presentation?: RacePresentation): void;
 }
 
 const CONCRETE_C = new THREE.Color(0xdad5c9);

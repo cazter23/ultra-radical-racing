@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import type { NetworkRoute } from '../track/NetworkRoute';
 import { edgeFrame } from './cityPlanning';
 import { Harbour } from './harbourArt';
+import { laterLapFactor, type RacePresentation } from './racePresentation';
 import { RENDER } from './renderConfig';
 import type { TransitRig } from './transitArt';
 import {
@@ -334,9 +335,10 @@ export function createArashiMotionRig(group: THREE.Group, route: NetworkRoute, l
   // 4. UV-Scrolling Spillway Water-Foam Ribbons down the 4 dam chutes + S5 flank discharge chutes
   const foamGeo = buildSpillwayFoamGeo(route);
   let foamTex: THREE.DataTexture | null = null;
+  let foamMat: THREE.MeshBasicMaterial | null = null;
   if (foamGeo) {
     foamTex = createSpillwayFoamTexture(64, false);
-    const foamMat = new THREE.MeshBasicMaterial({
+    foamMat = new THREE.MeshBasicMaterial({
       map: foamTex,
       transparent: true,
       opacity: 0.74,
@@ -354,9 +356,10 @@ export function createArashiMotionRig(group: THREE.Group, route: NetworkRoute, l
   // 5. Hero Scene 1: Staggered Waterfall Gallery cascade ribbons outside `s1EastClimb` windows
   const waterfallGeo = buildWaterfallCascadeGeo(route, low);
   let waterfallTex: THREE.DataTexture | null = null;
+  let wfMat: THREE.MeshBasicMaterial | null = null;
   if (waterfallGeo) {
     waterfallTex = createSpillwayFoamTexture(64, true);
-    const wfMat = new THREE.MeshBasicMaterial({
+    wfMat = new THREE.MeshBasicMaterial({
       map: waterfallTex,
       transparent: true,
       opacity: 0.82,
@@ -423,10 +426,11 @@ export function createArashiMotionRig(group: THREE.Group, route: NetworkRoute, l
   }
 
   let mistMesh: THREE.InstancedMesh | null = null;
+  let mistMat: THREE.MeshBasicMaterial | null = null;
   if (mistAnchors.length > 0) {
     const mistTex = createMistPlumeTexture(64);
     const mistGeo = new THREE.PlaneGeometry(1, 1);
-    const mistMat = new THREE.MeshBasicMaterial({
+    mistMat = new THREE.MeshBasicMaterial({
       map: mistTex,
       transparent: true,
       opacity: 0.62,
@@ -447,7 +451,8 @@ export function createArashiMotionRig(group: THREE.Group, route: NetworkRoute, l
   const scratchObj = new THREE.Object3D();
   const scratchCol = new THREE.Color();
 
-  function update(time: number): void {
+  function update(time: number, presentation?: RacePresentation): void {
+    const lapVar = laterLapFactor(presentation);
     // Aerial cable-car: 45 s smooth ping-pong cycle, crossing center gorge (x ~ -30 m) right at t = 16..22 s!
     const cycle = (((time - 7.75) % 45) + 45) % 45;
     const uNorm = cycle < 22.5 ? cycle / 22.5 : (45 - cycle) / 22.5;
@@ -469,11 +474,12 @@ export function createArashiMotionRig(group: THREE.Group, route: NetworkRoute, l
       fansMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // Staggered dusk intake warning beacons
+    // Staggered dusk intake warning beacons (pulse faster during elevated later-lap spillway release)
     if (beaconsMesh) {
-      const glowScale = 0.65 + 1.15 * Math.min(1, RENDER.nightGlow);
+      const glowScale = (0.65 + 1.15 * Math.min(1, RENDER.nightGlow)) * (1 + lapVar * 0.28);
+      const rate = 3.2 + lapVar * 2.0;
       for (let i = 0; i < ARASHI_INTAKE_TOWER_US.length; i++) {
-        const pulse = 0.25 + 0.75 * Math.max(0, Math.sin(time * 3.2 - i * 0.95)) ** 2;
+        const pulse = 0.25 + 0.75 * Math.max(0, Math.sin(time * rate - i * 0.95)) ** 2;
         if (i % 2 === 0) {
           scratchCol.setRGB(1.0, 0.62, 0.16).multiplyScalar(glowScale * pulse);
         } else {
@@ -484,22 +490,26 @@ export function createArashiMotionRig(group: THREE.Group, route: NetworkRoute, l
       if (beaconsMesh.instanceColor) beaconsMesh.instanceColor.needsUpdate = true;
     }
 
-    // UV-scrolling spillway & waterfall foam ribbons (differing flow speeds, zero allocations)
-    if (foamTex) {
-      foamTex.offset.y = -((time * 0.95) % 1);
+    // UV-scrolling spillway & waterfall foam ribbons (elevated spillway release volume on later laps!)
+    if (foamTex && foamMat) {
+      foamTex.offset.y = -((time * (0.95 + lapVar * 0.62)) % 1);
+      foamMat.opacity = 0.74 + lapVar * 0.18;
     }
-    if (waterfallTex) {
-      waterfallTex.offset.y = -((time * 1.38) % 1);
+    if (waterfallTex && wfMat) {
+      waterfallTex.offset.y = -((time * (1.38 + lapVar * 0.46)) % 1);
+      wfMat.opacity = 0.82 + lapVar * 0.12;
     }
 
-    // Softly rising & pulsing spray plumes at spillway & waterfall bases
-    if (mistMesh) {
+    // Softly rising & pulsing spray plumes at spillway & waterfall bases (billow fuller on later laps, stay below road!)
+    if (mistMesh && mistMat) {
+      mistMat.opacity = 0.62 + lapVar * 0.18;
+      const volScale = 1 + lapVar * 0.36;
       for (let i = 0; i < mistAnchors.length; i++) {
         const m = mistAnchors[i];
-        const wave = Math.sin(time * 0.85 + m.phase);
-        scratchObj.position.set(m.x, m.y + wave * 1.15, m.z);
+        const wave = Math.sin(time * (0.85 + lapVar * 0.35) + m.phase);
+        scratchObj.position.set(m.x, m.y + lapVar * 0.65 + wave * (1.15 + lapVar * 0.35), m.z);
         scratchObj.rotation.set(0, m.yaw, 0);
-        scratchObj.scale.set(m.sx * (1 + wave * 0.08), m.sy * (1 + wave * 0.12), 1);
+        scratchObj.scale.set(m.sx * volScale * (1 + wave * 0.08), m.sy * volScale * (1 + wave * 0.12), 1);
         scratchObj.updateMatrix();
         mistMesh.setMatrixAt(i, scratchObj.matrix);
       }
