@@ -156,7 +156,8 @@ export function applyYotsubaDistrictPass(ctx: Ctx): void {
 export function pruneYotsubaProps(ctx: Ctx): void {
   if (!ctx.route.definition.yotsubaArea) return;
   ctx.plan.props = ctx.plan.props.filter(p => {
-    if (p.kind === 'palm' || p.kind === 'chevron') return false;
+    // Strip generic palms, boxy street trees (replaced by GPU-instanced autumn ginkgos) & duplicate chevrons
+    if (p.kind === 'palm' || p.kind === 'tree' || p.kind === 'chevron') return false;
     // Keep S0 concourse floor clear of sidewalk shelters/trees that conflict with arched steel piers
     if (p.x >= -20 && p.x <= 20 && p.z >= -180 && p.z <= -10) return false;
     // Keep S2 sunken cutting corridor clear of random tree props

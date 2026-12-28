@@ -17,6 +17,7 @@ import {
   MINATO_TOWER_Z,
   MINATO_TUG_PATH,
 } from './districtPasses/minatoCommon';
+import { computeJumpStraddleCrane } from './districtPasses/minatoScenes';
 
 interface PathSample {
   segs: { x0: number; y0: number; z0: number; dx: number; dy: number; dz: number; len: number; dStart: number }[];
@@ -117,7 +118,7 @@ function buildRadarDishGeo(): THREE.BufferGeometry {
   return h.finish().geometry;
 }
 
-export function createMinatoMotionRig(group: THREE.Group, _route: NetworkRoute, low: boolean): TransitRig {
+export function createMinatoMotionRig(group: THREE.Group, route: NetworkRoute, low: boolean): TransitRig {
   const sharedMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.44,
@@ -127,28 +128,63 @@ export function createMinatoMotionRig(group: THREE.Group, _route: NetworkRoute, 
   // 1. Sliding Quay Gantry Crane Trolleys (5 in High, 3 East Berth cranes in Low)
   const trolleyGeo = craneTrolleyGeometry();
   const activeCranes = low ? MINATO_CRANES.slice(0, 3) : MINATO_CRANES;
-  const trolleys: { mesh: THREE.Mesh; x: number; z: number; yaw: number; dirX: number; dirZ: number; boomY: number; boomLen: number; phase: number }[] =
-    activeCranes.map((cr, idx) => {
-      const mesh = new THREE.Mesh(trolleyGeo, sharedMat);
-      mesh.name = `Minato Crane Trolley ${idx}`;
-      mesh.userData.disposeMaterial = idx === 0;
-      mesh.frustumCulled = false;
-      mesh.rotation.y = cr.yaw;
-      mesh.userData.noShadowCast = true;
-      mesh.receiveShadow = true;
-      group.add(mesh);
-      return {
-        mesh,
-        x: cr.x,
-        z: cr.z,
-        yaw: cr.yaw,
-        dirX: Math.sin(cr.yaw),
-        dirZ: Math.cos(cr.yaw),
-        boomY: cr.boomY - 1.0,
-        boomLen: cr.boomLen,
-        phase: idx * 1.37,
-      };
+  const trolleys: {
+    mesh: THREE.Mesh;
+    x: number;
+    z: number;
+    yaw: number;
+    dirX: number;
+    dirZ: number;
+    boomY: number;
+    minSlide: number;
+    maxSlide: number;
+    phase: number;
+  }[] = activeCranes.map((cr, idx) => {
+    const mesh = new THREE.Mesh(trolleyGeo, sharedMat);
+    mesh.name = `Minato Crane Trolley ${idx}`;
+    mesh.userData.disposeMaterial = idx === 0;
+    mesh.frustumCulled = false;
+    mesh.rotation.y = cr.yaw;
+    mesh.userData.noShadowCast = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return {
+      mesh,
+      x: cr.x,
+      z: cr.z,
+      yaw: cr.yaw,
+      dirX: Math.sin(cr.yaw),
+      dirZ: Math.cos(cr.yaw),
+      boomY: cr.boomY - 1.0,
+      minSlide: 6.0,
+      maxSlide: cr.boomLen - 8.0,
+      phase: idx * 1.37,
+    };
+  });
+
+  // 1b. Hero S5 Straddle Quay Crane running trolley + safely offset suspended container (retained on Low!)
+  const jumpCrane = computeJumpStraddleCrane(route);
+  if (jumpCrane) {
+    const mesh = new THREE.Mesh(trolleyGeo, sharedMat);
+    mesh.name = 'Minato Jump Crane Trolley';
+    mesh.frustumCulled = false;
+    mesh.rotation.y = jumpCrane.boomYaw;
+    mesh.userData.noShadowCast = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    trolleys.push({
+      mesh,
+      x: jumpCrane.x,
+      z: jumpCrane.z,
+      yaw: jumpCrane.boomYaw,
+      dirX: jumpCrane.dirX,
+      dirZ: jumpCrane.dirZ,
+      boomY: jumpCrane.boomY - 1.0,
+      minSlide: jumpCrane.trolleyMin,
+      maxSlide: jumpCrane.trolleyMax,
+      phase: 0.85,
     });
+  }
 
   // 2. Harbour Tugboat crossing the recessed barge slip right below S5 Container Quay jump at t ~ 34-39 s
   const tugPath = compilePath(MINATO_TUG_PATH);
@@ -195,10 +231,10 @@ export function createMinatoMotionRig(group: THREE.Group, _route: NetworkRoute, 
   const scratchPos = new THREE.Vector3();
 
   function update(time: number): void {
-    // 1. Sliding quay crane trolleys smoothly traversing each boom
+    // 1. Sliding quay crane trolleys smoothly traversing each boom (including S5 Hero Straddle Crane over water)
     for (let i = 0; i < trolleys.length; i++) {
       const tr = trolleys[i];
-      const slide = 6.0 + (tr.boomLen - 14.0) * (0.5 + 0.5 * Math.sin(time * (0.24 + i * 0.03) + tr.phase));
+      const slide = tr.minSlide + (tr.maxSlide - tr.minSlide) * (0.5 + 0.5 * Math.sin(time * (0.24 + i * 0.03) + tr.phase));
       tr.mesh.position.set(tr.x + tr.dirX * slide, tr.boomY, tr.z + tr.dirZ * slide);
     }
 

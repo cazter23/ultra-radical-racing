@@ -21,8 +21,9 @@ import {
   registerArashiSurfaces,
 } from './districtPasses/arashiCommon';
 import { emitArashiDamStructures } from './districtPasses/arashiDamStructures';
+import { emitArashiForestAndCraft } from './districtPasses/arashiForest';
+import { emitArashiScenes } from './districtPasses/arashiScenes';
 import { emitArashiTerrain, emitArashiWater } from './districtPasses/arashiTerrain';
-import { SceneryLots } from './districtPasses/sceneryLots';
 import { bakeBoreCoordinates, addArashiDriftRubberMesh, emitArashiTunnelsAndWalls } from './districtPasses/arashiTunnels';
 
 function edgeCurveSign(e: CompiledEdge, u: number): 1 | -1 | 0 {
@@ -174,6 +175,7 @@ export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: bo
   const h = new Harbour();
   registerArashiSurfaces(h);
   emitArashiDamStructures(h, batches, route, low);
+  emitArashiScenes(h, batches, route, low);
   const bays = emitArashiTunnelsAndWalls(h, batches, route, low);
 
   // Tone down additive ground lamp pools so dusk road reflections stay crisp without washout.
@@ -291,12 +293,14 @@ export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: bo
   };
   batches.customMeshes.push(structMesh);
 
-  // Custom Mesh #2: Sculpted volcanic canyon terrain & mountain massifs
-  emitArashiTerrain(batches, route, low, new SceneryLots(route,h,plan));
-  // Custom Mesh #3: Two-level dusk water (Upper Reservoir + Gorge Tailrace River)
+  // Custom Mesh #2: Sculpted alpine granite canyon terrain & mountain massifs (returns surface height sampler)
+  const terrainSurface = emitArashiTerrain(batches, route, low, plan);
+  // Custom Mesh #3: Two-level alpine water (Upper Reservoir + Gorge Tailrace River)
   emitArashiWater(batches);
   // Custom Mesh #4: S2a & S6a opposing hairpin drift rubber decals
   addArashiDriftRubberMesh(batches, route);
+  // Custom Meshes #5–#8: GPU-instanced alpine spruces, windswept pines, fractured granite boulders & wet gorge ferns
+  emitArashiForestAndCraft(batches, route, terrainSurface, low, plan);
 
   addBrakingBoardsAndChevrons(batches, route, low);
 }

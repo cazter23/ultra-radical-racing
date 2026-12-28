@@ -76,9 +76,10 @@ export function applyTatsumiDistrictPass(ctx: Ctx): void {
 
   for (const b of plan.buildings) {
     if (b.row >= 2) continue;
-    // Keep East bay completely open for sunset ocean & S1 Rainbow Viaduct vista
+    // Keep East bay & South bay airport vista completely open
     if (b.cx >= 16) continue;
-    if (b.cx < -880 || b.cz < -560 || b.cz > 410) continue;
+    if (b.cx < -880 || b.cz < -560 || b.cz > 328) continue;
+    if (b.cz > 270 && b.cx > -165) continue;
     if (area.suppressRects.some(r => footprintTouchesRect(b, r, 2))) continue;
     if (nearTube(b.cx, b.cz)) continue;
 
@@ -169,8 +170,8 @@ export function pruneTatsumiProps(ctx: Ctx): void {
     return false;
   };
   ctx.plan.props = ctx.plan.props.filter(p => {
-    if (p.kind === 'palm' || p.kind === 'chevron') return false;
-    if (p.x > 16) return false; // Keep East bay water clear of sidewalk props
+    if (p.kind === 'palm' || p.kind === 'chevron' || p.kind === 'tree') return false;
+    if (p.x > 16 || p.z > 335) return false; // Keep East/South bay water clear of sidewalk props
     if (nearTube(p.x, p.z)) return false;
     // Keep S5 split/rejoin & PA/ETC plaza zones clear of random shelters/trees
     if (p.x >= -520 && p.x <= -135 && p.z >= 170 && p.z <= 350) return false;

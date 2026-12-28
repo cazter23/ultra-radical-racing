@@ -173,11 +173,22 @@ export function buildExpresswayData(frames: readonly PlanFrame[], low: boolean):
     }
   }
 
-  // 3. Wall conduits, maintenance service doors & illuminated contrast panels.
+  // 3. Wall conduits, angled architectural wall fins, maintenance doors & 3 distinct lighting zones:
+  //    - Entry zone (`x >= minX + 76`): dense angled cyan-lit architectural wall fins
+  //    - Dark contrast interval (`minX + 42 <= x < minX + 76`): deep dark ribbed steel, low amber kerb guides
+  //    - Luminous exit zone (`x < minX + 42`): warm-white + cyan fins building into a bright exit portal frame
+  const darkStart = minX + 42;
+  const darkEnd = minX + 76;
   for (const s of [-1, 1]) {
     const wallZ = z0 + s * (halfW - 0.22);
     for (const cy of [deckY + 3.25, deckY + 3.65]) {
       struct.box((minX + maxX) * 0.5, cy, wallZ - s * 0.12, maxX - minX, 0.11, 0.12, aluminium);
+    }
+    // Vertical architectural wall fins framing entry & exit zones (strictly flush against wallZ)
+    const finStep = low ? 8 : 4;
+    for (let x = maxX - 4; x >= minX + 4; x -= finStep) {
+      const inDark = x >= darkStart && x <= darkEnd;
+      struct.box(x, deckY + 3.4, wallZ - s * 0.14, 0.24, 4.4, 0.26, inDark ? darkSteel : midSteel);
     }
     for (let x = maxX - 12; x >= minX + 12; x -= 24) {
       // Service door recess & frame (interleaved with existing amber refuge bays)
@@ -187,22 +198,35 @@ export function buildExpresswayData(frames: readonly PlanFrame[], low: boolean):
     }
     if (!low) {
       for (let x = maxX - 4; x >= minX + 4; x -= 8) {
-        struct.box(x, deckY + 1.75, wallZ, 6.8, 1.9, 0.08, x % 16 === 0 ? 0xdde5ee : 0x2a3545);
+        const inDark = x >= darkStart && x <= darkEnd;
+        const panelCol = inDark ? 0x18212e : (x % 16 === 0 ? 0xdde5ee : 0x2a3545);
+        struct.box(x, deckY + 1.75, wallZ, 6.8, 1.9, 0.08, panelCol);
       }
     }
   }
 
-  // 4. Sequential cyan wall strips + warm-white ceiling & portal-threshold contrast strips.
+  // 4. Zone-progressed Electric Tunnel lighting: sweeping cyan bands -> dark interval -> luminous exit frame.
   for (const s of [-1, 1]) {
     const zGuide = z0 + s * ((s > 0 ? f0.leftOuter : f0.rightOuter) + 0.24);
     for (let x = minX + 2; x < maxX; x += 4) {
-      leds.box(x, deckY + 1.45, zGuide, 3.4, 0.14, 0.14, cyanHex);
-      if (!low) leds.box(x, deckY + 4.42, zGuide, 3.4, 0.12, 0.12, 0x00f0ff);
+      const inDark = x >= darkStart && x <= darkEnd;
+      const inExit = x < darkStart;
+      // Continuous static low road guidance stays readable everywhere; upper cyan bands break for the dark interval
+      if (!inDark) {
+        leds.box(x, deckY + 1.45, zGuide, 3.4, 0.14, 0.14, cyanHex);
+        if (!low) leds.box(x, deckY + 4.42, zGuide, 3.4, 0.12, 0.12, inExit ? 0x8ef8ff : 0x00f0ff);
+        leds.box(x, deckY + 8.88, z0 + s * 1.65, 3.6, 0.11, 0.24, warmWhiteHex);
+      } else {
+        // Dark interval: quiet static amber safety kerbs only (no ceiling wash, creating crisp dark-to-light contrast)
+        if ((x - minX) % 8 === 2) leds.box(x, deckY + 1.35, zGuide, 1.6, 0.14, 0.14, amberHex);
+      }
       if ((x - minX) % 24 === 2) leds.box(x, deckY + 2.42, zGuide, 1.5, 0.34, 0.16, amberHex);
-      leds.box(x, deckY + 8.88, z0 + s * 1.65, 3.6, 0.11, 0.24, warmWhiteHex);
-      // Strong entrance & exit threshold contrast strips
-      if (x >= maxX - 16 || x <= minX + 16) {
-        leds.box(x, deckY + 5.6, zGuide, 3.5, 0.18, 0.16, 0xfff5de);
+      // Strong entrance & luminous exit portal threshold frames (y >= deckY + 5.6 m)
+      if (x >= maxX - 16 || x <= minX + 20) {
+        leds.box(x, deckY + 5.6, zGuide, 3.5, 0.20, 0.16, 0xfff5de);
+        if (x <= minX + 12) {
+          leds.box(x, deckY + 8.75, z0 + s * 3.8, 3.6, 0.22, 0.34, 0xfff8e6);
+        }
       }
     }
   }

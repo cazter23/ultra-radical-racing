@@ -16,6 +16,7 @@ import {
   YOTSUBA_PALETTE as P,
   YOTSUBA_TRENCH_TRACK_LATS,
 } from './districtPasses/yotsubaCommon';
+import { computeCathedralBridgeSpec } from './districtPasses/yotsubaScenes';
 
 interface PathSeg {
   x0: number;
@@ -85,9 +86,20 @@ function buildCommuterCarGeo(isLead: boolean, low: boolean): THREE.BufferGeometr
   h.box(0, 1.48, 0, 2.92, 0.36, 14.64, P.trainStripe); // signature golden-hour livery waist band
   h.box(0, 2.35, 0, 2.90, 0.96, 12.6, P.warmWindow); // warm backlit passenger saloon windows
   h.box(0, 3.38, 0, 2.68, 0.24, 14.2, P.trainRoof); // roof shell
+  // Vertical carriage sliding-door seams & passenger silhouettes inside lit golden-hour saloon windows
+  for (const dz of [-4.6, -1.5, 1.5, 4.6]) {
+    h.box(0, 2.02, dz, 2.94, 2.15, 0.16, P.steelDark);
+    if (!low) {
+      h.box(0, 2.28, dz + 0.72, 2.93, 0.62, 0.34, P.slateDeep);
+    }
+  }
   if (!low) {
     h.box(0, 3.60, -2.6, 1.65, 0.26, 3.2, P.steelBrushed); // roof HVAC unit
     h.box(0, 3.60, 2.6, 1.65, 0.26, 3.2, P.steelBrushed);
+    // Diamond commuter pantograph arm reaching up toward the catenary wire
+    h.beam([0, 3.55, -0.5], [0, 4.35, 0.4], 0.08, P.steelDark);
+    h.beam([0, 4.35, 0.4], [0, 4.82, -0.2], 0.08, P.steelDark);
+    h.box(0, 4.84, -0.2, 1.45, 0.08, 0.14, P.brassTrim);
   }
   if (isLead) {
     // Sloped cab nose + dual warm LED headlamps on +Z
@@ -227,6 +239,24 @@ export function createYotsubaMotionRig(group: THREE.Group, route: NetworkRoute, 
   const trainNB = makeTrain('Yotsuba Commuter NB', true);
   const trainSB = makeTrain('Yotsuba Commuter SB', false);
 
+  // 1b. Elevated Railway Cathedral Express gliding across the mid-tier steel truss bridge over S3 Hairpin!
+  const cathedralBridge = computeCathedralBridgeSpec(route);
+  const cathedralPath = cathedralBridge
+    ? compilePath([
+        [
+          cathedralBridge.cx - cathedralBridge.dx * cathedralBridge.halfLen,
+          cathedralBridge.y + 0.62,
+          cathedralBridge.cz - cathedralBridge.dz * cathedralBridge.halfLen,
+        ],
+        [
+          cathedralBridge.cx + cathedralBridge.dx * cathedralBridge.halfLen,
+          cathedralBridge.y + 0.62,
+          cathedralBridge.cz + cathedralBridge.dz * cathedralBridge.halfLen,
+        ],
+      ])
+    : null;
+  const trainCathedral = cathedralPath ? makeTrain('Yotsuba Cathedral Express', false) : [];
+
   // 2. Animated golden-hour station departure tickers
   const tickerTex = createDepartureTickerTexture();
   const tickerMat = new THREE.MeshBasicMaterial({ map: tickerTex, side: THREE.DoubleSide });
@@ -282,6 +312,12 @@ export function createYotsubaMotionRig(group: THREE.Group, route: NetworkRoute, 
     const cycB = (((time - 10.4) % period) + period) % period;
     updateTrain(trainNB, pathNB, cycA * speed);
     updateTrain(trainSB, pathSB, cycB * speed);
+
+    // 1b. Elevated Railway Cathedral Express gliding overhead across S3 Station Hairpin (18 s loop)
+    if (cathedralPath && trainCathedral.length > 0) {
+      const catCyc = (((time - 4.0) % 18.0) + 18.0) % 18.0;
+      updateTrain(trainCathedral, cathedralPath, catCyc * 12.0);
+    }
 
     // 2. Scroll golden-hour departure tickers continuously
     tickerTex.offset.x = (time * 0.14) % 1;

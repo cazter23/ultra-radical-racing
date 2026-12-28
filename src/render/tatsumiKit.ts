@@ -1,4 +1,9 @@
 import { emitTatsumiDistrict } from './districtPasses/tatsumiDistrict';
+import {
+  addTatsumiCoastalInstancedMeshes,
+  addTatsumiGroundsMesh,
+  emitTatsumiHeroScenes,
+} from './districtPasses/tatsumiScenes';
 // Course 6 ("Tatsumi Wangan Loop", `c6-tatsumi-wangan`) golden-hour bay expressway art kit.
 // Visual only: zero colliders, zero runtime impact on fixed-step physics or parity.
 // Emits 3 disposable custom meshes (`tatsumi-structures`, `tatsumi-bay-water`, `tatsumi-drift-rubber`,
@@ -238,6 +243,7 @@ export function emitTatsumiKit(batches: CityBatches, route: NetworkRoute, low: b
   registerTatsumiSurfaces(hDistrict);
 
   emitTatsumiLandmarks(h, batches, route, low);
+  emitTatsumiHeroScenes(h, batches, route, low);
   emitTatsumiDistrict(h, batches, route, low, plan, hDistrict);
 
   // Restrain additive street lamp pools so golden-hour tarmac stays crisp across all 4 looks
@@ -248,5 +254,7 @@ export function emitTatsumiKit(batches: CityBatches, route: NetworkRoute, low: b
 
   addTatsumiBayWaterMesh(batches);
   addTatsumiDriftRubberMesh(batches, route);
+  addTatsumiGroundsMesh(batches, route, plan, low);
+  addTatsumiCoastalInstancedMeshes(batches, route, plan, low);
   addBrakingBoardsAndChevrons(batches, route, low);
 }

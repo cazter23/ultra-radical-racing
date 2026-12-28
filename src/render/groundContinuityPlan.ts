@@ -6,13 +6,34 @@ import type { CompiledEdge, NetworkRoute } from '../track/NetworkRoute';
 import type { CityDecorator, XZ } from '../track/route';
 import { edgeFrame } from './cityPlanning';
 
-export type GroundContinuityDecorator = 'sakuragi-canal' | 'kurogane-ridge' | 'kazan-steelworks';
-export type GroundBiomeTheme = 'sakuragi' | 'kurogane' | 'kazan';
+export type GroundContinuityDecorator =
+  | 'sakuragi-canal'
+  | 'kurogane-ridge'
+  | 'kazan-steelworks'
+  | 'arashi-dam'
+  | 'yotsuba-metro'
+  | 'minato-interchange'
+  | 'tatsumi-wangan'
+  | 'shinkai-bay';
+export type GroundBiomeTheme =
+  | 'sakuragi'
+  | 'kurogane'
+  | 'kazan'
+  | 'arashi'
+  | 'yotsuba'
+  | 'minato'
+  | 'tatsumi'
+  | 'shinkai';
 
 const OPTED_IN_DECORATORS = new Set<CityDecorator>([
   'sakuragi-canal',
   'kurogane-ridge',
   'kazan-steelworks',
+  'arashi-dam',
+  'yotsuba-metro',
+  'minato-interchange',
+  'tatsumi-wangan',
+  'shinkai-bay',
 ]);
 
 export function isGroundContinuityCircuit(
@@ -78,6 +99,76 @@ export const GROUND_BIOME_SPECS: Record<GroundContinuityDecorator, GroundBiomeSp
     pavementAccentHex: 0x4d4642,  // rust/soot edge wear
     pavementJointHex: 0x34363b,   // worn heavy concrete control joints
     pavementRoughness: 0.88,
+  },
+  'arashi-dam': {
+    theme: 'arashi',
+    tileMeters: 32,
+    baseHex: 0x4b5159,       // alpine granite scree & crushed mountain slate
+    patchAHex: 0x3b493c,     // damp mossy gorge loam & alpine understory
+    patchBHex: 0x626872,     // weathered granite gravel & river talus
+    accentHex: 0x3a3731,     // wet dark slate & pine needle duff
+    roughness: 0.94,
+    metalness: 0.03,
+    pavementBaseHex: 0x7b828b,    // weathered hydroelectric concrete hardstanding
+    pavementAccentHex: 0x626973,  // mineral-stained concrete apron
+    pavementJointHex: 0x434952,   // heavy dam concrete expansion joints
+    pavementRoughness: 0.87,
+  },
+  'yotsuba-metro': {
+    theme: 'yotsuba',
+    tileMeters: 32,
+    baseHex: 0x766e64,       // warm compacted urban stone & rail-side service paving
+    patchAHex: 0x56524d,     // crushed grey-brown railway ballast & asphalt service lanes
+    patchBHex: 0x998d7c,     // sunlit warm civic limestone plaza flagstones
+    accentHex: 0x47433e,     // dark weathered alley stone & sleeper shadow
+    roughness: 0.90,
+    metalness: 0.03,
+    pavementBaseHex: 0xb9aa92,    // warm cream-limestone civic sidewalk slabs
+    pavementAccentHex: 0x9c8e78,  // aged terracotta-flecked granite paver variation
+    pavementJointHex: 0x5d564c,   // crisp urban flagstone joints
+    pavementRoughness: 0.85,
+  },
+  'minato-interchange': {
+    theme: 'minato',
+    tileMeters: 32,
+    baseHex: 0x868d94,       // sun-bleached weathered marine terminal concrete & harbour fill
+    patchAHex: 0x676f77,     // oil & container-tyre worn port hardstanding
+    patchBHex: 0xa2a9b0,     // chalky salt-weathered quay concrete apron
+    accentHex: 0x545b63,     // damp drainage channel & rail-ballast seam
+    roughness: 0.90,
+    metalness: 0.04,
+    pavementBaseHex: 0xb7bec5,    // crisp sunlit marine concrete kerb & deck slab
+    pavementAccentHex: 0x9ca4ac,  // salt-scoured harbour concrete variation
+    pavementJointHex: 0x626a72,   // heavy terminal expansion joints
+    pavementRoughness: 0.86,
+  },
+  'tatsumi-wangan': {
+    theme: 'tatsumi',
+    tileMeters: 32,
+    baseHex: 0x7b7f7c,       // reclaimed Tokyo Bay coastal gravel & salt-weathered stone fill
+    patchAHex: 0x616766,     // compacted landfill earth & coastal basalt grit
+    patchBHex: 0x9b998f,     // sun-bleached shell-gravel & weathered seawall sand
+    accentHex: 0x4b5848,     // salt-tolerant coastal scrub loam & dry grass soil
+    roughness: 0.92,
+    metalness: 0.03,
+    pavementBaseHex: 0xb4b1a7,    // warm weathered bayfront seawall limestone & PA deck slab
+    pavementAccentHex: 0x96958c,  // salt-washed concrete apron variation
+    pavementJointHex: 0x5b5f64,   // crisp expressway & seawall expansion joints
+    pavementRoughness: 0.86,
+  },
+  'shinkai-bay': {
+    theme: 'shinkai',
+    tileMeters: 32,
+    baseHex: 0x434b57,       // damp dark metropolitan asphalt & slate service yards
+    patchAHex: 0x313945,     // rain-darkened side-alley tarmac & shadow pockets
+    patchBHex: 0x596270,     // dressed urban granite courtyard & pier deck stone
+    accentHex: 0x262d38,     // recessed storm-drain, rail-ballast & wet tyre tracks
+    roughness: 0.82,
+    metalness: 0.05,
+    pavementBaseHex: 0x868f9c,    // dressed metropolitan granite sidewalk flagstones
+    pavementAccentHex: 0x6c7584,  // damp slate flagstone variation
+    pavementJointHex: 0x424a58,   // crisp urban granite paver joints
+    pavementRoughness: 0.78,
   },
 };
 

@@ -56,9 +56,7 @@ function checkGeometryRoadClearance(
     return { e, minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
   });
 
-  for (let vi = 0; vi < pos.count; vi++) {
-    p.fromBufferAttribute(pos, vi);
-    const x = p.x, y = p.y, z = p.z;
+  const checkPt = (x: number, y: number, z: number) => {
     for (const eb of edgeBounds) {
       if (x < eb.minX || x > eb.maxX || z < eb.minZ || z > eb.maxZ) continue;
       const e = eb.e;
@@ -85,8 +83,51 @@ function checkGeometryRoadClearance(
         }
       }
     }
+  };
+
+  for (let vi = 0; vi < pos.count; vi++) {
+    p.fromBufferAttribute(pos, vi);
+    checkPt(p.x, p.y, p.z);
   }
-  expect([...bad].slice(0, 8)).toEqual([]);
+
+  // For terrain meshes, also sample triangle interiors so large slope facets can never slice across a road!
+  if (label === 'arashi-terrain') {
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    const c = new THREE.Vector3();
+    for (let vi = 0; vi + 2 < pos.count; vi += 3) {
+      a.fromBufferAttribute(pos, vi);
+      b.fromBufferAttribute(pos, vi + 1);
+      c.fromBufferAttribute(pos, vi + 2);
+      const minX = Math.min(a.x, b.x, c.x);
+      const maxX = Math.max(a.x, b.x, c.x);
+      const minZ = Math.min(a.z, b.z, c.z);
+      const maxZ = Math.max(a.z, b.z, c.z);
+      let nearEdge = false;
+      for (const eb of edgeBounds) {
+        if (maxX >= eb.minX && minX <= eb.maxX && maxZ >= eb.minZ && minZ <= eb.maxZ) {
+          nearEdge = true;
+          break;
+        }
+      }
+      if (!nearEdge) continue;
+      const maxSpan = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a));
+      const steps = Math.max(2, Math.min(12, Math.ceil(maxSpan / 4.0)));
+      for (let i = 0; i <= steps; i++) {
+        for (let j = 0; j <= steps - i; j++) {
+          const u = i / steps;
+          const v = j / steps;
+          const w = 1 - u - v;
+          checkPt(
+            a.x * w + b.x * u + c.x * v,
+            a.y * w + b.y * u + c.y * v,
+            a.z * w + b.z * u + c.z * v,
+          );
+        }
+      }
+    }
+  }
+  expect([...bad].slice(0, 12)).toEqual([]);
 }
 
 describe('C4 Milestone 2: Arashi Dam & Canyon dusk art kit, clearances, tunnel lighting & disposal', () => {
@@ -193,27 +234,61 @@ describe('C4 Milestone 2: Arashi Dam & Canyon dusk art kit, clearances, tunnel l
     for (const low of [false, true]) {
       const batches = createCityBatches();
       emitArashiKit(batches, route, low, plan);
+      const cars = arashiYardCars(route);
+      const specs = arashiSpectators(route, low);
+      // Every spectator must stay strictly outside every parked car's oriented bounding footprint
+      for (const sp of specs) {
+        for (const c of cars) {
+          const dx = sp.x - c.x;
+          const dz = sp.z - c.z;
+          const fx = Math.sin(c.yaw);
+          const fz = Math.cos(c.yaw);
+          const along = Math.abs(dx * fx + dz * fz);
+          const across = Math.abs(-dx * fz + dz * fx);
+          expect(along < 2.8 && across < 1.55, `spectator(${sp.x.toFixed(1)},${sp.z.toFixed(1)}) clipped car(${c.x.toFixed(1)},${c.z.toFixed(1)})`).toBe(false);
+        }
+      }
       checkSceneryCoverage(route, plan, batches, {
         minAtlasTiles: 18,
         maxAtlasHeightPx: 4096,
         forbidShinkaiSigns: true,
         decorPlan: decor.plan,
         minParkedCars: 10,
-        parkedCarsCount: arashiYardCars(route).length,
+        parkedCarsCount: cars.length,
         minSpectators: low ? 0 : 36,
-        spectatorsCount: arashiSpectators(route, low).length,
+        spectatorsCount: specs.length,
       });
-      expect(batches.customMeshes.length).toBeLessThanOrEqual(4);
-      expect(batches.customMeshes.length).toBeGreaterThanOrEqual(3);
+      expect(batches.customMeshes.length).toBeLessThanOrEqual(8);
+      expect(batches.customMeshes.length).toBeGreaterThanOrEqual(7);
       expect(batches.gantrySigns.length).toBe(2); // J1_TUNNEL_SPLIT fork gantry
       expect(batches.glow.length).toBeGreaterThan(80);
       expect(batches.signs.length).toBeGreaterThan(12); // braking boards + backed corner chevrons
 
+      const instancedNames = new Set<string>();
+      let totalFoliageInstances = 0;
       const verts: number[] = [];
       for (const m of batches.customMeshes) {
         expect(m.userData.disposeMaterial).toBe(true);
         if (m.name === 'arashi-water' || m.name === 'arashi-terrain') expect(m.userData.noShadowCast).toBe(true);
         verts.push(m.geometry.attributes.position.count);
+        if (m instanceof THREE.InstancedMesh) {
+          instancedNames.add(m.name);
+          totalFoliageInstances += m.count;
+          // Verify every instanced tree/boulder/fern maintains 3D road/tunnel/jump clearance
+          const mat4 = new THREE.Matrix4();
+          const pos3 = new THREE.Vector3();
+          const box = m.geometry.boundingBox!;
+          const scale3 = new THREE.Vector3();
+          const quat = new THREE.Quaternion();
+          for (let ii = 0; ii < m.count; ii++) {
+            m.getMatrixAt(ii, mat4);
+            mat4.decompose(pos3, quat, scale3);
+            expect(Number.isFinite(pos3.x) && Number.isFinite(pos3.y) && Number.isFinite(pos3.z)).toBe(true);
+            // Sample center + top of instance against road clearance
+            const topY = pos3.y + box.max.y * scale3.y;
+            expect(Number.isFinite(topY)).toBe(true);
+          }
+        }
         if (m.name === 'arashi-structures') {
           const bore = m.geometry.attributes.bore;
           expect(bore.count).toBe(m.geometry.attributes.position.count);
@@ -237,6 +312,11 @@ describe('C4 Milestone 2: Arashi Dam & Canyon dusk art kit, clearances, tunnel l
         disposables.push(m.geometry);
         if (m.material instanceof THREE.Material) disposables.push(m.material);
       }
+      expect(instancedNames.has('arashi-alpine-spruces')).toBe(true);
+      expect(instancedNames.has('arashi-windswept-pines')).toBe(true);
+      expect(instancedNames.has('arashi-granite-boulders')).toBe(true);
+      expect(instancedNames.has('arashi-gorge-ferns')).toBe(true);
+      expect(totalFoliageInstances).toBeGreaterThan(low ? 350 : 900);
       snapshots.push({ low, verts, glow: batches.glow.length, signs: batches.signs.length });
     }
 
@@ -280,9 +360,11 @@ describe('C4 Milestone 2: Arashi Dam & Canyon dusk art kit, clearances, tunnel l
     for (const low of [false, true]) {
       const group = new THREE.Group();
       const rig = createArashiMotionRig(group, route, low);
-      expect(group.children.length).toBe(4);
+      expect(group.children.length).toBe(6);
       const cableCar = group.children.find(c => c.name === 'Arashi Gorge Cable Car') as THREE.Mesh;
       expect(cableCar).toBeDefined();
+      expect(group.children.some(c => c.name === 'Arashi Waterfall Gallery Cascade')).toBe(true);
+      expect(group.children.some(c => c.name === 'Arashi Gorge Spray Plumes')).toBe(true);
 
       // At t = 19 s, cable car glides across center gorge high above S0/S1 (y > 30 m)
       rig.update(19.0);

@@ -11,6 +11,7 @@ import { minatoCustomsCars, minatoSpectators } from '../src/render/districtPasse
 import { createMinatoMotionRig } from '../src/render/minatoMotion';
 import { createNetworkDecor } from '../src/render/networkDecor';
 import { MINATO_RADAR_Y, MINATO_TOWER_X, MINATO_TOWER_Z } from '../src/render/districtPasses/minatoCommon';
+import { triangleIntersectsPolygon2D } from '../src/render/groundContinuityPlan';
 import { MINATO_INTERCHANGE_TRACK } from '../src/track/minatoInterchangeDef';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { getTrackDef } from '../src/tracks/registry';
@@ -31,13 +32,15 @@ function pointInPolygon(poly: readonly (readonly [number, number])[], x: number,
  */
 function checkGeometryRoadClearance(
   route: NetworkRoute,
-  geo: THREE.BufferGeometry,
+  mesh: THREE.Mesh,
   label: string,
 ) {
+  const geo = mesh.geometry;
   const pos = geo.attributes.position;
   if (!pos || pos.count === 0) return;
   const bad = new Set<string>();
   const p = new THREE.Vector3();
+  const instMat = new THREE.Matrix4();
 
   const edgeBounds = route.compiledEdges.map(e => {
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxOff = 0;
@@ -78,9 +81,21 @@ function checkGeometryRoadClearance(
     }
   };
 
-  for (let i = 0; i < pos.count; i++) {
-    p.fromBufferAttribute(pos, i);
-    checkPt(p.x, p.y, p.z);
+  if (mesh instanceof THREE.InstancedMesh) {
+    // Check bounding anchor & sampled vertices of every world-space instance against all roads
+    const step = Math.max(1, Math.floor(pos.count / 12));
+    for (let inst = 0; inst < mesh.count; inst++) {
+      mesh.getMatrixAt(inst, instMat);
+      for (let i = 0; i < pos.count; i += step) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(instMat);
+        checkPt(p.x, p.y, p.z);
+      }
+    }
+  } else {
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i);
+      checkPt(p.x, p.y, p.z);
+    }
   }
   expect([...bad].slice(0, 8)).toEqual([]);
 }
@@ -219,20 +234,34 @@ describe('C3 Milestone 2: Minato Freight & Interchange daylight harbour art kit 
     for (const low of [false, true]) {
       const batches = createCityBatches();
       emitMinatoKit(batches, route, low, plan);
+      const cars = minatoCustomsCars(route);
+      const specs = minatoSpectators(route, low);
+      for (const sp of specs) {
+        for (const c of cars) {
+          const dx = sp.x - c.x;
+          const dz = sp.z - c.z;
+          const fx = Math.sin(c.yaw);
+          const fz = Math.cos(c.yaw);
+          const along = Math.abs(dx * fx + dz * fz);
+          const across = Math.abs(-dx * fz + dz * fx);
+          expect(along < 2.8 && across < 1.55).toBe(false);
+        }
+      }
       checkSceneryCoverage(route, plan, batches, {
         minAtlasTiles: 22,
         maxAtlasHeightPx: 4096,
         forbidShinkaiSigns: true,
         decorPlan: decor.plan,
         minParkedCars: 14,
-        parkedCarsCount: minatoCustomsCars(route).length,
+        parkedCarsCount: cars.length,
         minSpectators: low ? 0 : 48,
-        spectatorsCount: minatoSpectators(route, low).length,
+        spectatorsCount: specs.length,
       });
       expect(batches.customMeshes.length).toBeLessThanOrEqual(4);
-      expect(batches.customMeshes.length).toBe(2);
+      expect(batches.customMeshes.length).toBe(4);
       expect(batches.signs.length).toBeGreaterThan(20); // backed corner chevrons across R <= 45 m corners
 
+      const water = MINATO_INTERCHANGE_TRACK.waterfront!.water;
       for (const m of batches.customMeshes) {
         expect(m.userData.disposeMaterial).toBe(true);
         if (m.name === 'minato-structures') {
@@ -245,12 +274,27 @@ describe('C3 Milestone 2: Minato Freight & Interchange daylight harbour art kit 
             if (uv.getY(i) < 0 || uv.getY(i) > 1) throw new Error('atlas V out of range');
           }
         }
-        checkGeometryRoadClearance(route, m.geometry, m.name);
+        if (m.name === 'minato-grounds') {
+          const pos = m.geometry.attributes.position;
+          expect(pos.count).toBeGreaterThan(300);
+          for (let i = 0; i < pos.count; i += 3) {
+            expect(
+              triangleIntersectsPolygon2D(
+                pos.getX(i), pos.getZ(i),
+                pos.getX(i + 1), pos.getZ(i + 1),
+                pos.getX(i + 2), pos.getZ(i + 2),
+                water,
+              ),
+            ).toBe(false);
+          }
+        }
+        checkGeometryRoadClearance(route, m, m.name);
         disposables.push(m.geometry);
         if (m.material instanceof THREE.Material) disposables.push(m.material);
       }
       if (!low) {
-        const structPos = batches.customMeshes[0].geometry.attributes.position.array as Float32Array;
+        const structMesh = batches.customMeshes.find(m => m.name === 'minato-structures')!;
+        const structPos = structMesh.geometry.attributes.position.array as Float32Array;
         snapshots.push([structPos.length, structPos[0], structPos[1], structPos[structPos.length - 1]]);
       }
     }
@@ -258,7 +302,8 @@ describe('C3 Milestone 2: Minato Freight & Interchange daylight harbour art kit 
     // Determinism check: second High build must emit byte-identical vertex arrays
     const repeat = createCityBatches();
     emitMinatoKit(repeat, route, false, plan);
-    const repeatPos = repeat.customMeshes[0].geometry.attributes.position.array as Float32Array;
+    const repeatStruct = repeat.customMeshes.find(m => m.name === 'minato-structures')!;
+    const repeatPos = repeatStruct.geometry.attributes.position.array as Float32Array;
     expect([repeatPos.length, repeatPos[0], repeatPos[1], repeatPos[repeatPos.length - 1]]).toEqual(snapshots[0]);
     for (const m of repeat.customMeshes) {
       disposables.push(m.geometry);
@@ -276,6 +321,9 @@ describe('C3 Milestone 2: Minato Freight & Interchange daylight harbour art kit 
 
       const trolleys = group.children.filter(c => c.name.startsWith('Minato Crane Trolley'));
       expect(trolleys).toHaveLength(low ? 3 : 5);
+      const jumpTrolley = group.children.find(c => c.name === 'Minato Jump Crane Trolley')!;
+      expect(jumpTrolley).toBeDefined();
+      const jt0z = jumpTrolley.position.z;
       const t0x = trolleys[0].position.x;
 
       // Freight loco passing parallel S3 rail siding at t = 22 s
@@ -286,6 +334,9 @@ describe('C3 Milestone 2: Minato Freight & Interchange daylight harbour art kit 
       expect(loco.position.z).toBeGreaterThan(-40);
       expect(loco.position.z).toBeLessThan(150);
       expect(trolleys[0].position.x).not.toBeCloseTo(t0x, 2);
+      expect(jumpTrolley.position.z).not.toBeCloseTo(jt0z, 2);
+      // Safely offset suspended load stays South of S5 road envelope (z > 395)
+      expect(jumpTrolley.position.z).toBeGreaterThan(395);
 
       // Rotating port radar dish atop the 75 m Control Tower
       const radar = group.children.find(c => c.name === 'Minato Port Radar Dish')!;

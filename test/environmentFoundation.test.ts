@@ -207,8 +207,17 @@ describe('Phase 1 anti-slop environment foundation', () => {
     }
   });
 
-  it('opts in only C7/C2/C8 for ground continuity while preserving null fallback for unaffected circuits and showroom', () => {
-    const optedIn = ['sakuragi-canal', 'kurogane-ridge', 'kazan-steelworks'] as const;
+  it('opts in all 8 playable circuits (C1–C8) for ground continuity while preserving null fallback for fixtures and showroom', () => {
+    const optedIn = [
+      'sakuragi-canal',
+      'kurogane-ridge',
+      'kazan-steelworks',
+      'arashi-dam',
+      'yotsuba-metro',
+      'minato-interchange',
+      'tatsumi-wangan',
+      'shinkai-bay',
+    ] as const;
     const baseColors = new Set<number>();
     const paveColors = new Set<number>();
     for (const dec of optedIn) {
@@ -218,15 +227,13 @@ describe('Phase 1 anti-slop environment foundation', () => {
       baseColors.add(spec!.baseHex);
       paveColors.add(spec!.pavementBaseHex);
     }
-    // All three opted-in circuits have distinct base ground & pavement palettes
-    expect(baseColors.size).toBe(3);
-    expect(paveColors.size).toBe(3);
+    // Every opted-in circuit has distinct base ground & pavement palettes
+    expect(baseColors.size).toBe(optedIn.length);
+    expect(paveColors.size).toBe(optedIn.length);
 
-    // Unaffected circuits & showroom (`undefined`) fall back cleanly to legacy floor/pavement
-    for (const dec of ['shinkai-bay', 'arashi-dam', 'yotsuba-metro', 'minato-interchange', 'tatsumi-wangan', undefined] as const) {
-      expect(isGroundContinuityCircuit(dec)).toBe(false);
-      expect(groundBiomeSpecFor(dec)).toBeNull();
-    }
+    // Showroom / flat-route / fixture fallback (`undefined`) stays untouched
+    expect(isGroundContinuityCircuit(undefined)).toBe(false);
+    expect(groundBiomeSpecFor(undefined)).toBeNull();
   });
 
   it('GroundMeshBuilder rejects protruding triangles crossing cutouts and emits finite soft/curbed surface patches', () => {

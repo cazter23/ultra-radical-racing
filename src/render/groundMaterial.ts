@@ -30,7 +30,15 @@ function buildBiomeGroundTexture(spec: GroundBiomeSpec): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = s;
   const g = c.getContext('2d')!;
-  const seedNum = spec.theme === 'sakuragi' ? 707 : spec.theme === 'kurogane' ? 202 : 808;
+  const seedNum =
+    spec.theme === 'sakuragi' ? 707
+    : spec.theme === 'kurogane' ? 202
+    : spec.theme === 'arashi' ? 404
+    : spec.theme === 'yotsuba' ? 505
+    : spec.theme === 'minato' ? 303
+    : spec.theme === 'tatsumi' ? 606
+    : spec.theme === 'shinkai' ? 101
+    : 808;
   const rnd = seeded(seedNum);
 
   g.fillStyle = hexToCss(spec.baseHex);
@@ -70,6 +78,26 @@ function buildBiomeGroundTexture(spec: GroundBiomeSpec): THREE.CanvasTexture {
     } else if (spec.theme === 'kurogane') {
       g.fillStyle = pick < 0.4 ? 'rgba(72,92,64,0.28)' : pick < 0.75 ? 'rgba(92,80,64,0.26)' : 'rgba(116,124,132,0.24)';
       g.fillRect(x, y, 1.8 + rnd() * 3.5, 1.8 + rnd() * 3.0);
+    } else if (spec.theme === 'arashi') {
+      // Alpine granite scree chips, damp gorge moss & pine duff flecks
+      g.fillStyle = pick < 0.44 ? 'rgba(118,126,138,0.28)' : pick < 0.76 ? 'rgba(62,82,66,0.26)' : 'rgba(58,54,48,0.26)';
+      g.fillRect(x, y, 1.8 + rnd() * 3.8, 1.6 + rnd() * 3.2);
+    } else if (spec.theme === 'yotsuba') {
+      // Warm urban limestone grit, crushed rail ballast & dark service asphalt aggregate
+      g.fillStyle = pick < 0.42 ? 'rgba(164,150,130,0.24)' : pick < 0.76 ? 'rgba(92,86,78,0.26)' : 'rgba(68,64,60,0.26)';
+      g.fillRect(x, y, 2.0 + rnd() * 3.8, 1.6 + rnd() * 3.0);
+    } else if (spec.theme === 'minato') {
+      // Sun-bleached marine concrete aggregate, tyre rubber wear & salt-bleached gravel
+      g.fillStyle = pick < 0.44 ? 'rgba(176,184,192,0.26)' : pick < 0.78 ? 'rgba(98,106,116,0.26)' : 'rgba(72,78,86,0.26)';
+      g.fillRect(x, y, 1.8 + rnd() * 3.6, 1.6 + rnd() * 3.2);
+    } else if (spec.theme === 'tatsumi') {
+      // Reclaimed Tokyo Bay coastal gravel, shell-stone grit & sparse scrub earth flecks
+      g.fillStyle = pick < 0.44 ? 'rgba(166,164,152,0.26)' : pick < 0.76 ? 'rgba(96,102,100,0.26)' : 'rgba(76,92,72,0.24)';
+      g.fillRect(x, y, 1.9 + rnd() * 3.8, 1.6 + rnd() * 3.2);
+    } else if (spec.theme === 'shinkai') {
+      // Wet metropolitan asphalt aggregate, damp granite grit & subtle dark drain wear
+      g.fillStyle = pick < 0.42 ? 'rgba(104,114,128,0.24)' : pick < 0.76 ? 'rgba(54,62,74,0.28)' : 'rgba(34,40,52,0.28)';
+      g.fillRect(x, y, 1.8 + rnd() * 3.6, 1.6 + rnd() * 3.2);
     } else {
       g.fillStyle = pick < 0.45 ? 'rgba(42,44,50,0.34)' : pick < 0.78 ? 'rgba(116,78,60,0.26)' : 'rgba(96,102,112,0.26)';
       g.fillRect(x, y, 1.6 + rnd() * 3.2, 1.6 + rnd() * 3.2);
@@ -113,7 +141,16 @@ function buildBiomePavementTexture(spec: GroundBiomeSpec): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = s;
   const g = c.getContext('2d')!;
-  const rnd = seeded(spec.theme === 'sakuragi' ? 771 : spec.theme === 'kurogane' ? 221 : 881);
+  const rnd = seeded(
+    spec.theme === 'sakuragi' ? 771
+    : spec.theme === 'kurogane' ? 221
+    : spec.theme === 'arashi' ? 441
+    : spec.theme === 'yotsuba' ? 551
+    : spec.theme === 'minato' ? 331
+    : spec.theme === 'tatsumi' ? 661
+    : spec.theme === 'shinkai' ? 111
+    : 881,
+  );
 
   g.fillStyle = hexToCss(spec.pavementBaseHex);
   g.fillRect(0, 0, s, s);
@@ -167,6 +204,118 @@ function buildBiomePavementTexture(spec: GroundBiomeSpec): THREE.CanvasTexture {
         g.fillRect(x + 1.5, y + 1.5, cw - 3, rh - 3);
       }
     }
+  } else if (spec.theme === 'arashi') {
+    // Weathered hydro-engineering concrete pads with damp mineral wash & heavy expansion joints
+    for (let i = 0; i < 14; i++) {
+      g.fillStyle = i % 2 === 0 ? hexToCss(spec.pavementAccentHex, 0.30) : 'rgba(66,76,84,0.22)';
+      g.fillRect(rnd() * s, rnd() * s, 26 + rnd() * 72, 24 + rnd() * 68);
+    }
+    g.strokeStyle = hexToCss(spec.pavementJointHex, 0.50);
+    g.lineWidth = 2.2;
+    for (const p of [64, 128, 192]) {
+      g.beginPath();
+      g.moveTo(0, p); g.lineTo(s, p);
+      g.moveTo(p, 0); g.lineTo(p, s);
+      g.stroke();
+    }
+  } else if (spec.theme === 'yotsuba') {
+    // Warm dressed limestone civic flagstones with subtle autumn tonal shift
+    const rows = 6;
+    const rh = s / rows;
+    for (let r = 0; r < rows; r++) {
+      const cols = 4;
+      const cw = s / cols;
+      const off = (r % 2) * (cw * 0.5);
+      for (let col = -1; col <= cols; col++) {
+        const x = col * cw + off;
+        const y = r * rh;
+        const tint = (rnd() - 0.5) * 20;
+        const base = new THREE.Color(rnd() < 0.38 ? spec.pavementAccentHex : spec.pavementBaseHex);
+        const rr = Math.min(255, Math.max(0, Math.round(base.r * 255 + tint)));
+        const gg = Math.min(255, Math.max(0, Math.round(base.g * 255 + tint * 0.94)));
+        const bb = Math.min(255, Math.max(0, Math.round(base.b * 255 + tint * 0.86)));
+        g.fillStyle = `rgb(${rr},${gg},${bb})`;
+        g.fillRect(x + 1.5, y + 1.5, cw - 3, rh - 3);
+      }
+    }
+    g.strokeStyle = hexToCss(spec.pavementJointHex, 0.45);
+    g.lineWidth = 1.8;
+    for (let r = 0; r <= rows; r++) {
+      g.beginPath();
+      g.moveTo(0, r * rh);
+      g.lineTo(s, r * rh);
+      g.stroke();
+    }
+  } else if (spec.theme === 'minato') {
+    // Weathered marine terminal concrete pads with subtle oil stain patches & crisp expansion joints
+    for (let i = 0; i < 14; i++) {
+      g.fillStyle = i % 2 === 0 ? hexToCss(spec.pavementAccentHex, 0.28) : 'rgba(92,102,112,0.20)';
+      g.fillRect(rnd() * s, rnd() * s, 28 + rnd() * 76, 24 + rnd() * 64);
+    }
+    g.strokeStyle = hexToCss(spec.pavementJointHex, 0.46);
+    g.lineWidth = 2.0;
+    for (const p of [64, 128, 192]) {
+      g.beginPath();
+      g.moveTo(0, p); g.lineTo(s, p);
+      g.moveTo(p, 0); g.lineTo(p, s);
+      g.stroke();
+    }
+  } else if (spec.theme === 'tatsumi') {
+    // Warm salt-weathered bayfront limestone/expressway promenade blocks with crisp joints
+    const rows = 4;
+    const rh = s / rows;
+    for (let r = 0; r < rows; r++) {
+      const cols = 4;
+      const cw = s / cols;
+      const off = (r % 2) * (cw * 0.5);
+      for (let col = -1; col <= cols; col++) {
+        const x = col * cw + off;
+        const y = r * rh;
+        const tint = (rnd() - 0.5) * 20;
+        const base = new THREE.Color(rnd() < 0.36 ? spec.pavementAccentHex : spec.pavementBaseHex);
+        const rr = Math.min(255, Math.max(0, Math.round(base.r * 255 + tint)));
+        const gg = Math.min(255, Math.max(0, Math.round(base.g * 255 + tint)));
+        const bb = Math.min(255, Math.max(0, Math.round(base.b * 255 + tint)));
+        g.fillStyle = `rgb(${rr},${gg},${bb})`;
+        g.fillRect(x + 1.5, y + 1.5, cw - 3, rh - 3);
+      }
+    }
+    g.strokeStyle = hexToCss(spec.pavementJointHex, 0.44);
+    g.lineWidth = 1.8;
+    for (let r = 0; r <= rows; r++) {
+      g.beginPath();
+      g.moveTo(0, r * rh);
+      g.lineTo(s, r * rh);
+      g.stroke();
+    }
+  } else if (spec.theme === 'shinkai') {
+    // Dressed metropolitan Tokyo granite sidewalk flagstones with subtle damp slate sheen
+    const rows = 8;
+    const rh = s / rows;
+    for (let r = 0; r < rows; r++) {
+      const cols = 4;
+      const cw = s / cols;
+      const off = (r % 2) * (cw * 0.5);
+      for (let col = -1; col <= cols; col++) {
+        const x = col * cw + off;
+        const y = r * rh;
+        const tint = (rnd() - 0.5) * 18;
+        const base = new THREE.Color(rnd() < 0.38 ? spec.pavementAccentHex : spec.pavementBaseHex);
+        const rr = Math.min(255, Math.max(0, Math.round(base.r * 255 + tint)));
+        const gg = Math.min(255, Math.max(0, Math.round(base.g * 255 + tint)));
+        const bb = Math.min(255, Math.max(0, Math.round(base.b * 255 + tint * 1.08)));
+        g.fillStyle = `rgb(${rr},${gg},${bb})`;
+        g.fillRect(x + 1.5, y + 1.5, cw - 3, rh - 3);
+      }
+    }
+    g.strokeStyle = hexToCss(spec.pavementJointHex, 0.52);
+    g.lineWidth = 1.8;
+    for (let r = 0; r <= rows; r++) {
+      g.beginPath();
+      g.moveTo(0, r * rh);
+      g.lineTo(s, r * rh);
+      g.stroke();
+    }
   } else {
     // Kazan: dark oil-stained heavy industrial concrete slabs with rust dust & aggregate
     for (let i = 0; i < 16; i++) {
@@ -199,7 +348,7 @@ function buildWorldGroundColorChunk(spec: GroundBiomeSpec, low: boolean): string
   const cA = hexToVec3Glsl(spec.patchAHex);
   const cB = hexToVec3Glsl(spec.patchBHex);
   const cAcc = hexToVec3Glsl(spec.accentHex);
-  const bumpStrength = low ? '0.0' : spec.theme === 'kazan' ? '0.26' : '0.20';
+  const bumpStrength = low ? '0.0' : spec.theme === 'kazan' || spec.theme === 'arashi' ? '0.24' : '0.20';
 
   return /* glsl */ `
   float urrSurfH = 0.0;
@@ -285,7 +434,9 @@ export function createCircuitGroundMaterial(
                   ? 'vec3(0.08, 0.13, 0.18)'
                   : spec.theme === 'kazan'
                     ? 'vec3(0.14, 0.10, 0.10)'
-                    : 'vec3(0.09, 0.11, 0.14)'
+                    : spec.theme === 'arashi'
+                      ? 'vec3(0.10, 0.13, 0.18)'
+                      : 'vec3(0.09, 0.11, 0.14)'
               };
               reflectedLight.indirectDiffuse += diffuseColor.rgb * fill * ng;
             }

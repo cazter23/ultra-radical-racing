@@ -714,6 +714,8 @@ function addCanyonRoadsideDressing(h: Harbour, batches: CityBatches, route: Netw
     const e = route.edgeById(id);
     if (!e) continue;
     for (let u = 18; u < e.length - 16; u += step) {
+      // Leave the Hero Waterfall Gallery window span clear of roadside pipe stanchions
+      if (id === 's1EastClimb' && u >= 186 && u <= 284) continue;
       const f = edgeFrame(e, u, 0.56, 0.56);
       const yaw = headingOf(f.tx, f.tz);
       for (const side of [-1, 1] as const) {
@@ -797,47 +799,48 @@ function addArashiCanyonOverhaul(h: Harbour, batches: CityBatches, route: Networ
     });
   };
 
-  // 1. S2b Rim Climb (currently 67% bare) & S2a Intake Hairpin: concrete avalanche half-gallery + overlook post
+  // 1. S2b Rim Climb & S2a Intake Hairpin: concrete avalanche half-gallery (stop cleanly before S1 overpass at u~105!)
   const s2b = route.edgeById('s2bRimClimb');
   if (s2b) {
     emitRoadsideStrip(h, batches, {
       route,
       edge: s2b,
       fromU: 16,
-      toU: s2b.length - 16,
+      toU: 92,
       side: 1,
       theme: 'canyon',
       low,
       avalancheGallery: true,
+      skipTrees: true,
       seed: 41,
     });
     emitRoadsideStrip(h, batches, {
       route,
       edge: s2b,
       fromU: 12,
-      toU: s2b.length - 12,
+      toU: 92,
       side: -1,
       theme: 'canyon',
       low,
       spacing: low ? 28 : 18,
+      skipTrees: true,
       seed: 42,
     });
-    placeFacility('s2bRimClimb', 34, -1, 2.4, 9.0, 14.0, 7.6, 'AVALANCHE_ZONE', 'HYDRO_WALL_CONCRETE', P.sodium);
-    placeFacility('s2bRimClimb', 142, 1, 2.4, 9.5, 16.0, 8.2, 'CREST_ELEV_24M', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
+    placeFacility('s2bRimClimb', 34, -1, 2.4, 9.0, 14.0, 7.2, 'AVALANCHE_ZONE', 'HYDRO_WALL_CONCRETE', P.sodium);
   }
   const s2a = route.edgeById('s2aIntakeHairpin');
   if (s2a) {
-    emitRoadsideStrip(h, batches, { route, edge: s2a, fromU: 10, toU: s2a.length - 10, side: 1, theme: 'canyon', low, spacing: 20, seed: 43 });
+    emitRoadsideStrip(h, batches, { route, edge: s2a, fromU: 10, toU: s2a.length - 10, side: 1, theme: 'canyon', low, spacing: 20, skipTrees: true, seed: 43 });
     placeFacility('s2aIntakeHairpin', 58, 1, 2.8, 10.0, 14.0, 7.4, 'OVERLOOK_PA', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
   }
 
-  // 2. S3b Dam Exit (100% bare) + J1 Split / J2 Rejoin (67-100% bare): Gatehouse, 220kV Switchyard & Tunnel Rescue
+  // 2. S3b Dam Exit + J1 Split / J2 Rejoin: Gatehouse, 220kV Switchyard & Tunnel Rescue
   const s3b = route.edgeById('s3bDamExit');
   if (s3b) {
-    emitRoadsideStrip(h, batches, { route, edge: s3b, fromU: 8, toU: s3b.length - 8, side: -1, theme: 'canyon', low, spacing: 18, seed: 44 });
-    emitRoadsideStrip(h, batches, { route, edge: s3b, fromU: 8, toU: s3b.length - 8, side: 1, theme: 'industrial', low, spacing: 22, seed: 45 });
-    placeFacility('s3bDamExit', 46, -1, 2.6, 10.5, 16.0, 8.8, 'HYDRO_SECTOR_02', 'HYDRO_WALL_CONCRETE', P.sodium);
-    placeFacility('s3bDamExit', 52, 1, 2.6, 9.5, 14.0, 7.8, 'SWITCHYARD_220KV', 'HYDRO_WALL_CONCRETE', P.sodiumWarm);
+    emitRoadsideStrip(h, batches, { route, edge: s3b, fromU: 8, toU: s3b.length - 8, side: -1, theme: 'canyon', low, spacing: 18, skipTrees: true, seed: 44 });
+    emitRoadsideStrip(h, batches, { route, edge: s3b, fromU: 8, toU: s3b.length - 8, side: 1, theme: 'industrial', low, spacing: 22, skipTrees: true, seed: 45 });
+    placeFacility('s3bDamExit', 46, -1, 2.6, 10.5, 16.0, 8.2, 'HYDRO_SECTOR_02', 'HYDRO_WALL_CONCRETE', P.sodium);
+    placeFacility('s3bDamExit', 52, 1, 2.6, 9.5, 14.0, 7.4, 'SWITCHYARD_220KV', 'HYDRO_WALL_CONCRETE', P.sodiumWarm);
   }
   for (const [edgeId, label] of [
     ['jSplitMain', 'PENSTOCK_HIGH'],
@@ -847,13 +850,13 @@ function addArashiCanyonOverhaul(h: Harbour, batches: CityBatches, route: Networ
   ] as const) {
     const e = route.edgeById(edgeId);
     if (!e) continue;
-    emitRoadsideStrip(h, batches, { route, edge: e, fromU: 6, toU: e.length - 6, side: -1, theme: 'industrial', low, spacing: 18, seed: 46 });
-    emitRoadsideStrip(h, batches, { route, edge: e, fromU: 6, toU: e.length - 6, side: 1, theme: 'canyon', low, spacing: 18, seed: 47 });
+    emitRoadsideStrip(h, batches, { route, edge: e, fromU: 6, toU: e.length - 6, side: -1, theme: 'industrial', low, spacing: 18, skipTrees: true, seed: 46 });
+    emitRoadsideStrip(h, batches, { route, edge: e, fromU: 6, toU: e.length - 6, side: 1, theme: 'canyon', low, spacing: 18, skipTrees: true, seed: 47 });
     placeFacility(edgeId, e.length * 0.5, 1, 2.6, 8.5, 12.0, 7.2, label, 'HYDRO_WALL_CONCRETE', P.sodium);
     placeFacility(edgeId, e.length * 0.5, -1, 2.6, 8.5, 12.0, 7.2, label, 'HYDRO_WALL_CONCRETE', P.cyanHazard);
   }
 
-  // 3. S5 Spillway Jump (409 m, currently 85% bare / 220 m gap!): monitoring station, pipe gantries & full roadside dressing
+  // 3. S5 Spillway Jump (409 m): monitoring station, pipe gantries & canyon dressing (GPU-instanced pines handle trees)
   const s5 = route.edgeById('s5SpillwayJump');
   if (s5) {
     emitRoadsideStrip(h, batches, {
@@ -865,6 +868,7 @@ function addArashiCanyonOverhaul(h: Harbour, batches: CityBatches, route: Networ
       theme: 'canyon',
       low,
       spacing: low ? 26 : 16,
+      skipTrees: true,
       seed: 48,
     });
     emitRoadsideStrip(h, batches, {
@@ -877,21 +881,22 @@ function addArashiCanyonOverhaul(h: Harbour, batches: CityBatches, route: Networ
       low,
       spacing: low ? 28 : 18,
       overheadPipes: true,
+      skipTrees: true,
       seed: 49,
     });
-    placeFacility('s5SpillwayJump', 68, 1, 2.6, 11.0, 18.0, 9.2, 'SPILLWAY_MONITOR', 'HYDRO_WALL_CONCRETE', P.sodium);
-    placeFacility('s5SpillwayJump', 155, -1, 2.8, 10.0, 16.0, 8.4, 'FLOW_GAUGE', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
-    placeFacility('s5SpillwayJump', 245, 1, 2.8, 10.5, 16.0, 8.6, 'PENSTOCK_HIGH', 'HYDRO_WALL_CONCRETE', P.sodium);
-    placeFacility('s5SpillwayJump', 325, -1, 2.8, 10.5, 16.0, 8.4, 'DAM_DISPATCH', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
+    // Keep the S5 jump drop-off & canyon vista open: compact hydro monitoring & gauge cabins on setbacks
+    placeFacility('s5SpillwayJump', 68, 1, 4.2, 8.5, 13.0, 6.2, 'SPILLWAY_MONITOR', 'HYDRO_WALL_CONCRETE', P.sodium);
+    placeFacility('s5SpillwayJump', 248, 1, 4.2, 8.5, 13.0, 6.2, 'FLOW_GAUGE', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
+    placeFacility('s5SpillwayJump', 328, -1, 4.0, 9.0, 14.0, 6.6, 'DAM_DISPATCH', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
   }
 
-  // 4. S6b Gorge Return (223 m, 55% bare) & S0 Tailrace approach: Tailrace Maintenance Depot & canyon dressing
+  // 4. S6b Gorge Return (223 m) & S0 Tailrace approach: Tailrace Maintenance Depot & canyon dressing
   const s6b = route.edgeById('s6bGorgeReturn');
   if (s6b) {
-    emitRoadsideStrip(h, batches, { route, edge: s6b, fromU: 12, toU: s6b.length - 12, side: -1, theme: 'industrial', low, spacing: 20, overheadPipes: true, seed: 50 });
-    emitRoadsideStrip(h, batches, { route, edge: s6b, fromU: 12, toU: s6b.length - 12, side: 1, theme: 'canyon', low, spacing: 18, seed: 51 });
-    placeFacility('s6bGorgeReturn', 66, -1, 2.8, 12.0, 22.0, 9.4, 'TAILRACE_DEPOT', 'HYDRO_WALL_CONCRETE', P.sodium);
-    placeFacility('s6bGorgeReturn', 152, 1, 2.8, 10.5, 16.0, 8.2, 'TURBINE_BAY_HALL', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
+    emitRoadsideStrip(h, batches, { route, edge: s6b, fromU: 12, toU: s6b.length - 12, side: -1, theme: 'industrial', low, spacing: 20, overheadPipes: true, skipTrees: true, seed: 50 });
+    emitRoadsideStrip(h, batches, { route, edge: s6b, fromU: 12, toU: s6b.length - 12, side: 1, theme: 'canyon', low, spacing: 18, skipTrees: true, seed: 51 });
+    placeFacility('s6bGorgeReturn', 66, -1, 3.8, 10.5, 18.0, 7.6, 'TAILRACE_DEPOT', 'HYDRO_WALL_CONCRETE', P.sodium);
+    placeFacility('s6bGorgeReturn', 152, 1, 3.8, 9.5, 14.0, 6.8, 'TURBINE_BAY_HALL', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
   }
 }
 
@@ -954,16 +959,38 @@ export function arashiYardCars(route: NetworkRoute): DisplayCar[] {
   return spots.filter(c => isClearOfRouteEnvelope(route, c.x, c.y + 0.4, c.z, 1.8, 5.0));
 }
 
+function isClearOfParkedCars(
+  x: number,
+  z: number,
+  cars: readonly DisplayCar[],
+  halfW = 1.65,
+  halfL = 2.95,
+): boolean {
+  for (let i = 0; i < cars.length; i++) {
+    const c = cars[i];
+    const dx = x - c.x;
+    const dz = z - c.z;
+    const fx = Math.sin(c.yaw);
+    const fz = Math.cos(c.yaw);
+    const along = Math.abs(dx * fx + dz * fz);
+    const across = Math.abs(-dx * fz + dz * fx);
+    if (along < halfL && across < halfW) return false;
+  }
+  return true;
+}
+
 /** Spectators & hydro marshals across Powerhouse apron, Gorge Return, Dam Overlooks & S1 Climb (empty on gfx=low). */
 export function arashiSpectators(route: NetworkRoute, low: boolean): KuroganeFigure[] {
   if (low) return [];
+  const cars = arashiYardCars(route);
   const poses: KuroganeFigure['pose'][] = ['stand', 'cheer', 'film', 'lean', 'point'];
   const list: KuroganeFigure[] = [];
-  // S0 Powerhouse apron (18 figures)
-  for (let i = 0; i < 18; i++) {
-    const x = -14.8 - (i % 2) * 1.1;
-    const z = -168 + i * 4.2;
+  // S0 Powerhouse apron (stand along front kerb line strictly clear of parked cars at x = -17.5..-17.8)
+  for (let i = 0; i < 20; i++) {
+    const x = -14.2 - (i % 2) * 0.65;
+    const z = -170 + i * 4.1;
     if (!isClearOfAllEdges(route, x, z, 2.2)) continue;
+    if (!isClearOfParkedCars(x, z, cars)) continue;
     list.push({
       x,
       y: 0.16,
@@ -972,24 +999,26 @@ export function arashiSpectators(route: NetworkRoute, low: boolean): KuroganeFig
       pose: poses[i % poses.length],
     });
   }
-  // Additional roadside overlook & hairpin spectator clusters (28 figures)
-  const clusters: readonly [string, number, number, -1 | 1, number][] = [
-    ['s0Tailrace', 58, 98, 1, 8],
-    ['s2aIntakeHairpin', 36, 92, 1, 8],
-    ['s6aGorgeHairpin', 24, 78, 1, 8],
-    ['s6bGorgeReturn', 48, 112, -1, 8],
+  // Additional roadside overlook & hairpin spectator clusters (placed strictly clear of parked cars!)
+  const clusters: readonly [string, readonly number[], -1 | 1][] = [
+    // East Tailrace Deck: cars sit at u = 64, 82, 100 -> spectators gather cleanly in the open viewing bays between them
+    ['s0Tailrace', [48, 52, 56, 71, 75, 89, 93, 108, 112], 1],
+    ['s2aIntakeHairpin', [34, 42, 50, 58, 66, 74, 82, 90], 1],
+    ['s6aGorgeHairpin', [22, 30, 38, 46, 54, 62, 70, 78], 1],
+    // S6b Gorge Return: cars sit at u = 50, 68, 86 -> spectators stand cleanly in open gaps
+    ['s6bGorgeReturn', [38, 42, 57, 61, 75, 79, 94, 98, 106, 112], -1],
   ];
   let idx = 0;
-  for (const [edgeId, u0, u1, side, count] of clusters) {
+  for (const [edgeId, us, side] of clusters) {
     const e = route.edgeById(edgeId);
     if (!e) continue;
-    for (let k = 0; k < count; k++) {
-      const u = u0 + ((u1 - u0) * k) / Math.max(1, count - 1);
-      const f = edgeFrame(e, Math.min(e.length - 4, u), 0.56, 0.56);
-      const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 2.2 + (k % 2) * 0.9);
+    for (let k = 0; k < us.length; k++) {
+      const f = edgeFrame(e, Math.min(e.length - 4, us[k]), 0.56, 0.56);
+      const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 2.15 + (k % 2) * 0.6);
       const x = f.x + f.rx * lat;
       const z = f.z + f.rz * lat;
       if (!isClearOfRouteEnvelope(route, x, f.y + 0.5, z, 1.4, 4.0)) continue;
+      if (!isClearOfParkedCars(x, z, cars)) continue;
       list.push({
         x,
         y: f.y + 0.14,

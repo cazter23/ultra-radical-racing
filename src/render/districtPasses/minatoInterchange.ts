@@ -447,11 +447,12 @@ function addMinatoInterchangeOverhaul(h: Harbour, batches: CityBatches, route: N
     const panelH = Math.min(totalH - 1.2, 11.5);
     h.panel(faceX, totalH - panelH * 0.5 - 0.5, 0, d - 1.2, panelH, wallTile, 0xffffff, faceYaw);
     h.panel(faceX + (side < 0 ? 0.08 : -0.08), totalH - 1.6, 0, Math.min(d - 1.4, 10.4), 2.1, signTile, 0xffffff, faceYaw);
-    // Coastal windbreak pine planter tucked beside ground-level buildings
+    // Concrete utility transformer & safety bollard bay tucked beside ground-level buildings
     if (!low && f.y < 2.0) {
-      h.box(faceX + (side < 0 ? 1.1 : -1.1), 0.38, d * 0.38, 1.8, 0.62, 2.4, P.concreteMid);
-      h.cylinder(faceX + (side < 0 ? 1.1 : -1.1), 2.2, d * 0.38, 0.34, 3.4, 0x5c4132);
-      h.cone(faceX + (side < 0 ? 1.1 : -1.1), 4.8, d * 0.38, 2.6, 3.6, 0x3b6944);
+      const bx = faceX + (side < 0 ? 1.1 : -1.1);
+      h.box(bx, 0.22, d * 0.36, 1.8, 0.44, 3.0, P.concreteDark);
+      h.box(bx, 1.05, d * 0.36, 1.35, 1.25, 2.2, P.steelMid);
+      h.box(bx, 1.72, d * 0.36, 1.45, 0.16, 2.35, P.safetyYellow);
     }
   };
 
@@ -459,9 +460,10 @@ function addMinatoInterchangeOverhaul(h: Harbour, batches: CityBatches, route: N
   //    acoustic walls, expressway gantries & tall multi-storey port logistics halls reaching deck height
   const pf = route.edgeById('portFlyover');
   if (pf) {
+    // Keep harbour-facing East side (-1) open without solid acoustic walls so container yards & East Berth ship shine!
     emitRoadsideStrip(h, batches, {
       route, edge: pf, fromU: 12, toU: pf.length - 12, side: -1,
-      theme: 'expressway', low, acousticWall: true, overheadGantries: true, spacing: low ? 34 : 24, seed: 31,
+      theme: 'expressway', low, acousticWall: false, overheadGantries: true, spacing: low ? 34 : 24, seed: 31,
     });
     emitRoadsideStrip(h, batches, {
       route, edge: pf, fromU: 12, toU: pf.length - 12, side: 1,
@@ -529,18 +531,20 @@ function addMinatoInterchangeOverhaul(h: Harbour, batches: CityBatches, route: N
     placePortBuilding('s2bHelicalClimb', 275, 1, 3.2, 13.0, 20.0, 9.0, 'PORT_HQ_OFFICE', 'QUAYSIDE_COFFEE', P.cargoTeal);
   }
 
-  // 4. Coastal windbreak pine strips & landscaped curb medians breaking up the grey concrete apron
-  const pineStrips: readonly [string, number, number, -1 | 1][] = [
+  // 4. Working-port kerbside hardware (safety bollards, transformer cabinets & chassis bumpers — no cone trees!)
+  const portKerbStrips: readonly [string, number, number, -1 | 1][] = [
     ['s0CustomsStraight', 24, 176, 1],
     ['s1EastBerthRamp', 20, 140, -1],
     ['s6bCausewaySprint', 32, 440, -1],
     ['s6bCausewaySprint', 48, 380, 1],
   ];
-  const pineStep = low ? 36 : 22;
-  for (const [edgeId, u0, u1, side] of pineStrips) {
+  const kerbStep = low ? 38 : 24;
+  for (const [edgeId, u0, u1, side] of portKerbStrips) {
     const e = route.edgeById(edgeId);
     if (!e) continue;
-    for (let u = u0; u <= Math.min(e.length - 10, u1); u += pineStep) {
+    let idx = 0;
+    for (let u = u0; u <= Math.min(e.length - 10, u1); u += kerbStep) {
+      idx++;
       const f = edgeFrame(e, u, 0.56, 0.56);
       if (f.y > 1.2) continue;
       const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 3.2);
@@ -549,11 +553,21 @@ function addMinatoInterchangeOverhaul(h: Harbour, batches: CityBatches, route: N
       if (!isClearOfRouteEnvelope(route, px, 1.5, pz, 2.0, 6.0)) continue;
       if (minatoWaterClearance(route, px, pz) < 4.5) continue;
       h.at(px, pz, headingOf(f.tx, f.tz), 0);
-      h.box(0, 0.32, 0, 2.6, 0.64, 3.6, P.concreteMid);
-      h.box(0, 0.66, 0, 2.1, 0.14, 3.1, 0x456b3c);
-      h.cylinder(0, 2.2, 0, 0.36, 3.2, 0x5c4230);
-      h.cone(0, 4.3, 0, 3.0, 3.2, 0x325e3c);
-      h.cone(0, 6.1, 0, 2.1, 2.5, 0x3d6e46);
+      if (idx % 2 === 0) {
+        // Concrete kerb island + twin yellow steel port bollards + electrical control box
+        h.box(0, 0.24, 0, 2.4, 0.48, 4.2, P.concreteMid);
+        h.box(0, 1.05, 0, 1.4, 1.25, 2.1, P.steelMid);
+        h.box(0, 1.72, 0, 1.5, 0.16, 2.25, P.safetyYellow);
+        h.cylinder(0, 0.88, -1.6, 0.24, 0.9, P.safetyYellow);
+        h.cylinder(0, 0.88, 1.6, 0.24, 0.9, P.safetyYellow);
+      } else {
+        // Steel port equipment frame & safety-striped wheel-stop bay
+        h.box(0, 0.22, 0, 2.6, 0.44, 5.2, P.concreteDark);
+        h.box(0, 0.65, -2.0, 2.2, 0.42, 0.35, P.safetyYellow);
+        h.box(0, 0.65, 2.0, 2.2, 0.42, 0.35, P.safetyYellow);
+        h.box(0, 1.35, 0, 1.8, 1.75, 2.8, P.galvanized);
+        h.box(0, 2.28, 0, 1.9, 0.18, 2.95, P.steelDark);
+      }
     }
   }
 }
@@ -622,20 +636,42 @@ export function minatoCustomsCars(route: NetworkRoute): DisplayCar[] {
   return spots.filter(c => isClearOfRouteEnvelope(route, c.x, c.y + 0.4, c.z, 1.8, 5.0) && minatoWaterClearance(route, c.x, c.z) > 4.0);
 }
 
+function isClearOfParkedCars(
+  x: number,
+  z: number,
+  cars: readonly DisplayCar[],
+  halfW = 1.65,
+  halfL = 2.95,
+): boolean {
+  for (let i = 0; i < cars.length; i++) {
+    const c = cars[i];
+    const dx = x - c.x;
+    const dz = z - c.z;
+    const fx = Math.sin(c.yaw);
+    const fz = Math.cos(c.yaw);
+    const along = Math.abs(dx * fx + dz * fz);
+    const across = Math.abs(-dx * fz + dz * fx);
+    if (along < halfL && across < halfW) return false;
+  }
+  return true;
+}
+
 /** Port spectators & start marshals across S0 Customs, S4b Drydock, S6a Hairpin & Control Tower plaza (empty on gfx=low). */
 export function minatoSpectators(route: NetworkRoute, low: boolean): KuroganeFigure[] {
   if (low) return [];
+  const cars = minatoCustomsCars(route);
   const poses: KuroganeFigure['pose'][] = ['stand', 'cheer', 'film', 'lean', 'point'];
   const list: KuroganeFigure[] = [];
   const marshalX = -15.6;
   const marshalZ = -18;
-  if (isClearOfAllEdges(route, marshalX, marshalZ, 2.5)) {
+  if (isClearOfAllEdges(route, marshalX, marshalZ, 2.5) && isClearOfParkedCars(marshalX, marshalZ, cars)) {
     list.push({ x: marshalX, y: 0.28, z: marshalZ, yaw: Math.PI * 0.5, pose: 'cheer', flagger: true });
   }
   for (let i = 0; i < 18; i++) {
-    const x = -16.8 - (i % 2) * 1.1;
+    const x = -15.8 - (i % 2) * 0.7;
     const z = -54 + i * 2.5;
     if (!isClearOfAllEdges(route, x, z, 2.4)) continue;
+    if (!isClearOfParkedCars(x, z, cars)) continue;
     list.push({
       x,
       y: 0.28,
@@ -645,11 +681,11 @@ export function minatoSpectators(route: NetworkRoute, low: boolean): KuroganeFig
     });
   }
   const clusters: readonly [string, number, number, -1 | 1, number][] = [
-    ['s0CustomsStraight', 36, 92, 1, 10],
-    ['s4bDrydockChicane', 36, 98, -1, 10],
-    ['s6aTerminalHairpin', 28, 92, 1, 12],
-    ['s6bCausewaySprint', 100, 175, -1, 12],
-    ['s6bCausewaySprint', 310, 375, -1, 10],
+    ['s0CustomsStraight', 26, 98, 1, 14],
+    ['s4bDrydockChicane', 26, 106, -1, 14],
+    ['s6aTerminalHairpin', 22, 98, 1, 16],
+    ['s6bCausewaySprint', 92, 184, -1, 16],
+    ['s6bCausewaySprint', 302, 386, -1, 14],
   ];
   let idx = 0;
   for (const [edgeId, u0, u1, side, count] of clusters) {
@@ -659,11 +695,12 @@ export function minatoSpectators(route: NetworkRoute, low: boolean): KuroganeFig
       const u = u0 + ((u1 - u0) * k) / Math.max(1, count - 1);
       const f = edgeFrame(e, Math.min(e.length - 4, u), 0.56, 0.56);
       if (f.y > 1.2) continue;
-      const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 2.3 + (k % 2) * 0.9);
+      const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 2.15 + (k % 2) * 0.6);
       const x = f.x + f.rx * lat;
       const z = f.z + f.rz * lat;
       if (!isClearOfRouteEnvelope(route, x, 0.5, z, 1.4, 4.0)) continue;
       if (minatoWaterClearance(route, x, z) < 3.5) continue;
+      if (!isClearOfParkedCars(x, z, cars)) continue;
       list.push({
         x,
         y: 0.16,

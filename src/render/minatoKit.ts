@@ -26,6 +26,7 @@ import {
 import { emitMinatoFreight } from './districtPasses/minatoFreight';
 import { emitMinatoHarbour } from './districtPasses/minatoHarbour';
 import { emitMinatoInterchange } from './districtPasses/minatoInterchange';
+import { emitMinatoScenes } from './districtPasses/minatoScenes';
 
 function edgeCurveSign(e: CompiledEdge, u: number): 1 | -1 | 0 {
   const f0 = edgeFrame(e, Math.max(0, u - 2), 0, 0);
@@ -194,6 +195,7 @@ export function emitMinatoKit(batches: CityBatches, route: NetworkRoute, low: bo
   emitMinatoFreight(h, batches, route, low);
   emitMinatoHarbour(h, batches, route, low);
   emitMinatoTerminals(h, route, low, plan);
+  emitMinatoScenes(h, batches, route, low);
 
   // Restrain additive lamp pools so sunlit concrete never washes out and night tarmac stays crisp
   for (const pool of batches.pools) pool.color?.multiplyScalar(0.32);

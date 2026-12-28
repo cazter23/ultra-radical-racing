@@ -176,24 +176,39 @@ describe('C5 Milestone 2: Yotsuba Metro golden-hour art kit, stacked split clear
     for (const low of [false, true]) {
       const batches = createCityBatches();
       emitYotsubaKit(batches, route, low, plan);
+      const cars = yotsubaPlazaCars(route);
+      const specs = yotsubaSpectators(route, low);
+      for (const sp of specs) {
+        for (const c of cars) {
+          const dx = sp.x - c.x;
+          const dz = sp.z - c.z;
+          const fx = Math.sin(c.yaw);
+          const fz = Math.cos(c.yaw);
+          const along = Math.abs(dx * fx + dz * fz);
+          const across = Math.abs(-dx * fz + dz * fx);
+          expect(along < 2.8 && across < 1.55).toBe(false);
+        }
+      }
       checkSceneryCoverage(route, plan, batches, {
         minAtlasTiles: 40,
         maxAtlasHeightPx: 4096,
         forbidShinkaiSigns: true,
         decorPlan: decor.plan,
         minParkedCars: 12,
-        parkedCarsCount: yotsubaPlazaCars(route).length,
+        parkedCarsCount: cars.length,
         minSpectators: low ? 0 : 54,
-        spectatorsCount: yotsubaSpectators(route, low).length,
+        spectatorsCount: specs.length,
       });
-      expect(batches.customMeshes.length).toBeLessThanOrEqual(4);
-      expect(batches.customMeshes.length).toBe(3);
+      expect(batches.customMeshes.length).toBeLessThanOrEqual(6);
+      expect(batches.customMeshes.length).toBe(6);
       expect(batches.glow.length).toBeGreaterThan(40);
       expect(batches.signs.length).toBeGreaterThan(16);
 
       const verts: number[] = [];
+      const names = new Set<string>();
       for (const m of batches.customMeshes) {
         expect(m.userData.disposeMaterial).toBe(true);
+        names.add(m.name);
         verts.push(m.geometry.attributes.position.count);
         if (m.name === 'yotsuba-structures' || m.name === 'yotsuba-blocks') {
           const uv = m.geometry.attributes.uv;
@@ -202,9 +217,15 @@ describe('C5 Milestone 2: Yotsuba Metro golden-hour art kit, stacked split clear
           }
           checkGeometryRoadClearance(route, m.geometry, m.name);
         }
+        if (m.name === 'yotsuba-grounds') {
+          checkGeometryRoadClearance(route, m.geometry, m.name);
+        }
         disposables.push(m.geometry);
         if (m.material instanceof THREE.Material) disposables.push(m.material);
       }
+      expect(names.has('yotsuba-grounds')).toBe(true);
+      expect(names.has('yotsuba-autumn-trees')).toBe(true);
+      expect(names.has('yotsuba-plaza-shrubs')).toBe(true);
       snapshots.push({ low, verts, glow: batches.glow.length, signs: batches.signs.length });
     }
 
@@ -231,10 +252,12 @@ describe('C5 Milestone 2: Yotsuba Metro golden-hour art kit, stacked split clear
 
       const nbLead = group.children.find(c => c.name === 'Yotsuba Commuter NB 1') as THREE.Mesh;
       const sbLead = group.children.find(c => c.name === 'Yotsuba Commuter SB 1') as THREE.Mesh;
+      const catLead = group.children.find(c => c.name === 'Yotsuba Cathedral Express 1') as THREE.Mesh;
       const tickers = group.children.find(c => c.name === 'Yotsuba Departure Tickers') as THREE.Mesh;
       const banners = group.children.find(c => c.name === 'Yotsuba Concourse Banners') as THREE.InstancedMesh;
       expect(nbLead).toBeDefined();
       expect(sbLead).toBeDefined();
+      expect(catLead).toBeDefined();
       expect(tickers).toBeDefined();
       expect(banners).toBeDefined();
       expect(nbLead.userData.disposeMaterial).toBe(true);

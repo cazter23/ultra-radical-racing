@@ -21,6 +21,8 @@ import {
   YOTSUBA_SKYBRIDGE_U,
 } from './districtPasses/yotsubaCommon';
 import { emitYotsubaConcourseAndPlaza } from './districtPasses/yotsubaConcourse';
+import { emitYotsubaAutumnFoliage } from './districtPasses/yotsubaFoliage';
+import { emitYotsubaGroundContinuity, emitYotsubaScenes } from './districtPasses/yotsubaScenes';
 import { addYotsubaDriftRubberMesh, emitYotsubaTransitAndLandmarks } from './districtPasses/yotsubaTransit';
 
 function edgeCurveSign(e: CompiledEdge, u: number): 1 | -1 | 0 {
@@ -293,6 +295,7 @@ export function emitYotsubaKit(batches: CityBatches, route: NetworkRoute, low: b
 
   emitYotsubaConcourseAndPlaza(h, batches, route, low);
   emitYotsubaTransitAndLandmarks(h, batches, route, low);
+  emitYotsubaScenes(h, batches, route, low);
   emitYotsubaBlocks(hBlocks, batches, route, low, plan);
 
   // Restrain additive street lamp pools so damp late-afternoon gold tarmac stays rich without washout
@@ -304,6 +307,10 @@ export function emitYotsubaKit(batches: CityBatches, route: NetworkRoute, low: b
 
   // Custom Mesh #3: Drift-corner tyre rubber on S3 hairpin & S5 double-apex chicane
   addYotsubaDriftRubberMesh(batches, route);
+  // Custom Mesh #4: Ground continuity plaza flagstones, rail ballast sidings & curbed verges
+  emitYotsubaGroundContinuity(batches, route, low);
+  // Custom Meshes #5–#6: GPU-instanced golden autumn ginkgo/zelkova trees & clipped plaza shrubs
+  emitYotsubaAutumnFoliage(batches, route, low);
 
   // Corner countdown braking boards + backed single-sided directional chevrons
   addBrakingBoardsAndChevrons(batches, route, low);

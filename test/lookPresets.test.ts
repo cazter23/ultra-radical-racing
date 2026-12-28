@@ -59,7 +59,16 @@ describe('city look presets & biome themes (Node-safe)', () => {
     const baseDuskSnap = { ...LOOK_PRESETS.dusk };
     const baseDaySnap = { ...LOOK_PRESETS.daylight };
 
-    const decorators = [undefined, 'sakuragi-canal', 'kazan-steelworks', 'kurogane-ridge', 'shinkai-bay'] as const;
+    const decorators = [
+      undefined,
+      'sakuragi-canal',
+      'kazan-steelworks',
+      'kurogane-ridge',
+      'arashi-dam',
+      'yotsuba-metro',
+      'minato-interchange',
+      'shinkai-bay',
+    ] as const;
     for (const dec of decorators) {
       for (const id of LOOK_PRESET_IDS) {
         const resolved = resolveTrackLookPreset(id, dec);

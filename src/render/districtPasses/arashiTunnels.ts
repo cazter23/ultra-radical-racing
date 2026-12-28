@@ -328,8 +328,10 @@ function addRockBoltRetainingWalls(h: Harbour, route: NetworkRoute, low: boolean
   }
 
   // 3. Uphill terraced concrete rock-bolt retaining walls flanking the outer canyon cut faces
+  //    (leave `s1EastClimb` u = 186..282 open for the Hero Waterfall Gallery cascade windows!)
   const cutSpecs: readonly { id: string; u0: number; u1: number; side: 1 | -1; rise: number }[] = [
-    { id: 's1EastClimb', u0: 36, u1: 492, side: 1, rise: 7.5 },
+    { id: 's1EastClimb', u0: 36, u1: 186, side: 1, rise: 7.5 },
+    { id: 's1EastClimb', u0: 282, u1: 492, side: 1, rise: 7.5 },
     { id: 's2aIntakeHairpin', u0: 14, u1: 112, side: -1, rise: 9.0 },
     { id: 's4bTunnelExit', u0: 14, u1: 112, side: 1, rise: 8.5 },
     { id: 's6aGorgeHairpin', u0: 14, u1: 86, side: 1, rise: 6.5 },

@@ -221,22 +221,8 @@ function emitImmersedTubeVentTowers(h: Harbour, batches: CityBatches, route: Net
   emitCuttingBand(14, tunnel.startU - 2);
   emitCuttingBand(tunnel.endU + 2, s3.length - 14);
 
-  // Service chases and lit emergency cabinets in the bore, clear of the ribbon.
-  for (let u=tunnel.startU+6;u<tunnel.endU-5;u+=10) {
-    const f=edgeFrame(s3,u,0.56,0.56);
-    const yaw=headingOf(f.tx,f.tz);
-    h.at(f.x,f.z,yaw);
-    for (const side of [-1,1]) {
-      const x=side*((side>0 ? f.leftOuter : f.rightOuter)+0.48);
-      h.box(x,f.y+3,0,0.5,5.8,0.52,P.concreteLight);
-      for (const y of [1.8,4.35]) h.box(x,f.y+y,0,0.36,0.19,10.5,P.steelSilver);
-      if ((u-tunnel.startU-6)%40===0) {
-        h.box(x,f.y+2.35,2,0.62,2.25,1.25,P.lngStripe);
-        batches.glow.push({x:f.x-f.rx*x+2*f.tx,y:f.y+3.55,z:f.z-f.rz*x+2*f.tz,yaw,
-          sx:0.64,sy:0.2,sz:1.25,color:cityAccent(P.tealCyan,RENDER.neonBrightness*1.4,f.x,f.z)});
-      }
-    }
-  }
+  // Interior structural hoops, recessed emergency galleries & underwater observation bays
+  // are emitted by `emitTatsumiHeroScenes` cleanly outside the road barriers.
 
   // Twin monumental Immersed Tube Ventilation Towers straddling entry & exit portals (safely outside walls!)
   const portalUs: readonly [number, boolean][] = [
@@ -562,15 +548,39 @@ export function emitTatsumiLandmarks(h: Harbour, batches: CityBatches, route: Ne
 }
 
 /**
- * Adds one shimmering animated East Tokyo Bay water surface mesh (`tatsumi-bay-water`,
- * strictly East of `x = +21 m` so it never clips S0/S6 or the sunken S3 immersed tube).
+ * Adds one shimmering animated Tokyo Bay water surface mesh (`tatsumi-bay-water`) covering BOTH:
+ * - East Tokyo Bay out to the horizon (`x in [21, 2621], z in [-1910, +1690]`)
+ * - South Tokyo Bay separating the reclaimed island (`z <= 352`) from the Offshore Airport Island
+ *   (`x in [-1100, 21], z in [352, 2200]`)
+ * Strictly clear of S0/S6, S4/S5 and the sunken S3 immersed tube.
  */
 export function addTatsumiBayWaterMesh(batches: CityBatches): void {
-  const geo = new THREE.PlaneGeometry(780, 1280, 1, 1);
-  geo.rotateX(-Math.PI * 0.5);
-  // Placed at y = -0.13 m with gentle positive polygonOffset (+0.5) so y = 0.0 roads (offset 0) ALWAYS win
-  // depth cleanly at every grazing angle while water stays strictly above the y = -0.15 m floor (offset +1).
-  geo.translate(411, -0.13, -110); // covers x in [21, 801], z in [-750, +530]
+  const y = -0.13;
+  // Two non-overlapping quads merged into one BufferGeometry (+0 extra draw calls)
+  const pos = new Float32Array([
+    // Quad 1: East Tokyo Bay (x: 21..2621, z: -1910..1690)
+    21, y, -1910,  21, y, 1690,  2621, y, 1690,
+    21, y, -1910,  2621, y, 1690,  2621, y, -1910,
+    // Quad 2: South Tokyo Bay channel (x: -1100..21, z: 352..2200)
+    -1100, y, 352,  -1100, y, 2200,  21, y, 2200,
+    -1100, y, 352,  21, y, 2200,  21, y, 352,
+  ]);
+  const norm = new Float32Array([
+    0, 1, 0,  0, 1, 0,  0, 1, 0,
+    0, 1, 0,  0, 1, 0,  0, 1, 0,
+    0, 1, 0,  0, 1, 0,  0, 1, 0,
+    0, 1, 0,  0, 1, 0,  0, 1, 0,
+  ]);
+  const uv = new Float32Array([
+    0, 0,  0, 1,  1, 1,
+    0, 0,  1, 1,  1, 0,
+    0, 0,  0, 1,  1, 1,
+    0, 0,  1, 1,  1, 0,
+  ]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   const { material: mat, syncUniforms } = createWaterMaterial('bay', {
     polygonOffset: { factor: 0.5, units: 0.5 },
   });

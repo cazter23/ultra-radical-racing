@@ -1,8 +1,9 @@
-// Dynamic dusk motion rig for Arashi Dam & Canyon (`c4-arashi-dam`):
+// Dynamic alpine storm motion rig for Arashi Dam & Canyon (`c4-arashi-dam`):
 // - Dusk aerial cable-car gliding across the gorge above S0/S1 at t ~ 16-22 s
 // - Animated intake warning beacons atop the 4 S3 Dam Crest intake towers
 // - Rotating ceiling ventilation fans inside `damTunnelWest`
-// - Lightweight UV-scrolling spillway water-foam ribbons down the 4 dam spillway chutes (zero particles)
+// - UV-scrolling spillway water-foam ribbons down the 4 dam spillway chutes + S5 flank discharge chutes
+// - Staggered UV-scrolling Waterfall Gallery cascades pouring past `s1EastClimb` open windows + gorge mist plumes
 // Visual only, Node-safe, zero per-frame allocations, clean GPU disposal via `disposeCityGroup`.
 import * as THREE from 'three';
 import type { NetworkRoute } from '../track/NetworkRoute';
@@ -65,11 +66,9 @@ function buildCableCarGeo(low: boolean): THREE.BufferGeometry {
   const cream = 0xe8e4d8;
   const warmGlass = 0xffcf7a;
 
-  // Overhead trolley carriage riding on cables (y = +0.55 m) & tubular hanger arm down to cabin roof
   h.box(0, 0.6, 0, 3.1, 0.42, 3.8, P.steelDark);
   h.beam([0, 0.5, -1.1], [0, -2.2, -0.5], 0.24, P.steelMid);
   h.beam([0, 0.5, 1.1], [0, -2.2, 0.5], 0.24, P.steelMid);
-  // Panoramic alpine cable-car cabin suspended below haul cables (y = -2.2 .. -5.2 m)
   h.box(0, -2.25, 0, 3.2, 0.42, 6.2, P.steelDark);
   h.box(0, -3.7, 0, 3.4, 2.5, 6.6, crimson);
   h.box(0, -3.1, 0, 3.5, 1.05, 6.0, warmGlass);
@@ -93,30 +92,30 @@ function buildTunnelFanRotorGeo(): THREE.BufferGeometry {
   return h.finish().geometry;
 }
 
-/** Procedural Node-safe seamless vertical foam-streak texture for spillway water ribbons. */
-function createSpillwayFoamTexture(size = 64): THREE.DataTexture {
+/** Procedural Node-safe seamless vertical whitewater foam-streak texture for spillways & waterfalls. */
+function createSpillwayFoamTexture(size = 64, brokenEdges = false): THREE.DataTexture {
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
-      // Softly tapered sides (u near 0 or 1 fades out) + vertical flowing whitewater streaks
-      const edgeFade = Math.sin(u * Math.PI);
+      const wobble = brokenEdges ? Math.sin(v * Math.PI * 6) * 0.08 : 0;
+      const edgeFade = Math.max(0, Math.sin(Math.min(1, Math.max(0, u + wobble)) * Math.PI));
       const streak1 = 0.5 + 0.5 * Math.sin(u * Math.PI * 10 + Math.sin(v * Math.PI * 2) * 1.2);
       const streak2 = 0.5 + 0.5 * Math.sin(u * Math.PI * 18 - v * Math.PI * 4);
       const foam = 0.55 + 0.45 * Math.sin(v * Math.PI * 6 + streak1 * 2.5);
       const intensity = Math.min(1, (0.35 + 0.45 * streak1 + 0.2 * streak2) * foam);
-      const alpha = Math.max(0, Math.min(1, edgeFade * (0.28 + 0.68 * intensity)));
+      const alpha = Math.max(0, Math.min(1, edgeFade * (brokenEdges ? 0.24 + 0.72 * intensity : 0.28 + 0.68 * intensity)));
       const k = (y * size + x) * 4;
-      data[k] = Math.round(175 + 80 * intensity);
-      data[k + 1] = Math.round(218 + 37 * intensity);
-      data[k + 2] = Math.round(235 + 20 * intensity);
+      data[k] = Math.round(182 + 73 * intensity);
+      data[k + 1] = Math.round(224 + 31 * intensity);
+      data[k + 2] = Math.round(240 + 15 * intensity);
       data[k + 3] = Math.round(alpha * 255);
     }
   }
   const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 2.2);
+  tex.repeat.set(1, brokenEdges ? 2.6 : 2.2);
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
@@ -124,7 +123,33 @@ function createSpillwayFoamTexture(size = 64): THREE.DataTexture {
   return tex;
 }
 
-/** Builds one merged 4-chute spillway water-foam ribbon geometry hugging the downstream dam face. */
+/** Procedural Node-safe soft radial mist/spray plume texture. */
+function createMistPlumeTexture(size = 64): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const ny = (y / (size - 1)) * 2 - 1;
+    for (let x = 0; x < size; x++) {
+      const nx = (x / (size - 1)) * 2 - 1;
+      const r2 = nx * nx + ny * ny;
+      const falloff = Math.max(0, 1 - r2);
+      const puff = 0.72 + 0.28 * Math.sin(nx * 5.2 + ny * 3.7) * Math.cos(ny * 4.4 - nx * 2.1);
+      const alpha = Math.pow(falloff, 1.8) * puff * 0.44;
+      const k = (y * size + x) * 4;
+      data[k] = 220;
+      data[k + 1] = 236;
+      data[k + 2] = 244;
+      data[k + 3] = Math.round(Math.max(0, Math.min(1, alpha)) * 255);
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Builds merged 4-chute dam spillway + S5 flanking operating chute water-foam ribbons. */
 function buildSpillwayFoamGeo(route: NetworkRoute): THREE.BufferGeometry | null {
   const s3 = route.edgeById('s3DamCrest');
   if (!s3) return null;
@@ -137,15 +162,98 @@ function buildSpillwayFoamGeo(route: NetworkRoute): THREE.BufferGeometry | null 
   for (const u of ARASHI_SPILLWAY_US) {
     const f = edgeFrame(s3, u, 0.56, 0.56);
     const base = pos.length / 3;
-    // Remember: -f.rx/-f.rz points downstream (South toward S0).
     for (let s = 0; s <= steps; s++) {
       const t = s / steps;
-      // Smoothly curves from spillway gate crest (out=10.6, y=15.6) down ski-jump chute to plunge pool (out=20.6, y=-1.0)
       const out = 10.6 + t * 10.0 + Math.sin(t * Math.PI) * 0.45;
       const y = 15.6 * (1 - t) + -1.0 * t + Math.sin(t * Math.PI) * 0.55;
       const cx = f.x - f.rx * out;
       const cz = f.z - f.rz * out;
       pos.push(cx - f.tx * halfW, y, cz - f.tz * halfW, cx + f.tx * halfW, y, cz + f.tz * halfW);
+      uv.push(0, t, 1, t);
+    }
+    for (let s = 0; s < steps; s++) {
+      const a = base + s * 2;
+      idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+  }
+
+  // S5 operating side-spillway chutes pouring into the plunge pool below the jump (strictly outside barriers!)
+  const s5 = route.edgeById('s5SpillwayJump');
+  if (s5) {
+    for (const u of [58, 108, 148]) {
+      const f = edgeFrame(s5, u, 0.56, 0.56);
+      const base = pos.length / 3;
+      const startLat = -(f.leftOuter + 9.8);
+      const endLat = -(f.leftOuter + 24.0);
+      const w = 3.5;
+      for (let s = 0; s <= 5; s++) {
+        const t = s / 5;
+        const lat = startLat + (endLat - startLat) * t;
+        const y = (f.y - 0.5) * (1 - t) + -1.2 * t + Math.sin(t * Math.PI) * 0.6;
+        const cx = f.x + f.rx * lat;
+        const cz = f.z + f.rz * lat;
+        pos.push(cx - f.tx * w, y, cz - f.tz * w, cx + f.tx * w, y, cz + f.tz * w);
+        uv.push(0, t, 1, t);
+      }
+      for (let s = 0; s < 5; s++) {
+        const a = base + s * 2;
+        idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Hero Scene 1 animated cascade: staggered waterfall ribbons pouring off the sculpted granite cliff
+ * lip outside `s1EastClimb`'s Waterfall Gallery windows (`u = 198..272 m`, right/+lat side).
+ */
+function buildWaterfallCascadeGeo(route: NetworkRoute, low: boolean): THREE.BufferGeometry | null {
+  const s1 = route.edgeById('s1EastClimb');
+  if (!s1) return null;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+
+  const ribbons: readonly { u: number; halfW: number; latOut: number; topH: number; dropDepth: number }[] = low
+    ? [
+        { u: 212, halfW: 5.5, latOut: 7.4, topH: 28, dropDepth: 2.0 },
+        { u: 236, halfW: 7.2, latOut: 6.8, topH: 32, dropDepth: 2.2 },
+        { u: 260, halfW: 5.8, latOut: 7.5, topH: 27, dropDepth: 2.0 },
+      ]
+    : [
+        { u: 204, halfW: 4.8, latOut: 7.8, topH: 26, dropDepth: 1.8 },
+        { u: 218, halfW: 6.2, latOut: 6.6, topH: 30, dropDepth: 2.2 },
+        { u: 234, halfW: 7.6, latOut: 6.2, topH: 33, dropDepth: 2.4 },
+        { u: 250, halfW: 6.0, latOut: 7.2, topH: 30, dropDepth: 2.2 },
+        { u: 266, halfW: 5.0, latOut: 7.8, topH: 26, dropDepth: 1.8 },
+      ];
+
+  const steps = 8;
+  for (const rb of ribbons) {
+    const f = edgeFrame(s1, rb.u, 0.56, 0.56);
+    const base = pos.length / 3;
+    const topY = f.y + rb.topH;
+    const botY = f.y - rb.dropDepth;
+    const startLat = f.rightOuter + rb.latOut + 2.6;
+    const endLat = f.rightOuter + rb.latOut - 1.2; // arcs cleanly down past the open gallery window bay!
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      // Parabolic free-fall arc off the granite cliff lip
+      const lat = startLat + (endLat - startLat) * Math.sqrt(t);
+      const y = topY - (topY - botY) * (t * t * 0.72 + t * 0.28);
+      const cx = f.x + f.rx * lat;
+      const cz = f.z + f.rz * lat;
+      pos.push(
+        cx - f.tx * rb.halfW, y, cz - f.tz * rb.halfW,
+        cx + f.tx * rb.halfW, y, cz + f.tz * rb.halfW,
+      );
       uv.push(0, t, 1, t);
     }
     for (let s = 0; s < steps; s++) {
@@ -164,7 +272,8 @@ function buildSpillwayFoamGeo(route: NetworkRoute): THREE.BufferGeometry | null 
 
 /**
  * Builds the Arashi Dam & Canyon motion rig: aerial cable-car, intake tower warning beacons,
- * `damTunnelWest` spinning ventilation fans, and UV-scrolling spillway foam ribbons.
+ * `damTunnelWest` spinning ventilation fans, UV-scrolling spillway foam ribbons, Waterfall Gallery
+ * staggered cascades, and softly billowing gorge mist plumes.
  */
 export function createArashiMotionRig(group: THREE.Group, route: NetworkRoute, low: boolean): TransitRig {
   const sharedMat = new THREE.MeshStandardMaterial({
@@ -222,15 +331,15 @@ export function createArashiMotionRig(group: THREE.Group, route: NetworkRoute, l
     group.add(beaconsMesh);
   }
 
-  // 4. Lightweight UV-Scrolling Spillway Water-Foam Ribbons down the 4 dam spillway chutes (1 draw call)
+  // 4. UV-Scrolling Spillway Water-Foam Ribbons down the 4 dam chutes + S5 flank discharge chutes
   const foamGeo = buildSpillwayFoamGeo(route);
   let foamTex: THREE.DataTexture | null = null;
   if (foamGeo) {
-    foamTex = createSpillwayFoamTexture(64);
+    foamTex = createSpillwayFoamTexture(64, false);
     const foamMat = new THREE.MeshBasicMaterial({
       map: foamTex,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.74,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
@@ -240,6 +349,97 @@ export function createArashiMotionRig(group: THREE.Group, route: NetworkRoute, l
     foamMesh.userData.disposeMaterial = true;
     foamMesh.userData.noShadowCast = true;
     group.add(foamMesh);
+  }
+
+  // 5. Hero Scene 1: Staggered Waterfall Gallery cascade ribbons outside `s1EastClimb` windows
+  const waterfallGeo = buildWaterfallCascadeGeo(route, low);
+  let waterfallTex: THREE.DataTexture | null = null;
+  if (waterfallGeo) {
+    waterfallTex = createSpillwayFoamTexture(64, true);
+    const wfMat = new THREE.MeshBasicMaterial({
+      map: waterfallTex,
+      transparent: true,
+      opacity: 0.82,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    wfMat.addEventListener('dispose', () => waterfallTex?.dispose());
+    const wfMesh = new THREE.Mesh(waterfallGeo, wfMat);
+    wfMesh.name = 'Arashi Waterfall Gallery Cascade';
+    wfMesh.userData.disposeMaterial = true;
+    wfMesh.userData.noShadowCast = true;
+    group.add(wfMesh);
+  }
+
+  // 6. Soft billowing mist & spray plumes at the Dam spillway base, Waterfall plunge & S5 gorge drop
+  //    (strictly below road sightline level — zero visual obstruction!)
+  interface MistAnchor { x: number; y: number; z: number; sx: number; sy: number; yaw: number; phase: number }
+  const mistAnchors: MistAnchor[] = [];
+  if (s3) {
+    for (let i = 0; i < ARASHI_SPILLWAY_US.length; i++) {
+      const f = edgeFrame(s3, ARASHI_SPILLWAY_US[i], 0.56, 0.56);
+      mistAnchors.push({
+        x: f.x - f.rx * 22.5,
+        y: 2.2,
+        z: f.z - f.rz * 22.5,
+        sx: 24,
+        sy: 11,
+        yaw: headingOf(f.tx, f.tz),
+        phase: i * 1.4,
+      });
+    }
+  }
+  const s1 = route.edgeById('s1EastClimb');
+  if (s1) {
+    for (const [u, ph] of [[218, 0.4], [244, 2.1]] as const) {
+      const f = edgeFrame(s1, u, 0.56, 0.56);
+      const lat = f.rightOuter + 5.8;
+      mistAnchors.push({
+        x: f.x + f.rx * lat,
+        y: f.y + 1.8,
+        z: f.z + f.rz * lat,
+        sx: 18,
+        sy: 9,
+        yaw: headingOf(f.tx, f.tz) + Math.PI * 0.5,
+        phase: ph,
+      });
+    }
+  }
+  const s5 = route.edgeById('s5SpillwayJump');
+  if (s5 && !low) {
+    for (const [u, ph] of [[75, 1.1], [135, 3.2]] as const) {
+      const f = edgeFrame(s5, u, 0.56, 0.56);
+      const lat = -(f.leftOuter + 24.5);
+      mistAnchors.push({
+        x: f.x + f.rx * lat,
+        y: 1.8,
+        z: f.z + f.rz * lat,
+        sx: 22,
+        sy: 10,
+        yaw: headingOf(f.tx, f.tz) + Math.PI * 0.5,
+        phase: ph,
+      });
+    }
+  }
+
+  let mistMesh: THREE.InstancedMesh | null = null;
+  if (mistAnchors.length > 0) {
+    const mistTex = createMistPlumeTexture(64);
+    const mistGeo = new THREE.PlaneGeometry(1, 1);
+    const mistMat = new THREE.MeshBasicMaterial({
+      map: mistTex,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    mistMat.addEventListener('dispose', () => mistTex.dispose());
+    mistMesh = new THREE.InstancedMesh(mistGeo, mistMat, mistAnchors.length);
+    mistMesh.name = 'Arashi Gorge Spray Plumes';
+    mistMesh.userData.disposeMaterial = true;
+    mistMesh.userData.noShadowCast = true;
+    mistMesh.frustumCulled = false;
+    group.add(mistMesh);
   }
 
   // Pre-allocated scratch objects — zero per-frame allocations!
@@ -284,9 +484,26 @@ export function createArashiMotionRig(group: THREE.Group, route: NetworkRoute, l
       if (beaconsMesh.instanceColor) beaconsMesh.instanceColor.needsUpdate = true;
     }
 
-    // UV-scrolling spillway foam ribbons (zero allocations)
+    // UV-scrolling spillway & waterfall foam ribbons (differing flow speeds, zero allocations)
     if (foamTex) {
       foamTex.offset.y = -((time * 0.95) % 1);
+    }
+    if (waterfallTex) {
+      waterfallTex.offset.y = -((time * 1.38) % 1);
+    }
+
+    // Softly rising & pulsing spray plumes at spillway & waterfall bases
+    if (mistMesh) {
+      for (let i = 0; i < mistAnchors.length; i++) {
+        const m = mistAnchors[i];
+        const wave = Math.sin(time * 0.85 + m.phase);
+        scratchObj.position.set(m.x, m.y + wave * 1.15, m.z);
+        scratchObj.rotation.set(0, m.yaw, 0);
+        scratchObj.scale.set(m.sx * (1 + wave * 0.08), m.sy * (1 + wave * 0.12), 1);
+        scratchObj.updateMatrix();
+        mistMesh.setMatrixAt(i, scratchObj.matrix);
+      }
+      mistMesh.instanceMatrix.needsUpdate = true;
     }
   }
 

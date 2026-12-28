@@ -37,6 +37,7 @@ import { getLoadedCircuitArtPlugin, type CircuitArtPlugin } from './circuitArtRe
 import { planNetworkCity, type NetworkCityPlan, type NetworkCityPlanOptions, type PavementStrip } from './cityPlan';
 import { createNetworkDecor, emitNetworkDecor, type DecorProp, type NetworkDecorPlan } from './networkDecor';
 import { createCircuitPavementMaterial } from './groundMaterial';
+import { buildShinkaiDynamicGroup, emitShinkaiGroundsAndScenes } from './districtPasses/shinkaiScenes';
 import { spatialChunkMesh } from './spatialChunk';
 
 interface CachedNetworkPlan {
@@ -490,6 +491,7 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     decor.decorate(batches, plan);
   }
   artPlugin?.emitKit?.(batches, route, low, plan);
+  if (shinkai) emitShinkaiGroundsAndScenes(batches, route, plan, low);
   options.decorate?.(batches, plan, route);
   const splitDynamic = Boolean(shinkai && !low);
   const harbour = plan.docks || plan.promenade
@@ -497,6 +499,8 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     : undefined;
   const circuitPaveMat = createCircuitPavementMaterial(decorator, low);
   const paveMesh = new THREE.Mesh(pavementGeometry(plan.pavement), circuitPaveMat ?? resources.materials.pavement);
+  paveMesh.userData.noShadowCast = true;
+  paveMesh.castShadow = false;
   if (circuitPaveMat) paveMesh.userData.disposeMaterial = true;
   const group = assembleCityGroup(batches, resources, [paveMesh], {
     gantries: plan.gantries.length,
@@ -526,7 +530,8 @@ export function buildNetworkCityGroup(route: NetworkRoute, resources: CityKitRes
     const garages = tuningGarages(plan,route,motion.clock,low);
     const infra = smartInfrastructure(plan,route,decorPlan,upgradedUtilities,motion.clock,low);
     motion.parked=meetCars(area,[...culture.cars,...garages.cars]);
-    group.add(people, ...motion.parked, meetProps(area),culture.mesh,garages.group,infra);
+    const shinkaiDyn = buildShinkaiDynamicGroup(motion.clock, low);
+    group.add(people, ...motion.parked, meetProps(area),culture.mesh,garages.group,infra,shinkaiDyn);
     group.userData.crowdState = people.userData.crowdState;
   } else if (artPlugin && (artPlugin.parkedCars || artPlugin.spectators)) {
     const cars = artPlugin.parkedCars?.(route) ?? [];

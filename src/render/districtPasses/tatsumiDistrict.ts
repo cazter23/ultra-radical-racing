@@ -212,87 +212,55 @@ function containerBerth(h:Harbour,b:CityBatches,x:number,z:number,yaw:number,see
 }
 
 // Reclaimed piers sit beyond the bend or inside the viaduct loop. Leave both
-// moving vessels a continuous channel and preserve long views over the bay.
+// moving vessels a continuous channel and preserve long uninterrupted views over open Tokyo Bay.
 function bay(h:Harbour,b:CityBatches,lots:SceneryLots,low:boolean) {
   lots.block(103,-175,127,390);
   lots.block(323,-600,357,465);
-  for (const [x0,z0,x1,z1] of [[380,-680,545,380],[40,-665,370,-535],[60,-416,208,-288]]) {
-    placePlots(lots,[x0,z0,x1,z1],[[36,32,43,39,480]],(x,z,w,d,dist,seed)=>{
-      if (dist<30 || seed%9===0) return false;
+  // Reserve open bay water for MV TATSUMI MARU below S1 viaduct & parallel feeder ramp
+  lots.block(58,-275,96,-132);
+  lots.block(128,-372,228,-330);
+  // Sparse distant North-East horizon skyline island clusters (resist continuous horizon walls!)
+  for (const [x0,z0,x1,z1] of [[420,-620,515,-420],[160,-650,270,-560]]) {
+    placePlots(lots,[x0,z0,x1,z1],[[38,34,46,42,500]],(x,z,w,d,dist,seed)=>{
+      if (dist<40 || seed%3!==0) return false;
       h.at(x,z);
       h.box(0,-1,0,w+4,2.2,d+4,0x666d77);
-      if (x<300 && z>-500) {
-        if (seed%2) refinery(h,w-4,d-4,seed,false);
-        else serviceHall(h,w-4,d-4,seed);
-      } else if (seed%5===1) refinery(h,w-5,d-5,seed,false);
-      else {
-        const height=dist<210 ? 22+seed%38 : 34+seed%64;
-        block(h,w-6-seed%8,d-6-seed%7,height,seed,false);
-      }
+      const height=dist<230 ? 20+seed%28 : 30+seed%44;
+      block(h,w-6-seed%8,d-6-seed%7,height,seed,false);
       return true;
     });
   }
-  // Mid-bay container wharves with STS port cranes filling open bay water pockets around the viaduct
+  // Select spaced bay container berths & cranes (leaving wide open water & sky vistas around S1)
   const berths: readonly [number, number, number, number][] = [
-    [262, -458, 0, 11],
-    [262, -372, 0, 23],
-    [252, -118, Math.PI, 37],
-    [252, 8, Math.PI, 49],
+    [278, -468, 0, 11],
+    [262, -118, Math.PI, 37],
+    [262, 16, Math.PI, 49],
     [72, -356, Math.PI * 0.5, 61],
-    [164, -225, 0, 73],
-    [248, -245, Math.PI, 89],
   ];
   for (const [bx, bz, byaw, bseed] of berths) {
     if (!lots.free(bx, bz, 20, 31)) continue;
     lots.block(bx - 20, bz - 31, bx + 20, bz + 31);
     containerBerth(h, b, bx, bz, byaw, bseed, low);
   }
-  // Closer Tokyo Bay reclaimed piers, waterfront halls, docked workboats & compact container quays
-  // framing BOTH flanks of the S1 Rainbow Viaduct bay loop while keeping the two live ferry lanes open!
+  // Spaced low bay piers & moored harbour cutters framing S1 flanks without blocking the sunset horizon
   placePlots(
     lots,
-    [28, -530, 315, -240],
-    [[24, 20, 29, 25, 220], [14, 12, 19, 17, 130]],
+    [32, -520, 295, -260],
+    [[14, 12, 19, 17, 130]],
     (x, z, w, d, dist, seed) => {
-      if (dist < 18) return false;
-      h.at(x, z, seed % 2 === 0 ? 0 : Math.PI);
-      if (w >= 20) {
-        // Reclaimed pier island caisson with stone coping
-        h.box(0, -0.5, 0, w + 3.4, 2.2, d + 3.4, 0x6c747e);
-        h.box(0, 0.72, 0, w + 3.8, 0.28, d + 3.8, 0x959ca3);
-        const mod = seed % 4;
-        if (mod === 0) {
-          serviceHall(h, w - 3, d - 3, seed);
-        } else if (mod === 1) {
-          // Compact active container quay with stacked colourful ISO boxes & small red pier crane
-          const cols = [0x1c6b7e, rust, 0x264872, 0xd8962e, 0x3b6e52];
-          for (let ci = -1; ci <= 1; ci++) {
-            for (let st = 0; st < 2 + ((seed + ci + 2) % 2); st++) {
-              h.box(ci * 5.2, 2.0 + st * 2.5, 0, 3.8, 2.4, d * 0.72, cols[(seed + ci + st + 4) % cols.length]);
-            }
-          }
-          h.box(-w * 0.36, 9.0, -d * 0.34, 1.4, 16.0, 1.4, rust);
-          h.beam([-w * 0.36, 16.5, -d * 0.34], [w * 0.38, 19.5, d * 0.2], 0.75, white);
-          b.glow.push({ x, y: 17.5, z, yaw: 0, sx: 1.0, sy: 0.7, sz: 1.0, color: glow(0xff6b35, 1.8) });
-        } else if (mod === 2) {
-          refinery(h, w - 4, d - 4, seed, false);
-        } else {
-          block(h, w - 4, d - 4, 14 + (seed % 22), seed, false);
-        }
-      } else {
-        // Moored harbour tugboat / pilot cutter floating right on the deep-blue bay water!
-        const hullCol = [0x1b3c58, rust, 0x206868, 0x32465a][seed % 4];
-        const len = Math.min(d + 2, 14);
-        const bw = Math.min(w * 0.48, 5.4);
-        h.box(0, 0.35, 0, bw, 1.4, len, hullCol);
-        h.box(0, 1.15, 0, bw + 0.16, 0.28, len + 0.15, white);
-        h.box(0, 2.1, -len * 0.14, bw * 0.78, 1.6, len * 0.42, white);
-        h.box(0, 2.55, -len * 0.14, bw * 0.82, 0.65, len * 0.44, 0x1d3f58);
-        h.cylinder(0, 3.8, -len * 0.26, 0.9, 2.4, seed % 2 === 0 ? rust : 0xd8962e);
-        if (!low) {
-          h.cylinder(0, 4.6, len * 0.18, 0.16, 5.2, steel);
-          b.glow.push({ x, y: 6.8, z, yaw: 0, sx: 0.45, sy: 0.45, sz: 0.45, color: glow(0xffd275, 1.8) });
-        }
+      if (dist < 22 || seed % 2 !== 0) return false;
+      h.at(x, z, seed % 4 === 0 ? 0 : Math.PI);
+      const hullCol = [0x1b3c58, rust, 0x206868, 0x32465a][seed % 4];
+      const len = Math.min(d + 2, 14);
+      const bw = Math.min(w * 0.48, 5.4);
+      h.box(0, 0.35, 0, bw, 1.4, len, hullCol);
+      h.box(0, 1.15, 0, bw + 0.16, 0.28, len + 0.15, white);
+      h.box(0, 2.1, -len * 0.14, bw * 0.78, 1.6, len * 0.42, white);
+      h.box(0, 2.55, -len * 0.14, bw * 0.82, 0.65, len * 0.44, 0x1d3f58);
+      h.cylinder(0, 3.8, -len * 0.26, 0.9, 2.4, seed % 2 === 0 ? rust : 0xd8962e);
+      if (!low) {
+        h.cylinder(0, 4.6, len * 0.18, 0.16, 5.2, steel);
+        b.glow.push({ x, y: 6.8, z, yaw: 0, sx: 0.45, sy: 0.45, sz: 0.45, color: glow(0xffd275, 1.8) });
       }
       return true;
     },
@@ -312,8 +280,8 @@ function bay(h:Harbour,b:CityBatches,lots:SceneryLots,low:boolean) {
     b.glow.push({x,y:22,z:z-6,yaw:0,sx:6,sy:1,sz:6,color:glow(0xffc85d,2)});
     lots.block(x-12,z-20,x+12,z+20);
   }
-  // Sail repair sheds and boat lifts across the channel.
-  for (const [i,z] of [-143,-44,43,165,259,350].entries()) {
+  // Sail repair sheds and boat lifts across the East channel (stop north of South bay airport sightline).
+  for (const [i,z] of [-143,-44,43,165,259].entries()) {
     if (!lots.free(156,z,24,31)) continue;
     lots.block(132,z-31,180,z+31);
     h.at(156,z);
@@ -347,8 +315,8 @@ function bay(h:Harbour,b:CityBatches,lots:SceneryLots,low:boolean) {
     h.box(-16,20,0,3,2,49,rust);
     h.box(-16,18,i%2 ? -8 : 8,4,3,5,0xf8b940);
   }
-  // Low breakwaters, mooring dolphins and paired channel markers.
-  for (let z=-540;z<420;z+=36) for (const x of [81,194,298]) {
+  // Low breakwaters, mooring dolphins and paired channel markers (stop north of South bay airport sightline).
+  for (let z=-540;z<335;z+=36) for (const x of [81,194,298]) {
     if (!lots.free(x,z,5,13)) continue;
     h.at(x,z);
     lots.block(x-4,z-12,x+4,z+12);
@@ -389,33 +357,37 @@ export function emitTatsumiDistrict(
   marina(h, lots, low);
   bay(h, b, lots, low);
 
-  // Shuto-style overhead expressway gantries & acoustic barriers along the 744 m Rainbow Viaduct & Bay Hop
+  // Shuto-style overhead expressway gantries along `s1RainbowViaduct` (translucent wind screens
+  // are emitted by `tatsumiScenes.ts` and cleared completely on `s2BayHop`!).
   const s1 = route.edgeById('s1RainbowViaduct');
   if (s1) {
     emitRoadsideStrip(h, b, {
       route, edge: s1, fromU: 40, toU: s1.length - 75, side: -1,
-      theme: 'expressway', low, acousticWall: true, overheadGantries: true, spacing: low ? 52 : 34, seed: 61,
+      theme: 'expressway', low, overheadGantries: true, skipTrees: true, spacing: low ? 58 : 40, seed: 61,
     });
     emitRoadsideStrip(h, b, {
       route, edge: s1, fromU: 60, toU: s1.length - 85, side: 1,
-      theme: 'expressway', low, spacing: low ? 54 : 36, seed: 62,
+      theme: 'expressway', low, skipTrees: true, spacing: low ? 60 : 42, seed: 62,
     });
   }
   const s2 = route.edgeById('s2BayHop');
   if (s2) {
     emitRoadsideStrip(h, b, {
-      route, edge: s2, fromU: 30, toU: s2.length - 30, side: -1,
-      theme: 'expressway', low, acousticWall: true, spacing: low ? 48 : 32, seed: 63,
+      route, edge: s2, fromU: 135, toU: s2.length - 30, side: -1,
+      theme: 'expressway', low, skipTrees: true, spacing: low ? 56 : 38, seed: 63,
     });
   }
 
   // Three distinct Tokyo Bay neighborhoods (Ariake Waterfront Commercial, Toyosu Marine Warehouses,
-  // Tatsumi PA & Refinery Zone) using orientation-aware multi-tenant architecture — zero 4-door cloning!
+  // Tatsumi PA & Refinery Zone) strictly North of the South Tokyo Bay seawall (`z <= 332`) so the
+  // South bay water & Offshore Airport Island vista stays wide open from S4, Toll Express & S6!
   const allocator = new BrandAllocator();
   const ariakeArch: readonly BuildingMassingArchetype[] = ['glassAtrium', 'steppedSetback', 'chamferCorner', 'lCornerBlock', 'pencilTower', 'residentialFlats'];
   const toyosuArch: readonly BuildingMassingArchetype[] = ['brickWarehouse', 'cantileverBrutalist', 'steppedSetback', 'lCornerBlock'];
 
-  placePlots(lots, [-960, -600, -1, 472], [[30, 24, 42, 35, 205], [16, 12, 23, 20, 100], [9, 8, 11, 11, 48]], (x, z, w, d, dist, seed, frontMask) => {
+  placePlots(lots, [-960, -600, -1, 332], [[30, 24, 42, 35, 205], [16, 12, 23, 20, 100], [9, 8, 11, 11, 48]], (x, z, w, d, dist, seed, frontMask) => {
+    // Keep the South-East bend of S6 open toward the Offshore Airport Island & descending aircraft
+    if (z > 272 && x > -165) return false;
     const close = !low && dist < 74;
     if (z < 10 && x < -92 && x > -525 && z > -260 && seed % 4 !== 0) {
       h.at(x, z);
@@ -538,9 +510,27 @@ export function tatsumiPaCars(route: NetworkRoute): DisplayCar[] {
   return cars;
 }
 
+/** Oriented bounding-box guard ensuring no spectator stands inside a parked display car. */
+function isClearOfParkedCars(x: number, z: number, cars: readonly DisplayCar[]): boolean {
+  const halfL = 2.95;
+  const halfW = 1.65;
+  for (let i = 0; i < cars.length; i++) {
+    const c = cars[i];
+    const dx = x - c.x;
+    const dz = z - c.z;
+    const fy = Math.sin(c.yaw);
+    const fz = Math.cos(c.yaw);
+    const along = Math.abs(dx * fy + dz * fz);
+    const across = Math.abs(-dx * fz + dz * fy);
+    if (along < halfL && across < halfW) return false;
+  }
+  return true;
+}
+
 /** Spectators gathered along the Tatsumi PA car meet & S0/S6 bayside promenade (empty on gfx=low). */
 export function tatsumiSpectators(route: NetworkRoute, low: boolean): KuroganeFigure[] {
   if (low) return [];
+  const cars = tatsumiPaCars(route);
   const pa = tatsumiPaDeckAnchor(route);
   const poses: KuroganeFigure['pose'][] = ['stand', 'cheer', 'film', 'lean', 'point'];
   const list: KuroganeFigure[] = [];
@@ -548,10 +538,11 @@ export function tatsumiSpectators(route: NetworkRoute, low: boolean): KuroganeFi
   const sn = Math.sin(pa.yaw);
   for (let i = 0; i < 24; i++) {
     const lz = -22 + i * 1.95;
-    const lx = -1.2 - (i % 3) * 0.85;
+    const lx = -1.0 - (i % 3) * 0.55;
     const wx = pa.x + lx * cs + lz * sn;
     const wz = pa.z - lx * sn + lz * cs;
     if (!isClearOfTatsumiRoads(route, wx, 0.2, wz, 1.8)) continue;
+    if (!isClearOfParkedCars(wx, wz, cars)) continue;
     list.push({
       x: wx,
       y: 0.16,
@@ -561,9 +552,9 @@ export function tatsumiSpectators(route: NetworkRoute, low: boolean): KuroganeFi
     });
   }
   const bayClusters: readonly [string, number, number, -1 | 1, number][] = [
-    ['s0BayStraight', 56, 134, -1, 14],
-    ['s6WanganReturn', 98, 162, -1, 10],
-    ['s6WanganReturn', 248, 302, -1, 10],
+    ['s0BayStraight', 48, 146, -1, 16],
+    ['s6WanganReturn', 92, 168, -1, 12],
+    ['s6WanganReturn', 240, 310, -1, 12],
   ];
   let idx = 0;
   for (const [edgeId, u0, u1, side, count] of bayClusters) {
@@ -573,10 +564,11 @@ export function tatsumiSpectators(route: NetworkRoute, low: boolean): KuroganeFi
       const u = u0 + ((u1 - u0) * k) / Math.max(1, count - 1);
       const f = edgeFrame(e, Math.min(e.length - 4, u), 0.56, 0.56);
       if (f.y > 1.0) continue;
-      const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 2.2 + (k % 2) * 0.9);
+      const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 2.1 + (k % 2) * 0.55);
       const wx = f.x + f.rx * lat;
       const wz = f.z + f.rz * lat;
       if (!isClearOfRouteEnvelope(route, wx, 0.4, wz, 1.4, 4.0)) continue;
+      if (!isClearOfParkedCars(wx, wz, cars)) continue;
       list.push({
         x: wx,
         y: 0.14,

@@ -138,9 +138,76 @@ function buildPaBeaconGroup(route: NetworkRoute): THREE.Group {
   return beacon;
 }
 
+function buildApproachAirlinerGroup(low: boolean): THREE.Group {
+  const airliner = new THREE.Group();
+  airliner.name = 'Tatsumi Approach Airliner';
+
+  const h = new Harbour();
+  // Widebody passenger aircraft facing local +Z (40 m long, 38 m swept wingspan)
+  h.cylinder(0, 0, 0, 4.4, 34, P.hullWhite);
+  h.box(0, 0.25, 0, 4.2, 4.3, 33, P.hullWhite); // crisp fuselage core
+  h.box(0, 0.35, 19.5, 2.8, 3.0, 6.5, P.hullWhite); // tapered nose cone
+  h.box(0, 0.95, 17.8, 2.95, 1.0, 2.2, P.glassBlue); // flight-deck windscreen
+  h.box(0, 0.55, 1.0, 4.35, 0.58, 24.0, P.hullNavy); // Tokyo Bay livery stripe + passenger window line
+  // Swept main wings with upturned winglets
+  h.box(-9.8, -0.45, -1.2, 16.5, 0.65, 6.2, P.steelWhite, 0.26);
+  h.box(9.8, -0.45, -1.2, 16.5, 0.65, 6.2, P.steelWhite, -0.26);
+  h.box(-17.8, 0.85, -3.5, 0.45, 2.4, 2.2, P.hullOrange);
+  h.box(17.8, 0.85, -3.5, 0.45, 2.4, 2.2, P.hullOrange);
+  // Twin underwing turbofan engines
+  for (const ex of [-6.8, 6.8]) {
+    h.box(ex, -1.75, 1.6, 2.3, 2.3, 4.8, P.steelSilver);
+    h.box(ex, -1.75, 4.05, 2.0, 2.0, 0.4, P.steelDark);
+  }
+  // Vertical tail fin & horizontal stabilizers
+  h.box(0, 5.2, -15.4, 0.68, 8.6, 5.4, P.hullNavy);
+  h.box(0, 5.8, -15.4, 0.76, 1.8, 4.8, P.tealCyan);
+  h.box(0, 0.5, -16.8, 13.4, 0.42, 3.0, P.steelWhite);
+  // Extended nose & main landing gear struts for credible final-approach landing silhouette
+  if (!low) {
+    h.box(0, -2.9, 13.8, 0.35, 2.8, 0.35, P.steelSlate);
+    h.box(0, -4.3, 13.8, 0.9, 0.9, 0.9, P.steelDark);
+    for (const gx of [-3.8, 3.8]) {
+      h.box(gx, -3.0, -1.4, 0.42, 3.1, 0.42, P.steelSlate);
+      h.box(gx, -4.5, -1.4, 1.15, 1.15, 1.75, P.steelDark);
+    }
+  }
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.32,
+    metalness: 0.36,
+  });
+  const body = new THREE.Mesh(h.finish().geometry, bodyMat);
+  body.name = 'Tatsumi Airliner Hull';
+  body.userData.disposeMaterial = true;
+  body.userData.noShadowCast = true;
+  body.frustumCulled = false;
+  airliner.add(body);
+
+  // Navigation lights (port red, starboard green) + twin bright warm-white landing headlights
+  const addNavLight = (name: string, x: number, y: number, z: number, hex: number, size: number) => {
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(size, size, size),
+      new THREE.MeshBasicMaterial({ color: hex }),
+    );
+    m.name = name;
+    m.position.set(x, y, z);
+    m.userData.disposeMaterial = true;
+    m.userData.noShadowCast = true;
+    airliner.add(m);
+  };
+  addNavLight('Airliner Port Nav', 18.0, 0.1, -3.5, P.beaconRed, 0.95);
+  addNavLight('Airliner Starboard Nav', -18.0, 0.1, -3.5, P.etcGreen, 0.95);
+  addNavLight('Airliner Nose Landing Light', 0, -2.4, 14.5, 0xfff6dc, 1.35);
+
+  return airliner;
+}
+
 /**
  * Builds the Tatsumi Wangan Loop golden-hour motion rig:
- * East Tokyo Bay hydrofoil + barge, animated ETC lane-open chevrons, and rotating PA floodlight beacon.
+ * East Tokyo Bay hydrofoil + barge, descending approach airliner over S6 toward the Offshore Airport,
+ * animated ETC lane-open chevrons, and rotating PA floodlight beacon.
  */
 export function createTatsumiMotionRig(group: THREE.Group, route: NetworkRoute, low: boolean): TransitRig {
   const vesselMat = new THREE.MeshStandardMaterial({
@@ -162,29 +229,63 @@ export function createTatsumiMotionRig(group: THREE.Group, route: NetworkRoute, 
   barge.frustumCulled = false;
   group.add(barge);
 
+  const airliner = buildApproachAirlinerGroup(low);
+  group.add(airliner);
+
   const { mesh: etcMesh, tex: etcTex } = buildEtcChevronMesh(route);
   group.add(etcMesh);
 
   const paBeacon = buildPaBeaconGroup(route);
   group.add(paBeacon);
 
+  // Approach glideslope straight along Offshore Runway 05/23 axis `(fx = 0.86014, fz = 0.51006)`
+  // Crossing HIGH over S6 Wangan Return (`d = -360 -> (-90, 44 m, 311)`, completely safe & unmistakable!)
+  // down over the South Bay ALS piers (`d = -180 -> (65, 22 m, 403)`) onto runway touchdown (`(212, 4.8 m, 490)`).
+  const fx = 0.86014;
+  const fz = 0.51006;
+  const airYaw = Math.atan2(fx, fz);
+  const tdX = 212;
+  const tdZ = 490;
+
   function update(time: number): void {
-    // 1. Bay hydrofoil gliding North-South along open East bay channel (`x = 115 m`, Z in [-155, +365], clear of S0/S1/S6)
-    const hydroZ = -155 + (((time * 11.5 + 180) % 520) + 520) % 520;
+    // 1. Bay hydrofoil gliding North-South along open East bay channel (`x = 115 m`, Z in [-155, +330])
+    const hydroZ = -155 + (((time * 11.5 + 180) % 485) + 485) % 485;
     const bobA = Math.sin(time * 2.1) * 0.18;
     hydrofoil.position.set(115, -0.05 + bobA, hydroZ);
     hydrofoil.rotation.set(Math.sin(time * 1.7) * 0.015, 0, Math.cos(time * 1.9) * 0.02);
 
-    // 2. Coastal barge moving South-North in outer bay channel (`x = 340 m`, completely clear of S1 loop X <= 262)
-    const bargeZ = 420 - (((time * 5.2 + 210) % 980) + 980) % 980;
+    // 2. Coastal barge moving South-North in outer bay channel (`x = 340 m`, strictly North of Offshore Airport)
+    const bargeZ = 340 - (((time * 5.2 + 210) % 880) + 880) % 880;
     const bobB = Math.sin(time * 1.1 + 1.4) * 0.12;
     barge.position.set(340, -0.06 + bobB, bargeZ);
     barge.rotation.set(0, Math.PI, Math.cos(time * 0.9) * 0.01);
 
-    // 3. Scroll animated ETC lane-open chevron bars continuously
+    // 3. Passenger airliner on credible descending final approach across S6 onto the Offshore Airport runway
+    // 22 s cycle (`u in [0, 1]`): d in [-640 m, +320 m] along glideslope; minimum altitude over roads >= 38 m!
+    const cycle = (((time / 22.0 + 0.06) % 1) + 1) % 1;
+    const d = -640 + cycle * 960;
+    const ax = tdX + fx * d;
+    const az = tdZ + fz * d;
+    let ay: number;
+    let pitch: number;
+    if (d < 0) {
+      // Smooth 6.2° glideslope + gentle landing flare in final 110 m before touchdown
+      const rawY = 5.4 + (-d) * 0.112;
+      const flare = d > -110 ? (1 - (-d) / 110) * 1.2 : 0;
+      ay = rawY - flare * 0.4;
+      pitch = d > -90 ? -0.03 : 0.055; // nose slightly up on flare, gentle descent pitch on approach
+    } else {
+      // Smooth runway rollout down Runway 05/23
+      ay = 5.4;
+      pitch = 0.0;
+    }
+    airliner.position.set(ax, ay, az);
+    airliner.rotation.set(pitch, airYaw, Math.sin(time * 0.7) * 0.018);
+
+    // 4. Scroll animated ETC lane-open chevron bars continuously
     etcTex.offset.x = -(time * 0.85) % 1;
 
-    // 4. Rotate Tatsumi PA rooftop floodlight beacon smoothly
+    // 5. Rotate Tatsumi PA rooftop floodlight beacon smoothly
     paBeacon.rotation.y = time * 0.65;
   }
 

@@ -33,6 +33,8 @@ export interface RoadsideStripOptions {
   overheadPipes?: boolean;
   /** For `expressway`: spans steel highway sign/light gantry trusses (`y >= +8.4 m`). */
   overheadGantries?: boolean;
+  /** Suppress built-in Harbour conifer/street trees when a circuit uses GPU-instanced foliage. */
+  skipTrees?: boolean;
   /** Deterministic seed offset. */
   seed?: number;
 }
@@ -325,15 +327,17 @@ export function emitRoadsideStrip(
             color: glow(0xff9e38, 1.3),
           });
         }
-        // Layered conifer & angular boulder set back 4–9 m behind the fence
-        const treeLat = side * (baseLat + 3.6 + r * 4.5);
-        const tx = f.x + f.rx * treeLat;
-        const tz = f.z + f.rz * treeLat;
-        if (isClearOfRouteEnvelope(route, tx, f.y + 1.5, tz, 2.4, 6.5)) {
-          emitCanyonConifer(h, tx, f.y - 0.6, tz, 0.85 + r * 0.65, r);
-          if (!low && idx % 3 === 1) {
-            h.at(tx + f.tx * 2.6, tz + f.tz * 2.6, r * 3.14, f.y - 0.3);
-            h.box(0, 0.85, 0, 2.6, 1.7, 2.2, 0x555c6a);
+        // Layered conifer & angular boulder set back 4–9 m behind the fence (ground-level only)
+        if (!opts.skipTrees && f.y <= 4.5) {
+          const treeLat = side * (baseLat + 3.6 + r * 4.5);
+          const tx = f.x + f.rx * treeLat;
+          const tz = f.z + f.rz * treeLat;
+          if (isClearOfRouteEnvelope(route, tx, f.y + 1.5, tz, 2.4, 6.5)) {
+            emitCanyonConifer(h, tx, f.y - 0.6, tz, 0.85 + r * 0.65, r);
+            if (!low && idx % 3 === 1) {
+              h.at(tx + f.tx * 2.6, tz + f.tz * 2.6, r * 3.14, f.y - 0.3);
+              h.box(0, 0.85, 0, 2.6, 1.7, 2.2, 0x555c6a);
+            }
           }
         }
         break;

@@ -15,18 +15,21 @@ import { circuitPrintSvg } from '../src/ui/circuit';
 import { edition, panorama } from '../src/ui/courseArt';
 
 /**
- * Full-vertex road & headroom clearance check across every compiled edge of Tatsumi Wangan Loop.
- * Enforces >= 10.0 m over the S2 jump crest, >= 7.5 m on S3 immersed tube & ETC canopy, and >= 6.0 m everywhere else.
+ * Full-vertex road & headroom clearance check across every compiled edge of Tatsumi Wangan Loop
+ * (supports both standard `Mesh` and `InstancedMesh` by transforming vertices through `instanceMatrix`).
+ * Enforces >= 10.0 m over the S2 jump crest, >= 7.0 m on S3 immersed tube & ETC canopy, and >= 6.0 m everywhere else.
  */
-function checkGeometryRoadClearance(
+function checkMeshRoadClearance(
   route: NetworkRoute,
-  geo: THREE.BufferGeometry,
+  mesh: THREE.Mesh,
   label: string,
 ) {
+  const geo = mesh.geometry;
   const pos = geo.attributes.position;
   if (!pos || pos.count === 0) return;
   const bad = new Set<string>();
   const p = new THREE.Vector3();
+  const mat = new THREE.Matrix4();
 
   const edgeBounds = route.compiledEdges.map(e => {
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxOff = 0;
@@ -43,9 +46,7 @@ function checkGeometryRoadClearance(
     return { e, minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
   });
 
-  for (let vi = 0; vi < pos.count; vi++) {
-    p.fromBufferAttribute(pos, vi);
-    const x = p.x, y = p.y, z = p.z;
+  const checkPt = (x: number, y: number, z: number) => {
     for (const eb of edgeBounds) {
       if (x < eb.minX || x > eb.maxX || z < eb.minZ || z > eb.maxZ) continue;
       const e = eb.e;
@@ -73,6 +74,22 @@ function checkGeometryRoadClearance(
           bad.add(`${label}@${e.id}(${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)})`);
         }
       }
+    }
+  };
+
+  if (mesh instanceof THREE.InstancedMesh) {
+    const stride = Math.max(1, Math.floor(pos.count / 24));
+    for (let ii = 0; ii < mesh.count; ii++) {
+      mesh.getMatrixAt(ii, mat);
+      for (let vi = 0; vi < pos.count; vi += stride) {
+        p.fromBufferAttribute(pos, vi).applyMatrix4(mat);
+        checkPt(p.x, p.y, p.z);
+      }
+    }
+  } else {
+    for (let vi = 0; vi < pos.count; vi++) {
+      p.fromBufferAttribute(pos, vi);
+      checkPt(p.x, p.y, p.z);
     }
   }
   expect([...bad].slice(0, 8)).toEqual([]);
@@ -167,10 +184,30 @@ describe('C6 Milestone 2: Tatsumi Wangan golden-hour art kit, clearances, motion
         minSpectators: low ? 0 : 40,
         spectatorsCount: tatsumiSpectators(route, low).length,
       });
-      expect(batches.customMeshes.length).toBeLessThanOrEqual(4);
-      expect(batches.customMeshes.length).toBe(4);
+      // Deliberately expanded in Phase 3 from 4 -> 9 custom meshes:
+      // tatsumi-windscreens, tatsumi-structures, tatsumi-districts, tatsumi-bay-water,
+      // tatsumi-drift-rubber, tatsumi-grounds, tatsumi-tetrapods, tatsumi-coastal-pines, tatsumi-coastal-scrub.
+      expect(batches.customMeshes.length).toBeLessThanOrEqual(9);
+      expect(batches.customMeshes.length).toBe(9);
       expect(batches.glow.length).toBeGreaterThan(20);
       expect(batches.signs.length).toBeGreaterThan(10);
+
+      // Verify zero spectators clip through parked cars
+      if (!low) {
+        const cars = tatsumiPaCars(route);
+        const figs = tatsumiSpectators(route, false);
+        for (const f of figs) {
+          for (const c of cars) {
+            const dx = f.x - c.x;
+            const dz = f.z - c.z;
+            const fy = Math.sin(c.yaw);
+            const fz = Math.cos(c.yaw);
+            const along = Math.abs(dx * fy + dz * fz);
+            const across = Math.abs(-dx * fz + dz * fy);
+            expect(along < 2.6 && across < 1.35).toBe(false);
+          }
+        }
+      }
 
       const verts: number[] = [];
       for (const m of batches.customMeshes) {
@@ -189,13 +226,15 @@ describe('C6 Milestone 2: Tatsumi Wangan golden-hour art kit, clearances, motion
           for (let i = 0; i < uv.count; i++) {
             if (uv.getY(i) < 0 || uv.getY(i) > 1) throw new Error('atlas V out of range');
           }
-          checkGeometryRoadClearance(route, m.geometry, m.name);
+          checkMeshRoadClearance(route, m, m.name);
         } else if (m.name === 'tatsumi-districts') {
           const uv = m.geometry.attributes.uv;
           for (let i = 0; i < uv.count; i++) {
             if (uv.getY(i) < 0 || uv.getY(i) > 1) throw new Error('atlas V out of range');
           }
-          checkGeometryRoadClearance(route, m.geometry, m.name);
+          checkMeshRoadClearance(route, m, m.name);
+        } else if (m.name !== 'tatsumi-bay-water' && m.name !== 'tatsumi-drift-rubber') {
+          checkMeshRoadClearance(route, m, m.name);
         }
         disposables.push(m.geometry);
         if (m.material instanceof THREE.Material) disposables.push(m.material);
@@ -222,11 +261,13 @@ describe('C6 Milestone 2: Tatsumi Wangan golden-hour art kit, clearances, motion
 
       const hydrofoil = group.children.find(c => c.name === 'Tatsumi Bay Hydrofoil') as THREE.Mesh;
       const barge = group.children.find(c => c.name === 'Tatsumi Bay Barge') as THREE.Mesh;
+      const airliner = group.children.find(c => c.name === 'Tatsumi Approach Airliner') as THREE.Group;
       const etcChevrons = group.children.find(c => c.name === 'Tatsumi ETC Lane Chevrons') as THREE.Mesh;
       const paBeacon = group.children.find(c => c.name === 'Tatsumi PA Rooftop Beacon') as THREE.Group;
 
       expect(hydrofoil).toBeDefined();
       expect(barge).toBeDefined();
+      expect(airliner).toBeDefined();
       expect(etcChevrons).toBeDefined();
       expect(paBeacon).toBeDefined();
       expect(hydrofoil.userData.disposeMaterial).toBe(true);
@@ -234,6 +275,7 @@ describe('C6 Milestone 2: Tatsumi Wangan golden-hour art kit, clearances, motion
 
       const z0 = hydrofoil.position.z;
       const b0 = barge.position.z;
+      const a0 = airliner.position.x;
       const r0 = paBeacon.rotation.y;
       const tex = (etcChevrons.material as THREE.MeshBasicMaterial).map!;
       const off0 = tex.offset.x;
@@ -244,6 +286,8 @@ describe('C6 Milestone 2: Tatsumi Wangan golden-hour art kit, clearances, motion
       expect(hydrofoil.position.z).toBeGreaterThanOrEqual(-160);
       expect(barge.position.z).not.toBeCloseTo(b0);
       expect(barge.position.x).toBeGreaterThan(300);
+      expect(airliner.position.x).not.toBeCloseTo(a0);
+      expect(airliner.position.y).toBeGreaterThan(4.0);
       expect(paBeacon.rotation.y).not.toBeCloseTo(r0);
       expect(tex.offset.x).not.toBeCloseTo(off0);
 

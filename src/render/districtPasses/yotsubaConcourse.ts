@@ -15,7 +15,6 @@ import type { Harbour } from '../harbourArt';
 import type { DisplayCar } from '../meetCars';
 import type { KuroganeFigure } from './kuroganePaddock';
 import { RENDER } from '../renderConfig';
-import { emitStreetTree } from '../streetscape';
 import {
   headingOf,
   isClearOfYotsubaRoads,
@@ -245,19 +244,10 @@ function addPlazaChicaneDressing(h: Harbour, batches: CityBatches, route: Networ
         h.cylinder(tx, 0.34, 0, 0.16, 0.62, P.steelDark);
       }
     }
-    // Corner olive-green park trees framing every plaza terrace
-    const treeCount = low ? 2 : 4;
-    for (let t = 0; t < treeCount; t++) {
-      const sx = t % 2 === 0 ? -1 : 1;
-      const sz = t < 2 ? -1 : 1;
-      const tx = px + Math.cos(pyaw) * (sx * (pw * 0.42)) + Math.sin(pyaw) * (sz * (pd * 0.42));
-      const tz = pz - Math.sin(pyaw) * (sx * (pw * 0.42)) + Math.cos(pyaw) * (sz * (pd * 0.42));
-      if (!isClearOfYotsubaRoads(route, tx, 1.5, tz, 3.4, 6.0)) continue;
-      emitStreetTree(batches, tx, 0.12, tz, pyaw + t * 0.9, 0.85 + (t % 2) * 0.14);
-    }
+    // Corner autumn ginkgos are emitted via GPU-instanced `yotsubaFoliage.ts` (replacing generic broccoli street trees).
   }
 
-  // 2. Park tree & planter belts flanking S5/S6 perimeter lawns (breaking up bare grey ground)
+  // 2. Perimeter limestone planter plinths (trees grounded cleanly via GPU-instanced `yotsubaFoliage.ts`)
   const parkTrees: readonly [number, number][] = [
     [168, 108], [184, 96], [136, 72], [112, 86], [94, 104], [88, 134],
     [104, 152], [132, 174], [164, 178], [218, 164], [224, 118], [216, 82],
@@ -271,7 +261,6 @@ function addPlazaChicaneDressing(h: Harbour, batches: CityBatches, route: Networ
     if (!isClearOfYotsubaRoads(route, tx, 1.5, tz, 4.2, 6.0)) continue;
     h.at(tx, tz, 0);
     h.box(0, 0.24, 0, 2.8, 0.56, 2.8, P.limestoneMid);
-    emitStreetTree(batches, tx, 0.48, tz, i * 0.7, 0.84 + (i % 3) * 0.1);
   }
 
   const s5 = route.edgeById('s5PlazaChicane');
@@ -286,11 +275,9 @@ function addPlazaChicaneDressing(h: Harbour, batches: CityBatches, route: Networ
         const pz = f.z + f.rz * lat;
         if (!isClearOfYotsubaRoads(route, px, 0.5, pz, 2.2, 6.0)) continue;
         h.at(px, pz, yaw);
-        // Stepped warm limestone civic planter bed + coping frame + sculpted street trees
+        // Stepped warm limestone civic planter bed + coping frame (trees emitted via GPU-instanced `yotsubaFoliage.ts`)
         h.box(0, 0.32, 0, 2.2, 0.85, 6.2, P.limestoneWarm);
         h.box(0, 0.78, 0, 2.4, 0.16, 6.4, P.copingStone);
-        emitStreetTree(batches, px - f.tx * 1.6, 0.75, pz - f.tz * 1.6, yaw, 0.78);
-        if (!low) emitStreetTree(batches, px + f.tx * 1.6, 0.75, pz + f.tz * 1.6, yaw + 1.2, 0.72);
         h.box(-side * 1.38, 0.46, 0, 0.25, 1.02, 0.25, P.steelDark);
         if (!low) {
           h.box(-side * 1.39, 0.51, 1.95, 0.56, 0.14, 2.05, P.sleeperWood);
@@ -374,9 +361,30 @@ export function yotsubaPlazaCars(route: NetworkRoute): DisplayCar[] {
   return spots.filter(c => isClearOfYotsubaRoads(route, c.x, 1.0, c.z, 2.5, 5.5));
 }
 
+function isClearOfParkedCars(
+  x: number,
+  z: number,
+  cars: readonly DisplayCar[],
+  halfW = 1.65,
+  halfL = 2.95,
+): boolean {
+  for (let i = 0; i < cars.length; i++) {
+    const c = cars[i];
+    const dx = x - c.x;
+    const dz = z - c.z;
+    const fx = Math.sin(c.yaw);
+    const fz = Math.cos(c.yaw);
+    const along = Math.abs(dx * fx + dz * fz);
+    const across = Math.abs(-dx * fz + dz * fx);
+    if (along < halfL && across < halfW) return false;
+  }
+  return true;
+}
+
 /** Concourse platform, Civic Plaza & S6 Twilight Return spectators for gfx=high (empty on gfx=low). */
 export function yotsubaSpectators(route: NetworkRoute, low: boolean): KuroganeFigure[] {
   if (low) return [];
+  const cars = yotsubaPlazaCars(route);
   const poses: KuroganeFigure['pose'][] = ['stand', 'cheer', 'film', 'lean', 'point'];
   const list: KuroganeFigure[] = [];
 
@@ -387,6 +395,7 @@ export function yotsubaSpectators(route: NetworkRoute, low: boolean): KuroganeFi
       const pz = -156 + i * 8.2;
       if (Math.abs(pz + 86) < 12) continue;
       if (!isClearOfYotsubaRoads(route, px, 1.2, pz, 2.2, 5.5)) continue;
+      if (!isClearOfParkedCars(px, pz, cars)) continue;
       list.push({
         x: px,
         y: 0.79,
@@ -410,6 +419,7 @@ export function yotsubaSpectators(route: NetworkRoute, low: boolean): KuroganeFi
       const fx = gx + ((k % 2) * 2 - 1) * 1.4;
       const fz = gz + (Math.floor(k / 2) * 2 - 1) * 1.6;
       if (!isClearOfYotsubaRoads(route, fx, 1.0, fz, 2.4, 5.5)) continue;
+      if (!isClearOfParkedCars(fx, fz, cars)) continue;
       list.push({
         x: fx,
         y: 0.15,
@@ -429,6 +439,7 @@ export function yotsubaSpectators(route: NetworkRoute, low: boolean): KuroganeFi
       const fx = f.x + f.rx * lat;
       const fz = f.z + f.rz * lat;
       if (!isClearOfYotsubaRoads(route, fx, 1.0, fz, 1.8, 4.5)) continue;
+      if (!isClearOfParkedCars(fx, fz, cars)) continue;
       list.push({
         x: fx,
         y: 0.15,
