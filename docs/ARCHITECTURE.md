@@ -126,6 +126,7 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `game/configGuard.ts` | Node-safe snapshot/restore guard for `RACE` and `RENDER` look/preset fields across `Game.prepare()` aborts and `Game.dispose()`. | raceConfig, renderConfig, lookPresets |
 | `ui/` | Title/Menu, screen stack, consolidated circuit UI registry (`circuitMeta.ts`), track atlas (`atlas.ts`, `landscapes.ts`), illustrated grid posters (`circuit.ts`), modular Garage/setup (`garageBrowse.ts`, `garageWorkshop.ts`, `soloSetup.ts`), and modular CSS imported by `shell.css`. | Game, showroom, input, raceSetup |
 | `render/circuitPlanRegistry.ts`, `render/circuitArtRegistry.ts` | Two-layer circuit plugin architecture: Node-safe `CircuitPlanPlugin` district/pruning registry and browser-only lazy-loaded `CircuitArtPlugin` registry (`render/circuits/*Plugin.ts`) preloaded in `Game.prepare()`. | cityPlan, networkCity, cityMotion |
+| `render/racePresentation.ts` | Pure Node-safe shared race presentation timeline (`RacePresentation`) driving deterministic later-lap visual variations across all 8 circuit motion rigs while keeping Lap 1 full landmarks intact. | game/systems/race |
 | `car/models/modelMeta.ts` | Pure-data visual manifest (`CAR_MODEL_META`) co-locating body-kit specs, crew-decal UV panels and plate codes, compile-time exhaustive over `CarModelId`. | none |
 | `meta/garage.ts`, `meta/economy.ts` | `urr.garage.v3` (migrates v1/v2) builds, owned content, cash balance, purchases and race payouts. | car/customization, race events |
 | `meta/catalog.ts`, `meta/settings.ts` | Modes, 3 classes, track/car choices and `urr.settings.v1` graphics/audio/camera preferences. | tracks/registry, car/cars, render |
@@ -205,6 +206,7 @@ Each is emitted once per transition, never every step. `car` is the `CarEntity`;
 | `audio/engineMix.ts` | Pure maths for the sampled engine: rpm crossfade weights, playback rate, on/off-load blend. Node-safe. | none |
 | `audio/engineSamples.ts` | Manifest of the engine loops (file, rpm, on/off load) and their load status. Node-safe data. | none |
 | `audio/raceStage.ts`, `raceMusic.ts`, `raceSfx.ts`, `garageSfx.ts`, `uiSfx.ts`, `roadSounds.ts`, `menuSound.ts`, `nitroSound.ts` | Car voices, spatial mix, reflections, Day/Night race playlist, gameplay SFX, Garage SFX, shell UI/Pause/Results SFX, recorded effects, showroom ambience and nitro envelopes. | Web Audio, audioConfig |
+| `audio/landmarkAudioPlan.ts`, `audio/landmarkAudio.ts` | Node-safe localized landmark audio source definitions, indoor/outdoor enclosure crossfade math, and Web Audio spatial ambience/accent controller for all 8 circuits (owned by `RaceStage`). | DrivingRoute, renderConfig, audioConfig, Web Audio |
 | `audio/AudioEngine.ts` | The Web Audio graph and one-shots: the three engine voices, loads the engine loops. Browser-only. | audioCurves, evCurves, engineMix, engineSamples |
 | `camera/cameraFx.ts`, `render/speedLineCurves.ts` | Pure shake, lag and speed-line maths. Node-safe. | configs |
 | `debug/devTools.ts` | HUD, lil-gui (edits config live), key toggles | the configs |
@@ -371,7 +373,7 @@ Vertical curves now sample at most every 0.25 m as well as satisfying the 0.5 mm
 
 `test/elevationPhysics.test.ts` exercises PhysicsWorld probe/projection agreement every 0.5 m at three lateral offsets, 40 m/s street/bridge traversals, both crossing placements, stale hint recovery, failed projection retention, a y = 4 fall with frozen race progress, the R = 500 crest at actual nitro top speed from three entry phases, walls/piers/underside collision, and the six-car game systems for 30 s followed by restart. Headless and muted browser runs confirm launches over the deliberate jump; E5 behavior is still pending.
 
-Manual cost check: `node scripts/ground-cost.mjs --elevation` times the same `stepCars + senseCars` region as E2, with the ground controller enabled on both routes. On the i7-12700 / Windows 10.0.26300 / Node 24.19.0: 2,000 warm-up + 10,000 measured steps per run in legacy/elevation/elevation/legacy order, 20,000 samples per route. Legacy p50/p95 = 46.6/87.0 microseconds; elevation = 42.9/87.9 microseconds (0.92x/1.01x). Different route lengths and driving/contact states make this a whole-fixture comparison, not isolated probe overhead. Full machine data and final states are emitted to `node_modules/.cache/e4b-ground-cost.json`. Muted browser captures and run details are in `docs/screens/elevation/`.
+Manual cost check: `node scripts/ground-cost.mjs --elevation` times the same `stepCars + senseCars` region as E2, with the ground controller enabled on both routes. On the i7-12700 / Windows 10.0.26300 / Node 24.19.0: 2,000 warm-up + 10,000 measured steps per run in legacy/elevation/elevation/legacy order, 20,000 samples per route. Legacy p50/p95 = 46.6/87.0 microseconds; elevation = 42.9/87.9 microseconds (0.92x/1.01x). Different route lengths and driving/contact states make this a whole-fixture comparison, not isolated probe overhead. Full machine data and final states are emitted to `node_modules/.cache/e4b-ground-cost.json`.
 
 ## Traffic core (T1–T4 on flat routes, T5 on 3D NetworkRoutes)
 
@@ -386,7 +388,7 @@ Node-safe Phase 4 building blocks under `src/traffic/` (decision 0012). `Traffic
 - **Spawning.** Candidates are route distances on a chain; jump ranges (30 m approach, 120 m landing apron) and authored `noTrafficSpawn` ranges are excluded.
 - **AI on network routes.** Two narrow-corner deadlocks surfaced with traffic on the 12 m deck and are fixed on network routes only (flat AI bit-identical): a wreck or a civilian slower than `AI.trafficFunnelStoppedSpeed` alongside no longer triggers the "narrow road ahead, yield" funnel cap, and in the racer-vs-racer funnel rule only the car strictly behind yields.
 
-T5 checks live in `test/trafficDecks.test.ts` and `test/trafficTrace.ts`; `node scripts/traffic-t5.mjs --races | --cost` and `scripts/traffic-t5-browser.mjs` produce [the T5 report](screens/traffic-t5/README.md).
+T5 checks live in `test/trafficDecks.test.ts` and `test/trafficTrace.ts`; `node scripts/traffic-t5.mjs --races | --cost` and `scripts/traffic-t5-browser.mjs` run the race, cost, and browser checks.
 
 - `traffic/trafficConfig.ts`: mutable `TRAFFIC` tuning object (cruise speeds, IDM parameters, density/window/cap, and fixed simulation-side visibility bounds; never reads `CAMERA`).
 - `traffic/laneFollow.ts`: allocation-free lane-centre pursuit targeting, seam wrapping, bend speed limits and persistent directed-lane discovery through `RaceRoute`/`Section` queries only.
@@ -402,7 +404,7 @@ T3's `TrafficObstacle.speedAlong` was already signed. T4 preserves that sign thr
 
 `FlatRoute` reuses each caller's lane array and lane objects across layout changes, allocating records for all authored profiles on the output's first query. Two-way AI primes its three section outputs at construction/reset. Layout identity avoids repeated map lookups, and civilian bend scans resolve invariant edge/traversal metadata once per scan. These changes preserve the sampling arithmetic and prevent taper queries from allocating new lane arrays on the traffic hot path.
 
-T4 checks and measurements live in `test/trafficOncoming.test.ts`, `test/t4Harness.ts`, and `scripts/traffic-t4.mjs`. Run `node scripts/traffic-t4.mjs --races` for seeded race metrics or `--cost` for all seven fixed-step systems at 20/40/80 civilians. Cost cases run in separate Node processes (each uses off/on/on/off order, 2,400 warm-up + 5,000 measured ticks per world), enforcing the unchanged 20-car ceilings. `scripts/traffic-t4-browser.mjs` captures three muted, deliberately staged browser scenes without keyboard/pointer input. See [the T4 acceptance report](screens/traffic-t4/README.md).
+T4 checks and measurements live in `test/trafficOncoming.test.ts`, `test/t4Harness.ts`, and `scripts/traffic-t4.mjs`. Run `node scripts/traffic-t4.mjs --races` for seeded race metrics or `--cost` for all seven fixed-step systems at 20/40/80 civilians. Cost cases run in separate Node processes (each uses off/on/on/off order, 2,400 warm-up + 5,000 measured ticks per world), enforcing the unchanged 20-car ceilings. `scripts/traffic-t4-browser.mjs` captures three muted, deliberately staged browser scenes without keyboard/pointer input.
 
 ## Key data shapes
 
