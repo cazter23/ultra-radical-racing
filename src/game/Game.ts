@@ -130,7 +130,18 @@ function buildRoad(scene: THREE.Scene, id: string) {
 
 export type OnlineSession = HostSession | ClientSession;
 
+export interface ModeFrameContext {
+  readonly setup: RaceSetup;
+  readonly world: World<Car>;
+  readonly bus: EventBus<GameEvents>;
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+}
+
+export type ModeFrameSystemsFactory = (ctx: ModeFrameContext) => System[];
+
 interface FrameSystemsArgs {
+  setup: RaceSetup;
   world: World<Car>;
   bus: EventBus<GameEvents>;
   scene: THREE.Scene;
@@ -145,18 +156,20 @@ interface FrameSystemsArgs {
   overlaySystem: System;
   includeScreenFx: boolean;
   netSession?: OnlineSession;
+  createModeFrameSystems?: ModeFrameSystemsFactory;
 }
 
 /**
  * Shared frame-system pipeline for single-player, online, and splitscreen races.
  * Preserves exact per-frame system order: visuals → city motion → crowd → camera(s) →
  * nitro FX → wind FX → driving FX → speed lines → screen FX (SP) → bloom kick → audio →
- * rumble(s) → HUD → race HUD → overlay → render.
+ * rumble(s) → HUD → race HUD → overlay → mode frame systems → render.
  */
 function buildFrameSystems(args: FrameSystemsArgs): { frameSystems: System[]; draw: System } {
   const {
-    world, bus, scene, fx, camera, cameraSystems, sound, rumbleSystems,
+    setup, world, bus, scene, fx, camera, cameraSystems, sound, rumbleSystems,
     dev, autopilot, createRaceHud, overlaySystem, includeScreenFx, netSession,
+    createModeFrameSystems,
   } = args;
   const drivingFx = drivingFxSystem(world, bus, scene, camera);
   const draw = renderSystem(fx, scene, world.player.vis.root);
@@ -177,6 +190,7 @@ function buildFrameSystems(args: FrameSystemsArgs): { frameSystems: System[]; dr
     hudSystem(world, dev, autopilot),
     createRaceHud(),
     overlaySystem,
+    ...(createModeFrameSystems ? createModeFrameSystems({ setup, world, bus, scene, camera }) : []),
     draw,
   ];
   return { frameSystems, draw };
@@ -219,6 +233,7 @@ export class Game {
     yieldFrame: () => Promise<void>,
     onStage?: (stage: 'road' | 'environment' | 'grid') => void,
     netSession?: OnlineSession,
+    createModeFrameSystems?: ModeFrameSystemsFactory,
   ) {
     const scene = new THREE.Scene();
     const configSnapshot = snapshotRuntimeConfig();
@@ -241,7 +256,7 @@ export class Game {
       buildEnvironment(scene, track);
       await yieldFrame();
       onStage?.('grid');
-      return new Game(renderer, scene, setup, pad, track, netSession, configSnapshot);
+      return new Game(renderer, scene, setup, pad, track, netSession, configSnapshot, createModeFrameSystems);
     } catch (error) {
       restoreRuntimeConfig(configSnapshot);
       setTrackMaterialRefs(null);
@@ -269,7 +284,8 @@ export class Game {
   }
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setup: RaceSetup = defaultRaceSetup(),
-    padIndex?: number, prepared?: DrivingRoute, netSession?: OnlineSession, preparedConfig?: RuntimeConfigSnapshot) {
+    padIndex?: number, prepared?: DrivingRoute, netSession?: OnlineSession, preparedConfig?: RuntimeConfigSnapshot,
+    createModeFrameSystems?: ModeFrameSystemsFactory) {
     this.setup = setup;
     this.scene = scene;
     this.netSession = netSession;
@@ -371,6 +387,7 @@ export class Game {
         const cam = cameraSystem(world, this.bus, camera);
         if (!new URLSearchParams(location.search).has('mute')) this.sound = audioSystem(world, this.bus, kb, input, { look: setup.look ?? 'night', seed: setup.seed });
         ({ frameSystems: this.frameSystems, draw: this.draw } = buildFrameSystems({
+          setup,
           world,
           bus: this.bus,
           scene,
@@ -385,6 +402,7 @@ export class Game {
           overlaySystem: overlay.system,
           includeScreenFx: true,
           netSession,
+          createModeFrameSystems,
         }));
 
         kb.onPress('KeyR', () => {
@@ -456,6 +474,7 @@ export class Game {
           accent: PLAYER_ACCENTS[idx % PLAYER_ACCENTS.length],
         }));
         ({ frameSystems: this.frameSystems, draw: this.draw } = buildFrameSystems({
+          setup,
           world,
           bus: this.bus,
           scene,
@@ -469,6 +488,7 @@ export class Game {
           createRaceHud: () => splitRaceHudSystem(world, this.bus, hudViewports),
           overlaySystem: overlay.system,
           includeScreenFx: false,
+          createModeFrameSystems,
         }));
         for (const car of world.cars) car.syncVisual(1, 0, 0);
         cams.forEach((c, idx) => c.chase.snap(world.players[idx]));

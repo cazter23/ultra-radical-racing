@@ -254,7 +254,21 @@ describe('C8 Milestone 2: Kazan Steelworks & Quarry dusk art kit, clearances, mo
     for (const low of [false, true]) {
       const group = new THREE.Group();
       const rig = createKazanMotionRig(group, route, low);
-      expect(group.children.length).toBe(low ? 6 : 7);
+      expect(group.children.length).toBeGreaterThanOrEqual(low ? 6 : 7);
+      const expectedRigNames = [
+        'Kazan Ore Conveyor Buckets',
+        'Kazan Slag Tunnel Exhaust Fans',
+        'Kazan Blast Furnace Flare Beacons',
+        'Kazan Furnace Ladle Sparks',
+        'Kazan Furnace Hearth Door',
+        'Kazan Furnace Opening Glow',
+        // Steam vents are the High-only child (thinning on Low).
+        ...(!low ? ['Kazan Furnace Steam Vents'] : []),
+      ];
+      for (const name of expectedRigNames) {
+        expect(group.getObjectByName(name), `${name} (${low ? 'low' : 'high'})`).toBeDefined();
+      }
+      if (low) expect(group.getObjectByName('Kazan Furnace Steam Vents')).toBeUndefined();
       const sparks = group.children.find(c => c.name === 'Kazan Furnace Ladle Sparks') as THREE.InstancedMesh;
       expect(sparks).toBeDefined();
       expect(sparks.userData.disposeMaterial).toBe(true);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubCanvas } from './canvasStub';
 import { RENDER } from '../src/render/renderConfig';
 import { TRACKS } from '../src/tracks/registry';
 import { NetworkRoute } from '../src/track/NetworkRoute';
@@ -9,20 +10,6 @@ import { MARKING_THEME_SPECS } from '../src/track/roadSurfaceThemes';
 import { refreshTrackMaterials } from '../src/track/streetStyle';
 import { planNetworkCity } from '../src/render/cityPlan';
 import { createNetworkDecor, DrivableLookup } from '../src/render/networkDecor';
-
-function stubCanvas() {
-  const context = {
-    fillStyle: '#000',
-    strokeStyle: '#000',
-    lineWidth: 1,
-    fillRect() {},
-    beginPath() {},
-    moveTo() {},
-    lineTo() {},
-    stroke() {},
-  };
-  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => context }) });
-}
 
 describe('Track Identity Phase 2: road paint dialects, cat-eyes, jump chevrons & split-gore attenuators', () => {
   const savedRender = { ...RENDER };

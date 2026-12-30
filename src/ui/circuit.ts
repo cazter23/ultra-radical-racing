@@ -1,5 +1,5 @@
 import { CIRCUIT_UI_META, getCircuitUiMeta } from './circuitMeta';
-import { getCar, ROSTER } from '../car/cars';
+import { getCar, ROSTER, type RosterCarId } from '../car/cars';
 import { resolveLoadout } from '../car/customization';
 import { entrantPaint, type RaceSetup } from '../game/raceSetup';
 import { NetworkRoute } from '../track/NetworkRoute';
@@ -209,7 +209,7 @@ export const CAR_ROOF_PATHS: Readonly<Record<string, string>> = {
   'sirocco':'L48 8H63L85 15H92L95 13',
   'velune-45':'L38 7Q58 4 82 14H90V11L95 12',
   'helios-9':'L41 8H54L69 10L86 6L95 5V9L94 15',
-};
+} satisfies Record<RosterCarId, string>;
 const hex = (n:number) => '#' + n.toString(16).padStart(6,'0');
 
 /** Paint-tinted side-profile SVG for any roster car (reused by loading grid and splitscreen bays). */

@@ -1,5 +1,5 @@
 // Data shared by the headless planner and the city emitters. Read live sliders at build time.
-import type { DistrictPass, NetworkRouteDefinition } from '../track/route';
+import type { DistrictPass, DistrictPasses, NetworkRouteDefinition } from '../track/route';
 import { originalCityPasses, originalDistrictPasses } from '../tracks/registry';
 import type { DistrictKind } from './buildingPrefabs';
 import { RENDER } from './renderConfig';
@@ -62,40 +62,32 @@ const PASS_DISTRICT = {
 export const DISTRICT_PASSES = Object.keys(PASS_DISTRICT) as DistrictPass[];
 export { SHINKAI_DISTRICT_PASSES as REBUILT_EDGES } from '../tracks/registry';
 
-let activePasses = originalDistrictPasses;
-
-/** District pass helpers receive edge IDs. Bind them to the route during synchronous planning. */
-export function withDistrictPasses<T>(definition: NetworkRouteDefinition, plan: () => T): T {
+/** Pure pass table for a route: Shinkai's authored passes plus per-edge district tags. */
+export function resolveDistrictPasses(definition: NetworkRouteDefinition): ReadonlyMap<string, DistrictPasses> {
   const passes = new Map(originalCityPasses(definition));
   for (const edge of definition.edges) {
     const tags = edge.districtPass;
     if (tags) passes.set(edge.id, typeof tags === 'string' ? { [tags]: true } : tags);
   }
-  const previous = activePasses;
-  activePasses = passes;
-  try {
-    return plan();
-  } finally {
-    activePasses = previous;
-  }
+  return passes;
 }
 
-export function edgeHasPass(id: string, pass: DistrictPass, remaining = 0): boolean {
-  const limit = activePasses.get(id)?.[pass];
+export function edgeHasPass(id: string, pass: DistrictPass, remaining = 0, passes: ReadonlyMap<string, DistrictPasses> = originalDistrictPasses): boolean {
+  const limit = passes.get(id)?.[pass];
   return limit === true || (limit !== undefined && remaining <= limit);
 }
 
-export function rebuiltPass(id: string, remaining = 0) {
-  return DISTRICT_PASSES.find(pass => edgeHasPass(id, pass, remaining));
+export function rebuiltPass(id: string, remaining = 0, passes: ReadonlyMap<string, DistrictPasses> = originalDistrictPasses) {
+  return DISTRICT_PASSES.find(pass => edgeHasPass(id, pass, remaining, passes));
 }
 
-export function rebuiltDistrict(id: string, remaining = 0) {
-  const pass = rebuiltPass(id, remaining);
+export function rebuiltDistrict(id: string, remaining = 0, passes: ReadonlyMap<string, DistrictPasses> = originalDistrictPasses) {
+  const pass = rebuiltPass(id, remaining, passes);
   return pass && PASS_DISTRICT[pass];
 }
 
-export function isShoppingStreet(edgeId: string, district?: DistrictKind) {
-  return (district === undefined || district === 'commercial') && edgeHasPass(edgeId, 'akiba');
+export function isShoppingStreet(edgeId: string, district?: DistrictKind, passes: ReadonlyMap<string, DistrictPasses> = originalDistrictPasses) {
+  return (district === undefined || district === 'commercial') && edgeHasPass(edgeId, 'akiba', 0, passes);
 }
 
 // Board width as a fraction of the frontage, height and projection in metres.

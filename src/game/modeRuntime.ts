@@ -1,13 +1,19 @@
 // Node-safe game mode runtime registry: attaches mode-specific fixed-step systems
 // (e.g., future Time Trial / Challenges) without branching in stepSystems.ts.
 import type { GameBus } from './events';
-import type { RaceMode, RaceSetup } from './raceSetup';
+import type { RaceMode } from './raceSetup';
+import type { StepRaceOptions } from './stepSystems';
 import type { System } from './system';
+import type { RaceOptions } from './systems/race';
 import type { World } from './world';
+
+export type ModeStepOptions = StepRaceOptions;
 
 export interface ModeSimPlugin {
   readonly id: string;
-  createStepSystems(world: World, bus: GameBus, setup: Pick<RaceSetup, 'mode'>): System[];
+  /** Optional override for `raceSystem` options (e.g. countdown or custom lap rules). */
+  raceOptions?(opts: StepRaceOptions | undefined): RaceOptions | undefined;
+  createStepSystems(world: World, bus: GameBus, opts: StepRaceOptions | undefined): System[];
 }
 
 export const MODE_SIM_PLUGINS: Readonly<Record<RaceMode, ModeSimPlugin>> = {
@@ -26,11 +32,17 @@ export function getModeSimPlugin(id: string): ModeSimPlugin | undefined {
   return Object.hasOwn(MODE_SIM_PLUGINS, id) ? MODE_SIM_PLUGINS[id as RaceMode] : undefined;
 }
 
+export function resolveModeRaceOptions(opts?: StepRaceOptions): RaceOptions | undefined {
+  const modeId = resolveRaceMode(opts ?? {});
+  const plugin = getModeSimPlugin(modeId);
+  return plugin?.raceOptions ? plugin.raceOptions(opts) : opts;
+}
+
 export function createModeStepSystems(
   world: World,
   bus: GameBus,
-  setup: { mode?: RaceMode },
+  opts?: StepRaceOptions,
 ): System[] {
-  const modeId = resolveRaceMode(setup);
-  return getModeSimPlugin(modeId)?.createStepSystems(world, bus, { mode: modeId }) ?? [];
+  const modeId = resolveRaceMode(opts ?? {});
+  return getModeSimPlugin(modeId)?.createStepSystems(world, bus, opts) ?? [];
 }

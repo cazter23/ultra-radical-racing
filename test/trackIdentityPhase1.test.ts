@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubCanvas } from './canvasStub';
 import { RENDER } from '../src/render/renderConfig';
 import { TRACKS } from '../src/tracks/registry';
 import { NetworkRoute } from '../src/track/NetworkRoute';
@@ -7,23 +8,6 @@ import { buildNetworkCityMesh } from '../src/track/networkCityMesh';
 import { defaultRoadThemeFor, type RoadSurfaceTheme } from '../src/track/route';
 import { WET_SURFACE_SPECS } from '../src/track/roadSurfaceThemes';
 import { createKerbTexture, createRoadTexture, createStreetMaterials, refreshTrackMaterials } from '../src/track/streetStyle';
-
-function stubCanvas() {
-  const fills: string[] = [];
-  const context = {
-    set fillStyle(v: string) { fills.push(v); },
-    get fillStyle() { return fills[fills.length - 1] ?? '#000'; },
-    strokeStyle: '#000',
-    lineWidth: 1,
-    fillRect() {},
-    beginPath() {},
-    moveTo() {},
-    lineTo() {},
-    stroke() {},
-  };
-  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => context }) });
-  return fills;
-}
 
 describe('Track Identity Phase 1: per-circuit road surfaces, wet palettes, kerbs & edge overlays', () => {
   const savedRender = { ...RENDER };

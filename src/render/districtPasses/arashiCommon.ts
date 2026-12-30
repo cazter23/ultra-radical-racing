@@ -1,7 +1,8 @@
 // Shared Node-safe visual palette, PBR finishes, water polygons, landmark anchors, and road/water
 // clearance helpers for Arashi Dam & Canyon (`c4-arashi-dam`).
 import type { NetworkRoute } from '../../track/NetworkRoute';
-import { edgeFrame, polygonSignedDistance, type PlanFrame } from '../cityPlanning';
+import { edgeFrame, type PlanFrame } from '../cityPlanning';
+import { headingOf, isClearOfAllEdges, polyClearance, sinHash } from '../circuitClearance';
 import type { Harbour } from '../harbourArt';
 
 /** Dusk twilight volcanic-gorge, weathered concrete arch dam, warm sodium & restrained cyan palette. */
@@ -137,47 +138,8 @@ export const ARASHI_GORGE_RIVER_POLY: readonly (readonly [number, number])[] = [
 ] as const;
 
 /** Deterministic local hash in [0, 1) — never touches shared city RNG streams. */
-export function arashiHash(a: number, b: number, salt = 0): number {
-  const s = Math.sin(a * 12.9898 + b * 78.233 + salt * 37.719) * 43758.5453;
-  return s - Math.floor(s);
-}
-
-/** Plan heading (THREE rotation.y convention: local +Z = (sin yaw, cos yaw)). */
-export function headingOf(tx: number, tz: number): number {
-  return Math.atan2(tx, tz);
-}
-
-/** Signed distance outside a closed XZ polygon (> 0 outside, < 0 inside). */
-export function polyClearance(poly: readonly (readonly [number, number])[], x: number, z: number): number {
-  const xs = new Float64Array(poly.length);
-  const zs = new Float64Array(poly.length);
-  for (let i = 0; i < poly.length; i++) {
-    xs[i] = poly[i][0];
-    zs[i] = poly[i][1];
-  }
-  return polygonSignedDistance(xs, zs, x, z);
-}
-
-/** Checks whether `(x, z)` maintains at least `margin` metres outside every compiled road ribbon/barrier. */
-export function isClearOfAllEdges(route: NetworkRoute, x: number, z: number, margin = 2.0): boolean {
-  for (const e of route.compiledEdges) {
-    for (let i = 0; i < e.sampleCount - 1; i++) {
-      const ax = e.px[i], az = e.pz[i];
-      const bx = e.px[i + 1], bz = e.pz[i + 1];
-      const dx = bx - ax, dz = bz - az;
-      const len = Math.hypot(dx, dz) || 1;
-      const tx = dx / len, tz = dz / len;
-      const px = x - ax, pz = z - az;
-      const along = px * tx + pz * tz;
-      if (along < -margin || along > len + margin) continue;
-      const lat = -px * tz + pz * tx;
-      const lo = Math.abs(e.leftRibbonOffsets[i]);
-      const ro = Math.abs(e.rightRibbonOffsets[i]);
-      if (lat > -(lo + margin) && lat < ro + margin) return false;
-    }
-  }
-  return true;
-}
+export const arashiHash = sinHash;
+export { headingOf, isClearOfAllEdges, polyClearance };
 
 /** True 3D tunnel frames for `damTunnelWest` covered rock-bored section (`u = 14..len-14`). */
 export function arashiTunnelWestFrames(route: NetworkRoute): PlanFrame[] {

@@ -10,7 +10,7 @@ import {
 
 export function shoppingAt(ctx: Ctx, x: number, z: number) {
   const near = ctx.roads.nearest(x, z, 80);
-  return !!near && isShoppingStreet(ctx.route.compiledEdges[near.edge].id, districtAt(ctx, x, z, near));
+  return !!near && isShoppingStreet(ctx.route.compiledEdges[near.edge].id, districtAt(ctx, x, z, near), ctx.passes);
 }
 
 const shops = DISTRICTS.commercial;
@@ -150,7 +150,7 @@ export function akibaPlot(ctx: Ctx, b: PlannedBuilding): PlannedBuilding[] {
   const near = ctx.roads.nearest(b.cx, b.cz, 650);
   if (!near) return [b];
   const e = ctx.route.compiledEdges[near.edge];
-  if (!isShoppingStreet(e.id, e.definition.district)) return [b];
+  if (!isShoppingStreet(e.id, e.definition.district, ctx.passes)) return [b];
 
   // Include the near side of a large plot. Keep the distant continuation of the two
   // sightlines low too, without changing the downtown cluster or authored landmarks.

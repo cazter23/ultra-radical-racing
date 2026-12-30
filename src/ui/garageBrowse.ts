@@ -387,6 +387,9 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
           }
         };
         b.id = car.id;
+        b.style.setProperty('--brand', car.ui.brand);
+        b.style.setProperty('--angle', car.ui.angle);
+        b.classList.toggle('compact-name', Boolean(car.ui.compactName));
         const make = MARQUES[car.id];
         if (make) {
           const parts = car.name.toUpperCase().split(/\s+/);

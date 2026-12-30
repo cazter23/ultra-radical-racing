@@ -1,3 +1,5 @@
+import type { RosterCarId } from '../car/cars';
+
 // Three-quarter drawings share the wheel perspective and rocker line. The roof,
 // glass, fascia and aero are separate plates for each car. Paint is a CSS ink.
 const plates = {
@@ -136,7 +138,7 @@ const plates = {
     mouth:'M384 166L432 178L548 148L556 168L528 188L416 212Z',
     wing:'M8 86L24 38L164 26L180 42L60 46L44 86Z', spokes:9,
   },
-};
+} satisfies Record<RosterCarId, { roof: string; quarter: string; glass: string; hood: string; lamps: string; mouth: string; wing: string; spokes: number }>;
 
 function wheel(x:number, y:number, scale:number, count:number) {
   const spokes = Array.from({length:count},(_,i)=>

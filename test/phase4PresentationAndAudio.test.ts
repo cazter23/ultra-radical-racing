@@ -35,7 +35,8 @@ import { SAKURAGI_CANAL_TRACK } from '../src/track/sakuragiCanalDef';
 import { SHINKAI_BAY_TRACK } from '../src/track/shinkaiBayDef';
 import { TATSUMI_WANGAN_TRACK } from '../src/track/tatsumiWanganDef';
 import { YOTSUBA_METRO_TRACK } from '../src/track/yotsubaMetroDef';
-import type { CityDecorator } from '../src/track/route';
+import { resolvedCityDecorator, type CityDecorator } from '../src/track/route';
+import { TRACKS } from '../src/tracks/registry';
 
 const disposables: { dispose(): void }[] = [];
 afterEach(() => {
@@ -342,6 +343,16 @@ describe('Phase 4 localized landmark audio & indoor/outdoor crossfade', () => {
     expect(hasBed('tatsumi-wangan', 'wind') && hasBed('tatsumi-wangan', 'aircraft')).toBe(true);
     expect(hasAccent('sakuragi-canal', 'tramBell') && hasBed('sakuragi-canal', 'crowd')).toBe(true);
     expect(hasAccent('kazan-steelworks', 'steamHiss') && hasBed('kazan-steelworks', 'machinery')).toBe(true);
+  });
+
+  it('resolves a cityDecorator and landmark sources for every selectable track', () => {
+    for (const track of TRACKS.filter(t => t.selectable)) {
+      const route = track.build();
+      expect(route).toBeInstanceOf(NetworkRoute);
+      const decorator = resolvedCityDecorator((route as NetworkRoute).definition);
+      expect(decorator, `${track.id} missing cityDecorator`).toBeDefined();
+      expect(landmarksForCircuit(decorator).length, `${track.id} has no landmark audio`).toBeGreaterThan(0);
+    }
   });
 
   it('follows AGENTS.md right-hand stereo pan convention and smooth attenuation/ducking', () => {

@@ -4,6 +4,14 @@ import { createSection } from '../track/route';
 import { GROUND_MAX_Y, type NetworkCityPlan, type PlanFrame } from './cityPlanning';
 import { Harbour, harbourMesh } from './harbourArt';
 import type { DecorProp, NetworkDecorPlan } from './networkDecor';
+import {
+  TUNNEL_WAVE_K,
+  TUNNEL_WAVE_OMEGA,
+  tunnelSequenceIntensity,
+  tunnelSequencePhase,
+} from './tunnelLighting';
+
+export { TUNNEL_WAVE_K, TUNNEL_WAVE_OMEGA, tunnelSequenceIntensity, tunnelSequencePhase };
 
 const darkSteel = 0x1e2836;
 const midSteel = 0x3b4a5e;
@@ -15,17 +23,6 @@ const warmWhiteHex = 0xffeed0;
 const amberHex = 0xffb032;
 /** HDR gain for vertex-coloured LEDs (see ledMat). */
 const LED_HDR = 3;
-
-export const TUNNEL_WAVE_K = 0.28;
-export const TUNNEL_WAVE_OMEGA = 6.5;
-
-export function tunnelSequencePhase(x: number, time: number, startX: number, dirX: number) {
-  return (x - startX) * dirX * TUNNEL_WAVE_K - time * TUNNEL_WAVE_OMEGA;
-}
-
-export function tunnelSequenceIntensity(x: number, time: number, startX: number, dirX: number) {
-  return 0.5 + 0.5 * Math.cos(tunnelSequencePhase(x, time, startX, dirX));
-}
 
 export function upgradedUtilityIndices(decorPlan: NetworkDecorPlan): Set<number> {
   const indices = new Set<number>();

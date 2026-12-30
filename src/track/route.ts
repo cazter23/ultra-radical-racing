@@ -123,11 +123,11 @@ export function defaultRoadThemeFor(decorator?: CityDecorator): RoadSurfaceTheme
   }
 }
 
-/** Resolves the effective CityDecorator on a NetworkRouteDefinition (including Shinkai Bay's implicit startArea). */
+/** Resolves the effective CityDecorator on a NetworkRouteDefinition. */
 export function resolvedCityDecorator(
-  def: Pick<NetworkRouteDefinition, 'cityDecorator' | 'startArea'>,
+  def: Pick<NetworkRouteDefinition, 'cityDecorator'>,
 ): CityDecorator | undefined {
-  return def.cityDecorator ?? (def.startArea ? 'shinkai-bay' : undefined);
+  return def.cityDecorator;
 }
 
 export function defaultBarrierThemeFor(decorator?: CityDecorator): BarrierTheme {

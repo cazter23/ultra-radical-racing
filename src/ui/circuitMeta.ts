@@ -7,6 +7,7 @@ import { kuroganePrint } from './kuroganePrint';
 import { racePrint } from './racePrint';
 import { sakuragiPrint } from './sakuragiPrint';
 import { tatsumiPrint } from './tatsumiPrint';
+import { bay, canal, dam, downtown, freight, metro, renderLandscape, ridge, steel } from './landscapes';
 
 export interface CircuitLayoutData {
   readonly edges: ReadonlyMap<string, number>;
@@ -52,6 +53,7 @@ export interface CircuitUiMeta {
   readonly titleMark?: CircuitTitleMark;
   readonly wordmark: CircuitWordmarkMeta;
   readonly printSvg: (look: LookPresetId) => string;
+  readonly landscapeSvg: (look: LookPresetId) => string;
   readonly atlas: CircuitAtlasMeta;
   readonly tips: readonly string[];
   readonly resultHeadlines: readonly [win: string, podium: string, finish: string];
@@ -74,6 +76,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
       lines: ['Shinkai', 'Bay'],
     },
     printSvg: racePrint,
+    landscapeSvg: look => renderLandscape(downtown, look),
     atlas: {
       code: 'C1',
       aria: 'Shinkai Bay driving direction and districts',
@@ -111,6 +114,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
       lines: ['Kurogane', 'Ridge'],
     },
     printSvg: kuroganePrint,
+    landscapeSvg: look => renderLandscape(ridge, look),
     atlas: {
       code: 'C2',
       aria: 'Kurogane Ridge driving direction and sectors',
@@ -161,6 +165,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
       lines: ['Minato', 'Freight & Interchange'],
     },
     printSvg: minatoPrint,
+    landscapeSvg: look => renderLandscape(freight, look),
     atlas: {
       code: 'C3',
       aria: 'Minato Freight & Interchange driving direction and sectors',
@@ -209,6 +214,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
       lines: ['Arashi', 'Dam & Canyon'],
     },
     printSvg: arashiPrint,
+    landscapeSvg: look => renderLandscape(dam, look),
     atlas: {
       code: 'C4',
       aria: 'Arashi Dam & Canyon driving direction and sectors',
@@ -257,6 +263,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
       lines: ['Yotsuba', 'Metro Circuit'],
     },
     printSvg: yotsubaPrint,
+    landscapeSvg: look => renderLandscape(metro, look),
     atlas: {
       code: 'C5',
       aria: 'Yotsuba Metro Circuit driving direction and sectors',
@@ -309,6 +316,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
       lines: ['Tatsumi', 'Wangan Loop'],
     },
     printSvg: tatsumiPrint,
+    landscapeSvg: look => renderLandscape(bay, look),
     atlas: {
       code: 'C6',
       aria: 'Tatsumi Wangan Loop driving direction and sectors',
@@ -359,6 +367,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
       lines: ['Sakuragi', 'Old Town & Canal'],
     },
     printSvg: sakuragiPrint,
+    landscapeSvg: look => renderLandscape(canal, look),
     atlas: {
       code: 'C7',
       aria: 'Sakuragi Old Town & Canal driving direction and sectors',
@@ -407,6 +416,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
       lines: ['Kazan', 'Steelworks & Quarry'],
     },
     printSvg: kazanPrint,
+    landscapeSvg: look => renderLandscape(steel, look),
     atlas: {
       code: 'C8',
       aria: 'Kazan Steelworks & Quarry driving direction and sectors',

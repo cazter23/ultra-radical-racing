@@ -445,6 +445,7 @@ export const SHINKAI_BAY_TRACK: NetworkRouteDefinition = {
   profiles: PROFILES,
   visualOnlyStructures: true,
   presentation: 'city',
+  cityDecorator: 'shinkai-bay',
   strictRaceArrows: true,
   junctionSignVariants: {
     J1: { primary: 4 },

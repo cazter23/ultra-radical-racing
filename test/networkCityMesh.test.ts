@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubCanvas } from './canvasStub';
 import { RENDER } from '../src/render/renderConfig';
 import { ELEVATION_TRACK } from '../src/track/elevationTrackDef';
 import { JUNCTION_TRACK } from '../src/track/junctionTrackDef';
@@ -27,11 +28,6 @@ const STREET_LAYER_NAMES = new Set([
   'network-soundwall-glass',
   'network-soundwall-posts',
 ]);
-
-function stubCanvas() {
-  const context = { fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {} };
-  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => context }) });
-}
 
 function countDrawCallsAndTris(root: THREE.Object3D) {
   let totalDraws = 0;

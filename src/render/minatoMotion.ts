@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { NetworkRoute } from '../track/NetworkRoute';
 import { craneTrolleyGeometry, Harbour } from './harbourArt';
+import { compilePolyline, samplePolylineInto } from './motionPath';
 import { laterLapFactor, type RacePresentation } from './racePresentation';
 import type { TransitRig } from './transitArt';
 import {
@@ -19,39 +20,6 @@ import {
   MINATO_TUG_PATH,
 } from './districtPasses/minatoCommon';
 import { computeJumpStraddleCrane } from './districtPasses/minatoScenes';
-
-interface PathSample {
-  segs: { x0: number; y0: number; z0: number; dx: number; dy: number; dz: number; len: number; dStart: number }[];
-  total: number;
-}
-
-function compilePath(pts: readonly (readonly [number, number, number])[]): PathSample {
-  const segs: PathSample['segs'] = [];
-  let total = 0;
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const [x0, y0, z0] = pts[i];
-    const [x1, y1, z1] = pts[i + 1];
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const dz = z1 - z0;
-    const len = Math.hypot(dx, dy, dz) || 1;
-    segs.push({ x0, y0, z0, dx, dy, dz, len, dStart: total });
-    total += len;
-  }
-  return { segs, total };
-}
-
-function samplePolylineInto(path: PathSample, dist: number, outPos: THREE.Vector3): number {
-  const d = Math.max(0, Math.min(path.total, dist));
-  for (const s of path.segs) {
-    if (d <= s.dStart + s.len || s === path.segs[path.segs.length - 1]) {
-      const f = (d - s.dStart) / s.len;
-      outPos.set(s.x0 + s.dx * f, s.y0 + s.dy * f, s.z0 + s.dz * f);
-      return Math.atan2(s.dx, s.dz);
-    }
-  }
-  return 0;
-}
 
 function buildFreightLocoGeo(): THREE.BufferGeometry {
   const h = new Harbour();
@@ -223,7 +191,7 @@ export function createMinatoMotionRig(group: THREE.Group, route: NetworkRoute, l
   }
 
   // 2. Harbour Tugboat crossing the recessed barge slip right below S5 Container Quay jump at t ~ 34-39 s
-  const tugPath = compilePath(MINATO_TUG_PATH);
+  const tugPath = compilePolyline(MINATO_TUG_PATH);
   const tugGeo = buildTugboatGeo(low);
   const tugMesh = new THREE.Mesh(tugGeo, sharedMat);
   tugMesh.name = 'Minato Harbour Tugboat';
@@ -241,7 +209,7 @@ export function createMinatoMotionRig(group: THREE.Group, route: NetworkRoute, l
   group.add(radarMesh);
 
   // 4. Freight Locomotive + Container Flatcars creeping along the parallel S3 rail siding (t ~ 20-24 s)
-  const railPath = compilePath(MINATO_RAIL_SIDING_PATH);
+  const railPath = compilePolyline(MINATO_RAIL_SIDING_PATH);
   const locoGeo = buildFreightLocoGeo();
   const carColors = [P.cargoOchre, P.cargoRust, P.cargoTeal] as const;
   const flatGeos = (low ? carColors.slice(0, 2) : carColors).map(c => buildFlatcarGeo(c));
@@ -265,7 +233,7 @@ export function createMinatoMotionRig(group: THREE.Group, route: NetworkRoute, l
   });
 
   // 5. Departing coastal container feeder ship in open South Harbour channel (holds berth on Lap 1, steams seaward on Lap 2+)
-  const departPath = compilePath(MINATO_DEPART_SHIP_PATH);
+  const departPath = compilePolyline(MINATO_DEPART_SHIP_PATH);
   const departShip = new THREE.Mesh(buildDepartingShipGeo(low), sharedMat);
   departShip.name = 'Minato Departing Ship';
   departShip.frustumCulled = false;

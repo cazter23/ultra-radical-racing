@@ -4,6 +4,7 @@
 import type { Car } from '../car/Car';
 import type { World } from '../game/world';
 import { RENDER } from '../render/renderConfig';
+import { resolvedCityDecorator } from '../track/route';
 import { AUDIO } from './audioConfig';
 import {
   ALL_BED_KINDS,
@@ -63,7 +64,7 @@ export class LandmarkAudio {
     private readonly brown: AudioBuffer,
     private readonly pink: AudioBuffer,
   ) {
-    this.decorator = 'definition' in world.track ? world.track.definition.cityDecorator : undefined;
+    this.decorator = 'definition' in world.track ? resolvedCityDecorator(world.track.definition) : undefined;
     this.sources = landmarksForCircuit(this.decorator);
     if (!this.sources.length) return;
 

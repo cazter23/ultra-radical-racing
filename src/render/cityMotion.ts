@@ -7,16 +7,15 @@ import type { World } from '../game/world';
 import type { CityDecorator, StartArea } from '../track/route';
 import type { NetworkRoute } from '../track/NetworkRoute';
 import type { NetworkCityPlan, PlanFrame } from './cityPlanning';
-import { createShinkaiCityActivity, type CityActivityRig } from './cityActivity';
+import type { CityActivityRig } from './cityActivity';
 import { getLoadedCircuitArtPlugin, type CircuitArtPlugin } from './circuitArtRegistry';
 import {
   createRacePresentation,
   sampleRacePresentationInto,
 } from './racePresentation';
-import { expresswayInfrastructure, tunnelSequenceIntensity } from './smartInfrastructure';
 import { gridLights, gridSignal, type StartPose } from './startFestival';
-import { createShinkaiTransitRig, type TransitRig } from './transitArt';
-import { sampleTunnelLight, type TunnelLightSample } from './tunnelLighting';
+import type { TransitRig } from './transitArt';
+import { sampleTunnelLight, tunnelSequenceIntensity, type TunnelLightSample } from './tunnelLighting';
 
 interface TunnelWave {
   update(time: number): void;
@@ -137,22 +136,27 @@ export function cityMotion(
   };
   group.add(state.lights.mesh);
   const { decorator, area, waterY = -1.8, skywayEdgeId, route } = options;
-  const shinkai = decorator === 'shinkai-bay';
   const plugin = options.artPlugin ?? getLoadedCircuitArtPlugin(decorator);
-  if (shinkai) {
-    state.transit = createShinkaiTransitRig(group, plan, low, skywayEdgeId);
-    if (!low) state.activity = createShinkaiCityActivity(group, plan, state.clock, area, start.z, waterY);
-  } else if (plugin && route) {
-    if (plugin.createMotionRig) state.transit = plugin.createMotionRig(group, route, low);
+  if (plugin) {
+    if (plugin.createMotionRig && route) {
+      state.transit = plugin.createMotionRig(group, route, low, { plan, skywayEdgeId });
+    }
+    if (plugin.createActivityRig && !low) {
+      state.activity = plugin.createActivityRig(group, plan, state.clock, area, start.z, waterY, low);
+    }
     if (plugin.warmTunnelLighting) state.tunnelWarm = true;
-    const extraFrames = plugin.extraTunnelFrames?.(route);
+    const extraFrames = route ? plugin.extraTunnelFrames?.(route) : undefined;
     if (extraFrames && extraFrames.length >= 2) tunnelWaves.push(tunnelWave(group, extraFrames, low, false));
   }
   for (const tunnel of plan.tunnels) {
     if (!tunnel.authored || tunnel.frames.length < 2) continue;
-    if (shinkai && tunnel.edgeId === skywayEdgeId && !state.tunnel) {
+    if (
+      plugin?.setupExpresswayTunnel
+      && tunnel.edgeId === skywayEdgeId
+      && !state.tunnel
+      && plugin.setupExpresswayTunnel(group, tunnel.frames, state.clock, low)
+    ) {
       state.tunnel = tunnel.frames;
-      expresswayInfrastructure(group, tunnel.frames, state.clock, low);
     } else {
       tunnelWaves.push(tunnelWave(group, tunnel.frames, low, !tunnel.customLights));
     }

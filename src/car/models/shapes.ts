@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { BodyKitStyle, WingStyle } from '../customization';
+import type { CarModelId } from './modelMeta';
 import { applyBodyKit } from './bodyKits';
 import { mapPanels, plateCode } from './crewDecals';
 import { kanjoHatch, rallySedan, solsticeGt } from './extraShapes';
@@ -12,7 +13,7 @@ import { box, profile, merge, newParts, type ModelGeometry, type ModelStyle, typ
 export type Section = [number, number, number, number];
 export type Cabin = [number, number, number, number]; // z, half width, belt height, roof height
 export type ShapeBuilder = (p: Parts, anchors: Anchor[], wing: WingStyle, style?: ModelStyle, bodyKit?: BodyKitStyle) => void;
-export const SHAPES: Record<string, ShapeBuilder> = {
+export const SHAPES: Record<CarModelId, ShapeBuilder> = {
   'arcade-coupe': coupe,
   'bay-muscle': muscle,
   'vector-wedge': wedge,

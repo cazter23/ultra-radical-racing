@@ -104,6 +104,13 @@ describe('G1 RaceSetup & URL parsing', () => {
     expect(fallback.autopilot).toBe(false);
     expect(fallback.seed).toBeUndefined();
   });
+
+  it('raceSetupFromSearch validates ?mode= and falls back to race for unknown modes', () => {
+    expect(raceSetupFromSearch('?mode=race').mode).toBe('race');
+    expect(raceSetupFromSearch('?mode=invalid').mode).toBe('race');
+    expect(raceSetupFromSearch('?mode=race&players=2').mode).toBe('race');
+    expect(raceSetupFromSearch('?mode=invalid&players=2').mode).toBe('race');
+  });
 });
 
 describe('G1 setup -> world construction & deterministic seeds', () => {

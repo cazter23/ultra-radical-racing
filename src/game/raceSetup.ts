@@ -12,6 +12,7 @@ import { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { DrivingRoute } from '../track/DrivingRoute';
 import { DEFAULT_TRACK_ID, findTrackDef, getTrackDef } from '../tracks/registry';
 import { gridSlot } from './grid';
+import { getModeSimPlugin } from './modeRuntime';
 import { RACE } from './raceConfig';
 import { createWorld, type CarEntity, type CarRole, type World } from './world';
 
@@ -112,6 +113,8 @@ export function raceSetupFromSearch(search: string): RaceSetup {
   const difficulty = difficultyParam === 'easy' || difficultyParam === 'hard' ? difficultyParam : 'normal';
   const lookParam = params.get('look');
   const look = LOOK_PRESET_IDS.includes(lookParam as LookPresetId) ? (lookParam as LookPresetId) : undefined;
+  const modeParam = params.get('mode');
+  const mode: RaceMode = modeParam && getModeSimPlugin(modeParam) ? (modeParam as RaceMode) : 'race';
   const playersParam = Number(params.get('players'));
   const rivalsParam = Number(params.get('rivals'));
   const splitParam = params.get('split') === 'vertical' ? 'vertical' : 'horizontal';
@@ -130,10 +133,12 @@ export function raceSetupFromSearch(search: string): RaceSetup {
       seed,
       splitLayout: splitParam,
     });
+    setup.mode = mode;
     if (params.has('autopilot')) setup.autopilot = true;
   } else {
     setup = defaultRaceSetup({
       trackId: trackDef.id,
+      mode,
       difficulty,
       ...(look ? { look } : {}),
       laps,

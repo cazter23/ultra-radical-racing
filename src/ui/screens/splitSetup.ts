@@ -235,6 +235,7 @@ function makeFighter(i:number, d:SplitSetupDraft, ctx:Context, check:()=>void) {
     title.querySelector('.model-badge')?.remove();
     title.append(badge);
     card.dataset.car=choice.carId;
+    card.dataset.badgeStyle=getCar(choice.carId).ui.badgeStyle;
     const data=carSpecSummary(playerLoadout(d,i,ctx),d.stockFairPlay);
     spec.textContent=data.className+' / '+data.tuneLabel;
     const r=data.ratings;

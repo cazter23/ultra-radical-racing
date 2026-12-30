@@ -15,7 +15,7 @@ import { YOTSUBA_METRO_TRACK } from '../track/yotsubaMetroDef';
 import { TATSUMI_WANGAN_TRACK } from '../track/tatsumiWanganDef';
 import { SAKURAGI_CANAL_TRACK } from '../track/sakuragiCanalDef';
 import { KAZAN_STEELWORKS_TRACK } from '../track/kazanSteelworksDef';
-import type { CityDecorator, DistrictPass, DistrictPasses, NetworkRouteDefinition } from '../track/route';
+import { resolvedCityDecorator, type CityDecorator, type DistrictPass, type DistrictPasses, type NetworkRouteDefinition } from '../track/route';
 
 export interface TrackDef {
   readonly id: string;
@@ -64,7 +64,7 @@ export function originalCityPasses(definition: NetworkRouteDefinition): Readonly
 }
 
 export function cityDecoratorFor(definition: NetworkRouteDefinition): CityDecorator | undefined {
-  return definition.cityDecorator ?? (definition === SHINKAI_BAY_TRACK ? 'shinkai-bay' : undefined);
+  return resolvedCityDecorator(definition);
 }
 
 const trackDefs: readonly TrackDef[] = [
@@ -120,7 +120,7 @@ const trackDefs: readonly TrackDef[] = [
     description: 'Coastal neon touge, dual-branch split and cable-stayed bay span.',
     biome: 'coastal',
     defaultLook: 'night',
-    horizonProfile: 'mountainCanyon',
+    horizonProfile: 'coastalRidge',
     cityDecorator: cityDecoratorFor(KUROGANE_RIDGE_TRACK),
     crewLiveries: true,
     rivalPace: 'competitive',

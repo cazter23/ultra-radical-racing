@@ -1,18 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { hasVoice } from '../src/audio/roadSounds';
+import { landmarksForCircuit } from '../src/audio/landmarkAudioPlan';
 import { CARS, ROSTER, getCar } from '../src/car/cars';
 import { CAR_MODEL_META, isCarModelId } from '../src/car/models';
 import { hasBodyKitSpec } from '../src/car/models/bodyKits';
 import { hasDecalPanel, hasPlateCode } from '../src/car/models/crewDecals';
 import { restoreRuntimeConfig, snapshotRuntimeConfig } from '../src/game/configGuard';
-import { MODE_SIM_PLUGINS, resolveRaceMode } from '../src/game/modeRuntime';
+import {
+  MODE_SIM_PLUGINS,
+  createModeStepSystems,
+  getModeSimPlugin,
+  resolveModeRaceOptions,
+  resolveRaceMode,
+} from '../src/game/modeRuntime';
 import { RACE } from '../src/game/raceConfig';
-import { CAR_CLASSES } from '../src/meta/catalog';
+import { CAR_CLASSES, MODES } from '../src/meta/catalog';
 import { CAR_PRICES } from '../src/meta/economy';
 import { GARAGE_SCHEMA_VERSION, importGarage } from '../src/meta/garage';
 import { NET_PROTOCOL_VERSION } from '../src/net/protocol';
 import { hasCircuitArtLoader, loadCircuitArtPlugin } from '../src/render/circuitArtRegistry';
 import { getCircuitPlanPlugin } from '../src/render/circuitPlanRegistry';
+import { GANTRY_THEME_PALETTES } from '../src/render/cityProps';
+import { groundBiomeSpecFor } from '../src/render/groundContinuityPlan';
 import { LOOK_PRESETS } from '../src/render/lookPresets';
 import { RENDER } from '../src/render/renderConfig';
 import { NetworkRoute } from '../src/track/NetworkRoute';
@@ -22,6 +31,7 @@ import { hasBattleCarPlate } from '../src/ui/battlePrint';
 import { CAR_ROOF_PATHS, MARQUES, TIPS_BY_TRACK, circuitPrintSvg } from '../src/ui/circuit';
 import { CIRCUIT_UI_META } from '../src/ui/circuitMeta';
 import { hasCourseEdition } from '../src/ui/courseArt';
+import { landscape } from '../src/ui/landscapes';
 
 describe('extensibility contracts — car roster', () => {
   const validClasses = new Set(CAR_CLASSES.map(c => c.id));
@@ -60,6 +70,9 @@ describe('extensibility contracts — car roster', () => {
       expect(car.marque.crestPath.length).toBeGreaterThan(0);
       expect(Object.hasOwn(CAR_ROOF_PATHS, carId), `${carId} missing side-profile roof path`).toBe(true);
       expect(hasBattleCarPlate(carId), `${carId} missing 3/4 battle print plate`).toBe(true);
+      expect(car.ui.brand.length, `${carId} missing ui.brand`).toBeGreaterThan(0);
+      expect(car.ui.angle.length, `${carId} missing ui.angle`).toBeGreaterThan(0);
+      expect(car.ui.badgeStyle.length, `${carId} missing ui.badgeStyle`).toBeGreaterThan(0);
     }
   });
 });
@@ -88,6 +101,9 @@ describe('extensibility contracts — selectable circuits', () => {
         expect(planPlugin, `${track.id} missing CircuitPlanPlugin`).toBeDefined();
         expect(planPlugin!.id).toBe(decorator);
         expect(hasCircuitArtLoader(decorator), `${track.id} missing CircuitArtPlugin loader`).toBe(true);
+        expect(groundBiomeSpecFor(decorator), `${track.id} missing GroundBiomeSpec`).not.toBeNull();
+        expect(Object.hasOwn(GANTRY_THEME_PALETTES, decorator!), `${track.id} missing GANTRY_THEME_PALETTES entry`).toBe(true);
+        expect(landmarksForCircuit(decorator).length, `${track.id} missing landmark audio sources`).toBeGreaterThan(0);
       }
 
       // Consolidated UI metadata
@@ -99,6 +115,7 @@ describe('extensibility contracts — selectable circuits', () => {
       expect(hasCourseEdition(track.id), `${track.id} missing course edition`).toBe(true);
       expect(hasAtlasConfig(track.id), `${track.id} missing atlas config`).toBe(true);
       expect(circuitPrintSvg(track.id, track.defaultLook!), `${track.id} missing printSvg`).toBeTruthy();
+      expect(landscape(track.id, track.defaultLook!), `${track.id} missing landscape`).toBeTruthy();
       expect(Object.hasOwn(TIPS_BY_TRACK, track.id), `${track.id} missing TIPS_BY_TRACK`).toBe(true);
       expect(TIPS_BY_TRACK[track.id].length).toBeGreaterThan(0);
     }
@@ -119,6 +136,14 @@ describe('extensibility contracts — runtime guards, modes, saves & protocol', 
     expect(MODE_SIM_PLUGINS.race.id).toBe('race');
     expect(resolveRaceMode({ mode: 'race' })).toBe('race');
     expect(resolveRaceMode({})).toBe('race');
+    for (const m of MODES) {
+      expect(getModeSimPlugin(m.id), `mode ${m.id} missing ModeSimPlugin`).toBeDefined();
+      expect(getModeSimPlugin(m.id)?.id).toBe(m.id);
+    }
+    const opts = { mode: 'race' as const, laps: 4, countdown: false };
+    expect(resolveModeRaceOptions(opts)).toBe(opts);
+    expect(resolveModeRaceOptions(undefined)).toBeUndefined();
+    expect(createModeStepSystems({} as never, {} as never, opts)).toEqual([]);
   });
 
   it('snapshots and restores RACE and RENDER look/biome fields cleanly via configGuard', () => {

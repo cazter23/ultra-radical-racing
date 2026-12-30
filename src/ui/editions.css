@@ -44,19 +44,6 @@
 #shell.picker .option .body-print { width: 4.4vw }
 #shell.picker :is(.rim-print,.body-print) svg { display: block; width: 100% }
 #shell.picker .cards button { --brand: #56eeff; --angle: -10deg }
-#shell.picker .cards #kanjo-r { --brand: #ff5269; --angle: -19deg }
-#shell.picker .cards #kitsune { --brand: #ff4d6d; --angle: -14deg }
-#shell.picker .cards #sora-spyder { --brand: #26f7ff; --angle: -11deg }
-#shell.picker .cards #bayside-280 { --brand: #ffb338; --angle: -6deg }
-#shell.picker .cards #breaker-gt { --brand: #ff853d; --angle: 0deg }
-#shell.picker .cards #strada-evo { --brand: #ffe448; --angle: -15deg }
-#shell.picker .cards #ronin-rx { --brand: #ff8c24; --angle: -16deg }
-#shell.picker .cards #kurogane-tourer { --brand: #ff3b3b; --angle: -5deg }
-#shell.picker .cards #koru-spec-v { --brand: #4e9dff; --angle: -12deg }
-#shell.picker .cards :is(#vector-s,#solstice-lm) { --brand: #c1afff; --angle: -6deg }
-#shell.picker .cards #sirocco { --brand: #ff5e3a; --angle: -13deg }
-#shell.picker .cards #velune-45 { --brand: #00f0ff; --angle: -8deg }
-#shell.picker .cards #helios-9 { --brand: #a875ff; --angle: -17deg }
 #shell.picker .cards .make-badge {
   width: min(2.4vw,4.4vh); padding: .35vh .25vw; flex-shrink: 0; color: #101525; background: var(--brand);
   clip-path: polygon(10% 0,100% 0,90% 100%,0 100%);
@@ -70,7 +57,7 @@
 }
 .model-name { display: block; width: auto; max-width: 100%; transform: skew(var(--angle)) }
 .model-name svg { width: auto; max-width: 100%; height: 2.25vh }
-#shell.picker .cards :is(#kurogane-tourer,#bayside-280,#solstice-lm,#helios-9) .model-name svg { height: 1.95vh }
+#shell.picker .cards button.compact-name .model-name svg { height: 1.95vh }
 #breaker-gt .model-name svg { height: 2.05vh }
 #kanjo-r .model-name { transform: rotate(-4deg) skew(var(--angle)); width: auto; max-width: 100% }
 #solstice-lm .model-name { transform: scaleY(.85) skew(var(--angle)) }

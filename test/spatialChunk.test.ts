@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { stubCanvas } from './canvasStub';
 import { clearCarMaterials } from '../src/car/carMesh';
 import { PAINTS } from '../src/car/customization';
 import { getCarModel } from '../src/car/models';
@@ -15,24 +16,6 @@ import { buildNetworkCityMesh } from '../src/track/networkCityMesh';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { SAKURAGI_CANAL_TRACK } from '../src/track/sakuragiCanalDef';
 import { SHINKAI_BAY_TRACK } from '../src/track/shinkaiBayDef';
-
-function stubCanvas() {
-  const pixels = (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
-  const paint = { addColorStop() {}, setTransform() {} };
-  const returns: Record<string, (...a: number[]) => unknown> = {
-    getImageData: (_x, _y, w, h) => pixels(w, h),
-    createImageData: (w, h) => pixels(w, h),
-    measureText: () => ({ width: 10 }),
-    createLinearGradient: () => paint,
-    createRadialGradient: () => paint,
-    createPattern: () => paint,
-  };
-  const context = new Proxy({} as Record<string, unknown>, {
-    get: (target, key: string) => (key in target ? target[key] : (returns[key] ?? (() => {}))),
-  });
-  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => context }) });
-  vi.stubGlobal('Path2D', class {});
-}
 
 beforeAll(stubCanvas);
 afterAll(() => vi.unstubAllGlobals());

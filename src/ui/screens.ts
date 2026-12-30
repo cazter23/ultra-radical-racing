@@ -12,7 +12,7 @@ import { formatTime, formatUnfinishedGap, ordinal } from '../game/systems/raceHu
 import { PLAYER_ACCENTS } from '../input/splitBindings';
 import { EVENTS, MODES } from '../meta/catalog';
 import { formatCash, formatSignedCash, type RacePayout } from '../meta/economy';
-import { recordRaceProgress, type PersonalBest } from '../meta/garage';
+import type { PersonalBest, recordRaceProgress } from '../meta/garage';
 import { getTrackDef, trackDefForRoute } from '../tracks/registry';
 import { getActiveRelay, launchOnlineRace, mpLobbyScreen } from './screens/mpLobby';
 import { mpMenu } from './screens/mpMenu';
@@ -202,6 +202,7 @@ export function results(
   payout?: RacePayout,
   balance?: number,
   isOnline = false,
+  progress?: ReturnType<typeof recordRaceProgress>,
 ) {
   const table = el('table');
   const header = table.createTHead().insertRow();
@@ -225,7 +226,6 @@ export function results(
   const circuit = trackDefForRoute(world.track);
   const trackId = circuit?.id;
   const carId = world.player.definition.id;
-  let progress: ReturnType<typeof recordRaceProgress> | undefined;
   for (const r of order) {
     const row = rows.insertRow();
     const car = world.cars.find(c => c === r.car)!;
@@ -262,10 +262,6 @@ export function results(
   }
   let offRelay: (() => void) | null = null;
   const scr = screen('results' + (summary.isWin ? ' win' : ''), '', (body, ctx) => {
-    if (!isMp && trackId && payout && !payout.autopilot && !progress) {
-      progress = recordRaceProgress(ctx.garage, trackId, carId, playerResult);
-      if (progress.lapImproved || progress.raceImproved || progress.unlocked.length) ctx.saveGarage();
-    }
     ctx.playUiSfx?.(resultsTier(summary.sfxPlace));
     const hasPayout = Boolean(payout && !payout.autopilot && payout.total > 0);
     const hasRecord = Boolean(progress && (progress.lapImproved || progress.raceImproved || progress.unlocked.length > 0));

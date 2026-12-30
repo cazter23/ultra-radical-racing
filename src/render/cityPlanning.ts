@@ -1,7 +1,7 @@
 import { type Business, type ShopType, type Furniture } from './districts';
 import { RENDER } from './renderConfig';
 import { CLEAR, DECK, Occupancy, ROAD, STEP, TAKEN, rectPoints } from './cityGrid';
-import { type BarrierPoint, type BarrierRun, type BlockedSideStreet, type StationArea, type DocksArea, type WaterfrontArea, type TunnelTheme } from '../track/route';
+import { type BarrierPoint, type BarrierRun, type BlockedSideStreet, type DistrictPasses, type StationArea, type DocksArea, type WaterfrontArea, type TunnelTheme } from '../track/route';
 import type { CompiledEdge, NetworkRoute } from '../track/NetworkRoute';
 import type { BuildingArchetype, DistrictKind } from './buildingPrefabs';
 import type { BuildingStyle } from './buildingMaterials';
@@ -535,6 +535,7 @@ interface Avoid {
 export interface Ctx {
   shoppingBackRows: Set<PlannedBuilding>;
   route: NetworkRoute;
+  readonly passes: ReadonlyMap<string, DistrictPasses>;
   rnd: () => number;
   grid: Occupancy;
   roads: RoadLookup;

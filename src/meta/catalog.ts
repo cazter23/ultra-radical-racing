@@ -55,6 +55,8 @@ export interface Mode extends ClassRestriction {
   description: string;
   steps: readonly ('track' | 'car' | 'options')[];
   options: readonly Option[];
+  /** Whether the solo options screen shows the Payout & Risk card and option deltas (defaults to true). */
+  readonly showRiskCard?: boolean;
   defaultsFor(track: TrackDef): Options;
   toRaceSetup(choices: Choices): RaceSetup;
 }

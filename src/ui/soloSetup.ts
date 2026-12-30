@@ -79,10 +79,12 @@ function options(mode: Mode, next: () => void) {
     ctx.preview(leadLoadout, 'home');
     ctx.setLook?.((ctx.options.look ?? defaults.look) as LookPresetId);
 
-    const riskCard = el('aside', 'risk-card');
+    const showRisk = mode.showRiskCard !== false;
+    const riskCard = showRisk ? el('aside', 'risk-card') : undefined;
     const helpBar = el('p', 'option-help', OPTION_HELP.start);
 
     const renderRisk = () => {
+      if (!showRisk || !riskCard) return;
       const merged = { ...defaults, ...ctx.options };
       const riskOpts = {
         laps: merged.laps,
@@ -176,7 +178,7 @@ function options(mode: Mode, next: () => void) {
         renderRisk();
       }, label);
 
-      if (o.key === 'difficulty' || o.key === 'look' || o.key === 'rivals') {
+      if (showRisk && (o.key === 'difficulty' || o.key === 'look' || o.key === 'rivals')) {
         const badge = el('span', 'opt-delta');
         row.querySelector('strong')?.append(badge);
         syncBadge = (val) => {
@@ -209,7 +211,8 @@ function options(mode: Mode, next: () => void) {
     controlsCol.append(scrollBox, helpBar, ctaBox);
 
     const gridWrap = el('div', 'pre-race-grid');
-    gridWrap.append(controlsCol, riskCard);
+    if (riskCard) gridWrap.append(controlsCol, riskCard);
+    else gridWrap.append(controlsCol);
     body.append(cashPill, summaryStrip, gridWrap);
   }, undefined, { hints: [{ key: '←/→', pad: 'D-Pad', text: 'Adjust' }] });
 }

@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import type { NetworkRoute } from '../track/NetworkRoute';
 import { edgeFrame } from './cityPlanning';
 import { Harbour } from './harbourArt';
+import { buildTunnelFanRotorGeo, compilePolyline, samplePolylineInto } from './motionPath';
 import { laterLapFactor, type RacePresentation } from './racePresentation';
 import { RENDER } from './renderConfig';
 import type { TransitRig } from './transitArt';
@@ -20,45 +21,6 @@ import {
   ARASHI_TUNNEL_FAN_US,
   headingOf,
 } from './districtPasses/arashiCommon';
-
-interface PathSeg {
-  x0: number;
-  y0: number;
-  z0: number;
-  dx: number;
-  dy: number;
-  dz: number;
-  len: number;
-  dStart: number;
-}
-
-function compilePath(pts: readonly (readonly [number, number, number])[]) {
-  const segs: PathSeg[] = [];
-  let total = 0;
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const [x0, y0, z0] = pts[i];
-    const [x1, y1, z1] = pts[i + 1];
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const dz = z1 - z0;
-    const len = Math.hypot(dx, dy, dz) || 1;
-    segs.push({ x0, y0, z0, dx, dy, dz, len, dStart: total });
-    total += len;
-  }
-  return { segs, total };
-}
-
-function samplePathInto(path: { segs: PathSeg[]; total: number }, dist: number, outPos: THREE.Vector3): number {
-  const d = Math.max(0, Math.min(path.total, dist));
-  for (const s of path.segs) {
-    if (d <= s.dStart + s.len || s === path.segs[path.segs.length - 1]) {
-      const f = (d - s.dStart) / s.len;
-      outPos.set(s.x0 + s.dx * f, s.y0 + s.dy * f, s.z0 + s.dz * f);
-      return Math.atan2(s.dx, s.dz);
-    }
-  }
-  return 0;
-}
 
 /** Mountain ropeway cable-car cabin hanging beneath its twin haul-cable hanger arm. */
 function buildCableCarGeo(low: boolean): THREE.BufferGeometry {
@@ -78,17 +40,6 @@ function buildCableCarGeo(low: boolean): THREE.BufferGeometry {
     for (const dz of [-2.2, 0, 2.2]) {
       h.box(0, -3.1, dz, 3.56, 1.1, 0.22, P.steelDark);
     }
-  }
-  return h.finish().geometry;
-}
-
-/** Four-blade tunnel ceiling jet-fan rotor (spins around local Y axis). */
-function buildTunnelFanRotorGeo(): THREE.BufferGeometry {
-  const h = new Harbour();
-  h.cylinder(0, 0, 0, 0.52, 0.22, P.sodium);
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2;
-    h.beam([Math.sin(a) * 0.2, 0, Math.cos(a) * 0.2], [Math.sin(a) * 1.05, 0, Math.cos(a) * 1.05], 0.26, P.mastSteel, 0.06);
   }
   return h.finish().geometry;
 }
@@ -284,7 +235,7 @@ export function createArashiMotionRig(group: THREE.Group, route: NetworkRoute, l
   });
 
   // 1. Dusk Aerial Cable-Car Gondola (crosses gorge above S0/S1 at t ~ 16-22 s on Lap 1 & every 45 s)
-  const cablePath = compilePath(ARASHI_CABLEWAY_PATH);
+  const cablePath = compilePolyline(ARASHI_CABLEWAY_PATH);
   const cableCar = new THREE.Mesh(buildCableCarGeo(low), sharedMat);
   cableCar.name = 'Arashi Gorge Cable Car';
   cableCar.userData.disposeMaterial = true;
@@ -303,7 +254,7 @@ export function createArashiMotionRig(group: THREE.Group, route: NetworkRoute, l
     : [];
   let fansMesh: THREE.InstancedMesh | null = null;
   if (fanAnchors.length > 0) {
-    fansMesh = new THREE.InstancedMesh(buildTunnelFanRotorGeo(), sharedMat, fanAnchors.length);
+    fansMesh = new THREE.InstancedMesh(buildTunnelFanRotorGeo(P.sodium, P.mastSteel), sharedMat, fanAnchors.length);
     fansMesh.name = 'Arashi Tunnel West Ventilation Fans';
     fansMesh.userData.noShadowCast = true;
     fansMesh.frustumCulled = false;
@@ -457,7 +408,7 @@ export function createArashiMotionRig(group: THREE.Group, route: NetworkRoute, l
     const cycle = (((time - 7.75) % 45) + 45) % 45;
     const uNorm = cycle < 22.5 ? cycle / 22.5 : (45 - cycle) / 22.5;
     const ease = 0.08 + 0.84 * (uNorm * uNorm * (3 - 2 * uNorm));
-    const yaw = samplePathInto(cablePath, ease * cablePath.total, scratchPos);
+    const yaw = samplePolylineInto(cablePath, ease * cablePath.total, scratchPos);
     cableCar.position.copy(scratchPos);
     cableCar.rotation.set(0, yaw, Math.sin(time * 0.7) * 0.025);
 

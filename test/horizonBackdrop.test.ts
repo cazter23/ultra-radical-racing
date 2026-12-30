@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildHorizonBackdrop } from '../src/render/horizonBackdrop';
 import { NetworkRoute } from '../src/track/NetworkRoute';
-import { TRACKS } from '../src/tracks/registry';
+import { TRACKS, getTrackDef } from '../src/tracks/registry';
 
 describe('buildHorizonBackdrop', () => {
   it('places every backdrop vertex well clear of all road edges on every playable circuit', () => {
@@ -67,6 +67,25 @@ describe('buildHorizonBackdrop', () => {
       }
       mesh.geometry.dispose();
       (mesh.material as { dispose: () => void }).dispose();
+    }
+  });
+
+  it('uses coastalRidge horizon profile on Kurogane Ridge with an open coastal sea sector', () => {
+    const kurogane = getTrackDef('c2-kurogane-ridge');
+    const arashi = getTrackDef('c4-arashi-dam');
+    expect(kurogane.horizonProfile).toBe('coastalRidge');
+    expect(arashi.horizonProfile).toBe('mountainCanyon');
+
+    const kMesh = buildHorizonBackdrop(kurogane.build(), 0, 0, true);
+    const aMesh = buildHorizonBackdrop(arashi.build(), 0, 0, true);
+    try {
+      // Kurogane opens its eastern sea sector, producing fewer ridge vertices than Arashi's full alpine ring.
+      expect(kMesh.geometry.attributes.position.count).toBeLessThan(aMesh.geometry.attributes.position.count);
+    } finally {
+      kMesh.geometry.dispose();
+      (kMesh.material as { dispose: () => void }).dispose();
+      aMesh.geometry.dispose();
+      (aMesh.material as { dispose: () => void }).dispose();
     }
   });
 });

@@ -4,7 +4,7 @@ import type { CityDecorator } from '../track/route';
 
 export type LookPresetId = 'daylight' | 'goldenHour' | 'dusk' | 'night';
 export type BiomeThemeId = 'neoTokyo' | 'coastal' | 'harbour';
-export type HorizonProfile = 'harbour' | 'oldTown' | 'mountainCanyon' | 'industrialBasin' | 'metro';
+export type HorizonProfile = 'harbour' | 'oldTown' | 'mountainCanyon' | 'coastalRidge' | 'industrialBasin' | 'metro';
 
 export const LOOK_PRESET_IDS: readonly LookPresetId[] = ['daylight', 'goldenHour', 'dusk', 'night'] as const;
 export const BIOME_THEME_IDS: readonly BiomeThemeId[] = ['neoTokyo', 'coastal', 'harbour'] as const;

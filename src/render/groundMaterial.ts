@@ -1,14 +1,10 @@
-// Browser-side procedural base ground & circuit pavement materials for opted-in circuits
-// (C7 Sakuragi, C2 Kurogane, C8 Kazan). Leaves unaffected tracks, fixtures, and showroom untouched.
+// Browser-side procedural base ground & circuit pavement materials for all eight opted-in
+// circuits (C1–C8). Leaves flat routes, fixtures, and showroom untouched.
 import * as THREE from 'three';
 import type { CityDecorator } from '../track/route';
 import { bindStreetSky } from '../track/streetStyle';
 import { seeded } from './buildingMaterials';
-import {
-  groundBiomeSpecFor,
-  type GroundBiomeSpec,
-  type GroundBiomeTheme,
-} from './groundContinuityPlan';
+import { groundBiomeSpecFor, type GroundBiomeSpec } from './groundContinuityPlan';
 import { RENDER } from './renderConfig';
 import { URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
 
@@ -30,16 +26,7 @@ function buildBiomeGroundTexture(spec: GroundBiomeSpec): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = s;
   const g = c.getContext('2d')!;
-  const seedNum =
-    spec.theme === 'sakuragi' ? 707
-    : spec.theme === 'kurogane' ? 202
-    : spec.theme === 'arashi' ? 404
-    : spec.theme === 'yotsuba' ? 505
-    : spec.theme === 'minato' ? 303
-    : spec.theme === 'tatsumi' ? 606
-    : spec.theme === 'shinkai' ? 101
-    : 808;
-  const rnd = seeded(seedNum);
+  const rnd = seeded(spec.groundSeed);
 
   g.fillStyle = hexToCss(spec.baseHex);
   g.fillRect(0, 0, s, s);
@@ -65,47 +52,20 @@ function buildBiomeGroundTexture(spec: GroundBiomeSpec): THREE.CanvasTexture {
     drawWrappedDisc(rnd() * s, rnd() * s, 28 + rnd() * 68, hexToCss(colHex, 0.24 + rnd() * 0.22));
   }
 
-  // Fine car-scale micro texture: grass tufts & earth loam (C7), moss & needles/gravel (C2), crushed basalt & rust fines (C8)
-  const grainCount = spec.theme === 'sakuragi' ? 4800 : spec.theme === 'kurogane' ? 5200 : 5400;
-  for (let i = 0; i < grainCount; i++) {
+  // Fine car-scale micro texture: per-biome aggregate, earth, moss and gravel grain
+  const [grainA, grainB, grainC] = spec.grainColors;
+  const [cutA, cutB] = spec.grainCutoffs ?? [0.45, 0.78];
+  const [grainWBase, grainWSpan, grainHBase, grainHSpan] = spec.grainSize ?? [1.6, 3.2, 1.6, 3.2];
+  for (let i = 0; i < spec.grainCount; i++) {
     const x = rnd() * s;
     const y = rnd() * s;
     const pick = rnd();
-    if (spec.theme === 'sakuragi') {
-      // Warm old-town stone aggregate, weathered ochre earth & subtle cobble grit
-      g.fillStyle = pick < 0.44 ? 'rgba(176,162,138,0.24)' : pick < 0.78 ? 'rgba(124,112,94,0.24)' : 'rgba(98,88,74,0.22)';
-      g.fillRect(x, y, 2.2 + rnd() * 4.2, 1.8 + rnd() * 3.0);
-    } else if (spec.theme === 'kurogane') {
-      g.fillStyle = pick < 0.4 ? 'rgba(72,92,64,0.28)' : pick < 0.75 ? 'rgba(92,80,64,0.26)' : 'rgba(116,124,132,0.24)';
-      g.fillRect(x, y, 1.8 + rnd() * 3.5, 1.8 + rnd() * 3.0);
-    } else if (spec.theme === 'arashi') {
-      // Alpine granite scree chips, damp gorge moss & pine duff flecks
-      g.fillStyle = pick < 0.44 ? 'rgba(118,126,138,0.28)' : pick < 0.76 ? 'rgba(62,82,66,0.26)' : 'rgba(58,54,48,0.26)';
-      g.fillRect(x, y, 1.8 + rnd() * 3.8, 1.6 + rnd() * 3.2);
-    } else if (spec.theme === 'yotsuba') {
-      // Warm urban limestone grit, crushed rail ballast & dark service asphalt aggregate
-      g.fillStyle = pick < 0.42 ? 'rgba(164,150,130,0.24)' : pick < 0.76 ? 'rgba(92,86,78,0.26)' : 'rgba(68,64,60,0.26)';
-      g.fillRect(x, y, 2.0 + rnd() * 3.8, 1.6 + rnd() * 3.0);
-    } else if (spec.theme === 'minato') {
-      // Sun-bleached marine concrete aggregate, tyre rubber wear & salt-bleached gravel
-      g.fillStyle = pick < 0.44 ? 'rgba(176,184,192,0.26)' : pick < 0.78 ? 'rgba(98,106,116,0.26)' : 'rgba(72,78,86,0.26)';
-      g.fillRect(x, y, 1.8 + rnd() * 3.6, 1.6 + rnd() * 3.2);
-    } else if (spec.theme === 'tatsumi') {
-      // Reclaimed Tokyo Bay coastal gravel, shell-stone grit & sparse scrub earth flecks
-      g.fillStyle = pick < 0.44 ? 'rgba(166,164,152,0.26)' : pick < 0.76 ? 'rgba(96,102,100,0.26)' : 'rgba(76,92,72,0.24)';
-      g.fillRect(x, y, 1.9 + rnd() * 3.8, 1.6 + rnd() * 3.2);
-    } else if (spec.theme === 'shinkai') {
-      // Wet metropolitan asphalt aggregate, damp granite grit & subtle dark drain wear
-      g.fillStyle = pick < 0.42 ? 'rgba(104,114,128,0.24)' : pick < 0.76 ? 'rgba(54,62,74,0.28)' : 'rgba(34,40,52,0.28)';
-      g.fillRect(x, y, 1.8 + rnd() * 3.6, 1.6 + rnd() * 3.2);
-    } else {
-      g.fillStyle = pick < 0.45 ? 'rgba(42,44,50,0.34)' : pick < 0.78 ? 'rgba(116,78,60,0.26)' : 'rgba(96,102,112,0.26)';
-      g.fillRect(x, y, 1.6 + rnd() * 3.2, 1.6 + rnd() * 3.2);
-    }
+    g.fillStyle = pick < cutA ? grainA : pick < cutB ? grainB : grainC;
+    g.fillRect(x, y, grainWBase + rnd() * grainWSpan, grainHBase + rnd() * grainHSpan);
   }
 
   // Subtle circuit-appropriate micro-streaks (no 90-degree urban expansion grid!)
-  if (spec.theme === 'kazan') {
+  if (spec.groundStreak === 'kazan') {
     for (let i = 0; i < 18; i++) {
       const y = rnd() * s;
       g.strokeStyle = i % 2 === 0 ? 'rgba(30,32,36,0.14)' : 'rgba(120,76,56,0.12)';
@@ -115,7 +75,7 @@ function buildBiomeGroundTexture(spec: GroundBiomeSpec): THREE.CanvasTexture {
       g.bezierCurveTo(s * 0.33, y + (rnd() - 0.5) * 32, s * 0.66, y + (rnd() - 0.5) * 32, s, y);
       g.stroke();
     }
-  } else if (spec.theme === 'sakuragi') {
+  } else if (spec.groundStreak === 'sakuragi') {
     // Subtle worn stone flag variation & sparse fallen spring cherry petals
     for (let i = 0; i < 24; i++) {
       g.fillStyle = i % 2 === 0 ? 'rgba(188,176,154,0.10)' : 'rgba(104,95,82,0.10)';
@@ -141,198 +101,66 @@ function buildBiomePavementTexture(spec: GroundBiomeSpec): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = s;
   const g = c.getContext('2d')!;
-  const rnd = seeded(
-    spec.theme === 'sakuragi' ? 771
-    : spec.theme === 'kurogane' ? 221
-    : spec.theme === 'arashi' ? 441
-    : spec.theme === 'yotsuba' ? 551
-    : spec.theme === 'minato' ? 331
-    : spec.theme === 'tatsumi' ? 661
-    : spec.theme === 'shinkai' ? 111
-    : 881,
-  );
+  const rnd = seeded(spec.pavementSeed);
 
   g.fillStyle = hexToCss(spec.pavementBaseHex);
   g.fillRect(0, 0, s, s);
 
-  if (spec.theme === 'sakuragi') {
-    // Warm staggered dressed stone & narrow old-town cobble pavers
-    const rows = 8;
+  const pattern = spec.pavementPattern;
+  if (pattern.kind === 'flagstone') {
+    // Staggered dressed stone / flagstone rows
+    const { rows, colsEven, colsOdd, stagger, tintRange, accentChance } = pattern;
+    const [scaleR, scaleG, scaleB] = pattern.rgbScale ?? [1, 1, 1];
     const rh = s / rows;
     for (let r = 0; r < rows; r++) {
-      const cols = r % 2 === 0 ? 4 : 5;
+      const cols = r % 2 === 0 ? colsEven : colsOdd;
       const cw = s / cols;
-      const off = (r % 2) * (cw * 0.45);
+      const off = (r % 2) * (cw * stagger);
       for (let col = -1; col <= cols; col++) {
         const x = col * cw + off;
         const y = r * rh;
-        const tint = (rnd() - 0.5) * 26;
-        const base = new THREE.Color(rnd() < 0.35 ? spec.pavementAccentHex : spec.pavementBaseHex);
-        const rr = Math.min(255, Math.max(0, Math.round(base.r * 255 + tint)));
-        const gg = Math.min(255, Math.max(0, Math.round(base.g * 255 + tint * 0.95)));
-        const bb = Math.min(255, Math.max(0, Math.round(base.b * 255 + tint * 0.85)));
+        const tint = (rnd() - 0.5) * tintRange;
+        const base = new THREE.Color(rnd() < accentChance ? spec.pavementAccentHex : spec.pavementBaseHex);
+        const rr = Math.min(255, Math.max(0, Math.round(base.r * 255 + tint * scaleR)));
+        const gg = Math.min(255, Math.max(0, Math.round(base.g * 255 + tint * scaleG)));
+        const bb = Math.min(255, Math.max(0, Math.round(base.b * 255 + tint * scaleB)));
         g.fillStyle = `rgb(${rr},${gg},${bb})`;
         g.fillRect(x + 1.5, y + 1.5, cw - 3, rh - 3);
       }
     }
-    // Subtle mossy warm earth inside joints
-    g.strokeStyle = hexToCss(spec.pavementJointHex, 0.52);
-    g.lineWidth = 2;
-    for (let r = 0; r <= rows; r++) {
-      g.beginPath();
-      g.moveTo(0, r * rh);
-      g.lineTo(s, r * rh);
-      g.stroke();
-    }
-  } else if (spec.theme === 'kurogane') {
-    // Weathered coastal granite promenade blocks with subtle salt/moss variation
-    const rows = 4;
-    const rh = s / rows;
-    for (let r = 0; r < rows; r++) {
-      const cols = 4;
-      const cw = s / cols;
-      const off = (r % 2) * (cw * 0.5);
-      for (let col = -1; col <= cols; col++) {
-        const x = col * cw + off;
-        const y = r * rh;
-        const tint = (rnd() - 0.5) * 22;
-        const base = new THREE.Color(rnd() < 0.4 ? spec.pavementAccentHex : spec.pavementBaseHex);
-        const rr = Math.min(255, Math.max(0, Math.round(base.r * 255 + tint)));
-        const gg = Math.min(255, Math.max(0, Math.round(base.g * 255 + tint)));
-        const bb = Math.min(255, Math.max(0, Math.round(base.b * 255 + tint)));
-        g.fillStyle = `rgb(${rr},${gg},${bb})`;
-        g.fillRect(x + 1.5, y + 1.5, cw - 3, rh - 3);
+    if (pattern.jointAlpha !== undefined && pattern.jointWidth !== undefined) {
+      g.strokeStyle = hexToCss(spec.pavementJointHex, pattern.jointAlpha);
+      g.lineWidth = pattern.jointWidth;
+      for (let r = 0; r <= rows; r++) {
+        g.beginPath();
+        g.moveTo(0, r * rh);
+        g.lineTo(s, r * rh);
+        g.stroke();
       }
-    }
-  } else if (spec.theme === 'arashi') {
-    // Weathered hydro-engineering concrete pads with damp mineral wash & heavy expansion joints
-    for (let i = 0; i < 14; i++) {
-      g.fillStyle = i % 2 === 0 ? hexToCss(spec.pavementAccentHex, 0.30) : 'rgba(66,76,84,0.22)';
-      g.fillRect(rnd() * s, rnd() * s, 26 + rnd() * 72, 24 + rnd() * 68);
-    }
-    g.strokeStyle = hexToCss(spec.pavementJointHex, 0.50);
-    g.lineWidth = 2.2;
-    for (const p of [64, 128, 192]) {
-      g.beginPath();
-      g.moveTo(0, p); g.lineTo(s, p);
-      g.moveTo(p, 0); g.lineTo(p, s);
-      g.stroke();
-    }
-  } else if (spec.theme === 'yotsuba') {
-    // Warm dressed limestone civic flagstones with subtle autumn tonal shift
-    const rows = 6;
-    const rh = s / rows;
-    for (let r = 0; r < rows; r++) {
-      const cols = 4;
-      const cw = s / cols;
-      const off = (r % 2) * (cw * 0.5);
-      for (let col = -1; col <= cols; col++) {
-        const x = col * cw + off;
-        const y = r * rh;
-        const tint = (rnd() - 0.5) * 20;
-        const base = new THREE.Color(rnd() < 0.38 ? spec.pavementAccentHex : spec.pavementBaseHex);
-        const rr = Math.min(255, Math.max(0, Math.round(base.r * 255 + tint)));
-        const gg = Math.min(255, Math.max(0, Math.round(base.g * 255 + tint * 0.94)));
-        const bb = Math.min(255, Math.max(0, Math.round(base.b * 255 + tint * 0.86)));
-        g.fillStyle = `rgb(${rr},${gg},${bb})`;
-        g.fillRect(x + 1.5, y + 1.5, cw - 3, rh - 3);
-      }
-    }
-    g.strokeStyle = hexToCss(spec.pavementJointHex, 0.45);
-    g.lineWidth = 1.8;
-    for (let r = 0; r <= rows; r++) {
-      g.beginPath();
-      g.moveTo(0, r * rh);
-      g.lineTo(s, r * rh);
-      g.stroke();
-    }
-  } else if (spec.theme === 'minato') {
-    // Weathered marine terminal concrete pads with subtle oil stain patches & crisp expansion joints
-    for (let i = 0; i < 14; i++) {
-      g.fillStyle = i % 2 === 0 ? hexToCss(spec.pavementAccentHex, 0.28) : 'rgba(92,102,112,0.20)';
-      g.fillRect(rnd() * s, rnd() * s, 28 + rnd() * 76, 24 + rnd() * 64);
-    }
-    g.strokeStyle = hexToCss(spec.pavementJointHex, 0.46);
-    g.lineWidth = 2.0;
-    for (const p of [64, 128, 192]) {
-      g.beginPath();
-      g.moveTo(0, p); g.lineTo(s, p);
-      g.moveTo(p, 0); g.lineTo(p, s);
-      g.stroke();
-    }
-  } else if (spec.theme === 'tatsumi') {
-    // Warm salt-weathered bayfront limestone/expressway promenade blocks with crisp joints
-    const rows = 4;
-    const rh = s / rows;
-    for (let r = 0; r < rows; r++) {
-      const cols = 4;
-      const cw = s / cols;
-      const off = (r % 2) * (cw * 0.5);
-      for (let col = -1; col <= cols; col++) {
-        const x = col * cw + off;
-        const y = r * rh;
-        const tint = (rnd() - 0.5) * 20;
-        const base = new THREE.Color(rnd() < 0.36 ? spec.pavementAccentHex : spec.pavementBaseHex);
-        const rr = Math.min(255, Math.max(0, Math.round(base.r * 255 + tint)));
-        const gg = Math.min(255, Math.max(0, Math.round(base.g * 255 + tint)));
-        const bb = Math.min(255, Math.max(0, Math.round(base.b * 255 + tint)));
-        g.fillStyle = `rgb(${rr},${gg},${bb})`;
-        g.fillRect(x + 1.5, y + 1.5, cw - 3, rh - 3);
-      }
-    }
-    g.strokeStyle = hexToCss(spec.pavementJointHex, 0.44);
-    g.lineWidth = 1.8;
-    for (let r = 0; r <= rows; r++) {
-      g.beginPath();
-      g.moveTo(0, r * rh);
-      g.lineTo(s, r * rh);
-      g.stroke();
-    }
-  } else if (spec.theme === 'shinkai') {
-    // Dressed metropolitan Tokyo granite sidewalk flagstones with subtle damp slate sheen
-    const rows = 8;
-    const rh = s / rows;
-    for (let r = 0; r < rows; r++) {
-      const cols = 4;
-      const cw = s / cols;
-      const off = (r % 2) * (cw * 0.5);
-      for (let col = -1; col <= cols; col++) {
-        const x = col * cw + off;
-        const y = r * rh;
-        const tint = (rnd() - 0.5) * 18;
-        const base = new THREE.Color(rnd() < 0.38 ? spec.pavementAccentHex : spec.pavementBaseHex);
-        const rr = Math.min(255, Math.max(0, Math.round(base.r * 255 + tint)));
-        const gg = Math.min(255, Math.max(0, Math.round(base.g * 255 + tint)));
-        const bb = Math.min(255, Math.max(0, Math.round(base.b * 255 + tint * 1.08)));
-        g.fillStyle = `rgb(${rr},${gg},${bb})`;
-        g.fillRect(x + 1.5, y + 1.5, cw - 3, rh - 3);
-      }
-    }
-    g.strokeStyle = hexToCss(spec.pavementJointHex, 0.52);
-    g.lineWidth = 1.8;
-    for (let r = 0; r <= rows; r++) {
-      g.beginPath();
-      g.moveTo(0, r * rh);
-      g.lineTo(s, r * rh);
-      g.stroke();
     }
   } else {
-    // Kazan: dark oil-stained heavy industrial concrete slabs with rust dust & aggregate
-    for (let i = 0; i < 16; i++) {
-      g.fillStyle = i % 2 === 0 ? hexToCss(spec.pavementAccentHex, 0.34) : 'rgba(34,36,42,0.28)';
-      g.fillRect(rnd() * s, rnd() * s, 28 + rnd() * 80, 22 + rnd() * 64);
+    // Weathered concrete / industrial slabs with expansion joints
+    const { patches, darkPatch, accentAlpha, jointLines, jointAlpha, jointWidth } = pattern;
+    const [patchWBase, patchWSpan, patchHBase, patchHSpan] = pattern.patchSize ?? [28, 72, 24, 68];
+    for (let i = 0; i < patches; i++) {
+      g.fillStyle = i % 2 === 0 ? hexToCss(spec.pavementAccentHex, accentAlpha) : darkPatch;
+      g.fillRect(rnd() * s, rnd() * s, patchWBase + rnd() * patchWSpan, patchHBase + rnd() * patchHSpan);
     }
-    g.strokeStyle = hexToCss(spec.pavementJointHex, 0.55);
-    g.lineWidth = 2.5;
-    g.beginPath();
-    g.moveTo(0, 128); g.lineTo(s, 128);
-    g.moveTo(128, 0); g.lineTo(128, s);
-    g.stroke();
+    g.strokeStyle = hexToCss(spec.pavementJointHex, jointAlpha);
+    g.lineWidth = jointWidth;
+    for (const p of jointLines) {
+      g.beginPath();
+      g.moveTo(0, p); g.lineTo(s, p);
+      g.moveTo(p, 0); g.lineTo(p, s);
+      g.stroke();
+    }
   }
 
   // Fine mineral grain
+  const shadeBase = spec.pavementGrainDark ? 50 : 118;
+  const shadeSpan = spec.pavementGrainDark ? 48 : 54;
   for (let i = 0; i < 1400; i++) {
-    const shade = spec.theme === 'kazan' ? 50 + Math.floor(rnd() * 48) : 118 + Math.floor(rnd() * 54);
+    const shade = shadeBase + Math.floor(rnd() * shadeSpan);
     g.fillStyle = `rgba(${shade},${shade},${shade},0.16)`;
     g.fillRect(rnd() * s, rnd() * s, 2, 2);
   }
@@ -348,7 +176,7 @@ function buildWorldGroundColorChunk(spec: GroundBiomeSpec, low: boolean): string
   const cA = hexToVec3Glsl(spec.patchAHex);
   const cB = hexToVec3Glsl(spec.patchBHex);
   const cAcc = hexToVec3Glsl(spec.accentHex);
-  const bumpStrength = low ? '0.0' : spec.theme === 'kazan' || spec.theme === 'arashi' ? '0.24' : '0.20';
+  const bumpStrength = low ? '0.0' : (spec.bumpStrength ?? 0.20).toFixed(2);
 
   return /* glsl */ `
   float urrSurfH = 0.0;
@@ -377,9 +205,8 @@ function buildWorldGroundColorChunk(spec: GroundBiomeSpec, low: boolean): string
 }
 
 /**
- * Creates a deterministic, world-space varied ground material for opted-in circuits
- * (`sakuragi-canal`, `kurogane-ridge`, `kazan-steelworks`). Returns `null` for all other
- * circuits/fixtures/showroom so their legacy ground plane stays untouched.
+ * Creates a deterministic, world-space varied ground material for all eight opted-in circuits
+ * (C1–C8). Returns `null` for flat routes/fixtures/showroom so their legacy ground plane stays untouched.
  */
 export function createCircuitGroundMaterial(
   decorator: CityDecorator | undefined,
@@ -429,15 +256,7 @@ export function createCircuitGroundMaterial(
           {
             float ng = clamp(uNightGlow, 0.0, 1.0);
             if (ng > 0.001) {
-              vec3 fill = ${
-                spec.theme === 'kurogane'
-                  ? 'vec3(0.08, 0.13, 0.18)'
-                  : spec.theme === 'kazan'
-                    ? 'vec3(0.14, 0.10, 0.10)'
-                    : spec.theme === 'arashi'
-                      ? 'vec3(0.10, 0.13, 0.18)'
-                      : 'vec3(0.09, 0.11, 0.14)'
-              };
+              vec3 fill = vec3(${spec.nightFillRgb.map(c => c.toFixed(2)).join(', ')});
               reflectedLight.indirectDiffuse += diffuseColor.rgb * fill * ng;
             }
           }`,
@@ -453,9 +272,9 @@ export function createCircuitGroundMaterial(
 }
 
 /**
- * Creates a circuit-specific raised sidewalk/apron material for opted-in circuits so road shoulders
- * match old-town warm stone (C7), coastal granite (C2), or stained foundry concrete (C8) instead of
- * bright urban concrete slabs. Returns `null` for unaffected circuits.
+ * Creates a circuit-specific raised sidewalk/apron material for all eight opted-in circuits so
+ * road shoulders match each biome's stone or industrial paving instead of generic urban slabs.
+ * Returns `null` for unaffected circuits.
  */
 export function createCircuitPavementMaterial(
   decorator: CityDecorator | undefined,
@@ -465,17 +284,16 @@ export function createCircuitPavementMaterial(
   if (!spec) return null;
 
   const map = buildBiomePavementTexture(spec);
-  const theme: GroundBiomeTheme = spec.theme;
   const mat = new THREE.MeshStandardMaterial({
     map,
     roughness: spec.pavementRoughness,
-    metalness: theme === 'kazan' ? 0.06 : 0.03,
+    metalness: spec.pavementMetalness ?? 0.03,
   });
   mat.addEventListener('dispose', () => map.dispose());
   mat.onBeforeRender = bindStreetSky;
 
   // World-space variation & subtle weathering so sidewalk strips never look like repetitive tiles
-  mat.customProgramCacheKey = () => `urr-pavement-v1-${theme}-${low ? 'l' : 'h'}`;
+  mat.customProgramCacheKey = () => `urr-pavement-v1-${spec.theme}-${low ? 'l' : 'h'}`;
   mat.onBeforeCompile = shader => {
     shader.vertexShader =
       'varying vec3 vPaveWorldPos;\n' +

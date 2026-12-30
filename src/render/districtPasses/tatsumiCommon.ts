@@ -2,6 +2,7 @@
 // for Course 6 ("Tatsumi Wangan Loop", `c6-tatsumi-wangan`).
 import type { NetworkRoute } from '../../track/NetworkRoute';
 import { edgeFrame } from '../cityPlanning';
+import { headingOf } from '../circuitClearance';
 import type { Harbour } from '../harbourArt';
 
 /** Golden-hour Tokyo Bay expressway, concrete soundwall, LNG white-steel & early-neon PA palette. */
@@ -77,9 +78,7 @@ export function registerTatsumiSurfaces(h: Harbour): void {
 }
 
 /** Three.js Y-rotation heading aligned with unit forward `(tx, tz)`. */
-export function headingOf(tx: number, tz: number): number {
-  return Math.atan2(tx, tz);
-}
+export { headingOf };
 
 /** Computes the anchor pose for the Bay LNG Spheres & Twin Refinery Gate down the S2 jump landing sightline. */
 export function tatsumiRefineryAnchor(route: NetworkRoute): { x: number; z: number; tx: number; tz: number; yaw: number } {

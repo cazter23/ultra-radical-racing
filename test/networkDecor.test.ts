@@ -3,6 +3,7 @@
 // compiled NetworkRoute (not from the planner's occupancy grid or the placer's own lookup).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { stubCanvas } from './canvasStub';
 import { RENDER } from '../src/render/renderConfig';
 import { planNetworkCity, polygonSignedDistance, type NetworkCityPlan } from '../src/render/cityPlan';
 import { createCityBatches, type BoxInstance } from '../src/render/cityKit';
@@ -32,13 +33,6 @@ afterEach(() => {
   Object.assign(RENDER, savedRender);
   vi.unstubAllGlobals();
 });
-
-/** Canvas stub for the street-style textures (any 2D context call is a no-op). */
-function stubCanvas() {
-  const noop = () => undefined;
-  const context = new Proxy({}, { get: (_t, key) => (key === 'createLinearGradient' || key === 'createRadialGradient' ? () => ({ addColorStop: noop }) : key === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : noop), set: () => true });
-  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => context }) });
-}
 
 function plan(def: NetworkRouteDefinition, seed = 1234): { route: NetworkRoute; city: NetworkCityPlan; decor: NetworkDecorPlan } {
   const route = new NetworkRoute(def);

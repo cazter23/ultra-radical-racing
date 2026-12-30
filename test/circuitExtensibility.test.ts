@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
+import { stubCanvas } from './canvasStub';
 import { createCityKitResources, disposeCityGroup } from '../src/render/cityKit';
+import { loadCircuitArtPlugin } from '../src/render/circuitArtRegistry';
 import { planNetworkCity } from '../src/render/cityPlan';
 import type { CityAnimationState } from '../src/render/cityMotion';
-import { rebuiltPass } from '../src/render/districts';
+import { rebuiltPass, resolveDistrictPasses } from '../src/render/districts';
 import { Harbour } from '../src/render/harbourArt';
 import { buildNetworkCityGroup } from '../src/render/networkCity';
+import { RENDER } from '../src/render/renderConfig';
 import { festivalPose, startFestival } from '../src/render/startFestival';
 import { NetworkRoute } from '../src/track/NetworkRoute';
+import { SHINKAI_BAY_TRACK } from '../src/track/shinkaiBayDef';
 import type { NetworkRouteDefinition } from '../src/track/route';
 
 const quarter = Math.PI / 2;
@@ -44,32 +48,15 @@ const definition: NetworkRouteDefinition = {
   route: [{ edgeId: 'quay-road', direction: 1 }, { edgeId: 'garden-loop', direction: 1 }],
 };
 
-function stubCanvas() {
-  const pixels = (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
-  const paint = { addColorStop() {}, setTransform() {} };
-  const methods = {
-    getImageData: (_x: number, _y: number, w: number, h: number) => pixels(w, h),
-    createImageData: pixels,
-    measureText: () => ({ width: 10 }),
-    createLinearGradient: () => paint,
-    createRadialGradient: () => paint,
-    createPattern: () => paint,
-  };
-  const context = new Proxy(methods, {
-    get: (object, key) => Reflect.get(object, key) ?? (() => {}),
-  });
-  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => context }) });
-  vi.stubGlobal('Path2D', class {});
-}
-
 afterEach(() => vi.unstubAllGlobals());
 
 it('plans authored passes and emits both tunnels without the Shinkai decorator', () => {
   const route = new NetworkRoute(definition);
   const plan = planNetworkCity(route, {
     reserve() {
-      expect(rebuiltPass('quay-road')).toBe('akiba');
-      expect(rebuiltPass('shinkaiBlvd')).toBeUndefined();
+      const passes = resolveDistrictPasses(route.definition);
+      expect(rebuiltPass('quay-road', 0, passes)).toBe('akiba');
+      expect(rebuiltPass('shinkaiBlvd', 0, passes)).toBeUndefined();
     },
   });
   expect(plan.originalPlots).toBeDefined();
@@ -126,5 +113,44 @@ it('places and rotates the festival portal at the selected timing line', () => {
   } finally {
     base.geometry.dispose();
     placed.geometry.dispose();
+  }
+});
+
+it('lazy-loads shinkai-bay art plugin and falls back to startFestival when cityDistricts is disabled', async () => {
+  const plugin = await loadCircuitArtPlugin('shinkai-bay');
+  expect(plugin?.id).toBe('shinkai-bay');
+
+  stubCanvas();
+  const route = new NetworkRoute(SHINKAI_BAY_TRACK);
+  const resources = createCityKitResources();
+  const prevDistricts = RENDER.cityDistricts;
+  RENDER.cityDistricts = false;
+  const city = buildNetworkCityGroup(route, resources);
+  try {
+    expect(city.userData.crowdState).toBeUndefined();
+    const motion: CityAnimationState = city.userData.motion;
+    expect(motion.parked).toEqual([]);
+    // With cityDistricts disabled, Shinkai falls back to the generic startFestival portal mesh.
+    const meshes: THREE.Mesh[] = [];
+    city.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
+    expect(meshes.length).toBeGreaterThan(0);
+    // And shinkaiPlugin.attachDynamic explicitly returns false when area is undefined.
+    expect(plugin!.attachDynamic?.({
+      group: new THREE.Group(),
+      plan: planNetworkCity(route),
+      route,
+      motion,
+      decorPlan: null,
+      start: festivalPose(route),
+      low: true,
+      area: undefined,
+      sites: [],
+      upgradedUtilities: [],
+    })).toBe(false);
+  } finally {
+    RENDER.cityDistricts = prevDistricts;
+    disposeCityGroup(city, resources);
+    resources.materials.dispose();
+    for (const geometry of resources.sharedGeos) geometry.dispose();
   }
 });

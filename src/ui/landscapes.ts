@@ -1,8 +1,11 @@
 import { aqua, at, black, dot, fill, group, inks, ivory, label, line, printFrame, red, row, type Ink } from './printInk';
 import type { LookPresetId } from '../render/lookPresets';
+import { getCircuitUiMeta } from './circuitMeta';
+
+export type LandscapeDraw = (p: Ink) => string;
 
 // The atlas masks both sides. Keep the defining silhouette between x=610 and 1040.
-function downtown(p: Ink) {
+export function downtown(p: Ink) {
   const tower = (x:number, y:number, w:number, sign:string, color:string) => at(x,y,
     fill(black, `M0 0h${w}v770H0Z`) +
     fill(p.mid, `M0 0l-58 53v730l58-55Z`) +
@@ -26,7 +29,7 @@ function downtown(p: Ink) {
     group('translate(513 464) skewY(12)',fill('#ff4360','M0 0H190V72H0Z')+label('湾岸',14,55,55,ivory)+line(ivory,8,'M135 20l24 16-24 16'));
 }
 
-function ridge(p: Ink) {
+export function ridge(p: Ink) {
   const cliff = 'M0 327L361 277L465 366L529 339L793 497L716 530L939 674L887 727L1183 900H0Z';
   return dot(p.lit?ivory:p.horizon,810,191,p.lit?36:63)+
     fill(p.horizon,'M0 241L721 209L633 232L914 238L442 260ZM825 169L1314 108L1176 147L1533 142L1080 176Z',.65)+
@@ -45,7 +48,7 @@ function ridge(p: Ink) {
     row(15,i=>at(77+i*29,656+i*17%102,fill(black,'M-45 0L-19-59H-33L-9-109H-22L0-189L22-109H9L33-59H19L45 0Z'),.68+i%4*.17));
 }
 
-function freight(p: Ink) {
+export function freight(p: Ink) {
   const crane = fill(red,'M0 430L42 0H65L139 430H102L54 80L31 430ZM-183 137H225V166H-183Z')+
     line(black,5,'M-183 137L52 0L225 137M-97 166V235H-54V166M25 247H91M14 304H109')+
     fill(black,'M-146 235H-9V287H-146Z')+label('港 03',-128,273,34,ivory)+dot(ivory,53,0,6);
@@ -66,7 +69,7 @@ function freight(p: Ink) {
     group('translate(820 562) rotate(13)',fill('#086671','M0 0H202V92H0Z')+line(ivory,3,'M4 4H198V88H4Z')+label('埠頭',14,45,35,ivory)+label('PIER 03',14,73,22,ivory)+line(ivory,7,'M150 71l32-46h-27m27 0v27'));
 }
 
-function dam(p: Ink) {
+export function dam(p: Ink) {
   const face = 'M288 84Q827 419 1364 52L1330 693Q810 838 379 739Z';
   return fill(p.far,'M0 179L301 40L497 220L693 96L847 211L1069 139L1265 177L1600 0V900H0Z')+
     fill(p.mid,face)+line(ivory,13,'M288 84Q827 419 1364 52')+
@@ -89,7 +92,7 @@ function dam(p: Ink) {
     line(p.lamp,4,'M322 366L695 595');
 }
 
-function metro(p: Ink) {
+export function metro(p: Ink) {
   const shop = (name:string, color:string, i:number) =>
     at(i*221,0,fill(black,'M0 0H218V433H0Z')+
       fill(p.mid,'M7 6H208V112H7Z')+row(4,j=>line(p.lamp,28,`M${25+j*51} 22v59`,.8))+
@@ -113,7 +116,7 @@ function metro(p: Ink) {
     group('translate(915 461) rotate(5)',fill(red,'M0 0H72V236H0Z')+row(3,i=>label('ゲーム'[i],7,67+i*70,58,ivory)));
 }
 
-function bay(p: Ink) {
+export function bay(p: Ink) {
   const bridge = 'M0 791Q543 368 1000 416T1600 441';
   return dot(p.look==='night'?ivory:p.horizon,685,358,103)+
     row(41,i=>at(i*41,395+i*79%89,fill(p.far,'M0 0H38V128H0Z')+line(p.lamp,3,'M5 8h27M5 19h27M5 30h27')))+
@@ -131,7 +134,7 @@ function bay(p: Ink) {
     fill(black,'M0 900Q964 729 1600 830V900Z')+line(ivory,5,'M0 866Q964 715 1600 802');
 }
 
-function canal(p: Ink) {
+export function canal(p: Ink) {
   const house = (i:number) => at(i*180,0,
     fill(i%2?p.mid:'#873533','M0 0H177V273H0Z')+
     fill(black,'M-34 15L25-57H151L205 15ZM-13 167L17 119H169L192 167Z')+
@@ -152,7 +155,7 @@ function canal(p: Ink) {
     row(10,i=>at(271+i*114,73+i*36-i*i*4.7,line(black,5,'M0-15V22M-19 105H19')+fill(red,'M-18 20Q-56 62-18 103H18Q56 62 18 20Z')+line(ivory,6,'M-17 34Q-31 61-17 85')+label('祭',-11,76,31,black),.72+Math.abs(i-5)*.13));
 }
 
-function steel(p: Ink) {
+export function steel(p: Ink) {
   const chimney = (x:number,y:number,s:number)=>at(x,y,
     row(9,i=>dot(p.mid,i*34,-i*17,21+i*6,.83))+
     fill(black,'M-24 0H24L46 432H-43Z')+row(3,i=>line(red,17,`M-26 ${i*40+13}h52`))+
@@ -172,14 +175,12 @@ function steel(p: Ink) {
     row(50,i=>line('#ffaf37',3,`M${695+i*53%245} ${511+i*73%130}l9 -13`));
 }
 
-const landscapes: Record<string,(p: Ink)=>string> = {
-  'c1-shinkai-bay': downtown, 'c2-kurogane-ridge': ridge, 'c3-minato-interchange': freight,
-  'c4-arashi-dam': dam, 'c5-yotsuba-metro': metro, 'c6-tatsumi-wangan': bay,
-  'c7-sakuragi-canal': canal, 'c8-kazan-steelworks': steel,
-};
+/** Renders one circuit landscape draw function for a look preset. */
+export function renderLandscape(draw: LandscapeDraw, look: LookPresetId): string {
+  const p = inks(look);
+  return printFrame(p, draw(p), true);
+}
 
 export function landscape(id: string, look: LookPresetId) {
-  const draw = landscapes[id];
-  const p = inks(look);
-  return draw ? printFrame(p, draw(p), true) : '';
+  return getCircuitUiMeta(id)?.landscapeSvg(look) ?? '';
 }

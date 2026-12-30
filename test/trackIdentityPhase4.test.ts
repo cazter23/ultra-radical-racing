@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubCanvas } from './canvasStub';
 import { RENDER } from '../src/render/renderConfig';
 import { TRACKS } from '../src/tracks/registry';
 import { createSection, defaultRoadThemeFor, type CityDecorator } from '../src/track/route';
@@ -7,37 +8,6 @@ import { buildStartGantry } from '../src/track/streetStyle';
 import { createCityBatches } from '../src/render/cityKit';
 import { emitThemedStreetLamp } from '../src/render/networkCity';
 import { createCityPropMaterials, GANTRY_THEME_PALETTES } from '../src/render/cityProps';
-
-function stubCanvas() {
-  const grad = { addColorStop() {} };
-  const context = {
-    fillStyle: '#000',
-    strokeStyle: '#000',
-    lineWidth: 1,
-    font: '',
-    textAlign: 'left',
-    textBaseline: 'alphabetic',
-    lineCap: 'butt',
-    lineJoin: 'miter',
-    fillRect() {},
-    strokeRect() {},
-    clearRect() {},
-    beginPath() {},
-    moveTo() {},
-    lineTo() {},
-    arc() {},
-    closePath() {},
-    fill() {},
-    stroke() {},
-    save() {},
-    restore() {},
-    translate() {},
-    rotate() {},
-    fillText() {},
-    createLinearGradient: () => grad,
-  };
-  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => context }) });
-}
 
 describe('Track Identity Phase 4: bespoke start portals, themed lamps & gantry signboard palettes', () => {
   const savedRender = { ...RENDER };

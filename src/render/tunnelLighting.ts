@@ -1,5 +1,15 @@
 import type { PlanFrame } from './cityPlanning';
-import { tunnelSequenceIntensity } from './smartInfrastructure';
+
+export const TUNNEL_WAVE_K = 0.28;
+export const TUNNEL_WAVE_OMEGA = 6.5;
+
+export function tunnelSequencePhase(x: number, time: number, startX: number, dirX: number) {
+  return (x - startX) * dirX * TUNNEL_WAVE_K - time * TUNNEL_WAVE_OMEGA;
+}
+
+export function tunnelSequenceIntensity(x: number, time: number, startX: number, dirX: number) {
+  return 0.5 + 0.5 * Math.cos(tunnelSequencePhase(x, time, startX, dirX));
+}
 
 export interface TunnelLightSample {
   level: number;

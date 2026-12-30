@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { NetworkRoute } from '../track/NetworkRoute';
 import { edgeFrame } from './cityPlanning';
 import { Harbour } from './harbourArt';
+import { buildTunnelFanRotorGeo, compilePolyline, samplePolylineWrappedInto } from './motionPath';
 import { laterLapFactor, type RacePresentation } from './racePresentation';
 import { RENDER } from './renderConfig';
 import type { TransitRig } from './transitArt';
@@ -22,47 +23,6 @@ import {
   KAZAN_TUNNEL_FAN_US,
 } from './districtPasses/kazanCommon';
 
-interface PathSeg {
-  x0: number;
-  y0: number;
-  z0: number;
-  dx: number;
-  dy: number;
-  dz: number;
-  len: number;
-  dStart: number;
-  yaw: number;
-}
-
-function compilePath(pts: readonly (readonly [number, number, number])[]) {
-  const segs: PathSeg[] = [];
-  let total = 0;
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const [x0, y0, z0] = pts[i];
-    const [x1, y1, z1] = pts[i + 1];
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const dz = z1 - z0;
-    const len = Math.hypot(dx, dy, dz) || 1;
-    segs.push({ x0, y0, z0, dx, dy, dz, len, dStart: total, yaw: Math.atan2(dx, dz) });
-    total += len;
-  }
-  return { segs, total };
-}
-
-function samplePathInto(path: { segs: PathSeg[]; total: number }, dist: number, outPos: THREE.Vector3): number {
-  const d = ((dist % path.total) + path.total) % path.total;
-  for (let i = 0; i < path.segs.length; i++) {
-    const s = path.segs[i];
-    if (d <= s.dStart + s.len || i === path.segs.length - 1) {
-      const f = (d - s.dStart) / s.len;
-      outPos.set(s.x0 + s.dx * f, s.y0 + s.dy * f, s.z0 + s.dz * f);
-      return s.yaw;
-    }
-  }
-  return 0;
-}
-
 /** Heavy steel overhead ore-conveyor hopper bucket riding beneath its trolley arm. */
 function buildHopperBucketGeo(): THREE.BufferGeometry {
   const h = new Harbour();
@@ -70,23 +30,6 @@ function buildHopperBucketGeo(): THREE.BufferGeometry {
   h.box(0, 0.12, 0, 0.36, 1.0, 0.36, P.steelLight);
   h.box(0, -0.58, 0, 1.9, 1.15, 2.2, P.rustSteel);
   h.box(0, -0.05, 0, 1.75, 0.35, 1.95, P.oreOchre); // raw iron ore heap
-  return h.finish().geometry;
-}
-
-/** Four-blade tunnel ceiling exhaust fan rotor (spins around local Y axis). */
-function buildTunnelFanRotorGeo(): THREE.BufferGeometry {
-  const h = new Harbour();
-  h.cylinder(0, 0, 0, 0.52, 0.22, P.moltenOrange);
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2;
-    h.beam(
-      [Math.sin(a) * 0.2, 0, Math.cos(a) * 0.2],
-      [Math.sin(a) * 1.08, 0, Math.cos(a) * 1.08],
-      0.26,
-      P.galvSteel,
-      0.06,
-    );
-  }
   return h.finish().geometry;
 }
 
@@ -178,8 +121,8 @@ export function createKazanMotionRig(group: THREE.Group, route: NetworkRoute, lo
   });
 
   // 1. Animated overhead ore-conveyor hopper buckets along S0 Foundry Yard & S3 Slag Conveyor (1 InstancedMesh)
-  const s0Path = compilePath(KAZAN_OVERHEAD_CONVEYOR_PATH);
-  const s3Path = compilePath(KAZAN_SLAG_CONVEYOR_PATH);
+  const s0Path = compilePolyline(KAZAN_OVERHEAD_CONVEYOR_PATH);
+  const s3Path = compilePolyline(KAZAN_SLAG_CONVEYOR_PATH);
   const s0Count = low ? 3 : 5;
   const s3Count = low ? 4 : 7;
   const totalBuckets = s0Count + s3Count;
@@ -200,7 +143,7 @@ export function createKazanMotionRig(group: THREE.Group, route: NetworkRoute, lo
     : [];
   let fansMesh: THREE.InstancedMesh | null = null;
   if (fanAnchors.length > 0) {
-    fansMesh = new THREE.InstancedMesh(buildTunnelFanRotorGeo(), sharedMat, fanAnchors.length);
+    fansMesh = new THREE.InstancedMesh(buildTunnelFanRotorGeo(P.moltenOrange, P.galvSteel, 1.08), sharedMat, fanAnchors.length);
     fansMesh.name = 'Kazan Slag Tunnel Exhaust Fans';
     fansMesh.userData.noShadowCast = true;
     fansMesh.frustumCulled = false;
@@ -307,7 +250,7 @@ export function createKazanMotionRig(group: THREE.Group, route: NetworkRoute, lo
     let idx = 0;
     for (let i = 0; i < s0Count; i++) {
       const dist = (i / s0Count) * s0Path.total + time * (5.8 + lapVar * 1.4);
-      const yaw = samplePathInto(s0Path, dist, scratchPos);
+      const yaw = samplePolylineWrappedInto(s0Path, dist, scratchPos);
       scratchObj.position.copy(scratchPos);
       scratchObj.rotation.set(0, yaw, Math.sin(time * 2.1 + i) * 0.03);
       scratchObj.scale.set(1, 1, 1);
@@ -316,7 +259,7 @@ export function createKazanMotionRig(group: THREE.Group, route: NetworkRoute, lo
     }
     for (let i = 0; i < s3Count; i++) {
       const dist = (i / s3Count) * s3Path.total + time * (7.2 + lapVar * 1.6);
-      const yaw = samplePathInto(s3Path, dist, scratchPos);
+      const yaw = samplePolylineWrappedInto(s3Path, dist, scratchPos);
       scratchObj.position.copy(scratchPos);
       scratchObj.rotation.set(0, yaw, Math.sin(time * 1.9 + i * 1.3) * 0.025);
       scratchObj.scale.set(1, 1, 1);

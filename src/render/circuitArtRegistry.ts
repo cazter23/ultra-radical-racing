@@ -2,34 +2,82 @@
 // Splitting each circuit's bespoke 3D kit and motion rig into its own chunk keeps the initial
 // bundle lean while `Game.prepare()` preloads the active circuit before `buildEnvironment()`.
 import type * as THREE from 'three';
-import type { CityDecorator } from '../track/route';
+import type { CityDecorator, StartArea } from '../track/route';
 import type { NetworkRoute } from '../track/NetworkRoute';
+import type { CityActivityRig } from './cityActivity';
 import type { Occupancy } from './cityGrid';
 import type { CityBatches } from './cityKit';
-import type { NetworkCityPlan, PlanFrame, RoadLookup } from './cityPlanning';
+import type { CityAnimationState } from './cityMotion';
+import type { NetworkCityPlan, PlanFrame, PlannedBuilding, PlannedOverhead, RoadLookup } from './cityPlanning';
+import type { Site as FutureSite } from './futureArchitecture';
 import type { DisplayCar } from './meetCars';
 import type { SpectatorFigure } from './meetPeople';
-import type { NetworkDecorPlan } from './networkDecor';
+import type { DecorProp, NetworkDecorPlan } from './networkDecor';
+import type { StartPose } from './startFestival';
 import type { TransitRig } from './transitArt';
+
+export interface PreparedBuildings {
+  sites: FutureSite[];
+  replaced: Set<PlannedBuilding>;
+  /** Extra buildings suppressed only during legacy `emitNeoTokyoBuilding` replay (still consuming PRNG into scratch). */
+  legacyExcluded?: Set<PlannedBuilding>;
+  /** Extra buildings suppressed during custom `emitTower`/`emitShop`/`emitMidrise` emission. */
+  customExcluded?: Set<PlannedBuilding>;
+}
+
+export interface CircuitDynamicContext {
+  group: THREE.Group;
+  plan: NetworkCityPlan;
+  route: NetworkRoute;
+  motion: CityAnimationState;
+  decorPlan: NetworkDecorPlan | null;
+  start: StartPose;
+  low: boolean;
+  area: StartArea | undefined;
+  sites: FutureSite[];
+  upgradedUtilities: DecorProp[];
+}
 
 export interface CircuitArtPlugin {
   readonly id: CityDecorator;
   readonly skipGenericBroadcastSpire?: boolean;
   readonly warmTunnelLighting?: boolean;
+  readonly splitHarbourDynamic?: boolean;
   reserve?(route: NetworkRoute, grid: Occupancy, roads: RoadLookup): void;
-  filterDecor?(decorPlan: NetworkDecorPlan, route: NetworkRoute, cityPlan: NetworkCityPlan): void;
+  filterDecor?(decorPlan: NetworkDecorPlan, route: NetworkRoute, cityPlan: NetworkCityPlan): DecorProp[] | void;
+  emitOverhead?(batches: CityBatches, overhead: PlannedOverhead, area: StartArea | undefined): boolean;
+  prepareBuildings?(plan: NetworkCityPlan, area: StartArea | undefined): PreparedBuildings;
+  emitBoulevard?(batches: CityBatches, area: StartArea): void;
   emitKit?(batches: CityBatches, route: NetworkRoute, low: boolean, plan: NetworkCityPlan): void;
-  createMotionRig?(group: THREE.Group, route: NetworkRoute, low: boolean): TransitRig;
+  attachDynamic?(ctx: CircuitDynamicContext): boolean | void;
+  createMotionRig?(
+    group: THREE.Group,
+    route: NetworkRoute,
+    low: boolean,
+    ctx?: { plan: NetworkCityPlan; skywayEdgeId?: string },
+  ): TransitRig;
+  createActivityRig?(
+    group: THREE.Group,
+    plan: NetworkCityPlan,
+    clock: THREE.IUniform<number>,
+    area: StartArea | undefined,
+    startZ: number,
+    waterY: number,
+    low: boolean,
+  ): CityActivityRig | undefined;
+  setupExpresswayTunnel?(
+    group: THREE.Group,
+    frames: PlanFrame[],
+    clock: THREE.IUniform<number>,
+    low: boolean,
+  ): boolean;
   extraTunnelFrames?(route: NetworkRoute): readonly PlanFrame[];
   parkedCars?(route: NetworkRoute): DisplayCar[];
   spectators?(route: NetworkRoute, low: boolean): SpectatorFigure[];
 }
 
-// Shinkai Bay retains its original synchronous pipeline in `networkCity.ts` / `cityMotion.ts`.
-const SHINKAI_PLUGIN: CircuitArtPlugin = { id: 'shinkai-bay' };
-
 export const CIRCUIT_ART_LOADERS: Readonly<Record<CityDecorator, () => Promise<CircuitArtPlugin>>> = {
-  'shinkai-bay': async () => SHINKAI_PLUGIN,
+  'shinkai-bay': () => import('./circuits/shinkaiPlugin').then(m => m.shinkaiArtPlugin),
   'kurogane-ridge': () => import('./circuits/kuroganePlugin').then(m => m.kuroganeArtPlugin),
   'minato-interchange': () => import('./circuits/minatoPlugin').then(m => m.minatoArtPlugin),
   'arashi-dam': () => import('./circuits/arashiPlugin').then(m => m.arashiArtPlugin),
@@ -39,7 +87,7 @@ export const CIRCUIT_ART_LOADERS: Readonly<Record<CityDecorator, () => Promise<C
   'kazan-steelworks': () => import('./circuits/kazanPlugin').then(m => m.kazanArtPlugin),
 };
 
-const loaded = new Map<CityDecorator, CircuitArtPlugin>([['shinkai-bay', SHINKAI_PLUGIN]]);
+const loaded = new Map<CityDecorator, CircuitArtPlugin>();
 const inflight = new Map<CityDecorator, Promise<CircuitArtPlugin>>();
 
 export function hasCircuitArtLoader(id: CityDecorator | undefined): boolean {

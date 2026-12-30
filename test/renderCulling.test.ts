@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { stubCanvas } from './canvasStub';
 import { buildCity, disposeCityBuild } from '../src/render/city';
+import { loadCircuitArtPlugin } from '../src/render/circuitArtRegistry';
 import { prepareSunMeshes } from '../src/render/environment';
 import { LOOK_PRESETS, type LookPresetId } from '../src/render/lookPresets';
 import { crowdMesh } from '../src/render/meetPeople';
@@ -13,25 +15,6 @@ import { NetworkRoute } from '../src/track/NetworkRoute';
 import { SHINKAI_BAY_TRACK } from '../src/track/shinkaiBayDef';
 import { Track } from '../src/track/Track';
 import { buildTrackMesh } from '../src/track/trackMesh';
-
-/** A 2D context that accepts any call, enough for the procedural textures. */
-function stubCanvas() {
-  const pixels = (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
-  const paint = { addColorStop() {}, setTransform() {} };
-  const returns: Record<string, (...a: number[]) => unknown> = {
-    getImageData: (_x, _y, w, h) => pixels(w, h),
-    createImageData: (w, h) => pixels(w, h),
-    measureText: () => ({ width: 10 }),
-    createLinearGradient: () => paint,
-    createRadialGradient: () => paint,
-    createPattern: () => paint,
-  };
-  const context = new Proxy({} as Record<string, unknown>, {
-    get: (target, key: string) => (key in target ? target[key] : (returns[key] ?? (() => {}))),
-  });
-  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => context }) });
-  vi.stubGlobal('Path2D', class {});
-}
 
 const meshes = (root: THREE.Object3D) => {
   const out: THREE.Mesh[] = [];
@@ -54,7 +37,10 @@ function setLook(id: LookPresetId) {
   Object.assign(RENDER, LOOK_PRESETS[id], { lookPreset: id });
 }
 
-beforeAll(stubCanvas);
+beforeAll(async () => {
+  stubCanvas();
+  await loadCircuitArtPlugin('shinkai-bay');
+});
 afterAll(() => vi.unstubAllGlobals());
 
 describe('instanced mesh bounds', () => {

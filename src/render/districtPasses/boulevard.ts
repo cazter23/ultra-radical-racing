@@ -8,7 +8,7 @@ export function rebuiltAt(ctx: Ctx, x: number, z: number, radius: number) {
   const near = ctx.roads.nearest(x, z, radius);
   if (!near) return;
   const edge = ctx.route.compiledEdges[near.edge];
-  return rebuiltPass(edge.id, edge.length - near.u);
+  return rebuiltPass(edge.id, edge.length - near.u, ctx.passes);
 }
 
 export function boulevardPlot(ctx: Ctx, b: PlannedBuilding): PlannedBuilding[] {

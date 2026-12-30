@@ -1,7 +1,7 @@
 import { claim, type Ctx, type RoofKit } from '../cityPlanning';
 import { FLOOR, rebuiltPass } from '../districts';
 
-export function skyway({route,plan,grid}: Ctx) {
+export function skyway({route,plan,grid,passes}: Ctx) {
   const area = route.definition.skywayArea;
   if (!area) return;
   const tunnel = plan.tunnels.find(t => t.authored && t.edgeId === area.tunnel);
@@ -64,7 +64,7 @@ export function skyway({route,plan,grid}: Ctx) {
     roofs.push({x,z,w,d,y,brand,wing:true,yaw:Math.atan2(near.x-x,near.z-z)});
   }
   // Shops and midrises already have their own tank or condenser kit.
-  const edges = route.compiledEdges.filter(e => rebuiltPass(e.id) === 'skyway');
+  const edges = route.compiledEdges.filter(e => rebuiltPass(e.id, 0, passes) === 'skyway');
   for (const b of plan.buildings) {
     if (b.shop || b.midrise || b.kind !== 'building') continue;
     const {cx:x,cz:z,h:y,w,d} = b;

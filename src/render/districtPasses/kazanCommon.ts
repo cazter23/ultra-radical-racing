@@ -2,6 +2,7 @@
 // for Course 8 ("Kazan Steelworks & Quarry", `c8-kazan-steelworks`).
 import type { NetworkRoute } from '../../track/NetworkRoute';
 import { edgeFrame, type PlanFrame } from '../cityPlanning';
+import { headingOf } from '../circuitClearance';
 import type { Harbour } from '../harbourArt';
 
 /** Dusk heavy-industrial steelworks, dark volcanic basalt quarry, molten amber & cyan telemetry palette. */
@@ -149,9 +150,7 @@ export const KAZAN_HARBOUR_WATER_POLY: readonly (readonly [number, number])[] = 
   [305, -40],
 ] as const;
 
-export function headingOf(tx: number, tz: number): number {
-  return Math.atan2(tx, tz);
-}
+export { headingOf };
 
 /** Deterministic integer hash in [0, 1) for faceted volcanic quarry rock variation. */
 export function kazanHash(a: number, b: number, c = 0): number {

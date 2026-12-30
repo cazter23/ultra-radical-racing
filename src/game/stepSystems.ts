@@ -8,7 +8,7 @@ import { gearSystem } from './systems/gears';
 import { nitroSystem } from './systems/nitro';
 import { physicsSystem } from './systems/physics';
 import { raceSystem, type RaceOptions } from './systems/race';
-import { createModeStepSystems } from './modeRuntime';
+import { createModeStepSystems, resolveModeRaceOptions } from './modeRuntime';
 import type { RaceMode } from './raceSetup';
 import type { System } from './system';
 import type { CarEntity, World } from './world';
@@ -42,8 +42,8 @@ export function createStepSystems(
     nitroSystem(world),
     eventDetectionSystem(world, bus),
     gearSystem(world, bus),
-    raceSystem(world, bus, raceOpts),
-    ...createModeStepSystems(world, bus, { mode: raceOpts?.mode }),
+    raceSystem(world, bus, resolveModeRaceOptions(raceOpts)),
+    ...createModeStepSystems(world, bus, raceOpts),
     ddaSystem(world, bus),
   ];
 }

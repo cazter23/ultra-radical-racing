@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { NetworkRoute } from '../track/NetworkRoute';
 import { edgeFrame } from './cityPlanning';
 import { Harbour } from './harbourArt';
+import { compilePolyline, samplePolylineInto, type CompiledPolyline } from './motionPath';
 import { laterLapFactor, type RacePresentation } from './racePresentation';
 import type { TransitRig } from './transitArt';
 import {
@@ -18,66 +19,6 @@ import {
   YOTSUBA_TRENCH_TRACK_LATS,
 } from './districtPasses/yotsubaCommon';
 import { computeCathedralBridgeSpec } from './districtPasses/yotsubaScenes';
-
-interface PathSeg {
-  x0: number;
-  y0: number;
-  z0: number;
-  dx: number;
-  dy: number;
-  dz: number;
-  len: number;
-  dStart: number;
-  yaw: number;
-  pitch: number;
-}
-
-function compilePath(pts: readonly (readonly [number, number, number])[]) {
-  const segs: PathSeg[] = [];
-  let total = 0;
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const [x0, y0, z0] = pts[i];
-    const [x1, y1, z1] = pts[i + 1];
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const dz = z1 - z0;
-    const horiz = Math.hypot(dx, dz) || 1;
-    const len = Math.hypot(dx, dy, dz) || 1;
-    segs.push({
-      x0,
-      y0,
-      z0,
-      dx,
-      dy,
-      dz,
-      len,
-      dStart: total,
-      yaw: Math.atan2(dx, dz),
-      pitch: -Math.atan2(dy, horiz),
-    });
-    total += len;
-  }
-  return { segs, total };
-}
-
-function samplePathInto(
-  path: { segs: PathSeg[]; total: number },
-  dist: number,
-  outPos: THREE.Vector3,
-  outAngles: { yaw: number; pitch: number },
-): void {
-  const d = Math.max(0, Math.min(path.total, dist));
-  for (let i = 0; i < path.segs.length; i++) {
-    const s = path.segs[i];
-    if (d <= s.dStart + s.len || i === path.segs.length - 1) {
-      const f = (d - s.dStart) / s.len;
-      outPos.set(s.x0 + s.dx * f, s.y0 + s.dy * f, s.z0 + s.dz * f);
-      outAngles.yaw = s.yaw;
-      outAngles.pitch = s.pitch;
-      return;
-    }
-  }
-}
 
 function buildCommuterCarGeo(isLead: boolean, low: boolean): THREE.BufferGeometry {
   const h = new Harbour();
@@ -214,8 +155,8 @@ export function createYotsubaMotionRig(group: THREE.Group, route: NetworkRoute, 
   });
 
   // 1. Dual-direction commuter trains running inside the S2 sunken trench alongside `trenchLower`
-  const pathNB = compilePath(sampleTrenchRailPath(route, YOTSUBA_TRENCH_TRACK_LATS[0], false));
-  const pathSB = compilePath(sampleTrenchRailPath(route, YOTSUBA_TRENCH_TRACK_LATS[1], true));
+  const pathNB = compilePolyline(sampleTrenchRailPath(route, YOTSUBA_TRENCH_TRACK_LATS[0], false));
+  const pathSB = compilePolyline(sampleTrenchRailPath(route, YOTSUBA_TRENCH_TRACK_LATS[1], true));
   const leadGeo = buildCommuterCarGeo(true, low);
   const coachGeo = buildCommuterCarGeo(false, low);
   const carCount = low ? 2 : 3;
@@ -243,7 +184,7 @@ export function createYotsubaMotionRig(group: THREE.Group, route: NetworkRoute, 
   // 1b. Elevated Railway Cathedral Express gliding across the mid-tier steel truss bridge over S3 Hairpin!
   const cathedralBridge = computeCathedralBridgeSpec(route);
   const cathedralPath = cathedralBridge
-    ? compilePath([
+    ? compilePolyline([
         [
           cathedralBridge.cx - cathedralBridge.dx * cathedralBridge.halfLen,
           cathedralBridge.y + 0.62,
@@ -289,7 +230,7 @@ export function createYotsubaMotionRig(group: THREE.Group, route: NetworkRoute, 
 
   const updateTrain = (
     cars: readonly THREE.Mesh[],
-    path: { segs: PathSeg[]; total: number },
+    path: CompiledPolyline,
     headDist: number,
   ) => {
     for (let i = 0; i < cars.length; i++) {
@@ -298,7 +239,7 @@ export function createYotsubaMotionRig(group: THREE.Group, route: NetworkRoute, 
       const mesh = cars[i];
       mesh.visible = visible;
       if (visible) {
-        samplePathInto(path, dist, scratchPos, scratchAngles);
+        samplePolylineInto(path, dist, scratchPos, scratchAngles);
         mesh.position.copy(scratchPos);
         mesh.rotation.set(scratchAngles.pitch, scratchAngles.yaw, 0);
       }

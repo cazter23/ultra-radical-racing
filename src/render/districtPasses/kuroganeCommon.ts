@@ -1,7 +1,6 @@
 // Shared Node-safe visual palette, PBR finishes, sculpted landform helpers, and road/water safety
 // helpers for Kurogane Ridge district passes.
-import type { NetworkRoute } from '../../track/NetworkRoute';
-import { polygonSignedDistance } from '../cityPlanning';
+import { isClearOfAllEdges, sinHash, waterfrontClearance } from '../circuitClearance';
 import type { Harbour } from '../harbourArt';
 
 export const KUROGANE_PALETTE = {
@@ -138,37 +137,7 @@ export function registerKuroganeSurfaces(h: Harbour): void {
 }
 
 /** Deterministic local hash in [0, 1) — never touches shared city RNG streams. */
-export function kuroganeHash(a: number, b: number, salt = 0): number {
-  const s = Math.sin(a * 12.9898 + b * 78.233 + salt * 37.719) * 43758.5453;
-  return s - Math.floor(s);
-}
-
-/** Checks whether `(x, z)` maintains at least `margin` metres outside every compiled road ribbon/barrier. */
-export function isClearOfAllEdges(route: NetworkRoute, x: number, z: number, margin = 2.0): boolean {
-  for (const e of route.compiledEdges) {
-    for (let i = 0; i < e.sampleCount - 1; i++) {
-      const ax = e.px[i], az = e.pz[i];
-      const bx = e.px[i + 1], bz = e.pz[i + 1];
-      const dx = bx - ax, dz = bz - az;
-      const len = Math.hypot(dx, dz) || 1;
-      const tx = dx / len, tz = dz / len;
-      const px = x - ax, pz = z - az;
-      const along = px * tx + pz * tz;
-      if (along < -margin || along > len + margin) continue;
-      const lat = -px * tz + pz * tx;
-      const lo = Math.abs(e.leftRibbonOffsets[i]);
-      const ro = Math.abs(e.rightRibbonOffsets[i]);
-      if (lat > -(lo + margin) && lat < ro + margin) return false;
-    }
-  }
-  return true;
-}
-
+export const kuroganeHash = sinHash;
 /** Signed distance outside Kurogane bay water polygon (> 0 = on land, < 0 = in water). */
-export function kuroganeWaterClearance(route: NetworkRoute, x: number, z: number): number {
-  const water = route.definition.waterfront?.water;
-  if (!water) return 999;
-  const xs = new Float64Array(water.map(p => p[0]));
-  const zs = new Float64Array(water.map(p => p[1]));
-  return polygonSignedDistance(xs, zs, x, z);
-}
+export const kuroganeWaterClearance = waterfrontClearance;
+export { isClearOfAllEdges };

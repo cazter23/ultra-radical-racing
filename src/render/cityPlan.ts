@@ -1,8 +1,8 @@
-import { DISTRICTS, DISTRICT_PASSES, edgeHasPass, isShoppingStreet, originalRules, withDistrictPasses } from './districts';
+import { DISTRICTS, DISTRICT_PASSES, edgeHasPass, isShoppingStreet, originalRules, resolveDistrictPasses } from './districts';
 import { RENDER } from './renderConfig';
 import { BIOME_PALETTES } from './lookPresets';
 import { CELL, CLEAR, DECK, Occupancy, ROAD, STEP, TAKEN, rectPoints } from './cityGrid';
-import { createSection, type AuthoredLandmark, type AuthoredOverhead, type BarrierRun } from '../track/route';
+import { createSection, resolvedCityDecorator, type AuthoredLandmark, type AuthoredOverhead, type BarrierRun } from '../track/route';
 import type { CompiledJunction, NetworkRoute } from '../track/NetworkRoute';
 import type { DistrictKind } from './buildingPrefabs';
 import type { LandmarkKind } from './landmarks';
@@ -670,7 +670,7 @@ function pavement(ctx: Ctx, runs: readonly BarrierRun[]) {
  * overheads/tunnel → lamps → street rows → guessed landmarks → skyline → streetscape → pavement.
  */
 export function planNetworkCity(route: NetworkRoute, options: NetworkCityPlanOptions = {}): NetworkCityPlan {
-  return withDistrictPasses(route.definition, () => planCity(route, options));
+  return planCity(route, options);
 }
 
 function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): NetworkCityPlan {
@@ -716,7 +716,8 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   };
   const edgeRouteS = new Map<string, { startS: number; length: number; direction: 1 | -1 }>();
   for (const o of route.occurrences) if (!edgeRouteS.has(o.edgeId)) edgeRouteS.set(o.edgeId, { startS: o.startS, length: o.length, direction: o.direction });
-  const ctx: Ctx = { shoppingBackRows: new Set(), route, rnd: seededRandom(options.seed ?? RENDER.citySeed), grid, roads, plan, avoid: [], edgeRouteS };
+  const passes = resolveDistrictPasses(route.definition);
+  const ctx: Ctx = { shoppingBackRows: new Set(), route, passes, rnd: seededRandom(options.seed ?? RENDER.citySeed), grid, roads, plan, avoid: [], edgeRouteS };
 
   // 1. Occupancy: every edge ribbon, junction patch, barrier band, blocked stub and pier.
   rasterEdges(ctx);
@@ -742,7 +743,7 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   // 3. Start gantry, sign gantries, guessed infrastructure.
   const startFrame = route.sampleAt(route.startS, sec);
   ctx.avoid.push({ x: startFrame.position.x, z: startFrame.position.z, r: Math.max(startFrame.leftWidth, startFrame.rightWidth) + 4 });
-  const planPlugin = getCircuitPlanPlugin(route.definition.cityDecorator);
+  const planPlugin = getCircuitPlanPlugin(resolvedCityDecorator(route.definition));
   const skipGuessed = Boolean(planPlugin?.skipGuessedInfra);
   const archS = [route.wrapS(route.startS)];
   const gantryS = gantries(ctx, archS);
@@ -755,13 +756,13 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
 
   // 4. Buildings, landmarks, skyline.
   // Preserve both the occupancy decisions and the random stream of every other district.
-  const passes = {
+  const passBuilders = {
     akiba: {
       replace: akibaPlot,
       fill() {
         shopCorners(ctx);
         for (const edge of route.compiledEdges) {
-          if (isShoppingStreet(edge.id, edge.definition.district)) shoppingStreet(ctx, edge, options.seed ?? RENDER.citySeed);
+          if (isShoppingStreet(edge.id, edge.definition.district, ctx.passes)) shoppingStreet(ctx, edge, options.seed ?? RENDER.citySeed);
         }
         assignBusinesses(plan.buildings);
       },
@@ -773,7 +774,7 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
     skyway: { fill: () => skyway(ctx) },
   };
   const active = DISTRICT_PASSES.filter(pass =>
-    RENDER.cityDistricts && route.compiledEdges.some(edge => edgeHasPass(edge.id, pass)));
+    RENDER.cityDistricts && route.compiledEdges.some(edge => edgeHasPass(edge.id, pass, 0, ctx.passes)));
   const reserved = active.length ? grid.bits.slice() : null;
   const layers = Math.round(RENDER.cityLayers);
   for (const run of runs) streetRow(ctx, run, 0);
@@ -795,7 +796,7 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
     for (const pass of active) {
       // The legacy street slot counter spans districts. Finish it on the D1 grid.
       if (pass === 'boulevard') dressStreets();
-      const entry = passes[pass];
+      const entry = passBuilders[pass];
       // Additive passes keep the preceding pass's occupancy, including non-building lots.
       if (!('replace' in entry)) {
         entry.fill();

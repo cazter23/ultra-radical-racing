@@ -12,6 +12,7 @@ import { kuroganeMarinaMoorings } from './districtPasses/kuroganeCoast';
 import { GALLERY_FAN_US } from './districtPasses/kuroganeRidge';
 import { Harbour } from './harbourArt';
 import { RIDGE_EXPRESS_PATH } from './kuroganeKit';
+import { compilePolyline, samplePolylineInto } from './motionPath';
 import { laterLapFactor, type RacePresentation } from './racePresentation';
 import { RENDER } from './renderConfig';
 import type { TransitRig } from './transitArt';
@@ -21,39 +22,6 @@ const TURBINE_HUBS: readonly (readonly [number, number, number, number])[] = [
   [310, 62.0, 60, 0.6],
   [220, 62.0, 290, 0.6],
 ] as const;
-
-interface PathSample {
-  segs: { x0: number; y0: number; z0: number; dx: number; dy: number; dz: number; len: number; dStart: number }[];
-  total: number;
-}
-
-function compilePath(pts: readonly (readonly [number, number, number])[]): PathSample {
-  const segs: PathSample['segs'] = [];
-  let total = 0;
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const [x0, y0, z0] = pts[i];
-    const [x1, y1, z1] = pts[i + 1];
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const dz = z1 - z0;
-    const len = Math.hypot(dx, dy, dz) || 1;
-    segs.push({ x0, y0, z0, dx, dy, dz, len, dStart: total });
-    total += len;
-  }
-  return { segs, total };
-}
-
-function samplePolylineInto(path: PathSample, dist: number, outPos: THREE.Vector3): number {
-  const d = Math.max(0, Math.min(path.total, dist));
-  for (const s of path.segs) {
-    if (d <= s.dStart + s.len || s === path.segs[path.segs.length - 1]) {
-      const f = (d - s.dStart) / s.len;
-      outPos.set(s.x0 + s.dx * f, s.y0 + s.dy * f, s.z0 + s.dz * f);
-      return Math.atan2(s.dx, s.dz);
-    }
-  }
-  return 0;
-}
 
 function buildExpressCarGeo(role: 'lead' | 'mid' | 'tail', low: boolean): THREE.BufferGeometry {
   const h = new Harbour();
@@ -233,7 +201,7 @@ export function createKuroganeMotionRig(group: THREE.Group, route: NetworkRoute,
   });
 
   // 1. Ridge Coastal Express (3-car train along y = 23.0 m hillside viaduct)
-  const trainPath = compilePath(RIDGE_EXPRESS_PATH);
+  const trainPath = compilePolyline(RIDGE_EXPRESS_PATH);
   const leadGeo = buildExpressCarGeo('lead', low);
   const midGeo = buildExpressCarGeo('mid', low);
   const tailGeo = buildExpressCarGeo('tail', low);
@@ -253,8 +221,8 @@ export function createKuroganeMotionRig(group: THREE.Group, route: NetworkRoute,
   // 2. Two Illuminated Kurogane Bay Ferries (phased so lead crosses under s5BridgeJump at t ~ 34-38 s)
   const ferryGeo = buildFerryGeo(low);
   const ferryPaths = [
-    compilePath([[-355, -1.8, 108], [-112, -1.8, 128]]),
-    compilePath([[-108, -1.8, 62], [-328, -1.8, 44]]),
+    compilePolyline([[-355, -1.8, 108], [-112, -1.8, 128]]),
+    compilePolyline([[-108, -1.8, 62], [-328, -1.8, 44]]),
   ] as const;
   const ferries: THREE.Mesh[] = ferryPaths.map((_, idx) => {
     const mesh = new THREE.Mesh(ferryGeo, sharedMat);

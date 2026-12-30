@@ -26,6 +26,15 @@ const MARQUE_VELORA: CarMarque = { name: 'Velora', crestPath: 'M0 1H19L30 20 45 
 const MARQUE_VELOCE: CarMarque = { name: 'Scuderia Veloce', crestPath: 'M0 6L24 6L30 16L18 16ZM42 6L66 6L48 16L36 16ZM16 20H50L33 33Z' };
 const MARQUE_VELUNE: CarMarque = { name: 'Velune', crestPath: 'M2 30L20 2H34L16 30ZM26 30L42 12L32 12L46 2H64L42 20L52 20L38 32Z' };
 
+export type CarBadgeStyle = 'solid' | 'skew' | 'double' | 'outline' | 'stripe' | 'top';
+
+export interface CarUiMeta {
+  readonly brand: string;
+  readonly angle: string;
+  readonly compactName?: boolean;
+  readonly badgeStyle: CarBadgeStyle;
+}
+
 export interface CarDef {
   id: string;
   name: string;
@@ -37,14 +46,16 @@ export interface CarDef {
   readonly price: number;
   readonly marque: CarMarque;
   readonly voice: EngineVoiceSpec;
+  readonly ui: CarUiMeta;
 }
 
-export const DEFAULT_CAR: CarDef = {
+export const DEFAULT_CAR: CarDef & { id: 'shinkai-rs' } = {
   id: 'shinkai-rs',
   name: 'Shinkai RS',
   tagline: 'Balanced pace and predictable slides.',
   class: 'street',
   model: 'arcade-coupe',
+  ui: { brand: '#56eeff', angle: '-10deg', badgeStyle: 'solid' },
   paints: [...CAR_COLORS],
   price: 0,
   marque: MARQUE_AOMI,
@@ -83,12 +94,13 @@ export const DEFAULT_CAR: CarDef = {
   },
 };
 
-const BREAKER_GT: CarDef = {
+const BREAKER_GT: CarDef & { id: 'breaker-gt' } = {
   ...DEFAULT_CAR,
   id: 'breaker-gt',
   name: 'Breaker GT',
   class: 'tuner',
   model: 'bay-muscle',
+  ui: { brand: '#ff853d', angle: '0deg', badgeStyle: 'outline' },
   tagline: 'Hard launches and long slides.',
   paints: [...CAR_COLORS],
   price: 18000,
@@ -111,12 +123,13 @@ const BREAKER_GT: CarDef = {
   },
 };
 
-const VECTOR_S: CarDef = {
+const VECTOR_S: CarDef & { id: 'vector-s' } = {
   ...DEFAULT_CAR,
   id: 'vector-s',
   name: 'Vector S',
   class: 'super',
   model: 'vector-wedge',
+  ui: { brand: '#c1afff', angle: '-6deg', badgeStyle: 'stripe' },
   tagline: 'Planted at speed, with room to stretch its legs.',
   paints: [...CAR_COLORS],
   price: 45000,
@@ -141,12 +154,13 @@ const VECTOR_S: CarDef = {
   },
 };
 
-const KANJO_R: CarDef = {
+const KANJO_R: CarDef & { id: 'kanjo-r' } = {
   ...DEFAULT_CAR,
   id: 'kanjo-r',
   name: 'Kanjo R',
   class: 'street',
   model: 'kanjo-hatch',
+  ui: { brand: '#ff5269', angle: '-19deg', badgeStyle: 'skew' },
   tagline: 'Featherweight hot-hatch with razor turn-in.',
   paints: [...CAR_COLORS],
   price: 9000,
@@ -171,12 +185,13 @@ const KANJO_R: CarDef = {
   },
 };
 
-const STRADA_EVO: CarDef = {
+const STRADA_EVO: CarDef & { id: 'strada-evo' } = {
   ...DEFAULT_CAR,
   id: 'strada-evo',
   name: 'Strada EVO',
   class: 'tuner',
   model: 'rally-sedan',
+  ui: { brand: '#ffe448', angle: '-15deg', badgeStyle: 'double' },
   tagline: 'AWD street-rally weapon with ferocious launch and bite.',
   paints: [...CAR_COLORS],
   price: 28000,
@@ -202,12 +217,13 @@ const STRADA_EVO: CarDef = {
   },
 };
 
-const SOLSTICE_LM: CarDef = {
+const SOLSTICE_LM: CarDef & { id: 'solstice-lm' } = {
   ...DEFAULT_CAR,
   id: 'solstice-lm',
   name: 'Solstice LM',
   class: 'super',
   model: 'solstice-gt',
+  ui: { brand: '#c1afff', angle: '-6deg', compactName: true, badgeStyle: 'top' },
   tagline: 'Roof-scoop track hypercar built to shatter lap records.',
   paints: [...CAR_COLORS],
   price: 75000,
@@ -233,12 +249,13 @@ const SOLSTICE_LM: CarDef = {
   },
 };
 
-const KITSUNE: CarDef = {
+const KITSUNE: CarDef & { id: 'kitsune' } = {
   ...DEFAULT_CAR,
   id: 'kitsune',
   name: 'Kitsune',
   class: 'street',
   model: 'kitsune-fastback',
+  ui: { brand: '#ff4d6d', angle: '-14deg', badgeStyle: 'skew' },
   tagline: 'Pop-up touge fastback built to hold long, effortless slides.',
   paints: [...CAR_COLORS],
   price: 7500,
@@ -265,12 +282,13 @@ const KITSUNE: CarDef = {
   },
 };
 
-const SORA_SPYDER: CarDef = {
+const SORA_SPYDER: CarDef & { id: 'sora-spyder' } = {
   ...DEFAULT_CAR,
   id: 'sora-spyder',
   name: 'Sora Spyder',
   class: 'street',
   model: 'sora-spyder',
+  ui: { brand: '#26f7ff', angle: '-11deg', badgeStyle: 'solid' },
   tagline: 'Mid-engine pocket targa that snaps through traffic on endless boost.',
   paints: [...CAR_COLORS],
   price: 11000,
@@ -297,12 +315,13 @@ const SORA_SPYDER: CarDef = {
   },
 };
 
-const BAYSIDE_280: CarDef = {
+const BAYSIDE_280: CarDef & { id: 'bayside-280' } = {
   ...DEFAULT_CAR,
   id: 'bayside-280',
   name: 'Bayside 280',
   class: 'street',
   model: 'bayside-gt',
+  ui: { brand: '#ffb338', angle: '-6deg', compactName: true, badgeStyle: 'top' },
   tagline: 'Long-hood bay highway classic with clean top-end legs.',
   paints: [...CAR_COLORS],
   price: 13500,
@@ -328,12 +347,13 @@ const BAYSIDE_280: CarDef = {
   },
 };
 
-const RONIN_RX: CarDef = {
+const RONIN_RX: CarDef & { id: 'ronin-rx' } = {
   ...DEFAULT_CAR,
   id: 'ronin-rx',
   name: 'Ronin RX',
   class: 'tuner',
   model: 'ronin-coupe',
+  ui: { brand: '#ff8c24', angle: '-16deg', badgeStyle: 'stripe' },
   tagline: 'High-revving rotary scalpel engineered for flat-out sweepers.',
   paints: [...CAR_COLORS],
   price: 24000,
@@ -359,12 +379,13 @@ const RONIN_RX: CarDef = {
   },
 };
 
-const KUROGANE_TOURER: CarDef = {
+const KUROGANE_TOURER: CarDef & { id: 'kurogane-tourer' } = {
   ...DEFAULT_CAR,
   id: 'kurogane-tourer',
   name: 'Kurogane Tourer',
   class: 'tuner',
   model: 'kurogane-wagon',
+  ui: { brand: '#ff3b3b', angle: '-5deg', compactName: true, badgeStyle: 'double' },
   tagline: 'Widebody twin-turbo sport wagon that shrugs off walls and holds big arcs.',
   paints: [...CAR_COLORS],
   price: 31000,
@@ -392,12 +413,13 @@ const KUROGANE_TOURER: CarDef = {
   },
 };
 
-const KORU_SPEC_V: CarDef = {
+const KORU_SPEC_V: CarDef & { id: 'koru-spec-v' } = {
   ...DEFAULT_CAR,
   id: 'koru-spec-v',
   name: 'Koru Spec-V',
   class: 'tuner',
   model: 'koru-gt',
+  ui: { brand: '#4e9dff', angle: '-12deg', badgeStyle: 'outline' },
   tagline: 'Twin-turbo Wangan missile with forged punch on long straights.',
   paints: [...CAR_COLORS],
   price: 36000,
@@ -423,12 +445,13 @@ const KORU_SPEC_V: CarDef = {
   },
 };
 
-const SIROCCO: CarDef = {
+const SIROCCO: CarDef & { id: 'sirocco' } = {
   ...DEFAULT_CAR,
   id: 'sirocco',
   name: 'Sirocco',
   class: 'super',
   model: 'sirocco-gt',
+  ui: { brand: '#ff5e3a', angle: '-13deg', badgeStyle: 'skew' },
   tagline: 'Long-hood V12 exotic that dances sideways at supercar speed.',
   paints: [...CAR_COLORS],
   price: 54000,
@@ -454,12 +477,13 @@ const SIROCCO: CarDef = {
   },
 };
 
-const VELUNE_45: CarDef = {
+const VELUNE_45: CarDef & { id: 'velune-45' } = {
   ...DEFAULT_CAR,
   id: 'velune-45',
   name: 'Velune 45',
   class: 'super',
   model: 'velune-gt',
+  ui: { brand: '#00f0ff', angle: '-8deg', badgeStyle: 'stripe' },
   tagline: 'All-electric hyper-GT with instant hairpin launch and deep boost reserves.',
   paints: [...CAR_COLORS],
   price: 64000,
@@ -486,12 +510,13 @@ const VELUNE_45: CarDef = {
   },
 };
 
-const HELIOS_9: CarDef = {
+const HELIOS_9: CarDef & { id: 'helios-9' } = {
   ...DEFAULT_CAR,
   id: 'helios-9',
   name: 'Helios-9',
   class: 'super',
   model: 'helios-lt',
+  ui: { brand: '#a875ff', angle: '-17deg', compactName: true, badgeStyle: 'outline' },
   tagline: 'Endurance longtail prototype sculpted to dominate high-speed expressways.',
   paints: [...CAR_COLORS],
   price: 85000,
@@ -517,48 +542,38 @@ const HELIOS_9: CarDef = {
   },
 };
 
-export const ROSTER: string[] = [
+const ROSTER_DEFS = [
   // Street
-  DEFAULT_CAR.id,
-  KANJO_R.id,
-  KITSUNE.id,
-  SORA_SPYDER.id,
-  BAYSIDE_280.id,
+  DEFAULT_CAR,
+  KANJO_R,
+  KITSUNE,
+  SORA_SPYDER,
+  BAYSIDE_280,
   // Tuner
-  BREAKER_GT.id,
-  STRADA_EVO.id,
-  RONIN_RX.id,
-  KUROGANE_TOURER.id,
-  KORU_SPEC_V.id,
+  BREAKER_GT,
+  STRADA_EVO,
+  RONIN_RX,
+  KUROGANE_TOURER,
+  KORU_SPEC_V,
   // Super
-  VECTOR_S.id,
-  SOLSTICE_LM.id,
-  SIROCCO.id,
-  VELUNE_45.id,
-  HELIOS_9.id,
-];
+  VECTOR_S,
+  SOLSTICE_LM,
+  SIROCCO,
+  VELUNE_45,
+  HELIOS_9,
+] as const;
 
-export const CARS: Record<string, CarDef> = {
-  [DEFAULT_CAR.id]: DEFAULT_CAR,
-  [KANJO_R.id]: KANJO_R,
-  [KITSUNE.id]: KITSUNE,
-  [SORA_SPYDER.id]: SORA_SPYDER,
-  [BAYSIDE_280.id]: BAYSIDE_280,
-  [BREAKER_GT.id]: BREAKER_GT,
-  [STRADA_EVO.id]: STRADA_EVO,
-  [RONIN_RX.id]: RONIN_RX,
-  [KUROGANE_TOURER.id]: KUROGANE_TOURER,
-  [KORU_SPEC_V.id]: KORU_SPEC_V,
-  [VECTOR_S.id]: VECTOR_S,
-  [SOLSTICE_LM.id]: SOLSTICE_LM,
-  [SIROCCO.id]: SIROCCO,
-  [VELUNE_45.id]: VELUNE_45,
-  [HELIOS_9.id]: HELIOS_9,
+export type RosterCarId = (typeof ROSTER_DEFS)[number]['id'];
+
+export const ROSTER: readonly string[] = ROSTER_DEFS.map((def) => def.id);
+
+export const CARS: Record<string, CarDef> = Object.fromEntries([
+  ...ROSTER_DEFS.map((def) => [def.id, def] as const),
   // Legacy dev URLs and loadouts.
-  default: DEFAULT_CAR,
-  'test-quick': BREAKER_GT,
-  'test-fast': VECTOR_S,
-};
+  ['default', DEFAULT_CAR],
+  ['test-quick', BREAKER_GT],
+  ['test-fast', VECTOR_S],
+] as const);
 
 /** Unknown dev ids safely use the default car. */
 export function getCar(id: string | null | undefined): CarDef {

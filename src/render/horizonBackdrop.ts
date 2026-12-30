@@ -242,8 +242,6 @@ export function buildHorizonBackdrop(
   const skyMin = Math.max(bounds.maxR + 280, 860);
   const mtnMin = Math.max(bounds.maxR + 460, 1180);
 
-  const trackDef = trackDefForRoute(track);
-  const isKurogane = trackDef?.id === 'c2-kurogane-ridge';
   if (profile === 'oldTown') {
     // C7 Sakuragi: low stepped tile-roof town fabric + layered spring wooded hills (no tall commercial slab wall)
     const count = low ? 72 : 140;
@@ -276,19 +274,21 @@ export function buildHorizonBackdrop(
       new THREE.Color(0x667888), new THREE.Color(0x8495a5),
       (a) => Math.cos(a) > 0.45,
     );
-  } else if (profile === 'mountainCanyon') {
-    // C2 Kurogane (open coastal sea east/southeast + separated distant peaks) vs C4 Arashi (full alpine ring)
+  } else if (profile === 'coastalRidge' || profile === 'mountainCanyon') {
+    // C2 Kurogane coastal ridge (open coastal sea east/southeast + separated distant peaks)
+    // vs C4 Arashi mountain canyon (full alpine ring)
+    const isCoastal = profile === 'coastalRidge';
     const nearMtn = Math.max(bounds.maxR + 360, 1020);
-    const seaOpen = isKurogane ? (a: number) => Math.cos(a) > 0.25 && Math.sin(a) > -0.55 : undefined;
+    const seaOpen = isCoastal ? (a: number) => Math.cos(a) > 0.25 && Math.sin(a) > -0.55 : undefined;
     appendMountainRing(
-      pos, norm, col, idx, cx, cz, nearMtn, nearMtn + 500, -8, isKurogane ? 88 : 95, isKurogane ? 215 : 220, low ? 52 : 92, 41,
-      new THREE.Color(isKurogane ? 0x26384c : 0x3a465c), new THREE.Color(isKurogane ? 0x456078 : 0x55647c),
+      pos, norm, col, idx, cx, cz, nearMtn, nearMtn + 500, -8, isCoastal ? 88 : 95, isCoastal ? 215 : 220, low ? 52 : 92, 41,
+      new THREE.Color(isCoastal ? 0x26384c : 0x3a465c), new THREE.Color(isCoastal ? 0x456078 : 0x55647c),
       seaOpen,
     );
     appendMountainRing(
-      pos, norm, col, idx, cx, cz, nearMtn + 440, nearMtn + 1060, -10, isKurogane ? 145 : 135, isKurogane ? 315 : 295, low ? 44 : 76, 47,
-      new THREE.Color(isKurogane ? 0x1e2e42 : 0x2f3b52), new THREE.Color(isKurogane ? 0x3f5a75 : 0x4b5874),
-      isKurogane ? (a: number) => Math.cos(a) > 0.45 && Math.sin(a) > -0.35 : undefined,
+      pos, norm, col, idx, cx, cz, nearMtn + 440, nearMtn + 1060, -10, isCoastal ? 145 : 135, isCoastal ? 315 : 295, low ? 44 : 76, 47,
+      new THREE.Color(isCoastal ? 0x1e2e42 : 0x2f3b52), new THREE.Color(isCoastal ? 0x3f5a75 : 0x4b5874),
+      isCoastal ? (a: number) => Math.cos(a) > 0.45 && Math.sin(a) > -0.35 : undefined,
     );
   } else if (profile === 'industrialBasin') {
     // C8 Kazan: outer smoke-darkened basalt mesa rim + distant refinery/blast-furnace silhouettes

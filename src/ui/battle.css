@@ -149,15 +149,15 @@
   display:inline-block; margin-left:.21em; padding:.03em .24em; color:var(--seat); font-size:.8em!important;
   font-style:italic; line-height:1!important; transform:skew(-9deg); letter-spacing:-.035em;
 }
-.fighter[data-car="shinkai-rs"] .model-badge { background:var(--seat); color:#080e1c }
-.fighter[data-car="kanjo-r"] .model-badge { transform:skew(-18deg) rotate(-8deg); text-shadow:.06em .045em #e22346 }
-.fighter[data-car="strada-evo"] .model-badge { border-bottom:.09em double; font-size:.65em!important; letter-spacing:.045em }
-.fighter[data-car="breaker-gt"] .model-badge { -webkit-text-stroke:.035em; letter-spacing:.04em; border-inline:.06em solid }
-.fighter[data-car="vector-s"] .model-badge { background:repeating-linear-gradient(0deg,var(--seat) 0 4px,transparent 4px 5px); color:transparent; background-clip:text }
-.fighter[data-car="solstice-lm"] .model-badge { border-top:.06em solid; letter-spacing:.055em }
+.fighter[data-badge-style="solid"] .model-badge { background:var(--seat); color:#080e1c }
+.fighter[data-badge-style="skew"] .model-badge { transform:skew(-18deg) rotate(-8deg); text-shadow:.06em .045em #e22346 }
+.fighter[data-badge-style="double"] .model-badge { border-bottom:.09em double; font-size:.65em!important; letter-spacing:.045em }
+.fighter[data-badge-style="outline"] .model-badge { -webkit-text-stroke:.035em; letter-spacing:.04em; border-inline:.06em solid }
+.fighter[data-badge-style="stripe"] .model-badge { background:repeating-linear-gradient(0deg,var(--seat) 0 4px,transparent 4px 5px); color:transparent; background-clip:text }
+.fighter[data-badge-style="top"] .model-badge { border-top:.06em solid; letter-spacing:.055em }
 #shell.faceoff .fighter .option strong .model-badge { color:var(--seat); padding:.02em .15em }
-#shell.faceoff .fighter[data-car="shinkai-rs"] .option strong .model-badge { color:#080e1c }
-#shell.faceoff .fighter[data-car="vector-s"] .option strong .model-badge { color:transparent }
+#shell.faceoff .fighter[data-badge-style="solid"] .option strong .model-badge { color:#080e1c }
+#shell.faceoff .fighter[data-badge-style="stripe"] .option strong .model-badge { color:transparent }
 #shell.faceoff .arena[data-count="3"] .fighter .option+.option strong { font-size:var(--small) }
 #shell.faceoff .arena[data-count="3"] .fighter .option strong { font-size:min(4.5vh,2.55vw) }
 #shell.faceoff .arena[data-count="4"] .fighter .option strong { font-size:min(3.5vh,1.8vw) }

@@ -2,6 +2,7 @@
 // for Course 7 ("Sakuragi Old Town & Canal", `c7-sakuragi-canal`).
 import type { NetworkRoute } from '../../track/NetworkRoute';
 import { edgeFrame } from '../cityPlanning';
+import { headingOf, isClearOfRoadsBand } from '../circuitClearance';
 import type { Harbour } from '../harbourArt';
 
 /** Crisp daylight Old Town masonry, red brick, turquoise canal, and painted truss steel palette. */
@@ -161,34 +162,13 @@ export interface SakuragiTreeAnchor {
 }
 
 /** Three.js Y-rotation heading aligned with unit forward `(tx, tz)`. */
-export function headingOf(tx: number, tz: number): number {
-  return Math.atan2(tx, tz);
-}
-
+export { headingOf };
 /**
  * Checks 3D clearance of world point `(x, y, z)` against every compiled road ribbon on Course 7.
  * Vertical band filtering respects the S4 3D braid (`canalUnderpass` -4.5 m / `canalOverpass` +9.0 m)
  * and S5/S6 crossing (`s5DrawbridgeJump` +4.55 m / `s6CanalReturn` -4.0 m).
  */
-export function isClearOfSakuragiRoads(
-  route: NetworkRoute,
-  x: number,
-  y: number,
-  z: number,
-  padHoriz = 2.0,
-  minVertClear = 6.2,
-): boolean {
-  for (const e of route.compiledEdges) {
-    for (let i = 0; i < e.sampleCount; i++) {
-      const roadY = e.py[i];
-      if (y < roadY - 0.35 || y > roadY + minVertClear) continue;
-      const half = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
-      const d = Math.hypot(e.px[i] - x, e.pz[i] - z);
-      if (d < half + padHoriz) return false;
-    }
-  }
-  return true;
-}
+export const isClearOfSakuragiRoads = isClearOfRoadsBand;
 
 /** Samples overhead banner anchor poses along `marketArcade` (`y = 6.1 m` above road, clear of cars). */
 export function sampleMarketBannerPoses(

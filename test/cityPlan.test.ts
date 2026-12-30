@@ -28,7 +28,7 @@ import { createNetworkDecor, planNetworkDecor } from '../src/render/networkDecor
 import { createCityBatches } from '../src/render/cityKit';
 import { towerLooks, emitBoulevard, emitPromenadeBridge, emitAkibaCrossing, emitShop } from '../src/render/buildingKit';
 import { rectPoints } from '../src/render/cityGrid';
-import { REBUILT_EDGES, rebuiltDistrict, BLOCKLIST, BUSINESSES, FLOOR, SIGN_CAPACITY, shopName, isShoppingStreet } from '../src/render/districts';
+import { REBUILT_EDGES, rebuiltDistrict, rebuiltPass, resolveDistrictPasses, BLOCKLIST, BUSINESSES, FLOOR, SIGN_CAPACITY, shopName, isShoppingStreet } from '../src/render/districts';
 import { ELEVATION_TRACK } from '../src/track/elevationTrackDef';
 import { JUNCTION_TRACK } from '../src/track/junctionTrackDef';
 import { NetworkRoute, type CompiledEdge } from '../src/track/NetworkRoute';
@@ -560,6 +560,13 @@ it('keeps the Akiba set pieces off roads and blocked arms below six metres', () 
     expect(rectPoints(b.x, b.z, Math.sin(b.yaw), Math.cos(b.yaw), b.sz/2, b.sx/2,
       (x, z) => plan.roads.clearance(x, z) >= 0.5)).toBe(true);
   }
+});
+
+it('resolves district passes without hidden global state', () => {
+  const nonShinkaiPasses = resolveDistrictPasses(JUNCTION_TRACK);
+  expect(rebuiltPass('shinkaiBlvd', 0, nonShinkaiPasses)).toBeUndefined();
+  expect(rebuiltPass('shinkaiBlvd', 0, resolveDistrictPasses(SHINKAI_BAY_TRACK))).toBe('boulevard');
+  expect(rebuiltPass('shinkaiBlvd', 0, nonShinkaiPasses)).toBeUndefined();
 });
 
 it('rebuilds the boulevard through the final 40 m of Bayview without moving Akiba', () => {

@@ -2,6 +2,7 @@
 // for Course 5 ("Yotsuba Metro Circuit", `c5-yotsuba-metro`).
 import type { NetworkRoute } from '../../track/NetworkRoute';
 import { edgeFrame } from '../cityPlanning';
+import { headingOf, isClearOfRoadsBand, sinHash } from '../circuitClearance';
 import type { Harbour } from '../harbourArt';
 
 /** Golden-hour late-afternoon urban, brushed transit steel, limestone & damp-gold palette. */
@@ -99,40 +100,14 @@ export const YOTSUBA_TICKER_SPOTS = [
 ] as const;
 
 /** Deterministic hash in `[0, 1)` local to Yotsuba visuals. */
-export function yotsubaHash(a: number, b: number, salt = 0): number {
-  const s = Math.sin(a * 12.9898 + b * 78.233 + salt * 37.719) * 43758.5453;
-  return s - Math.floor(s);
-}
-
-/** Three.js Y-rotation heading aligned with unit forward `(tx, tz)`. */
-export function headingOf(tx: number, tz: number): number {
-  return Math.atan2(tx, tz);
-}
-
+export const yotsubaHash = sinHash;
 /**
  * Checks 3D clearance of world point `(x, y, z)` against every compiled road ribbon on Yotsuba Metro.
  * Vertical band filtering respects the S2 3D-stacked split and S4/S1 crossing so structures under
  * `arcadeUpper` (`+4.5 m`) or `s4OverpassJump` (`+7.3 m`) stay valid while never entering any deck.
  */
-export function isClearOfYotsubaRoads(
-  route: NetworkRoute,
-  x: number,
-  y: number,
-  z: number,
-  padHoriz = 2.0,
-  minVertClear = 6.2,
-): boolean {
-  for (const e of route.compiledEdges) {
-    for (let i = 0; i < e.sampleCount; i++) {
-      const roadY = e.py[i];
-      if (y < roadY - 0.35 || y > roadY + minVertClear) continue;
-      const half = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
-      const d = Math.hypot(e.px[i] - x, e.pz[i] - z);
-      if (d < half + padHoriz) return false;
-    }
-  }
-  return true;
-}
+export const isClearOfYotsubaRoads = isClearOfRoadsBand;
+export { headingOf };
 
 /** Samples the sunken commuter rail bed polyline offset laterally from `trenchLower`. */
 export function sampleTrenchRailPath(

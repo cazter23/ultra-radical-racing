@@ -1,20 +1,12 @@
 // Reusable Node-safe ground continuity planning, cutout exclusion, and 3D landform builders
-// shared across Phase 1.5 (C7 Sakuragi, C2 Kurogane, C8 Kazan) and future circuits.
+// shared across all eight playable circuits (C1–C8) and future circuits.
 // Zero DOM/canvas usage — safe in Vitest/Node and browser builds.
 import * as THREE from 'three';
 import type { CompiledEdge, NetworkRoute } from '../track/NetworkRoute';
 import type { CityDecorator, XZ } from '../track/route';
 import { edgeFrame } from './cityPlanning';
 
-export type GroundContinuityDecorator =
-  | 'sakuragi-canal'
-  | 'kurogane-ridge'
-  | 'kazan-steelworks'
-  | 'arashi-dam'
-  | 'yotsuba-metro'
-  | 'minato-interchange'
-  | 'tatsumi-wangan'
-  | 'shinkai-bay';
+export type GroundContinuityDecorator = CityDecorator;
 export type GroundBiomeTheme =
   | 'sakuragi'
   | 'kurogane'
@@ -25,21 +17,39 @@ export type GroundBiomeTheme =
   | 'tatsumi'
   | 'shinkai';
 
-const OPTED_IN_DECORATORS = new Set<CityDecorator>([
-  'sakuragi-canal',
-  'kurogane-ridge',
-  'kazan-steelworks',
-  'arashi-dam',
-  'yotsuba-metro',
-  'minato-interchange',
-  'tatsumi-wangan',
-  'shinkai-bay',
-]);
+/** Flagstone pavement pattern: staggered rows of tinted stone blocks and optional horizontal joints. */
+export interface GroundFlagstonePattern {
+  readonly kind: 'flagstone';
+  readonly rows: number;
+  readonly colsEven: number;
+  readonly colsOdd: number;
+  readonly stagger: number;
+  readonly tintRange: number;
+  readonly accentChance: number;
+  readonly rgbScale?: readonly [number, number, number];
+  readonly jointAlpha?: number;
+  readonly jointWidth?: number;
+}
+
+/** Concrete/slab pavement pattern: weathered patches plus a cross-grid of expansion joints. */
+export interface GroundSlabPattern {
+  readonly kind: 'slab';
+  readonly patches: number;
+  readonly darkPatch: string;
+  readonly accentAlpha: number;
+  readonly jointLines: readonly number[];
+  readonly jointAlpha: number;
+  readonly jointWidth: number;
+  /** Patch rect size ranges `[widthBase, widthSpan, heightBase, heightSpan]` in canvas pixels. */
+  readonly patchSize?: readonly [number, number, number, number];
+}
+
+export type GroundPavementPattern = GroundFlagstonePattern | GroundSlabPattern;
 
 export function isGroundContinuityCircuit(
   decorator?: CityDecorator,
 ): decorator is GroundContinuityDecorator {
-  return decorator !== undefined && OPTED_IN_DECORATORS.has(decorator);
+  return decorator !== undefined && Object.hasOwn(GROUND_BIOME_SPECS, decorator);
 }
 
 export interface GroundBiomeSpec {
@@ -55,9 +65,22 @@ export interface GroundBiomeSpec {
   readonly pavementAccentHex: number;
   readonly pavementJointHex: number;
   readonly pavementRoughness: number;
+  readonly groundSeed: number;
+  readonly grainCount: number;
+  readonly grainColors: readonly [string, string, string];
+  readonly grainCutoffs?: readonly [number, number];
+  /** Grain rect size ranges `[widthBase, widthSpan, heightBase, heightSpan]` in canvas pixels. */
+  readonly grainSize?: readonly [number, number, number, number];
+  readonly groundStreak?: 'kazan' | 'sakuragi';
+  readonly pavementSeed: number;
+  readonly pavementPattern: GroundPavementPattern;
+  readonly pavementGrainDark?: boolean;
+  readonly pavementMetalness?: number;
+  readonly bumpStrength?: number;
+  readonly nightFillRgb: readonly [number, number, number];
 }
 
-export const GROUND_BIOME_SPECS: Record<GroundContinuityDecorator, GroundBiomeSpec> = {
+export const GROUND_BIOME_SPECS: Partial<Record<CityDecorator, GroundBiomeSpec>> = {
   'sakuragi-canal': {
     theme: 'sakuragi',
     tileMeters: 32,
@@ -71,6 +94,21 @@ export const GROUND_BIOME_SPECS: Record<GroundContinuityDecorator, GroundBiomeSp
     pavementAccentHex: 0xa89b84,  // aged granite flagstone variation
     pavementJointHex: 0x6f685a,   // narrow cobbled stone joints
     pavementRoughness: 0.88,
+    groundSeed: 707,
+    grainCount: 4800,
+    grainColors: ['rgba(176,162,138,0.24)', 'rgba(124,112,94,0.24)', 'rgba(98,88,74,0.22)'],
+    grainCutoffs: [0.44, 0.78],
+    grainSize: [2.2, 4.2, 1.8, 3.0],
+    groundStreak: 'sakuragi',
+    pavementSeed: 771,
+    pavementPattern: {
+      kind: 'flagstone', rows: 8, colsEven: 4, colsOdd: 5, stagger: 0.45,
+      tintRange: 26, accentChance: 0.35, rgbScale: [1, 0.95, 0.85],
+      jointAlpha: 0.52, jointWidth: 2,
+    },
+    pavementMetalness: 0.03,
+    bumpStrength: 0.20,
+    nightFillRgb: [0.09, 0.11, 0.14],
   },
   'kurogane-ridge': {
     theme: 'kurogane',
@@ -85,6 +123,19 @@ export const GROUND_BIOME_SPECS: Record<GroundContinuityDecorator, GroundBiomeSp
     pavementAccentHex: 0x767f88,  // sea-weathered basalt kerb tone
     pavementJointHex: 0x4f5862,   // stone masonry joints
     pavementRoughness: 0.85,
+    groundSeed: 202,
+    grainCount: 5200,
+    grainColors: ['rgba(72,92,64,0.28)', 'rgba(92,80,64,0.26)', 'rgba(116,124,132,0.24)'],
+    grainCutoffs: [0.4, 0.75],
+    grainSize: [1.8, 3.5, 1.8, 3.0],
+    pavementSeed: 221,
+    pavementPattern: {
+      kind: 'flagstone', rows: 4, colsEven: 4, colsOdd: 4, stagger: 0.5,
+      tintRange: 22, accentChance: 0.4, rgbScale: [1, 1, 1],
+    },
+    pavementMetalness: 0.03,
+    bumpStrength: 0.20,
+    nightFillRgb: [0.08, 0.13, 0.18],
   },
   'kazan-steelworks': {
     theme: 'kazan',
@@ -99,6 +150,22 @@ export const GROUND_BIOME_SPECS: Record<GroundContinuityDecorator, GroundBiomeSp
     pavementAccentHex: 0x4d4642,  // rust/soot edge wear
     pavementJointHex: 0x34363b,   // worn heavy concrete control joints
     pavementRoughness: 0.88,
+    groundSeed: 808,
+    grainCount: 5400,
+    grainColors: ['rgba(42,44,50,0.34)', 'rgba(116,78,60,0.26)', 'rgba(96,102,112,0.26)'],
+    grainCutoffs: [0.45, 0.78],
+    grainSize: [1.6, 3.2, 1.6, 3.2],
+    groundStreak: 'kazan',
+    pavementSeed: 881,
+    pavementPattern: {
+      kind: 'slab', patches: 16, darkPatch: 'rgba(34,36,42,0.28)', accentAlpha: 0.34,
+      jointLines: [128], jointAlpha: 0.55, jointWidth: 2.5,
+      patchSize: [28, 80, 22, 64],
+    },
+    pavementGrainDark: true,
+    pavementMetalness: 0.06,
+    bumpStrength: 0.24,
+    nightFillRgb: [0.14, 0.10, 0.10],
   },
   'arashi-dam': {
     theme: 'arashi',
@@ -113,6 +180,20 @@ export const GROUND_BIOME_SPECS: Record<GroundContinuityDecorator, GroundBiomeSp
     pavementAccentHex: 0x626973,  // mineral-stained concrete apron
     pavementJointHex: 0x434952,   // heavy dam concrete expansion joints
     pavementRoughness: 0.87,
+    groundSeed: 404,
+    grainCount: 5400,
+    grainColors: ['rgba(118,126,138,0.28)', 'rgba(62,82,66,0.26)', 'rgba(58,54,48,0.26)'],
+    grainCutoffs: [0.44, 0.76],
+    grainSize: [1.8, 3.8, 1.6, 3.2],
+    pavementSeed: 441,
+    pavementPattern: {
+      kind: 'slab', patches: 14, darkPatch: 'rgba(66,76,84,0.22)', accentAlpha: 0.30,
+      jointLines: [64, 128, 192], jointAlpha: 0.50, jointWidth: 2.2,
+      patchSize: [26, 72, 24, 68],
+    },
+    pavementMetalness: 0.03,
+    bumpStrength: 0.24,
+    nightFillRgb: [0.10, 0.13, 0.18],
   },
   'yotsuba-metro': {
     theme: 'yotsuba',
@@ -127,6 +208,20 @@ export const GROUND_BIOME_SPECS: Record<GroundContinuityDecorator, GroundBiomeSp
     pavementAccentHex: 0x9c8e78,  // aged terracotta-flecked granite paver variation
     pavementJointHex: 0x5d564c,   // crisp urban flagstone joints
     pavementRoughness: 0.85,
+    groundSeed: 505,
+    grainCount: 5400,
+    grainColors: ['rgba(164,150,130,0.24)', 'rgba(92,86,78,0.26)', 'rgba(68,64,60,0.26)'],
+    grainCutoffs: [0.42, 0.76],
+    grainSize: [2.0, 3.8, 1.6, 3.0],
+    pavementSeed: 551,
+    pavementPattern: {
+      kind: 'flagstone', rows: 6, colsEven: 4, colsOdd: 4, stagger: 0.5,
+      tintRange: 20, accentChance: 0.38, rgbScale: [1, 0.94, 0.86],
+      jointAlpha: 0.45, jointWidth: 1.8,
+    },
+    pavementMetalness: 0.03,
+    bumpStrength: 0.20,
+    nightFillRgb: [0.09, 0.11, 0.14],
   },
   'minato-interchange': {
     theme: 'minato',
@@ -141,6 +236,20 @@ export const GROUND_BIOME_SPECS: Record<GroundContinuityDecorator, GroundBiomeSp
     pavementAccentHex: 0x9ca4ac,  // salt-scoured harbour concrete variation
     pavementJointHex: 0x626a72,   // heavy terminal expansion joints
     pavementRoughness: 0.86,
+    groundSeed: 303,
+    grainCount: 5400,
+    grainColors: ['rgba(176,184,192,0.26)', 'rgba(98,106,116,0.26)', 'rgba(72,78,86,0.26)'],
+    grainCutoffs: [0.44, 0.78],
+    grainSize: [1.8, 3.6, 1.6, 3.2],
+    pavementSeed: 331,
+    pavementPattern: {
+      kind: 'slab', patches: 14, darkPatch: 'rgba(92,102,112,0.20)', accentAlpha: 0.28,
+      jointLines: [64, 128, 192], jointAlpha: 0.46, jointWidth: 2.0,
+      patchSize: [28, 76, 24, 64],
+    },
+    pavementMetalness: 0.03,
+    bumpStrength: 0.20,
+    nightFillRgb: [0.09, 0.11, 0.14],
   },
   'tatsumi-wangan': {
     theme: 'tatsumi',
@@ -155,6 +264,20 @@ export const GROUND_BIOME_SPECS: Record<GroundContinuityDecorator, GroundBiomeSp
     pavementAccentHex: 0x96958c,  // salt-washed concrete apron variation
     pavementJointHex: 0x5b5f64,   // crisp expressway & seawall expansion joints
     pavementRoughness: 0.86,
+    groundSeed: 606,
+    grainCount: 5400,
+    grainColors: ['rgba(166,164,152,0.26)', 'rgba(96,102,100,0.26)', 'rgba(76,92,72,0.24)'],
+    grainCutoffs: [0.44, 0.76],
+    grainSize: [1.9, 3.8, 1.6, 3.2],
+    pavementSeed: 661,
+    pavementPattern: {
+      kind: 'flagstone', rows: 4, colsEven: 4, colsOdd: 4, stagger: 0.5,
+      tintRange: 20, accentChance: 0.36, rgbScale: [1, 1, 1],
+      jointAlpha: 0.44, jointWidth: 1.8,
+    },
+    pavementMetalness: 0.03,
+    bumpStrength: 0.20,
+    nightFillRgb: [0.09, 0.11, 0.14],
   },
   'shinkai-bay': {
     theme: 'shinkai',
@@ -169,12 +292,26 @@ export const GROUND_BIOME_SPECS: Record<GroundContinuityDecorator, GroundBiomeSp
     pavementAccentHex: 0x6c7584,  // damp slate flagstone variation
     pavementJointHex: 0x424a58,   // crisp urban granite paver joints
     pavementRoughness: 0.78,
+    groundSeed: 101,
+    grainCount: 5400,
+    grainColors: ['rgba(104,114,128,0.24)', 'rgba(54,62,74,0.28)', 'rgba(34,40,52,0.28)'],
+    grainCutoffs: [0.42, 0.76],
+    grainSize: [1.8, 3.6, 1.6, 3.2],
+    pavementSeed: 111,
+    pavementPattern: {
+      kind: 'flagstone', rows: 8, colsEven: 4, colsOdd: 4, stagger: 0.5,
+      tintRange: 18, accentChance: 0.38, rgbScale: [1, 1, 1.08],
+      jointAlpha: 0.52, jointWidth: 1.8,
+    },
+    pavementMetalness: 0.03,
+    bumpStrength: 0.20,
+    nightFillRgb: [0.09, 0.11, 0.14],
   },
 };
 
 export function groundBiomeSpecFor(decorator?: CityDecorator): GroundBiomeSpec | null {
   if (!isGroundContinuityCircuit(decorator)) return null;
-  return GROUND_BIOME_SPECS[decorator];
+  return GROUND_BIOME_SPECS[decorator] ?? null;
 }
 
 export interface Pt3 {

@@ -20,6 +20,7 @@ import { TRACKS } from '../src/tracks/registry';
 import { isOpaqueMenuScreen, launchesRace, persistedSettings } from '../src/ui/app';
 import { cachedLayout, circuitPrintSvg, layout } from '../src/ui/circuit';
 import { edition, panorama } from '../src/ui/courseArt';
+import { MODE_UI_PLUGINS, createModeFrameSystems, getModeUiPlugin } from '../src/ui/modeUi';
 import { resolveResultsSummary } from '../src/ui/screens';
 import { buildRoomInviteUrl, launchOnlineRace, normalizeRoomCode, roomCodeFromSearch } from '../src/ui/screens/mpLobby';
 import {
@@ -60,12 +61,27 @@ it('keeps the saved graphics preset when ?gfx= overrides it for the session', ()
   expect(plain).not.toBe(settings);
 });
 
-it('launches a race from race flags, including ?look=, unless ?menu is set', () => {
+it('launches a race from race flags, including ?look= and ?mode=, unless ?menu is set', () => {
   const p = (q: string) => new URLSearchParams(q);
   expect(launchesRace(p('?look=night&mute'))).toBe(true);
   expect(launchesRace(p('?track=test'))).toBe(true);
+  expect(launchesRace(p('?mode=race'))).toBe(true);
+  expect(launchesRace(p('?mode=race&menu'))).toBe(false);
   expect(launchesRace(p('?look=night&menu'))).toBe(false);
   expect(launchesRace(p('?mute&gfx=low'))).toBe(false);
+});
+
+it('registers MODE_UI_PLUGINS for race and returns no extra frame systems for race', () => {
+  expect(MODE_UI_PLUGINS.race.id).toBe('race');
+  expect(getModeUiPlugin('race')).toBe(MODE_UI_PLUGINS.race);
+  expect(getModeUiPlugin('toString' as never)).toBe(MODE_UI_PLUGINS.race);
+  expect(createModeFrameSystems({
+    setup: { trackId: 'c1-shinkai-bay', mode: 'race', laps: 3, entrants: [] },
+    world: {} as never,
+    bus: {} as never,
+    scene: {} as never,
+    camera: {} as never,
+  })).toEqual([]);
 });
 
 it('wraps focus indices in both directions', () => {

@@ -20,7 +20,7 @@ import { refreshPostFx, setGfxPreset } from '../render/postfx';
 import { RENDER } from '../render/renderConfig';
 import { getTrackDef, TRACKS } from '../tracks/registry';
 import { loading } from './circuit';
-import { handleModeRaceFinish } from './modeUi';
+import { createModeFrameSystems, handleModeRaceFinish } from './modeUi';
 import { mainMenu, pause, title } from './screens';
 import { closeActiveRelay, onlineRoomScreen, roomCodeFromSearch } from './screens/mpLobby';
 import { mpMenu } from './screens/mpMenu';
@@ -32,7 +32,7 @@ type Showroom = ReturnType<typeof createShowroom>;
 type State = { kind: 'menu'; showroom: Showroom } | { kind: 'race'; game: Game };
 
 /** URL flags that skip the menus and launch a race directly (unless `?menu` is also present). */
-export const RACE_FLAGS = ['track', 'car', 'paint', 'laps', 'seed', 'autopilot', 'difficulty', 'look', 'players'] as const;
+export const RACE_FLAGS = ['track', 'car', 'paint', 'laps', 'seed', 'autopilot', 'difficulty', 'look', 'players', 'mode'] as const;
 export function launchesRace(params: URLSearchParams) {
   return !params.has('menu') && RACE_FLAGS.some(f => params.has(f));
 }
@@ -217,7 +217,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   }
   function direct(config: RaceSetup): Game {
     leave();
-    const game = new Game(renderer, new THREE.Scene(), config, pad());
+    const game = new Game(renderer, new THREE.Scene(), config, pad(), undefined, undefined, undefined, createModeFrameSystems);
     attach(config, game);
     game.start();
     return game;
@@ -278,7 +278,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
         const [label, progress] = stageLabels[stage];
         loader.setStage(label, progress);
         uiSfx?.play('loadStage', progress);
-      }, netSession);
+      }, netSession, createModeFrameSystems);
       attach(config, game);
       await frame();
       game.drawStill();
