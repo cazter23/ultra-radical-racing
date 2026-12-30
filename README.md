@@ -147,7 +147,7 @@ Built with **Three.js**, **TypeScript**, **Vite**, and **Rapier** (fixed 120 Hz 
 ```bash
 npm run dev        # Vite dev server (http://localhost:5173)
 npm run build      # TypeScript check + production build
-npm test           # Fast Vitest suite (~30 s)
+npm test           # Fast Vitest suite (~90 s)
 npm run test:full  # Full suite including seeded race simulations
 npm run deploy     # Build + deploy game & Cloudflare Workers relay
 ```

@@ -47,7 +47,7 @@ Deliberate handbrake drifts use quicker input response (28/s), return/counterste
 
 Flat handbrake/drift golden hashes are intentionally regenerated; ordinary hold/tap, wall-impact, continuous scrape and both flat AI race traces remain exact. DDA calibration is regenerated for the new car stats and descent; the stock reference totals about 44.05 s.
 
-The descent pass exposed a post-finish elevation traffic queue being counted as a stuck car. All AI profiles now accumulate the existing three-second recovery timer only while applying throttle without braking. Deliberate traffic stops clear the timer; an immobilized car still trying to accelerate retains recovery. The seeded elevation traffic test and stop/resume cases cover both behaviors.
+All AI profiles accumulate the existing three-second recovery timer only while applying throttle without braking, so deliberate stops clear the timer while an immobilized car still trying to accelerate retains recovery.
 
 ### Jump and landing presentation
 
@@ -96,9 +96,9 @@ Shinkai opts into `COMPETITIVE_AI` for stronger sustained rival planning (target
 | `sideClearance`, `sideHysteresis`, `alongsideBehind`, `alongsideAhead` | Side-by-side separation (`> 2 × CAR_HALF_WIDTH = 2.2 m`), neighbour-side hysteresis, and longitudinal alongside window. |
 | `passCrossGap` | Closer than this to a blocker, a rival never commits to the blocker's far side, so it can't cut across the blocker's line. |
 | `passHysteresis`, `passHoldTime`, `passReopenDelay`, `laneChangeRate`, `followGap`, `yieldRange` | Passing-side switch damping, the wait after a committed side closes before picking any side again, lateral tracking rate, and gap-proportional following when unable to pass or squeezed. |
-| `brakeMargin`, `yieldBrakeMargin`, `brakeRamp` | Brake onset thresholds (corners vs traffic yielding); straight-line speeds above cap lift and coast instead of braking. |
+| `brakeMargin`, `yieldBrakeMargin`, `brakeRamp` | Brake onset thresholds (corners vs rival yielding); straight-line speeds above cap lift and coast instead of braking. |
 | `mistakeRate`, `mistakeStrength`, `wideLineMaxCurv`, `wideLineWallBuffer`, `wideLineOffset` | Frequency, magnitude and wall-safety clamps for small rival mistakes (`0` disables). |
-| `nitroMinTank`, `nitroMinSpeed`, `nitroStraightAhead`, `nitroMaxCurvature`, `nitroClearAhead`, `nitroBurstMax`, `nitroCooldown` | Straight-line nitro conditions, burst cap and cooldown so rivals spread boosts across laps without overriding traffic/corner braking. |
+| `nitroMinTank`, `nitroMinSpeed`, `nitroStraightAhead`, `nitroMaxCurvature`, `nitroClearAhead`, `nitroBurstMax`, `nitroCooldown` | Straight-line nitro conditions, burst cap and cooldown so rivals spread boosts across laps without overriding rival/corner braking. |
 
 ## Elevation handling (E5)
 
@@ -132,11 +132,11 @@ Six seeded cars complete two laps in 92.15 s, each jumping twice, with zero wall
 
 No-boost top speed is ordered by class with at least 5 km/h between classes: Street (Kanjo R 213.8, Shinkai RS 222.8) < Tuner (Breaker GT 231.3, Strada EVO 241.6) < Super (Vector S 250.5, Solstice LM 254.3). Every car is also checked for a 100 ms tap of at most 10° and a calm full-lock turn at 120 and 200 km/h, with no drift or nitro.
 
-All six cars retain normal-turn response ≤0.35 s, settle ≤0.3 s, slip ≤6° and zero normal-turn drift. Shift drift stays within each car's slip cap plus 1° of numerical headroom, keeps speed above 100 km/h and settles below 3° after release. Wall tests verify per-car bounce and tangential scrub. A seeded mixed field (`1234`, two laps, legacy loop) checks that all six entrants finish without stuck resets and stay within their boosted caps. The tests also cover civilian pedal inversion, live tuning isolation and restart.
+All 15 roster cars (starting from the original 6 above, extended with 9 more across Street, Tuner and Super in `src/car/cars.ts`) retain normal-turn response ≤0.35 s, settle ≤0.3 s, slip ≤6° and zero normal-turn drift. Shift drift stays within each car's slip cap plus 1° of numerical headroom, keeps speed above 100 km/h and settles below 3° after release. Wall tests verify per-car bounce and tangential scrub. A seeded mixed field (`1234`, two laps, legacy loop) checks that entrants finish without stuck resets and stay within their boosted caps. The tests also cover live tuning isolation and restart.
 
 ### Upgrade top-speed ceiling and ratings
 
-A car holding speed over Shinkai Bay's unflagged shutoRamp crest launches from about **105.75 m/s** in every lane. The validator's 109.54 m/s figure assumes 24 m/s² launch acceleration. Engine and Turbo upgrades therefore ease the boosted cap (`maxSpeed × speedMult`) toward `UPGRADE_BOOST_CEILING = 103 m/s` above a 95 m/s knee (`customization.ts`), and never drop below the stock cap. Engine keeps its full no-boost cap gain, and nitro keeps at least ×1.1. Radical builds top out at 101–102.8 m/s boosted, down from 127.4 m/s on Solstice LM. At 120 Hz that is at most 0.86 m a step, inside `CAR_CCD_PREDICTION` (1 m). Solstice LM's stock `speedMult` drops 1.34 → 1.30 (105.86 → 102.7 m/s) so it also stays below the crest. `test/shinkaiRoster.test.ts` holds every stock and Radical build at its boosted cap over the crest in two lanes (no launch; 107 m/s does launch). It also races all six cars stock and Radical (zero resets or bad launches, every jump landed). Wall touches there are logged, not asserted, because competitive AI plans corners around the reference grip.
+A car holding speed over Shinkai Bay's unflagged shutoRamp crest launches from about **105.75 m/s** in every lane. The validator's 109.54 m/s figure assumes 24 m/s² launch acceleration. Engine and Turbo upgrades therefore ease the boosted cap (`maxSpeed × speedMult`) toward `UPGRADE_BOOST_CEILING = 103 m/s` above a 95 m/s knee (`customization.ts`), and never drop below the stock cap. Engine keeps its full no-boost cap gain, and nitro keeps at least ×1.1. Radical builds top out at 101–102.8 m/s boosted, down from 127.4 m/s on Solstice LM. At 120 Hz that is at most 0.86 m a step, inside `CAR_CCD_PREDICTION` (1 m). Solstice LM's stock `speedMult` drops 1.34 → 1.30 (105.86 → 102.7 m/s) so it also stays below the crest. `test/shinkaiRoster.test.ts` holds every stock and Radical build across the full 15-car roster at its boosted cap over the crest in two lanes (no launch; 107 m/s does launch), and races them stock and Radical (zero resets or bad launches, every jump landed). Wall touches there are logged, not asserted, because competitive AI plans corners around the reference grip.
 
 `carRatings` bars share one scale for every build:
 - **Speed:** real no-boost top plus a quarter of the boosted cap.

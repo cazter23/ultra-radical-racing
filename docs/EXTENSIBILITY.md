@@ -1,23 +1,24 @@
-# Extensibility: tracks, cars and progression
+# Extensibility: tracks, cars, modes and progression
 
-**Status: G1–G4, G6 and G7 shipped; G5 modes/time trial and G8 challenges remain planned.** The game uses a registered `RaceSetup`, six procedural cars in three classes, a DOM screen stack and persistent Garage/settings data. This note records the implemented boundaries and remaining extension work.
+**Status: G1–G4, G6, G7, multiplayer, 8 circuits, 15 cars, and the plugin registries shipped; G5 additional modes (Time Trial) and G8 Challenges remain planned.** The game uses a registered `RaceSetup`, declarative circuit/car/mode registries, a DOM screen stack and versioned Garage/settings persistence. This note records the implemented boundaries and remaining extension work.
 
 ## Today
 
 | Area | Shipped design |
 |---|---|
-| Tracks | `src/tracks/registry.ts` registers selectable routes and their defaults, looks and traffic rules. `RaceSetup` is the input to `Game`; URL flags are a test shortcut. Shinkai Bay is the first authored 3D city circuit. |
-| Cars | `src/car/cars.ts` defines six cars across Street, Tuner and Super classes. Each has a stats template and procedural model. `CarPhysics` copies stats per instance. |
-| Customization | Garage loadouts use 13 catalogue slots for paint, wheels, body appearance and tune tiers. Garage access, owned items, cash and builds save in `urr.garage.v1`; settings save in `urr.settings.v1`. |
-| Race shell | `ui/app.ts` owns showroom/race transitions and the screen stack. `Game.prepare()` builds a race; `Game.dispose()` releases race resources. G7 includes Title, setup, Garage, Settings, pause and results. |
-| AI and simulation | Fixed 120 Hz systems use shared `DriveInput`/`CarPhysics`; catch-up and race-local DDA are bounded and do not read persistent Garage state. |
+| Tracks & circuit art | `src/tracks/registry.ts` registers all 8 playable circuits (`c1`–`c8`) plus test fixtures, their defaults, looks, poster images and `cityDecorator` keys. Circuit scenery splits into two registries: Node-safe `CircuitPlanPlugin` (`src/render/circuitPlanRegistry.ts`) for district zoning/pruning, and lazy-loaded `CircuitArtPlugin` (`src/render/circuitArtRegistry.ts`, `src/render/circuits/*Plugin.ts`) for per-circuit kits, motion rigs and prints. Circuit UI metadata (badges, maps, panoramas, SVG prints) consolidates in `src/ui/circuitMeta.ts`. |
+| Cars | `src/car/cars.ts` (`ROSTER_DEFS`) is the single source of truth for all 15 cars across Street, Tuner and Super classes (stats, prices, marque crests, audio voice profiles, UI tags). Visual body-kit/decal/plate metadata lives in `src/car/models/modelMeta.ts` (`CAR_MODEL_META`, compile-time exhaustive over `CarModelId`). `CarPhysics` copies stats per instance. |
+| Game modes | `src/game/modeRuntime.ts` (`ModeSimPlugin`, Node-safe fixed-step systems & race options) and `src/ui/modeUi.ts` (`ModeUiPlugin`, browser-side frame systems, finish persistence & results handling) decouple mode behaviour from `Game.ts` and `ui/app.ts`. Currently ships `'race'`; `?mode=<id>` selects registered modes. |
+| Customization & saves | Garage loadouts use 13 catalogue slots for paint, wheels, body appearance and 4-tier performance tunes. Owned items, cash and builds save in `urr.garage.v3` (with stepped `v1 → v2 → v3` migrations in `src/meta/garage.ts`); settings save in `urr.settings.v1`. |
+| Race shell & multiplayer | `ui/app.ts` owns showroom/race transitions and the screen stack. `Game.prepare()` preloads lazy circuit art and yields while building; `Game.dispose()` releases race resources and restores `configGuard` snapshots. Supports Solo, 2–4p Local Splitscreen and 2–4p Online rooms (`src/net/`, `relay/`). |
+| AI and simulation | Fixed 120 Hz systems use shared `DriveInput`/`CarPhysics`; catch-up and race-local DDA are bounded and do not read persistent Garage state. `test/extensibilityContracts.test.ts` guards cross-registry completeness. |
 
 The meta layer (`ui/`, `meta/`) stays outside the fixed-step simulation. New visual content belongs in rendering modules; race behaviour belongs in systems listening to the event bus. Keep seeds and reset state explicit.
 
 ## Remaining work
 
-- **G5: modes and time trial.** Add a mode-specific set of systems and a display ghost/best-lap flow without changing shared physics.
-- **G8: challenges.** Define objectives from race events and evaluate them in a Node-safe system.
+- **G5: Time Trial & extra modes.** Register new `ModeSimPlugin` + `ModeUiPlugin` entries (e.g., Time Trial with ghost/best-lap flow) without touching shared physics or `Game.ts` internals.
+- **G8: Challenges.** Define objectives from race events and evaluate them in a Node-safe mode system.
 - Expand progression and track content when scoped; keep persistence versioned and test migrations when the save schema changes.
 
 ## Related decisions

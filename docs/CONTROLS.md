@@ -4,10 +4,19 @@ Reference for playing and testing. `AGENTS.md` has the short version.
 
 ## URL flags
 
-- **`?track=<id>`**: registered route from `src/tracks/registry.ts`: `c1-shinkai-bay` (default), `c2-kurogane-ridge`, `test`, `elevation`, `junction`.
-- **`?car=<id>`**: `shinkai-rs`, `kanjo-r`, `breaker-gt`, `strada-evo`, `vector-s`, `solstice-lm`. Unknown ids use Shinkai RS. Legacy ids `default`, `test-quick` and `test-fast` remain aliases.
+- **`?track=<id>`**: registered route from `src/tracks/registry.ts`:
+  - Playable circuits: `c1-shinkai-bay` (default), `c2-kurogane-ridge`, `c3-minato-interchange`, `c4-arashi-dam`, `c5-yotsuba-metro`, `c6-tatsumi-wangan`, `c7-sakuragi-canal`, `c8-kazan-steelworks`.
+  - Dev/test fixtures: `test`, `elevation`, `junction`.
+- **`?car=<id>`**: any of the 15 cars in `src/car/cars.ts`:
+  - Street: `shinkai-rs`, `kanjo-r`, `kitsune`, `sora-spyder`, `bayside-280`.
+  - Tuner: `breaker-gt`, `strada-evo`, `ronin-rx`, `kurogane-tourer`, `koru-spec-v`.
+  - Super: `vector-s`, `solstice-lm`, `sirocco`, `velune-45`, `helios-9`.
+  - Unknown ids use `shinkai-rs`. Legacy ids `default`, `test-quick` and `test-fast` remain aliases.
 - **`?difficulty=easy|normal|hard`**: competitive AI planning pace; invalid or missing values use Normal.
 - **`?look=daylight|goldenHour|dusk|night`**: race lighting and city look.
+- **`?mode=<id>`**: game mode plugin id (`race` is default).
+- **`?players=2..4`**, **`?split=horizontal|vertical`**, **`?rivals=0..5`**: launch local splitscreen directly and set AI rival count.
+- **`?room=CODE`** (or **`?join=CODE`**) and **`?relay=<wss://...>`**: open Online Battle prefilled with a 4-character invite code / custom relay URL.
 - **`?autopilot`**, **`?laps=N`**, **`?seed=N`**: AI-drive the player, set laps, or set a deterministic u32 seed.
 - **`?paint=<id>`**: set the player's catalogue paint, e.g. `paint:bay-blue`. Unknown ids use Sunset Orange. A saved Garage loadout normally controls the race car's appearance.
 - **`?showroom`**: standalone daytime car preview, e.g. `?showroom&car=vector-s&mute`.
@@ -20,7 +29,7 @@ Reference for playing and testing. `AGENTS.md` has the short version.
   - No sun shadows, motion blur or exhaust heat haze.
   - Half-sized shared FX pools and simplified city activity (reduced crowd/transit detail; no animated city activity rigs).
 
-Race flags `track`, `car`, `paint`, `laps`, `seed`, `autopilot` and `difficulty` skip Title and launch a race unless `?menu` is present. `look`, `dev`, and `unlockAll` alone do not skip Title. `?showroom` without `?menu` takes the standalone preview route. The menu can also be opened directly with `?menu&mute`.
+Race flags `track`, `car`, `paint`, `laps`, `seed`, `autopilot`, `difficulty`, `look`, `players`, and `mode` (`RACE_FLAGS` in `src/ui/app.ts`) skip Title and launch a race unless `?menu` is present. `dev`, `unlockAll`, `gfx`, and `mute` alone do not skip Title. `?showroom` without `?menu` takes the standalone preview route. The menu can also be opened directly with `?menu&mute`.
 
 ## Keyboard
 

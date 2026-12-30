@@ -1,20 +1,21 @@
 # Ultra Radical Racing: agent guide
 
-A 3D browser street racer in **Three.js + Vite + TypeScript**, with **Rapier** physics under arcade handling: a city with 3D tracks (ramps, bridges, jumps, junctions), an arcade car with drift and nitro, and 5 AI rivals. The first real circuit is Shinkai Bay. Read [docs/VISION.md](docs/VISION.md) only if your task is about direction. This file is the source of truth for every coding agent; `CLAUDE.md` imports it.
+A 3D browser street racer in **Three.js + Vite + TypeScript**, with **Rapier** physics under arcade handling: 8 handcrafted 3D circuits (`c1-shinkai-bay`..`c8-kazan-steelworks`) with ramps, bridges, jumps, tunnels, and legal splits, 15 procedural cars across 3 classes, Bay 07 Garage, AI rivals, and 2–4p splitscreen & online multiplayer. Read [docs/VISION.md](docs/VISION.md) only if your task is about direction. This file is the source of truth for every coding agent; `CLAUDE.md` imports it.
 
 ## Commands
 
 ```bash
 npm run dev        # Vite dev server (http://localhost:5173)
 npm run build      # tsc type-check + production build
-npm test           # fast suite (~30 s): everything except long seeded race simulations
-npm run test:full  # everything (~120–135 s): includes slow race files listed in vite.config.ts (SLOW_TESTS)
+npm test           # fast suite (~90 s): everything except long seeded race simulations
+npm run test:full  # everything (~135–160 s): includes slow race files listed in vite.config.ts (SLOW_TESTS)
+npm run test:mp    # live multiplayer relay smoke test (when src/net/ or relay/ changed)
 npm run golden:update # regenerate test/flatGolden.json on purpose only; say why in your summary
 node scripts/parity.mjs --base <main-checkout> # exact simulation gate (lane 3, or lane 2 with sim changes)
 ```
 
 - **Always open the game with `?mute`.** Any key or pointer event, even a synthetic one, starts the audio and the owner hears it.
-- **Useful flags:** `?track=test|elevation|junction|c1-shinkai-bay|c2-kurogane-ridge`, `?autopilot`, `?laps=N`, `?seed=N`, `?car=<id>`, `?paint=<id>`, `?difficulty=easy|normal|hard`, `?look=daylight|goldenHour|dusk|night`, `?gfx=low|high`, `?menu`, `?dev`, `?unlockAll`, `?showroom`. Race flags (`track`, `car`, `paint`, `laps`, `seed`, `autopilot`, `difficulty`) bypass Title unless `?menu` is present; `?showroom` without `?menu` opens the standalone preview. For example: `?track=c1-shinkai-bay&autopilot&mute`.
+- **Useful flags:** `?track=test|elevation|junction|c1-shinkai-bay|c2-kurogane-ridge|c3-minato-interchange|c4-arashi-dam|c5-yotsuba-metro|c6-tatsumi-wangan|c7-sakuragi-canal|c8-kazan-steelworks`, `?autopilot`, `?laps=N`, `?seed=N`, `?car=<id>`, `?paint=<id>`, `?difficulty=easy|normal|hard`, `?look=daylight|goldenHour|dusk|night`, `?mode=race`, `?players=2..4`, `?rivals=0..5`, `?split=horizontal|vertical`, `?room=CODE`, `?gfx=low|high`, `?menu`, `?dev`, `?unlockAll`, `?showroom`. Race flags (`track`, `car`, `paint`, `laps`, `seed`, `autopilot`, `difficulty`, `look`, `players`, `mode`) bypass Title unless `?menu` is present; `?showroom` without `?menu` opens the standalone preview. For example: `?track=c1-shinkai-bay&autopilot&mute`.
 - **More detail:** all flags, keys, gamepad and dev-console hooks (`window.urr`, `newRace`, stepping by hand) are in [docs/CONTROLS.md](docs/CONTROLS.md).
 - **Adding a track:** register a `TrackDef` in `src/tracks/registry.ts`. Never add `?track=` branches in `main.ts` or `Game.ts`.
 
@@ -33,10 +34,11 @@ ai/                  AIDriver: pure-pursuit racer with overtaking, mistakes, leg
 track/               route types (route.ts), flat routes, NetworkRoute (3D multi-edge + junctions), validator,
                      track defs (*TrackDef.ts, shinkaiBayDef.ts), road meshes
 tracks/registry.ts   the track list
-render/              look and city art: environment, building kit, city placers, Shinkai kit, post-fx, gfx presets;
-                      fx/ driving effects and districtPasses/ authored district content
-camera/, input/, audio/, debug/   chase camera; keyboard + gamepad; Web Audio (placeholder, parked); HUD, tuning panel, route overlay
-test/                Vitest suites    scripts/  tools (parity, track planning, GPU profiling)
+render/              look and city art: environment, building kit, city placers, lazy circuit plugins (circuits/),
+                     shared terrain/foliage/water kits, post-fx, gfx presets; fx/ driving effects and districtPasses/
+camera/, input/, audio/, net/, debug/   chase camera; keyboard/splitscreen + gamepad; Web Audio (music, engine, SFX, landmark audio); Multi-PC netcode; HUD, tuning panel, route overlay
+relay/               Cloudflare Workers + Durable Objects multiplayer room relay
+test/                Vitest suites    scripts/  tools (parity, track planning, scenery audit, GPU profiling, local MP relay)
 ```
 
 **Tuning** lives in one config file per area, next to the code it tunes: `car/cars.ts` (per-car stats), `car/carConfig.ts`, `car/nitroConfig.ts`, `ai/aiConfig.ts`, `camera/cameraConfig.ts`, `render/renderConfig.ts`, `render/fx/drivingFxConfig.ts`, `track/trackConfig.ts`, `game/raceConfig.ts`, `input/inputConfig.ts`, `car/drivetrainConfig.ts`, `audio/audioConfig.ts`. Don't make a catch-all config file.
