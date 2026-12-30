@@ -21,12 +21,9 @@ import {
   GroundMeshBuilder,
   pointInPolygon2D,
 } from '../groundContinuityPlan';
+import { emitTerrainRibbon, type TerrainPoint } from '../terrainBuilder';
 
-interface Pt {
-  x: number;
-  y: number;
-  z: number;
-}
+type Pt = TerrainPoint;
 
 const C_SHADOW = new THREE.Color(0x282d3c);
 const C_BASALT = new THREE.Color(0x3f475b);
@@ -74,58 +71,6 @@ function pushFlatTri(pos: number[], norm: number[], col: number[], a: Pt, b: Pt,
   pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
   norm.push(V_N.x, V_N.y, V_N.z, V_N.x, V_N.y, V_N.z, V_N.x, V_N.y, V_N.z);
   col.push(C_TMP.r, C_TMP.g, C_TMP.b, C_TMP.r, C_TMP.g, C_TMP.b, C_TMP.r, C_TMP.g, C_TMP.b);
-}
-
-function emitRibbon(
-  pos: number[],
-  norm: number[],
-  col: number[],
-  rings: Pt[][],
-  flipWinding = true,
-  capEnds = true,
-  capBaseY = -3.0,
-): void {
-  if (rings.length < 2) return;
-  const cols = rings[0].length;
-  for (let r = 0; r < rings.length - 1; r++) {
-    const r0 = rings[r];
-    const r1 = rings[r + 1];
-    for (let c = 0; c < cols - 1; c++) {
-      const p00 = r0[c], p01 = r0[c + 1], p10 = r1[c], p11 = r1[c + 1];
-      const alt = (r + c) % 2 === 0;
-      if (!flipWinding) {
-        if (alt) {
-          pushFlatTri(pos, norm, col, p00, p10, p11);
-          pushFlatTri(pos, norm, col, p00, p11, p01);
-        } else {
-          pushFlatTri(pos, norm, col, p00, p10, p01);
-          pushFlatTri(pos, norm, col, p10, p11, p01);
-        }
-      } else {
-        if (alt) {
-          pushFlatTri(pos, norm, col, p00, p11, p10);
-          pushFlatTri(pos, norm, col, p00, p01, p11);
-        } else {
-          pushFlatTri(pos, norm, col, p00, p01, p10);
-          pushFlatTri(pos, norm, col, p10, p01, p11);
-        }
-      }
-    }
-  }
-  if (!capEnds) return;
-  const closeCap = (ring: Pt[], reverse: boolean) => {
-    const hub: Pt = {
-      x: (ring[0].x + ring[ring.length - 1].x) * 0.5,
-      y: capBaseY,
-      z: (ring[0].z + ring[ring.length - 1].z) * 0.5,
-    };
-    for (let c = 0; c < ring.length - 1; c++) {
-      if (reverse) pushFlatTri(pos, norm, col, hub, ring[c + 1], ring[c]);
-      else pushFlatTri(pos, norm, col, hub, ring[c], ring[c + 1]);
-    }
-  };
-  closeCap(rings[0], flipWinding);
-  closeCap(rings[rings.length - 1], !flipWinding);
 }
 
 function fbm(t: number, salt: number): number {
@@ -211,7 +156,7 @@ function buildQuarryMassif(
       pt(depth, baseY),
     ]);
   }
-  emitRibbon(pos, norm, col, rings, outSign > 0, true, baseY);
+  emitTerrainRibbon(rings, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c), { flipWinding: outSign > 0, capEnds: true, capBaseY: baseY });
 }
 
 /**
@@ -300,7 +245,7 @@ function buildOpenPitQuarryBowl(pos: number[], norm: number[], col: number[], ro
     ]);
   }
   // Outward normal is (-tz, tx), so flipWinding = true orients faces INWARD toward the pit & UPWARD on horizontal benches.
-  emitRibbon(pos, norm, col, rings, true, false, floorY);
+  emitTerrainRibbon(rings, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c), { flipWinding: true, capEnds: false, capBaseY: floorY });
 
   // 3. Seal the north quarry cutout chord (poly[n-1] -> poly[0]) from y = -8.45 m up to y = -0.14 m
   //    so zero horizon sky ever peeks through the vertical cutout rim!
@@ -333,7 +278,7 @@ function buildOpenPitQuarryBowl(pos: number[], norm: number[], col: number[], ro
       pt(12.0, -0.22),
     ]);
   }
-  emitRibbon(pos, norm, col, northRings, !northFlipped, false, floorY);
+  emitTerrainRibbon(northRings, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c), { flipWinding: !northFlipped, capEnds: false, capBaseY: floorY });
 }
 
 /** Sculpted rock-cut furnace hillside overburden mantle capping `slagTunnel` cleanly down to both portal edges. */
@@ -368,7 +313,7 @@ function buildSlagTunnelMantle(pos: number[], norm: number[], col: number[], rou
     ]);
     if (cu >= u1) break;
   }
-  emitRibbon(pos, norm, col, rings, true, true, capY);
+  emitTerrainRibbon(rings, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c), { flipWinding: true, capEnds: true, capBaseY: capY });
 }
 
 /**

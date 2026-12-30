@@ -23,21 +23,17 @@ import {
   SAKURAGI_PAGODA_POS,
   SAKURAGI_PALETTE as P,
 } from './sakuragiCommon';
+import {
+  buildTerrainSurfaceSampler,
+  type TerrainSample,
+  type TerrainSurface,
+} from '../terrainBuilder';
 
 /** Sampled terrain surface result at world `(x, z)`. */
-export interface SakuragiTerrainSample {
-  /** Finished elevation Y in metres (`-0.15` when on base old-town stone/earth floor). */
-  y: number;
-  /** Upward normal component `ny in [0, 1]` (`1` = flat). */
-  ny: number;
-  /** True when `(x, z)` hit an authored 3D terrain triangle rather than base floor. */
-  onTerrain: boolean;
-}
+export type SakuragiTerrainSample = TerrainSample;
 
 /** Build-time spatial triangle query for planting instanced trees/shrubs flush on 3D terrain. */
-export interface SakuragiTerrainSurface {
-  sample(x: number, z: number): SakuragiTerrainSample;
-}
+export type SakuragiTerrainSurface = TerrainSurface;
 
 /** Oriented 2D rectangle (OBB) representing a ground-level building footprint to keep clear of raised terrain. */
 export interface SakuragiBuildingKeepout {
@@ -774,65 +770,7 @@ function buildDepotYardAndReturnBanks(
 function buildSakuragiTerrainSurface(geo: THREE.BufferGeometry): SakuragiTerrainSurface {
   const posAttr = geo.attributes.position;
   const normAttr = geo.attributes.normal;
-  const pos = posAttr.array as Float32Array;
-  const norm = normAttr.array as Float32Array;
-  const cellSize = 24;
-  const invCell = 1 / cellSize;
-  const buckets = new Map<number, number[]>();
-  const key = (cx: number, cz: number) => (cx + 16384) * 32768 + (cz + 16384);
-  const triCount = Math.floor(pos.length / 9);
-
-  for (let t = 0; t < triCount; t++) {
-    const o = t * 9;
-    if (norm[o + 1] <= 0.05) continue;
-    const ax = pos[o], az = pos[o + 2];
-    const bx = pos[o + 3], bz = pos[o + 5];
-    const cx = pos[o + 6], cz = pos[o + 8];
-    const minCx = Math.floor(Math.min(ax, bx, cx) * invCell);
-    const maxCx = Math.floor(Math.max(ax, bx, cx) * invCell);
-    const minCz = Math.floor(Math.min(az, bz, cz) * invCell);
-    const maxCz = Math.floor(Math.max(az, bz, cz) * invCell);
-    for (let ix = minCx; ix <= maxCx; ix++) {
-      for (let iz = minCz; iz <= maxCz; iz++) {
-        const k = key(ix, iz);
-        let list = buckets.get(k);
-        if (!list) buckets.set(k, (list = []));
-        list.push(t);
-      }
-    }
-  }
-
-  return {
-    sample(x: number, z: number): SakuragiTerrainSample {
-      const list = buckets.get(key(Math.floor(x * invCell), Math.floor(z * invCell)));
-      if (!list) return { y: -0.15, ny: 1.0, onTerrain: false };
-      let bestY = -Infinity;
-      let bestNy = 1.0;
-      for (let i = 0; i < list.length; i++) {
-        const o = list[i] * 9;
-        const ax = pos[o], ay = pos[o + 1], az = pos[o + 2];
-        const bx = pos[o + 3], by = pos[o + 4], bz = pos[o + 5];
-        const cx = pos[o + 6], cy = pos[o + 7], cz = pos[o + 8];
-        const v0x = cx - ax, v0z = cz - az;
-        const v1x = bx - ax, v1z = bz - az;
-        const v2x = x - ax, v2z = z - az;
-        const det = v0x * v1z - v0z * v1x;
-        if (Math.abs(det) < 1e-6) continue;
-        const invDet = 1 / det;
-        const u = (v2x * v1z - v2z * v1x) * invDet;
-        const v = (v0x * v2z - v0z * v2x) * invDet;
-        if (u >= -1e-4 && v >= -1e-4 && u + v <= 1.0001) {
-          const y = ay + u * (cy - ay) + v * (by - ay);
-          if (y > bestY) {
-            bestY = y;
-            bestNy = norm[o + 1];
-          }
-        }
-      }
-      if (bestY === -Infinity) return { y: -0.15, ny: 1.0, onTerrain: false };
-      return { y: bestY, ny: bestNy, onTerrain: true };
-    },
-  };
+  return buildTerrainSurfaceSampler(posAttr.array as Float32Array, normAttr.array as Float32Array);
 }
 
 /**

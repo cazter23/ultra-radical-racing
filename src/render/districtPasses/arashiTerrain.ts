@@ -23,27 +23,23 @@ import {
   isClearOfAllEdges,
   polyClearance,
 } from './arashiCommon';
+import {
+  buildTerrainSurfaceSampler,
+  clampUnderRoad,
+  emitTerrainRibbon,
+  lowestRoadYAt,
+  type TerrainPoint,
+  type TerrainSample,
+  type TerrainSurface,
+} from '../terrainBuilder';
 
-interface Pt {
-  x: number;
-  y: number;
-  z: number;
-}
+type Pt = TerrainPoint;
 
 /** Sampled terrain surface result at world `(x, z)`. */
-export interface ArashiTerrainSample {
-  /** Finished elevation Y in metres (`-0.15` when on base biome floor). */
-  y: number;
-  /** Upward normal component `ny in [0, 1]` (`1` = flat, `< 0.55` = steep cliff). */
-  ny: number;
-  /** True when `(x, z)` hit an authored 3D terrain triangle rather than falling back to the base floor. */
-  onTerrain: boolean;
-}
+export type ArashiTerrainSample = TerrainSample;
 
 /** Build-time spatial triangle query for grounding instanced alpine forest & boulders cleanly. */
-export interface ArashiTerrainSurface {
-  sample(x: number, z: number): ArashiTerrainSample;
-}
+export type ArashiTerrainSurface = TerrainSurface;
 
 /** Rectangular footprint keepout so sculpted terrain skirts never intrude into buildings. */
 export interface ArashiBuildingKeepout {
@@ -96,37 +92,6 @@ function insideAnyKeepout(keepouts: readonly ArashiBuildingKeepout[], x: number,
     if (x >= k.minX - pad && x <= k.maxX + pad && z >= k.minZ - pad && z <= k.maxZ + pad) return true;
   }
   return false;
-}
-
-/** Returns the lowest nearby road elevation if `(x, z)` lies within `margin` of a road ribbon, else `Infinity`. */
-function lowestRoadYAt(route: NetworkRoute, x: number, z: number, margin = 2.4): number {
-  let minY = Infinity;
-  for (const e of route.compiledEdges) {
-    for (let i = 0; i < e.sampleCount - 1; i++) {
-      const ax = e.px[i], az = e.pz[i];
-      const bx = e.px[i + 1], bz = e.pz[i + 1];
-      const dx = bx - ax, dz = bz - az;
-      const len = Math.hypot(dx, dz) || 1;
-      const tx = dx / len, tz = dz / len;
-      const px = x - ax, pz = z - az;
-      const along = px * tx + pz * tz;
-      if (along < -margin || along > len + margin) continue;
-      const lat = -px * tz + pz * tx;
-      const lo = Math.abs(e.leftRibbonOffsets[i]);
-      const ro = Math.abs(e.rightRibbonOffsets[i]);
-      if (lat > -(lo + margin) && lat < ro + margin) {
-        const y = Math.min(e.py[i], e.py[i + 1]);
-        if (y < minY) minY = y;
-      }
-    }
-  }
-  return minY;
-}
-
-function clampUnderRoad(route: NetworkRoute, x: number, y: number, z: number, margin = 2.6): number {
-  const ry = lowestRoadYAt(route, x, z, margin);
-  if (ry === Infinity) return y;
-  return ry < 1.5 ? Math.min(y, -0.45) : Math.min(y, ry - 2.0);
 }
 
 const C_SHADOW = new THREE.Color(0x313847);
@@ -187,58 +152,6 @@ function pushFlatTri(
   col.push(C_TMP.r, C_TMP.g, C_TMP.b, C_TMP.r, C_TMP.g, C_TMP.b, C_TMP.r, C_TMP.g, C_TMP.b);
 }
 
-function emitRibbon(
-  pos: number[],
-  norm: number[],
-  col: number[],
-  rings: Pt[][],
-  flipWinding = true,
-  capBaseY: number | 'ring0' = -3.0,
-  waterExclusions?: readonly (readonly (readonly [number, number])[])[],
-  darken = 1.0,
-): void {
-  if (rings.length < 2) return;
-  const cols = rings[0].length;
-  for (let r = 0; r < rings.length - 1; r++) {
-    const r0 = rings[r];
-    const r1 = rings[r + 1];
-    for (let c = 0; c < cols - 1; c++) {
-      const p00 = r0[c], p01 = r0[c + 1], p10 = r1[c], p11 = r1[c + 1];
-      const alt = (r + c) % 2 === 0;
-      if (!flipWinding) {
-        if (alt) {
-          pushFlatTri(pos, norm, col, p00, p10, p11, waterExclusions, darken);
-          pushFlatTri(pos, norm, col, p00, p11, p01, waterExclusions, darken);
-        } else {
-          pushFlatTri(pos, norm, col, p00, p10, p01, waterExclusions, darken);
-          pushFlatTri(pos, norm, col, p10, p11, p01, waterExclusions, darken);
-        }
-      } else {
-        if (alt) {
-          pushFlatTri(pos, norm, col, p00, p11, p10, waterExclusions, darken);
-          pushFlatTri(pos, norm, col, p00, p01, p11, waterExclusions, darken);
-        } else {
-          pushFlatTri(pos, norm, col, p00, p01, p10, waterExclusions, darken);
-          pushFlatTri(pos, norm, col, p10, p01, p11, waterExclusions, darken);
-        }
-      }
-    }
-  }
-  const closeCap = (ring: Pt[], reverse: boolean) => {
-    const hub: Pt = {
-      x: (ring[0].x + ring[ring.length - 1].x) * 0.5,
-      y: capBaseY === 'ring0' ? ring[0].y : capBaseY,
-      z: (ring[0].z + ring[ring.length - 1].z) * 0.5,
-    };
-    for (let c = 0; c < ring.length - 1; c++) {
-      if (reverse) pushFlatTri(pos, norm, col, hub, ring[c + 1], ring[c], waterExclusions, darken);
-      else pushFlatTri(pos, norm, col, hub, ring[c], ring[c + 1], waterExclusions, darken);
-    }
-  };
-  closeCap(rings[0], flipWinding);
-  closeCap(rings[rings.length - 1], !flipWinding);
-}
-
 function fbm(t: number, salt: number): number {
   return (
     Math.sin(t * 0.042 + salt) * 0.55 +
@@ -295,7 +208,7 @@ function buildCliffWall(
       const wz = z + nz * d;
       let wy = y;
       if (keepouts && insideAnyKeepout(keepouts, wx, wz, 2.0)) wy = Math.min(wy, -0.6);
-      if (route) wy = clampUnderRoad(route, wx, wy, wz, 2.8);
+      if (route) wy = clampUnderRoad(route, wx, wy, wz, 2.8, 2.0);
       return { x: wx, y: wy, z: wz };
     };
 
@@ -311,7 +224,7 @@ function buildCliffWall(
       pt(depth, baseY),
     ]);
   }
-  emitRibbon(pos, norm, col, rings, outSign > 0, baseY);
+  emitTerrainRibbon(rings, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c), { flipWinding: outSign > 0, capBaseY: baseY });
 }
 
 /**
@@ -349,7 +262,7 @@ function buildTunnelMountainMantles(pos: number[], norm: number[], col: number[]
       ]);
       if (cu >= u1) break;
     }
-    emitRibbon(pos, norm, col, rings, true, 'ring0');
+    emitTerrainRibbon(rings, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c), { flipWinding: true, capBaseY: 'ring0' });
   }
 
   // 2. Rock-cut overburden mantle capping `damTunnelEast` (seated cleanly above gallery roof y >= f.y + 10.4 m)
@@ -374,7 +287,7 @@ function buildTunnelMountainMantles(pos: number[], norm: number[], col: number[]
       ]);
       if (cu >= u1) break;
     }
-    emitRibbon(pos, norm, col, rings, true, 'ring0');
+    emitTerrainRibbon(rings, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c), { flipWinding: true, capBaseY: 'ring0' });
   }
 }
 
@@ -423,7 +336,11 @@ function buildWaterfallCliffEscarpment(
     if (cu >= u1) break;
   }
   // Wet darkened granite tones behind the falling water ribbons
-  emitRibbon(pos, norm, col, rings, false, -3.0, [ARASHI_GORGE_RIVER_POLY, ARASHI_UPPER_RESERVOIR_POLY], 0.84);
+  emitTerrainRibbon(
+    rings,
+    (a, b, c) => pushFlatTri(pos, norm, col, a, b, c, [ARASHI_GORGE_RIVER_POLY, ARASHI_UPPER_RESERVOIR_POLY], 0.84),
+    { flipWinding: false, capBaseY: -3.0 },
+  );
 }
 
 /**
@@ -571,7 +488,7 @@ function addRockBanks(pos: number[], norm: number[], col: number[], route: Netwo
         const pt = (d: number, y: number): Pt => {
           const wx = px + nx * d;
           const wz = pz + nz * d;
-          return { x: wx, z: wz, y: clampUnderRoad(route, wx, y, wz, 2.2) };
+          return { x: wx, z: wz, y: clampUnderRoad(route, wx, y, wz, 2.2, 2.0) };
         };
         rings.push([
           pt(-width, -4.0),
@@ -581,74 +498,9 @@ function addRockBanks(pos: number[], norm: number[], col: number[], route: Netwo
           pt(1.9 + n, water - 1.3),
         ]);
       }
-      emitRibbon(pos, norm, col, rings, true, -4.0);
+      emitTerrainRibbon(rings, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c), { flipWinding: true, capBaseY: -4.0 });
     }
   }
-}
-
-/** Builds a fast uniform XZ grid spatial sampler over all emitted terrain triangles. */
-function buildTerrainSurfaceSampler(pos: readonly number[], norm: readonly number[]): ArashiTerrainSurface {
-  const cellSize = 18;
-  const cells = new Map<number, number[]>();
-  const keyOf = (cx: number, cz: number) => (cx + 2048) * 4096 + (cz + 2048);
-
-  const triCount = Math.floor(pos.length / 9);
-  for (let t = 0; t < triCount; t++) {
-    const k = t * 9;
-    const ny = norm[k + 1];
-    if (ny < 0.12) continue;
-    const ax = pos[k], az = pos[k + 2];
-    const bx = pos[k + 3], bz = pos[k + 5];
-    const cx = pos[k + 6], cz = pos[k + 8];
-    const minCx = Math.floor(Math.min(ax, bx, cx) / cellSize);
-    const maxCx = Math.floor(Math.max(ax, bx, cx) / cellSize);
-    const minCz = Math.floor(Math.min(az, bz, cz) / cellSize);
-    const maxCz = Math.floor(Math.max(az, bz, cz) / cellSize);
-    for (let gz = minCz; gz <= maxCz; gz++) {
-      for (let gx = minCx; gx <= maxCx; gx++) {
-        const key = keyOf(gx, gz);
-        let bucket = cells.get(key);
-        if (!bucket) {
-          bucket = [];
-          cells.set(key, bucket);
-        }
-        bucket.push(k);
-      }
-    }
-  }
-
-  return {
-    sample(x: number, z: number): ArashiTerrainSample {
-      const gx = Math.floor(x / cellSize);
-      const gz = Math.floor(z / cellSize);
-      const bucket = cells.get(keyOf(gx, gz));
-      let bestY = -0.15;
-      let bestNy = 1.0;
-      let hit = false;
-      if (bucket) {
-        for (let i = 0; i < bucket.length; i++) {
-          const k = bucket[i];
-          const ax = pos[k], ay = pos[k + 1], az = pos[k + 2];
-          const e1x = pos[k + 3] - ax, e1z = pos[k + 5] - az;
-          const e2x = pos[k + 6] - ax, e2z = pos[k + 8] - az;
-          const det = e1x * e2z - e1z * e2x;
-          if (Math.abs(det) < 1e-5) continue;
-          const dx = x - ax, dz = z - az;
-          const u = (dx * e2z - dz * e2x) / det;
-          if (u < -1e-4 || u > 1.0001) continue;
-          const v = (dz * e1x - dx * e1z) / det;
-          if (v < -1e-4 || u + v > 1.0001) continue;
-          const y = ay * (1 - u - v) + pos[k + 4] * u + pos[k + 7] * v;
-          if (!hit || y > bestY) {
-            bestY = y;
-            bestNy = Math.abs(norm[k + 1]);
-            hit = true;
-          }
-        }
-      }
-      return { y: bestY, ny: bestNy, onTerrain: hit };
-    },
-  };
 }
 
 /**
@@ -785,7 +637,7 @@ export function emitArashiTerrain(
   addRockBanks(pos, norm, col, route, low);
   addSculptedGorgeRelief(pos, norm, col, route, keepouts, low);
 
-  const surface = buildTerrainSurfaceSampler(pos, norm);
+  const surface = buildTerrainSurfaceSampler(pos, norm, 18, 0.12);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

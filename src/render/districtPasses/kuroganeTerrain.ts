@@ -9,60 +9,21 @@ import type { CityBatches } from '../cityKit';
 import { RENDER } from '../renderConfig';
 import { terrainSurfaceColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from '../surfaceShader';
 import { isClearOfAllEdges, kuroganeHash, kuroganeWaterClearance } from './kuroganeCommon';
+import {
+  buildTerrainSurfaceSampler,
+  clampUnderRoad,
+  emitTerrainRibbon,
+  lowestRoadYAt,
+  type TerrainPoint,
+  type TerrainSurface,
+} from '../terrainBuilder';
 
-/** Sampled terrain surface result at world `(x, z)`. */
-export interface TerrainSample {
-  /** Finished elevation Y in metres (`-0.15` when on base biome floor). */
-  y: number;
-  /** Upward normal component `ny in [0, 1]` (`1` = flat, `< 0.55` = steep cliff). */
-  ny: number;
-  /** True when `(x, z)` hit an authored 3D terrain triangle rather than falling back to the base floor. */
-  onTerrain: boolean;
-}
+export type { TerrainSample } from '../terrainBuilder';
 
 /** Build-time spatial triangle query for planting instanced forest/craft flush on 3D terrain. */
-export interface KuroganeTerrainSurface {
-  sample(x: number, z: number): TerrainSample;
-}
+export type KuroganeTerrainSurface = TerrainSurface;
 
-/** Returns the lowest nearby road elevation if `(x, z)` lies over/under a road ribbon, else `Infinity`. */
-function lowestRoadYAt(route: NetworkRoute, x: number, z: number, margin = 2.4): number {
-  let minY = Infinity;
-  for (const e of route.compiledEdges) {
-    for (let i = 0; i < e.sampleCount - 1; i++) {
-      const ax = e.px[i], az = e.pz[i];
-      const bx = e.px[i + 1], bz = e.pz[i + 1];
-      const dx = bx - ax, dz = bz - az;
-      const len = Math.hypot(dx, dz) || 1;
-      const tx = dx / len, tz = dz / len;
-      const px = x - ax, pz = z - az;
-      const along = px * tx + pz * tz;
-      if (along < -margin || along > len + margin) continue;
-      const lat = -px * tz + pz * tx;
-      const lo = Math.abs(e.leftRibbonOffsets[i]);
-      const ro = Math.abs(e.rightRibbonOffsets[i]);
-      if (lat > -(lo + margin) && lat < ro + margin) {
-        const y = Math.min(e.py[i], e.py[i + 1]);
-        if (y < minY) minY = y;
-      }
-    }
-  }
-  return minY;
-}
-
-/** Clamps a terrain vertex Y safely below any overhead road deck so under-viaduct slopes never clip decks. */
-function clampUnderRoad(route: NetworkRoute, x: number, y: number, z: number, margin = 2.6): number {
-  const ry = lowestRoadYAt(route, x, z, margin);
-  if (ry === Infinity) return y;
-  // On ground-level roads (ry < 1.5), sink strictly below -0.45 m; under viaducts, leave >= 1.85 m below deck!
-  return ry < 1.5 ? Math.min(y, -0.45) : Math.min(y, ry - 1.85);
-}
-
-interface ProfilePt {
-  x: number;
-  y: number;
-  z: number;
-}
+type ProfilePt = TerrainPoint;
 
 // Deeper coastal volcanic basalt & damp Japanese cedar forest floor palette
 const C_SHADOW = new THREE.Color(0x222d3a);
@@ -114,58 +75,6 @@ function pushFlatTri(
   pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
   norm.push(V_N.x, V_N.y, V_N.z, V_N.x, V_N.y, V_N.z, V_N.x, V_N.y, V_N.z);
   col.push(C_TMP.r, C_TMP.g, C_TMP.b, C_TMP.r, C_TMP.g, C_TMP.b, C_TMP.r, C_TMP.g, C_TMP.b);
-}
-
-/** Triangulates a list of cross-section rings into a solid faceted ridge ribbon with closed end caps. */
-function emitRibbon(
-  pos: number[],
-  norm: number[],
-  col: number[],
-  rings: ProfilePt[][],
-  flipWinding = true,
-  capBaseY = -2.4,
-): void {
-  if (rings.length < 2) return;
-  const cols = rings[0].length;
-  for (let r = 0; r < rings.length - 1; r++) {
-    const r0 = rings[r];
-    const r1 = rings[r + 1];
-    for (let c = 0; c < cols - 1; c++) {
-      const p00 = r0[c];
-      const p01 = r0[c + 1];
-      const p10 = r1[c];
-      const p11 = r1[c + 1];
-      const alt = (r + c) % 2 === 0;
-      if (!flipWinding) {
-        if (alt) {
-          pushFlatTri(pos, norm, col, p00, p10, p11);
-          pushFlatTri(pos, norm, col, p00, p11, p01);
-        } else {
-          pushFlatTri(pos, norm, col, p00, p10, p01);
-          pushFlatTri(pos, norm, col, p10, p11, p01);
-        }
-      } else {
-        if (alt) {
-          pushFlatTri(pos, norm, col, p00, p11, p10);
-          pushFlatTri(pos, norm, col, p00, p01, p11);
-        } else {
-          pushFlatTri(pos, norm, col, p00, p01, p10);
-          pushFlatTri(pos, norm, col, p10, p01, p11);
-        }
-      }
-    }
-  }
-  const closeCap = (ring: ProfilePt[], reverse: boolean) => {
-    const midX = (ring[0].x + ring[ring.length - 1].x) * 0.5;
-    const midZ = (ring[0].z + ring[ring.length - 1].z) * 0.5;
-    const hub: ProfilePt = { x: midX, y: capBaseY, z: midZ };
-    for (let c = 0; c < ring.length - 1; c++) {
-      if (reverse) pushFlatTri(pos, norm, col, hub, ring[c + 1], ring[c]);
-      else pushFlatTri(pos, norm, col, hub, ring[c], ring[c + 1]);
-    }
-  };
-  closeCap(rings[0], flipWinding);
-  closeCap(rings[rings.length - 1], !flipWinding);
 }
 
 function fbm(t: number, salt: number): number {
@@ -288,7 +197,7 @@ function buildMainEscarpment(pos: number[], norm: number[], col: number[], route
       pt(124.0, -2.6),
     ]);
   }
-  emitRibbon(pos, norm, col, rings, true, -2.5);
+  emitTerrainRibbon(rings, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c), { flipWinding: true, capBaseY: -2.5 });
 
   // 3. Seamless rock-cut overburden mantle sweeping directly over S2 Gallery concrete roof (u = 4..112 m)
   const mantleRings: ProfilePt[][] = [];
@@ -316,7 +225,7 @@ function buildMainEscarpment(pos: number[], norm: number[], col: number[], route
     ]);
     if (cu >= 112) break;
   }
-  emitRibbon(pos, norm, col, mantleRings, true, mantleCapY);
+  emitTerrainRibbon(mantleRings, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c), { flipWinding: true, capBaseY: mantleCapY });
 }
 
 function buildWestRidgeSpine(pos: number[], norm: number[], col: number[], route: NetworkRoute, low: boolean): void {
@@ -353,7 +262,7 @@ function buildWestRidgeSpine(pos: number[], norm: number[], col: number[], route
     ]);
     if (cz >= zMax) break;
   }
-  emitRibbon(pos, norm, col, rings, true, -2.5);
+  emitTerrainRibbon(rings, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c), { flipWinding: true, capBaseY: -2.5 });
 }
 
 /**
@@ -384,7 +293,7 @@ function buildOuterHorizonBowl(pos: number[], norm: number[], col: number[], rou
     ]);
     if (cx >= 185) break;
   }
-  emitRibbon(pos, norm, col, northRings, true, -2.5);
+  emitTerrainRibbon(northRings, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c), { flipWinding: true, capBaseY: -2.5 });
 
   // 2. Far Western Mountain Wall behind West Ridge Spine (z = -620 .. +240, x ~ -740..-930)
   const westRings: ProfilePt[][] = [];
@@ -406,7 +315,7 @@ function buildOuterHorizonBowl(pos: number[], norm: number[], col: number[], rou
     ]);
     if (cz >= 240) break;
   }
-  emitRibbon(pos, norm, col, westRings, true, -2.5);
+  emitTerrainRibbon(westRings, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c), { flipWinding: true, capBaseY: -2.5 });
 
   // 3. Northeastern Coastal Peninsula across East Kurogane Bay (frames S0/S6 sea horizon!)
   const neRings: ProfilePt[][] = [];
@@ -430,7 +339,7 @@ function buildOuterHorizonBowl(pos: number[], norm: number[], col: number[], rou
     ]);
     if (cx >= 620) break;
   }
-  emitRibbon(pos, norm, col, neRings, true, -2.6);
+  emitTerrainRibbon(neRings, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c), { flipWinding: true, capBaseY: -2.6 });
 }
 
 interface BuildingKeepout {
@@ -702,7 +611,7 @@ function buildSplitInteriorRidge(pos: number[], norm: number[], col: number[], r
     ]);
     if (cz >= z1) break;
   }
-  emitRibbon(pos, norm, col, rings, false, -1.8);
+  emitTerrainRibbon(rings, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c), { flipWinding: false, capBaseY: -1.8 });
 }
 
 /**
@@ -768,68 +677,6 @@ function buildCoastalRockShelves(
       pushFlatTri(pos, norm, col, r2[i], top, r2[j]);
     }
   }
-}
-
-/** Builds a fast 2D spatial grid triangle sampler (`O(1)` per query) over emitted terrain triangles. */
-function buildTerrainSurfaceSampler(pos: readonly number[], norm: readonly number[]): KuroganeTerrainSurface {
-  const cellSize = 24;
-  const invCell = 1 / cellSize;
-  const buckets = new Map<number, number[]>();
-  const key = (cx: number, cz: number) => (cx + 16384) * 32768 + (cz + 16384);
-  const triCount = Math.floor(pos.length / 9);
-
-  for (let t = 0; t < triCount; t++) {
-    const o = t * 9;
-    // Skip downward/vertical-backfacing triangles for top-surface height queries
-    if (norm[o + 1] <= 0.05) continue;
-    const ax = pos[o], az = pos[o + 2];
-    const bx = pos[o + 3], bz = pos[o + 5];
-    const cx = pos[o + 6], cz = pos[o + 8];
-    const minCx = Math.floor(Math.min(ax, bx, cx) * invCell);
-    const maxCx = Math.floor(Math.max(ax, bx, cx) * invCell);
-    const minCz = Math.floor(Math.min(az, bz, cz) * invCell);
-    const maxCz = Math.floor(Math.max(az, bz, cz) * invCell);
-    for (let ix = minCx; ix <= maxCx; ix++) {
-      for (let iz = minCz; iz <= maxCz; iz++) {
-        const k = key(ix, iz);
-        let list = buckets.get(k);
-        if (!list) buckets.set(k, (list = []));
-        list.push(t);
-      }
-    }
-  }
-
-  return {
-    sample(x: number, z: number): TerrainSample {
-      const list = buckets.get(key(Math.floor(x * invCell), Math.floor(z * invCell)));
-      if (!list) return { y: -0.15, ny: 1.0, onTerrain: false };
-      let bestY = -Infinity;
-      let bestNy = 1.0;
-      for (let i = 0; i < list.length; i++) {
-        const o = list[i] * 9;
-        const ax = pos[o], ay = pos[o + 1], az = pos[o + 2];
-        const bx = pos[o + 3], by = pos[o + 4], bz = pos[o + 5];
-        const cx = pos[o + 6], cy = pos[o + 7], cz = pos[o + 8];
-        const v0x = cx - ax, v0z = cz - az;
-        const v1x = bx - ax, v1z = bz - az;
-        const v2x = x - ax, v2z = z - az;
-        const det = v0x * v1z - v0z * v1x;
-        if (Math.abs(det) < 1e-6) continue;
-        const invDet = 1 / det;
-        const u = (v2x * v1z - v2z * v1x) * invDet;
-        const v = (v0x * v2z - v0z * v2x) * invDet;
-        if (u >= -1e-4 && v >= -1e-4 && u + v <= 1.0001) {
-          const y = ay + u * (cy - ay) + v * (by - ay);
-          if (y > bestY) {
-            bestY = y;
-            bestNy = norm[o + 1];
-          }
-        }
-      }
-      if (bestY === -Infinity) return { y: -0.15, ny: 1.0, onTerrain: false };
-      return { y: bestY, ny: bestNy, onTerrain: true };
-    },
-  };
 }
 
 /**

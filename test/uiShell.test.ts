@@ -22,7 +22,8 @@ import { cachedLayout, circuitPrintSvg, layout } from '../src/ui/circuit';
 import { edition, panorama } from '../src/ui/courseArt';
 import { MODE_UI_PLUGINS, createModeFrameSystems, getModeUiPlugin } from '../src/ui/modeUi';
 import { resolveResultsSummary } from '../src/ui/screens';
-import { buildRoomInviteUrl, launchOnlineRace, normalizeRoomCode, roomCodeFromSearch } from '../src/ui/screens/mpLobby';
+import { buildRoomInviteUrl, closeActiveRelay, getActiveRelay, launchOnlineRace, normalizeRoomCode, roomCodeFromSearch } from '../src/ui/screens/mpLobby';
+import { setRelay } from '../src/ui/screens/mpSession';
 import {
   computeRisk,
   estimateFirstPlacePurse,
@@ -436,6 +437,45 @@ it('equalizes performance tunes in Stock Equal mode while preserving cosmetics a
 
   expect(launchOnlineRace(makeRelay(false) as never, ctx as never)).toBe(true);
   expect(sent[1].setup.entrants[0].loadout?.slots.engine).toBe('engine:radical');
+});
+
+it('detaches global relay handlers on unexpected relay close and on closeActiveRelay', () => {
+  let jsonDetached = 0;
+  let closeDetached = 0;
+  let closeCb: (() => void) | null = null;
+  let closedCount = 0;
+  const fakeRelay = {
+    isHost: false,
+    roomState: null,
+    onJson: () => () => { jsonDetached++; },
+    onClose: (cb: () => void) => { closeCb = cb; return () => { closeDetached++; }; },
+    close: () => { closedCount++; },
+  };
+  const notices: string[] = [];
+  let homeCalls = 0;
+  const pushed: unknown[] = [];
+  const ctx = {
+    home: () => { homeCalls++; },
+    nav: { push: (s: unknown) => { pushed.push(s); }, replace: () => {} },
+    start: () => {},
+  };
+  setRelay(fakeRelay as never, ctx as never, {
+    openLobby: () => ({}) as never,
+    openRoom: (notice) => { notices.push(notice); return { notice } as never; },
+  });
+  expect(getActiveRelay()).toBe(fakeRelay);
+  closeCb!();
+  expect(getActiveRelay()).toBeNull();
+  expect(jsonDetached).toBe(1);
+  expect(closeDetached).toBe(1);
+  expect(homeCalls).toBe(1);
+  expect(notices).toEqual(['Connection to room relay lost.']);
+  expect(pushed).toHaveLength(1);
+  // Subsequent closeActiveRelay is a clean no-op (no double detach).
+  closeActiveRelay();
+  expect(jsonDetached).toBe(1);
+  expect(closeDetached).toBe(1);
+  expect(closedCount).toBe(0);
 });
 
 it('computes pre-race podium purses, inline risk deltas, race duration strings, and paint hex colors', () => {
