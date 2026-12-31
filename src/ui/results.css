@@ -10,7 +10,7 @@
 }
 #shell.results .list button:focus { background: none; color: var(--cyan) }
 #shell.results .list button:focus::after { background: var(--cyan) }
-#shell.results .list button:hover { color: var(--cyan) }
+:where(body:not(.kbd-nav)) #shell.results .list button:hover { color: var(--cyan) }
 #shell.results .list { flex-direction: row; gap: 1.4vw }
 #shell.results .list button { font-size: var(--value) }
 #shell.results .payout { background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); border-left: 3px solid var(--yellow) }
@@ -329,7 +329,7 @@
   justify-self: start;
 }
 #shell.settings .keybind-btn:focus,
-#shell.settings .keybind-btn:hover {
+:where(body:not(.kbd-nav)) #shell.settings .keybind-btn:hover {
   background: var(--cyan);
   color: var(--navy);
 }

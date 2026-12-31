@@ -30,7 +30,7 @@ export function printMenu(...buttons: HTMLButtonElement[]) {
   select(buttons[0]);
   for (const btn of buttons) btn.addEventListener('focus', () => select(btn));
   menu.addEventListener('pointermove', e => {
-    if (!e.movementX && !e.movementY) return;
+    if (document.body.classList.contains('kbd-nav') || (!e.movementX && !e.movementY)) return;
     const target = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('button:enabled') : null;
     if (target && document.activeElement !== target) target.focus({ preventScroll: true });
   });

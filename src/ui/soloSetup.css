@@ -1,0 +1,354 @@
+#shell.solo-options {
+  --solo-ivory: #FFF1D5;
+  --solo-yellow: #FFE334;
+  --solo-mint: #65E5B1;
+  --solo-coral: #FF6875;
+  --solo-navy: #080f1d;
+  --solo-rule: rgba(255, 241, 213, .2);
+  --solo-muted: #c3bcaf;
+  color: var(--solo-ivory);
+  background: linear-gradient(90deg, rgba(8, 15, 29, .82), rgba(8, 15, 29, .52) 23vw, transparent 38vw);
+}
+
+/* Frame the existing showroom shot above the timing display. */
+body:has(> #shell.solo-options:not([hidden])) > canvas { transform: translateY(-9vh) }
+
+#shell.solo-options article {
+  inset: 0;
+  display: block;
+  padding: 0;
+  pointer-events: none;
+}
+
+#shell.solo-options button { pointer-events: auto }
+
+#shell.solo-options .solo-event {
+  position: absolute;
+  inset: 2.4vh 3vw auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2vw;
+  text-shadow: 0 1px 8px var(--solo-navy), 0 2px 16px var(--solo-navy);
+}
+
+#shell.solo-options .solo-code {
+  display: flex;
+  align-items: center;
+  gap: .65em;
+  color: var(--solo-accent);
+  font: 600 var(--small)/1 "Barlow Condensed", sans-serif;
+  letter-spacing: .13em;
+}
+
+#shell.solo-options .solo-code::before {
+  content: "";
+  width: 1.65em;
+  height: 2px;
+  background: currentColor;
+}
+
+#shell.solo-options .solo-event h1 {
+  margin: .25vh 0 .6vh;
+  font: italic 800 min(7.4vh, 4.8vw, var(--heading))/1 "Barlow Condensed", sans-serif;
+  letter-spacing: -.025em;
+}
+
+#shell.solo-options .solo-best {
+  font-size: var(--small);
+  letter-spacing: .11em;
+  font-variant-numeric: tabular-nums;
+}
+
+#shell.solo-options .solo-vehicle {
+  display: grid;
+  justify-items: end;
+  gap: .55vh;
+  padding-top: .5vh;
+  text-align: right;
+  white-space: nowrap;
+}
+
+#shell.solo-options .solo-vehicle strong { font-size: var(--value) }
+#shell.solo-options .solo-vehicle span {
+  font: 600 var(--small)/1 "Barlow Condensed", sans-serif;
+  letter-spacing: .065em;
+}
+
+#shell.solo-options .solo-conditions {
+  position: absolute;
+  inset: 21vh auto 27vh 3vw;
+  width: 26vw;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  pointer-events: auto;
+}
+
+#shell.solo-options .solo-conditions h2,
+#shell.solo-options .solo-horizon b,
+#shell.solo-options .solo-timing-cell h2 {
+  font: 600 var(--small)/1 "Barlow Condensed", sans-serif;
+  letter-spacing: .13em;
+}
+
+#shell.solo-options .solo-conditions h2 { margin-bottom: 1.1vh }
+
+#shell.solo-options .solo-condition-rows {
+  display: grid;
+  gap: .65vh;
+}
+
+#shell.solo-options .solo-conditions .option {
+  width: 100%;
+  grid-template-columns: 1fr auto minmax(0, 49%) auto;
+  gap: .45vw;
+  padding: .65vh 1vw;
+  min-height: 6.1vh;
+  border-color: var(--solo-rule);
+  border-left: 2px solid var(--solo-rule);
+  background: rgba(8, 15, 29, .78);
+  color: var(--solo-ivory);
+  box-shadow: none;
+}
+
+#shell.solo-options .solo-conditions .option > b {
+  font: 600 var(--body)/1 "Barlow Condensed", sans-serif;
+  letter-spacing: .04em;
+}
+
+#shell.solo-options .solo-condition-rows .option > strong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .38em;
+  font: 600 var(--value)/1.15 "Barlow Condensed", sans-serif;
+}
+
+#shell.solo-options .solo-condition-rows .option > span {
+  font: 600 var(--value)/1 "Barlow Condensed", sans-serif;
+}
+
+#shell.solo-options .solo-conditions .option .solo-opt-delta {
+  display: inline-flex;
+  padding: .2em .32em;
+  border: 1px solid currentColor;
+  font: 600 var(--micro)/1 "Barlow Condensed", sans-serif;
+  letter-spacing: .025em;
+}
+
+#shell.solo-options .pos { color: var(--solo-mint) }
+#shell.solo-options .neg { color: var(--solo-coral) }
+#shell.solo-options .solo-conditions .option .solo-opt-delta[hidden] { display: none }
+
+:where(body:not(.kbd-nav)) #shell.solo-options .solo-conditions .option:hover:enabled {
+  border-color: var(--solo-ivory);
+}
+
+#shell.solo-options .solo-conditions .option:focus {
+  background: var(--solo-navy);
+  border-color: var(--solo-yellow);
+  color: var(--solo-yellow);
+}
+
+#shell.solo-options .solo-conditions .solo-horizon {
+  grid-template-columns: minmax(0, 1fr);
+  gap: .8vh;
+  margin-top: 1.35vh;
+  padding-block: 1.1vh .85vh;
+}
+
+#shell.solo-options .solo-conditions .solo-horizon > b {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.75vh;
+  font-size: var(--small);
+  letter-spacing: .13em;
+}
+
+#shell.solo-options .solo-horizon > strong {
+  text-align: left;
+  font: italic 800 min(4.8vh, 3vw)/1 "Barlow Condensed", sans-serif;
+}
+
+#shell.solo-options .solo-horizon > span:not(.solo-horizon-strip) { display: none }
+
+#shell.solo-options .solo-horizon .solo-horizon-strip {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--stops), minmax(0, 1fr));
+  padding: 0 0 .7vh;
+}
+
+#shell.solo-options .solo-horizon-strip::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: var(--solo-rule);
+}
+
+#shell.solo-options .solo-horizon .solo-horizon-stop {
+  display: grid;
+  place-items: center;
+  min-height: 4.45vh;
+  padding: .25vh 0;
+  color: var(--solo-muted);
+}
+
+#shell.solo-options .solo-horizon-stop svg {
+  width: min(5vh, 3vw);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#shell.solo-options .solo-horizon .solo-horizon-stop.active { color: var(--solo-yellow) }
+:where(body:not(.kbd-nav)) #shell.solo-options .solo-horizon .solo-horizon-stop:hover { color: var(--solo-yellow) }
+
+#shell.solo-options .solo-horizon .solo-horizon-marker {
+  position: absolute;
+  z-index: 1;
+  inset: auto auto 0 0;
+  width: calc(100% / var(--stops));
+  height: 2px;
+  padding: 0;
+  background: var(--solo-yellow);
+  transform: translateX(calc(var(--stop) * 100%));
+  transition: transform 180ms ease-out;
+  pointer-events: none;
+}
+
+#shell.solo-options .option-help {
+  margin: 1vh 0 0;
+  color: var(--solo-ivory);
+  font: 600 var(--micro)/1.18 "Barlow Condensed", sans-serif;
+  text-transform: none;
+  text-shadow: 0 1px 5px var(--solo-navy), 0 1px 8px var(--solo-navy);
+}
+
+#shell.solo-options .solo-timing {
+  position: absolute;
+  inset: auto 0 6.8vh;
+  height: 17.8vh;
+  display: grid;
+  grid-template-columns: 20fr 24fr 22fr 15fr 19fr;
+  align-items: stretch;
+  padding-inline: 3vw;
+  background: var(--solo-navy);
+  border-block: 1px solid var(--solo-rule);
+  font-variant-numeric: tabular-nums;
+}
+
+#shell.solo-options .solo-timing.distance-only { grid-template-columns: 1fr minmax(19vw, 25%) }
+
+#shell.solo-options .solo-timing-cell {
+  display: grid;
+  align-content: center;
+  gap: .55vh;
+  min-width: 0;
+  padding: .8vh 1.35vw;
+  border-right: 1px solid var(--solo-rule);
+}
+
+#shell.solo-options .solo-timing-cell:first-child { padding-left: 0 }
+#shell.solo-options .solo-timing-cell h2 { color: var(--solo-muted) }
+
+#shell.solo-options .solo-timing-value {
+  font: 600 var(--menu)/.95 Teko, "Barlow Condensed", sans-serif;
+  white-space: nowrap;
+}
+
+#shell.solo-options .solo-distance-detail,
+#shell.solo-options .solo-risk-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .35vh .65vw;
+  color: var(--solo-muted);
+  font: 600 var(--micro)/1.06 "Barlow Condensed", sans-serif;
+  letter-spacing: .045em;
+}
+
+#shell.solo-options .solo-risk-tags span { white-space: nowrap }
+
+#shell.solo-options .solo-payout {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: .6vw;
+  white-space: nowrap;
+}
+
+#shell.solo-options .solo-payout-delta,
+#shell.solo-options .solo-bonuses {
+  font: 600 var(--micro)/1.1 "Barlow Condensed", sans-serif;
+}
+
+#shell.solo-options .solo-bonuses {
+  color: var(--solo-muted);
+  text-transform: none;
+}
+
+#shell.solo-options .solo-places {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .4vh .5vw;
+}
+
+#shell.solo-options .solo-places span { font-size: var(--small) }
+#shell.solo-options .solo-places strong,
+#shell.solo-options .solo-no-rivals { font: 600 var(--value)/1 Teko, "Barlow Condensed", sans-serif }
+
+#shell.solo-options .solo-start {
+  display: grid;
+  align-content: center;
+  justify-content: center;
+  min-width: 0;
+  margin: 1.2vh 0 1.2vh 1.3vw;
+  padding: .3vh 1vw;
+  clip-path: polygon(9% 0, 100% 0, 91% 100%, 0 100%);
+  border: 0;
+  background: var(--solo-yellow);
+  color: var(--solo-navy);
+  font: italic 800 var(--item)/.94 "Barlow Condensed", sans-serif;
+  box-shadow: none;
+  transition: background-color 180ms ease-out;
+}
+
+#shell.solo-options .solo-start > span:last-child { font-size: var(--menu) }
+#shell.solo-options :where(article:has(.option:focus)) .solo-start { background: var(--solo-ivory) }
+#shell.solo-options .solo-start:focus,
+:where(body:not(.kbd-nav)) #shell.solo-options .solo-start:hover:enabled { background: var(--solo-yellow) }
+
+#shell.solo-options .solo-pulse { animation: solo-timing-pulse 420ms ease-out }
+@keyframes solo-timing-pulse {
+  from { text-shadow: 0 0 .7em var(--solo-yellow); opacity: .6 }
+  to { text-shadow: none; opacity: 1 }
+}
+
+#shell.solo-options footer {
+  background: var(--solo-navy);
+  color: var(--solo-ivory);
+  border-top: 0;
+  backdrop-filter: none;
+}
+
+@media (max-aspect-ratio: 5/3) {
+  #shell.solo-options .solo-conditions { width: 27vw }
+  #shell.solo-options .solo-timing { grid-template-columns: 18fr 24fr 23fr 16fr 19fr }
+  #shell.solo-options .solo-timing-cell { padding-inline: 1vw }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #shell.solo-options :is(.solo-horizon-marker, .solo-start) { transition: none }
+  #shell.solo-options .solo-pulse { animation: none }
+}
+:root.reduced-motion #shell.solo-options :is(.solo-horizon-marker, .solo-start) { transition: none }
+:root.reduced-motion #shell.solo-options .solo-pulse { animation: none }
+
+#shell.solo-options [hidden] { display: none !important }

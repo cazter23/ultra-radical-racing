@@ -30,7 +30,7 @@ export type GarageFocus = 'overview' | 'paint' | 'wheels' | 'body' | 'headlights
 const garageShots: Record<GarageFocus, number[]> = {
   overview: [0.76, 6.25, 1.26, 0.145, 0.82, 0],
   paint: [0.76, 6.25, 1.26, 0.145, 0.82, 0],
-  wheels: [1.50, 5.45, 0.78, 0.145, 0.58, 0],
+  wheels: [1.46, 6.05, 0.80, 0.18, 0.58, 0],
   body: [2.44, 6.45, 1.28, 0.145, 0.86, 0],
   headlights: [0.34, 5.45, 0.94, 0.145, 0.68, 0],
   underglow: [0.96, 6.15, 0.78, 0.145, 0.58, 0],

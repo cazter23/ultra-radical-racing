@@ -20,6 +20,8 @@ import type { Player } from './stack';
 import { bars, button, content, el, grid, screen, tabs } from './widgets';
 
 type PickerView = 'browse' | 'customize';
+const TUNE_STAT_LABELS: Record<string, string> = { speed: 'SPD', acceleration: 'ACC', handling: 'HND', drift: 'DRF' };
+const TUNE_SLOT_LABELS: Record<string, string> = { engine: 'Engine', turbo: 'Turbo', tyres: 'Tyres', drift: 'Drift' };
 
 function imprint(id: string, index: number, count: number) {
   const line = el('div', 'imprint');
@@ -43,23 +45,28 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
   let activeTab: ModTab = 'paint';
   let view: PickerView = 'browse';
   let exitCustomize = () => false;
-  let cleanupLookKey = () => {};
+  let toggleBayLight = () => {};
 
-  return screen('picker', mode ? 'Select car' : 'Garage', (body, ctx) => {
+  const pickerScreen = screen('picker', mode ? 'Select car' : 'Garage', (body, ctx) => {
     view = 'browse';
     body.dataset.view = view;
+    body.dataset.picker = mode ? 'solo' : 'garage';
     const cards = grid();
     const byline = el('div', 'byline');
     byline.setAttribute('aria-live', 'polite');
     const specs = el('section', 'specs');
-    const confirm = button(mode ? 'Continue' : 'Done', () => finish(), 'primary');
+    const ratings = el('div', 'spec-ratings');
+    const telemetry = el('p', 'spec-telemetry');
+    const tagline = el('p', 'spec-tagline');
+    specs.append(ratings, telemetry, tagline);
+    const confirmLabel = mode ? 'Continue ↗' : 'Done ↗';
+    const confirm = button(confirmLabel, () => finish(), 'primary');
 
     let previewCarId = player.loadout.carId;
     let previewSlots = { ...loadoutFor(ctx.garage, previewCarId).slots };
     const previewLoadout = (): CarLoadout => ({ carId: previewCarId, slots: previewSlots });
 
     const finish = () => {
-      cleanupLookKey();
       player.loadout = loadoutFor(ctx.garage, ctx.garage.activeCarId);
       // Drop unbought previewed parts or cars from the showroom car behind the next screen.
       ctx.setFocus?.('overview');
@@ -69,29 +76,19 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     };
 
     let studioLook: LookPresetId = 'night';
-    const toggleStudioLook = () => {
+    toggleBayLight = () => {
       studioLook = studioLook === 'night' ? 'daylight' : 'night';
       lookToggle.replaceChildren(
-        document.createTextNode(studioLook === 'night' ? 'Bay · Night ' : 'Bay · Day '),
+        document.createTextNode(studioLook === 'night' ? 'Bay Light · Night ' : 'Bay Light · Day '),
         el('kbd', 'key', 'L'),
       );
       ctx.setLook?.(studioLook);
     };
-    const lookToggle = button('', toggleStudioLook, 'studio-look-toggle');
-    lookToggle.replaceChildren(document.createTextNode('Bay · Night '), el('kbd', 'key', 'L'));
+    const lookToggle = button('', toggleBayLight, 'studio-look-toggle');
+    lookToggle.replaceChildren(document.createTextNode('Bay Light · Night '), el('kbd', 'key', 'L'));
     lookToggle.title = 'Toggle Bay Lighting (L)';
     lookToggle.tabIndex = -1;
     lookToggle.onmousedown = e => e.preventDefault();
-    const onLookKey = (e: KeyboardEvent) => {
-      if (!body.isConnected) { cleanupLookKey(); return; }
-      if (e.code === 'KeyL' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        e.preventDefault();
-        toggleStudioLook();
-      }
-    };
-    cleanupLookKey();
-    if (typeof window !== 'undefined') window.addEventListener('keydown', onLookKey);
-    cleanupLookKey = () => { if (typeof window !== 'undefined') window.removeEventListener('keydown', onLookKey); };
 
     const cashPill = el('div', 'cash-pill');
     const cashValue = el('strong', '');
@@ -107,13 +104,17 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     const workshopCar = el('strong', '');
     const workshopMeta = el('small', '');
     workshopTitle.append(workshopCar, workshopMeta);
-    const backToCarsBtn = button('← Change Car', () => setView('browse', 'card'), 'back-cars-btn');
+    const backToCarsBtn = button('← Cars', () => setView('browse', 'card'), 'back-cars-btn');
     workshopHead.append(backToCarsBtn, workshopTitle);
 
     const browseActions = el('div', 'browse-actions');
-    const buildBadge = el('div', 'build-summary');
+    const carStatus = el('p', 'car-status');
+    const buyCarBtn = button('', () => confirm.click(), 'car-buy-btn');
+    // Purchase remains on the rail's primary stop for keyboard and gamepad.
+    buyCarBtn.tabIndex = -1;
+    buyCarBtn.dataset.noUiConfirm = '1';
     const customizeBtn = button('Customize & Tune', () => setView('customize', 'first'), 'customize-btn');
-    browseActions.append(buildBadge, customizeBtn);
+    browseActions.append(carStatus, buyCarBtn, customizeBtn);
 
     let setView = (_next: PickerView, _focus?: 'first' | 'card') => {};
     const workshop = createWorkshopController({
@@ -124,7 +125,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       setActiveTab: tab => { activeTab = tab; },
       onChange: () => update(),
     });
-    const { modTabs, modPanel } = workshop;
+    const { modTabs, modPanel, tunePrint } = workshop;
 
     const order = el('section', 'work-order');
     order.setAttribute('aria-live', 'polite');
@@ -140,44 +141,79 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       const car = getCar(carId);
       const loadout = previewLoadout();
       const resolved = resolveLoadout(loadout);
+      const isBrowse = view === 'browse';
+      const isTune = view === 'customize' && activeTab === 'tune';
+      const showRatings = isBrowse || isTune;
       const validClass = car.class === group?.id && isUnlocked('class', car.class, ctx.garage, ctx.freeAll);
       const carOwned = isCarOwned(ctx.garage, carId, ctx.freeAll);
+      const equipped = carId === ctx.garage.activeCarId;
+      const price = carPrice(carId);
+      const carRequirement = unlockRequirement('car', carId);
+      const carLocked = Boolean(carRequirement) || price <= 0 || !validClass;
+      const canBuyCar = !carLocked && ctx.garage.cash >= price;
+      const carState = carOwned ? (equipped ? 'equipped' : 'owned')
+        : carLocked ? 'locked' : canBuyCar ? 'affordable' : 'cant-afford';
+      body.dataset.carState = carState;
+      body.classList.toggle('tune-view', isTune);
+      const saved = isTune || (isBrowse && !equipped)
+        ? resolveLoadout(loadoutFor(ctx.garage, isTune ? carId : ctx.garage.activeCarId))
+        : undefined;
 
       for (const b of cards.children) {
         b.classList.toggle('chosen', b.id === carId);
-        b.classList.toggle('equipped', b.id === ctx.garage.activeCarId);
+        const isEquipped = b.id === ctx.garage.activeCarId;
+        b.classList.toggle('equipped', isEquipped);
+        b.setAttribute('aria-pressed', String(b.id === carId));
+        const tag = b.querySelector('.equipped-tag');
+        if (tag) tag.textContent = isEquipped ? 'Equipped' : 'Owned';
       }
-      workshop.syncControls(carId, resolved);
+      workshop.syncControls(carId, resolved, isTune ? saved : undefined);
 
       if (byline.dataset.car !== carId) {
         byline.dataset.car = carId;
         const index = [...cards.children].findIndex(b => b.id === carId);
-        cards.style.setProperty('--selected', String(index));
-        byline.replaceChildren(imprint(carId, index, cards.childElementCount));
+        byline.style.setProperty('--brand', car.ui.brand);
+        byline.replaceChildren(
+          imprint(carId, index, cards.childElementCount),
+          el('h2', 'catalogue-model', car.name),
+        );
       }
-      const activeId = ctx.garage.activeCarId;
-      const compareActive = carId !== activeId ? resolveLoadout(loadoutFor(ctx.garage, activeId)) : null;
-      const nextSpecs = `${carId}:${activeId}:${HUD.speedUnit}:${resolved.slots.engine}:${resolved.slots.turbo}:${resolved.slots.tyres}:${resolved.slots.drift}`;
-      if (specsKey !== nextSpecs) {
-        specsKey = nextSpecs;
+      tunePrint.hidden = !isTune;
+      ratings.hidden = !showRatings;
+      telemetry.hidden = isTune;
+      tagline.hidden = !isBrowse;
+      tagline.textContent = car.tagline;
+      if (!isTune) {
+        const tel = garageTelemetry(resolved.stats, HUD.speedUnit);
+        const summary = `${tel.topSpeed} · ${garageBuildSummary(resolved.slots)}`;
+        telemetry.title = telemetry.textContent = summary;
+      }
+      if (showRatings) {
         const baseRatings = carRatings(car);
         const tunedRatings = carRatings({ ...car, stats: resolved.stats });
-        const compareRatings = compareActive
-          ? carRatings({ ...compareActive.car, stats: compareActive.stats })
-          : undefined;
-        const tel = garageTelemetry(resolved.stats, HUD.speedUnit);
-        const telRow = el('div', 'spec-telemetry');
-        telRow.append(
-          el('span', '', `Top ${tel.topSpeed}`),
-          el('span', '', `Boost ${tel.boostSpeed}`),
-          el('span', '', `Nitro ${tel.boostSec}`),
-        );
-        const nodes: HTMLElement[] = [bars(tunedRatings, baseRatings, compareRatings), telRow];
-        if (compareActive) {
-          nodes.push(el('small', 'compare-note', `Comparing vs equipped ${compareActive.car.name}`));
+        let compareRatings;
+        let compareLabel = '';
+        if (saved) {
+          const savedRatings = carRatings({ ...saved.car, stats: saved.stats });
+          if (isBrowse || Object.entries(tunedRatings).some(([stat, value]) =>
+            savedRatings[stat as keyof typeof savedRatings] !== value)) {
+            compareRatings = savedRatings;
+            compareLabel = isBrowse ? `vs. equipped ${saved.car.name}` : 'vs. installed tune';
+          }
         }
-        nodes.push(el('p', '', car.tagline));
-        specs.replaceChildren(...nodes);
+        const nextSpecs = JSON.stringify([baseRatings, tunedRatings, compareRatings, compareLabel, isTune]);
+        if (specsKey !== nextSpecs) {
+          specsKey = nextSpecs;
+          const meter = bars(tunedRatings, baseRatings, compareRatings);
+          if (isTune) {
+            for (const label of meter.querySelectorAll<HTMLElement>(':scope > span:not(.roll)')) {
+              label.title = label.textContent;
+              label.textContent = TUNE_STAT_LABELS[label.title];
+            }
+          }
+          ratings.replaceChildren(meter);
+          if (compareLabel) ratings.append(el('small', 'compare-note', compareLabel));
+        }
       }
 
       const pending: { slotKey: string; id: string; price: number }[] = [];
@@ -190,11 +226,9 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       order.replaceChildren();
       confirm.classList.remove('has-pending');
       if (!carOwned) {
-        const price = carPrice(carId);
-        const canAfford = price > 0 && ctx.garage.cash >= price;
-        confirm.textContent = price <= 0 ? unlockLabel('car', carId)
-          : canAfford ? `Buy · ${formatCash(price)}` : `Need ${formatCash(price)}`;
-        confirm.disabled = !canAfford || !validClass;
+        confirm.textContent = carLocked ? carRequirement ?? 'Locked'
+          : canBuyCar ? `Buy · ${formatCash(price)}` : `Need ${formatCash(price)}`;
+        confirm.disabled = !canBuyCar;
         confirm.dataset.noUiConfirm = '1';
         confirm.onclick = () => {
           if (!buyCar(ctx.garage, carId)) { ctx.playGarageSfx?.('reject'); return; }
@@ -230,11 +264,11 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         if (pending.length > 0) {
           confirm.classList.add('has-pending');
           confirm.replaceChildren(
-            el('span', '', mode ? 'Continue' : 'Done'),
+            el('span', '', confirmLabel),
             el('small', 'pending-warn', `Drops ${pending.length} unbought`),
           );
         } else {
-          confirm.textContent = mode ? 'Continue' : 'Done';
+          confirm.textContent = confirmLabel;
         }
         confirm.disabled = !validClass;
         delete confirm.dataset.noUiConfirm;
@@ -244,7 +278,8 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
           order.append(el('strong', '', 'Bay 07 / Work order'));
           for (const item of pending) {
             const part = CUSTOM_SLOTS[item.slotKey].options.find(o => o.id === item.id);
-            const partName = part && 'name' in part ? String(part.name) : item.slotKey;
+            const rawName = part && 'name' in part ? String(part.name) : item.slotKey;
+            const partName = TUNE_SLOT_LABELS[item.slotKey] ? `${TUNE_SLOT_LABELS[item.slotKey]} · ${rawName}` : rawName;
             const line = el('div', 'work-order-line');
             const rm = button('×', () => {
               ctx.playGarageSfx?.('revert');
@@ -254,9 +289,8 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
               update();
               workshop.refocus();
             }, 'work-order-remove');
-            rm.tabIndex = -1;
-            rm.title = `Revert ${partName}`;
-            rm.setAttribute('aria-label', `Revert ${partName}`);
+            rm.title = `Remove ${partName}`;
+            rm.setAttribute('aria-label', rm.title);
             line.append(
               el('span', '', partName),
               el('b', '', item.price ? formatCash(item.price) : 'Locked'),
@@ -264,13 +298,17 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
             );
             order.append(line);
           }
-          const due = el('div', '', total > ctx.garage.cash ? 'Short by' : 'Balance after');
+          const totalLine = el('div', 'work-order-total', 'Total');
+          totalLine.append(el('b', '', formatCash(total)));
+          order.append(totalLine);
+          const due = el('div', 'work-order-balance', total > ctx.garage.cash ? 'Short by' : 'Balance after');
+          due.classList.toggle('short', total > ctx.garage.cash);
           due.append(el('b', '', formatCash(Math.abs(ctx.garage.cash - total))));
           order.append(due);
           const reward = pending.find(item => item.price <= 0);
           const canAfford = !reward && ctx.garage.cash >= total;
           const label = canAfford
-            ? `Buy ${pending.length === 1 ? 'Part' : `${pending.length} Parts`} · ${formatCash(total)}`
+            ? `Buy All · ${formatCash(total)}`
             : `Need ${formatCash(total)}`;
           const buyBtn = button(label, () => {
             if (!buyParts(ctx.garage, carId, pending)) { ctx.playGarageSfx?.('reject'); return; }
@@ -303,7 +341,13 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       workshopCar.textContent = car.name;
       const clsName = classes.find(c => c.id === car.class)?.name ?? car.class;
       workshopMeta.textContent = `${clsName} · ${carOwned ? 'Owned' : unlockLabel('car', carId)}`;
-      buildBadge.textContent = carOwned ? garageBuildSummary(resolved.slots) : `Locked · ${unlockLabel('car', carId)}`;
+      const showOffer = !carOwned && canBuyCar;
+      carStatus.hidden = showOffer;
+      buyCarBtn.hidden = !showOffer;
+      buyCarBtn.textContent = `Buy · ${formatCash(price)}`;
+      carStatus.textContent = carOwned ? (equipped ? 'Equipped' : 'Owned')
+        : carLocked ? carRequirement ?? 'Progression locked'
+        : `Short by ${formatCash(price - ctx.garage.cash)}`;
       customizeBtn.textContent = carOwned ? 'Customize & Tune' : 'Preview Mods';
       customizeBtn.classList.toggle('secondary-preview', !carOwned);
 
@@ -321,6 +365,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       workshopHead.hidden = !isCustom;
       modTabs.hidden = !isCustom;
       modPanel.hidden = !isCustom;
+      pickerContent.scrollTop = 0;
       if (isCustom) {
         ctx.setFocus?.(activeTab);
         workshop.renderTab();
@@ -403,8 +448,8 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
           type.innerHTML = cut(model);
           word.append(type);
           b.setAttribute('aria-label', make[0] + ' ' + car.name + (owned ? '' : ' ' + unlockLabel('car', car.id)));
-          if (series.length > 0) b.replaceChildren(badge, word, el('em', 'model-series', series));
-          else b.replaceChildren(badge, word);
+          if (series.length > 0) type.append(el('em', 'model-series', series));
+          b.replaceChildren(badge, word);
         }
         if (!owned) {
           b.classList.add('locked');
@@ -447,23 +492,35 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       return b;
     }));
     updateClassTabCounts();
-    strip.prepend(el('span', '', 'P' + (player.index + 1)));
     const pickerPanel = el('section', 'picker-panel');
-    const heading = body.querySelector('h1');
-    if (heading) pickerPanel.append(heading);
-    pickerPanel.append(strip, byline, workshopHead, specs, browseActions, modTabs, modPanel, buyBar);
+    const pickerContent = el('div', 'picker-content');
+    pickerContent.append(byline, tunePrint, specs, browseActions, modPanel);
+    pickerPanel.append(strip, workshopHead, modTabs, pickerContent, buyBar);
     const topbar = el('div', 'garage-topbar');
+    const heading = body.querySelector('h1');
+    if (heading) {
+      heading.textContent = `Bay 07 / ${mode ? 'Select Car' : 'Garage'}`;
+      const workshopStamp = el('span', 'garage-stamp', '整備');
+      workshopStamp.lang = 'ja';
+      heading.append(workshopStamp);
+      topbar.append(heading);
+    }
     topbar.append(lookToggle, cashPill);
     body.append(pickerPanel, topbar, cards, confirm, order);
     showGroup();
     setView('browse');
   }, backCtx => {
     if (exitCustomize()) return;
-    cleanupLookKey();
     player.loadout = loadoutFor(backCtx.garage, backCtx.garage.activeCarId);
     backCtx.setFocus?.('overview');
     backCtx.setLook?.('night');
     backCtx.preview(player.loadout);
     backCtx.nav.pop();
   });
+  pickerScreen.onSeatKey = (code, repeat) => {
+    if (code !== 'KeyL') return false;
+    if (!repeat) toggleBayLight();
+    return true;
+  };
+  return pickerScreen;
 }

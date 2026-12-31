@@ -1,5 +1,4 @@
 // Solo race setup flow: circuit atlas, car picker step, race rules/payout-risk preview, and launch.
-import { getCar } from '../car/cars';
 import { CUSTOM_SLOTS, resolveLoadout } from '../car/customization';
 import { formatTime } from '../game/systems/raceHud';
 import { isUnlocked } from '../meta/access';
@@ -12,15 +11,16 @@ import {
   formatDurationApprox,
   riskDeltaForOption,
 } from '../meta/economy';
-import type { LookPresetId } from '../render/lookPresets';
+import { LOOK_PRESET_IDS, type LookPresetId } from '../render/lookPresets';
 import { getTrackDef, TRACKS } from '../tracks/registry';
 import { atlas } from './atlas';
 import { layout } from './circuit';
+import { edition } from './courseArt';
 import { picker } from './garageBrowse';
 import type { Context, Screen } from './stack';
-import { button, content, el, grid, list, option, roll, screen } from './widgets';
+import { button, content, el, grid, option, screen } from './widgets';
 
-const LOOK_LABELS: Record<string, string> = {
+const LOOK_LABELS: Record<LookPresetId, string> = {
   daylight: 'Daylight',
   goldenHour: 'Golden Hour',
   dusk: 'Dusk',
@@ -30,7 +30,7 @@ const LOOK_LABELS: Record<string, string> = {
 const OPTION_HELP: Record<keyof Options | 'start', string> = {
   laps: 'Race distance. More laps increase base purse and podium rewards.',
   difficulty: 'AI pace & tune scaling. Hard upgrades rivals and pays +50%.',
-  rivals: 'Number of AI opponents (0 for Solo Run). Full 5-rival grids add +10%.',
+  rivals: 'Number of AI opponents (0 for Solo Run). 5+ rivals add +10%.',
   look: 'Time of day updates live lighting. Darker conditions pay higher risk bonuses.',
   start: 'Lock in these rules and launch onto the starting grid.',
 };
@@ -41,180 +41,334 @@ function track(next: () => void) {
   });
 }
 
-function options(mode: Mode, next: () => void) {
-  return screen('board pre-race solo-options', 'Race Setup', (body, ctx) => {
-    const route = getTrackDef(ctx.trackId);
-    const mapData = layout(route);
-    const className = (id: string) => classesFor().find(c => c.id === getCar(id).class)?.name ?? getCar(id).class;
+const HORIZON_GLYPHS: Record<LookPresetId, string> = {
+  daylight: 'M15 9a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M19 2V0 M26 9h2 M10 9h2 M13 3l1.5 1.5 M25 3l-1.5 1.5 M3 19h32',
+  goldenHour: 'M12 16a7 7 0 0 1 14 0 M19 6V3 M10 9l2 2 M28 9l-2 2 M3 16h32 M8 20h22',
+  dusk: 'M15 16a4 4 0 0 1 8 0 M3 16h32 M9 20h20 M27 3v6 M24 6h6',
+  night: 'M22 2a6 6 0 1 0 5 8 6 6 0 0 1-5-8Z M10 4v5 M7.5 6.5h5 M3 19h32',
+};
 
-    const leadLoadout = ctx.players[0].loadout;
-    const resolvedCar = resolveLoadout(leadLoadout);
-    const isTuned = ['engine', 'turbo', 'tyres', 'drift'].some(
-      k => (resolvedCar.slots[k] ?? CUSTOM_SLOTS[k].default) !== CUSTOM_SLOTS[k].default,
-    );
-    const bestLap = ctx.garage.bestTimes[route.id]?.[resolvedCar.car.id]?.lap;
+function signedPercent(delta: number) {
+  const pct = Math.round(delta * 100);
+  return `${pct > 0 ? '+' : ''}${pct}%`;
+}
 
-    const cashPill = el('div', 'cash-pill');
-    cashPill.append(
-      el('small', '', ctx.freeAll ? 'Free Play' : 'Cash'),
-      el('strong', '', ctx.freeAll ? 'Unlocked' : formatCash(ctx.garage.cash)),
-    );
+export function timingDisplay(opts: Options, length: number, topSpeed: number) {
+  const risk = computeRisk(opts);
+  const purses = estimatePodiumPurses(opts);
+  const tag = (label: string) => {
+    const active = risk.tags.find(t => t.label === label);
+    if (!active) return undefined;
+    const name = active.detail === 'Full Grid' ? '5+ rivals' : active.detail;
+    return { text: `${name.toUpperCase()} ${signedPercent(active.delta)}`, positive: active.delta > 0 };
+  };
+  return {
+    laps: `${opts.laps} ${opts.laps === 1 ? 'Lap' : 'Laps'}`,
+    duration: formatDurationApprox(estimateRaceDurationSec(length, opts.laps, topSpeed)),
+    base: `×${purses.lapScale.toFixed(2)} base`,
+    multiplier: `×${risk.multiplier.toFixed(2)}`,
+    tags: { time: tag('Time'), difficulty: tag('Difficulty'), grid: tag('Grid') },
+    first: purses.first,
+    podium: opts.rivals === 0 ? undefined : { second: formatCash(purses.second), third: formatCash(purses.third) },
+  };
+}
 
-    const summaryStrip = el('div', 'pre-race-summary');
-    summaryStrip.append(
-      el('strong', '', route.name),
-      el('span', '', `${mapData.km} km`),
-      el('span', '', '·'),
-      el('strong', '', `${resolvedCar.car.name}`),
-      el('span', '', `${className(resolvedCar.car.id)} · ${isTuned ? 'Tuned' : 'Stock'}`),
-    );
-    if (bestLap !== undefined) {
-      summaryStrip.append(el('span', '', '·'), el('span', 'pre-race-best', `Best lap ${formatTime(bestLap)}`));
+export function payoutDelta(previous: number | undefined, current: number) {
+  if (previous === undefined || current === previous) return undefined;
+  const delta = current - previous;
+  return delta > 0 ? `↑ +${formatCash(delta)}` : `↓ -${formatCash(-delta)}`;
+}
+
+function eventHeader(route: ReturnType<typeof getTrackDef>, km: string, ctx: Context, resolved: ReturnType<typeof resolveLoadout>) {
+  const { car, slots } = resolved;
+  const className = classesFor().find(c => c.id === car.class)?.name ?? car.class;
+  const tuned = ['engine', 'turbo', 'tyres', 'drift'].some(key => slots[key] !== CUSTOM_SLOTS[key].default);
+  const bestLap = ctx.garage.bestTimes[route.id]?.[car.id]?.lap;
+  const header = el('header', 'solo-event');
+  const identity = el('div', 'solo-identity');
+  const code = el('p', 'solo-code', `${(route.id.match(/^c\d+(?=-)/i)?.[0] ?? route.id).toUpperCase()} / ${km} KM`);
+  code.style.setProperty('--solo-accent', edition(route).ink);
+  identity.append(code, el('h1', '', route.name));
+  if (bestLap !== undefined) identity.append(el('p', 'solo-best', `Best ${formatTime(bestLap)}`));
+  const vehicle = el('div', 'solo-vehicle');
+  vehicle.append(
+    el('strong', '', `${car.name} · ${className}`),
+    el('span', '', ctx.freeAll ? 'Free Play · Unlocked' : `${tuned ? 'Tuned' : 'Stock'} · Cash ${formatCash(ctx.garage.cash)}`),
+  );
+  header.append(identity, vehicle);
+  return header;
+}
+
+function timingBar(showRisk: boolean, next: () => void) {
+  const bar = el('section', 'solo-timing');
+  bar.classList.toggle('distance-only', !showRisk);
+  const cell = (label: string, cls = '') => {
+    const column = el('div', `solo-timing-cell ${cls}`);
+    const heading = el('h2', '', label);
+    column.append(heading);
+    bar.append(column);
+    return { column, heading };
+  };
+  const distance = cell('Distance');
+  const laps = el('strong', 'solo-timing-value');
+  const duration = el('span');
+  const base = el('span');
+  const distanceDetails = el('div', 'solo-distance-detail');
+  distanceDetails.append(duration, el('span', '', '·'), base);
+  distance.column.append(laps, distanceDetails);
+
+  let updateRisk: ((state: ReturnType<typeof timingDisplay>, write: (node: HTMLElement, value: string) => void) => void) | undefined;
+  let dispose = () => {};
+  if (showRisk) {
+    const risk = cell('Risk');
+    const multiplier = el('strong', 'solo-timing-value');
+    const tags = el('div', 'solo-risk-tags');
+    const standard = el('span', '', 'Standard');
+    const time = el('span');
+    const difficulty = el('span');
+    const gridTag = el('span');
+    tags.append(standard, time, difficulty, gridTag);
+    risk.column.append(multiplier, tags);
+
+    const estimate = cell('Est. 1st');
+    const first = el('strong', 'solo-timing-value');
+    const change = el('span', 'solo-payout-delta');
+    change.hidden = true;
+    const valueLine = el('div', 'solo-payout');
+    valueLine.append(first, change);
+    estimate.column.append(valueLine, el('span', 'solo-bonuses', '+ Driving bonuses'));
+
+    const podium = cell('Podium', 'solo-podium');
+    const places = el('div', 'solo-places');
+    const second = el('strong');
+    const third = el('strong');
+    places.append(el('span', '', '2nd'), second, el('span', '', '3rd'), third);
+    const solo = el('strong', 'solo-no-rivals', 'No rivals');
+    podium.column.append(places, solo);
+
+    let previousPayout: number | undefined;
+    let hideDelta: ReturnType<typeof setTimeout> | undefined;
+    dispose = () => {
+      clearTimeout(hideDelta);
+      hideDelta = undefined;
+    };
+    updateRisk = (state, write) => {
+      write(multiplier, state.multiplier);
+      standard.hidden = Object.values(state.tags).some(Boolean);
+      for (const [node, tag] of [[time, state.tags.time], [difficulty, state.tags.difficulty], [gridTag, state.tags.grid]] as const) {
+        node.hidden = !tag;
+        node.classList.toggle('pos', tag?.positive === true);
+        node.classList.toggle('neg', tag?.positive === false);
+        write(node, tag?.text ?? '');
+      }
+
+      write(estimate.heading, state.podium ? 'Est. 1st' : 'Solo finish');
+      write(first, formatCash(state.first));
+      const delta = payoutDelta(previousPayout, state.first);
+      previousPayout = state.first;
+      if (delta) {
+        clearTimeout(hideDelta);
+        change.hidden = false;
+        change.classList.toggle('pos', delta.startsWith('↑'));
+        change.classList.toggle('neg', delta.startsWith('↓'));
+        write(change, delta);
+        hideDelta = setTimeout(() => {
+          hideDelta = undefined;
+          change.hidden = true;
+        }, 1100);
+      }
+
+      write(podium.heading, state.podium ? 'Podium' : 'Solo run');
+      solo.hidden = !!state.podium;
+      places.hidden = !state.podium;
+      if (state.podium) {
+        write(second, state.podium.second);
+        write(third, state.podium.third);
+      }
+    };
+  }
+
+  const start = button('', next, 'solo-start');
+  start.append(el('span', '', 'Start'), el('span', '', 'Race ↗'));
+  start.setAttribute('aria-label', 'Start Race');
+  start.autofocus = true;
+  bar.append(start);
+
+  let initialized = false;
+  const update = (state: ReturnType<typeof timingDisplay>) => {
+    const changed: HTMLElement[] = [];
+    const write = (node: HTMLElement, text: string) => {
+      if (node.textContent === text) return;
+      node.textContent = text;
+      if (initialized && !node.hidden) changed.push(node);
+    };
+    write(laps, state.laps);
+    write(duration, state.duration);
+    write(base, state.base);
+    updateRisk?.(state, write);
+    if (changed.length) {
+      for (const node of changed) node.classList.remove('solo-pulse');
+      // Restart the pulse on repeated input with a single layout read.
+      void bar.offsetWidth;
+      for (const node of changed) node.classList.add('solo-pulse');
     }
+    initialized = true;
+  };
+  return { bar, start, update, dispose };
+}
 
-    const defaults = {
-      ...mode.defaultsFor(route),
-      difficulty: ctx.settings.defaultDifficulty,
+function deltaBadge() {
+  const badge = el('span', 'solo-opt-delta');
+  return {
+    badge,
+    sync(delta: number) {
+      badge.hidden = delta === 0;
+      badge.classList.toggle('pos', delta > 0);
+      badge.classList.toggle('neg', delta < 0);
+      badge.textContent = signedPercent(delta);
+    },
+  };
+}
+
+function horizon(
+  presets: readonly LookPresetId[],
+  initial: LookPresetId,
+  change: (value: LookPresetId) => void,
+  showRisk: boolean,
+) {
+  const delta = deltaBadge();
+  const strip = el('span', 'solo-horizon-strip');
+  strip.setAttribute('aria-hidden', 'true');
+  const marker = el('span', 'solo-horizon-marker');
+  const row = option('Time of Day', presets, initial, value => {
+    sync(value);
+    change(value);
+  }, value => LOOK_LABELS[value]);
+  row.classList.add('solo-horizon');
+  row.querySelector('b')?.append(delta.badge);
+  strip.style.setProperty('--stops', String(presets.length));
+  let current = initial;
+  const stops = presets.map(preset => {
+    const stop = el('span', 'solo-horizon-stop');
+    stop.tabIndex = -1;
+    stop.title = LOOK_LABELS[preset];
+    const ns = 'http://www.w3.org/2000/svg';
+    const glyph = document.createElementNS(ns, 'svg');
+    glyph.setAttribute('viewBox', '0 0 38 22');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', HORIZON_GLYPHS[preset]);
+    glyph.append(path);
+    stop.append(glyph);
+    stop.onmousedown = e => e.preventDefault();
+    stop.onclick = e => {
+      e.stopPropagation();
+      row.focus();
+      if (preset !== current) row.select(preset);
+    };
+    return stop;
+  });
+  strip.append(...stops, marker);
+  row.append(strip);
+
+  function sync(value: LookPresetId) {
+    current = value;
+    const index = Math.max(0, presets.indexOf(value));
+    strip.style.setProperty('--stop', String(index));
+    for (const [i, stop] of stops.entries()) stop.classList.toggle('active', i === index);
+    const risk = showRisk ? riskDeltaForOption('look', value) : 0;
+    delta.sync(risk);
+    row.setAttribute('aria-label', `Time of Day: ${LOOK_LABELS[value]}${risk ? `, ${signedPercent(risk)} risk` : ''}`);
+  }
+  sync(initial);
+  return row;
+}
+
+function options(mode: Mode, next: () => void) {
+  let cleanupTiming = () => {};
+  const scr = screen('solo-options', '', (body, ctx) => {
+    const route = getTrackDef(ctx.trackId);
+    const map = layout(route);
+    const leadLoadout = ctx.players[0].loadout;
+    const resolved = resolveLoadout(leadLoadout);
+    const available = mode.options.filter(o => !o.available || o.available(route));
+    const defaults = { ...mode.defaultsFor(route) };
+    const hasDifficulty = available.some(o => o.key === 'difficulty');
+    if (hasDifficulty) defaults.difficulty = ctx.settings.defaultDifficulty;
+    const selected = () => {
+      const merged = { ...defaults, ...ctx.options };
+      for (const o of mode.options) {
+        if (!available.includes(o)) Object.assign(merged, { [o.key]: defaults[o.key] });
+      }
+      return merged;
     };
     ctx.preview(leadLoadout, 'home');
-    ctx.setLook?.((ctx.options.look ?? defaults.look) as LookPresetId);
+    ctx.setLook?.(selected().look);
 
     const showRisk = mode.showRiskCard !== false;
-    const riskCard = showRisk ? el('aside', 'risk-card') : undefined;
-    const helpBar = el('p', 'option-help', OPTION_HELP.start);
-
-    const renderRisk = () => {
-      if (!showRisk || !riskCard) return;
-      const merged = { ...defaults, ...ctx.options };
-      const riskOpts = {
-        laps: merged.laps,
-        difficulty: merged.difficulty,
-        look: merged.look,
-        rivals: merged.rivals,
-      };
-      const risk = computeRisk(riskOpts);
-      const purses = estimatePodiumPurses(riskOpts);
-      const approxDur = formatDurationApprox(
-        estimateRaceDurationSec(mapData.length, merged.laps, resolvedCar.stats.maxSpeed),
-      );
-      const rivalTuneLabel = merged.difficulty === 'easy'
-        ? 'Relaxed pace'
-        : merged.difficulty === 'hard'
-          ? 'Up-tuned · Aggressive'
-          : 'Matched tune';
-
-      const multCls = risk.multiplier >= 1.4 ? ' high' : risk.multiplier < 1 ? ' low' : '';
-      const hero = el('div', 'risk-hero');
-      const multEl = roll(`×${risk.multiplier.toFixed(2)}`);
-      multEl.classList.add('risk-mult');
-      if (multCls) multEl.classList.add(multCls.trim());
-      hero.append(multEl, el('span', '', 'Risk Multiplier'));
-
-      const listBox = el('div', 'risk-list');
-      const distLine = el('div');
-      distLine.append(
-        el('span', '', `Distance · ${merged.laps} ${merged.laps === 1 ? 'Lap' : 'Laps'} (${approxDur})`),
-        el('strong', '', `×${purses.lapScale.toFixed(2)} base`),
-      );
-      listBox.append(distLine);
-
-      if (merged.rivals > 0) {
-        const paceLine = el('div');
-        paceLine.append(
-          el('span', '', `Rivals · ${merged.rivals} AI`),
-          el('strong', '', rivalTuneLabel),
-        );
-        listBox.append(paceLine);
+    const timing = timingBar(showRisk, () => {
+      if (hasDifficulty && ctx.options.difficulty === undefined) {
+        ctx.options = { ...ctx.options, difficulty: defaults.difficulty };
       }
+      next();
+    });
+    cleanupTiming = timing.dispose;
+    const refresh = () => timing.update(timingDisplay(selected(), map.length, resolved.stats.maxSpeed));
+    const help = el('p', 'option-help', OPTION_HELP.start);
+    const controls = el('section', 'solo-conditions');
+    const rows = el('div', 'solo-condition-rows');
+    controls.append(el('h2', '', 'Race Conditions'), rows);
 
-      if (risk.tags.length === 0) {
-        const line = el('div');
-        line.append(el('span', '', 'Standard stakes'), el('strong', '', '×1.00'));
-        listBox.append(line);
-      } else {
-        for (const tag of risk.tags) {
-          const pct = Math.round(tag.delta * 100);
-          const line = el('div');
-          line.append(
-            el('span', '', `${tag.label} · ${tag.detail}`),
-            el('strong', tag.delta < 0 ? 'neg' : 'pos', `${pct > 0 ? '+' : ''}${pct}%`),
-          );
-          listBox.append(line);
-        }
-      }
-
-      const estBox = el('div', 'risk-est');
-      const estRow = el('div', 'risk-est-row');
-      estRow.append(el('span', '', 'Est. 1st Place'), el('strong', '', formatCash(purses.first)));
-      estBox.append(estRow);
-      if (merged.rivals > 0) {
-        const podium = el('div', 'risk-podium');
-        podium.append(
-          el('span', '', `2nd ${formatCash(purses.second)}`),
-          el('span', '', `3rd ${formatCash(purses.third)}`),
-        );
-        estBox.append(podium);
-      }
-      estBox.append(el('small', 'risk-note', 'Plus fastest lap, near-miss, drift & clean-lap bonuses'));
-
-      riskCard.replaceChildren(el('h2', '', 'Payout & Risk'), hero, listBox, estBox);
-    };
-
-    const rows = mode.options.map(o => {
-      const label = o.key === 'look'
-        ? (v: Options[keyof Options]) => LOOK_LABELS[String(v)] ?? String(v)
-        : undefined;
-      const defaultValue = defaults[o.key];
+    for (const o of mode.options) {
+      if (o.key === 'look') continue;
       const values: readonly Options[keyof Options][] = o.values;
-      const choices = values.includes(defaultValue) ? values : [...values, defaultValue];
-      const initial = ctx.options[o.key] ?? defaultValue;
-
-      let syncBadge: ((v: Options[keyof Options]) => void) | undefined;
-      const row = option<Options[keyof Options]>(o.name, choices, initial, value => {
-        ctx.options = { ...ctx.options, [o.key]: value };
-        if (o.key === 'look') ctx.setLook?.(value as LookPresetId);
+      const fallback = defaults[o.key];
+      const choices = values.includes(fallback) ? values : [...values, fallback];
+      const initial = ctx.options[o.key] ?? fallback;
+      const delta = deltaBadge();
+      const key = o.key;
+      const syncBadge = (value: Options[keyof Options]) => {
+        if (showRisk && (key === 'difficulty' || key === 'rivals')) delta.sync(riskDeltaForOption(key, value));
+      };
+      const row = option(o.name, choices, initial, value => {
+        ctx.options = { ...ctx.options, [key]: value };
+        syncBadge(value);
         ctx.playUiSfx?.('step', choices.length > 1 ? choices.indexOf(value) / (choices.length - 1) : 0.5);
-        syncBadge?.(value);
-        renderRisk();
-      }, label);
-
-      if (showRisk && (o.key === 'difficulty' || o.key === 'look' || o.key === 'rivals')) {
-        const badge = el('span', 'opt-delta');
-        row.querySelector('strong')?.append(badge);
-        syncBadge = (val) => {
-          const pct = Math.round(riskDeltaForOption(o.key as 'difficulty' | 'look' | 'rivals', val) * 100);
-          badge.hidden = pct === 0;
-          badge.className = 'opt-delta' + (pct > 0 ? ' pos' : pct < 0 ? ' neg' : '');
-          badge.textContent = `${pct > 0 ? '+' : ''}${pct}%`;
-        };
-        syncBadge(initial);
-      }
-
-      row.onfocus = () => { helpBar.textContent = OPTION_HELP[o.key]; };
-      if (o.available && !o.available(route)) {
+        refresh();
+      });
+      row.onfocus = () => { help.textContent = OPTION_HELP[key]; };
+      if (!available.includes(o)) {
         row.disabled = true;
         row.querySelector('strong')!.textContent = 'Unavailable';
+      } else if (showRisk && (key === 'difficulty' || key === 'rivals')) {
+        row.querySelector('strong')?.append(delta.badge);
+        syncBadge(initial);
       }
-      return row;
-    });
-
-    renderRisk();
-    const start = button('Start Race', next, 'primary');
-    start.autofocus = true;
-    start.onfocus = () => { helpBar.textContent = OPTION_HELP.start; };
-
-    const controlsCol = el('section', 'pre-race-controls');
-    const scrollBox = el('div', 'pre-race-scroll');
-    scrollBox.append(list(...rows));
-    const ctaBox = el('div', 'pre-race-cta');
-    ctaBox.append(start);
-    controlsCol.append(scrollBox, helpBar, ctaBox);
-
-    const gridWrap = el('div', 'pre-race-grid');
-    if (riskCard) gridWrap.append(controlsCol, riskCard);
-    else gridWrap.append(controlsCol);
-    body.append(cashPill, summaryStrip, gridWrap);
+      rows.append(row);
+    }
+    const look = available.find(o => o.key === 'look');
+    if (look?.key === 'look') {
+      const choices = LOOK_PRESET_IDS.filter(preset => look.values.includes(preset) || preset === defaults.look);
+      const row = horizon(choices, selected().look, value => {
+        ctx.options = { ...ctx.options, look: value };
+        ctx.setLook?.(value);
+        ctx.playUiSfx?.('step', choices.length > 1 ? choices.indexOf(value) / (choices.length - 1) : 0.5);
+        refresh();
+      }, showRisk);
+      row.onfocus = () => { help.textContent = OPTION_HELP.look; };
+      controls.append(row);
+    }
+    controls.append(help);
+    timing.start.onfocus = () => { help.textContent = OPTION_HELP.start; };
+    refresh();
+    body.append(eventHeader(route, map.km, ctx, resolved), controls, timing.bar);
   }, undefined, { hints: [{ key: '←/→', pad: 'D-Pad', text: 'Adjust' }] });
+  const baseUnmount = scr.unmount;
+  scr.unmount = () => {
+    cleanupTiming();
+    cleanupTiming = () => {};
+    baseUnmount();
+  };
+  return scr;
 }
 
 function begin(ctx: Context, mode: Mode) {

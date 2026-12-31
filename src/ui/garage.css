@@ -1,74 +1,6 @@
-/* Vehicle selector */
-#shell.picker article {
-  inset: 0 0 6.8vh;
-  padding: 2vh 2vw;
-  gap: .5vh;
-  justify-content: flex-start;
-  isolation: isolate;
-}
-#shell.picker .picker-panel {
-  width: 27.6vw;
-  /* Runs from the top margin down to the car bar on every tab, so the column never jumps. */
-  height: calc(100vh - 21vh);
-  overflow-y: auto;
-  padding: 2vh 1.3vw;
-  display: flex;
-  flex-direction: column;
-  gap: .75vh;
-  background: linear-gradient(180deg, rgba(6, 13, 23, 0.84), rgba(6, 13, 23, 0.70));
-  backdrop-filter: blur(14px);
-  border: 1px solid var(--line);
-  border-top: 2px solid var(--cyan);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
-}
-#shell.picker .garage-topbar {
-  position: absolute;
-  top: 2.4vh;
-  right: 2vw;
-  display: flex;
-  align-items: stretch;
-  gap: .7vw;
-  z-index: 2;
-}
-#shell.picker .garage-topbar .cash-pill,
-#shell.picker .garage-topbar .studio-look-toggle {
-  position: static;
-}
-#shell.picker .studio-look-toggle {
-  padding: .85vh 1.1vw;
-  font: 600 var(--small)/1 var(--type);
-  letter-spacing: .08em;
-  background: rgba(7, 14, 24, 0.72);
-  backdrop-filter: blur(12px);
-  color: var(--cyan);
-  border: 1px solid var(--line-cyan);
-  white-space: nowrap;
-}
-#shell.picker h1 { font-size: var(--menu); letter-spacing: -.035em }
-/* Roomier rows so the full-height garage panel uses its space instead of ending early. */
-#shell.picker .bars { gap: .8vh .65vw }
-#shell.picker .bars > i { height: 1.45vh }
-#shell.picker .mod-tabs button { padding: .95vh .2vw }
-#shell.picker .mod-panel { gap: .6vh }
-#shell.picker .swatches { gap: .55vh .3vw }
-#shell.picker .swatches button { height: 2.85vh }
-/* Narrow windows cap the type by width, which left the tall panel half empty: widen it and let its type grow. */
-@media (max-aspect-ratio: 3/2) {
-  #shell.picker .picker-panel {
-    width: 34vw;
-    --micro: min(1.94vh, 1.5vw);
-    --small: min(2.36vh, 1.82vw);
-    --body: min(2.8vh, 2.15vw);
-    --value: min(3.5vh, 2.7vw);
-    --menu: min(6.6vh, 5vw);
-  }
-  #shell.picker .bars > i { height: 1.85vh }
-  #shell.picker .swatches button { height: 3.6vh }
-  #shell.picker .option { padding-block: 1.25vh }
-}
-#shell .tabs { width: 100%; display: flex; align-items: center; gap: .4vw }
-#shell .tabs span { color: var(--cyan); margin-right: .2vw }
-#shell .tabs button {
+#shell:where(:not(.picker)) .tabs { width: 100%; display: flex; align-items: center; gap: .4vw }
+#shell:where(:not(.picker)) .tabs span { color: var(--cyan); margin-right: .2vw }
+#shell:where(:not(.picker)) .tabs button {
   padding: .45vh .65vw;
   font: 600 var(--small)/1 var(--type);
   letter-spacing: .04em;
@@ -77,7 +9,7 @@
   opacity: .78;
   border-bottom: .28vh solid transparent;
 }
-#shell .tabs button.active {
+#shell:where(:not(.picker)) .tabs button.active {
   opacity: 1;
   background: rgba(0, 229, 255, .14);
   color: var(--cyan);
@@ -85,203 +17,832 @@
   font-style: italic;
   font-weight: 800;
 }
-#shell .tabs button:focus {
+#shell:where(:not(.picker)) .tabs button:focus {
   opacity: 1;
   background: var(--cyan);
   color: var(--navy);
   border-bottom-color: var(--yellow);
 }
-.byline, .specs, .mod-tabs, .mod-panel, #shell.picker .option, .swatches { width: 100% }
-.byline { margin-top: .3vh; border-block: .18vh solid var(--white); padding: .7vh 0 }
-.imprint { display: flex; align-items: center; gap: .6vw; animation: index-in 145ms ease-out }
-.imprint svg { width: 3.3vw; fill: var(--cyan) }
-.imprint strong { font: italic 800 var(--value)/1 var(--type); letter-spacing: -.02em }
-.imprint span { margin-left: auto; font-size: var(--body) }
-.specs { padding: .3vh 0 }
-.bars {
+#shell:where(:not(.picker)) .bars {
   display: grid;
   grid-template-columns: auto 1fr 2.4ch;
   align-items: center;
   gap: .38vh .65vw;
   font-size: var(--small);
 }
-.bars > i { display: flex; height: 1.25vh; gap: .21vw }
-.bars i i { flex: 1; background: var(--white); opacity: .2 }
-.bars .filled { background: linear-gradient(90deg, #00b8e6, #4fd8ff); opacity: 1 }
-.bars .filled.boosted { background: var(--yellow); opacity: 1 }
-.bars .roll { text-align: right; font-size: var(--value) }
-.bars .roll.boosted { color: var(--yellow) }
-#shell .specs p { text-transform: none; margin-top: .6vh; font-size: var(--small); line-height: 1.1 }
-#shell .mod-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: .35vw;
-  border-bottom: .18vh solid rgba(255, 248, 233, .28);
-  padding-bottom: .55vh;
+#shell:where(:not(.picker)) .bars > i { display: flex; height: 1.25vh; gap: .21vw }
+#shell:where(:not(.picker)) .bars i i { flex: 1; background: var(--white); opacity: .2 }
+#shell:where(:not(.picker)) .bars .filled { background: linear-gradient(90deg, #00b8e6, #4fd8ff); opacity: 1 }
+#shell:where(:not(.picker)) .bars .filled.boosted { background: var(--yellow); opacity: 1 }
+#shell:where(:not(.picker)) .bars .roll { text-align: right; font-size: var(--value) }
+#shell:where(:not(.picker)) .bars .roll.boosted { color: var(--yellow) }
+
+/* Bay 07 Works Catalogue */
+#shell.picker {
+  --bay-enamel: #111722;
+  --bay-ink: #090d16;
+  --bay-ivory: #fff1d5;
+  --bay-orange: #ff7138;
+  --bay-gain: #65e5b1;
+  --bay-loss: #ff6875;
+  --bay-paper: #f5d99e;
+  --bay-muted: #c7bca9;
+  --bay-rule: #fff1d535;
+  --bay-raised: #1c222d;
+  --bay-display: "Barlow Condensed", sans-serif;
+  --white: var(--bay-ivory);
+  --cyan: var(--bay-orange);
+  --navy: var(--bay-ink);
 }
-#shell .mod-tabs button {
-  padding: .65vh .2vw;
-  text-align: center;
-  font: 600 var(--small)/1 var(--type);
-  letter-spacing: .04em;
-  background: rgba(255, 248, 233, .08);
-  color: var(--white);
-  border-bottom: .3vh solid transparent;
+
+#shell.picker article {
+  inset: 0 0 6.8vh;
+  padding: 8.6vh 2vw 0;
+  gap: 0;
+  justify-content: flex-start;
+  isolation: isolate;
+  pointer-events: none;
+  --rail-height: 8.9vh;
 }
-#shell .mod-tabs button.active {
-  background: rgba(0, 229, 255, .14);
-  color: var(--cyan);
-  border-bottom-color: var(--magenta);
-  font-style: italic;
-  font-weight: 800;
+
+#shell.picker :is(.picker-panel, .cards, .primary, .work-order, .studio-look-toggle) {
+  pointer-events: auto;
 }
-#shell .mod-tabs button:focus { background: var(--cyan); color: var(--navy); border-bottom-color: var(--yellow) }
-.mod-panel { display: flex; flex-direction: column; gap: .55vh; padding-top: .3vh }
-#shell.picker .option { grid-template-columns: 1fr auto auto auto; gap: 0 .2vw; padding: .92vh .5vw; margin-top: 0; font-size: var(--small) }
-#shell.picker .option span { padding: 0 .15em; font-size: var(--value) }
-#shell.picker .option strong { font-size: var(--small) }
-#shell.picker .option.unowned strong { color: var(--yellow) }
-#shell.picker .option.cant-afford strong { color: var(--magenta) }
-#shell.picker .option:focus { background: var(--cyan) }
-#shell.picker .option:focus strong { color: var(--navy) }
-.buy-bar { width: 100%; display: flex; gap: .4vw; margin-top: .3vh; align-items: stretch }
-#shell.picker .buy-bar .buy-btn {
-  flex: 1;
-  padding: .75vh .8vw;
-  font-size: var(--small);
-  background: var(--yellow);
-  color: var(--navy);
-  text-align: center;
+#shell.picker [hidden] { display: none !important }
+#shell.picker:has(article[data-view=customize]) footer .customize-prompt { display: none }
+
+#shell.picker article button {
+  --control-surface: var(--bay-raised);
+  --control-ink: var(--bay-ivory);
+  --control-line: var(--bay-rule);
+  background: var(--control-surface);
+  color: var(--control-ink);
+  border: 1px solid var(--control-line);
+  box-shadow: none;
 }
-#shell.picker .buy-bar .buy-btn:focus { background: var(--cyan); color: var(--navy) }
-#shell.picker .buy-bar .revert-btn {
-  padding: .75vh .8vw;
-  font-size: var(--small);
-  background: rgba(255, 248, 233, .14);
-  color: var(--white);
+:where(body:not(.kbd-nav)) #shell.picker article button:hover:enabled {
+  border-color: var(--bay-orange);
+  box-shadow: none;
 }
-#shell.picker .buy-bar .revert-btn:focus { background: var(--cyan); color: var(--navy) }
-#shell.picker .buy-bar .buy-note { font-size: var(--micro); color: var(--yellow); letter-spacing: .06em; padding: .4vh 0 }
-.swatches {
-  display: grid;
-  grid-template-columns: repeat(6,1fr);
-  gap: .65vh .3vw;
-  padding: .6vh .15vw;
-  margin-top: -.3vh;
+#shell.picker article button:focus {
+  outline: max(2px, .26vh) solid var(--bay-orange);
+  outline-offset: -2px;
+  box-shadow: none;
 }
-#shell .swatches button { padding: 0; height: 3.3vh; transition: transform 120ms ease-out }
-#shell .swatches button.chosen { transform: translateY(-.6vh); outline: .37vh solid var(--cyan) }
-#shell .swatches small {
+#shell.picker article button:disabled { opacity: .78 }
+
+#shell.picker .garage-topbar {
   position: absolute;
-  inset: auto 0 0;
-  background: rgba(7, 14, 24, 0.86);
-  color: var(--white);
-  text-align: center;
+  inset: 1.9vh 2vw auto;
+  display: flex;
+  align-items: center;
+  gap: .7vw;
+}
+#shell.picker .garage-topbar h1 {
+  margin-right: auto;
+  padding: .8vh 1.45vw .8vh .85vw;
+  background: var(--bay-enamel);
+  border-left: 2px solid var(--bay-orange);
+  clip-path: polygon(0 0, 100% 0, calc(100% - .85vw) 100%, 0 100%);
+  font: italic 800 min(2.4vh, 2.1vw)/1 var(--bay-display);
+  letter-spacing: .055em;
+}
+#shell.picker .garage-stamp {
+  display: inline-block;
+  margin-left: .6vw;
+  padding-left: .45vw;
+  border-left: 1px solid var(--bay-rule);
+  color: var(--bay-muted);
+  font: 600 var(--micro)/1 sans-serif;
+}
+#shell.picker article .studio-look-toggle {
+  padding: .9vh .75vw;
+  --control-surface: var(--bay-enamel);
+  font: 600 var(--small)/1 var(--bay-display);
+  letter-spacing: .045em;
+  white-space: nowrap;
+}
+#shell.picker .studio-look-toggle kbd {
+  display: inline-block;
+  margin: 0 0 0 .22vw;
+  padding: .15vh .28vw;
+  background: transparent;
+  border: 1px solid var(--bay-rule);
+  color: var(--bay-ivory);
+  box-shadow: none;
   font-size: var(--micro);
-  line-height: 1.14;
-  letter-spacing: 0;
 }
-#shell .swatches .lock { bottom: 100% }
-#shell .swatches small.price {
-  background: rgba(7, 14, 24, 0.9);
-  color: var(--yellow);
-  font-size: 1.55vh;
-  line-height: 1.12;
-  letter-spacing: 0;
+#shell.picker .garage-topbar .cash-pill {
+  position: static;
+  display: flex;
+  align-items: baseline;
+  gap: .5vw;
+  padding: .7vh .75vw;
+  background: var(--bay-enamel);
+  border: 1px solid var(--bay-rule);
 }
-.swatches :is(.pearl,.metallic,.chameleon,.chrome)::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--white);
-  opacity: .42;
-  clip-path: polygon(40% 0,70% 0,22% 100%,0 100%);
+#shell.picker .cash-pill small { color: var(--bay-muted) }
+#shell.picker .cash-pill strong { font-size: var(--body) }
+
+#shell.picker .picker-panel {
+  width: 28vw;
+  max-height: calc(100% - var(--rail-height) - 3.1vh);
+  padding: 1.3vh 1.05vw 1.4vh;
+  border: 1px solid var(--bay-rule);
+  border-left: max(2px, .32vh) solid var(--bay-orange);
+  background: var(--bay-enamel);
+  display: flex;
+  flex-direction: column;
+  gap: .9vh;
+  min-height: 0;
 }
-.swatches .chameleon::before {
-  background: linear-gradient(125deg, transparent 15%, var(--flop, #00e5ff) 52%, var(--white) 86%);
-  opacity: .72;
-  clip-path: none;
+@media (max-aspect-ratio: 17/10) {
+  #shell.picker .picker-panel { width: 30.5vw }
 }
-.swatches .chrome::before {
-  background: linear-gradient(135deg, rgba(255,255,255,.78) 0%, rgba(16,24,38,.45) 48%, rgba(255,255,255,.68) 100%);
-  opacity: .75;
-  clip-path: none;
+#shell.picker article[data-view=customize] .picker-panel {
+  height: auto;
+  max-height: calc(100% - 1.2vh);
 }
+#shell.picker .picker-content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bay-orange) var(--bay-enamel);
+  scroll-padding-block: .6vh;
+}
+#shell.picker article[data-view=customize] .picker-content { flex: 0 1 auto }
+
+#shell.picker :is(.tabs, .mod-tabs) {
+  display: grid;
+  flex-shrink: 0;
+  gap: .35vw;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  border-bottom: 1px solid var(--bay-rule);
+}
+#shell.picker article :is(.tabs, .mod-tabs) button {
+  padding: .9vh .25vw;
+  text-align: center;
+  font: 600 var(--small)/1 var(--bay-display);
+  letter-spacing: .035em;
+  --control-surface: transparent;
+  --control-line: transparent;
+  --control-ink: var(--bay-muted);
+  border-bottom: 2px solid var(--control-line);
+}
+#shell.picker article :is(.tabs, .mod-tabs) button.active {
+  --control-surface: var(--bay-raised);
+  --control-ink: var(--bay-ivory);
+  border-bottom-color: var(--bay-orange);
+}
+#shell.picker article .mod-tabs button {
+  white-space: nowrap;
+  border-bottom-width: max(3px, .43vh);
+}
+#shell.picker article .mod-tabs button.active { font-style: italic; font-weight: 800 }
+#shell.picker .mod-tab-index {
+  color: var(--bay-muted);
+  font-size: .78em;
+  font-variant-numeric: tabular-nums;
+}
+#shell.picker .mod-tabs button.active .mod-tab-index { color: var(--bay-orange) }
+#shell.picker .tabs .tab-count { margin-left: .3vw; font-size: var(--micro); color: var(--bay-muted) }
+
+#shell.picker .byline { padding: .65vh 0 1.15vh }
+#shell.picker .imprint {
+  display: flex;
+  align-items: center;
+  gap: .58vw;
+  color: var(--bay-muted);
+  font: 600 var(--small)/1 var(--bay-display);
+  letter-spacing: .08em;
+}
+#shell.picker .imprint svg { width: 2.65vw; max-height: 3.15vh; fill: var(--brand) }
+#shell.picker .imprint span { margin-left: auto; font-size: var(--micro) }
+#shell.picker .catalogue-model {
+  margin-top: .5vh;
+  font: italic 800 min(6.2vh, 3.8vw)/.98 var(--bay-display);
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+
+#shell.picker .specs { border-block: 1px solid var(--bay-rule); padding: 1vh 0 }
+#shell.picker article[data-view=customize] .specs { border-top: 0; padding-top: .45vh }
+#shell.picker .spec-ratings { margin-bottom: .95vh }
+#shell.picker .bars {
+  display: grid;
+  grid-template-columns: auto 1fr 2ch;
+  align-items: center;
+  gap: .65vh .65vw;
+  font-size: var(--small);
+}
+#shell.picker .bars > i { display: flex; height: 1.12vh; gap: .2vw }
+#shell.picker .bars i i { flex: 1; background: var(--bay-rule) }
+#shell.picker .bars .filled { background: var(--bay-ivory) }
+#shell.picker .bars :is(.boosted, .compare-gain) { background: var(--bay-gain) }
+#shell.picker .bars .compare-loss { background: var(--bay-loss) }
+#shell.picker .bars .roll { text-align: right; background: none; font-size: var(--body) }
+#shell.picker .bars .roll:is(.boosted, .compare-up) { color: var(--bay-gain) }
+#shell.picker .bars .roll.compare-down { color: var(--bay-loss) }
+#shell.picker article[data-view=customize].tune-view .specs { padding: .85vh 0 }
+#shell.picker article[data-view=customize].tune-view .spec-ratings { margin: 0 }
+#shell.picker article[data-view=customize].tune-view .bars {
+  grid-template-columns: 3ch minmax(0, 1fr) 2ch 3ch minmax(0, 1fr) 2ch;
+  gap: .5vh .42vw;
+  font: 600 var(--micro)/1 var(--bay-display);
+  letter-spacing: .045em;
+}
+#shell.picker .tune-view .bars > i { height: .9vh; gap: .15vw }
+#shell.picker .tune-view .bars .roll { font-size: var(--small) }
+#shell.picker .tune-view .compare-note { margin-top: .34vh; text-align: right; line-height: 1 }
+#shell.picker .compare-note {
+  display: block;
+  margin-top: .6vh;
+  color: var(--bay-muted);
+  font-size: var(--micro);
+}
+#shell.picker .spec-telemetry {
+  font: 600 var(--small)/1.12 var(--bay-display);
+  letter-spacing: .04em;
+}
+#shell.picker article[data-view=customize] .spec-telemetry {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--micro);
+}
+#shell.picker .spec-tagline {
+  margin-top: .65vh;
+  color: var(--bay-muted);
+  font: 600 var(--small)/1.15 var(--bay-display);
+  text-transform: none;
+}
+
+#shell.picker .browse-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .7vw;
+  margin-top: 1.15vh;
+}
+#shell.picker .car-status {
+  color: var(--bay-muted);
+  font: 600 var(--micro)/1.12 var(--bay-display);
+  letter-spacing: .065em;
+}
+#shell.picker article[data-car-state=equipped] .car-status { color: var(--bay-ivory) }
+#shell.picker article[data-car-state=cant-afford] .car-status { color: var(--bay-loss) }
+#shell.picker article[data-car-state=locked] .car-status { border-left: 1px solid; padding-left: .4vw }
+#shell.picker article :is(.customize-btn, .car-buy-btn) {
+  flex-shrink: 0;
+  padding: .9vh 1vw;
+  --control-surface: var(--bay-orange);
+  --control-ink: var(--bay-ink);
+  font: italic 800 var(--small)/1 var(--bay-display);
+  letter-spacing: .035em;
+}
+#shell.picker article :is(.customize-btn, .car-buy-btn, .buy-bar .buy-btn, .primary) {
+  --action-cut: min(.8vw, 1.3vh);
+  clip-path: polygon(var(--action-cut) 0, 100% 0, calc(100% - var(--action-cut)) 100%, 0 100%);
+}
+#shell.picker article .customize-btn.secondary-preview {
+  --control-surface: transparent;
+  --control-ink: var(--bay-ivory);
+}
+#shell.picker article :is(.customize-btn:not(.secondary-preview), .car-buy-btn):focus { outline-color: var(--bay-ink) }
+
 #shell.picker .cards {
   position: absolute;
   bottom: 1.2vh;
   left: 2vw;
-  width: 76vw;
-  display: flex;
-  background: rgba(7, 14, 24, 0.80);
-  backdrop-filter: blur(14px);
-  border: 1px solid var(--line);
-  overflow: hidden;
+  width: 78vw;
+  display: grid;
+  grid-template-columns: repeat(var(--count, 5), minmax(0, 1fr));
+  gap: .3vw;
 }
 #shell.picker .cards button {
-  position: relative;
-  display: flex;
-  gap: .35vw;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-content: center;
   align-items: center;
-  flex: 0 0 calc(100% / var(--count, 3));
+  gap: .62vh .65vw;
   min-width: 0;
-  padding: 0 .55vw;
-  height: 9.2vh;
+  height: var(--rail-height);
+  padding: .65vh .7vw;
+  --control-surface: var(--bay-enamel);
+  border-top: 2px solid var(--brand);
+  transition: transform 190ms ease-out, background-color 190ms ease-out;
+}
+#shell.picker .cards button.chosen {
+  --control-surface: var(--bay-raised);
+  border-top-width: max(3px, .45vh);
+  transform: translateY(-.45vh);
+}
+#shell.picker .cards button:focus { outline-offset: -3px }
+#shell.picker .make-badge {
+  width: min(2.35vw, 4vh);
+  color: var(--brand);
+}
+#shell.picker .make-badge svg { width: 100%; display: block }
+#shell.picker .model-lettering { display: grid; gap: .35vh }
+#shell.picker .model-lettering small {
+  font: 600 var(--micro)/1 var(--bay-display);
+  letter-spacing: .06em;
   overflow: hidden;
-  font: 600 3.2vh/1 var(--type);
+  text-overflow: ellipsis;
   white-space: nowrap;
-  background: transparent;
-  backdrop-filter: none;
-  border: 0;
-  border-right: 1px solid var(--line);
-  color: var(--white);
+  color: var(--bay-muted);
 }
-#shell.picker .cards small { font-size: var(--small) }
-#shell.picker .cards button.locked { opacity: .82 }
-#shell.picker .cards .price {
-  position: absolute;
-  top: .4vh;
-  right: .35vw;
-  z-index: 1;
-  margin-left: 0;
+#shell.picker .model-name { display: flex; align-items: center; gap: .3vw; min-width: 0 }
+#shell.picker .model-name svg {
+  display: block;
+  width: auto;
+  height: 2.2vh;
+  min-width: 0;
+  transform: skew(var(--angle));
+}
+#shell.picker .cards .compact-name .model-name svg { height: 1.9vh }
+#shell.picker .model-series {
   flex-shrink: 0;
-  padding: .14vh .32vw;
-  background: rgba(255, 207, 51, 0.14);
-  border: 1px solid rgba(255, 207, 51, 0.42);
-  color: var(--yellow);
-  font-size: 1.3vh;
-  line-height: 1;
+  font: italic 800 min(2.2vh, 1.35vw)/1 var(--bay-display);
 }
-#shell.picker .cards .chosen { font-style: italic; font-weight: 800; box-shadow: inset 0 3px 0 var(--magenta) }
-#shell.picker .cards button:hover { outline-offset: -.4vh; box-shadow: none }
-#shell.picker .cards:focus-within::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: calc(100% / var(--count, 3));
-  background: rgba(0, 229, 255, 0.16);
-  box-shadow: inset 0 3px 0 var(--cyan);
-  transform: translateX(calc(var(--selected, 0) * 100%));
-  transition: transform 230ms cubic-bezier(.22,.7,.25,1);
+#shell.picker .cards :is(.price, .equipped-tag) {
+  grid-column: 2;
+  font: 600 var(--micro)/1 var(--bay-display);
+  letter-spacing: .045em;
 }
-#shell.picker .cards button:focus { background: transparent; color: var(--cyan); box-shadow: none }
-#shell.picker .primary {
+#shell.picker .cards .price { color: var(--bay-paper) }
+#shell.picker .cards .equipped-tag { color: var(--bay-muted) }
+#shell.picker .cards .equipped .equipped-tag { color: var(--bay-ivory) }
+#shell.picker article .primary {
   position: absolute;
   right: 2vw;
   bottom: 1.2vh;
-  width: 18vw;
-  height: 9.2vh;
-  background: linear-gradient(135deg, rgba(6, 16, 28, 0.88), rgba(8, 30, 44, 0.84));
-  backdrop-filter: blur(14px);
-  border: 1px solid var(--cyan);
-  border-bottom: 3px solid var(--magenta);
-  color: var(--white);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 4% 100%, 0 80%);
-  box-shadow: 0 0 22px rgba(0, 229, 255, 0.22);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: .3vh;
+  width: 16.7vw;
+  height: var(--rail-height);
+  padding: .75vh .5vw;
+  --control-surface: var(--bay-enamel);
+  --control-line: var(--bay-rule);
+  font: italic 800 min(3.4vh, 2.2vw)/1 var(--bay-display);
 }
-#shell.picker .primary:is(:focus, :hover:enabled) {
-  background: var(--cyan);
-  color: #050a12;
-  box-shadow: inset 0 -.6vh var(--magenta), 0 0 26px rgba(0, 229, 255, 0.48);
+#shell.picker article[data-view=customize] .primary { min-height: 6.4vh; height: auto }
+#shell.picker article[data-picker=solo] .primary,
+#shell.picker article[data-car-state=affordable] .primary {
+  --control-surface: var(--bay-orange);
+  --control-ink: var(--bay-ink);
+  --control-line: var(--bay-orange);
+}
+#shell.picker article[data-car-state=cant-afford] .primary {
+  --control-surface: var(--bay-enamel);
+  --control-ink: var(--bay-loss);
+  --control-line: var(--bay-loss);
+}
+#shell.picker article[data-car-state=locked] .primary {
+  --control-surface: var(--bay-enamel);
+  --control-ink: var(--bay-muted);
+  --control-line: var(--bay-rule);
+}
+#shell.picker article .primary.has-pending {
+  --control-surface: var(--bay-paper);
+  --control-ink: var(--bay-ink);
+  --control-line: var(--bay-paper);
+}
+#shell.picker article .primary:focus { outline: 2px solid var(--bay-ivory); outline-offset: -4px }
+#shell.picker article .primary .pending-warn {
+  color: #822f27;
+  font: 600 var(--micro)/1 var(--bay-display);
+  letter-spacing: .045em;
 }
 
+/* Workshop */
+#shell.picker .workshop-head {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: .7vw;
+  padding-bottom: .8vh;
+  border-bottom: 1px solid var(--bay-rule);
+}
+#shell.picker article .back-cars-btn {
+  flex-shrink: 0;
+  padding: .75vh .55vw;
+  --control-surface: transparent;
+  font: 600 var(--micro)/1 var(--bay-display);
+  letter-spacing: .08em;
+}
+#shell.picker .workshop-title { display: grid; min-width: 0; gap: .25vh }
+#shell.picker .workshop-title strong {
+  font: italic 800 min(4.2vh, 2.6vw)/1 var(--bay-display);
+  letter-spacing: -.02em;
+}
+#shell.picker .workshop-title small {
+  color: var(--bay-muted);
+  font: 600 var(--micro)/1 var(--bay-display);
+  letter-spacing: .06em;
+}
+#shell.picker .mod-panel { display: grid; gap: .65vh; padding-top: .8vh }
+#shell.picker .mod-panel[data-section=tune] { row-gap: .45vh }
+
+#shell.picker article .option {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.65fr) auto;
+  gap: .35vw;
+  padding: .8vh .45vw;
+  --control-surface: transparent;
+  --control-line: transparent;
+  border-bottom-color: var(--bay-rule);
+  border-left: 3px solid transparent;
+  font: 600 var(--small)/1 var(--bay-display);
+  letter-spacing: .015em;
+  min-width: 0;
+}
+#shell.picker .option b { white-space: normal }
+#shell.picker .option > span { color: var(--bay-orange); padding: 0; font-size: var(--body) }
+#shell.picker .option strong {
+  font: inherit;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+#shell.picker .option.unowned strong { color: var(--bay-paper) }
+#shell.picker .option.cant-afford strong { color: var(--bay-loss) }
+#shell.picker article .option:focus {
+  --control-surface: color-mix(in srgb, var(--bay-raised), var(--bay-paper) 8%);
+  border-left: 3px solid var(--bay-orange);
+}
+
+#shell.picker .tune-control {
+  display: grid;
+  grid-template-columns: minmax(0, .95fr) minmax(0, 1.15fr) minmax(0, 1.1fr);
+}
+#shell.picker article .tune-row {
+  grid-area: 1 / 1 / 2 / -1;
+  grid-template-columns: subgrid;
+  min-height: 4.8vh;
+  padding: 0 .55vw;
+  font-size: var(--small);
+}
+#shell.picker .tune-row > span { display: none }
+#shell.picker .tune-row b {
+  display: flex;
+  align-items: center;
+  gap: .4vw;
+  white-space: nowrap;
+}
+#shell.picker .tune-row svg { width: 2.15vh; flex: none; color: var(--bay-muted) }
+#shell.picker .tune-row:focus svg { color: var(--bay-orange) }
+#shell.picker .tune-row strong {
+  grid-column: 3;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#shell.picker article .tune-row:focus { outline: none }
+#shell.picker .tune-stages {
+  grid-area: 1 / 2;
+  align-self: center;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .35vw;
+  padding: 0 .55vw;
+}
+#shell.picker article .tune-stage {
+  height: 2.35vh;
+  padding: 0;
+  transform: skewX(-14deg);
+  --control-surface: var(--bay-ink);
+  --control-line: var(--bay-rule);
+}
+#shell.picker article .tune-stage:first-child { --control-surface: #fff1d51a }
+#shell.picker article .tune-stage:first-child[aria-pressed=true] { --control-surface: #fff1d5a0 }
+#shell.picker article .tune-stage.reached { --control-surface: var(--bay-orange) }
+#shell.picker article .tune-stage.reached.preview { --control-surface: var(--bay-gain) }
+#shell.picker article .tune-stage[aria-pressed=true] { --control-line: var(--bay-ivory) }
+:where(body:not(.kbd-nav)) #shell.picker article .tune-stage:hover:enabled {
+  border-color: var(--bay-ivory);
+  box-shadow: 0 0 .6vh #fff1d540;
+}
+
+#shell.picker .catalogue-plate {
+  display: grid;
+  align-items: center;
+  gap: .55vh .8vw;
+  padding: .75vh .6vw;
+  background: var(--bay-ink);
+  border-block: 1px solid var(--bay-rule);
+}
+#shell.picker .plate-readout { display: grid; justify-items: start; gap: .45vh; min-width: 0 }
+#shell.picker .plate-name {
+  font: italic 800 var(--value)/.95 var(--bay-display);
+  letter-spacing: -.015em;
+  overflow-wrap: anywhere;
+}
+#shell.picker .plate-header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .3vh .4vw;
+  color: var(--bay-muted);
+}
+#shell.picker .plate-header small,
+#shell.picker :is(.plate-tag, .plate-finish) {
+  font: 600 var(--micro)/1 var(--bay-display);
+  letter-spacing: .035em;
+}
+#shell.picker .plate-header .forged-stamp { font-family: sans-serif; font-size: .72em }
+#shell.picker .plate-index { margin-left: auto; color: var(--bay-paper); font-variant-numeric: tabular-nums }
+#shell.picker .plate-finish { color: var(--bay-paper) }
+#shell.picker .plate-tags { display: flex; flex-wrap: wrap; gap: .25vh .25vw }
+#shell.picker .plate-tag { padding: .25vh .3vw; border: 1px solid var(--bay-rule) }
+#shell.picker .finish-badge { color: var(--bay-paper) }
+
+#shell.picker .paint-print { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) }
+#shell.picker .paint-sample {
+  position: relative;
+  min-height: 6.7vh;
+  overflow: hidden;
+  border: 1px solid var(--bay-rule);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 1vw) 100%, 0 100%);
+}
+#shell.picker .paint-sample::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(155deg, #fff4, transparent 46%, #0004);
+}
+#shell.picker .paint-sample[data-finish=gloss]::before {
+  background: linear-gradient(145deg, #fff2 24%, #fff9 36%, transparent 47%, #0005);
+}
+#shell.picker .paint-sample[data-finish=metallic]::before {
+  background: repeating-linear-gradient(145deg, #fff2 0 1px, transparent 1px 4px),
+    linear-gradient(145deg, transparent 18%, #fff8 42%, #0004 78%);
+}
+#shell.picker .paint-sample[data-finish=pearl]::before {
+  background: linear-gradient(130deg, #fff7, transparent 46%, var(--flop, #fff4));
+}
+#shell.picker .paint-sample[data-finish=chameleon]::before {
+  background: linear-gradient(125deg, transparent 15%, var(--flop, #fff7) 65%, #fff7);
+}
+#shell.picker .paint-sample[data-finish=chrome]::before {
+  background: linear-gradient(145deg, #fffc, #101826aa 49%, #fffc 52%, #0005);
+}
+#shell.picker .paint-sample[data-finish=matte]::before {
+  background: linear-gradient(155deg, #fff1, #0002);
+}
+#shell.picker .vinyl-stripe {
+  position: absolute;
+  inset: 0 20% 0 auto;
+  width: 12%;
+  transform: skew(-27deg);
+  border-left: 1px solid #fff8;
+}
+
+#shell.picker :is(.rim-print, .body-print, .tune-print) {
+  background-image: linear-gradient(#fff1d50d 1px, transparent 1px),
+    linear-gradient(90deg, #fff1d50d 1px, transparent 1px);
+  background-size: 1.3vh 1.3vh;
+}
+#shell.picker .rim-print { grid-template-columns: minmax(0, .65fr) minmax(0, 1fr) }
+#shell.picker .rim-print .plate-header { width: 100% }
+#shell.picker .rim-drawing { color: #8c96a2 }
+#shell.picker .rim-print svg { display: block; width: 100%; height: min(10vh, 8vw) }
+#shell.picker .body-print .plate-name { color: var(--bay-ivory); font-size: var(--body) }
+#shell.picker .body-print svg { display: block; width: 100%; max-height: 10vh }
+#shell.picker .profile-callout {
+  color: var(--bay-muted);
+  fill: currentColor;
+  stroke: var(--bay-ink);
+  stroke-width: .45;
+  opacity: .5;
+}
+#shell.picker .profile-callout :is(path, .callout-ring) { fill: none; stroke: currentColor }
+#shell.picker .body-print[data-part=bodyKit] .marker-bodyKit,
+#shell.picker .body-print[data-part=wing] .marker-wing,
+#shell.picker .body-print[data-part=headlights] .marker-headlights,
+#shell.picker .body-print[data-part=underglow] .marker-underglow {
+  color: var(--bay-orange);
+  opacity: 1;
+  stroke-width: .65;
+}
+
+#shell.picker .tune-print { border-left: 2px solid var(--bay-orange); gap: .28vh }
+#shell.picker .tune-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .4vw;
+  font: 600 var(--micro)/1 var(--bay-display);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#shell.picker .tune-callout { font-size: var(--small); letter-spacing: .02em }
+#shell.picker .tune-component { color: var(--bay-orange); font-weight: 800 }
+#shell.picker .tune-readout { font-variant-numeric: tabular-nums; text-align: right }
+#shell.picker .tune-readout.tune-gain { color: var(--bay-gain) }
+#shell.picker .tune-print svg { display: block; width: 100%; height: 12vh }
+#shell.picker .tune-chassis { color: var(--bay-muted); opacity: .38; stroke-width: .8 }
+#shell.picker .tune-datum { opacity: .52; stroke-dasharray: 2 3 }
+#shell.picker .tune-part {
+  color: var(--bay-muted);
+  opacity: .5;
+  stroke-width: .9;
+  transition: color 170ms ease, opacity 170ms ease, stroke-width 170ms ease, filter 170ms ease;
+}
+#shell.picker .tune-part text {
+  fill: currentColor;
+  stroke: none;
+  font: 700 8px/1 var(--bay-display);
+  letter-spacing: .1em;
+}
+#shell.picker .tune-part.installed {
+  color: var(--bay-gain);
+  opacity: .9;
+  filter: drop-shadow(0 0 2px #65e5b155);
+}
+#shell.picker .tune-print[data-part=engine] [data-key=engine],
+#shell.picker .tune-print[data-part=turbo] [data-key=turbo],
+#shell.picker .tune-print[data-part=tyres] [data-key=tyres],
+#shell.picker .tune-print[data-part=drift] [data-key=drift] {
+  color: var(--bay-orange);
+  opacity: 1;
+  stroke-width: 1.45;
+  filter: drop-shadow(0 0 2px #ff713855);
+}
+
+#shell.picker :is(.swatches, .mini-swatches) {
+  display: grid;
+  gap: .48vh .28vw;
+  padding: .25vh .15vw;
+}
+#shell.picker .swatches { grid-template-columns: repeat(6, minmax(0, 1fr)) }
+#shell.picker .mini-swatches { grid-template-columns: repeat(auto-fill, minmax(2vw, 1fr)) }
+#shell.picker article :is(.swatches, .mini-swatches) button { height: 4.75vh; padding: 0 }
+#shell.picker article .mini-swatches button { height: 2.9vh }
+#shell.picker article :is(.swatches, .mini-swatches) button.chosen {
+  border-color: var(--bay-ink);
+  outline: 2px solid var(--bay-orange);
+}
+#shell.picker article :is(.swatches, .mini-swatches) button:focus {
+  outline-color: var(--bay-ivory);
+  outline-offset: -2px;
+}
+#shell.picker .swatches .price {
+  position: absolute;
+  inset: auto 0 0;
+  padding: .15vh .12vw;
+  text-align: center;
+  background: var(--bay-ink);
+  color: var(--bay-paper);
+  font: 600 var(--micro)/1 var(--bay-display);
+  letter-spacing: 0;
+}
+#shell.picker .swatches .cant-afford .price { color: var(--bay-loss) }
+#shell.picker .swatches :is(.pearl, .metallic, .chameleon, .chrome)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, transparent 16%, #fff8 41%, transparent 64%);
+}
+#shell.picker .swatches .chameleon::before {
+  background: linear-gradient(125deg, transparent 15%, var(--flop, #fff7) 55%, #fff7 88%);
+}
+#shell.picker .swatches .chrome::before {
+  background: linear-gradient(135deg, #fffc, #10182673 47%, #fffb);
+}
+#shell.picker .mini-swatches button.unowned::after {
+  content: "";
+  position: absolute;
+  inset: auto 2px 2px auto;
+  width: 5px;
+  height: 5px;
+  background: var(--bay-paper);
+  border: 1px solid var(--bay-ink);
+}
+#shell.picker .mini-swatches button.cant-afford::after { background: var(--bay-loss) }
+#shell.picker article .mini-swatches button.swatch-lip { box-shadow: inset 0 0 0 3px var(--lip) }
+#shell.picker article .mini-swatches .swatch-auto {
+  --control-surface: linear-gradient(135deg, #dad3c6 48%, #333943 52%);
+}
+#shell.picker article .mini-swatches .swatch-off {
+  --control-surface: linear-gradient(135deg, transparent 45%, var(--bay-loss) 47% 53%, transparent 55%), var(--bay-ink);
+}
+
+#shell.picker .buy-bar {
+  display: flex;
+  flex-shrink: 0;
+  gap: .45vw;
+  padding-top: .8vh;
+  border-top: 1px solid var(--bay-rule);
+}
+#shell.picker .buy-bar:empty { display: none }
+#shell.picker .buy-bar button {
+  padding: .85vh .55vw;
+  text-align: center;
+  font: 600 var(--small)/1 var(--bay-display);
+  letter-spacing: .04em;
+}
+#shell.picker .buy-bar .buy-btn {
+  flex: 1;
+  padding-inline: .95vw;
+  --control-surface: var(--bay-paper);
+  --control-ink: var(--bay-enamel);
+}
+#shell.picker .buy-bar .buy-btn:disabled {
+  --control-surface: var(--bay-raised);
+  --control-ink: var(--bay-loss);
+}
+#shell.picker .buy-bar .buy-note {
+  flex: 1;
+  align-self: center;
+  color: var(--bay-paper);
+  font-size: var(--small);
+}
+
+#shell.picker :is(.work-order, .paid-mark) {
+  position: absolute;
+  top: 8.6vh;
+  right: 2vw;
+  padding: 1.2vh .8vw;
+  background: var(--bay-paper);
+  color: var(--bay-enamel);
+  font: 600 var(--small)/1.12 var(--bay-display);
+}
+#shell.picker .work-order {
+  width: min(16.7vw, 29vh);
+  max-height: 36vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-top: .45vh solid var(--bay-enamel);
+  box-shadow: .25vw .45vh 0 #f5d99e40;
+}
+#shell.picker .work-order:empty { display: none }
+#shell.picker .work-order > strong {
+  display: block;
+  padding-bottom: .6vh;
+  margin-bottom: .8vh;
+  border-bottom: 1px dashed #11172266;
+  font: italic 800 var(--body)/1 var(--bay-display);
+}
+#shell.picker .work-order > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35vw;
+}
+#shell.picker .work-order-line + .work-order-line { margin-top: .35vh }
+#shell.picker .work-order-line span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+#shell.picker .work-order-line b { white-space: nowrap }
+#shell.picker article .work-order-remove {
+  display: grid;
+  place-content: center;
+  flex-shrink: 0;
+  width: max(24px, 2.6vh);
+  height: max(24px, 2.6vh);
+  padding: 0;
+  --control-surface: transparent;
+  --control-ink: var(--bay-enamel);
+  --control-line: #11172266;
+  font: 800 var(--body)/1 var(--bay-display);
+}
+#shell.picker article .work-order-remove:focus { outline-color: var(--bay-enamel) }
+:where(body:not(.kbd-nav)) #shell.picker article .work-order-remove:hover {
+  --control-surface: var(--bay-enamel);
+  --control-ink: var(--bay-paper);
+  border-color: var(--bay-enamel);
+}
+#shell.picker .work-order-total {
+  border-top: 1px dashed #11172266;
+  padding-top: .7vh;
+  margin-top: .85vh;
+  font: italic 800 var(--value)/1 var(--bay-display);
+}
+#shell.picker .work-order-balance { margin-top: .4vh; font-size: var(--micro) }
+#shell.picker .work-order-balance.short { color: #822f27 }
+#shell.picker .paid-mark {
+  pointer-events: none;
+  border: .5vh double;
+  color: #822f27;
+  font: italic 800 4.5vh/1 var(--bay-display);
+  transform: rotate(-7deg);
+}
+
+@keyframes bay-sheet-in {
+  from { opacity: .65; transform: translateY(.65vh) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.reduced-motion) #shell.picker .work-order { transform: rotate(-.8deg) }
+  #shell.picker article[data-view=browse] :is(.byline, .cards),
+  #shell.picker article[data-view=customize] :is(.workshop-head, .mod-panel:not([data-section=tune])) {
+    animation: bay-sheet-in 200ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #shell.picker :is(.cards button, .tune-part) { transition: none }
+}
+:root.reduced-motion #shell.picker :is(.cards button, .tune-part) { transition: none }
+:root.reduced-motion #shell.picker article :is(.byline, .cards, .workshop-head, .mod-panel) { animation: none }

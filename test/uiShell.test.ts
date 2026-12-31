@@ -17,7 +17,7 @@ import { DRIVING_FX } from '../src/render/fx/drivingFxConfig';
 import { MOTION_BLUR, RENDER } from '../src/render/renderConfig';
 import { LOOK_PRESET_IDS } from '../src/render/lookPresets';
 import { TRACKS } from '../src/tracks/registry';
-import { isOpaqueMenuScreen, launchesRace, persistedSettings } from '../src/ui/app';
+import { createKbdNavTracker, isOpaqueMenuScreen, launchesRace, persistedSettings } from '../src/ui/app';
 import { cachedLayout, circuitPrintSvg, layout } from '../src/ui/circuit';
 import { edition, panorama } from '../src/ui/courseArt';
 import { MODE_UI_PLUGINS, createModeFrameSystems, getModeUiPlugin } from '../src/ui/modeUi';
@@ -512,6 +512,7 @@ it('identifies opaque 2D menu screens that pause showroom rendering and caches t
   expect(isOpaqueMenuScreen('home')).toBe(false);
   expect(isOpaqueMenuScreen('picker')).toBe(false);
   expect(isOpaqueMenuScreen('board pre-race solo-options')).toBe(false);
+  expect(isOpaqueMenuScreen('solo-options')).toBe(false);
   expect(isOpaqueMenuScreen('board settings')).toBe(false);
 
   const def = TRACKS.find((t) => t.id === 'c1-shinkai-bay')!;
@@ -566,4 +567,28 @@ it('computes Garage telemetry in km/h or mph and identifies liveries that use Vi
     engine: 'engine:radical', turbo: 'turbo:radical', tyres: 'tyres:radical', drift: 'drift:radical',
     livery: 'livery:kanjo',
   })).toBe('Radical Tune · Kanjo Slash');
+});
+
+
+it('suppresses hover until meaningful pointer movement or a click', () => {
+  const tracker = createKbdNavTracker();
+  expect(tracker.isKbdNav).toBe(false);
+  tracker.onPointerMove(10, 10);
+  expect(tracker.onNavInput()).toBe(true);
+  expect(tracker.onPointerMove(10, 10)).toBe(true);
+  expect(tracker.onPointerMove(12, 10)).toBe(true);
+  expect(tracker.onPointerMove(13, 10)).toBe(true);
+  expect(tracker.onPointerMove(14, 10)).toBe(false);
+  tracker.onNavInput();
+  expect(tracker.onPointerDown(14, 10)).toBe(false);
+});
+
+it('requires real movement on the first pointer event after navigation', () => {
+  const tracker = createKbdNavTracker();
+  tracker.onNavInput();
+  expect(tracker.onPointerMove(100, 100)).toBe(true);
+  expect(tracker.onPointerMove(104, 100)).toBe(false);
+  const fresh = createKbdNavTracker();
+  fresh.onNavInput();
+  expect(fresh.onPointerMove(100, 100, 4, 0)).toBe(false);
 });

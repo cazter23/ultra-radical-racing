@@ -317,6 +317,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     }
   }
 
+  const kbdNav = createKbdNavTracker();
   const wake = () => {
     uiSfx?.wake();
     if (state?.kind === 'menu') { state.showroom.wake(); ambience?.wake(); }
@@ -325,27 +326,37 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     wake();
     ctx.device = device;
     document.body.classList.toggle('using-pad', device !== 'keyboard');
+    document.body.classList.toggle('kbd-nav', kbdNav.onNavInput());
     if (nav.top) {
       if (action === 'start' && document.getElementById('shell')?.classList.contains('pause')) ctx.resume();
       else nav.top.onInput(action);
     } else pauseRace();
-  }, (code, repeat) => nav.top?.onSeatKey?.(code, repeat) ?? false);
+  }, (code, repeat) => {
+    const handled = nav.top?.onSeatKey?.(code, repeat) ?? false;
+    if (handled) {
+      wake();
+      document.body.classList.toggle('kbd-nav', kbdNav.onNavInput());
+    }
+    return handled;
+  });
   // A hidden tab suspends rAF but not Web Audio or vibration: pause properly in offline mode.
   const hidden = () => { if (document.hidden && !(state?.kind === 'race' && state.game.isOnline)) pauseRace(); };
   const contextLost = () => pauseRace();
   document.addEventListener('visibilitychange', hidden);
   renderer.domElement.addEventListener('webglcontextlost', contextLost);
-  const pointer = () => { wake(); ctx.device = 'keyboard'; document.body.classList.remove('using-pad'); };
-  window.addEventListener('pointermove', wake);
-  window.addEventListener('pointerdown', pointer);
+  const pointerMove = (e: PointerEvent) => { wake(); document.body.classList.toggle('kbd-nav', kbdNav.onPointerMove(e.clientX, e.clientY, e.movementX, e.movementY)); };
+  const pointer = (e: PointerEvent) => { wake(); ctx.device = 'keyboard'; document.body.classList.remove('using-pad'); document.body.classList.toggle('kbd-nav', kbdNav.onPointerDown(e.clientX, e.clientY)); };
+  window.addEventListener('pointermove', pointerMove, true);
+  window.addEventListener('pointerdown', pointer, true);
   window.addEventListener('pagehide', e => {
     if (e.persisted) return;
     pageClosed = true;
     pending?.abort();
     closeActiveRelay();
     stop();
-    window.removeEventListener('pointermove', wake);
-    window.removeEventListener('pointerdown', pointer);
+    window.removeEventListener('pointermove', pointerMove, true);
+    document.body.classList.remove('kbd-nav');
+    window.removeEventListener('pointerdown', pointer, true);
     document.removeEventListener('visibilitychange', hidden);
     renderer.domElement.removeEventListener('webglcontextlost', contextLost);
     leave();
@@ -379,4 +390,25 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       nav.push(title());
     }
   }
+}
+
+export function createKbdNavTracker(thresholdPx = 4) {
+  let isKbdNav = false;
+  let last: [number, number] | null = null;
+  return {
+    get isKbdNav() { return isKbdNav; },
+    onNavInput() { isKbdNav = true; return isKbdNav; },
+    onPointerDown(x: number, y: number) { last = [x, y]; isKbdNav = false; return isKbdNav; },
+    onPointerMove(x: number, y: number, movementX = 0, movementY = 0) {
+      if (!isKbdNav) last = [x, y];
+      else if (last === null) {
+        last = [x, y];
+        if (Math.hypot(movementX, movementY) >= thresholdPx) isKbdNav = false;
+      } else if (Math.hypot(x - last[0], y - last[1]) >= thresholdPx) {
+        last = [x, y];
+        isKbdNav = false;
+      }
+      return isKbdNav;
+    },
+  };
 }

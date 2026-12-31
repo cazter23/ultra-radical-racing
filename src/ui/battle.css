@@ -18,9 +18,9 @@
 #shell.assemble .battle-options, .seat-list { position:absolute; display:grid; gap:1.4vh; width:33vw; top:23vh; left:6vw }
 .seat-list { width:42vw; left:52vw; top:16vh; gap:1.8vh }
 #shell.assemble .option { background:#101626; border:0; border-left:.45vw solid var(--seat,#ffcf40); transform:skew(-6deg); padding:1.4vh 1vw }
-#shell.assemble .option:focus, #shell.assemble .option:hover { color:#090e1c; background:var(--seat,#ffcf40); box-shadow:none }
+#shell.assemble .option:focus, :where(body:not(.kbd-nav)) #shell.assemble .option:hover { color:#090e1c; background:var(--seat,#ffcf40); box-shadow:none }
 #shell.assemble .option b { color:var(--seat,#ffcf40) }
-#shell.assemble .option:is(:focus,:hover) b { color:inherit }
+#shell.assemble .option:focus b, :where(body:not(.kbd-nav)) #shell.assemble .option:hover b { color:inherit }
 #shell.assemble .option[hidden] { display:none }
 #shell.assemble .primary { position:absolute; top:68vh; left:6vw; width:33vw; transform:skew(-7deg); background:var(--paper); box-shadow:none }
 #shell.assemble .primary:focus { background:#ffcf40; box-shadow:.55vw .8vh #ff3359 }
@@ -80,18 +80,18 @@
 #shell.faceoff .fighter .option span { color:var(--seat); line-height:.8 }
 #shell.faceoff .fighter .option+.option { background:#141b2b; color:var(--seat) }
 #shell.faceoff .fighter .option+.option strong { font-size:var(--body); letter-spacing:.02em }
-#shell.faceoff .fighter .option:is(:focus-visible,:hover):enabled { box-shadow:inset 0 -.3vh var(--seat) }
+#shell.faceoff .fighter .option:focus-visible:enabled, :where(body:not(.kbd-nav)) #shell.faceoff .fighter .option:hover:enabled { box-shadow:inset 0 -.3vh var(--seat) }
 #shell.faceoff .fighter .option:disabled { opacity:1 }
 .fighter-inks, .fighter-stats { display:flex; width:73%; gap:.24vw }
 #shell.faceoff .fighter-inks button { flex:1; background:var(--chip); height:1.8vh; padding:0; border:0; box-shadow:none; transform:skew(-11deg) }
-#shell.faceoff .fighter-inks .chosen, #shell.faceoff .fighter-inks button:hover { outline:2px solid var(--paper); z-index:1 }
+#shell.faceoff .fighter-inks .chosen, :where(body:not(.kbd-nav)) #shell.faceoff .fighter-inks button:hover { outline:2px solid var(--paper); z-index:1 }
 .fighter-stats { gap:.8vw; font-size:var(--micro); letter-spacing:.06em }
 .fighter-stats span { flex:1; border-bottom:.4vh solid; border-image:linear-gradient(90deg,var(--seat) var(--rating),#ffffff21 var(--rating)) 1; padding-bottom:.35vh }
 #shell .fighter .fighter-ready {
   width:42%; text-align:center; padding:.55vh .3vw; background:var(--seat); border:none;
   color:#080d19; font-size:var(--body); transform:skew(-7deg); box-shadow:none;
 }
-#shell .fighter .fighter-ready:is(:focus-visible,:hover) { background:var(--paper) }
+#shell .fighter .fighter-ready:focus-visible, :where(body:not(.kbd-nav)) #shell .fighter .fighter-ready:hover { background:var(--paper) }
 .fighter-keys { font-size:var(--micro); letter-spacing:.1em }
 .fighter.locked .fighter-car::after {
   position:absolute; content:'READY'; color:#fff7d7; background:#0b1022e6; border:.5vh double; font:italic 800 var(--menu)/1 var(--type);
@@ -131,8 +131,8 @@
 #shell.local-grid .grid-rules .option b { font-size:var(--micro); letter-spacing:.04em }
 #shell.local-grid .grid-rules .option strong { font-size:var(--small) }
 #shell.local-grid .grid-rules .option span { font-size:var(--body); color:var(--ink) }
-#shell.local-grid .grid-rules .option:is(:hover,:focus) { background:var(--ink); color:#071323 }
-#shell.local-grid .grid-rules .option:is(:hover,:focus) span { color:inherit }
+#shell.local-grid .grid-rules .option:focus, :where(body:not(.kbd-nav)) #shell.local-grid .grid-rules .option:hover { background:var(--ink); color:#071323 }
+#shell.local-grid .grid-rules .option:focus span, :where(body:not(.kbd-nav)) #shell.local-grid .grid-rules .option:hover span { color:inherit }
 @media(prefers-reduced-motion:no-preference) {
   .fighter-car svg { animation:plate-in .21s ease-out }
   .fighter.locked .fighter-car::after,.all-ready .vs-ink svg { animation:stamp-in .23s ease-out }

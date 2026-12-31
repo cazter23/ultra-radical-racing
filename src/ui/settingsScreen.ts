@@ -210,7 +210,7 @@ export function settings() {
       }, label);
       if (typeof current === 'boolean') opt.dataset.toggle = String(current);
       opt.addEventListener('focus', () => setDetail(name, desc, note));
-      opt.addEventListener('pointerenter', () => setDetail(name, desc, note));
+      opt.addEventListener('pointerenter', () => { if (!document.body.classList.contains('kbd-nav')) setDetail(name, desc, note); });
       return opt;
     };
 
@@ -302,7 +302,7 @@ export function settings() {
         });
         fsRow.disabled = !fsSupported;
         fsRow.addEventListener('focus', () => setDetail('Fullscreen', 'Toggle full-screen browser display mode.'));
-        fsRow.addEventListener('pointerenter', () => setDetail('Fullscreen', 'Toggle full-screen browser display mode.'));
+        fsRow.addEventListener('pointerenter', () => { if (!document.body.classList.contains('kbd-nav')) setDetail('Fullscreen', 'Toggle full-screen browser display mode.'); });
         return [
           row('Quality preset', GFX_VALUES, s.gfx, v => { s.gfx = v; },
             'Controls render resolution scale, anti-aliasing (4× MSAA vs FXAA), and bloom resolution.',

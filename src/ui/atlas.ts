@@ -216,7 +216,7 @@ export function atlas(body: HTMLElement, tracks: TrackDef[], ctx: Context, next:
   };
 
   rail.addEventListener('pointermove', (e) => {
-    if (!e.movementX && !e.movementY) return;
+    if (document.body.classList.contains('kbd-nav') || (!e.movementX && !e.movementY)) return;
     const target = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('button.track:enabled') : null;
     if (target && document.activeElement !== target) target.focus({ preventScroll: true });
   });

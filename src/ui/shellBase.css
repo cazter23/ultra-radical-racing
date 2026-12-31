@@ -109,7 +109,7 @@ body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, #split-hud, .lil-gui)
   text-align: left;
   outline: none;
 }
-#shell button:hover:enabled {
+:where(body:not(.kbd-nav)) #shell button:hover:enabled {
   outline: none;
   border-color: var(--cyan);
   box-shadow: 0 0 14px rgba(0, 229, 255, 0.22);
@@ -211,7 +211,7 @@ body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, #split-hud, .lil-gui)
   transform-origin: left;
   outline: none;
 }
-#shell:is(.home,.pause,.results) .list button:hover {
+:where(body:not(.kbd-nav)) #shell:is(.home,.pause,.results) .list button:hover {
   color: var(--cyan);
   border-color: transparent;
   box-shadow: none;
@@ -381,7 +381,7 @@ body:has(#shell:not([hidden])) :is(#hint, #hud, #race-hud, #split-hud, .lil-gui)
 #shell footer button { font: 600 var(--small)/1 var(--type); padding: .3vh .6vw; background: transparent; border-color: transparent }
 /* Key hints stay quiet: small, dim, outlined keys; full strength only on hover or focus. */
 #shell footer button:not(.emblem) { font-size: var(--micro); letter-spacing: .08em; opacity: .7; transition: opacity 160ms ease-out }
-#shell footer button:not(.emblem):is(:hover, :focus) { opacity: 1 }
+#shell footer button:not(.emblem):focus, :where(body:not(.kbd-nav)) #shell footer button:not(.emblem):hover { opacity: 1 }
 #shell footer kbd {
   background: transparent;
   color: var(--white);
