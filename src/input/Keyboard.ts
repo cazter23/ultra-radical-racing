@@ -16,7 +16,6 @@ const PRESS_CANONICAL: ReadonlyArray<readonly [KeyAction, string]> = [
   ['reset', 'KeyR'],
   ['fx', 'KeyF'],
   ['mute', 'KeyM'],
-  ['engineVoice', 'KeyE'],
 ];
 
 const SECONDARY_FALLBACK: Readonly<Partial<Record<KeyAction, readonly [string, string]>>> = {

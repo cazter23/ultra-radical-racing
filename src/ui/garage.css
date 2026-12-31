@@ -1,15 +1,15 @@
 /* Bay 07 Works Catalogue */
 #shell.picker {
-  --bay-enamel: #111722;
-  --bay-ink: #090d16;
-  --bay-ivory: #fff1d5;
-  --bay-orange: #ff7138;
-  --bay-gain: #65e5b1;
-  --bay-loss: #ff6875;
+  --bay-enamel: var(--surface, #101826);
+  --bay-ink: var(--ink-deep, #080f1d);
+  --bay-ivory: var(--ivory, #FFF1D5);
+  --bay-orange: var(--signal-orange, #FF7138);
+  --bay-gain: var(--telemetry-mint, #65E5B1);
+  --bay-loss: var(--alert-coral, #FF6875);
   --bay-paper: #f5d99e;
-  --bay-muted: #c7bca9;
-  --bay-rule: #fff1d535;
-  --bay-raised: #1c222d;
+  --bay-muted: var(--muted, #B8B4A8);
+  --bay-rule: var(--rule, rgba(255, 241, 213, 0.18));
+  --bay-raised: var(--surface-raised, #1b2434);
   --bay-display: "Barlow Condensed", sans-serif;
   --white: var(--bay-ivory);
   --cyan: var(--bay-orange);

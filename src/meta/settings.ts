@@ -1,4 +1,4 @@
-import { AUDIO, type EngineVoice } from '../audio/audioConfig';
+import { AUDIO } from '../audio/audioConfig';
 import { CAMERA } from '../camera/cameraConfig';
 import { FX } from '../game/fx';
 import { HUD, type HudLayout, type SpeedUnit } from '../game/raceConfig';
@@ -28,7 +28,6 @@ export const fovs = [60, 64, 68, 72, 76, 80] as const;
 export const motionBlurLevels: readonly MotionBlurLevel[] = ['off', 'subtle', 'full'];
 export const speedFovLevels: readonly SpeedFovLevel[] = ['off', 'subtle', 'full'];
 export const cameraShakeLevels: readonly CameraShakeLevel[] = ['off', 'low', 'normal', 'high'];
-export const engineVoices: readonly EngineVoice[] = ['samples', 'electric', 'synth'];
 export const stickDeadzones = [5, 8, 12, 16, 20, 25] as const;
 export const triggerDeadzones = [0, 5, 10, 15, 20] as const;
 export const steerCurves = [1.0, 1.3, 1.6, 1.9, 2.2] as const;
@@ -54,7 +53,6 @@ export interface Settings {
   engine: number;
   opponents: number;
   ambience: number;
-  engineVoice: EngineVoice;
   // Camera & HUD
   distance: number;
   fov: number;
@@ -96,7 +94,6 @@ export function defaultSettings(gfx: GfxPreset): Settings {
     engine: 80,
     opponents: 80,
     ambience: 70,
-    engineVoice: 'samples',
     distance: 7.2,
     fov: 68,
     speedFov: 'full',
@@ -139,7 +136,6 @@ export function loadSettings(gfx: GfxPreset, storage?: StorageAdapter): Settings
       if (typeof data?.[key] === 'boolean') settings[key] = data[key];
     }
     if (includes(motionBlurLevels, data?.motionBlur)) settings.motionBlur = data.motionBlur;
-    if (includes(engineVoices, data?.engineVoice)) settings.engineVoice = data.engineVoice;
     if (includes(speedFovLevels, data?.speedFov)) settings.speedFov = data.speedFov;
     if (includes(cameraShakeLevels, data?.cameraShake)) settings.cameraShake = data.cameraShake;
     if (includes(speedUnits, data?.speedUnit)) settings.speedUnit = data.speedUnit;
@@ -214,7 +210,6 @@ export function applySettingsConfig(settings: Settings, muteLocked = false) {
   AUDIO.engine = settings.engine / 100;
   AUDIO.opponents = settings.opponents / 100;
   AUDIO.ambience = settings.ambience / 100;
-  AUDIO.engineVoice = settings.engineVoice;
 
   CAMERA.distance = settings.distance;
   CAMERA.baseFov = settings.fov;

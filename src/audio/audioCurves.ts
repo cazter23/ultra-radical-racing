@@ -1,29 +1,13 @@
 // Sound-design maths: pure functions from game state to audio parameters. Node-safe (no Web
 // Audio), so tests can pin the curves. The Web Audio graph lives in AudioEngine.ts.
-import { DRIVETRAIN } from '../car/drivetrainConfig';
 import { AUDIO } from './audioConfig';
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-/** Fundamental (firing) frequency in Hz for an engine at `rpm`. */
-export function enginePitchHz(rpm: number): number {
-  return ((Math.max(0, rpm) / 60) * AUDIO.engineCylinders) / 2;
-}
-
-/** rpm as 0 at idle .. 1 at redline. */
-export function rpmNorm(rpm: number): number {
-  return clamp01((rpm - DRIVETRAIN.idleRpm) / (DRIVETRAIN.redlineRpm - DRIVETRAIN.idleRpm));
-}
-
-/** Engine lowpass cutoff: opens with throttle and with rpm. */
-export function engineFilterHz(rpm: number, throttle: number): number {
-  return AUDIO.engineFilterBase + clamp01(throttle) * AUDIO.engineFilterThrottle + Math.max(0, rpm) * AUDIO.engineFilterRpm;
-}
-
-/** Engine loudness before the layer volume: louder on throttle and at high rpm. */
-export function engineGain(rpm: number, throttle: number): number {
-  const load = AUDIO.engineIdleGain + (1 - AUDIO.engineIdleGain) * clamp01(throttle);
-  return load * (0.55 + 0.45 * rpmNorm(rpm));
+/** Tyre roar loudness on asphalt: grows a bit faster than linearly with speed, capped at nitro speeds. */
+export function roadBedGain(speed: number): number {
+  const k = Math.max(0, speed) / AUDIO.roadBedRefSpeed;
+  return AUDIO.roadBedGain * Math.min(1.6, Math.pow(k, 1.3));
 }
 
 /** Multiplier on engine volume after a shift: dips right at the shift, then recovers. */

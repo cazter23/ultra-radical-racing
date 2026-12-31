@@ -7,36 +7,16 @@ import { RaceStage } from './raceStage';
 // The Web Audio graph. Browser-only. The numbers that shape the sound (pitch, gain, filter and
 // crossfade curves) live in audioCurves.ts and engineMix.ts so tests can pin them.
 //
-// The engine layer has three voices, cycled with E (AUDIO.engineVoice):
-// - 'electric' (decision 0008): a synthesised EV sports car that follows road speed.
-// - 'samples' (decision 0007): recorded petrol loops, one looping AudioBufferSourceNode per loop, all
-//   running, crossfaded and pitched by rpm. If loading fails, the synth
-//   placeholder plays instead.
-// - 'synth': a plain placeholder petrol engine.
-// RaceStage adds recorded details, reflections and spatial voices. Persistent layers are
-// built once and only have their params nudged each frame. One-shots (whoosh, crunch, nitro burst)
-// make short-lived nodes per event.
+// The engine layer uses recorded petrol loops (decision 0007): one looping AudioBufferSourceNode
+// per loop, all running, crossfaded and pitched by rpm. RaceStage adds recorded details,
+// reflections and spatial voices. Persistent layers are built once and only have their params
+// nudged each frame. One-shots (whoosh, crunch, nitro burst) make short-lived nodes per event.
 import { AUDIO } from './audioConfig';
 import {
-  evAvasGain,
-  evAvasHz,
-  evBodyGain,
-  evBodyHz,
-  evGearGain,
-  evGearHz,
-  evGearRippleHz,
-  evInverterGain,
-  evInverterHz,
-  evMotorHz,
-  evRoadGain,
-  evWhineGain,
-} from './evCurves';
-import {
-  engineGain,
-  enginePitchHz,
+  gustEnvelope,
+  roadBedGain,
   screechFilterHz,
   screechGain,
-  gustEnvelope,
   windBuffetGain,
   windFilterHz,
   windGain,
@@ -86,39 +66,12 @@ export class AudioEngine {
   private white: AudioBuffer;
   private brown: AudioBuffer;
 
-  // Synth placeholder engine: a saw + a triangle sub -> drive -> fixed lowpass.
-  private saw: OscillatorNode;
-  private sub: OscillatorNode;
-  private preDrive: GainNode;
-  private synthFilter: BiquadFilterNode;
-  private synthOut: GainNode;
-
   // Sampled engine: built once the loops are decoded.
   private sampleOut: GainNode;
   private onSet: SampleSet | null = null;
   private offSet: SampleSet | null = null;
   private readonly rateTmp: RateResult = { rate: 1, clamped: false };
   private readonly loadTmp = { on: 1, off: 0 };
-
-  // Electric motor voice (see evCurves.ts for what each layer is).
-  private evWhine: OscillatorNode;
-  private evWhine2: OscillatorNode;
-  private evGear: OscillatorNode;
-  private evGearRippleOsc: OscillatorNode;
-  private evGearRippleDepth: GainNode;
-  private evInverter: OscillatorNode;
-  private evBody: OscillatorNode;
-  private evBody2: OscillatorNode;
-  private evAvasRoot: OscillatorNode;
-  private evAvasFifth: OscillatorNode;
-  private evWhineOut: GainNode;
-  private evWhine2Out: GainNode;
-  private evGearOut: GainNode;
-  private evInverterOut: GainNode;
-  private evBodyOut: GainNode;
-  private evRoadOut: GainNode;
-  private evAvasOut: GainNode;
-  private evOut: GainNode;
 
   // Wind: rush + buffet + whistle, each through a gust stage (gain 1 + a slow random envelope).
   private tyreBed: GainNode;
@@ -189,77 +142,7 @@ export class AudioEngine {
       b6 = r * 0.115926;
     }
 
-    // --- Engine: synth placeholder ------------------------------------------
-    this.saw = ctx.createOscillator();
-    this.saw.type = 'sawtooth';
-    this.sub = ctx.createOscillator();
-    this.sub.type = 'triangle';
-    const gSaw = ctx.createGain();
-    gSaw.gain.value = 0.6;
-    const gSub = ctx.createGain();
-    gSub.gain.value = 0.55;
-    this.preDrive = ctx.createGain();
-    const shaper = ctx.createWaveShaper();
-    const curve = new Float32Array(1024);
-    for (let i = 0; i < curve.length; i++) {
-      const x = (i / (curve.length - 1)) * 2 - 1;
-      curve[i] = Math.tanh(x * 2.2);
-    }
-    shaper.curve = curve;
-    shaper.oversample = '2x';
-    this.synthFilter = ctx.createBiquadFilter();
-    this.synthFilter.type = 'lowpass';
-    this.synthFilter.Q.value = 0.7;
-    this.synthOut = ctx.createGain();
-    this.synthOut.gain.value = 0;
-    this.saw.connect(gSaw).connect(this.preDrive);
-    this.sub.connect(gSub).connect(this.preDrive);
-    this.preDrive.connect(shaper).connect(this.synthFilter).connect(this.synthOut).connect(this.road);
-    this.saw.start();
-    this.sub.start();
-
-    // --- Engine: electric motor ----------------------------------------------
-    // Clean sine tones at fixed ratios, so nothing beats or wobbles, and fixed filters only, so
-    // nothing sweeps. Oscillators that share a pitch ratio are started together.
-    this.evOut = ctx.createGain();
-    this.evOut.gain.value = 0;
-    this.evOut.connect(this.road);
-    const gainTo = (dest: AudioNode | AudioParam, value = 0) => {
-      const g = ctx.createGain();
-      g.gain.value = value;
-      g.connect(dest as AudioNode);
-      return g;
-    };
-    const sine = (out: AudioNode, type: OscillatorType = 'sine') => {
-      const o = ctx.createOscillator();
-      o.type = type;
-      o.connect(out);
-      return o;
-    };
-    this.evWhineOut = gainTo(this.evOut);
-    this.evWhine2Out = gainTo(this.evOut);
-    this.evGearOut = gainTo(this.evOut);
-    this.evInverterOut = gainTo(this.evOut);
-    this.evBodyOut = gainTo(this.evOut);
-    this.evRoadOut = gainTo(this.evOut);
-    this.evAvasOut = gainTo(this.evOut);
-    this.evWhine = sine(this.evWhineOut);
-    this.evWhine2 = sine(this.evWhine2Out);
-    // Gear whine through a ripple stage: its gain is 1 plus a shaft-rate sine (amplitude ripple).
-    const gearRipple = gainTo(this.evGearOut, 1);
-    this.evGear = sine(gearRipple);
-    this.evGearRippleDepth = gainTo(gearRipple.gain);
-    this.evGearRippleOsc = sine(this.evGearRippleDepth);
-    this.evInverter = sine(this.evInverterOut);
-    // Sport-sound layer: a low tone and its octave, softened by a fixed lowpass.
-    const bodyLp = ctx.createBiquadFilter();
-    bodyLp.type = 'lowpass';
-    bodyLp.frequency.value = 700;
-    bodyLp.Q.value = 0.5;
-    bodyLp.connect(this.evBodyOut);
-    this.evBody = sine(bodyLp, 'triangle');
-    this.evBody2 = sine(gainTo(bodyLp, 0.35));
-    // Tyre roar: brown noise through a fixed band around the low-mids.
+    // --- Road tyre bed: brown noise through a fixed low-mid band --------------
     const roadBp = ctx.createBiquadFilter();
     roadBp.type = 'bandpass';
     roadBp.frequency.value = 260;
@@ -267,24 +150,9 @@ export class AudioEngine {
     const roadLp = ctx.createBiquadFilter();
     roadLp.type = 'lowpass';
     roadLp.frequency.value = 900;
-    this.loopNoise(this.brown).connect(roadBp).connect(roadLp).connect(this.evRoadOut);
     this.tyreBed = ctx.createGain();
     this.tyreBed.gain.value = 0;
-    roadLp.connect(this.tyreBed).connect(this.road);
-    this.evAvasRoot = sine(this.evAvasOut);
-    this.evAvasFifth = sine(gainTo(this.evAvasOut, 0.6));
-    for (const o of [
-      this.evWhine,
-      this.evWhine2,
-      this.evGear,
-      this.evGearRippleOsc,
-      this.evInverter,
-      this.evBody,
-      this.evBody2,
-      this.evAvasRoot,
-      this.evAvasFifth,
-    ])
-      o.start();
+    this.loopNoise(this.brown).connect(roadBp).connect(roadLp).connect(this.tyreBed).connect(this.road);
 
     // --- Engine: recorded loops (wired up once decoded) ------------------------
     this.sampleOut = ctx.createGain();
@@ -380,7 +248,7 @@ export class AudioEngine {
     }
   }
 
-  /** Fetch and decode every loop, then start them all. On any failure, stay on the synth. */
+  /** Fetch and decode every loop, then start them all. */
   private async loadSamples() {
     if (this.disposed) return;
     ENGINE_SAMPLE_STATE.status = 'loading';
@@ -407,7 +275,7 @@ export class AudioEngine {
     } catch (err) {
       if (this.disposed) return;
       ENGINE_SAMPLE_STATE.status = 'failed';
-      console.warn('Engine samples failed to load; using the synth engine instead.', err);
+      console.warn('Engine samples failed to load; engine audio disabled for this race.', err);
     }
   }
 
@@ -458,41 +326,8 @@ export class AudioEngine {
     if (!audible && !this.wasAudible) return; // already silent: nothing else to do
     this.wasAudible = audible;
 
-    // Keep startup quiet while decoding. Only a failed load falls back to the synth.
-    const voice = AUDIO.engineVoice;
-    const useEv = voice === 'electric';
-    const useSamples = voice === 'samples' && this.onSet !== null && this.offSet !== null;
-    const useSynth = voice === 'synth' || (voice === 'samples' && ENGINE_SAMPLE_STATE.status === 'failed');
-
-    // Electric: follows road speed (one gear), so no shift dip or downshift blip.
-    if (useEv) {
-      const v = f.speed;
-      const motorHz = evMotorHz(v);
-      const whine = evWhineGain(v, f.throttle);
-      this.set(this.evWhine.frequency, motorHz, 0.03);
-      this.set(this.evWhine2.frequency, motorHz * 2, 0.03);
-      this.set(this.evWhineOut.gain, whine, 0.04);
-      this.set(this.evWhine2Out.gain, whine * AUDIO.evSecondGain, 0.04);
-      this.set(this.evGear.frequency, evGearHz(v), 0.03);
-      this.set(this.evGearOut.gain, evGearGain(v, f.throttle), 0.05);
-      this.set(this.evGearRippleOsc.frequency, evGearRippleHz(v), 0.03);
-      this.set(this.evGearRippleDepth.gain, AUDIO.evGearRipple, 0.1);
-      this.set(this.evInverter.frequency, evInverterHz(v), 0.03);
-      this.set(this.evInverterOut.gain, evInverterGain(v, f.throttle), 0.05);
-      const bodyHz = evBodyHz(v);
-      this.set(this.evBody.frequency, bodyHz, 0.04);
-      this.set(this.evBody2.frequency, bodyHz * 2, 0.04);
-      this.set(this.evBodyOut.gain, evBodyGain(v, f.throttle), 0.06);
-      this.set(this.evRoadOut.gain, evRoadGain(v), 0.1);
-      const avasHz = evAvasHz(v);
-      this.set(this.evAvasRoot.frequency, avasHz, 0.08);
-      this.set(this.evAvasFifth.frequency, avasHz * 1.5, 0.08);
-      this.set(this.evAvasOut.gain, evAvasGain(v), 0.1);
-    }
-    this.set(this.evOut.gain, useEv ? AUDIO.engine * AUDIO.evLevel * 0.35 : 0, 0.03);
-
-
-    // Recorded loops and the synth placeholder: pitch from the gearbox rpm, with the shift dip.
+    // Recorded petrol loops: pitch from the gearbox rpm, with the shift dip.
+    const useSamples = this.onSet !== null && this.offSet !== null;
     const blend = this.stage.update(f, useSamples);
     const engineLevel = f.engineDip * AUDIO.engine;
     const sampleRpm = f.rpm * this.stage.pitch;
@@ -503,14 +338,7 @@ export class AudioEngine {
     }
     this.set(this.sampleOut.gain, useSamples ? engineLevel * AUDIO.sampleLevel * blend : 0, 0.02);
 
-    const hz = enginePitchHz(f.rpm);
-    this.set(this.saw.frequency, hz, 0.02);
-    this.set(this.sub.frequency, hz * 0.5, 0.02);
-    this.set(this.preDrive.gain, AUDIO.engineDrive, 0.1);
-    this.set(this.synthFilter.frequency, AUDIO.synthFilterHz, 0.1);
-    this.set(this.synthOut.gain, useSynth ? engineGain(f.rpm, f.throttle) * engineLevel * 0.24 : 0, 0.02);
-
-    this.set(this.tyreBed.gain, useEv ? 0 : evRoadGain(f.speed) * AUDIO.ambience * .22, .08);
+    this.set(this.tyreBed.gain, roadBedGain(f.speed) * AUDIO.ambience * .22, .08);
     // Wind: rush, buffet and whistle, with gusts.
     this.set(this.windFilter.frequency, windFilterHz(f.speed), 0.08);
     this.set(this.windOut.gain, windGain(f.speed) * AUDIO.wind * AUDIO.ambience, 0.08);

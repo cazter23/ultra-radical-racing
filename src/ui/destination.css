@@ -6,7 +6,7 @@
   content:''; position:absolute; inset:0;
   background:linear-gradient(90deg,#04111ef7,#03121fa8 33%,transparent 72%),linear-gradient(0deg,#041421 0%,transparent 56%);
 }
-.event-type { font:italic 800 min(12.5vh,7.8vw)/.78 'Barlow Condensed'; letter-spacing:-.043em; width:max-content; transform:rotate(-3deg); color:#fff7e4 }
+.event-type { font:italic 800 min(12.5vh,7.8vw)/.78 'Barlow Condensed'; letter-spacing:-.043em; width:max-content; transform:rotate(-3deg); color:var(--ivory) }
 .event-type strong { display:block; font-weight:800; text-shadow:.033em .032em #007887,.066em .062em #061725 }
 /* Long descriptors use the full second line. Only the short Bay and Ridge
    marks have room for the stripe, which flexes into the remaining space. */

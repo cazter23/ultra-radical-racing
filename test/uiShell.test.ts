@@ -127,7 +127,6 @@ it('round trips expanded settings and applies them to live config objects', () =
     engine: 60,
     opponents: 30,
     ambience: 10,
-    engineVoice: 'electric' as const,
     distance: 8.5,
     fov: 76,
     speedFov: 'off' as const,
@@ -155,7 +154,7 @@ it('round trips expanded settings and applies them to live config objects', () =
     fx: FX.enabled,
     audio: {
       muted: AUDIO.muted, master: AUDIO.master, music: AUDIO.music, effects: AUDIO.effects,
-      engine: AUDIO.engine, opponents: AUDIO.opponents, ambience: AUDIO.ambience, engineVoice: AUDIO.engineVoice,
+      engine: AUDIO.engine, opponents: AUDIO.opponents, ambience: AUDIO.ambience,
     },
     camera: {
       distance: CAMERA.distance, baseFov: CAMERA.baseFov, speedFov: CAMERA.speedFov, nitroFov: CAMERA.nitroFov,
@@ -176,7 +175,6 @@ it('round trips expanded settings and applies them to live config objects', () =
     expect(DRIVING_FX.enabled).toBe(false);
     expect(FX.enabled).toBe(false);
     expect(AUDIO.muted).toBe(true); // muteLocked overrides settings.muted = false
-    expect(AUDIO.engineVoice).toBe('electric');
     expect(AUDIO.master).toBeCloseTo(0.4);
     expect(CAMERA.distance).toBe(8.5);
     expect(CAMERA.baseFov).toBe(76);

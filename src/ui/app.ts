@@ -194,8 +194,8 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     inWorkshop = false;
     if (state?.kind === 'race') {
       state.game.dispose();
-      // Re-apply persisted user settings after configGuard restores live F/E race toggles,
-      // so Pause -> Settings edits to speedFx or engineVoice survive race teardown.
+      // Re-apply persisted user settings after configGuard restores live F race toggles,
+      // so Pause -> Settings edits to speedFx survive race teardown.
       applySettingsConfig(settings, params.has('mute'));
     } else {
       state?.showroom.dispose();

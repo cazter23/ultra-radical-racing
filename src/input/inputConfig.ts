@@ -13,8 +13,7 @@ export type KeyAction =
   | 'handbrake'
   | 'reset'
   | 'fx'
-  | 'mute'
-  | 'engineVoice';
+  | 'mute';
 
 export const KEY_ACTIONS: readonly KeyAction[] = [
   'throttle',
@@ -26,7 +25,6 @@ export const KEY_ACTIONS: readonly KeyAction[] = [
   'reset',
   'fx',
   'mute',
-  'engineVoice',
 ];
 
 export type KeyBindings = Record<KeyAction, string>;
@@ -41,7 +39,6 @@ export const DEFAULT_KEY_BINDINGS: Readonly<KeyBindings> = {
   reset: 'KeyR',
   fx: 'KeyF',
   mute: 'KeyM',
-  engineVoice: 'KeyE',
 };
 
 export const ARROW_KEY_BINDINGS: Readonly<KeyBindings> = {

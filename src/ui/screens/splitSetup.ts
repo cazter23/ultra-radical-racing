@@ -1,7 +1,7 @@
 import { getCar, ROSTER } from '../../car/cars';
 import { PAINTS } from '../../car/customization';
 import { buildMultiplayerSetup } from '../../game/raceSetup';
-import { PLAYER_ACCENTS, SPLIT_PLAYER_PRESETS } from '../../input/splitBindings';
+import { PLAYER_ACCENTS } from '../../input/splitBindings';
 import { loadoutFor } from '../../meta/garage';
 import { difficulties, type DifficultySetting } from '../../meta/settings';
 import { LOOK_PRESET_IDS, type LookPresetId } from '../../render/lookPresets';
@@ -10,8 +10,10 @@ import { getTrackDef, TRACKS } from '../../tracks/registry';
 import { MARQUES } from '../circuit';
 import { atlas } from '../atlas';
 import { battleCar, versusInk } from '../battlePrint';
-import { INPUT } from '../../input/inputConfig';
+import { INPUT, type GamepadLayout } from '../../input/inputConfig';
+import { formatKeyCode } from '../../input/Keyboard';
 import type { Action } from '../../input/menu';
+import { PAD_LABELS, renderSplitKeyboardSchematic } from '../controlsSchematics';
 import type { Context, Screen } from '../stack';
 import { button, el, option, screen } from '../widgets';
 import {
@@ -99,11 +101,64 @@ function playerLoadout(d:SplitSetupDraft, i:number, ctx:Context) {
   return applyFairPlayLoadout({carId,slots},d.stockFairPlay);
 }
 
-function primarySummary() {
-  const k=INPUT.keyBindings;
-  const key=(s:string)=>s.replace(/^Key/,'').replace('ShiftLeft','L-Shift');
-  return [k.throttle,k.steerLeft,k.brake,k.steerRight].map(key).join(' ') +
-    ' · '+key(k.handbrake)+' Drift · '+key(k.nitro)+' Nitro · '+key(k.reset)+' Reset';
+export interface SeatKeyChip {
+  keys: string;
+  label: string;
+}
+
+const FIXED_SEAT_CHIPS: readonly SeatKeyChip[][] = [
+  [],
+  [
+    { keys: '↑ ↓ ← →', label: 'Drive' },
+    { keys: 'R-Shift / Ctrl', label: 'Drift' },
+    { keys: 'Enter / Num0', label: 'Nitro' },
+    { keys: 'Bksp', label: 'Reset' },
+  ],
+  [
+    { keys: 'I J K L', label: 'Drive' },
+    { keys: 'U', label: 'Drift' },
+    { keys: 'O', label: 'Nitro' },
+    { keys: 'P', label: 'Reset' },
+  ],
+  [
+    { keys: 'Num 8/4/5/6', label: 'Drive' },
+    { keys: 'Num+', label: 'Drift' },
+    { keys: 'NumEnter', label: 'Nitro' },
+    { keys: 'Num/', label: 'Reset' },
+  ],
+];
+
+export function seatControlChips(seat: number, padIndex: number, layout: GamepadLayout): readonly SeatKeyChip[] {
+  if (padIndex >= 0) {
+    const pad = PAD_LABELS[layout];
+    return [
+      { keys: 'L-Stick', label: 'Steer' },
+      { keys: `${pad.throttle} / ${pad.brake}`, label: 'Gas / Brake' },
+      { keys: pad.handbrake, label: 'Drift' },
+      { keys: pad.nitro, label: 'Nitro' },
+      { keys: pad.reset, label: 'Reset' },
+    ];
+  }
+  if (seat === 0) {
+    const k = INPUT.keyBindings;
+    const drive = [k.throttle, k.steerLeft, k.brake, k.steerRight].map(formatKeyCode).join(' ');
+    return [
+      { keys: drive, label: 'Drive' },
+      { keys: formatKeyCode(k.handbrake), label: 'Drift' },
+      { keys: formatKeyCode(k.nitro), label: 'Nitro' },
+      { keys: formatKeyCode(k.reset), label: 'Reset' },
+    ];
+  }
+  return FIXED_SEAT_CHIPS[seat] ?? [];
+}
+
+function renderSeatChips(container: HTMLElement, seat: number, padIndex: number, layout: GamepadLayout) {
+  container.replaceChildren();
+  for (const { keys, label } of seatControlChips(seat, padIndex, layout)) {
+    const chip = el('span', 'seat-chip');
+    chip.append(el('kbd', '', keys), el('em', '', label));
+    container.append(chip);
+  }
 }
 
 function playerLabel(i:number) {
@@ -133,6 +188,30 @@ export function splitSetup():Screen {
       help.textContent=d.stockFairPlay?'Stock performance for every driver. All cars and colours available.':
         'Each car uses its saved garage upgrades. All cars and colours available.';
     };
+    let isolatedSeat: number | null = null;
+    const mapWrap = el('section', 'assemble-kbd-map');
+    const mapHead = el('div', 'assemble-map-head');
+    const mapTitle = el('span', 'assemble-map-title', 'Shared keyboard zones');
+    const mapBadges = el('div', 'assemble-map-badges');
+    const mapSvg = el('div', 'assemble-map-svg');
+    mapHead.append(mapTitle, mapBadges);
+    mapWrap.append(mapHead, mapSvg);
+
+    const renderMap = (highlight: number | null = isolatedSeat) => {
+      isolatedSeat = highlight;
+      mapBadges.replaceChildren();
+      for (let i = 0; i < d.playerCount; i++) {
+        const tag = el('b', d.pads[i] >= 0 ? 'map-seat is-pad' : 'map-seat', d.pads[i] >= 0 ? `P${i + 1} PAD` : `P${i + 1}`);
+        tag.style.color = PLAYER_ACCENTS[i];
+        tag.classList.toggle('is-active', highlight === i);
+        mapBadges.append(tag);
+      }
+      mapSvg.innerHTML = renderSplitKeyboardSchematic(highlight, {
+        playerCount: d.playerCount,
+        p1Bindings: INPUT.keyBindings,
+      });
+    };
+
     const updateSeats=()=>{
       const pads=connectedGamepadIndices();
       const oldFocus=document.activeElement;
@@ -140,24 +219,37 @@ export function splitSetup():Screen {
       d.pads.length=Math.min(d.pads.length,d.playerCount);
       while (d.pads.length<d.playerCount) d.pads.push(pads.find(p=>!d.pads.includes(p))??-1);
       layout.hidden=d.playerCount>2;
+      roster.dataset.count=String(d.playerCount);
       roster.replaceChildren();
       const rows:ReturnType<typeof option<number>>[]=[];
+      const chipLists:HTMLElement[]=[];
+      const padLayout=ctx.settings.gamepadLayout;
       for (let i=0;i<d.playerCount;i++) {
         const strip=el('section','seat-row');
         strip.style.setProperty('--seat',PLAYER_ACCENTS[i]);
-        const keys=i===0?primarySummary():SPLIT_PLAYER_PRESETS[i].summary;
-        const desc=el('span','',keys);
+        const keys=el('div','seat-keys');
+        renderSeatChips(keys,i,d.pads[i],padLayout);
         const values=[...new Set([-1,...pads,...d.pads])];
         const entry=option('P'+(i+1),values,d.pads[i],pad=>{
           assignPad(d.pads,i,pad);
-          rows.forEach((r,j)=>r.set(d.pads[j]));
+          rows.forEach((r,j)=>{
+            r.set(d.pads[j]);
+            renderSeatChips(chipLists[j],j,d.pads[j],padLayout);
+          });
+          renderMap(isolatedSeat);
         },pad=>pad<0?'Keyboard':'Pad '+(pad+1)+(pads.includes(pad)?' + keys':' offline'));
+        entry.addEventListener('focus',()=>renderMap(i));
+        entry.addEventListener('blur',()=>{ if(isolatedSeat===i) renderMap(null); });
+        strip.addEventListener('pointerenter',()=>{ if(!document.body.classList.contains('kbd-nav')) renderMap(i); });
+        strip.addEventListener('pointerleave',()=>{ if(isolatedSeat===i) renderMap(null); });
         rows.push(entry);
-        strip.append(entry,desc);
+        chipLists.push(keys);
+        strip.append(entry,keys);
         roster.append(strip);
       }
       if (focused>=0) (rows[focused]??next).focus();
-      roster.append(el('p','battle-help',d.playerCount===4?'P4 needs a number pad or controller. Shared keyboards may drop simultaneous presses.':
+      renderMap(focused>=0 && focused<d.playerCount ? focused : null);
+      roster.append(mapWrap,el('p','battle-help',d.playerCount===4?'P4 needs a number pad or controller. Shared keyboards may drop simultaneous presses.':
         'Use the keyboard together or press a button on each gamepad. Assign pads with the arrows.'));
     };
     const count=option('Players',[2,3,4],d.playerCount,n=>{

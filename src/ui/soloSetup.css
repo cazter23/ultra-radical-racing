@@ -1,11 +1,11 @@
 #shell.solo-options {
-  --solo-ivory: #FFF1D5;
-  --solo-yellow: #FFE334;
-  --solo-mint: #65E5B1;
-  --solo-coral: #FF6875;
-  --solo-navy: #080f1d;
-  --solo-rule: rgba(255, 241, 213, .2);
-  --solo-muted: #c3bcaf;
+  --solo-ivory: var(--ivory, #FFF1D5);
+  --solo-yellow: var(--signal-yellow, #FFE334);
+  --solo-mint: var(--telemetry-mint, #65E5B1);
+  --solo-coral: var(--alert-coral, #FF6875);
+  --solo-navy: var(--ink-deep, #080f1d);
+  --solo-rule: var(--rule, rgba(255, 241, 213, .18));
+  --solo-muted: var(--muted, #B8B4A8);
   color: var(--solo-ivory);
   background: linear-gradient(90deg, rgba(8, 15, 29, .82), rgba(8, 15, 29, .52) 23vw, transparent 38vw);
 }

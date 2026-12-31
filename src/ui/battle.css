@@ -1,32 +1,61 @@
 /* A two-colour racing broadside, with one printing ink per seat. */
-#shell.battle { background:#090e1c; color:#fff4db; --paper:#fff4db; --black:#090e1c }
+#shell.battle { background:var(--ink-deep); color:var(--ivory); --paper:var(--ivory); --black:var(--ink-deep) }
 #shell.battle article { display:block; padding:0; overflow:hidden; isolation:isolate }
 #shell.battle h1 {
   position:absolute; inset:0 4vw auto; display:flex; align-items:center; gap:1.5vw;
   height:10vh; font-size:var(--item); letter-spacing:.01em
 }
-.battle-step { font:600 var(--small)/1 var(--type); letter-spacing:.13em; color:#ffcf40; margin-right:auto }
+.battle-step { font:600 var(--small)/1 var(--type); letter-spacing:.13em; color:var(--signal-yellow); margin-right:auto }
 #shell.battle .emblem { width:min(10vh,7vw) }
 #shell.battle.assemble {
   background:radial-gradient(circle at 1px 1px,#fff2 1px,transparent 1.5px) 0 0/5px 5px,
-    linear-gradient(108deg,#111c30 0 44%,#090e1c 44% 45%,#ff3359 45% 46%,#090e1c 46%);
+    linear-gradient(108deg,var(--surface) 0 44%,var(--ink-deep) 44% 45%,var(--alert-coral) 45% 46%,var(--ink-deep) 46%);
 }
 #shell.assemble article::before {
   content:'LOCAL'; position:absolute; font:italic 800 61vh/.9 var(--type); color:#fff1; z-index:-1;
   top:3vh; left:-8vw; transform:rotate(-8deg); letter-spacing:-.05em
 }
 #shell.assemble .battle-options, .seat-list { position:absolute; display:grid; gap:1.4vh; width:33vw; top:23vh; left:6vw }
-.seat-list { width:42vw; left:52vw; top:16vh; gap:1.8vh }
-#shell.assemble .option { background:#101626; border:0; border-left:.45vw solid var(--seat,#ffcf40); transform:skew(-6deg); padding:1.4vh 1vw }
-#shell.assemble .option:focus, :where(body:not(.kbd-nav)) #shell.assemble .option:hover { color:#090e1c; background:var(--seat,#ffcf40); box-shadow:none }
-#shell.assemble .option b { color:var(--seat,#ffcf40) }
+.seat-list { width:43vw; left:51.5vw; top:12.5vh; gap:1.35vh }
+.seat-list[data-count="3"] { top:11.5vh; gap:1.05vh }
+.seat-list[data-count="4"] { top:10.5vh; gap:.8vh }
+#shell.assemble .option { background:var(--surface); border:0; border-left:.45vw solid var(--seat,var(--signal-yellow)); transform:skew(-6deg); padding:1.4vh 1vw }
+.seat-list[data-count="3"] .option { padding:1.05vh 1vw }
+.seat-list[data-count="4"] .option { padding:.82vh 1vw }
+#shell.assemble .option:focus, :where(body:not(.kbd-nav)) #shell.assemble .option:hover { color:var(--ink-deep); background:var(--seat,var(--signal-yellow)); box-shadow:none }
+#shell.assemble .option b { color:var(--seat,var(--signal-yellow)) }
 #shell.assemble .option:focus b, :where(body:not(.kbd-nav)) #shell.assemble .option:hover b { color:inherit }
 #shell.assemble .option[hidden] { display:none }
 #shell.assemble .primary { position:absolute; top:68vh; left:6vw; width:33vw; transform:skew(-7deg); background:var(--paper); box-shadow:none }
-#shell.assemble .primary:focus { background:#ffcf40; box-shadow:.55vw .8vh #ff3359 }
-.seat-row { display:grid; gap:.75vh }
-.seat-row>span { font-size:var(--small); text-transform:none }
-#shell .battle-help { font-size:var(--small); line-height:1.2; text-transform:none; color:#dadfe7; margin-top:1vh }
+#shell.assemble .primary:focus { background:var(--signal-yellow); box-shadow:.55vw .8vh var(--alert-coral) }
+.seat-row { display:grid; gap:.55vh }
+.seat-list[data-count="4"] .seat-row { gap:.38vh }
+.seat-keys { display:flex; flex-wrap:wrap; align-items:center; gap:.45vh .55vw; padding-left:.35vw }
+.seat-chip { display:inline-flex; align-items:center; gap:.32vw; font-size:var(--micro); line-height:1; text-transform:none }
+.seat-chip kbd {
+  padding:.26vh .42vw; background:var(--surface); border:1px solid color-mix(in srgb,var(--seat,var(--signal-yellow)) 55%,transparent);
+  color:var(--seat,var(--signal-yellow)); font:700 var(--micro)/1 var(--type); letter-spacing:.05em; text-transform:uppercase;
+}
+.seat-chip em { font-style:normal; color:var(--muted); letter-spacing:.03em; font-weight:600 }
+.assemble-kbd-map {
+  margin-top:.3vh; padding:.95vh 1vw .75vh; background:color-mix(in srgb,var(--ink-deep) 90%,transparent); border:1px solid var(--rule);
+  border-left:.35vw solid var(--alert-coral); display:grid; gap:.55vh;
+}
+.assemble-map-head { display:flex; align-items:center; justify-content:space-between; gap:1vw }
+.assemble-map-title { font:700 var(--micro)/1 var(--type); letter-spacing:.12em; color:color-mix(in srgb,var(--ivory) 82%,transparent) }
+.assemble-map-badges { display:flex; align-items:center; gap:.4vw }
+.map-seat {
+  padding:.18vh .4vw; border:1px solid currentColor; font:700 var(--micro)/1 var(--type);
+  letter-spacing:.06em; opacity:.75; transition:opacity 120ms, background 120ms;
+}
+.map-seat.is-active { opacity:1; background:color-mix(in srgb,currentColor 20%,transparent) }
+.map-seat.is-pad { opacity:.55; border-style:dashed }
+@media (prefers-reduced-motion: reduce) { .map-seat { transition:none } }
+:root.reduced-motion .map-seat { transition:none }
+.assemble-map-svg svg { display:block; width:100%; height:19.5vh }
+.seat-list[data-count="3"] .assemble-map-svg svg { height:16.5vh }
+.seat-list[data-count="4"] .assemble-map-svg svg { height:13.2vh }
+#shell .battle-help { font-size:var(--small); line-height:1.2; text-transform:none; color:#dadfe7; margin-top:.35vh }
 #shell.faceoff .arena {
   position:absolute; inset:10vh 3.5vw 6vh; display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
   gap:.8vw; transform:skew(-5deg);

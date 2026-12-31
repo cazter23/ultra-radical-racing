@@ -279,7 +279,6 @@ describe('extensibility contracts — runtime guards, modes, saves & protocol', 
       RENDER.bloomNitroAdd = 0.99;
       RENDER.carPaintBoost = 0.42;
       FX.enabled = !snap.fxEnabled;
-      AUDIO.engineVoice = snap.engineVoice === 'synth' ? 'electric' : 'synth';
       expect(RACE.laps).toBe(99);
       expect(RENDER.lookPreset).toBe('daylight');
       expect(RENDER.cityBiome).toBe('harbour');
@@ -293,7 +292,6 @@ describe('extensibility contracts — runtime guards, modes, saves & protocol', 
     expect(RENDER.bloomNitroAdd).toBe(snap.renderFields.bloomNitroAdd);
     expect(RENDER.carPaintBoost).toBe(snap.renderFields.carPaintBoost);
     expect(FX.enabled).toBe(snap.fxEnabled);
-    expect(AUDIO.engineVoice).toBe(snap.engineVoice);
   });
 
   it('configGuard preserves user-persisted settings fields and supports renderOnly restore for showroom', () => {
@@ -322,20 +320,17 @@ describe('extensibility contracts — runtime guards, modes, saves & protocol', 
       RACE.laps = 7;
       RENDER.lookPreset = 'dusk';
       FX.enabled = !snap.fxEnabled;
-      AUDIO.engineVoice = snap.engineVoice === 'electric' ? 'synth' : 'electric';
 
-      // Showroom-style renderOnly restore must restore RENDER look fields without clobbering RACE/FX/voice or settings.
+      // Showroom-style renderOnly restore must restore RENDER look fields without clobbering RACE/FX or settings.
       restoreRuntimeConfig(snap, { renderOnly: true });
       expect(RENDER.lookPreset).toBe(snap.lookPreset);
       expect(RACE.laps).toBe(7);
       expect(FX.enabled).toBe(!snap.fxEnabled);
-      expect(AUDIO.engineVoice).toBe(snap.engineVoice === 'electric' ? 'synth' : 'electric');
 
-      // Full restore must restore RACE/FX/voice while still preserving all settings-owned fields.
+      // Full restore must restore RACE/FX while still preserving all settings-owned fields.
       restoreRuntimeConfig(snap);
       expect(RACE.laps).toBe(snap.race.laps);
       expect(FX.enabled).toBe(snap.fxEnabled);
-      expect(AUDIO.engineVoice).toBe(snap.engineVoice);
       expect(RENDER.gfxPreset).toBe(savedSettings.gfxPreset === 'high' ? 'low' : 'high');
       expect(RENDER.bloomEnabled).toBe(!savedSettings.bloomEnabled);
       expect(RENDER.vignetteEnabled).toBe(!savedSettings.vignetteEnabled);

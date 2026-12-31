@@ -33,8 +33,19 @@ export function meetKit(root: T.Group, low: boolean, finishes?:Map<'machined'|'m
     box: new T.BoxGeometry(),
     ball: new T.SphereGeometry(.5, 10, 7),
     tube: new T.CylinderGeometry(.5,.5,1,12),
+    taper: new T.CylinderGeometry(1,1,1,10),
+    head: new T.LatheGeometry([
+      [0,-.5],[.21,-.49],[.37,-.35],[.47,-.13],[.5,.14],[.44,.33],[.28,.46],[0,.5],
+    ].map(([r,y])=>new T.Vector2(r,y)),12),
+    wedge: new T.BoxGeometry(),
     ring: new T.TorusGeometry(.4,.1,6,20),
   };
+  // Slope the top down towards +Z, keeping a flat sole and a blunt tip.
+  const vertices=shapes.wedge.attributes.position;
+  for(let i=0;i<vertices.count;i++){
+    if(vertices.getZ(i)>0 && vertices.getY(i)>0) vertices.setY(i,-.18);
+  }
+  shapes.wedge.computeVertexNormals();
   const parts = new Map<T.Group, [T.BufferGeometry[], T.BufferGeometry[]]>();
   const labels: T.BufferGeometry[] = [];
   const atlasH = atlasRows * 64;
@@ -57,11 +68,22 @@ export function meetKit(root: T.Group, low: boolean, finishes?:Map<'machined'|'m
     node.position.set(x,y,z); node.rotation.y = yaw;
     parent.add(node);
     const batch = moving ? node : root;
-    function put(shape: keyof typeof shapes, color:number, gain:number) {
+    function put(shape: keyof typeof shapes, color:number, gain:number, bottom=1, top=1) {
       place.updateMatrix();
       node.updateWorldMatrix(true,false);
       if (!moving) place.matrix.premultiply(node.matrixWorld);
-      const geo = shapes[shape].toNonIndexed().applyMatrix4(place.matrix);
+      const geo = shapes[shape].toNonIndexed();
+      if(shape==='taper'){
+        // Adjust only the batch copy. Side normals follow the slope, caps stay flat.
+        const {position,normal}=geo.attributes;
+        for(let i=0;i<position.count;i++){
+          const r=position.getY(i)>0 ? top : bottom;
+          position.setX(i,position.getX(i)*r);
+          position.setZ(i,position.getZ(i)*r);
+          if(normal.getY(i)===0) normal.setY(i,bottom-top);
+        }
+      }
+      geo.applyMatrix4(place.matrix);
       const n = geo.attributes.position.count;
       const colors = new Float32Array(n*3);
       rgb.setHex(color).multiplyScalar(gain || 1);
@@ -84,6 +106,13 @@ export function meetKit(root: T.Group, low: boolean, finishes?:Map<'machined'|'m
       place.scale.set(r,dir.length(),r);
       place.quaternion.setFromUnitVectors(up,dir.normalize());
       put(square?'box':'tube',color,gain);
+    }
+    function taper(a:Point,b:Point,rBottom:number,rTop:number,color:number,sx=1,sz=1,gain=0){
+      const dir=new T.Vector3(...b).sub(new T.Vector3(...a));
+      place.position.set(...a).addScaledVector(dir,.5);
+      place.scale.set(sx,dir.length(),sz);
+      place.quaternion.setFromUnitVectors(up,dir.normalize());
+      put('taper',color,gain,rBottom,rTop);
     }
     function transformPlane(x:number,y:number,z:number,w:number,h:number,rx:number,ry:number) {
       node.updateWorldMatrix(true,false);
@@ -116,7 +145,7 @@ export function meetKit(root: T.Group, low: boolean, finishes?:Map<'machined'|'m
       if (!washes.has(color)) washes.set(color,[]);
       washes.get(color)!.push(g);
     }
-    return { node,box:solid('box'),tube:solid('tube'),ball:solid('ball'),ring:solid('ring'),rod,label,pool };
+    return { node,taper,sculptedHead:solid('head'),wedge:solid('wedge'),box:solid('box'),tube:solid('tube'),ball:solid('ball'),ring:solid('ring'),rod,label,pool };
   }
   function merge(parent:T.Group, list:T.BufferGeometry[], mat:T.Material) {
     if(!list.length) return;

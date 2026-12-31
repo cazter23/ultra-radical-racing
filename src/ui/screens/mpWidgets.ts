@@ -119,8 +119,8 @@ export function createTrackPreview() {
     svgWrap.innerHTML = `<svg viewBox="0 0 300 300" aria-hidden="true">
       <path d="${data.path}" stroke="#02101e" stroke-width="14" fill="none" stroke-linejoin="round"/>
       ${branches}
-      <path d="${data.path}" stroke="#00e5ff" stroke-width="7" fill="none" stroke-linejoin="round"/>
-      <circle cx="${sx}" cy="${sy}" r="10" fill="#ff246a" stroke="#f2f6fc" stroke-width="3"/>
+      <path d="${data.path}" stroke="#65e5b1" stroke-width="7" fill="none" stroke-linejoin="round"/>
+      <circle cx="${sx}" cy="${sy}" r="10" fill="#ff6875" stroke="#fff1d5" stroke-width="3"/>
     </svg>`;
   };
 

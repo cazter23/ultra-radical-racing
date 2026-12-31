@@ -1,6 +1,6 @@
 # 0008: Synthesised electric motor as the default engine voice
 
-- **Status:** accepted. Changes the default engine voice from [0007](0007-engine-samples.md); 0007's recorded loops stay available.
+- **Status:** retired (2026-12-31). Both the synthesised electric motor and the synth placeholder were removed; [0007](0007-engine-samples.md)'s recorded petrol loops are now the sole engine voice.
 - **Date:** 2026-12-06
 
 ## Context

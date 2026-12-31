@@ -9,14 +9,12 @@
 //     * AUDIO.muted, AUDIO.master, AUDIO.music, AUDIO.effects, AUDIO.engine,
 //       AUDIO.opponents, AUDIO.ambience
 // - Race/look-owned (snapshotted and restored; in the app shell `release()` re-applies
-//   persisted `Settings` afterwards so Pause -> Settings edits to `speedFx`/`engineVoice` win
-//   over live mid-race F/E toggles):
+//   persisted `Settings` afterwards so Pause -> Settings edits to `speedFx` win
+//   over live mid-race F toggles):
 //     * RACE.* (e.g. RACE.laps)
 //     * RENDER.lookPreset, RENDER.cityBiome, all LOOK_PRESETS keys, and all remaining
 //       non-settings-owned RENDER fields (atmosphere, lighting, exposure, fog, city, road, car)
 //     * FX.enabled (toggled live via F / gamepad Y during a race)
-//     * AUDIO.engineVoice (cycled live via E during a race)
-import { AUDIO, type EngineVoice } from '../audio/audioConfig';
 import { LOOK_PRESETS, type BiomeThemeId, type LookPreset, type LookPresetId } from '../render/lookPresets';
 import { RENDER } from '../render/renderConfig';
 import { FX } from './fx';
@@ -42,7 +40,6 @@ export interface RuntimeConfigSnapshot {
   readonly lookFields: LookPreset;
   readonly renderFields: Partial<typeof RENDER>;
   readonly fxEnabled: boolean;
-  readonly engineVoice: EngineVoice;
 }
 
 export interface RestoreRuntimeConfigOptions {
@@ -69,7 +66,6 @@ export function snapshotRuntimeConfig(): RuntimeConfigSnapshot {
     lookFields: lookFields as unknown as LookPreset,
     renderFields: renderFields as Partial<typeof RENDER>,
     fxEnabled: FX.enabled,
-    engineVoice: AUDIO.engineVoice,
   };
 }
 
@@ -84,5 +80,4 @@ export function restoreRuntimeConfig(
   if (options?.renderOnly) return;
   Object.assign(RACE, snapshot.race);
   FX.enabled = snapshot.fxEnabled;
-  AUDIO.engineVoice = snapshot.engineVoice;
 }

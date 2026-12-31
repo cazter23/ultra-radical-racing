@@ -62,7 +62,7 @@ it.each([false,true])('keeps the hero clear and guests outside parked cars (low=
   }
 });
 
-it('releases the mirror and restores the garage environment between quality changes',()=>{
+it('keeps both meet stages finite and within mesh budgets, then restores the garage environment',()=>{
   const paint={addColorStop(){}};
   const context=new Proxy({
     createLinearGradient:()=>paint,createRadialGradient:()=>paint,measureText:()=>({width:240}),
@@ -73,6 +73,14 @@ it('releases the mirror and restores the garage environment between quality chan
   const base=scene.environment=new T.Texture();
   for(const low of [false,true]){
     const stage=buildCarMeetStage(scene,low,camera);
+    let meshes=0;
+    stage.stage.traverse(obj=>{
+      if(!(obj instanceof T.Mesh)) return;
+      meshes++;
+      expect(obj.geometry.attributes.position.array.every(Number.isFinite)).toBe(true);
+    });
+    // Entire stage including parked cars, moving guests and the high-quality mirror.
+    expect(meshes).toBeLessThanOrEqual(low ? 193 : 243);
     const mirror=scene.getObjectByProperty('isReflector',true);
     expect(!!mirror).toBe(!low);
     const panorama=scene.environment;

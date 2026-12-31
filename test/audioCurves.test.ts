@@ -4,9 +4,7 @@ import { AUDIO } from '../src/audio/audioConfig';
 import {
   carCrunchStrength,
   downshiftBlip,
-  engineFilterHz,
-  engineGain,
-  enginePitchHz,
+  roadBedGain,
   screechGain,
   shiftDip,
   wallCrunchStrength,
@@ -15,26 +13,11 @@ import {
   windGain,
 } from '../src/audio/audioCurves';
 
-describe('engine curves', () => {
-  it('pitch rises with rpm', () => {
-    let prev = -1;
-    for (let rpm = 900; rpm <= 8000; rpm += 100) {
-      const hz = enginePitchHz(rpm);
-      expect(hz).toBeGreaterThan(prev);
-      prev = hz;
-    }
-    expect(enginePitchHz(8000)).toBeGreaterThan(5 * enginePitchHz(900) / 1.5);
-  });
-
-  it('pitch is the firing frequency: rpm/60 × cylinders/2', () => {
-    expect(enginePitchHz(6000)).toBeCloseTo((6000 / 60) * (AUDIO.engineCylinders / 2), 6);
-  });
-
-  it('the filter opens and the engine gets louder with throttle and rpm', () => {
-    expect(engineFilterHz(4000, 1)).toBeGreaterThan(engineFilterHz(4000, 0));
-    expect(engineFilterHz(7000, 0.5)).toBeGreaterThan(engineFilterHz(2000, 0.5));
-    expect(engineGain(4000, 1)).toBeGreaterThan(engineGain(4000, 0));
-    expect(engineGain(7500, 1)).toBeGreaterThan(engineGain(1000, 1));
+describe('engine and road curves', () => {
+  it('road tyre roar starts silent, rises with speed, and caps at nitro speeds', () => {
+    expect(roadBedGain(0)).toBe(0);
+    expect(roadBedGain(60)).toBeGreaterThan(roadBedGain(30));
+    expect(roadBedGain(500)).toBeCloseTo(AUDIO.roadBedGain * 1.6, 9);
   });
 
   it('a shift dips the volume and it recovers; a downshift blips the rpm up and it fades', () => {

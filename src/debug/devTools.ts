@@ -4,7 +4,7 @@ import GUI from 'lil-gui';
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import * as THREE from 'three';
 import { AI, COMPETITIVE_AI, COMPETITIVE_PACES, CATCHUP, DDA } from '../ai/aiConfig';
-import { AUDIO, ENGINE_VOICES } from '../audio/audioConfig';
+import { AUDIO } from '../audio/audioConfig';
 import { AUDIO_STATUS } from '../audio/audioStatus';
 import { ENGINE_SAMPLE_STATE } from '../audio/engineSamples';
 import { CAMERA } from '../camera/cameraConfig';
@@ -387,25 +387,12 @@ export function createDevTools(
   au.add(AUDIO, 'whoosh', 0, 1.5);
   au.add(AUDIO, 'crunch', 0, 1.5);
   au.add(AUDIO, 'nitro', 0, 1.5);
-  au.add(AUDIO, 'engineVoice', ENGINE_VOICES).name('engine voice (E)').listen();
-  au.add(AUDIO, 'evLevel', 0, 2).name('ev level');
-  au.add(AUDIO, 'evWhineHzPerMps', 8, 60).name('ev whine Hz per m/s');
-  au.add(AUDIO, 'evRegenLoad', 0, 1).name('ev whine when lifted');
-  au.add(AUDIO, 'evSecondGain', 0, 1).name('ev whine octave');
-  au.add(AUDIO, 'evGearGain', 0, 1.5).name('ev gear whine');
-  au.add(AUDIO, 'evGearRipple', 0, 1).name('ev gear ripple');
-  au.add(AUDIO, 'evInverterGain', 0, 0.6).name('ev inverter whistle');
-  au.add(AUDIO, 'evBodyGain', 0, 1.5).name('ev sport sound');
-  au.add(AUDIO, 'evRoadGain', 0, 1.5).name('ev tyre roar');
-  au.add(AUDIO, 'evAvasGain', 0, 1).name('ev low-speed hum');
+  au.add(AUDIO, 'roadBedGain', 0, 1.5).name('road tyre roar');
   au.add(AUDIO, 'sampleLevel', 0, 2);
   au.add(AUDIO, 'sampleCrossfade', 0, 1);
   au.add(AUDIO, 'sampleMaxPitchUp', 0, 1.5);
   au.add(AUDIO, 'sampleMaxPitchDown', 0, 0.8);
   au.add(AUDIO, 'sampleOffLoadGain', 0, 1.5);
-  au.add(AUDIO, 'engineCylinders', 2, 12, 1).name('synth cylinders');
-  au.add(AUDIO, 'synthFilterHz', 300, 6000).name('synth filter Hz');
-  au.add(AUDIO, 'engineDrive', 0.5, 8).name('synth drive');
   au.add(AUDIO, 'rpmResponse', 4, 60);
   au.add(AUDIO, 'shiftDipDepth', 0, 1);
   au.add(AUDIO, 'shiftDipTime', 0.02, 0.5);
@@ -593,9 +580,7 @@ export function createDevTools(
         !AUDIO.muted && AUDIO_STATUS.needsGesture ? '<b style="color:#fa0">CLICK OR PRESS A KEY FOR SOUND</b>' : '',
       ].join(' ');
       const st = ENGINE_SAMPLE_STATE.status;
-      const v = AUDIO.engineVoice;
-      const eng =
-        v === 'electric' ? 'ELECTRIC' : v === 'synth' ? 'SYNTH' : st === 'ready' ? 'SAMPLES' : `SAMPLES→SYNTH (${st})`;
+      const eng = st === 'ready' ? 'SAMPLES' : `SAMPLES (${st})`;
       text.innerHTML = `${Math.round(p.speed * 3.6)} km/h · ${fps.toFixed(0)} fps · GFX ${RENDER.gfxPreset.toUpperCase()} · FX ${FX.enabled ? 'ON' : 'OFF'} · ENG ${eng}<br>${tags || '&nbsp;'}`;
     },
     dispose() {

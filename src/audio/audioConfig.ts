@@ -1,10 +1,6 @@
 // Procedural audio tuning: volumes per layer plus the sound-design curve parameters. Objects are
 // mutable so the lil-gui panel can tweak them live; read values at the point of use.
 
-/** Which engine sound plays. */
-export type EngineVoice = 'electric' | 'samples' | 'synth';
-export const ENGINE_VOICES: readonly EngineVoice[] = ['electric', 'samples', 'synth'];
-
 export const AUDIO = {
   muted: false, // M toggles
   master: 0.7,
@@ -21,33 +17,9 @@ export const AUDIO = {
   crunch: 0.9,
   nitro: 0.8,
 
-  // Engine voice. E cycles: electric motor (decision 0008), recorded petrol loops (0007), and the synth
-  // placeholder (also what 'samples' plays if the loops fail).
-  engineVoice: 'samples' as EngineVoice,
-
-  // Electric motor, modelled on a real EV sports car (pitch follows road speed: one gear, no shifts).
-  evLevel: 0.55, // loudness of the electric voice relative to the engine layer volume
-  evWhineHzPerMps: 28, // motor whine Hz per m/s of road speed (~780 Hz at 100 km/h, ~1.7 kHz at top speed)
-  evWhineFullSpeed: 25, // m/s by which the tonal layers have faded in from a standstill
-  evRegenLoad: 0.3, // motor whine off the throttle (regen) vs full throttle
-  evSecondGain: 0.3, // the whine's 2nd order (an octave up), relative to the whine
-  evGearOrder: 0.625, // reduction-gear whine as a multiple of the motor whine
-  evGearGain: 0.45, // gear whine loudness
-  evGearRippleOrder: 0.0625, // gear whine ripple rate as a multiple of the motor whine (shaft rate)
-  evGearRipple: 0.35, // ripple depth 0..1
-  evInverterHz: 4200, // inverter whistle at a standstill; it falls as speed rises
-  evInverterFall: 1.6, // Hz it falls per Hz of motor whine
-  evInverterMinHz: 1500,
-  evInverterGain: 0.12, // faint, and only at low speed under throttle
-  evInverterFadeSpeed: 20, // m/s where it has faded out
-  evBodyBaseHz: 36, // low sport-sound layer pitch at a standstill
-  evBodyRatio: 0.1, // + this × the motor whine pitch
-  evBodyGain: 0.35, // its loudness on full throttle
-  evRoadGain: 0.4, // tyre roar loudness at evRoadRefSpeed
-  evRoadRefSpeed: 40, // m/s
-  evAvasHz: 220, // low-speed warning hum pitch (with a fifth above)
-  evAvasGain: 0.15, // its loudness at a standstill
-  evAvasFadeSpeed: 9, // m/s (~30 km/h) where it has faded out, as on a real EV
+  // Tyre roar bed on asphalt.
+  roadBedGain: 0.4, // tyre roar loudness at roadBedRefSpeed
+  roadBedRefSpeed: 40, // m/s
 
   // Recorded petrol loops (decision 0007).
   sampleLevel: 0.42, // loudness of the recorded loops relative to the engine layer volume
@@ -55,17 +27,7 @@ export const AUDIO = {
   sampleMaxPitchUp: 0.8, // a loop may play at most this much faster than recorded (0.8 = +80%)
   sampleMaxPitchDown: 0.45, // ...or this much slower (0.45 = -45%)
   sampleOffLoadGain: 0.75, // volume of the off-load (throttle lifted) loops
-
-  // Synth placeholder: firing frequency of an N-cylinder four-stroke is rpm/60 * N/2.
-  engineCylinders: 6,
-  synthFilterHz: 1600, // fixed lowpass cutoff
-  // engineFilter*: the old throttle-swept cutoff. Unused since 0007, kept because audioCurves tests pin it.
-  engineFilterBase: 450,
-  engineFilterThrottle: 2600,
-  engineFilterRpm: 0.25,
-  engineIdleGain: 0.3, // synth gain off the throttle
-  engineDrive: 3, // synth waveshaper drive: more = more growl
-  rpmResponse: 28, // how fast the audible rpm follows the drivetrain rpm (1/s); both engines
+  rpmResponse: 28, // how fast the audible rpm follows the drivetrain rpm (1/s)
 
   // Gear shifts.
   shiftDipDepth: 0.65, // engine volume dip on a shift (0..1)

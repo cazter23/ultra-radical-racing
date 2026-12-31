@@ -1,0 +1,482 @@
+#shell.settings {
+  --console-rule: var(--rule, rgba(255, 241, 213, 0.18));
+  color: var(--ivory, #FFF1D5);
+  --settings-label: clamp(10px, 1.65vh, 15px);
+  --settings-value: clamp(13px, min(2.6vh, 1.6vw), 24px);
+}
+
+#shell.settings article {
+  bottom: 9.5vh;
+  justify-content: flex-start;
+  align-items: stretch;
+  padding: 2.4vh 3.4vw 0;
+  gap: 1.4vh;
+}
+#shell.settings h1 {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font-size: min(6.6vh, 4.15vw);
+  font-style: italic;
+  letter-spacing: -.04em;
+}
+#shell.settings .settings-tabs {
+  flex: none;
+  gap: .6vw;
+  counter-reset: tab;
+  border-bottom: 1px solid var(--console-rule);
+}
+#shell.settings .settings-tabs button {
+  counter-increment: tab;
+  padding: 1vh 1.2vw;
+  font-size: var(--settings-value);
+  letter-spacing: .05em;
+  background: transparent;
+  color: var(--muted, #B8B4A8);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  opacity: 1;
+}
+#shell.settings .settings-tabs button::before {
+  content: counter(tab, decimal-leading-zero);
+  margin-right: .55vw;
+  font-size: .8em;
+  color: var(--signal-orange, #FF7138);
+}
+#shell.settings .settings-tabs button.active {
+  background: transparent;
+  color: var(--signal-orange, #FF7138);
+  border-bottom: 3px solid var(--signal-orange, #FF7138);
+}
+#shell.settings .settings-tabs button:focus {
+  color: var(--ivory, #FFF1D5);
+  background: var(--surface-raised, #1b2434);
+  box-shadow: none;
+}
+#shell.settings .settings-tab-hint {
+  margin-left: auto;
+  opacity: .8;
+  font-size: var(--small);
+}
+
+#shell.settings .settings-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  flex: 1;
+  gap: 2.2vw;
+  padding-bottom: 1.4vh;
+  min-height: 0;
+}
+#shell.settings .settings-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5vh;
+  max-height: 100%;
+  min-height: 0;
+}
+#shell.settings .settings-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--telemetry-mint, #65E5B1) var(--ink-deep, #080f1d);
+}
+#shell.settings .settings-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .5vh;
+}
+#shell.settings .settings-group + .settings-group { margin-top: 1.05vh }
+#shell.settings .settings-group-label {
+  display: flex;
+  align-items: center;
+  gap: .8vw;
+  color: var(--signal-orange, #FF7138);
+  font: 700 var(--settings-label)/1.2 var(--type);
+  letter-spacing: .14em;
+}
+
+#shell.settings .settings-group-label::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, var(--console-rule), transparent);
+}
+#shell.settings .settings-group :is(.option, .action-row) {
+  background: var(--surface, #101826);
+  color: var(--ivory, #FFF1D5);
+  border: 1px solid var(--console-rule);
+  border-left: 3px solid var(--surface-raised, #1b2434);
+  min-width: 0;
+  min-height: 4.55vh;
+  padding: .68vh 1vw;
+  font: 600 var(--settings-value)/1 var(--type);
+}
+#shell.settings .option {
+  grid-template-columns: minmax(0, 1fr) auto minmax(9ch, 29%) auto;
+  overflow: hidden;
+}
+#shell.settings .option strong { font-size: var(--settings-value) }
+#shell.settings .option span { font-size: 1.35em }
+#shell.settings .option.metered::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: calc(var(--fill, 0) * 100%);
+  background: var(--telemetry-mint, #65E5B1);
+  mask-image: repeating-linear-gradient(90deg, black 0 .7vw, transparent .7vw .84vw);
+  pointer-events: none;
+  transition: width 100ms ease-out;
+}
+#shell.settings .option.metered:focus::after { background: var(--ink-deep, #080f1d) }
+#shell.settings .option.metered[data-overridden]::after {
+  opacity: .45;
+}
+#shell.settings .option.no-meter::after { display: none }
+#shell.settings .option[data-toggle] strong::before {
+  content: "";
+  display: inline-block;
+  width: 2.5vh;
+  height: 1.2vh;
+  margin-right: .5vw;
+  border: 1px solid currentColor;
+  background: linear-gradient(90deg, currentColor 45%, transparent 45%);
+}
+#shell.settings .option[data-toggle=true] strong::before {
+  background: linear-gradient(90deg, transparent 55%, currentColor 55%);
+}
+#shell.settings .option[data-toggle=true]:not(:focus) strong { color: var(--telemetry-mint, #65E5B1) }
+#shell.settings .option[data-overridden]:not(:focus) { color: var(--muted, #B8B4A8) }
+#shell.settings .option[data-overridden]:not(:focus) strong { color: inherit }
+#shell.settings .settings-override {
+  display: inline-block;
+  margin-left: .65vw;
+  padding: .18em .45em;
+  border: 1px solid currentColor;
+  border-radius: .25em;
+  color: var(--alert-coral, #FF6875);
+  font-size: var(--settings-label);
+  vertical-align: .1em;
+}
+#shell.settings .option:focus .settings-override { background: var(--alert-coral, #FF6875); color: var(--ink-deep, #080f1d) }
+
+#shell.settings .action-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1vw;
+}
+#shell.settings .settings-badge {
+  justify-self: end;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--telemetry-mint, #65E5B1);
+  font-size: .88em;
+  letter-spacing: .05em;
+}
+#shell.settings .settings-group :is(.option, .action-row):focus {
+  background: var(--ivory, #FFF1D5);
+  color: var(--ink-deep, #080f1d);
+  border-left: 3px solid var(--signal-orange, #FF7138);
+  box-shadow: none;
+}
+:where(body:not(.kbd-nav)) #shell.settings button:hover:enabled {
+  border-color: var(--signal-orange, #FF7138);
+  box-shadow: none;
+}
+:where(body:not(.kbd-nav)) #shell.settings :is(button.wipe, button.secondary.danger):hover:enabled {
+  border-color: var(--alert-coral, #FF6875);
+}
+#shell.settings .action-row:focus .settings-badge { color: inherit }
+#shell.settings .settings-actions {
+  display: flex;
+  flex: none;
+  gap: .9vw;
+  align-items: center;
+}
+#shell.settings .settings-actions button {
+  padding: 1.05vh 1.4vw;
+  font-size: var(--settings-value);
+}
+#shell.settings .settings-actions .secondary:not(:focus) {
+  background: var(--surface, #101826);
+  color: var(--ivory, #FFF1D5);
+}
+#shell.settings .settings-actions .secondary:focus {
+  background: var(--ivory, #FFF1D5);
+  color: var(--ink-deep, #080f1d);
+  box-shadow: inset 0 -.4vh var(--signal-orange, #FF7138);
+}
+#shell.settings .settings-actions button.primary {
+  margin-left: auto;
+  min-width: 11vw;
+  background: var(--signal-yellow, #FFE334);
+  color: var(--ink-deep, #080f1d);
+  box-shadow: none;
+}
+#shell.settings .settings-actions button.primary:focus {
+  box-shadow: inset 0 -.4vh var(--signal-orange, #FF7138);
+}
+#shell.settings .settings-group button.wipe,
+#shell.settings .settings-actions button.secondary.danger {
+  border-color: var(--alert-coral, #FF6875);
+  color: var(--alert-coral, #FF6875);
+}
+#shell.settings button.wipe .settings-badge { color: inherit }
+#shell.settings .settings-group button.wipe:focus,
+#shell.settings .settings-actions button.secondary.danger:focus {
+  background: var(--alert-coral, #FF6875);
+  color: var(--ink-deep, #080f1d);
+}
+
+#shell.settings aside.settings-detail {
+  position: static;
+  width: auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.2vh;
+  padding: 1.4vh 1.1vw;
+  border: 1px solid var(--console-rule);
+  border-top: 3px solid var(--signal-orange, #FF7138);
+  background: var(--surface, #101826);
+}
+#shell.settings .settings-stage {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 54%;
+  min-height: 0;
+  background: #09111d;
+  border: 1px solid var(--console-rule);
+}
+#shell.settings .settings-stage-header {
+  display: flex;
+  justify-content: space-between;
+  padding: .65vh .8vw;
+  font: 600 var(--settings-label)/1.2 var(--type);
+  letter-spacing: .12em;
+  background: var(--surface-raised, #1b2434);
+  color: var(--signal-orange, #FF7138);
+}
+#shell.settings .settings-stage-header b { color: var(--ivory, #FFF1D5) }
+#shell.settings .instrument { display: block; flex: 1; min-height: 0 }
+#shell.settings .instrument svg { display: block; width: 100%; height: 100%; text-transform: none; letter-spacing: 0 }
+#shell.settings .settings-telemetry {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--console-rule);
+}
+#shell.settings .settings-telemetry span {
+  padding: .85vh .75vw;
+  color: var(--telemetry-mint, #65E5B1);
+  background: var(--ink-deep, #080f1d);
+  border-top: 2px solid transparent;
+}
+#shell.settings .settings-telemetry small {
+  color: var(--muted, #B8B4A8);
+  font-size: var(--settings-label);
+  letter-spacing: .1em;
+}
+#shell.settings .settings-telemetry b {
+  display: block;
+  font-size: var(--settings-value);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#shell.settings .settings-telemetry .hot {
+  color: var(--signal-orange, #FF7138);
+  border-color: currentColor;
+  background: var(--surface-raised, #1b2434);
+}
+#shell.settings .settings-readout { display: block; flex: none; padding: 0; border: 0 }
+#shell.settings :is(.settings-controls-ref, .settings-bindings, .settings-split) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+#shell.settings .settings-readout h2 {
+  margin: 0;
+  color: var(--ivory, #FFF1D5);
+  font-size: min(3.75vh, 2.3vw);
+}
+#shell.settings .settings-readout p {
+  margin: .65vh 0 0;
+  font-size: var(--body);
+  line-height: 1.25;
+  text-transform: none;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+#shell.settings .settings-readout .settings-note {
+  color: var(--signal-orange, #FF7138);
+  font-size: var(--small);
+}
+#shell.settings .show-controls .settings-readout {
+  margin-bottom: .75vh;
+  min-height: 8vh;
+}
+#shell.settings .show-controls .settings-readout h2 {
+  font-size: var(--settings-value);
+}
+#shell.settings .show-controls .settings-desc {
+  margin-top: .26vh;
+  font-size: var(--small);
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+}
+#shell.settings .show-controls .settings-note { display: none }
+#shell.settings [hidden] { display: none !important }
+
+#shell.settings .settings-view-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .45vw;
+  margin-bottom: .65vh;
+  padding: 0;
+  border: 0;
+}
+#shell.settings .settings-view {
+  padding: .5vh .5vw;
+  text-align: center;
+  font: 700 var(--small)/1.15 var(--type);
+}
+#shell.settings .settings-view[aria-pressed=true] { border-bottom-color: var(--telemetry-mint, #65E5B1) }
+#shell.settings .settings-view[aria-pressed=true]:not(:focus) { color: var(--telemetry-mint, #65E5B1); background: var(--surface-raised, #1b2434) }
+#shell.settings .controls-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: .5vh .55vw .35vh;
+  border: 1px solid var(--console-rule);
+  background: #09111d;
+}
+#shell.settings .controls-status,
+#shell.settings .controls-hw-flip {
+  display: inline-block;
+  padding: .28vh .45vw;
+  border: 1px solid var(--console-rule);
+  background: var(--surface-raised, #1b2434);
+  color: var(--telemetry-mint, #65E5B1);
+  font: 700 var(--settings-label)/1 var(--type);
+  letter-spacing: .09em;
+}
+#shell.settings .controls-hw-flip {
+  position: absolute;
+  top: .5vh;
+  right: .55vw;
+}
+#shell.settings .controls-svg {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: block;
+  padding: 0;
+  border: 0;
+}
+#shell.settings .controls-svg svg { display: block; width: 100%; height: 100%; letter-spacing: 0 }
+#shell.settings .controls-svg [data-key-action] { cursor: pointer }
+#shell.settings .settings-binding-grid,
+#shell.settings .settings-split-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .45vh .45vw;
+  flex: none;
+  margin-top: .75vh;
+  padding: 0;
+  border: 0;
+}
+#shell.settings :is(.settings-binding, .settings-split-row) {
+  display: grid;
+  align-items: center;
+  gap: .35vw;
+  padding: .3vh .4vw;
+  border: 1px solid var(--console-rule);
+  background: var(--ink-deep, #080f1d);
+  font: 600 var(--small)/1.05 var(--type);
+}
+#shell.settings .settings-binding {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 7.5ch) minmax(0, 8.3ch);
+  min-height: 3.65vh;
+  font-size: clamp(11px, 1.85vh, 15px);
+  letter-spacing: .025em;
+}
+#shell.settings .settings-binding.is-active {
+  border-color: var(--signal-orange, #FF7138);
+  background: var(--surface-raised, #1b2434);
+}
+#shell.settings .settings-binding span {
+  color: var(--muted, #B8B4A8);
+  font-size: .9em;
+  letter-spacing: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+#shell.settings .settings-split-row {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  gap: .55vw;
+  padding: .65vh .5vw;
+  line-height: 1.2;
+  text-transform: none;
+  letter-spacing: 0;
+}
+#shell.settings .settings-split-row b {
+  padding: .2em .42em;
+  border: 1px solid currentColor;
+}
+:where(body:not(.kbd-nav)) #shell.settings .settings-split-row:hover { border-color: var(--telemetry-mint, #65E5B1) }
+:where(body:not(.kbd-nav)) #shell.settings .controls-hw-flip:hover {
+  border-color: var(--signal-orange, #FF7138);
+  color: var(--signal-orange, #FF7138);
+}
+#shell.settings .keybind-btn {
+  width: 100%;
+  min-height: 2.55vh;
+  padding: .24vh .2vw;
+  text-align: center;
+  letter-spacing: 0;
+  border-color: var(--console-rule);
+  background: var(--surface-raised, #1b2434);
+  color: var(--telemetry-mint, #65E5B1);
+  font: 700 1em/1.12 var(--type);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#shell.settings .keybind-btn:focus,
+:where(body:not(.kbd-nav)) #shell.settings .keybind-btn:hover {
+  background: var(--telemetry-mint, #65E5B1);
+  color: var(--ink-deep, #080f1d);
+}
+#shell.settings .keybind-btn.listening {
+  background: var(--signal-yellow, #FFE334);
+  color: var(--ink-deep, #080f1d);
+  border-color: var(--signal-yellow, #FFE334);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #shell.settings *, #shell.settings *::before, #shell.settings *::after { transition: none !important }
+}
+:root.reduced-motion #shell.settings *,
+:root.reduced-motion #shell.settings *::before,
+:root.reduced-motion #shell.settings *::after { transition: none !important }

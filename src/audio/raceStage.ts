@@ -146,7 +146,6 @@ export class RaceStage {
     this.hit('turbo',.28*this.voice.turbo*AUDIO.engine,1.65);
   }
   shift(up:boolean) {
-    if(AUDIO.engineVoice!=='samples') return;
     this.hit('shift',.32*AUDIO.engine,up?1.58:1.25);
     if(up && this.load>.52) this.release();
     if(!up || this.voice.upshiftCrackle) {

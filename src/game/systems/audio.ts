@@ -1,5 +1,5 @@
 import { presentationSpeed } from '../../car/drivetrain';
-import { AUDIO, ENGINE_VOICES } from '../../audio/audioConfig';
+import { AUDIO } from '../../audio/audioConfig';
 import { carCrunchStrength, downshiftBlip, shiftDip, wallCrunchStrength, whooshStrength } from '../../audio/audioCurves';
 import { AudioEngine, createAudioFrame } from '../../audio/AudioEngine';
 import type { RaceMusicOptions } from '../../audio/raceMusic';
@@ -18,8 +18,7 @@ import type { World } from '../world';
  * The AudioContext is only created on the first key press or click (browser autoplay rules). A pad
  * press also tries to start it, but browsers don't count gamepad input as a user gesture, so while a pad
  * is connected and sound is off, `AUDIO_STATUS.needsGesture` makes the HUD ask for one click or key. One-shots come from bus events; the engine, wind, screech and nitro
- * roar layers are nudged every frame from the player's state. M mutes; F (effects off) silences it;
- * E cycles the engine voice: electric, recorded petrol loops, synth placeholder.
+ * roar layers are nudged every frame from the player's state. M mutes; F (effects off) silences it.
  */
 /** The gamepad side of `PlayerInput` that the audio system needs. */
 export interface PadGestureSource {
@@ -92,10 +91,6 @@ export function audioSystem(
 
   kb.onPress('KeyM', () => {
     AUDIO.muted = !AUDIO.muted;
-  });
-  // Engine voice: electric -> recorded petrol loops -> synth placeholder -> electric.
-  kb.onPress('KeyE', () => {
-    AUDIO.engineVoice = ENGINE_VOICES[(ENGINE_VOICES.indexOf(AUDIO.engineVoice) + 1) % ENGINE_VOICES.length];
   });
   kb.onPress('KeyN', () => {
     engine?.music.next();
