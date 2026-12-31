@@ -23,6 +23,8 @@ Status: ⬜ not started, 🟨 in progress, ✅ done, ❌ retired. Keep this file
 
 ## ⬜ Next / Backlog
 
+- **[Road surfaces](ROAD_SURFACE_OVERHAUL.md)** — All eight circuits have distinct surfaces, including Sakuragi stonework and Kazan freight rails. Next up is a cross-circuit review of repetition and readability at speed.
+
 - **Competitive AI pace (Lane 3):** Three-tier braking, apex lines, corner-entry drifts and exit boost are in place. Human pace and fairness playtesting is next.
 - **New game modes:** Time Trial and Challenge modes built on `ModeSimPlugin` / `ModeUiPlugin` (`?mode=<id>`).
 - **New content:** Circuit #9+, Car #16+, and optional Career / `v4` progression.

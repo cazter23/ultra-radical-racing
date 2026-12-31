@@ -140,6 +140,7 @@ export type BarricadeThemeVariant = 'default' | 'heritage' | 'industrial' | 'noH
 export interface CircuitVisualTheme {
   readonly id: RoadSurfaceTheme;
   readonly roadTexSeed: number;
+  readonly roadDetail?: { tileMetres: number; brush: number; relief: number; roughness: number; nightFill?: number; wheelPolish?: number };
   readonly roadBaseHex: string;
   readonly kerbRoughness: number;
   readonly kerbMetalness: number;
@@ -180,6 +181,7 @@ export const CIRCUIT_VISUAL_THEMES: Readonly<Record<RoadSurfaceTheme, CircuitVis
   cyber: {
     id: 'cyber',
     roadTexSeed: 20261206,
+    roadDetail: { tileMetres: 3.4, brush: 0, relief: 0.34, roughness: 0.26, nightFill: 1.15 },
     roadBaseHex: '#4e5057',
     kerbRoughness: 0.86,
     kerbMetalness: 0.04,
@@ -260,6 +262,7 @@ export const CIRCUIT_VISUAL_THEMES: Readonly<Record<RoadSurfaceTheme, CircuitVis
   touge: {
     id: 'touge',
     roadTexSeed: 20261212,
+    roadDetail: { tileMetres: 4.1, brush: 0, relief: 0.44, roughness: 0.30, nightFill: 1.05 },
     roadBaseHex: '#41454b',
     kerbRoughness: 0.86,
     kerbMetalness: 0.04,
@@ -340,6 +343,7 @@ export const CIRCUIT_VISUAL_THEMES: Readonly<Record<RoadSurfaceTheme, CircuitVis
   harbour: {
     id: 'harbour',
     roadTexSeed: 20261218,
+    roadDetail: { tileMetres: 4.2, brush: 0.72, relief: 0.29, roughness: 0.19 },
     roadBaseHex: '#6c7178',
     kerbRoughness: 0.86,
     kerbMetalness: 0.04,
@@ -420,7 +424,8 @@ export const CIRCUIT_VISUAL_THEMES: Readonly<Record<RoadSurfaceTheme, CircuitVis
   dam: {
     id: 'dam',
     roadTexSeed: 20261224,
-    roadBaseHex: '#4b5159',
+    roadDetail: { tileMetres: 3.1, brush: 0.46, relief: 0.22, roughness: 0.16, nightFill: 0.58 },
+    roadBaseHex: '#737d80',
     kerbRoughness: 0.86,
     kerbMetalness: 0.04,
     skyReflectionMode: 'standard',
@@ -500,7 +505,8 @@ export const CIRCUIT_VISUAL_THEMES: Readonly<Record<RoadSurfaceTheme, CircuitVis
   metro: {
     id: 'metro',
     roadTexSeed: 20261230,
-    roadBaseHex: '#4b4c52',
+    roadDetail: { tileMetres: 3.6, brush: 0, relief: 0.30, roughness: 0.24, nightFill: 0.95 },
+    roadBaseHex: '#595653',
     kerbRoughness: 0.86,
     kerbMetalness: 0.04,
     skyReflectionMode: 'standard',
@@ -580,6 +586,7 @@ export const CIRCUIT_VISUAL_THEMES: Readonly<Record<RoadSurfaceTheme, CircuitVis
   wangan: {
     id: 'wangan',
     roadTexSeed: 20261236,
+    roadDetail: { tileMetres: 2.5, brush: 0, relief: 0.15, roughness: 0.10, nightFill: 1.12, wheelPolish: 0.18 },
     roadBaseHex: '#3f434a',
     kerbRoughness: 0.86,
     kerbMetalness: 0.04,
@@ -660,7 +667,8 @@ export const CIRCUIT_VISUAL_THEMES: Readonly<Record<RoadSurfaceTheme, CircuitVis
   heritage: {
     id: 'heritage',
     roadTexSeed: 20261242,
-    roadBaseHex: '#605c54',
+    roadDetail: { tileMetres: 3.2, brush: 0, relief: 0.26, roughness: 0.21, nightFill: 0.86 },
+    roadBaseHex: '#71675a',
     kerbRoughness: 0.86,
     kerbMetalness: 0.04,
     skyReflectionMode: 'standard',
@@ -740,7 +748,8 @@ export const CIRCUIT_VISUAL_THEMES: Readonly<Record<RoadSurfaceTheme, CircuitVis
   industrial: {
     id: 'industrial',
     roadTexSeed: 20261248,
-    roadBaseHex: '#3b3a3d',
+    roadDetail: { tileMetres: 4.0, brush: 0, relief: 0.39, roughness: 0.29, nightFill: 1.2 },
+    roadBaseHex: '#494545',
     kerbRoughness: 0.56,
     kerbMetalness: 0.36,
     skyReflectionMode: 'standard',

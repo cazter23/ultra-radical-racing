@@ -77,6 +77,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
     vt.skyReflectionMode,
     barrierTheme,
     surfaceTheme,
+    decorator ? vt.roadDetail : undefined,
   );
   const H = TRACK.wallHeight;
   const placeholderBarricades = options?.placeholderBarricades ?? true;
@@ -101,7 +102,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
   // 1b. Optional per-edge visual road surface inlays & bridge expansion-joint plates
   const overlayMats: THREE.MeshStandardMaterial[] = [];
   for (const ov of buildEdgeSurfaceOverlays(route, lanesByEdge, surfaceTheme)) {
-    const ovMat = createSurfaceOverlayMaterial(ov.kind);
+    const ovMat = createSurfaceOverlayMaterial(ov.kind, surfaceTheme);
     overlayMats.push(ovMat);
     const ovMesh = new THREE.Mesh(ov.geometry, ovMat);
     ovMesh.name = `network-surface-overlay-${ov.kind}`;
@@ -191,6 +192,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
     whiteMesh.name = 'network-white-markings';
     group.add(whiteMesh);
   } else {
+    mats.whiteMarkMat.map?.dispose();
     mats.whiteMarkMat.dispose();
   }
 

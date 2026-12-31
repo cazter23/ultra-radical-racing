@@ -6,7 +6,7 @@ import { TRACKS } from '../src/tracks/registry';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { buildNetworkCityMesh } from '../src/track/networkCityMesh';
 import { defaultRoadThemeFor, type RoadSurfaceTheme } from '../src/track/route';
-import { WET_SURFACE_SPECS } from '../src/track/roadSurfaceThemes';
+import { createRoadDetailTexture, WET_SURFACE_SPECS } from '../src/track/roadSurfaceThemes';
 import { createKerbTexture, createRoadTexture, createStreetMaterials, refreshTrackMaterials } from '../src/track/streetStyle';
 
 describe('Track Identity Phase 1: per-circuit road surfaces, wet palettes, kerbs & edge overlays', () => {
@@ -62,6 +62,65 @@ describe('Track Identity Phase 1: per-circuit road surfaces, wet palettes, kerbs
     expect(kerbBaseFills.size).toBeGreaterThanOrEqual(7);
   });
 
+  it('packs repeatable linear grain with wrapped slopes at both seam axes', () => {
+    const map = createRoadDetailTexture(101, 0.72);
+    const copy = createRoadDetailTexture(101, 0.72);
+    const { width, height } = map.image;
+    const data = map.image.data!;
+    expect(data.every((v, i) => v === copy.image.data![i])).toBe(true);
+    expect(map.colorSpace).toBe(THREE.NoColorSpace);
+    expect(map.wrapS).toBe(THREE.RepeatWrapping);
+    expect(map.wrapT).toBe(THREE.RepeatWrapping);
+    expect(map.generateMipmaps).toBe(true);
+    const z = (x: number, y: number) => data[(y * width + x) * 4 + 2];
+    // The blue height channel and central differences are independently rounded.
+    for (const y of [0, 73, height - 1]) {
+      for (const x of [0, 97, width - 1]) {
+        const dx = z((x + width - 1) % width, y) - z((x + 1) % width, y);
+        const dz = z(x, (y + height - 1) % height) - z(x, (y + 1) % height);
+        const i = (y * width + x) * 4;
+        expect(Math.abs(data[i] - 128 - dx * 127 / 255)).toBeLessThanOrEqual(1);
+        expect(Math.abs(data[i + 1] - 128 - dz * 127 / 255)).toBeLessThanOrEqual(1);
+      }
+    }
+    map.dispose();
+    copy.dispose();
+  });
+
+  it('switches pilot road shaders live and releases the shared detail sampler on disposal', () => {
+    RENDER.gfxPreset = 'low';
+    const route = TRACKS.find(t => t.id === 'c1-shinkai-bay')!.build() as NetworkRoute;
+    const group = buildNetworkCityMesh(route);
+    const mesh = group.getObjectByName('network-road') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    const mat = mesh.material;
+    const scene = new THREE.Scene();
+    const renderer = {} as THREE.WebGLRenderer;
+    const compile = (preset: 'low' | 'high') => {
+      RENDER.gfxPreset = preset;
+      mat.onBeforeRender(renderer, scene, new THREE.Camera(), mesh.geometry, mesh, group);
+      const shader = { ...THREE.ShaderLib.standard, uniforms: {} as Record<string, THREE.IUniform> };
+      mat.onBeforeCompile(shader as never, renderer);
+      return shader;
+    };
+    const baseKey = mat.customProgramCacheKey();
+    const low = compile('low');
+    expect(low.fragmentShader).not.toContain('uRoadDetail');
+    expect(low.uniforms.uRoadDetail.value).toBeUndefined();
+    const high = compile('high');
+    expect(mat.customProgramCacheKey()).not.toBe(baseKey);
+    expect(high.fragmentShader.match(/texture2D\(uRoadDetail/g)).toHaveLength(1);
+    expect(high.fragmentShader).toContain('normal + gradient');
+    const texture = high.uniforms.uRoadDetail.value as THREE.DataTexture;
+    const dispose = vi.spyOn(texture, 'dispose');
+    const cached = compile('low');
+    expect(cached.fragmentShader).not.toContain('uRoadDetail');
+    expect(cached.uniforms.uRoadDetail.value).toBe(texture);
+    expect(mat.customProgramCacheKey()).toBe(baseKey);
+    expect(compile('high').uniforms.uRoadDetail.value).toBe(texture);
+    mat.dispose();
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
   it('emits expected per-edge surface inlays and bridge expansion joints across the 8 circuits cleanly', () => {
     const expectedOverlays: Record<string, string[]> = {
       'c1-shinkai-bay': [],
@@ -74,6 +133,7 @@ describe('Track Identity Phase 1: per-circuit road surfaces, wet palettes, kerbs
       'c8-kazan-steelworks': ['network-surface-overlay-freightRails', 'network-surface-overlay-steelGrate', 'network-surface-overlay-expansionJoints'],
     };
 
+    RENDER.gfxPreset = 'high';
     for (const trackDef of TRACKS.filter(t => t.selectable)) {
       const route = trackDef.build() as NetworkRoute;
       const group = buildNetworkCityMesh(route, { placeholderBarricades: false, placeholderViaducts: false });
@@ -89,6 +149,18 @@ describe('Track Identity Phase 1: per-circuit road surfaces, wet palettes, kerbs
       RENDER.roadBrightness = 0.85;
       refreshTrackMaterials();
       const road = group.getObjectByName('network-road') as THREE.Mesh;
+      const wear = (road.material as THREE.MeshStandardMaterial).aoMap!;
+      expect(wear.channel).toBe(1);
+      const metro = trackDef.id === 'c5-yotsuba-metro';
+      const wangan = trackDef.id === 'c6-tatsumi-wangan';
+      const wide = metro || trackDef.id === 'c8-kazan-steelworks';
+      expect(wear.image).toHaveProperty('width', wide ? 512 : 256);
+      expect(wear.image).toHaveProperty('height', wide || trackDef.id === 'c4-arashi-dam' ? 1024 : 256);
+      expect(wear.repeat.x).toBe(wide ? 0.5 : wangan ? 3 : 1);
+      expect(wear.offset.x).toBe(wide ? 0.5 : 0);
+      const white = group.getObjectByName('network-white-markings') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+      expect(Boolean(white.material.map)).toBe(metro || wangan);
+      expect((road.material as THREE.Material).customProgramCacheKey()).toMatch(/-grain$/);
       expect((road.material as THREE.MeshStandardMaterial).color.r).toBeCloseTo(0.85, 2);
     }
   });

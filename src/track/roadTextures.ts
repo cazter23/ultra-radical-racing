@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import type { BarrierTheme, RoadSurfaceTheme } from './route';
+import { getCircuitVisualTheme } from './circuitVisualThemes';
 import { createThemedKerbTexture, createThemedRoadTexture } from './roadSurfaceThemes';
 import { createThemedStartSignTexture } from './startPortals';
 
@@ -24,24 +25,142 @@ export function createRoadTexture(theme: RoadSurfaceTheme = 'cyber') {
   return createThemedRoadTexture(theme);
 }
 
-/** Separate route-aligned wear: a 12 m cross-road repeat, two tyre pairs per tile.
- * AO modulates indirect light subtly without making painted black skid marks. */
-export function createRoadWearTexture() {
+// A 24 m × 48 m sheet at equal scale on both axes. Leave the borders clear
+// so a repair never gets sliced in half or mirrored into the neighbouring lane.
+function drawMetroRepairs(g: CanvasRenderingContext2D, rnd: () => number) {
+  const cuts = [
+    [133, 38, 58, 115], [173, 94, 126, 29], [314, 178, 42, 151],
+    [222, 340, 64, 48], [278, 375, 104, 20], [150, 466, 34, 208],
+    [138, 532, 101, 39], [326, 620, 58, 100], [195, 789, 80, 54],
+    [268, 825, 26, 134], [352, 900, 51, 38],
+  ];
+  for (const [x, y, w, h] of cuts) {
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    g.fillRect(x - 1, y - 1, w + 2, h + 2);
+    g.fillStyle = rnd() < 0.5 ? '#ededed' : '#bdbdbd';
+    g.fillRect(x, y, w, h);
+    for (let i = 0; i < 50; i++) {
+      g.fillStyle = 'rgba(0,0,0,0.18)';
+      g.fillRect(x + rnd() * w, y + (rnd() < 0.5 ? -2 : h), 1 + rnd() * 4, 2);
+    }
+  }
+  // Recessed inspection covers with slotted lids, about 75 cm square.
+  for (const [x, y] of [[147, 78], [350, 664], [272, 870]]) {
+    g.fillStyle = '#383838';
+    g.fillRect(x, y, 16, 16);
+    g.fillStyle = '#cecece';
+    g.fillRect(x + 1, y + 1, 14, 14);
+    g.fillStyle = '#595959';
+    for (let j = 3; j < 14; j += 3) g.fillRect(x + 3, y + j, 10, 1.5);
+  }
+}
+
+/** Route wear uses the existing indirect-light map. Its default span is 12 m × 48 m. */
+export function createRoadWearTexture(theme: RoadSurfaceTheme = 'cyber') {
   const c = document.createElement('canvas');
-  c.width = c.height = 256;
+  const metro = theme === 'metro';
+  const wangan = theme === 'wangan';
+  const freight = theme === 'industrial';
+  const wide = metro || freight;
+  c.width = wide ? 512 : 256;
+  c.height = theme === 'dam' || wide ? 1024 : 256;
   const g = c.getContext('2d')!;
   g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, 256, 256);
-  for (const x of [30, 66, 158, 194]) {
-    for (let width = 16; width >= 2; width -= 2) {
-      g.fillStyle = 'rgba(0,0,0,0.042)';
-      g.fillRect(x - width / 2, 0, width, 256);
+  g.fillRect(0, 0, c.width, c.height);
+  if (metro) drawMetroRepairs(g, seeded(getCircuitVisualTheme(theme).roadTexSeed));
+  if (theme === 'heritage') {
+    // Narrow, faded trench repairs parallel to the old tram line.
+    for (const [x, y, length] of [[59, 18, 42], [178, 92, 71], [82, 195, 28]]) {
+      g.fillStyle = '#a4a4a4';
+      g.fillRect(x, y, 5, length);
+      g.fillStyle = '#dedede';
+      g.fillRect(x + 1, y + 1, 3, length - 2);
+    }
+  }
+  if (freight) {
+    // Heavy concrete repairs beneath pairs of closely spaced truck tyres.
+    for (const [x, y, w, h] of [[92, 56, 103, 94], [287, 203, 124, 71], [133, 352, 78, 140],
+      [322, 496, 66, 93], [103, 646, 108, 78], [295, 827, 121, 145]]) {
+      g.fillStyle = '#777777';
+      g.fillRect(x, y, w, h);
+      g.fillStyle = '#cecece';
+      g.fillRect(x + 2, y + 2, w - 4, h - 4);
+      g.fillStyle = '#eeeeee';
+      g.fillRect(x + 3, y + 3, w - 6, 2);
+    }
+  }
+  const lanePaths = [110, 146, 195, 231, 281, 317, 366, 402];
+  const paths = wangan ? [74, 182] : wide ? lanePaths : [30, 66, 158, 194];
+  for (const x of paths) {
+    if (freight) {
+      g.fillStyle = 'rgba(0,0,0,0.14)';
+      g.fillRect(x - 7, 0, 6, c.height);
+      g.fillRect(x + 1, 0, 6, c.height);
+    }
+    const radius = wangan ? 52 : freight ? 24 : 16;
+    for (let step = 8; step > 0; step--) {
+      const width = radius * step / 8;
+      g.fillStyle = wangan ? 'rgba(0,0,0,0.065)' : 'rgba(0,0,0,0.042)';
+      g.fillRect(x - width / 2, 0, width, c.height);
+    }
+  }
+  if (theme === 'dam') {
+    // Four 12 m pours per route-aligned wear tile. Water collects along the
+    // construction joints and runs away in narrow, irregular fans.
+    const rnd = seeded(getCircuitVisualTheme(theme).roadTexSeed);
+    for (let y = 128; y < c.height; y += 256) {
+      for (let i = 0; i < 8; i++) {
+        const x = 10 + rnd() * 236;
+        for (let j = 0; j < 12; j++) {
+          g.fillStyle = 'rgba(0,0,0,0.047)';
+          g.fillRect(x + rnd() * 10 - 5, y, 1 + rnd() * 4, 6 + rnd() * 66);
+        }
+      }
+      g.fillStyle = 'rgba(0,0,0,0.12)';
+      g.fillRect(0, y - 3, c.width, 8);
+      g.fillStyle = '#282828';
+      g.fillRect(0, y, c.width, 2);
+      g.fillStyle = '#ffffff';
+      g.fillRect(0, y + 2, c.width, 1);
     }
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.channel = 1;
+  if (wide) {
+    t.repeat.x = 0.5;
+    t.offset.x = 0.5;
+  } else if (wangan) {
+    t.repeat.x = 3;
+  }
   t.anisotropy = 8;
+  return t;
+}
+
+// Stripe UVs run across the paint and along the road in metres. Mipmaps
+// soften the chips and beads at distance without breaking the dash silhouette.
+export function createStripeFinish(theme: 'metro' | 'wangan') {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  const rnd = seeded(getCircuitVisualTheme(theme).roadTexSeed);
+  const metro = theme === 'metro';
+  g.fillStyle = metro ? '#dedcd6' : '#f6f8fc';
+  g.fillRect(0, 0, 32, 256);
+  if (metro) {
+    g.fillStyle = '#faf8ef';
+    g.fillRect(2, 0, 5, 256);
+    g.fillRect(27, 0, 3, 256);
+  }
+  for (let i = 0; i < 540; i++) {
+    g.fillStyle = metro ? 'rgba(64,59,54,0.48)' : '#ffffff';
+    g.fillRect(rnd() * 32, rnd() * 256, metro ? 1 + rnd() * 4 : 2, metro ? 1 + rnd() * 3 : 1);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.y = 0.25;
+  t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 

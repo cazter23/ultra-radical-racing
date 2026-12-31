@@ -8,9 +8,10 @@ import {
   BARRIER_VISUAL_THEMES,
   getBarrierVisualTheme,
   getCircuitVisualTheme,
+  type CircuitVisualTheme,
   type SoundwallThemeSpec,
 } from './circuitVisualThemes';
-import { createOverlayTexture, OVERLAY_MATERIAL_PROPS } from './roadSurfaceThemes';
+import { createOverlayTexture, createRoadDetailTexture, OVERLAY_MATERIAL_PROPS } from './roadSurfaceThemes';
 import { buildThemedStartGantry } from './startPortals';
 import {
   createBarrierTexture,
@@ -18,6 +19,7 @@ import {
   createKerbTexture,
   createRoadTexture,
   createRoadWearTexture,
+  createStripeFinish,
 } from './roadTextures';
 
 export { createBarrierTexture, createCheckerTexture, createKerbTexture, createRoadTexture, createStartSignTexture } from './roadTextures';
@@ -188,10 +190,10 @@ export function tintGeometry(g: THREE.BufferGeometry, color: THREE.Color) {
 
 
 /** Creates a polygonOffset road-surface overlay material (cobbles, tram rails, dam deck, steel grate, expansion joints). */
-export function createSurfaceOverlayMaterial(kind: EdgeSurfaceOverlay): THREE.MeshStandardMaterial {
+export function createSurfaceOverlayMaterial(kind: EdgeSurfaceOverlay, theme?: RoadSurfaceTheme): THREE.MeshStandardMaterial {
   const props = OVERLAY_MATERIAL_PROPS[kind];
   const mat = new THREE.MeshStandardMaterial({
-    map: createOverlayTexture(kind),
+    map: createOverlayTexture(kind, theme),
     color: asphaltColor(),
     roughness: props.roughness,
     metalness: props.metalness,
@@ -238,12 +240,53 @@ export function createBarrierThemeMaterials(theme: BarrierTheme) {
   });
   return { wallBodyMat, barrierTrimMat };
 }
+/** One world-locked lookup for the dry finish, surface gradient and wet reflection breakup. */
+function applyRoadDetail(
+  shader: Parameters<THREE.Material['onBeforeCompile']>[0],
+  detail: NonNullable<CircuitVisualTheme['roadDetail']>,
+) {
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>
+      uniform sampler2D uRoadDetail;`)
+    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      vec3 grain = texture2D(uRoadDetail, vWetWorldPos.xz / ${detail.tileMetres.toFixed(3)}).rgb;
+      vec3 roadView = normalize(vViewPosition);
+      float reliefFade = smoothstep(0.06, 0.38, abs(dot(normalize(vNormal), roadView)));
+      float grit = (grain.b * 2.0 - 1.0) * reliefFade;
+      diffuseColor.rgb *= 1.0 + grit * 0.26 * (1.0 - wetPuddle);
+      roughnessFactor = clamp(roughnessFactor + grit * ${detail.roughness.toFixed(3)}, 0.04, 1.0);`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      // Project world XZ slopes onto the road tangent plane in view space, including banks.
+      vec2 slopes = (grain.rg * 255.0 - 128.0) / 127.0;
+      vec3 gradient = mat3(viewMatrix) * vec3(slopes.x, 0.0, slopes.y);
+      gradient -= normal * dot(normal, gradient);
+      normal = normalize(normal + gradient * (${detail.relief.toFixed(3)} * reliefFade * (1.0 - wetPuddle)));`)
+    .replace('float mask =', `ripple *= 1.0 + grit * 0.85 * (1.0 - wetPuddle);
+          float mask =`);
+
+  if (detail.wheelPolish) {
+    // The 4 m wear tile places wheel paths 0.84 m either side of lane centre.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      float pathDistance = abs(abs(fract(vAoMapUv.x) - 0.5) * 4.0 - 0.84);
+      roughnessFactor -= (1.0 - smoothstep(0.04, 0.44, pathDistance)) * ${detail.wheelPolish.toFixed(3)};`);
+  }
+  if (detail.nightFill) {
+    // Cool light bounced from the city reveals the aggregate between street lamps.
+    // Apply before ambient occlusion so tyre wear still darkens the surface.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      float cityFill = smoothstep(0.55, 0.95, uRoadWetness) * uWetNeon * ${detail.nightFill.toFixed(3)};
+      float aggregate = 1.0 + grit * 0.42 * (1.0 - wetPuddle);
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.64, 0.78, 0.94) * cityFill * aggregate;`);
+  }
+}
+
 /** Creates the standard set of street-road materials driven by RENDER (with wet-asphalt night shader). */
 export function createStreetMaterials(
   separateWallInner = true,
   finish: 'standard' | 'coastal' = 'standard',
   barrierTheme: BarrierTheme = 'cyber',
   surfaceTheme: RoadSurfaceTheme = 'cyber',
+  detail?: CircuitVisualTheme['roadDetail'],
 ) {
   roadWetUniforms.uRoadWetness.value = RENDER.roadWetness;
   roadWetUniforms.uWetNeon.value = RENDER.wetNeonReflection;
@@ -260,13 +303,19 @@ export function createStreetMaterials(
 
   const roadMat = new THREE.MeshStandardMaterial({
     map: createRoadTexture(surfaceTheme),
-    aoMap: createRoadWearTexture(),
+    aoMap: createRoadWearTexture(surfaceTheme),
     aoMapIntensity: 0.7,
     color: asphaltColor(),
     roughness: RENDER.roadRoughness,
     metalness: RENDER.lookPreset === 'daylight' ? 0 : 0.12 + 0.14 * RENDER.roadWetness,
   });
-  roadMat.customProgramCacheKey = () => `urr-wet-road-${finish}-${surfaceTheme}`;
+  let detailed = !!detail && RENDER.gfxPreset === 'high';
+  let grain: THREE.DataTexture | undefined;
+  if (detail) roadMat.addEventListener('dispose', () => {
+    grain?.dispose();
+    grain = undefined;
+  });
+  roadMat.customProgramCacheKey = () => `urr-wet-road-${finish}-${surfaceTheme}-${detailed ? 'grain' : 'base'}`;
   roadMat.onBeforeCompile = shader => {
     shader.uniforms.uRoadWetness = roadWetUniforms.uRoadWetness;
     shader.uniforms.uWetNeon = roadWetUniforms.uWetNeon;
@@ -358,6 +407,15 @@ export function createStreetMaterials(
         }
         #include <fog_fragment>`,
       );
+    if (detail) {
+      if (detailed) {
+        grain ??= createRoadDetailTexture(vt.roadTexSeed, detail.brush);
+        applyRoadDetail(shader, detail);
+      }
+      // Three can reuse a cached high program with the last compiled variant's uniforms.
+      // Keep its binding on both variants. Low has no GLSL sampler or texture lookup.
+      shader.uniforms.uRoadDetail = { value: grain };
+    }
   };
 
   const bb = RENDER.barrierBrightness;
@@ -377,6 +435,7 @@ export function createStreetMaterials(
     ...DECAL,
   });
   const whiteMarkMat = new THREE.MeshBasicMaterial({
+    map: surfaceTheme === 'metro' || surfaceTheme === 'wangan' ? createStripeFinish(surfaceTheme) : null,
     color: glow(markSpec.rightEdgeHex, mbScaled),
     side: THREE.DoubleSide,
     ...DECAL,
@@ -445,12 +504,17 @@ export function createStreetMaterials(
   for (const mat of [roadMat, kerbMat, wallBodyMat, wallInnerMat]) {
     if (mat) mat.onBeforeRender = bindStreetSky;
   }
-  if (finish === 'coastal') {
+  if (detail || finish === 'coastal') {
     // The coastal sky contains bright cyan bands. Keep their road reflection below
     // the markings and headlight pools without changing any other track's sky fill.
     roadMat.onBeforeRender = function (renderer, scene) {
       bindStreetSky.call(this, renderer, scene);
-      this.envMapIntensity *= 0.70;
+      if (finish === 'coastal') this.envMapIntensity *= 0.70;
+      const enabled = !!detail && RENDER.gfxPreset === 'high';
+      if (detailed !== enabled) {
+        detailed = enabled;
+        this.needsUpdate = true;
+      }
     };
   }
 

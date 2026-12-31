@@ -24,6 +24,57 @@ function seeded(seed: number) {
   };
 }
 
+/** Linear RG slopes and B roughness. Wrap both the brushed streaks and their derivatives. */
+export function createRoadDetailTexture(seed: number, brush: number): THREE.DataTexture {
+  const size = 256;
+  const rnd = seeded(seed);
+  const height = new Float32Array(size * size);
+  const data = new Uint8Array(size * size * 4);
+  // A second, coarser grain survives minification in the chase camera. Elongate
+  // the concrete grain across the slab, blending through the tile boundaries.
+  const cols = brush ? 16 : 64;
+  const rows = 64;
+  const coarse = Float32Array.from({ length: cols * rows }, rnd);
+  for (let y = 0; y < size; y++) {
+    const v = y * rows / size;
+    const top = Math.floor(v) * cols;
+    const bottom = (top + cols) % coarse.length;
+    for (let x = 0; x < size; x++) {
+      const u = x * cols / size;
+      const left = Math.floor(u);
+      const right = (left + 1) % cols;
+      const a = THREE.MathUtils.lerp(coarse[top + left], coarse[top + right], u - left);
+      const b = THREE.MathUtils.lerp(coarse[bottom + left], coarse[bottom + right], u - left);
+      const cluster = THREE.MathUtils.lerp(a, b, v - Math.floor(v));
+      height[y * size + x] = THREE.MathUtils.lerp(rnd(), cluster, 0.55 + 0.35 * brush);
+    }
+  }
+
+  for (let y = 0; y < size; y++) {
+    const row = y * size;
+    const prev = ((y + size - 1) % size) * size;
+    const next = ((y + 1) % size) * size;
+    for (let x = 0; x < size; x++) {
+      const i = row + x;
+      const dx = height[row + (x + size - 1) % size] - height[row + (x + 1) % size];
+      const dz = height[prev + x] - height[next + x];
+      data[4 * i] = Math.round(128 + 127 * dx);
+      data[4 * i + 1] = Math.round(128 + 127 * dz);
+      data[4 * i + 2] = Math.round(255 * height[i]);
+      data[4 * i + 3] = 255;
+    }
+  }
+
+  const map = new THREE.DataTexture(data, size, size);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  map.generateMipmaps = true;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
 /** Per-circuit wet-road shader reflection palettes & puddle roughness floors (sourced from circuitVisualThemes.ts). */
 export const WET_SURFACE_SPECS: Readonly<Record<RoadSurfaceTheme, WetSurfaceSpec>> = {
   cyber: CIRCUIT_VISUAL_THEMES.cyber.wet,
@@ -42,6 +93,27 @@ function makeRepeatTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
+}
+
+/** Short broken repairs with a feathered edge and a narrow, darker sealant core. */
+function drawTarRepairs(g: CanvasRenderingContext2D, rnd: () => number) {
+  for (let i = 0; i < 6; i++) {
+    let x = 70 + rnd() * 372, y = 12 + rnd() * 280;
+    const drift = (rnd() - 0.5) * 10;
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let j = 0; j < 14; j++) {
+      x = THREE.MathUtils.clamp(x + drift + (rnd() - 0.5) * 14, 5, 507);
+      y += 5 + rnd() * 10;
+      g.lineTo(x, y);
+    }
+    g.lineWidth = 5;
+    g.strokeStyle = 'rgba(18,22,26,0.25)';
+    g.stroke();
+    g.lineWidth = 1.8;
+    g.strokeStyle = 'rgba(14,17,19,0.64)';
+    g.stroke();
+  }
 }
 
 /** Generates a 512×512 tileable road surface texture tailored to one of the 8 circuit themes. */
@@ -79,155 +151,66 @@ export function createThemedRoadTexture(theme: RoadSurfaceTheme = 'cyber'): THRE
     return makeRepeatTexture(c);
   }
 
-  if (theme === 'touge') {
-    // Coarse dark mountain tarmac with granite grit, damp rainwater runoff streaks & mossy shoulder edge
+  if (theme === 'touge' || theme === 'dam') {
+    const ridge = theme === 'touge';
     g.fillStyle = vt.roadBaseHex;
     g.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 20000; i++) {
-      const v = 50 + Math.floor(rnd() * 34);
-      g.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-      g.fillRect(rnd() * 512, rnd() * 512, 1 + Math.floor(rnd() * 2), 1 + Math.floor(rnd() * 3));
-    }
-    // Weathered mountain tar-snake repair seams
-    g.strokeStyle = 'rgba(18, 20, 24, 0.34)';
-    g.lineWidth = 2.5;
-    for (let i = 0; i < 9; i++) {
-      let cx = 28 + rnd() * 456;
-      g.beginPath();
-      g.moveTo(cx, 0);
-      for (let s = 1; s <= 8; s++) {
-        cx += (rnd() - 0.5) * 24;
-        g.lineTo(cx, (s * 512) / 8);
-      }
-      g.stroke();
-    }
-    // Damp moss/pine-needle tinted outer shoulder grime
-    for (const edgeX of [0, 486]) {
-      g.fillStyle = 'rgba(32, 46, 36, 0.28)';
-      g.fillRect(edgeX, 0, 26, 512);
-    }
-    return makeRepeatTexture(c);
-  }
-
-  if (theme === 'dam') {
-    // Weathered damp slate-grey hydro mountain tarmac with longitudinal rainwater wash bands
-    g.fillStyle = vt.roadBaseHex;
-    g.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 17000; i++) {
-      const v = 64 + Math.floor(rnd() * 28);
-      g.fillStyle = `rgb(${v},${v + 3},${v + 7})`;
-      g.fillRect(rnd() * 512, rnd() * 512, 1, 2 + Math.floor(rnd() * 4));
-    }
-    for (let i = 0; i < 18; i++) {
-      const x = rnd() * 512;
-      const w = 18 + rnd() * 44;
-      g.fillStyle = i % 2 === 0 ? 'rgba(26, 32, 40, 0.08)' : 'rgba(148, 158, 170, 0.06)';
-      g.fillRect(x, 0, w, 512);
-    }
-    for (const y of [128, 384]) {
-      g.fillStyle = 'rgba(34, 40, 48, 0.24)';
-      g.fillRect(0, y, 512, 2);
-    }
-    return makeRepeatTexture(c);
-  }
-
-  if (theme === 'metro') {
-    // Smooth warm-charcoal metropolitan avenue asphalt with crisp utility trench seams
-    g.fillStyle = vt.roadBaseHex;
-    g.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 15000; i++) {
-      const v = 64 + Math.floor(rnd() * 22);
-      g.fillStyle = `rgb(${v + 2},${v + 1},${v + 3})`;
-      g.fillRect(rnd() * 512, rnd() * 512, 1, 1 + Math.floor(rnd() * 3));
-    }
-    // Clean resurfaced metro utility trench bands
-    for (let i = 0; i < 16; i++) {
+    // Feathered patches of darker binder or pale mineral bloom, wrapped at tile edges.
+    for (let i = 0; i < 64; i++) {
       const x = rnd() * 512, y = rnd() * 512;
-      const w = 32 + rnd() * 96, h = 24 + rnd() * 88;
-      g.fillStyle = i % 2 === 0 ? 'rgba(24, 24, 28, 0.045)' : 'rgba(162, 152, 134, 0.035)';
-      g.fillRect(x, y, w, h);
+      const w = 8 + rnd() * 60, h = 8 + rnd() * 48;
+      g.fillStyle = i % 3 ? 'rgba(20,26,31,0.021)' : 'rgba(220,216,187,0.030)';
+      for (let border = 0; border <= 18; border += 3) {
+        for (const dx of [-512, 0, 512]) for (const dy of [-512, 0, 512]) {
+          g.fillRect(x + dx - border, y + dy - border, w + border * 2, h + border * 2);
+        }
+      }
     }
-    // Subtle recessed utility cover frames near outer curb lanes
-    for (const [ux, uy] of [[52, 96], [442, 340]]) {
-      g.fillStyle = 'rgba(34, 38, 44, 0.36)';
-      g.fillRect(ux, uy, 22, 22);
-      g.fillStyle = 'rgba(116, 122, 132, 0.28)';
-      g.fillRect(ux + 3, uy + 3, 16, 16);
+    // Exposed granite chips on the ridge, fine pinholes in cast concrete at the dam.
+    for (let i = 0; i < 18000; i++) {
+      const v = ridge ? 39 + Math.floor(rnd() * 56) : 92 + Math.floor(rnd() * 42);
+      g.fillStyle = `rgb(${v},${v + 4},${v + 6})`;
+      g.fillRect(rnd() * 512, rnd() * 512, ridge && rnd() < 0.4 ? 2 : 1, 1 + Math.floor(rnd() * 2));
     }
+    if (ridge) drawTarRepairs(g, rnd);
     return makeRepeatTexture(c);
   }
 
-  if (theme === 'wangan') {
-    // Sleek dark high-speed Shuto expressway asphalt with smooth longitudinal rolling bands
-    g.fillStyle = vt.roadBaseHex;
-    g.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 14000; i++) {
-      const v = 54 + Math.floor(rnd() * 18);
-      g.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
-      g.fillRect(rnd() * 512, rnd() * 512, 1, 2 + Math.floor(rnd() * 5));
-    }
-    // Crisp dark high-speed lane polishing tracks
-    for (const lx of [76, 196, 316, 436]) {
-      g.fillStyle = 'rgba(18, 22, 28, 0.12)';
-      g.fillRect(lx - 20, 0, 40, 512);
-    }
-    for (const edgeX of [0, 496]) {
-      g.fillStyle = 'rgba(22, 26, 34, 0.22)';
-      g.fillRect(edgeX, 0, 16, 512);
-    }
-    return makeRepeatTexture(c);
-  }
-
-  if (theme === 'heritage') {
-    // Sunlit warm stone-grey aged Old-Town tarmac with warm sandstone aggregate & stone-edge gutter fade
+  if (theme === 'metro' || theme === 'wangan') {
+    // Keep only non-directional aggregate on world UVs. Repairs and polished
+    // bands follow the route via the longer wear map, including on bends.
+    const metro = theme === 'metro';
     g.fillStyle = vt.roadBaseHex;
     g.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 18000; i++) {
-      const v = 82 + Math.floor(rnd() * 30);
-      g.fillStyle = `rgb(${v + 4},${v + 1},${v - 5})`;
-      g.fillRect(rnd() * 512, rnd() * 512, 1 + Math.floor(rnd() * 2), 1 + Math.floor(rnd() * 3));
-    }
-    for (let i = 0; i < 20; i++) {
-      const x = rnd() * 512, y = rnd() * 512;
-      const w = 28 + rnd() * 110, h = 20 + rnd() * 75;
-      g.fillStyle = i % 2 === 0 ? 'rgba(148, 138, 120, 0.04)' : 'rgba(54, 48, 42, 0.04)';
-      g.fillRect(x, y, w, h);
-    }
-    // Warm dressed-granite border hint along outer 18 px
-    for (const edgeX of [0, 494]) {
-      g.fillStyle = 'rgba(164, 154, 138, 0.22)';
-      g.fillRect(edgeX, 0, 18, 512);
+      const v = metro ? 57 + Math.floor(rnd() * 54) : 54 + Math.floor(rnd() * 18);
+      g.fillStyle = metro ? `rgb(${v + 5},${v + 2},${v})` : `rgb(${v},${v + 4},${v + 11})`;
+      g.fillRect(rnd() * 512, rnd() * 512, 1, metro && rnd() < 0.4 ? 2 : 1);
     }
     return makeRepeatTexture(c);
   }
 
-  if (theme === 'industrial') {
-    // Dark basalt-grit foundry tarmac dusted with iron-ore ochre near shoulders & heavy oil/slag marks
+  if (theme === 'heritage' || theme === 'industrial') {
+    const canal = theme === 'heritage';
     g.fillStyle = vt.roadBaseHex;
     g.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 20000; i++) {
-      const v = 46 + Math.floor(rnd() * 28);
-      const rust = rnd() < 0.16;
-      g.fillStyle = rust ? `rgb(${v + 22},${v + 6},${v - 4})` : `rgb(${v},${v},${v + 2})`;
-      g.fillRect(rnd() * 512, rnd() * 512, 1 + Math.floor(rnd() * 2), 1 + Math.floor(rnd() * 3));
-    }
-    // Iron-ore dust bands hugging outer shoulders
-    for (const [ex, w] of [[0, 42], [470, 42], [42, 24], [446, 24]] as const) {
-      g.fillStyle = w > 30 ? 'rgba(128, 72, 42, 0.22)' : 'rgba(128, 72, 42, 0.10)';
-      g.fillRect(ex, 0, w, 512);
-    }
-    // Heavy tar & crack scars
-    g.strokeStyle = 'rgba(16, 14, 16, 0.36)';
-    g.lineWidth = 2.5;
-    for (let i = 0; i < 7; i++) {
-      let cx = 56 + rnd() * 400;
-      g.beginPath();
-      g.moveTo(cx, 0);
-      for (let s = 1; s <= 8; s++) {
-        cx += (rnd() - 0.5) * 26;
-        g.lineTo(cx, (s * 512) / 8);
+    // Soft clusters of sun-bleached binder or iron dust. Wrap the clusters
+    // across both tile edges instead of painting bands across the traffic lanes.
+    for (let i = 0; i < 52; i++) {
+      const x = rnd() * 512, y = rnd() * 512;
+      const w = 10 + rnd() * 68, h = 8 + rnd() * 44;
+      g.fillStyle = canal ? 'rgba(222,191,144,0.026)' : 'rgba(168,72,26,0.062)';
+      for (let j = 0; j < 190; j++) {
+        const px = (x + (rnd() + rnd() - 1) * w + 512) % 512;
+        const py = (y + (rnd() + rnd() - 1) * h + 512) % 512;
+        g.fillRect(px, py, 2 + rnd() * 7, 2 + rnd() * 4);
       }
-      g.stroke();
+    }
+    for (let i = 0; i < 19500; i++) {
+      const v = canal ? 72 + Math.floor(rnd() * 53) : 40 + Math.floor(rnd() * 52);
+      g.fillStyle = canal ? `rgb(${v + 12},${v + 3},${v - 9})`
+        : rnd() < 0.19 ? `rgb(${v + 46},${v + 8},${v - 14})` : `rgb(${v},${v},${v + 2})`;
+      g.fillRect(rnd() * 512, rnd() * 512, 1 + Math.floor(rnd() * 2), 1 + Math.floor(rnd() * 2));
     }
     return makeRepeatTexture(c);
   }
@@ -296,6 +279,10 @@ export function createThemedKerbTexture(theme: RoadSurfaceTheme = 'cyber'): THRE
     g.fillRect(88, 0, 40, h);
     g.fillStyle = '#3c453e';
     g.fillRect(86, 0, 4, h);
+    for (let i = 0; i < 600; i++) {
+      g.fillStyle = i % 3 ? 'rgba(39,55,32,0.34)' : 'rgba(148,147,78,0.32)';
+      g.fillRect(90 + rnd() * 36, rnd() * h, 1 + rnd() * 3, 1 + rnd() * 8);
+    }
     return makeRepeatTexture(c);
   }
 
@@ -454,8 +441,39 @@ export function createThemedKerbTexture(theme: RoadSurfaceTheme = 'cyber'): THRE
   return makeRepeatTexture(c);
 }
 
+// A 4 m repeat with half-metre setts. Draw both halves of each staggered
+// edge block with the same colour and bevel so adjacent tiles meet cleanly.
+function drawCanalPavers(g: CanvasRenderingContext2D, rnd: () => number) {
+  g.fillStyle = '#655e53';
+  g.fillRect(0, 0, 256, 256);
+  const tones = ['#a49b8c', '#968d7e', '#aba08e', '#938878', '#a9a091', '#9c9385'];
+  for (let row = 0; row < 16; row++) {
+    const y = row * 16;
+    for (let col = 0; col < 8; col++) {
+      const x = col * 32 + (row % 2) * 16;
+      const stone = tones[Math.floor(rnd() * tones.length)];
+      const chip = 1 + Math.floor(rnd() * 3);
+      for (let left = x; left >= -16; left -= 256) {
+        g.fillStyle = stone;
+        g.fillRect(left + 1, y + 1, 31, 15);
+        g.fillStyle = 'rgba(247,226,195,0.46)';
+        g.fillRect(left + 2, y + 1, 28, 1);
+        g.fillRect(left + 1, y + 2, 1, 12);
+        g.fillStyle = 'rgba(42,37,32,0.32)';
+        g.fillRect(left + 1, y + 15, 31, 1);
+        g.fillRect(left + 31, y + 2, 1, 13);
+        g.fillRect(left + 1, y + 1, chip, 1);
+      }
+    }
+  }
+  for (let i = 0; i < 3800; i++) {
+    g.fillStyle = i % 2 ? 'rgba(255,239,215,0.24)' : 'rgba(54,48,40,0.22)';
+    g.fillRect(rnd() * 256, rnd() * 256, 1, 1);
+  }
+}
+
 /** Generates a 256×256 procedural texture for a per-edge visual road surface overlay. */
-export function createOverlayTexture(kind: EdgeSurfaceOverlay): THREE.CanvasTexture {
+export function createOverlayTexture(kind: EdgeSurfaceOverlay, theme?: RoadSurfaceTheme): THREE.CanvasTexture {
   const size = 256;
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -463,24 +481,7 @@ export function createOverlayTexture(kind: EdgeSurfaceOverlay): THREE.CanvasText
   const rnd = seeded(7717 + kind.length * 97 + kind.charCodeAt(0) * 31);
 
   if (kind === 'cobble') {
-    // Warm Japanese granite ishidatami sett pavers
-    g.fillStyle = '#7b7468';
-    g.fillRect(0, 0, size, size);
-    const tones = ['#a49b8c', '#968d7e', '#b0a797', '#8b8375', '#a9a091', '#9c9385'];
-    const rowH = 32;
-    const colW = 64;
-    for (let r = 0; r < size / rowH; r++) {
-      const shift = (r % 2) * (colW / 2);
-      for (let x = -colW; x < size + colW; x += colW) {
-        g.fillStyle = tones[(r * 5 + Math.abs(Math.floor((x + colW) / colW)) * 3) % tones.length];
-        g.fillRect(x + shift + 2, r * rowH + 2, colW - 4, rowH - 4);
-      }
-    }
-    for (let i = 0; i < 1800; i++) {
-      const v = 122 + Math.floor(rnd() * 48);
-      g.fillStyle = `rgba(${v},${v - 4},${v - 10},0.22)`;
-      g.fillRect(rnd() * size, rnd() * size, 2, 2);
-    }
+    drawCanalPavers(g, rnd);
   } else if (kind === 'tramRails') {
     // Dressed granite tramway bed inlaid with twin bright steel streetcar rails & dark flangeways
     g.fillStyle = '#756f65';
@@ -544,6 +545,25 @@ export function createOverlayTexture(kind: EdgeSurfaceOverlay): THREE.CanvasText
     for (let y = 0; y < size; y += 24) {
       g.fillStyle = (y / 24) % 2 === 0 ? '#544e48' : '#3d3936';
       g.fillRect(0, y, size, 20);
+    }
+    if (theme === 'industrial') {
+      // Steel service panels flanking the rail heads. Rust leaches from the bolts.
+      for (const x of [24, 92, 158, 224]) {
+        for (let y = 0; y < size; y += 64) {
+          g.fillStyle = '#25262a';
+          g.fillRect(x - 13, y, 26, 64);
+          g.fillStyle = '#575858';
+          g.fillRect(x - 12, y + 1, 24, 61);
+          for (const bolt of [x - 7, x + 7]) {
+            g.fillStyle = 'rgba(150,66,27,0.36)';
+            for (let i = 0; i < 8; i++) g.fillRect(bolt + rnd() * 8 - 4, y + 4, 2, 6 + rnd() * 25);
+            g.fillStyle = '#252324';
+            g.fillRect(bolt - 2, y + 4, 5, 5);
+            g.fillStyle = '#b0a99c';
+            g.fillRect(bolt - 1, y + 5, 3, 3);
+          }
+        }
+      }
     }
     for (const rx of [52, 184]) {
       g.fillStyle = '#202226';
