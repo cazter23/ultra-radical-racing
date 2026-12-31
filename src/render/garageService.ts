@@ -6,6 +6,9 @@ import { meetCars } from './meetCars';
 import { amber, ice, ink, red, silver, steel, warm, type Kit } from './meetKit';
 
 export function lift(kit:Kit){
+  engineStand(kit);
+  weldingCart(kit);
+  extraction(kit);
   const {box,rod,tube,pool,label,node}=kit.frame(kit.root,4.4,0,-10.65,-.39);
   const models=['strada-evo','kanjo-r'].map(carId=>{
     const {car,mods,paint}=resolveLoadout({carId,slots:{paint:'paint:graphite'}});
@@ -162,4 +165,106 @@ export function electronics(kit:Kit){
     box(5.68+i*.168,.66+j*1.13,.683,.048,.075,.015,0x394252,0,0,0,-.44);
   }
   pool(0,.55,18,2.9);
+}
+
+function engineStand(kit:Kit){
+  const {box,tube,rod,taper,ring,pool}=kit.frame(kit.root,1.56,0,-9.62,-.48);
+  const half=Math.PI/2;
+  for(const s of [-1,1]){
+    box(.34*s,.154,0,.074,.086,1.02,red);
+    for(const d of [-1,1]){
+      tube(.34*s,.059,d*.44,.118,.061,.118,ink,0,0,0,half);
+      box(.34*s,.112,d*.44,.072,.046,.095,steel);
+    }
+    rod([.34*s,.17,-.34],[0,.62,-.435],.051,red,0,true);
+  }
+  box(0,.15,-.36,.68,.09,.09,red);
+  rod([0,.17,-.36],[0,.91,-.49],.099,red,0,true);
+  tube(0,.896,-.415,.154,.37,.154,steel,0,half);
+  rod([-.25,.895,-.608],[.25,.895,-.608],.032,silver);
+  box(0,.904,-.289,.34,.32,.075,ink);
+  box(0,.87,.07,.426,.388,.67,silver);
+  box(0,.635,.09,.34,.092,.53,0x535964);
+  box(0,1.061,.07,.47,.11,.71,0xd1d7da);
+  for(const s of [-1,1]){
+    box(.119*s,1.145,.07,.175,.078,.696,0x282a33);
+    box(.119*s,1.187,.07,.044,.009,.642,0xff7138);
+  }
+  for(let i=0;i<4;i++){
+    const z=-.177+i*.162;
+    rod([.19,1.023,z],[.319,1.07,z],.086,silver);
+    taper([.319,1.07,z],[.349,1.232,z],.04,.062,silver);
+    tube(.349,1.233,z,.096,.005,.096,ink);
+    rod([-.201,1.009,z],[-.327,.963,z],.059,0xb58754);
+    rod([-.327,.963,z],[-.33,.74,z],.059,0xb58754);
+    rod([-.33,.74,z],[-.261,.598,.16+z*.25],.058,steel);
+    if(!kit.low){
+      ring(.349,1.235,z,.132,.132,.05,silver,0,half);
+      tube(0,1.144,z,.061,.09,.061,steel);
+      box(.219,.854,z,.025,.297,.032,0x535964);
+    }
+  }
+  rod([-.26,.599,.09],[-.26,.599,.37],.096,steel);
+  for(const y of [.773,1.028]){
+    tube(0,y,.432,.178,.066,.178,ink,0,half);
+    tube(0,y,.472,.1,.029,.1,steel,0,half);
+    tube(0,y,.492,.04,.02,.04,silver,0,half);
+  }
+  for(const s of [-1,1])box(s*.085,.9,.438,.018,.258,.039,ink);
+  pool(0,0,1.6,1.92);
+}
+
+function weldingCart(kit:Kit){
+  const {box,tube,rod,ring,ball,label,pool}=kit.frame(kit.root,7.45,0,-8.08,-.74);
+  const half=Math.PI/2, brass=0xb58754;
+  box(0,.153,0,.61,.07,1.02,steel);
+  for(const s of [-1,1]){
+    tube(s*.28,.1,-.36,.2,.06,.2,ink,0,0,0,half);
+    tube(s*.22,.063,.404,.126,.054,.126,ink,0,0,0,half);
+    rod([s*.26,.17,-.09],[s*.26,1,-.17],.037,steel);
+  }
+  rod([-.26,1,-.17],[.26,1,-.17],.04,ink);
+  tube(0,.77,-.336,.266,1.17,.266,0x305b51);
+  ball(0,1.353,-.336,.265,.2,.265,0x305b51);
+  tube(0,1.46,-.336,.084,.118,.084,brass);
+  tube(0,1.54,-.336,.14,.033,.14,red);
+  rod([-.1,1.481,-.3],[.1,1.481,-.3],.05,brass);
+  for(const s of [-1,1]){
+    tube(.082*s,1.494,-.269,.116,.052,.116,brass,0,half);
+    tube(.082*s,1.494,-.237,.094,.014,.094,warm,0,half);
+    ring(.082*s,1.494,-.23,.126,.126,.038,brass);
+    if(!kit.low)rod([.082*s,1.494,-.225],[.102*s,1.521,-.225],.008,ink);
+  }
+  tube(0,.92,-.336,.28,.056,.28,steel);
+  box(0,.474,.163,.51,.56,.564,0x215682);
+  box(0,.595,.453,.49,.267,.09,0x282a33,0,-.28);
+  label('MIG  210',0,.361,.451,.364,.091);
+  for(const x of [-.14,0,.14])tube(x,.59,.502,.082,.061,.082,silver,0,half);
+  box(0,.789,.18,.269,.065,.273,ink);
+  box(0,.897,.223,.305,.288,.224,0x282a33,0,-.17);
+  box(0,.92,.337,.217,.098,.029,0x295b62,0,-.17);
+  rod([-.222,.718,.114],[-.386,.718,.114],.038,steel);
+  for(let i=0;i<(kit.low?1:4);i++)ring(-.293-.024*i,.491,.114,.551,.551,.105,ink,0,0,half);
+  rod([-.345,.429,.322],[-.315,.294,.446],.026,ink);
+  box(-.315,.289,.448,.051,.144,.045,silver,0,.38);
+  pool(0,0,1.54,1.89);
+}
+
+function extraction(kit:Kit){
+  const {rod,tube,box}=kit.frame(kit.root,8.92,0,-11.87);
+  box(.115,3.42,0,.6,.82,.41,steel);
+  rod([0,3.75,0],[-1.8,3.42,.43],.09,steel,0,true);
+  rod([0,3.42,0],[-1.8,3.42,.43],.1,amber,0,true);
+  const segments=kit.low?12:30;
+  const path=(t:number):[number,number,number]=>[
+    -1.8-.36*Math.sin(t*6)-.43*t,3.37-3.12*t,.43+1.54*t*t,
+  ];
+  rod([0,3.23,0],path(0),.195,ink);
+  for(let i=0;i<segments;i++){
+    rod(path(i/segments),path((i+1.03)/segments),.184,0x12141b);
+    if(!kit.low)rod(path(i/segments),path((i+.24)/segments),.203,0x48515a);
+  }
+  const [x,y,z]=path(1);
+  tube(x,y,z+.074,.244,.21,.244,red,0,Math.PI/2);
+  tube(x,y,z+.181,.195,.012,.195,ink,0,Math.PI/2);
 }

@@ -1,9 +1,131 @@
 import * as T from 'three';
-import { amber, ice, ink, red, silver, steel, warm, type Kit } from './meetKit';
+import { canvasMap, amber, ice, ink, red, silver, steel, warm, type Kit } from './meetKit';
 import { distantCar } from './meetLineup';
 import { meetCars } from './meetCars';
 import { CREWS } from '../car/crews';
 import { seeded } from './city';
+
+function harbour(day:boolean){
+  return canvasMap(1024,256,c=>{
+    const rand=seeded(709);
+    const sky=c.createLinearGradient(0,0,0,256);
+    sky.addColorStop(0,day?'#699cc9':'#080f23');
+    sky.addColorStop(.59,day?'#bddbf0':'#223f60');
+    sky.addColorStop(.86,day?'#ffeed3':'#866060');
+    sky.addColorStop(1,day?'#a3c0d0':'#293b54');
+    c.fillStyle=sky;
+    c.fillRect(0,0,1024,256);
+    for(let i=0;i<48;i++){
+      const x=rand()*1024,y=52+rand()*171;
+      c.save(); c.translate(x,y); c.scale(1,.115);
+      const cloud=c.createRadialGradient(0,0,0,0,0,64+rand()*89);
+      cloud.addColorStop(0,day?'#ffffff70':'#ffb49722');
+      cloud.addColorStop(1,'#ffffff00');
+      c.fillStyle=cloud;
+      c.fillRect(-160,-160,320,320);
+      c.restore();
+    }
+    for(let layer=0;layer<3;layer++){
+      const tint=(day?['#a5bac6','#8095a7','#576f82']:['#444763','#2c354f','#17273b'])[layer];
+      for(let x=0;x<1024;){
+        const w=6+Math.floor(rand()*25);
+        const h=7+Math.floor(rand()*(58-layer*15)*(x>540&&x<802?.42:1));
+        c.fillStyle=tint;
+        c.fillRect(x,245-h,w,h);
+        c.fillRect(x+3,242-h,w*.4,4);
+        for(let u=x+2;u<x+w-2;u+=4)for(let v=248-h;v<241;v+=5){
+          if(rand()>.32)continue;
+          c.fillStyle=day?'#d9f0ff77':rand()>.34?'#ffc889':'#8ef2cf';
+          c.fillRect(u,v,2,2);
+        }
+        x+=w+1+Math.floor(rand()*4);
+      }
+    }
+    c.fillStyle=day?'#8daec2':'#192d43';
+    c.fillRect(0,244,1024,12);
+    for(let i=0;i<210;i++){
+      c.fillStyle=i%3?'#bfe4ff39':'#ffb05a69';
+      c.fillRect(rand()*1024,244+rand()*12,2+rand()*10,1);
+    }
+    // Keep the deck and both tower heads in the narrow view below the expressway.
+    const bridge=day?'#415b73':'#101b2b';
+    c.fillStyle=bridge; c.fillRect(436,233,483,4);
+    for(const x of [594,755]){
+      for(const s of [-1,1]){
+        c.fillStyle=bridge; c.fillRect(x+5*s-2,208,4,39);
+        c.fillStyle=day?'#c42622':'#ff3628';
+        c.shadowColor='#ff2516'; c.shadowBlur=day?0:6;
+        c.fillRect(x+5*s-1.5,205,3,3);
+        c.shadowBlur=0;
+      }
+      c.fillStyle=bridge;
+      for(const y of [210,219,228])c.fillRect(x-6,y,12,3);
+    }
+    c.strokeStyle=day?'#4e6674':'#ffe6b3';
+    for(const x of [433,594,755]){
+      c.lineWidth=1.6;
+      c.beginPath(); c.moveTo(x,210);
+      c.quadraticCurveTo(x+80.5,248,x+161,210); c.stroke();
+      for(let j=1;j<20;j++){
+        const t=j/20,u=x+161*t;
+        c.fillStyle=day?'#445e75':'#f6dcc683';
+        c.fillRect(u,210+76*t*(1-t),1,23-76*t*(1-t));
+        if(!day){
+          c.fillStyle=j%3?'#ffe4a1':'#ff7138';
+          c.fillRect(u,232,2,2);
+        }
+      }
+    }
+  });
+}
+
+function curtains(kit:Kit){
+  const material=new T.MeshStandardMaterial({
+    transparent:true, opacity:.18, roughness:.25, depthWrite:false,
+    color:0xbcdbdf, side:T.DoubleSide, forceSinglePass:true,
+  });
+  const strip=new T.PlaneGeometry(.341,.49).translate(0,-.245,0);
+  const strips=new T.InstancedMesh(strip,material,21);
+  const pose=new T.Object3D();
+  const sway=(t:number)=>{
+    for(let i=0;i<strips.count;i++){
+      pose.position.set(-7.8+i*.318,2.695,9.52+(i%2)*.019);
+      pose.rotation.set(.087+.074*Math.sin(t*1.37+i*.38),.046*Math.sin(i*2),0);
+      pose.scale.y=.95+.05*Math.sin(i*3.7);
+      pose.updateMatrix();
+      strips.setMatrixAt(i,pose.matrix);
+    }
+    strips.instanceMatrix.needsUpdate=true;
+  };
+  sway(0);
+  strips.frustumCulled=false;
+  kit.root.add(strips);
+  kit.ticks.push(sway);
+}
+
+function apron(kit:Kit){
+  const {pool,box}=kit.frame();
+  const rand=seeded(708);
+  for(const x of [-7.57,-4.57,-1.57]){
+    box(x,3.08,9.75,.79,.18,.31,steel);
+    box(x,2.98,9.78,.69,.044,.24,amber,1.64);
+    pool(x,11.44,3.4,5.8,amber,.016);
+    if(!kit.low)for(let i=0;i<13;i++){
+      pool(x+rand()*1.18-.59,10.2+rand()*4.5,.046+rand()*.096,.48+rand()*2.75,amber,.018);
+    }
+  }
+  for(let i=-5;i<=3;i++){
+    box(i*8,4.49,22.31,4.67,.052,.054,i%3?warm:red,1.54);
+    pool(i*8,17.3,.32,5.72,i%3?amber:red,.018);
+  }
+  if(kit.low)return;
+  // A single emissive strip pulses under the soffit without a dynamic point light.
+  const glow=kit.frame(kit.root,-4.6,2.717,9.31,0,true);
+  glow.box(0,0,0,6.58,.034,.036,amber,1.33);
+  kit.ticks.push(t=>{
+    glow.node.scale.y=.97+.033*Math.sin(t*15)-.27*Math.max(0,Math.cos(t*2.2))**64;
+  });
+}
 
 export function exit(kit:Kit){
   const {box,rod,ring,tube,label,pool}=kit.frame();
@@ -42,9 +164,15 @@ export function exit(kit:Kit){
   kit.ticks.push(t=>fan.node.rotation.z=t*1.48);
   // A shallow exterior set, separate from the menu stage.
   box(-5,-.115,25,87,.216,31,0x162333);
-  const sky=new T.MeshBasicMaterial({color:0x182639});
-  const horizon=new T.Mesh(new T.BoxGeometry(142,26,.4),sky);
-  horizon.position.set(-5,12,38);kit.root.add(horizon);
+  const nightSky=harbour(false),daySky=harbour(true);
+  const sky=new T.MeshBasicMaterial({map:nightSky});
+  const horizon=new T.Mesh(new T.PlaneGeometry(96,24),sky);
+  horizon.name='Shinkai horizon';
+  horizon.rotation.y=Math.PI;
+  horizon.position.set(-5,11,38);
+  kit.root.add(horizon);
+  if(!kit.low)curtains(kit);
+  apron(kit);
   for(let j=-4;j<=4;j++){
     const x=j*3.48;
     box(x,.011,14,.086,.013,5.8,0xa6b2ad);
@@ -73,6 +201,7 @@ export function exit(kit:Kit){
   }
   for(let i=0;i<24;i++){
     const x=-43+i*3.5,h=6+rand()*12;
+    if(x>-30 && x<1)continue;
     box(x,h/2,34,3.46,h,4,0x374961);
     for(let j=0;j<13;j++)box(x+2*rand()-1,rand()*(h-.3),31.94,1,.21,.049,j%2?warm:ice,.3+rand());
   }
@@ -98,5 +227,18 @@ export function exit(kit:Kit){
       ripple.node.scale.setScalar(Math.max(.01,(phase-.68)*3));
     });
   }
-  return (day:boolean)=>sky.color.setHex(day?0xadcbdc:0x203652);
+  return {
+    daylight(day:boolean){
+      const next=day?daySky:nightSky;
+      if(sky.map===next)return;
+      sky.map=next;
+      sky.needsUpdate=true;
+    },
+    dispose(){
+      // Both maps belong to the exit. Unbind first so disposeScene only frees the material.
+      sky.map=null;
+      nightSky.dispose();
+      daySky.dispose();
+    },
+  };
 }

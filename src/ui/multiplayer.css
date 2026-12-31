@@ -145,8 +145,9 @@
 #shell.mp-hub .list .mp-mode-btn:is(:focus,.print-active) {
   transform: scale(1.035);
   filter: none;
-  outline: .45vh solid var(--signal-yellow);
+  outline: .45vh solid var(--electric-blue);
   outline-offset: .55vh;
+  box-shadow: 0 1vh 2.6vh rgba(44, 230, 255, 0.24);
 }
 #shell.mp-hub .list button:focus::before { content: none }
 .duel-print { display: block; position: relative; overflow: hidden; background: var(--ink) }

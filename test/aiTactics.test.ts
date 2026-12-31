@@ -174,6 +174,18 @@ describe('competitive nitro decisions and reset', () => {
     rig.setBend(false); rig.car.fwdSpeed = 36;
     expect(rig.tick().nitro).toBe(true);
   });
+  it('boosts on an opening bend only when there is runway beyond the exit', () => {
+    const exit = decisionRig();
+    const route = (exit.driver as unknown as { track: NetworkRoute }).track;
+    route.curvatureAt = s => s < 98 ? 0.008 : 0;
+    exit.car.fwdSpeed = 52;
+    exit.car.slip = 0.15;
+    expect(exit.tick().nitro).toBe(false);
+    exit.car.slip = 0.08;
+    expect(exit.tick().nitro).toBe(true);
+    route.curvatureAt = s => s < 98 ? 0.008 : s >= 106 ? -0.065 : 0;
+    expect(exit.tick().nitro).toBe(false);
+  });
   it('keeps the same-lane safety veto and ignores vehicles on another deck', () => {
     const rig = decisionRig(); const blocker = rig.opponent(100, -3.6, 60);
     expect(rig.tick().nitro).toBe(false);

@@ -15,19 +15,26 @@ export function tread(kit:Kit){
       const k=row*4+i,x=(i-1.5)*1.14,n=[5,6,12,10,5,7][k%6];
       const finish=[0xb58754,0xd1d7da,0x535964,0xfaf8eb,0x282a33][k%5];
       box(x,y,.15,.25,.44,.2,steel);
-      tube(x,y,.25,.715,.21,.715,0x181d29,0,half);
-      ring(x,y,.37,.741,.741,.4,finish);
-      if(!kit.low)ring(x,y,.403,.704,.704,.17,silver);
+      tube(x,y,.19,.705,.154,.705,0x11141c,0,half);
+      ring(x,y,.392,.741,.741,.41,finish);
+      if(!kit.low){
+        ring(x,y,.311,.731,.731,.43,0x282a33);
+        ring(x,y,.43,.728,.728,.124,silver);
+        ring(x,y,.416,.685,.685,.124,finish);
+      }
       for(let j=0;j<n;j++){
         const a=j*2*Math.PI/n;
-        const px=x+.194*Math.sin(a),py=y+.194*Math.cos(a);
-        box(px,py,.387,k%6===4?.095:.047,.312,.048,finish,0,0,0,-a+(k%6===3?.33:0));
-        if(!kit.low&&(k%6===2||k%6===5))box(px,py,.391,.025,.308,.035,finish,0,0,0,-a-.29);
+        const spoke=(sweep:number,width:number)=>rod(
+          [x+.052*Math.sin(a),y+.052*Math.cos(a),.312],
+          [x+.316*Math.sin(a+sweep),y+.316*Math.cos(a+sweep),.399],
+          width,finish,0,true);
+        spoke(k%6===3?.33:0,k%6===4?.077:.042);
+        if(!kit.low&&(k%6===2||k%6===5))spoke(-.23,.023);
       }
-      tube(x,y,.416,.165,.08,.165,finish,0,half);
-      tube(x,y,.46,.084,.02,.084,ink,0,half);
+      tube(x,y,.313,.165,.087,.165,finish,0,half);
+      tube(x,y,.36,.084,.019,.084,ink,0,half);
       if(!kit.low){
-        for(let j=0;j<5;j++)tube(x+.061*Math.sin(j*1.257),y+.061*Math.cos(j*1.257),.465,.022,.02,.022,silver,0,half);
+        for(let j=0;j<5;j++)tube(x+.061*Math.sin(j*1.257),y+.061*Math.cos(j*1.257),.36,.022,.02,.022,silver,0,half);
         box(x+.21,y-.23,.436,.02,.042,.036,ink);
       }
       label('T7   /   '+(101+k)+'   R'+(18+row),x,y-.406,.423,.46,.095,'#ebdfce','#231c19');
@@ -58,9 +65,42 @@ export function tread(kit:Kit){
     box(x+.139,1.38,.28,.121,.26,.104,red);
   }
   label('KORU    /    COILOVER',5.27,3.19,.184,2.04,.26,'#9b2825');
+  brakes(kit);
+  for(const [side,z,y,text,bg] of [
+    [-1,-5.42,3.72,'TREAD 7    /    AOMI','#7a3223'],
+    [1,-6.71,3.72,'VOLTIDE   電装','#174353'],
+    [1,5.98,3.9,'KORU WORKS','#903829'],
+  ] as const){
+    const banner=kit.frame(kit.root,side*8.93,y,z,-side*half);
+    banner.box(0,0,0,2.94,.526,.043,ink);
+    banner.label(text,0,0,.026,2.84,.456,bg,'#fff1d5');
+  }
   inventory(kit);
   for(let j=0;j<4;j++)tyre(f,5.5,.16+j*.29,.63);
   f.pool(0,0,17,3);
+}
+
+function brakes(kit:Kit){
+  const {tube,box,ring,label}=kit.frame(kit.root,-8.958,0,-7.23,half);
+  box(0,2.24,0,1.76,1.95,.156,ink);
+  label('KORU / BRAKE SPEC',0,3.047,.084,1.62,.233,'#962e22');
+  for(let i=0;i<4;i++){
+    const x=i%2?.412:-.412,y=i<2?2.52:1.73;
+    const color=[0xff7138,amber,red,silver][i];
+    tube(x,y,.15,.655,.118,.655,0x535964,0,half);
+    tube(x,y,.22,.638,.026,.638,silver,0,half);
+    tube(x,y,.245,.308,.066,.308,0x282a33,0,half);
+    ring(x,y,.282,.217,.217,.068,steel);
+    if(!kit.low)for(let j=0;j<16;j++){
+      const a=j*Math.PI/8;
+      box(x+.237*Math.sin(a),y+.237*Math.cos(a),.235,.012,.125,.006,ink,0,0,0,-a+.39);
+      tube(x+.27*Math.sin(a+.15),y+.27*Math.cos(a+.15),.236,.019,.007,.019,ink,0,half);
+    }
+    box(x+.235,y,.272,.165,.343,.097,color);
+    for(const s of [-1,1])for(const d of [-1,1]){
+      tube(x+.235+s*.042,y+d*.078,.328,.076,.043,.076,color,0,half);
+    }
+  }
 }
 
 function inventory(kit:Kit){

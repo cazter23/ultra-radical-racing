@@ -7,7 +7,7 @@ export interface SettingsInstrumentState {
   profile?: { cash: number; ownedCars: number; totalCars: number; activeCarName: string; fullscreen?: boolean };
 }
 
-const mint = '#65e5b1', signal = '#ff7138', coral = '#ff6875', ink = '#080f1d', ivory = '#fff1d5';
+const mint = '#2ce6ff', signal = '#ff396b', ink = '#080f1d', ivory = '#fff1d5';
 const steel = '#465974', muted = '#b8b4a8';
 const repeat = (n: number, draw: (i: number) => string) => Array.from({ length: n }, (_, i) => draw(i)).join('');
 const escape = (v: string) => v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -59,14 +59,14 @@ function graphics({ settings: s, focusedKey: k, profile }: SettingsInstrumentSta
     // Fastback, rear fascia and staggered wheels.
     line('M161 173L232 127 318 123 361 151 395 162 398 184 309 216 165 214Z', ivory, 2, signal) +
     line('M184 162L234 132 306 129 279 161ZM294 160L316 130 351 151Z', steel, 2, ink) +
-    line('M304 176L393 158 395 185 309 216Z', ink, 1, '#ae392a') +
+    line('M304 176L393 158 395 185 309 216Z', ink, 1, '#9e1c47') +
     line('M161 173H307V215H161Z', ink, 2, '#1b2434') +
     line('M150 166H311L322 162M176 166v9M288 166v9', ink, 6) +
     repeat(2, i => `<ellipse cx="${i ? 376 : 324}" cy="${i ? 185 : 201}" rx="13" ry="21" fill="${ink}"/>
       <ellipse cx="${i ? 376 : 324}" cy="${i ? 185 : 201}" rx="7" ry="13" fill="${steel}" stroke="${ivory}"/>`) +
-    (s.bloom ? '<g opacity=".24">' + line('M164 185H218M252 185H305', coral, 23) +
+    (s.bloom ? '<g opacity=".24">' + line('M164 185H218M252 185H305', signal, 23) +
       line('M177 208h20M270 208h20', mint, 17) + '</g>' : '') +
-    line('M169 185H216M254 185H300', hot('bloom', coral), 8) +
+    line('M169 185H216M254 185H300', hot('bloom', signal), 8) +
     line('M172 184H213M257 184H297', ivory, 2) + label(234, 203, '07', ivory, 15, 'middle') +
     line('M177 208h20M270 208h20', mint, 5) +
     (s.drivingFx ? repeat(7, i => `<circle cx="${149 - 10 * i}" cy="${213 - i * 3}" r="${10 + i * 2}" fill="${ivory}" opacity=".13"/>` +
@@ -97,7 +97,7 @@ function audio({ settings: s, focusedKey: k }: SettingsInstrumentState) {
     box(383, 22, 195, 220, 'none', trace) + label(398, 46, 'MASTER BUS', trace) +
     line('M384 125H577M480 60V190') + `<g transform="translate(389 73)">${line(wave, trace, 2)}</g>` +
     label(481, 225, s.muted ? 'MUTED' : s.master + '% OUT', ivory, 20, 'middle') + '</g>' +
-    (s.muted ? box(175, 105, 250, 53, ink, coral) + label(300, 139, 'AUDIO MUTED', coral, 24, 'middle') : '');
+    (s.muted ? box(175, 105, 250, 53, ink, signal) + label(300, 139, 'AUDIO MUTED', signal, 24, 'middle') : '');
 }
 
 function hud({ settings: s, focusedKey: k }: SettingsInstrumentState) {
@@ -123,7 +123,7 @@ function rig({ settings: s, focusedKey: k }: SettingsInstrumentState) {
   const boost = !s.reducedMotion && s.speedFov !== 'off';
   const roll = !s.reducedMotion && s.driftCamera;
   const rings = s.reducedMotion ? 0 : { off: 0, low: 1, normal: 2, high: 3 }[s.cameraShake];
-  return grid + line(wedge(spread), k === 'fov' ? signal : mint, 2, '#13333a') +
+  return grid + line(wedge(spread), k === 'fov' ? signal : mint, 2, '#0e2c3f') +
     (boost ? `<g stroke-dasharray="6 5">${line(wedge(spread + (s.speedFov === 'full' ? 25 : 12)), signal, k === 'speedFov' ? 3 : 1.5)}</g>` : '') +
     label(470, 117, s.fov + '°', k === 'fov' ? signal : mint, 22) +
     (s.speedFx ? repeat(5, i => line(`M${230 + i * 11} ${94 + i * 14}h66`, k === 'speedFx' ? signal : steel, 2)) : '') +
@@ -141,7 +141,7 @@ function rig({ settings: s, focusedKey: k }: SettingsInstrumentState) {
 const profileKeys = ['playerName', 'exportSave', 'importSave', 'resetProg'];
 function general({ settings: s, focusedKey: k, profile: p }: SettingsInstrumentState) {
   if (profileKeys.includes(k)) {
-    const accent = k === 'resetProg' ? coral : signal;
+    const accent = k === 'resetProg' ? signal : mint;
     return ['Garage manifest', grid + box(28, 19, 544, 227, ink, accent) + box(28, 19, 544, 38, accent) +
       label(45, 44, 'BAY 07  /  DRIVER LICENCE', ink, 17) +
       label(551, 44, k === 'resetProg' ? 'WIPE' : 'URR', ink, 17, 'end') +
@@ -153,8 +153,8 @@ function general({ settings: s, focusedKey: k, profile: p }: SettingsInstrumentS
       label(48, 225, 'ACTIVE CAR', muted) + label(159, 225, p?.activeCarName || '—', ivory, 19)];
   }
   if (k === 'relayUrl') {
-    const url = s.relayUrl || 'AUTO EDGE';
-    return ['Relay topology', grid + repeat(2, i => `<g transform="translate(${142 + 205 * i} 112)">` +
+    const url = s.relayUrl || 'DEFAULT SERVER';
+    return ['Online link', grid + repeat(2, i => `<g transform="translate(${142 + 205 * i} 112)">` +
       line('M0 0H110M10 -7L0 0 10 7M100 -7L110 0 100 7', mint, 2) + '</g>') +
       ['THIS PC', 'RELAY', 'ONLINE ROOM'].map((name, i) => {
         const x = 95 + i * 205, c = i === 1 ? signal : mint;

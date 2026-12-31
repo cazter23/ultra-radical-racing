@@ -29,8 +29,8 @@ export const PAD_LABELS: Record<GamepadLayout, Record<KeyAction, string>> = {
   },
 };
 
-const MINT = '#65e5b1';
-const SIGNAL = '#ff7138';
+const MINT = '#2ce6ff';
+const SIGNAL = '#ff396b';
 const DARK = '#080f1d';
 const PRIMARY: readonly KeyAction[] = ['throttle', 'brake', 'steerLeft', 'steerRight', 'handbrake', 'nitro'];
 
@@ -105,7 +105,7 @@ export function renderKeyboardHighlight(bindings: KeyBindings, action: KeyAction
   const code = bindings[action];
   const key = keys.find(key => key.code === code);
   const highlight = key ? keycap(key, {
-    color: SIGNAL, fill: '#593027', ink: '#ffbc93', attributes: 'data-active="true"',
+    color: SIGNAL, fill: '#4a142a', ink: '#ff9db6', attributes: 'data-active="true"',
   }) : '';
   const keyLabel = formatKeyCode(code);
   const label = keyLabel.length > 30 ? `${keyLabel.slice(0, 29)}…` : keyLabel;
@@ -120,8 +120,8 @@ export function renderKeyboardSchematic(bindings: KeyBindings, activeAction: Key
     if (!action) return keycap(key);
     const primary = PRIMARY.includes(action);
     return keycap(key, {
-      color: primary ? MINT : '#639f8a',
-      fill: primary ? '#28594a' : '#1b3938',
+      color: primary ? MINT : '#4f9bb5',
+      fill: primary ? '#113f52' : '#112a3a',
       ink: MINT,
       attributes: `data-key-action="${action}"`,
     });

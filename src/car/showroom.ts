@@ -144,7 +144,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   const current = [...shots.title], from = [...current];
   let move = 0, carId = resolved.car.id;
   let dragging = false, dragId = -1, lastX = 0, lastY = 0;
-  let dragYaw = 0, targetDragYaw = 0, dragPitch = 0, targetDragPitch = 0;
+  let dragYaw = 0, targetDragYaw = 0, dragPitch = 0, targetDragPitch = 0, dragZoom = 0, targetDragZoom = 0;
   let prevFrame = performance.now();
   const targetShot = (s: Shot, f: GarageFocus) => (s === 'picker' || s === 'garage') ? garageShots[f] : shots[s];
   // Build the two neighbouring models in spare frames so first-time selection
@@ -309,9 +309,11 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     }
     shadowDirty = true;
     current[0] += dragYaw;
+    current[1] += dragZoom;
     current[2] += dragPitch;
     dragYaw = targetDragYaw = 0;
     dragPitch = targetDragPitch = 0;
+    dragZoom = targetDragZoom = 0;
     shot = next;
     syncLights();
     current.forEach((v, i) => from[i] = v);
@@ -319,12 +321,14 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   };
   const setFocus = (nextFocus: GarageFocus) => {
     wake();
-    const needsReset = focus !== nextFocus || Math.abs(targetDragYaw) > 0.001 || Math.abs(targetDragPitch) > 0.001;
+    const needsReset = focus !== nextFocus || Math.abs(targetDragYaw) > 0.001 || Math.abs(targetDragPitch) > 0.001 || Math.abs(targetDragZoom) > 0.001;
     if (!needsReset) return;
     current[0] += dragYaw;
+    current[1] += dragZoom;
     current[2] += dragPitch;
     dragYaw = targetDragYaw = 0;
     dragPitch = targetDragPitch = 0;
+    dragZoom = targetDragZoom = 0;
     focus = nextFocus;
     current.forEach((v, i) => from[i] = v);
     move = performance.now();
@@ -413,15 +417,26 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     install(selection);
     pending = undefined;
   }
+  const uiOrbitBlock = '.picker-panel, .cards, .primary, .garage-topbar, .work-order, footer, button, input';
   const onPointerDown = (e: PointerEvent) => {
     if (params || (shot !== 'garage' && shot !== 'picker') || e.button !== 0) return;
     const hit = e.target instanceof Element ? e.target : null;
-    if (hit?.closest('.picker-panel, .cards, .primary, .garage-topbar, footer, button, input')) return;
+    if (hit?.closest(uiOrbitBlock)) return;
     dragging = true;
     dragId = e.pointerId;
     lastX = e.clientX;
     lastY = e.clientY;
     document.body.style.cursor = 'grabbing';
+  };
+  const onWheel = (e: WheelEvent) => {
+    if (params || paused || (shot !== 'garage' && shot !== 'picker')) return;
+    const hit = e.target instanceof Element ? e.target : null;
+    if (hit?.closest(uiOrbitBlock)) return;
+    const step = e.deltaMode === 1 ? e.deltaY * 24 : e.deltaMode === 2 ? e.deltaY * 240 : e.deltaY;
+    if (step === 0) return;
+    e.preventDefault();
+    wake();
+    targetDragZoom = THREE.MathUtils.clamp(targetDragZoom + step * 0.0045, -2.2, 1.55);
   };
   const onPointerMove = (e: PointerEvent) => {
     if (!dragging || e.pointerId !== dragId) return;
@@ -444,6 +459,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   window.addEventListener('pointerup', stopDrag);
   window.addEventListener('pointercancel', stopDrag);
   window.addEventListener('blur', stopDrag);
+  window.addEventListener('wheel', onWheel, { passive: false });
 
   let angle = 0.88, last = performance.now(), raf = 0, garageReflTick = 0;
   const frame = (now: number) => {
@@ -472,6 +488,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     const damp = 1 - Math.exp(-14 * frameDt);
     dragYaw = THREE.MathUtils.lerp(dragYaw, targetDragYaw, damp);
     dragPitch = THREE.MathUtils.lerp(dragPitch, targetDragPitch, damp);
+    dragZoom = THREE.MathUtils.lerp(dragZoom, targetDragZoom, damp);
     const idle = !params && !reduced.matches && (shot === 'home' || shot === 'title') && now - idleSince >= 8000;
     setIdle(idle);
     if (params) {
@@ -493,7 +510,10 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
       const inGarage = !meeting;
       angle = yaw + current[0] + (inGarage ? dragYaw : 0) + drift * .088 * Math.sin(phase);
       const aspectScale = inGarage ? Math.min(1.22, Math.max(1, 16 / 9 / camera.aspect)) : Math.max(1, 16 / 9 / camera.aspect);
-      distance = (current[1] - drift * .21 * Math.sin(phase * 2)) * aspectScale;
+      const baseDistance = (current[1] - drift * .21 * Math.sin(phase * 2)) * aspectScale;
+      distance = inGarage
+        ? THREE.MathUtils.clamp((current[1] + dragZoom) * aspectScale, 3.4, Math.max(7.85, baseDistance))
+        : baseDistance;
       const camY = inGarage
         ? THREE.MathUtils.clamp(origin.y + current[2] + dragPitch, 0.42, 3.6)
         : origin.y + current[2] + drift * .135 * Math.cos(phase);
@@ -584,6 +604,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     window.removeEventListener('pointerup', stopDrag);
     window.removeEventListener('pointercancel', stopDrag);
     window.removeEventListener('blur', stopDrag);
+    window.removeEventListener('wheel', onWheel);
     document.body.style.cursor = '';
     if (hint) hint.innerHTML = oldHint;
     if (warmDelay) window.clearTimeout(warmDelay);

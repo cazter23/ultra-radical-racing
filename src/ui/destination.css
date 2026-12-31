@@ -1,5 +1,5 @@
 /* C1 event print and road atlas */
-#shell.destination, #shell.poster { --mint:#40f2dc; --orange:#ffab48; background:#061624 }
+#shell.destination, #shell.poster { --mint: var(--electric-blue, #2ce6ff); --orange: var(--hot-pink, #ff396b); background:#061624 }
 #shell article.atlas, #shell.poster article.poster-stage { padding:0; overflow:hidden; display:block; isolation:isolate }
 .atlas-feature, .poster-stage { position:absolute; inset:0; background:#0a2230 center / cover no-repeat }
 .atlas-feature::before, .poster-stage::before {
@@ -33,6 +33,10 @@
 #shell.poster article.poster-stage { inset:0 }
 .race-print { position:absolute; inset:0; width:100%; height:100%; z-index:-1 }
 .poster-stage::before { background:linear-gradient(90deg,#040b16eb,transparent 60%),linear-gradient(0deg,#040d1b 1%,#040d1bea 20%,transparent 42%,transparent 80%,#040d1b95) }
+/* Keep the reflected roadster visible down to the lineup. */
+.poster-stage[data-course="c7-sakuragi-canal"]::before {
+  background:linear-gradient(90deg,#040b16eb,transparent 60%),linear-gradient(0deg,#040d1b 1%,#040d1bea 19%,transparent 33%,transparent 80%,#040d1b95);
+}
 .poster-top { position:absolute; top:4vh; left:5vw; width:90vw; display:flex; align-items:center; gap:1.4vw; letter-spacing:.09em; font-size:var(--small) }
 .poster-top b { margin-left:auto; color:#fff; text-shadow:1px 1px 3px #001 }
 .poster-stage .event-type { position:absolute; left:5vw; top:19vh; font-size:min(18vh,11.3vw) }

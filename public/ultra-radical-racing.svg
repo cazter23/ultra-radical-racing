@@ -1,24 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 465 204" fill-rule="evenodd">
   <title>Ultra Radical Racing</title>
   <defs>
-    <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="52%" stop-color="#d6ecff"/>
-      <stop offset="100%" stop-color="#9ec2dd"/>
+    <linearGradient id="ivory" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff9ec"/>
+      <stop offset="68%" stop-color="#fff1d5"/>
+      <stop offset="100%" stop-color="#e4d6bd"/>
     </linearGradient>
     <linearGradient id="electric" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#a8fbff"/>
-      <stop offset="48%" stop-color="#00e5ff"/>
-      <stop offset="100%" stop-color="#00a2d4"/>
+      <stop offset="0%" stop-color="#8cf4ff"/>
+      <stop offset="52%" stop-color="#1ee2ff"/>
+      <stop offset="100%" stop-color="#00b0e8"/>
     </linearGradient>
-    <linearGradient id="laser" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#ff246a"/>
-      <stop offset="45%" stop-color="#00e5ff"/>
-      <stop offset="100%" stop-color="#00e5ff" stop-opacity="0"/>
-    </linearGradient>
-    <filter id="glow" x="-12%" y="-16%" width="124%" height="136%">
-      <feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#040a14" flood-opacity="0.85"/>
-    </filter>
+    <pattern id="halftone" width="6" height="6" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="1.25" fill="#07101c" fill-opacity="0.24"/>
+    </pattern>
     <path id="r" d="M0 60V0H45L55 10V31L44 41L57 60H34L19 35V60ZM19 15V28H33L36 25V18L33 15Z"/>
     <path id="a" d="M0 60 15 0H51L65 60H44L42 50H22L20 60ZM25 36H39L34 14H30Z"/>
     <path id="l" d="M0 0H20V43H47V60H0Z"/>
@@ -40,18 +35,37 @@
       <use href="#a" x="262"/>
       <use href="#l" x="328"/>
     </g>
+    <mask id="rad-mask">
+      <use href="#radical" fill="#ffffff" transform="translate(0 65) scale(1 1.12)"/>
+    </mask>
   </defs>
-  <g transform="translate(64 12) skewX(-14)" filter="url(#glow)">
-    <use href="#ultra" fill="url(#chrome)" transform="translate(46 2) scale(1.16 1)"/>
-    <use href="#radical" fill="url(#electric)" transform="translate(0 65) scale(1 1.12)"/>
-    <path fill="url(#laser)" d="M-8 136H408L405 140H-11Z"/>
-    <path fill="#070e18" fill-opacity="0.88" stroke="#00e5ff" stroke-width="1.5" d="M62 146H396L378 184H48Z"/>
-    <path fill="#ff246a" d="M62 146H74L58 184H48Z"/>
-    <g fill="#f2f6fc" transform="translate(115 152) scale(.67 .43)">
+  <g transform="translate(64 12) skewX(-14)">
+    <!-- Hard comic-print ink offset shadows -->
+    <use href="#ultra" fill="#07101c" transform="translate(52 8) scale(1.16 1)"/>
+    <use href="#radical" fill="#07101c" transform="translate(7 71) scale(1 1.12)"/>
+    <path fill="#07101c" d="M65 151H400L382 189H51Z"/>
+    <!-- Hot coral-pink print misregistration edge behind RADICAL -->
+    <use href="#radical" fill="#ff396b" transform="translate(3.5 68) scale(1 1.12)"/>
+    <!-- Primary letterforms -->
+    <use href="#ultra" fill="url(#ivory)" stroke="#07101c" stroke-width="2.6" stroke-linejoin="miter" paint-order="stroke fill" transform="translate(46 2) scale(1.16 1)"/>
+    <use href="#radical" fill="url(#electric)" stroke="#07101c" stroke-width="2.6" stroke-linejoin="miter" paint-order="stroke fill" transform="translate(0 65) scale(1 1.12)"/>
+    <!-- Lower halftone dot band clipped cleanly inside RADICAL -->
+    <rect x="-4" y="103" width="386" height="31" fill="url(#halftone)" mask="url(#rad-mask)"/>
+    <!-- Coral-pink speed slash + ivory registration notch -->
+    <path fill="#07101c" d="M-8 138H388L385 143H-11Z"/>
+    <path fill="#ff396b" d="M-10 135.5H386L383 140.5H-13Z"/>
+    <path fill="#fff1d5" d="M393 135.5H408L405 140.5H390Z"/>
+    <!-- Solid midnight-ink RACING plate with checkered coral-pink tab -->
+    <path fill="#07101c" stroke="#2ce6ff" stroke-width="1.8" d="M60 146H395L377 184H46Z"/>
+    <path fill="#ff396b" d="M60 146H82L68 184H46Z"/>
+    <path fill="#07101c" d="M60 146H71L64 165H53ZM64 165H75L68 184H57Z"/>
+    <g fill="#fff1d5" transform="translate(112 152) scale(.67 .43)">
       <use href="#r"/><use href="#a" x="65"/><use href="#c" x="140"/><use href="#i" x="210"/>
       <path d="M246 60V0H266L287 30V0H305V60H285L264 30V60Z"/>
       <path d="M334 0H382V15H345L341 19V42L344 45H363V37H352V25H382V60H334L321 47V13Z"/>
     </g>
-    <path fill="#00e5ff" fill-opacity="0.65" d="M6 12H36L32 16H2ZM-14 26H31L27 29H-18Z"/>
+    <!-- Upper-left print speed ticks -->
+    <path fill="#ff396b" d="M6 12H36L32 17H2Z"/>
+    <path fill="#2ce6ff" d="M-14 26H31L27 30H-18Z"/>
   </g>
 </svg>

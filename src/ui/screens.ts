@@ -14,7 +14,7 @@ import { PLAYER_ACCENTS } from '../input/splitBindings';
 import { EVENTS, MODES } from '../meta/catalog';
 import { formatCash, formatSignedCash, type RacePayout } from '../meta/economy';
 import type { PersonalBest, recordRaceProgress } from '../meta/garage';
-import { getTrackDef, trackDefForRoute } from '../tracks/registry';
+import { trackDefForRoute } from '../tracks/registry';
 import { getModeUiHooks } from './modeUiHooks';
 import { mpMenu } from './screens/mpMenu';
 import { createOnlineResultsFooter, type OnlineResultsFooter } from './screens/onlineResultsFooter';
@@ -54,10 +54,6 @@ export function mainMenu() {
     ctx.preview(player.loadout, 'home');
     ctx.setLook?.('night');
     const resolved = resolveLoadout(player.loadout);
-    const track = getTrackDef(ctx.trackId);
-    const rawLaps = ctx.options.laps ?? ctx.mode.defaultsFor(track).laps;
-    const laps = typeof rawLaps === 'number' ? rawLaps : track.defaultLaps;
-    const best = personalBestLine(ctx.garage.bestTimes[track.id]?.[resolved.car.id], laps);
 
     const items: HTMLButtonElement[] = [];
     const addItem = (btn: HTMLButtonElement) => {
@@ -93,26 +89,10 @@ export function mainMenu() {
       buttons.push(career);
     }
 
-    const hintEl = el('p', 'home-hint');
-    const hintTitle = el('strong', '');
-    const hintDesc = el('span', '');
-    hintEl.append(hintTitle, hintDesc);
-    const setHint = (heading: string, desc: string) => {
-      hintTitle.textContent = heading;
-      hintDesc.textContent = desc;
-    };
-    const soloContext = `${resolved.car.name} · ${track.name}`;
-    const soloDesc = best ? `${best} · Earn cash & personal bests` : 'Earn cash, unlock parts & set personal bests';
-    play.onfocus = () => setHint(soloContext, soloDesc);
-    mp.onfocus = () => setHint('2–4 Players · Free Play', 'Local splitscreen or online room codes · All cars unlocked');
-    garage.onfocus = () => setHint(resolved.car.name, 'Customize paint, wheels, body kits & performance tunes');
-    prefs.onfocus = () => setHint('Settings', 'Graphics, audio mix, chase camera, controls & save data');
-    setHint(soloContext, soloDesc);
-
     const menu = printMenu(...buttons);
 
     const nav = el('div', 'home-nav');
-    nav.append(menu, hintEl);
+    nav.append(menu);
 
     const cashPill = el('div', 'cash-pill');
     cashPill.append(

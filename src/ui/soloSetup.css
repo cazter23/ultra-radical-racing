@@ -1,8 +1,8 @@
 #shell.solo-options {
   --solo-ivory: var(--ivory, #FFF1D5);
   --solo-yellow: var(--signal-yellow, #FFE334);
-  --solo-mint: var(--telemetry-mint, #65E5B1);
-  --solo-coral: var(--alert-coral, #FF6875);
+  --solo-blue: var(--electric-blue, #2ce6ff);
+  --solo-pink: var(--hot-pink, #ff396b);
   --solo-navy: var(--ink-deep, #080f1d);
   --solo-rule: var(--rule, rgba(255, 241, 213, .18));
   --solo-muted: var(--muted, #B8B4A8);
@@ -136,18 +136,19 @@ body:has(> #shell.solo-options:not([hidden])) > canvas { transform: translateY(-
   letter-spacing: .025em;
 }
 
-#shell.solo-options .pos { color: var(--solo-mint) }
-#shell.solo-options .neg { color: var(--solo-coral) }
+#shell.solo-options .pos { color: var(--solo-blue) }
+#shell.solo-options .neg { color: var(--solo-pink) }
 #shell.solo-options .solo-conditions .option .solo-opt-delta[hidden] { display: none }
 
 :where(body:not(.kbd-nav)) #shell.solo-options .solo-conditions .option:hover:enabled {
-  border-color: var(--solo-ivory);
+  border-color: var(--solo-blue);
 }
 
 #shell.solo-options .solo-conditions .option:focus {
   background: var(--solo-navy);
-  border-color: var(--solo-yellow);
-  color: var(--solo-yellow);
+  border-color: var(--solo-blue);
+  border-left-color: var(--solo-pink);
+  color: var(--solo-blue);
 }
 
 #shell.solo-options .solo-conditions .solo-horizon {
@@ -205,8 +206,8 @@ body:has(> #shell.solo-options:not([hidden])) > canvas { transform: translateY(-
   stroke-linejoin: round;
 }
 
-#shell.solo-options .solo-horizon .solo-horizon-stop.active { color: var(--solo-yellow) }
-:where(body:not(.kbd-nav)) #shell.solo-options .solo-horizon .solo-horizon-stop:hover { color: var(--solo-yellow) }
+#shell.solo-options .solo-horizon .solo-horizon-stop.active { color: var(--solo-blue) }
+:where(body:not(.kbd-nav)) #shell.solo-options .solo-horizon .solo-horizon-stop:hover { color: var(--solo-blue) }
 
 #shell.solo-options .solo-horizon .solo-horizon-marker {
   position: absolute;
@@ -215,7 +216,7 @@ body:has(> #shell.solo-options:not([hidden])) > canvas { transform: translateY(-
   width: calc(100% / var(--stops));
   height: 2px;
   padding: 0;
-  background: var(--solo-yellow);
+  background: var(--solo-blue);
   transform: translateX(calc(var(--stop) * 100%));
   transition: transform 180ms ease-out;
   pointer-events: none;
@@ -325,11 +326,14 @@ body:has(> #shell.solo-options:not([hidden])) > canvas { transform: translateY(-
 #shell.solo-options .solo-start > span:last-child { font-size: var(--menu) }
 #shell.solo-options :where(article:has(.option:focus)) .solo-start { background: var(--solo-ivory) }
 #shell.solo-options .solo-start:focus,
-:where(body:not(.kbd-nav)) #shell.solo-options .solo-start:hover:enabled { background: var(--solo-yellow) }
+:where(body:not(.kbd-nav)) #shell.solo-options .solo-start:hover:enabled {
+  background: var(--solo-yellow);
+  box-shadow: inset 0 -.45vh var(--solo-pink);
+}
 
 #shell.solo-options .solo-pulse { animation: solo-timing-pulse 420ms ease-out }
 @keyframes solo-timing-pulse {
-  from { text-shadow: 0 0 .7em var(--solo-yellow); opacity: .6 }
+  from { text-shadow: 0 0 .7em var(--solo-blue); opacity: .6 }
   to { text-shadow: none; opacity: 1 }
 }
 

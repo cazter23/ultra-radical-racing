@@ -230,17 +230,17 @@ export function carProfileSvg(carId: string, paintHexColor: string): string {
 
 function lineup(def:TrackDef,setup:RaceSetup) {
   const grid = el('div','start-strip');
-  startingGrid(def,setup).forEach(({car,player,crew,number,name,paint,styleLabel},i)=>{
+  startingGrid(def,setup).forEach(({car,player,crew,number,name,paint},i)=>{
     const cell = el('div',player?'entry local':'entry');
     const badge = el('span','rh-badge',number);
     badge.dataset.crew = crew?.id ?? '';
     badge.style.setProperty('--badge',hex(crew?.primary ?? paint));
-    badge.title = crew ? `${crew.name}${styleLabel ? ' · ' + styleLabel : ''}` : (styleLabel || car.name);
+    badge.title = crew ? crew.name : car.name;
     const driver = el('div');
     driver.append(el('small','',String(i+1).padStart(2,'0')),el('b','',name),badge);
     const machine = el('div');
     machine.innerHTML = carProfileSvg(car.id, hex(paint));
-    machine.append(el('span','',styleLabel ? `${car.name} · ${styleLabel}` : car.name));
+    machine.append(el('span','',car.name));
     cell.append(driver,machine);
     grid.append(cell);
   });

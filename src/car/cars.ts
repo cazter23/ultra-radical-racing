@@ -297,7 +297,7 @@ const SORA_SPYDER: CarDef & { id: 'sora-spyder' } = {
   class: 'street',
   model: 'sora-spyder',
   ui: { brand: '#26f7ff', angle: '-11deg', badgeStyle: 'solid' },
-  tagline: 'Mid-engine pocket targa that snaps through traffic on endless boost.',
+  tagline: 'Mid-engine pocket targa that snaps through the pack on endless boost.',
   paints: [...CAR_COLORS],
   price: 11000,
   marque: MARQUE_AOMI,

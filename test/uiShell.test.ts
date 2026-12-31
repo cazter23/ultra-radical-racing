@@ -22,7 +22,7 @@ import { cachedLayout, circuitPrintSvg, layout, loading } from '../src/ui/circui
 import { edition, panorama } from '../src/ui/courseArt';
 import { MODE_UI_PLUGINS, createModeFrameSystems, getModeUiPlugin } from '../src/ui/modeUi';
 import { mainMenu, pause, resolveResultsSummary, settings, title } from '../src/ui/screens';
-import { buildRoomInviteUrl, closeActiveRelay, getActiveRelay, launchOnlineRace, normalizeRoomCode, roomCodeFromSearch } from '../src/ui/screens/mpLobby';
+import { buildRoomInviteUrl, closeActiveRelay, getActiveRelay, launchOnlineRace, mpLobbyScreen, normalizeRoomCode, onlineRoomScreen, roomCodeFromSearch } from '../src/ui/screens/mpLobby';
 import { setRelay } from '../src/ui/screens/mpSession';
 import {
   computeRisk,
@@ -530,6 +530,8 @@ it('declares opaque 2D menu screens via screen.opaque and caches track length in
   const def = TRACKS.find((t) => t.id === 'c1-shinkai-bay')!;
   expect(loading(def, { trackId: def.id, mode: 'race', laps: 3, entrants: [] }).opaque).toBe(true);
   expect(splitSetup().opaque).toBe(true);
+  expect(onlineRoomScreen().opaque).toBe(true);
+  expect(mpLobbyScreen({ onJson: () => () => {} } as never).opaque).toBe(true);
   expect(Boolean(title().opaque)).toBe(false);
   expect(Boolean(mainMenu().opaque)).toBe(false);
   expect(Boolean(pause().opaque)).toBe(false);

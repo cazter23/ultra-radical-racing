@@ -4,6 +4,8 @@ Status: ⬜ not started, 🟨 in progress, ✅ done, ❌ retired. Keep this file
 
 ## ✅ Completed Milestones
 
+- **Loading posters** — Eight distinct SVG camera compositions across four lighting presets. Next up is a device check of portrait crops.
+
 - **Core engine & Rapier physics (Phases 0–2):** 120 Hz fixed-step `Game` + event bus, Rapier dynamic car bodies with arcade grip/drift/nitro ([0009](decisions/0009-rapier-car-bodies.md)), f64 `GroundIndex` + 3D elevation/air rules ([0011](decisions/0011-elevation-and-ground-contact.md), [0014](decisions/0014-airborne-checkpoints-and-air-nitro.md)), and bit-exact flat-route parity gate.
 - **8 playable 3D circuits (Phases 3, 7–13):** `c1-shinkai-bay`..`c8-kazan-steelworks` with multi-edge `NetworkRoute`s ([0010](decisions/0010-city-track-format.md)), legal splits, jumps, tunnels, bespoke road/barrier/portal themes, biome ground continuity, GPU-instanced foliage, race-clock transit/activity rigs, and localized landmark audio.
 - **15-car roster & Bay 07 Garage (Phase 6):** 15 procedural cars across Street/Tuner/Super (`ROSTER_DEFS` + `CAR_MODEL_META`), 2-stage Bay 07 Browse/Workshop customization (Paint/Wheels/Body/Tune), `urr.garage.v3` persistence + backup, and cash/risk/payout economy.
@@ -21,6 +23,7 @@ Status: ⬜ not started, 🟨 in progress, ✅ done, ❌ retired. Keep this file
 
 ## ⬜ Next / Backlog
 
+- **Competitive AI pace (Lane 3):** Three-tier braking, apex lines, corner-entry drifts and exit boost are in place. Human pace and fairness playtesting is next.
 - **New game modes:** Time Trial and Challenge modes built on `ModeSimPlugin` / `ModeUiPlugin` (`?mode=<id>`).
 - **New content:** Circuit #9+, Car #16+, and optional Career / `v4` progression.
 - **Playtest & hardware QA:** Live desktop/iGPU frame-timing review across C1–C8, physical multi-gamepad splitscreen verification, and real-device audio mix balance.

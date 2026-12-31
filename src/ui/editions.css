@@ -1,33 +1,3 @@
-/* Receiver and room roster */
-#shell:is(.mp-online,.mp-lobby) h1 {
-  font-style: italic; border: 0; padding-left: 0; letter-spacing: -.03em;
-}
-#shell.mp-online .list { padding: 1.8vh 1vw; background: var(--surface); border-bottom: .6vh solid var(--rule) }
-#shell:is(.mp-online,.mp-lobby) aside.mp-card {
-  background: linear-gradient(155deg, var(--surface-raised), var(--ink-deep) 72%);
-  border: 1px solid var(--rule);
-  border-top: .65vh solid var(--telemetry-mint);
-}
-#shell.mp-online aside.mp-card { overflow-y: auto; max-height: 76vh; scrollbar-width: thin }
-#shell.mp-online aside.mp-card .relay-wave { display: block; color: var(--telemetry-mint) }
-.relay-wave svg { width: 100%; height: 13vh; display: block }
-#shell.mp-lobby .mp-code-hero strong { font-family: monospace; color: var(--telemetry-mint); letter-spacing: .16em }
-#shell.mp-lobby aside.mp-card .mp-player-row {
-  background: linear-gradient(105deg, color-mix(in srgb, var(--p-accent) 20%, var(--surface)), var(--ink-deep));
-  border-left: .45vh solid var(--p-accent);
-}
-#shell.mp-lobby .driver-pass {
-  display: inline-flex; align-items: center; gap: .5vw; color: var(--p-accent);
-  font: italic 800 4vh/1 var(--type); border-right: .2vh dashed; padding-right: .6vw;
-}
-.driver-pass svg { width: 3.9vh }
-#shell.mp-lobby .mp-player-head .mp-peer-meta { margin-left: auto }
-#shell.mp-lobby .mp-track-preview { position: relative; isolation: isolate; overflow: hidden }
-#shell.mp-lobby .relay-course { position: absolute; inset: 0; z-index: -1; opacity: .55 }
-#shell.mp-lobby .relay-course svg { width: 100%; height: 100% }
-#shell.mp-lobby .mp-track-meta { text-shadow: 0 1px 4px #000, 0 0 8px #000 }
-#shell.mp-lobby .ready-pill.ready { transform: rotate(-4deg); border: 2px solid; border-radius: 0 }
-
 /* Race interruption */
 #shell.pause {
   backdrop-filter: saturate(.38);
@@ -35,11 +5,11 @@
               linear-gradient(104deg,#090c1cf7 5%,#090d1dda 42%,transparent 42.2%);
 }
 #shell.pause h1 {
-  background: var(--signal-yellow); color: var(--ink-deep); font: italic 800 min(10vw,16vh)/.86 var(--type);
-  transform: rotate(-3deg); padding: .5vh 2vw 1.5vh 1vw; border: 0; text-shadow: none;
+  background: var(--electric-blue); color: var(--ink-deep); font: italic 800 min(10vw,16vh)/.86 var(--type);
+  transform: rotate(-3deg); padding: .5vh 2vw 1.5vh 1vw; border: 0; border-bottom: .6vh solid var(--hot-pink); text-shadow: none;
   clip-path: polygon(2% 0,100% 0,94% 100%,0 100%);
 }
-#shell.pause:has(.mp-live-note) h1 { background: var(--alert-coral) }
+#shell.pause:has(.mp-live-note) h1 { background: var(--hot-pink); color: var(--ivory); border-bottom-color: var(--electric-blue) }
 #shell.pause .mp-live-note { max-width: 31vw; font-size: var(--body) }
 .race-interrupt { display: flex; gap: .4vw 1vw; flex-wrap: wrap; max-width: 33vw; font: 600 var(--value)/1 var(--type) }
 .race-interrupt strong { width: 100%; font-style: italic; color: var(--cyan) }

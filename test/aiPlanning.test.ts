@@ -5,6 +5,8 @@ import { cornerApproachSpeed, nitroRunwayTime, yieldsToRacer } from '../src/ai/r
 import { CarPhysics, senseCars, stepCars } from '../src/car/CarPhysics';
 import { DEFAULT_CAR } from '../src/car/cars';
 import { EventBus } from '../src/game/events';
+import { TUNE_SLOTS } from '../src/car/customization';
+import { MODES } from '../src/meta/catalog';
 import { buildRaceWorld, defaultRaceSetup } from '../src/game/raceSetup';
 import { restartRace } from '../src/game/restart';
 import { createStepSystems, stepWorld } from '../src/game/stepSystems';
@@ -61,6 +63,19 @@ const route = new NetworkRoute(SHINKAI_BAY_TRACK);
 const at = (id: string) => route.occurrences.find(o => o.edgeId === id)!.startS;
 
 describe('competitive profile wiring and replay', () => {
+  it.each([['normal', 'pro'], ['normal', 'radical'], ['hard', 'radical']] as const)(
+    'assigns the full %s field all %s parts against a matching player build', (difficulty, tier) => {
+      const slots = Object.fromEntries(TUNE_SLOTS.map(slot => [slot, `${slot}:${tier}`]));
+      const setup = MODES[0].toRaceSetup({
+        trackId: 'c1-shinkai-bay',
+        players: [{ index: 0, loadout: { carId: 'shinkai-rs', slots } }],
+        options: { difficulty },
+      });
+      const rivals = setup.entrants.filter(entrant => entrant.driver !== 'player');
+      expect(rivals).toHaveLength(5);
+      for (const rival of rivals) expect(rival.loadout?.slots).toMatchObject(slots);
+    },
+  );
   it('uses stronger live planning in Shinkai while keeping ordinary physical stats', () => {
     const world = buildRaceWorld(defaultRaceSetup({ trackId: 'c1-shinkai-bay', seed: 7 }));
     try {
@@ -95,6 +110,55 @@ describe('competitive profile wiring and replay', () => {
       expect(run()).toEqual(first);
     } finally { world.physics.free(); }
   });
+});
+
+it('aims inside a clear bend and gives the inside lane to an alongside rival', () => {
+  const physics = new PhysicsWorld(route);
+  try {
+    const guidance: NetworkRoute = Object.create(route);
+    guidance.curvatureAt = () => 0.009;
+    const car = new CarPhysics(route, physics), other = new CarPhysics(route, physics);
+    car.placeAt(80, 0);
+    car.fwdSpeed = 42;
+    other.placeAt(80, 3.2);
+    other.fwdSpeed = 42;
+    const driver = new AIDriver(guidance, 0, 0.94, 0, 71, true, 'hard');
+    const steer = (others: CarPhysics[]) => {
+      driver.reset();
+      let steer = 0;
+      for (let k = 0; k < 90; k++) steer = driver.drive(car, others, 0, DT).steer;
+      return steer;
+    };
+    expect(steer([car])).toBeGreaterThan(0.03);
+    expect(steer([car, other])).toBeLessThan(0);
+  } finally { physics.free(); }
+});
+
+it('earns ordinary drift fuel in the Shinkai hairpin without hitting either wall', () => {
+  const physics = new PhysicsWorld(route);
+  try {
+    const car = new CarPhysics(route, physics);
+    const driver = new AIDriver(route, 0, 0.94, 0, 71, true, 'hard');
+    car.placeAt(at('pierHairpin') - 30, 0);
+    car.fwdSpeed = 49;
+    car.vx = Math.sin(car.heading) * car.fwdSpeed;
+    car.vz = Math.cos(car.heading) * car.fwdSpeed;
+    car.nitro = 0;
+    const cars = [car];
+    let driftFill = 0;
+    let walls = 0;
+    for (let k = 0; k < 480; k++) {
+      const input = driver.drive(car, cars, k * DT, DT);
+      const tank = car.nitro;
+      car.drive(input, DT);
+      stepCars(physics, cars, DT);
+      senseCars(cars, DT);
+      if (car.drifting && !car.nearMissWall) driftFill += Math.max(0, car.nitro - tank);
+      walls += Number(car.touchingWall);
+    }
+    expect(driftFill).toBeGreaterThan(0.01);
+    expect(walls).toBe(0);
+  } finally { physics.free(); }
 });
 
 it('reserves ordinary steering authority in sustained bends in both speed and nitro planning', () => {

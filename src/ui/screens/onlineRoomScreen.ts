@@ -1,12 +1,32 @@
-import { getTrackDef, TRACKS } from '../../tracks/registry';
+import { resolveLoadout } from '../../car/customization';
+import { classesFor } from '../../meta/catalog';
 import { NET, resolveRelayUrl } from '../../net/netConfig';
 import { probeRelay, RelayClient } from '../../net/RelayClient';
+import { getTrackDef, TRACKS } from '../../tracks/registry';
+import { battleCar } from '../battlePrint';
+import { garageTelemetry } from '../garageWorkshop';
 import type { Screen } from '../stack';
 import { button, el, screen } from '../widgets';
 import { mpLobbyScreen } from './mpLobbyScreen';
 import { closeActiveRelay, normalizeRoomCode, setRelay } from './mpSession';
+import { paintHex } from './mpWidgets';
 
-/** Online Multi-PC Hub: check relay connectivity, host a room, or join via 4-letter code. */
+const SCOPE_WAVE_SVG = `<svg viewBox="0 0 420 36" fill="none" aria-hidden="true">
+  <path d="M0 18 H46 L56 18 L64 8 L72 28 L80 4 L88 32 L96 14 L104 22 L112 18 H186 L196 18 L204 10 L212 26 L220 2 L228 34 L236 12 L244 24 L252 18 H332 L342 18 L350 9 L358 27 L366 13 L374 22 L382 18 H420"
+    stroke="currentColor" stroke-width="2" opacity="0.86"/>
+  <line x1="0" y1="18" x2="420" y2="18" stroke="rgba(255,241,213,0.14)" stroke-dasharray="4 4"/>
+</svg>`;
+
+const RADAR_SVG = `<svg class="mp-radar-svg" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+  <circle cx="60" cy="60" r="52" stroke="rgba(44,230,255,0.24)" stroke-width="1.5"/>
+  <circle cx="60" cy="60" r="34" stroke="rgba(44,230,255,0.44)" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <circle cx="60" cy="60" r="16" stroke="#2ce6ff" stroke-width="2"/>
+  <line x1="60" y1="60" x2="98" y2="26" stroke="#2ce6ff" stroke-width="2"/>
+  <circle cx="60" cy="60" r="5" fill="#ff396b"/>
+  <circle cx="88" cy="36" r="4" fill="#ffe334"/>
+</svg>`;
+
+/** Online Multi-PC Dispatch Hub: check relay connectivity, host a frequency, or dial a 4-letter code. */
 export function onlineRoomScreen(initialNotice = '', initialCode = ''): Screen {
   let busy = false;
   let mounted = false;
@@ -14,49 +34,112 @@ export function onlineRoomScreen(initialNotice = '', initialCode = ''): Screen {
   let probeRevision = 0;
   let probeAbort: AbortController | null = null;
   const prefillCode = normalizeRoomCode(initialCode);
-  const scr = screen('board mp-online', 'Online Battle', (body, ctx) => {
+
+  const scr = screen('mp-dispatch mp-online', 'Online Battle', (body, ctx) => {
     closeActiveRelay();
     mounted = true;
     busy = false;
 
-    const pill = el('div', 'mp-status-pill', 'Checking relay...');
     const hasInvite = prefillCode.length === 4;
-    const noticeText = initialNotice || (hasInvite ? `Invite code ${prefillCode} ready — check your Driver Name and press Enter to join.` : '');
-    const errorEl = el('p', 'mp-note', noticeText);
-    if (initialNotice) errorEl.style.color = 'var(--magenta)';
-    else if (hasInvite) errorEl.style.color = 'var(--cyan)';
+    const noticeText = initialNotice || (hasInvite ? `Invite code ${prefillCode} dialed — check your callsign and press Enter to join.` : '');
+    const statusEl = el('p', 'mp-dispatch-status' + (initialNotice ? ' err' : ''), noticeText);
 
-    const nameLabel = el('label', '', 'Driver Name');
+    const setStatus = (msg: string, isErr = false) => {
+      statusEl.textContent = msg;
+      statusEl.classList.toggle('err', isErr);
+    };
+
+    // Header: Title + Live Oscilloscope Wave + Callsign Chip + Server Status Pill
+    const header = el('header', 'mp-scope-head');
+    const brand = el('div', 'mp-scope-brand');
+    brand.append(
+      el('span', 'mp-scope-kicker', 'SHINKAI NIGHT DISPATCH // 2–4P RELAY'),
+      el('h2', 'mp-scope-title', 'ONLINE BATTLE'),
+    );
+    const wave = el('span', 'mp-scope-wave');
+    wave.innerHTML = SCOPE_WAVE_SVG;
+
+    const callChip = el('div', 'mp-callsign-chip');
+    const nameId = 'mp-callsign-field';
+    const nameLabel = el('label', '', 'CALLSIGN');
+    nameLabel.setAttribute('for', nameId);
     const nameInput = document.createElement('input');
-    nameInput.className = 'mp-input';
+    nameInput.id = nameId;
+    nameInput.className = 'mp-callsign-input';
     nameInput.maxLength = 16;
     nameInput.placeholder = 'DRIVER';
     nameInput.value = ctx.settings.playerName || 'DRIVER';
-    const nameWrap = el('div', 'mp-field-row');
-    nameWrap.append(nameLabel, nameInput);
+    nameInput.autocomplete = 'off';
+    nameInput.spellcheck = false;
+    callChip.append(nameLabel, nameInput);
 
-    const codeLabel = el('label', '', 'Room Code (4 Characters)');
-    const codeInput = document.createElement('input');
-    codeInput.className = 'mp-input';
-    codeInput.maxLength = 4;
-    codeInput.placeholder = 'K9TX';
-    codeInput.value = prefillCode;
-    codeInput.autocomplete = 'off';
-    codeInput.spellcheck = false;
-    codeInput.addEventListener('input', () => {
-      const normalized = normalizeRoomCode(codeInput.value);
-      if (codeInput.value !== normalized) codeInput.value = normalized;
-    });
-    const codeWrap = el('div', 'mp-field-row');
-    codeWrap.append(codeLabel, codeInput);
+    const srvDot = el('span', 'mp-srv-dot');
+    const srvLabel = el('span', '', 'CHECKING...');
+    const srvGear = el('span', 'mp-srv-gear', '⚙ SERVER');
+    const srvBtn = button('', () => toggleDrawer(), 'mp-srv-btn');
+    srvBtn.append(srvDot, srvLabel, srvGear);
+    srvBtn.setAttribute('aria-expanded', 'false');
 
-    const relayLabel = el('label', '', 'Relay URL (ws:// or wss://)');
+    const headTools = el('div', 'mp-scope-tools');
+    headTools.append(callChip, srvBtn);
+    header.append(brand, wave, headTools);
+
+    // Collapsible Server Config Drawer
+    const drawer = el('div', 'mp-srv-drawer');
+    drawer.hidden = true;
+    const relayId = 'mp-relay-url-field';
+    const relayLabel = el('label', '', 'SERVER URL');
+    relayLabel.setAttribute('for', relayId);
     const relayInput = document.createElement('input');
-    relayInput.className = 'mp-input lower';
-    relayInput.placeholder = 'ws://localhost:8787';
+    relayInput.id = relayId;
+    relayInput.className = 'mp-relay-input';
+    relayInput.placeholder = 'wss://... (leave blank for default server)';
     relayInput.value = NET.relayUrl || resolveRelayUrl(location.search, ctx.settings.relayUrl, location.hostname, location.origin);
-    const relayWrap = el('div', 'mp-field-row');
-    relayWrap.append(relayLabel, relayInput);
+    relayInput.disabled = true;
+
+    const saveRelayBtn = button('SAVE & RECONNECT', () => {
+      const next = relayInput.value.trim();
+      if (next !== '' && !/^wss?:\/\//i.test(next)) {
+        setStatus('Server URL must start with ws:// or wss://', true);
+        return;
+      }
+      ctx.settings.relayUrl = next;
+      ctx.applySettings();
+      if (!next) {
+        relayInput.value = resolveRelayUrl(location.search, '', location.hostname, location.origin);
+      }
+      setStatus('');
+      void checkRelay();
+    }, 'mp-btn-save');
+    saveRelayBtn.disabled = true;
+
+    const retryDrawerBtn = button('RETRY', () => { void checkRelay(); });
+    retryDrawerBtn.disabled = true;
+    const closeDrawerBtn = button('CLOSE', () => {
+      toggleDrawer(false);
+      srvBtn.focus();
+    });
+    closeDrawerBtn.disabled = true;
+    drawer.append(relayLabel, relayInput, saveRelayBtn, retryDrawerBtn, closeDrawerBtn);
+
+    function toggleDrawer(force?: boolean) {
+      const open = force !== undefined ? force : drawer.hidden;
+      drawer.hidden = !open;
+      relayInput.disabled = !open;
+      saveRelayBtn.disabled = !open;
+      retryDrawerBtn.disabled = !open;
+      closeDrawerBtn.disabled = !open;
+      srvBtn.setAttribute('aria-expanded', String(open));
+      if (open) relayInput.focus();
+    }
+
+    // Offline Ribbon (only shown when relay probe fails)
+    const offlineRibbon = el('div', 'mp-offline-ribbon');
+    offlineRibbon.hidden = true;
+    const offlineMsg = el('span');
+    offlineMsg.innerHTML = '<strong>Server offline.</strong> Check your connection and retry, or open <strong>⚙ SERVER</strong> to enter a custom server address.';
+    const offlineRetry = button('RETRY', () => { void checkRelay(); });
+    offlineRibbon.append(offlineMsg, offlineRetry);
 
     const checkRelay = async () => {
       probeAbort?.abort();
@@ -64,26 +147,35 @@ export function onlineRoomScreen(initialNotice = '', initialCode = ''): Screen {
       const revision = ++probeRevision;
       const targetUrl = relayInput.value.trim();
       NET.relayUrl = targetUrl;
-      pill.className = 'mp-status-pill';
-      pill.textContent = targetUrl ? 'Probing relay...' : 'No relay URL configured';
+      srvBtn.classList.remove('offline');
+      wave.classList.remove('offline');
+      srvLabel.textContent = targetUrl ? 'PROBING...' : 'NO SERVER';
       if (!targetUrl) {
-        pill.className = 'mp-status-pill err';
+        srvBtn.classList.add('offline');
+        wave.classList.add('offline');
+        offlineRibbon.hidden = false;
         return;
       }
       const res = await probeRelay(targetUrl, 5000, probeAbort.signal);
       if (!mounted || revision !== probeRevision) return;
       if (res.ok) {
-        pill.className = 'mp-status-pill ok';
-        pill.textContent = `Connected · ${res.rttMs} ms`;
+        srvBtn.classList.remove('offline');
+        wave.classList.remove('offline');
+        srvLabel.textContent = `LIVE · ${res.rttMs} MS`;
+        srvBtn.title = targetUrl;
+        offlineRibbon.hidden = true;
       } else {
-        pill.className = 'mp-status-pill err';
-        pill.textContent = 'Unable to connect — retry or check with school IT.';
-        pill.title = res.error ?? 'Unreachable';
+        srvBtn.classList.add('offline');
+        wave.classList.add('offline');
+        srvLabel.textContent = 'SERVER OFFLINE';
+        srvBtn.title = res.error ?? 'Unreachable';
+        offlineRibbon.hidden = false;
       }
     };
 
     const getName = () => {
       const n = nameInput.value.trim().slice(0, 16) || 'DRIVER';
+      nameInput.value = n;
       if (ctx.settings.playerName !== n) {
         ctx.settings.playerName = n;
         ctx.applySettings();
@@ -97,17 +189,44 @@ export function onlineRoomScreen(initialNotice = '', initialCode = ''): Screen {
       return u;
     };
 
-    const hostBtn = button('Host Room · Create Code', async () => {
+    // Left Deck: TX // Broadcast Channel (Host)
+    const txDeck = el('section', 'mp-deck-unit tx');
+    const txTop = el('div');
+    const txDesc = el('p', 'mp-deck-desc', 'Open a private 4-letter frequency. Set circuit, lighting, AI pack & fair-play rules, then share your invite link.');
+    txTop.append(
+      el('div', 'mp-deck-kicker', '● TX // BROADCAST CHANNEL'),
+      el('h2', '', 'HOST FREQUENCY'),
+      txDesc,
+    );
+
+    const resolved = resolveLoadout(ctx.players[0].loadout);
+    const className = classesFor().find((c) => c.id === resolved.car.class)?.name ?? resolved.car.class;
+    const telemetry = garageTelemetry(resolved.stats, ctx.settings.speedUnit);
+
+    const radarBox = el('div', 'mp-radar-box');
+    const radarWrap = el('div');
+    radarWrap.innerHTML = RADAR_SVG;
+    const radarMeta = el('div', 'mp-radar-meta');
+    radarMeta.append(
+      el('small', '', 'ACTIVE CHASSIS'),
+      el('strong', '', resolved.car.name),
+      el('span', '', `${telemetry.topSpeed.toUpperCase()} · ${className.toUpperCase()} CLASS`),
+    );
+    const radarCar = el('div', 'mp-radar-car');
+    radarCar.style.setProperty('--paint', paintHex(resolved.slots.paint));
+    radarCar.innerHTML = battleCar(resolved.car.id);
+    radarBox.append(radarWrap, radarMeta, radarCar);
+
+    const hostBtn = button('', async () => {
       if (busy) return;
       const url = getUrl();
       if (!url) {
-        errorEl.style.color = 'var(--magenta)';
-        errorEl.textContent = 'Server not configured. Open Advanced connection settings.';
+        setStatus('No server configured. Open ⚙ SERVER to set a URL.', true);
+        toggleDrawer(true);
         return;
       }
       busy = true;
-      errorEl.style.color = 'var(--cyan)';
-      errorEl.textContent = 'Creating room...';
+      setStatus('Opening frequency...');
       const relay = new RelayClient();
       attempt = relay;
       try {
@@ -126,33 +245,82 @@ export function onlineRoomScreen(initialNotice = '', initialCode = ''): Screen {
         ctx.nav.push(mpLobbyScreen(relay));
       } catch (err) {
         relay.close();
-        errorEl.style.color = 'var(--magenta)';
-        errorEl.textContent = err instanceof Error ? err.message : 'Unable to create room';
+        setStatus(err instanceof Error ? err.message : 'Unable to open frequency', true);
       } finally {
         if (attempt === relay) { attempt = null; busy = false; }
       }
-    }, hasInvite ? '' : 'primary');
+    }, 'mp-dispatch-cta tx' + (hasInvite ? '' : ' primary'));
+    hostBtn.append(el('span', '', 'OPEN FREQUENCY'), el('span', '', '↗'));
     hostBtn.autofocus = !hasInvite;
+    txDeck.append(txTop, radarBox, hostBtn);
 
-    const joinBtn = button('Join Room by Code', async () => {
+    // Right Deck: RX // Tune In By Code (Join)
+    const rxDeck = el('section', 'mp-deck-unit rx');
+    const rxTop = el('div');
+    const rxDesc = el('p', 'mp-deck-desc', 'Dial in your host’s 4-character channel code — or open their shared invite link.');
+    rxTop.append(
+      el('div', 'mp-deck-kicker', '◆ RX // TUNE IN BY CODE'),
+      el('h2', '', 'JOIN FREQUENCY'),
+      rxDesc,
+    );
+
+    const dialWell = el('div', 'mp-dial-well');
+    const codeId = 'mp-code-dial-input';
+    const dialHead = el('div', 'mp-dial-head');
+    const dialLabel = el('label', '', 'CHANNEL FREQUENCY DIAL');
+    dialLabel.setAttribute('for', codeId);
+    dialHead.append(dialLabel, el('span', '', '4 CHARACTERS · TYPE OR PASTE'));
+
+    const flapStage = el('div', 'mp-flap-stage');
+    const codeInput = document.createElement('input');
+    codeInput.id = codeId;
+    codeInput.className = 'mp-flap-input';
+    codeInput.maxLength = 4;
+    codeInput.value = prefillCode;
+    codeInput.autocomplete = 'off';
+    codeInput.spellcheck = false;
+    codeInput.setAttribute('aria-label', 'Four-character room code');
+
+    const flapRow = el('div', 'mp-flap-row');
+    flapRow.setAttribute('aria-hidden', 'true');
+    const flaps = Array.from({ length: 4 }, () => el('div', 'mp-flap', '–'));
+    flapRow.append(...flaps);
+    flapStage.append(codeInput, flapRow);
+    dialWell.append(dialHead, flapStage);
+
+    const syncFlaps = () => {
+      const normalized = normalizeRoomCode(codeInput.value);
+      if (codeInput.value !== normalized) codeInput.value = normalized;
+      const cursorIdx = Math.min(normalized.length, 3);
+      flaps.forEach((flap, i) => {
+        const ch = normalized[i];
+        flap.textContent = ch ?? '–';
+        flap.classList.toggle('filled', Boolean(ch));
+        flap.classList.toggle('cursor', i === cursorIdx);
+      });
+    };
+    codeInput.addEventListener('input', syncFlaps);
+    codeInput.addEventListener('focus', syncFlaps);
+    syncFlaps();
+
+    const joinBtn = button('', async () => {
       if (busy) return;
       const url = getUrl();
       const code = normalizeRoomCode(codeInput.value);
       codeInput.value = code;
+      syncFlaps();
       if (!url) {
-        errorEl.style.color = 'var(--magenta)';
-        errorEl.textContent = 'Server not configured. Open Advanced connection settings.';
+        setStatus('No server configured. Open ⚙ SERVER to set a URL.', true);
+        toggleDrawer(true);
         return;
       }
       if (!/^[A-Z0-9]{4}$/.test(code)) {
-        errorEl.style.color = 'var(--magenta)';
-        errorEl.textContent = 'Enter the four-character room code from your friend.';
+        setStatus('Enter the four-character channel code from your host.', true);
         codeInput.focus();
         return;
       }
       busy = true;
-      errorEl.style.color = 'var(--cyan)';
-      errorEl.textContent = `Joining ${code}...`;
+      setStatus(`Tuning to CH. ${code}...`);
       const relay = new RelayClient();
       attempt = relay;
       try {
@@ -163,32 +331,21 @@ export function onlineRoomScreen(initialNotice = '', initialCode = ''): Screen {
         ctx.nav.push(mpLobbyScreen(relay));
       } catch (err) {
         relay.close();
-        errorEl.style.color = 'var(--magenta)';
-        errorEl.textContent = err instanceof Error ? err.message : 'Unable to join room';
+        setStatus(err instanceof Error ? err.message : 'Unable to join channel', true);
       } finally {
         if (attempt === relay) { attempt = null; busy = false; }
       }
-    }, hasInvite ? 'primary' : '');
+    }, 'mp-dispatch-cta rx' + (hasInvite ? ' primary' : ''));
+    joinBtn.append(el('span', '', hasInvite ? `LOCK CH. ${prefillCode} & JOIN` : 'LOCK FREQUENCY & JOIN'), el('span', '', '↗'));
     joinBtn.autofocus = hasInvite;
+    rxDeck.append(rxTop, dialWell, joinBtn);
 
-    const saveRelayBtn = button('Save & Re-check Relay', () => {
-      const next = relayInput.value.trim();
-      if (next !== '' && !/^wss?:\/\//i.test(next)) {
-        errorEl.style.color = 'var(--magenta)';
-        errorEl.textContent = 'Relay URL must start with ws:// or wss://';
-        return;
-      }
-      ctx.settings.relayUrl = next;
-      ctx.applySettings();
-      errorEl.textContent = '';
-      void checkRelay();
-    });
-
+    nameInput.addEventListener('blur', () => { getName(); });
     nameInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
         getName();
-        hostBtn.focus();
+        (hasInvite ? joinBtn : hostBtn).focus();
       }
     });
     codeInput.addEventListener('keydown', (e) => {
@@ -204,44 +361,42 @@ export function onlineRoomScreen(initialNotice = '', initialCode = ''): Screen {
       }
     });
 
-    const leftBox = el('section', 'list');
-    leftBox.style.width = 'min(40vw, 56vh)';
-    leftBox.append(pill, nameWrap, hostBtn, codeWrap, joinBtn, errorEl);
+    const deck = el('div', 'mp-radio-deck');
+    deck.append(txDeck, rxDeck);
 
-    const retryBtn = button('Retry Connection', () => { void checkRelay(); });
-    const advanced = el('div', 'mp-advanced');
-    advanced.hidden = true;
-    relayInput.disabled = true;
-    saveRelayBtn.disabled = true;
-    advanced.append(relayWrap, saveRelayBtn);
-    const advancedBtn = button('Advanced connection settings', () => {
-      advanced.hidden = !advanced.hidden;
-      relayInput.disabled = advanced.hidden;
-      saveRelayBtn.disabled = advanced.hidden;
-      advancedBtn.setAttribute('aria-expanded', String(!advanced.hidden));
-    });
-    advancedBtn.setAttribute('aria-expanded', 'false');
-    const card = el('aside', 'mp-card');
-    const radio = el('span', 'relay-wave');
-    radio.innerHTML = `<svg viewBox="0 0 300 78" aria-hidden="true">
-      <g fill="none" stroke="currentColor" stroke-width="2">
-      ${[12,23,34].map(r => `<path d="M${150-r*.7} ${36-r*.7}a${r} ${r} 0 0 0 0 ${r*1.4}M${150+r*.7} ${36-r*.7}a${r} ${r} 0 0 1 0 ${r*1.4}"/>`).join('')}
-      <path d="M0 42H31L37 32L42 51L49 18L56 64L62 36L67 42H105M195 42H225L232 18L239 62L244 35L250 46L256 42H300M134 77L150 36L166 77M139 64H161"/>
-      </g><circle cx="150" cy="36" r="5" fill="#ff6239"/></svg>`;
-    card.append(radio,
-      el('h2', '', 'Room channel'),
-      el('p', 'mp-note', 'Everyone opens this website. Host a room, share the code, and have your friends join. Up to 4 players, each on their own computer.'),
-      el('p', 'mp-note', 'Host: keep this game tab open during the race. If the school blocks the connection, ask school IT to allow the site.'),
-      retryBtn, advancedBtn, advanced,
-    );
-
-    body.append(leftBox, card);
+    body.append(header, drawer, offlineRibbon, deck, statusEl);
     void checkRelay();
   }, (backCtx) => {
     closeActiveRelay();
     backCtx.nav.pop();
+  }, {
+    opaque: true,
+    hints: [
+      { key: '←/→', pad: 'D-Pad', text: 'Switch deck' },
+      { key: 'Q/E', pad: 'LB/RB', text: 'Switch deck' },
+    ],
+    onNavigate(action, { active }) {
+      if (active instanceof HTMLInputElement) return false;
+      if (action === 'left' || action === 'right' || action === 'tabPrev' || action === 'tabNext') {
+        const inTx = Boolean(active.closest('.mp-deck-unit.tx'));
+        const inRx = Boolean(active.closest('.mp-deck-unit.rx'));
+        if (inTx && (action === 'right' || action === 'tabNext')) {
+          const rxTarget = active.closest('article')?.querySelector<HTMLElement>('.mp-deck-unit.rx .mp-flap-input');
+          rxTarget?.focus();
+          return true;
+        }
+        if (inRx && (action === 'left' || action === 'tabPrev')) {
+          const txTarget = active.closest('article')?.querySelector<HTMLElement>('.mp-deck-unit.tx .mp-dispatch-cta');
+          txTarget?.focus();
+          return true;
+        }
+      }
+      return false;
+    },
   });
+
   return {
+    opaque: scr.opaque,
     mount: scr.mount,
     onInput: scr.onInput,
     unmount() {

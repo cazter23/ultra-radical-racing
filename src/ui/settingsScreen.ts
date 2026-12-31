@@ -51,7 +51,7 @@ const TABS: readonly TabMeta[] = [
   },
   {
     id: 'gameplay', label: 'General',
-    summary: 'Comfort options, default Quick Race preferences, multiplayer relay, and save data.',
+    summary: 'Comfort options, default Solo Race preferences, multiplayer server, and save data.',
     keys: ['reducedMotion', 'defaultDifficulty', 'playerName', 'relayUrl'],
   },
 ];
@@ -459,7 +459,7 @@ export function settings(): Screen {
           row(name, levels, key, desc, pct, '', () => s.muted ? 'MUTED' : '');
         return [
           group('Output',
-            row('Mute all', BOOL_VALUES, 'muted', 'Silence all game audio immediately (M in race).'),
+            row('Mute all', BOOL_VALUES, 'muted', 'Silence all game audio immediately (toggleable in race).'),
             vol('Master', 'master', 'Overall volume across every audio channel.'),
           ),
           group('Mix',
@@ -484,7 +484,7 @@ export function settings(): Screen {
             row('Drift camera', BOOL_VALUES, 'driftCamera',
               'Swings and slightly rolls the camera into slides so you can read the corner exit.', undefined, '', reduced),
             row('Speed-feel effects', BOOL_VALUES, 'speedFx',
-              'Master switch for speed shake, acceleration lag, shift kicks, and wind streaks (F in race).'),
+              'Master switch for high-speed shake, launch kick, shift jolt, and wind streaks (toggleable in race).'),
           ),
           group('HUD',
             row('Speed units', speedUnits, 'speedUnit',
@@ -536,7 +536,7 @@ export function settings(): Screen {
           row('Stick deadzone', stickDeadzones, 'stickDeadzone',
             'Inner left-stick zone ignored to prevent accidental steering drift.', pct, '', undefined, refreshGamepad),
           row('Steering curve', steerCurves, 'steerCurve',
-            'Response curve exponent for left-stick steering. Higher values are gentler near centre.',
+            'Left-stick steering sensitivity curve. Higher values feel gentler near centre.',
             curveLabel, '', undefined, refreshGamepad),
           row('Trigger deadzone', triggerDeadzones, 'triggerDeadzone',
             'Inner LT/RT trigger travel ignored before brake or throttle registers.', pct),
@@ -547,20 +547,20 @@ export function settings(): Screen {
       return buildGeneral();
     };
     const buildGeneral = () => {
-      const exportBtn = actionRow('exportSave', 'Export save data', 'COPY JSON', () => {
+      const exportBtn = actionRow('exportSave', 'Export save data', 'COPY CODE', () => {
         const json = exportGarage(ctx.garage);
         const showCopyPrompt = () => {
-          window.prompt('Copy your garage save JSON:', json);
-          setDetail('Save exported', 'Save JSON shown in prompt for manual copy.');
+          window.prompt('Copy your garage backup code:', json);
+          setDetail('Save exported', 'Backup code shown in prompt for manual copy.', 'Paste this code in Import save data to restore.');
         };
         if (!navigator.clipboard?.writeText) return showCopyPrompt();
         navigator.clipboard.writeText(json)
-          .then(() => setDetail('Save exported', 'Garage save JSON copied to your clipboard.', `${json.length} bytes`))
+          .then(() => setDetail('Save exported', 'Garage backup code copied to your clipboard.', 'Paste this code in Import save data to restore.'))
           .catch(showCopyPrompt);
-      }, 'Copies your garage cash, owned cars, parts, builds, and personal bests as JSON.');
+      }, 'Copies your garage cash, owned cars, parts, builds, and personal bests as a backup code.');
 
-      const importBtn = actionRow('importSave', 'Import save data', 'PASTE JSON', () => {
-        const raw = window.prompt('Paste garage save JSON:');
+      const importBtn = actionRow('importSave', 'Import save data', 'PASTE CODE', () => {
+        const raw = window.prompt('Paste garage backup code:');
         if (!raw) return;
         const parsed = importGarage(raw);
         if (!parsed) return setDetail('Import failed', 'The pasted text is not a valid URR garage save.',
@@ -568,7 +568,7 @@ export function settings(): Screen {
         replaceGarageState(ctx.garage, parsed);
         ctx.reloadGarage?.();
         setDetail('Save imported', 'Garage progress restored successfully.', `Cash: $${ctx.garage.cash.toLocaleString()}`);
-      }, 'Restore a previously exported garage JSON backup.');
+      }, 'Restore a previously exported garage backup code.');
 
       const describeResetProgress = () => setDetail(
         'Reset garage progress',
@@ -596,20 +596,20 @@ export function settings(): Screen {
         ctx.applySettings();
       }, 'Name shown to other players in online rooms.');
 
-      const relayBtn = actionRow('relayUrl', 'Multiplayer relay', s.relayUrl || 'AUTO', () => {
-        const next = window.prompt('Multiplayer Relay URL (ws:// or wss://, leave blank for auto):', s.relayUrl);
+      const relayBtn = actionRow('relayUrl', 'Multiplayer relay', s.relayUrl || 'DEFAULT', () => {
+        const next = window.prompt('Custom server URL (ws:// or wss://, leave blank for default):', s.relayUrl);
         if (next === null) return;
         const trimmed = next.trim().slice(0, 160);
         if (trimmed !== '' && !/^wss?:\/\//i.test(trimmed)) {
-          setDetail('Invalid relay URL', 'Relay URL must start with ws:// or wss:// (or leave blank for Auto).');
+          setDetail('Invalid server URL', 'Server URL must start with ws:// or wss:// (or leave blank for default).');
           return;
         }
         s.relayUrl = trimmed;
-        relayBtn.badge.textContent = s.relayUrl || 'AUTO';
+        relayBtn.badge.textContent = s.relayUrl || 'DEFAULT';
         ctx.applySettings();
-        setDetail('Relay updated', `Multiplayer relay set to: ${s.relayUrl || 'Auto'}`);
+        setDetail('Server updated', `Multiplayer server set to: ${s.relayUrl || 'Default'}`);
       }, () => setDetail(
-        'Multiplayer relay URL', 'Override the Multi-PC WebSocket room relay URL (can also pass ?relay=wss://... in the URL).',
+        'Multiplayer server', 'Connect to a custom online multiplayer server (leave blank for default).',
       ));
 
       return [
@@ -617,7 +617,7 @@ export function settings(): Screen {
           row('Reduced motion', BOOL_VALUES, 'reducedMotion',
             'Overrides motion blur, speed FOV, camera shake, drift roll, and menu transitions.'),
           withoutMeter(row('Default difficulty', difficulties, 'defaultDifficulty',
-            'Default rival AI pace pre-selected in Quick Race options.', titleCase)),
+            'Default rival AI pace pre-selected in Solo Race options.', titleCase)),
         ),
         group('Profile & Save Data', driver.row, exportBtn.row, importBtn.row, resetProg.row),
         group('Network', relayBtn.row),

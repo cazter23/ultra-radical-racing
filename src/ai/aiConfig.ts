@@ -66,28 +66,48 @@ export const AI = {
 
 // Opt-in pace for authored circuits; all values are live planning controls, not physical bonuses.
 export const COMPETITIVE_AI = {
-  lateralGrip: 110,
-  cornerBudgetMax: 113, // planning ceiling, including positive DDA
-  sustainedCornerBudget: 83, // long turns must remain within ordinary steering authority
+  lateralGrip: 124,
+  cornerBudgetMax: 128, // planning ceiling, including positive DDA
+  sustainedCornerBudget: 92, // long turns must remain within ordinary steering authority
   sustainedTurnAngle: 2, // radians of continuous same-radius turn
-  lookAheadPerSpeed: 0.55,
-  steerGain: 2.8,
-  wallMargin: 3.6,
-  closeRacingRange: 10, // m: retain the proven lower targets during close encounters
-  closeRacingBudget: 82,
-  closeSustainedBudget: 70, // leave steering room for a neighbour throughout a long turn
+  lookAheadPerSpeed: 0.56,
+  steerGain: 3.1,
+  wallMargin: 2.8,
+  closeRacingRange: 6.8, // m: give extra steering room during close encounters
+  closeRacingBudget: 98,
+  closeSustainedBudget: 80,
+  closeWallMargin: 3,
+  closeLookAheadPerSpeed: 0.46,
+  closeSteerGain: 2.6,
+  closeYawReserve: 1.04, // cap wide-line yaw reserve when side-by-side in a bend
+  brakeDecelFraction: 0.8,
+  brakeBuffer: 5.5,
+  brakeMarginScale: 0.55,
+  apexCommitment: 0.78,
+  driftCommitment: 1, // scales turn selection and pulse length
+  nitroCommitment: 1, // scales burst length and inversely scales the minimum window
+  pursuitResponseScale: 1, // time to reach the same bounded pressure
+  cornerYawReserve: 1.045, // yaw budget including the wider line available off the centreline
+  wallPreviewTime: 0.35, // s of lateral motion to reserve ahead of the wall
+  shortBendYawScale: 1.24, // extra allowance for transient yaw in a short bend
+  traitSpread: 0.75,
+  catchupScale: 1,
   sideClearance: 4,
   passClearance: 4.2,
+  mergeLookAhead: 85, // m before a branch rejoins, where drivers can adjust arrival time
+  mergeClearTime: 0.34, // s of separation at entry to the rejoin
   jumpRacerClearAhead: 100, // m: do not boost into a landing encounter, even from another lane
-  topSpeedBase: 0.975,
-  topSpeedSpread: 0.35,
-  cornerSkillSpread: 0.4,
+  landingLaneHold: 0.35, // s to keep the chosen approach lane after touchdown
+  topSpeedBase: 0.99,
+  topSpeedSpread: 0.22,
+  cornerSkillSpread: 0.24,
   brakePointSpread: 0.8,
-  mistakeRate: 0.3,
+  mistakeRate: 0.15,
   nitroMinTank: 0.04,
-  nitroMinSpeed: 34,
+  nitroMinSpeed: 31,
   nitroPlanAhead: 340, // m scanned for a usable boost followed by safe braking
   nitroMinWindow: 0.4, // s of useful boost required to start
+  nitroExitCurvature: 0.020, // 1/m, only on bends that open over the next few samples
   nitroBurstMax: 2.25,
   nitroAttackRange: 100,
   nitroDefendRange: 45,
@@ -101,46 +121,57 @@ export const COMPETITIVE_AI = {
   pursuitCooldownReduction: 0.5,
   // Car-aware cornering capability scaling (B1; competitive rivals only)
   gripScaleMin: 0.72,
-  gripScaleMax: 1.0,
+  gripScaleMax: 1.03,
   lowGripThreshold: 21, // stats.grip below this gets extra outside-wall buffer on sharp bends
   lowGripCurv: 0.022, // 1/m (R < 45 m)
   lowGripOutsideBuffer: 0.55, // m extra outside-wall margin
-  // Bounded hairpin handbrake drift (B2; competitive rivals only, disabled on flat routes)
-  driftMinCurv: 0.030, // 1/m (R <= 33 m)
+  // Bounded corner-entry handbrake drift
+  driftMinCurv: 0.022, // 1/m (R <= 45 m)
   driftMinSpeed: 28, // m/s
+  driftEntryBudget: 86, // m/s², avoids breaking traction at high entry speeds
   driftMaxAngle: 0.42, // rad slip ceiling
-  driftTargetSlip: 0.27, // rad slip to release initiation pulse
-  driftHoldMax: 0.42, // s max continuous handbrake pulse
+  driftTargetSlip: 0.31, // rad slip to release initiation pulse
+  driftHoldMax: 0.52, // s max continuous handbrake pulse
   driftCooldown: 1.0, // s minimum gap between drift pulses
   driftMinHeadingErr: 0.14, // rad heading error into corner required to trigger
-  driftWallClearance: 4.5, // m minimum distance to either road edge
+  driftWallClearance: 3.4, // m minimum distance to either road edge
 };
 
 export type RaceDifficulty = 'easy' | 'normal' | 'hard';
 export type PacePreset = Pick<typeof COMPETITIVE_AI,
   'lateralGrip' | 'cornerBudgetMax' | 'sustainedCornerBudget' | 'topSpeedBase'
   | 'topSpeedSpread' | 'cornerSkillSpread' | 'mistakeRate' | 'lookAheadPerSpeed'
-  | 'steerGain' | 'wallMargin' | 'closeRacingBudget' | 'closeSustainedBudget'>;
+  | 'steerGain' | 'wallMargin' | 'closeRacingBudget' | 'closeSustainedBudget'
+  | 'brakeDecelFraction' | 'brakeBuffer' | 'apexCommitment' | 'driftCommitment'
+  | 'nitroCommitment' | 'pursuitResponseScale' | 'cornerYawReserve' | 'traitSpread' | 'catchupScale'>;
 /** Per-race selection; keep live references so simultaneous worlds never mutate each other's pace. */
 export const COMPETITIVE_PACES: Record<RaceDifficulty, PacePreset> = {
   easy: {
-    lateralGrip: 82, cornerBudgetMax: 85, sustainedCornerBudget: 76,
+    lateralGrip: 102, cornerBudgetMax: 106, sustainedCornerBudget: 80,
     closeRacingBudget: 82, closeSustainedBudget: 70,
-    topSpeedBase: 0.93, topSpeedSpread: 0.55, cornerSkillSpread: 0.60,
-    mistakeRate: 1.75, lookAheadPerSpeed: 0.5, steerGain: 2.6, wallMargin: 3,
+    topSpeedBase: 0.965, topSpeedSpread: 0.42, cornerSkillSpread: 0.45,
+    mistakeRate: 0.9, lookAheadPerSpeed: 0.55, steerGain: 2.8, wallMargin: 3.1,
+    brakeDecelFraction: 0.68, brakeBuffer: 7, apexCommitment: 0.45,
+    driftCommitment: 0.9, nitroCommitment: 0.8, pursuitResponseScale: 1.25,
+    cornerYawReserve: 0.99,
+    traitSpread: 1, catchupScale: 0.9,
   },
   normal: COMPETITIVE_AI,
   hard: {
-    lateralGrip: 129, cornerBudgetMax: 132, sustainedCornerBudget: 83,
-    closeRacingBudget: 83, closeSustainedBudget: 71,
-    topSpeedBase: 1.0, topSpeedSpread: 0.14, cornerSkillSpread: 0.16,
-    mistakeRate: 0, lookAheadPerSpeed: 0.55, steerGain: 2.8, wallMargin: 4.0,
+    lateralGrip: 142, cornerBudgetMax: 146, sustainedCornerBudget: 109,
+    closeRacingBudget: 112, closeSustainedBudget: 88,
+    topSpeedBase: 1.0, topSpeedSpread: 0.08, cornerSkillSpread: 0.10,
+    mistakeRate: 0, lookAheadPerSpeed: 0.56, steerGain: 3.35, wallMargin: 2.55,
+    brakeDecelFraction: 0.90, brakeBuffer: 4.2, apexCommitment: 1,
+    driftCommitment: 1.12, nitroCommitment: 1.20, pursuitResponseScale: 0.65,
+    cornerYawReserve: 1.075,
+    traitSpread: 0.42, catchupScale: 2.35,
   },
 };
 
 /** Bounded, opt-in race catch-up; independent from tactical pursuit. */
 export const CATCHUP = {
-  enabled: true, strength: 0.35, startGap: 60, fullGap: 240,
+  enabled: true, strength: 0.4, startGap: 60, fullGap: 240,
   riseSeconds: 4, fallSeconds: 2, speedBonus: 0.08, accelBonus: 0.20,
   minSpeed: 20,
 };

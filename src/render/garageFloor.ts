@@ -7,6 +7,9 @@ const half=Math.PI/2, cone=0xff6a1a;
 // picker orbit (about 7.9 m) so dragging the camera never parks it inside a prop.
 export function floor(kit:Kit){
   chest(kit);
+  stool(kit);
+  fluids(kit);
+  cableRamp(kit);
   jack(kit);
   cones(kit);
   hose(kit);
@@ -47,8 +50,8 @@ function jack(kit:Kit){
     tube(s*.19,.07,-.36,.12,.05,.12,ink,0,0,0,half);
     tube(s*.12,.05,.36,.09,.04,.09,ink,0,0,0,half);
   }
-  rod([0,.2,-.42],[0,.95,-1.12],.04,steel);
-  box(0,.96,-1.13,.22,.05,.05,ink);
+  rod([0,.2,-.42],[0,.51,-1.35],.04,steel);
+  box(0,.52,-1.36,.22,.05,.05,ink);
   pool(0,0,.8,1.4);
 }
 
@@ -58,7 +61,7 @@ function cones(kit:Kit){
     const stacked=x===.34;
     box(x,.015,z,.38,.03,.38,ink);
     for(let j=0;j<6;j++){
-      const w=.27-j*.038,y=.06+j*.085+(stacked?.05:0);
+      const w=.27-j*.038,y=.06+j*.085+(stacked?.019:0);
       tube(x,y,z,w,.09,w,j===2||j===3?0xeeeeea:cone);
     }
   }
@@ -77,7 +80,7 @@ function hose(kit:Kit){
 }
 
 function stands(kit:Kit){
-  const f=kit.frame(kit.root,-6.2,0,-4.9,.4);
+  const f=kit.frame(kit.root,-6.85,0,-5.57,.4);
   for(let j=0;j<3;j++)tyre(f,0,.16+j*.29,0);
   const {box,rod,pool}=f;
   for(const x of [.95,1.4]){
@@ -103,4 +106,62 @@ function pennants(kit:Kit){
       if(i%34)box(x,y-.11,0,.15,.15,.008,colors[i%4],0,0,0,Math.PI/4);
     }
   }
+}
+
+function stool(kit:Kit){
+  const {rod,tube,ring,pool}=kit.frame(kit.root,-4.4,0,-7.48);
+  tube(0,.101,0,.42,.047,.42,red);
+  ring(0,.129,0,.462,.462,.055,ink,0,half);
+  for(let i=0;i<5;i++){
+    const x=.225*Math.sin(i*1.257), z=.225*Math.cos(i*1.257);
+    rod([0,.113,0],[x,.083,z],.032,steel,0,true);
+    tube(x,.043,z,.086,.042,.086,ink,0,0,0,half);
+  }
+  tube(0,.209,0,.085,.186,.085,ink);
+  tube(0,.333,0,.053,.142,.053,silver);
+  rod([0,.37,0],[.203,.343,0],.02,steel);
+  tube(0,.416,0,.38,.088,.38,0x12141b);
+  tube(0,.438,0,.384,.014,.384,red);
+  pool(0,0,.94,.94);
+}
+
+function fluids(kit:Kit){
+  // Under the diagnostic screen, clear of the bench drawers.
+  const {box,tube,rod,label,pool}=kit.frame(kit.root,-1.32,0,-8.72);
+  box(0,.058,0,1.82,.116,.783,steel);
+  box(0,.122,0,1.76,.024,.73,ink);
+  for(const s of [-1,1]){
+    box(.884*s,.569,-.319,.052,1.136,.054,steel);
+    box(.884*s,.384,0,.05,.052,.72,steel);
+    const x=.354*s, color=s>0?0x285273:red;
+    tube(x,.57,0,.59,.87,.59,color);
+    for(const y of [.146,.43,.718,1])tube(x,y,0,.614,.026,.614,0x535964);
+    tube(x,.568,0,.594,.202,.594,0xfff1d5);
+    label(s>0?'ATF':'5W-30',x,.57,.302,.301,.108,'#fff1d5','#151b22');
+    tube(x+.16,1.025,0,.081,.044,.081,steel);
+  }
+  box(0,1.11,-.319,1.76,.052,.054,steel);
+  tube(-.39,1.109,0,.053,.218,.053,steel);
+  tube(-.39,1.216,0,.164,.112,.164,red,0,half);
+  rod([-.39,1.216,.069],[-.29,1.284,.069],.025,silver);
+  tube(-.29,1.284,.117,.032,.098,.032,ink,0,half);
+  rod([-.45,1.245,0],[-.718,1.245,0],.039,silver);
+  tube(-.718,1.182,0,.039,.159,.039,silver);
+  if(!kit.low)for(const x of [.28,.451]){
+    box(x,1.115,.067,.143,.218,.174,0xede2ca);
+    tube(x,1.242,.099,.066,.041,.066,red);
+    box(x,1.11,.156,.12,.1,.012,0x25496b);
+  }
+  pool(0,0,2.5,1.37);
+}
+
+function cableRamp(kit:Kit){
+  const {box,wedge,rod}=kit.frame(kit.root,6.85,0,-4.96,.19);
+  box(0,.017,0,.199,.034,5.16,ink);
+  for(const s of [-1,1])wedge(.157*s,.016,0,5.16,.032,.116,0x12141b,0,0,s*half);
+  for(let i=0;i<24;i++){
+    box(0,.036,-2.473+i*.215,.183,.006,.145,i%4?0xf0ae32:steel);
+  }
+  rod([0,.015,2.58],[.88,.015,2.95],.028,ink);
+  rod([0,.015,-2.58],[1.2,.015,-2.84],.028,ink);
 }

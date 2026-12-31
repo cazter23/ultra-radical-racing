@@ -137,7 +137,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
     },
     tips: [
       'Take the upper left ridge split for the tight apex, or dive right for two-wide braking.',
-      'Tap Shift into the S4 switchbacks — rotating the rear beats pure grip on exit.',
+      'Tap Drift into the upper switchbacks — rotating the rear beats pure grip on exit.',
       'Boost the Kurogane Span crest carefully: the coastal turn arrives fast below the Spire.',
     ],
     resultHeadlines: ['Ridge king', 'Ridge podium', 'Over the ridge'],
@@ -149,7 +149,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
       kana: '港貨物　立体交差',
       ink: '#ffda48',
       spot: '#25ddef',
-      line: 'Take the flyover or run the rails.',
+      line: 'Three tiers of harbour concrete, salt air, and open throttle.',
       type: 'Freight port',
     },
     titleMark: {
@@ -186,8 +186,8 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
     },
     tips: [
       'Take the narrow right-hand Port Flyover for the shorter line, or plunge left into the wide Rail Yard.',
-      'Line up straight down the S5 container canyon before the quay jump — the Control Tower marks the hairpin.',
-      'Brake hard on touchdown after Quay 05 and tap Shift to rotate around the Terminal Hairpin.',
+      'Line up straight down the container canyon before the quay jump — the Control Tower marks the hairpin.',
+      'Brake hard on touchdown after Quay 05 and tap Drift to rotate around the Terminal Hairpin.',
     ],
     resultHeadlines: ['Port champion', 'Port podium', 'Last freight'],
   },
@@ -198,7 +198,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
       kana: '嵐ダム　渓谷道路',
       ink: '#b69aff',
       spot: '#cfff49',
-      line: 'Cross the crest. Drop into the spillway.',
+      line: 'High water on one side, sheer rock on the other.',
       type: 'Canyon',
     },
     titleMark: {
@@ -234,9 +234,9 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
       dashed: data => data.tunnels,
     },
     tips: [
-      'Stay narrow across the 11.5 m dam crest, then choose the tight West Bore or wide East Cliff Gallery.',
-      'Tap Shift to rotate through both opposing canyon hairpins — right at S2 Intake, left at S6 Gorge.',
-      'Line up straight toward the 68 m Relay Mast over the Spillway Plunge and brake hard on touchdown.',
+      'Stay tight across the narrow dam crest, then choose the West Bore or wide East Cliff Gallery.',
+      'Pitch the rear into a drift through both opposing canyon hairpins — right at the Intake, left in the Gorge.',
+      'Line up straight toward the towering Relay Mast over the Spillway Plunge and brake hard on touchdown.',
     ],
     resultHeadlines: ['Canyon crown', 'Canyon podium', 'Through the canyon'],
   },
@@ -247,7 +247,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
       kana: '四葉メトロ　立体環状',
       ink: '#ffca45',
       spot: '#2ee2d8',
-      line: 'Drop into the rail trench or hold the upper glass deck.',
+      line: 'Glass towers above, sunken rails below. Nowhere to blink.',
       type: 'Metro circuit',
     },
     titleMark: {
@@ -288,8 +288,8 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
     },
     tips: [
       'Drop into the sunken rail trench for the shorter inside line, or hold the upper glass deck for clean carry speed.',
-      'Tap Shift early into Central Station Hairpin — tight exit rotation beats late braking on the narrow streets.',
-      'Line up straight for the Golden Overpass hop; the 62 m Clock Tower marks the braking zone beyond the crest.',
+      'Tap Drift early into Central Station Hairpin — tight exit rotation beats late braking on the narrow streets.',
+      'Line up straight for the Golden Overpass hop; the Clock Tower marks the braking zone beyond the crest.',
     ],
     resultHeadlines: ['Metro champion', 'Metro podium', 'After the last train'],
   },
@@ -300,7 +300,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
       kana: '辰巳湾岸　高速環状線',
       ink: '#ffbe46',
       spot: '#32e8f4',
-      line: 'Flat out over Tokyo Bay. Choose ETC Express or Tatsumi PA at the finish.',
+      line: 'Flat out over the bay. Full throttle under the water.',
       type: 'Bay expressway',
     },
     titleMark: {
@@ -337,7 +337,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
     },
     tips: [
       'Carry full speed across the Rainbow Viaduct and pitch straight into the fast right-hander beneath the Refinery Gate.',
-      'Use the pulsing blue-gold light rings inside the 300 m Immersed Bay Tube to hold your arc at 270+ km/h.',
+      'Use the pulsing blue-gold light rings inside the Immersed Bay Tube to hold your arc at full speed.',
       'At the late-lap fork, thread the narrow ETC Toll Express for solo speed or sweep wide past Tatsumi PA to slipstream.',
     ],
     resultHeadlines: ['Wangan champion', 'Wangan podium', 'Sunset over Tatsumi'],
@@ -349,7 +349,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
       kana: '桜木旧市街　運河通り',
       ink: '#ff785a',
       spot: '#22c9b8',
-      line: 'Two splits, barricaded crossroads, and a sunlit leap across the canal.',
+      line: 'Narrow streets, sunlit stone, and one leap across the canal.',
       type: 'Street & canal',
     },
     titleMark: {
@@ -388,8 +388,8 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
     },
     tips: [
       'Two splits in one lap: thread the narrow Market Arcade or sweep the wide Canal Bank, then pick Underpass or Truss Overpass.',
-      'Watch the barricaded old-town crossroads at J1 and J2 — brake early by the 75 m boards to keep exit speed clean.',
-      'Aim straight at the Red-Brick Tram Depot Clock Archway over Sakuragi Drawbridge, then tap Shift to rotate the Depot Hairpin.',
+      'Watch the barricaded old-town crossroads — brake early to keep exit speed clean.',
+      'Aim straight at the Red-Brick Tram Depot Clock Archway over Sakuragi Drawbridge, then tap Drift to rotate the Depot Hairpin.',
     ],
     resultHeadlines: ['Canal champion', 'Canal podium', 'Across the drawbridge'],
   },
@@ -400,7 +400,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
       kana: '火山製鉄所　採石場環状',
       ink: '#ff8a3d',
       spot: '#58e0ff',
-      line: 'Leap the molten slag canal or carve the curved furnace bore.',
+      line: 'Blast furnaces at dusk, carved straight into the quarry floor.',
       type: 'Steelworks & quarry',
     },
     titleMark: {
@@ -437,8 +437,8 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
     },
     tips: [
       'Choose left at the Furnace Split to launch across the molten Slag Canal, or dive right into the wide Slag Tunnel.',
-      'Tap Shift through both opposing R=28 m hairpins — right at the Ore Crusher (+12 m), left on the -8 m quarry floor.',
-      'Carry clean exit drive out of the open-pit floor up the 28 m climb into the Twin Blast-Furnace finish straight.',
+      'Kick the tail out through both tight hairpins — right at the Ore Crusher, left on the quarry floor.',
+      'Carry clean exit drive out of the open-pit floor up the long climb into the Twin Blast-Furnace finish straight.',
     ],
     resultHeadlines: ['Foundry champion', 'Foundry podium', 'Out of the quarry'],
   },

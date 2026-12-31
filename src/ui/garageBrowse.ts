@@ -560,6 +560,17 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
       const cards = all.filter(b => b.closest('.cards'));
       const classTabs = all.filter(b => b.closest('.tabs'));
       const rail = all.filter(b => !!b.closest('.workshop-head, .browse-actions, .mod-tabs, .mod-panel, .buy-bar'));
+      if (action === 'tabPrev' || action === 'tabNext') {
+        const modTabs = rail.filter(b => b.closest('.mod-tabs'));
+        if (modTabs.length) {
+          const curIdx = Math.max(0, modTabs.findIndex(b => b.classList.contains('active')));
+          const nextTab = modTabs[wrap(curIdx + (action === 'tabPrev' ? -1 : 1), modTabs.length)];
+          nextTab.click();
+          nextTab.focus();
+          return true;
+        }
+        return false;
+      }
       if (classTabs.includes(active)) {
         if (action === 'down') {
           (body.querySelector<HTMLButtonElement>('.customize-btn:enabled')
@@ -586,10 +597,12 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
           primary?.focus();
           return true;
         }
-        const index = cards.indexOf(active) + (action === 'left' ? -1 : 1);
-        if (action === 'right' && index === cards.length && primary) primary.focus();
-        else cards[wrap(index, cards.length)].focus();
-        return true;
+        if (action === 'left' || action === 'right') {
+          const index = cards.indexOf(active) + (action === 'left' ? -1 : 1);
+          if (action === 'right' && index === cards.length && primary) primary.focus();
+          else cards[wrap(index, cards.length)].focus();
+          return true;
+        }
       }
       if (action === 'left' && active.matches('.primary') && cards.length) {
         (cards.find(b => b.matches('.chosen')) ?? cards.at(-1))?.focus();

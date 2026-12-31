@@ -99,9 +99,9 @@ describe('Controls schematics', () => {
   it('marks all bound keys, highlights the active one, and escapes codes outside the drawing', () => {
     const svg = renderKeyboardSchematic(DEFAULT_KEY_BINDINGS, 'throttle');
     expect(svg.match(/data-key-action=/g)).toHaveLength(9);
-    expect(markupFor(svg, 'data-active', 'true')).toContain('stroke="#ff7138"');
-    expect(markupFor(svg, 'data-key-action', 'steerLeft')).toContain('stroke="#65e5b1"');
-    expect(markupFor(svg, 'data-key-action', 'reset')).toContain('stroke="#639f8a"');
+    expect(markupFor(svg, 'data-active', 'true')).toContain('stroke="#ff396b"');
+    expect(markupFor(svg, 'data-key-action', 'steerLeft')).toContain('stroke="#2ce6ff"');
+    expect(markupFor(svg, 'data-key-action', 'reset')).toContain('stroke="#4f9bb5"');
     expect(svg).toContain('ACCELERATE · W');
     expect(renderKeyboardSchematic(ARROW_KEY_BINDINGS, 'throttle')).toContain('ACCELERATE · ↑');
     const custom = renderKeyboardSchematic({ ...DEFAULT_KEY_BINDINGS, throttle: 'F12' }, 'throttle');
@@ -121,8 +121,8 @@ describe('Controls schematics', () => {
     expect(callout(throttle)).toContain('ACCELERATE');
     expect(callout(nitro)).toContain('NITRO');
     expect(callout(drift)).toContain('DRIFT');
-    expect(callout(drift)).toContain('#ff7138');
-    expect(callout('B')).toContain('#ff7138');
+    expect(callout(drift)).toContain('#ff396b');
+    expect(callout('B')).toContain('#ff396b');
     expect(callout('Menu')).toContain('PAUSE');
     expect(svg).toContain('DZ 20% · CURVE 1.9');
     expect(svg).toMatch(/data-deadzone[^>]*r="3.6"/);
@@ -228,14 +228,14 @@ describe('Settings instruments', () => {
     expect(renderTabInstrument('camera', { settings: s, focusedKey: 'hudLayout' }).svg).toContain('HUD OFF');
   });
 
-  it('renders coral danger styling on Reset garage progress manifest and preserves active instrument on footer focus', () => {
+  it('renders hot-pink danger styling on Reset garage progress manifest and preserves active instrument on footer focus', () => {
     const s = defaultSettings('high');
     const manifest = renderTabInstrument('gameplay', {
       settings: s, focusedKey: 'resetProg',
       profile: { cash: 42000, ownedCars: 4, totalCars: 15, activeCarName: 'Shinkai RS' },
     });
     expect(manifest.tag).toBe('Garage manifest');
-    expect(manifest.svg).toContain('#ff6875');
+    expect(manifest.svg).toContain('#ff396b');
     expect(manifest.svg).toContain('$42,000');
     expect(manifest.svg).toContain('4 / 15');
     expect(manifest.svg).toContain('Shinkai RS');
@@ -378,7 +378,7 @@ describe('Settings screen', () => {
     row('Default difficulty').click();
     expect(preview()).not.toBe(pack);
     row('Multiplayer relay').focus();
-    expect(preview()).toContain('AUTO EDGE');
+    expect(preview()).toContain('DEFAULT SERVER');
     win.prompt.mockReturnValueOnce('wss://relay.test');
     row('Multiplayer relay').click();
     expect(preview()).toContain('wss://relay.test');
@@ -388,9 +388,9 @@ describe('Settings screen', () => {
     expect(preview()).toContain('KAI');
     expect(preview()).toContain('$123,456');
     expect(preview()).toContain(ctx.garage.ownedCars.length + ' / ');
-    expect(preview()).not.toContain('#ff6875');
+    expect(preview()).not.toContain('#ff396b');
     row('Reset garage progress').focus();
-    expect(preview()).toContain('#ff6875');
+    expect(preview()).toContain('#ff396b');
     row('Reset garage progress').click();
     row('Reset garage progress').click();
     expect(preview()).not.toContain('$123,456');

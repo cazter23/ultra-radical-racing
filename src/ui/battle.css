@@ -5,11 +5,11 @@
   position:absolute; inset:0 4vw auto; display:flex; align-items:center; gap:1.5vw;
   height:10vh; font-size:var(--item); letter-spacing:.01em
 }
-.battle-step { font:600 var(--small)/1 var(--type); letter-spacing:.13em; color:var(--signal-yellow); margin-right:auto }
+.battle-step { font:600 var(--small)/1 var(--type); letter-spacing:.13em; color:var(--electric-blue); margin-right:auto }
 #shell.battle .emblem { width:min(10vh,7vw) }
 #shell.battle.assemble {
   background:radial-gradient(circle at 1px 1px,#fff2 1px,transparent 1.5px) 0 0/5px 5px,
-    linear-gradient(108deg,var(--surface) 0 44%,var(--ink-deep) 44% 45%,var(--alert-coral) 45% 46%,var(--ink-deep) 46%);
+    linear-gradient(108deg,var(--surface) 0 44%,var(--ink-deep) 44% 45%,var(--hot-pink) 45% 46%,var(--ink-deep) 46%);
 }
 #shell.assemble article::before {
   content:'LOCAL'; position:absolute; font:italic 800 61vh/.9 var(--type); color:#fff1; z-index:-1;
@@ -19,27 +19,27 @@
 .seat-list { width:43vw; left:51.5vw; top:12.5vh; gap:1.35vh }
 .seat-list[data-count="3"] { top:11.5vh; gap:1.05vh }
 .seat-list[data-count="4"] { top:10.5vh; gap:.8vh }
-#shell.assemble .option { background:var(--surface); border:0; border-left:.45vw solid var(--seat,var(--signal-yellow)); transform:skew(-6deg); padding:1.4vh 1vw }
+#shell.assemble .option { background:var(--surface); border:0; border-left:.45vw solid var(--seat,var(--electric-blue)); transform:skew(-6deg); padding:1.4vh 1vw }
 .seat-list[data-count="3"] .option { padding:1.05vh 1vw }
 .seat-list[data-count="4"] .option { padding:.82vh 1vw }
-#shell.assemble .option:focus, :where(body:not(.kbd-nav)) #shell.assemble .option:hover { color:var(--ink-deep); background:var(--seat,var(--signal-yellow)); box-shadow:none }
-#shell.assemble .option b { color:var(--seat,var(--signal-yellow)) }
+#shell.assemble .option:focus, :where(body:not(.kbd-nav)) #shell.assemble .option:hover { color:var(--ink-deep); background:var(--seat,var(--electric-blue)); box-shadow:none }
+#shell.assemble .option b { color:var(--seat,var(--electric-blue)) }
 #shell.assemble .option:focus b, :where(body:not(.kbd-nav)) #shell.assemble .option:hover b { color:inherit }
 #shell.assemble .option[hidden] { display:none }
 #shell.assemble .primary { position:absolute; top:68vh; left:6vw; width:33vw; transform:skew(-7deg); background:var(--paper); box-shadow:none }
-#shell.assemble .primary:focus { background:var(--signal-yellow); box-shadow:.55vw .8vh var(--alert-coral) }
+#shell.assemble .primary:focus { background:var(--signal-yellow); box-shadow:.55vw .8vh var(--hot-pink) }
 .seat-row { display:grid; gap:.55vh }
 .seat-list[data-count="4"] .seat-row { gap:.38vh }
 .seat-keys { display:flex; flex-wrap:wrap; align-items:center; gap:.45vh .55vw; padding-left:.35vw }
 .seat-chip { display:inline-flex; align-items:center; gap:.32vw; font-size:var(--micro); line-height:1; text-transform:none }
 .seat-chip kbd {
-  padding:.26vh .42vw; background:var(--surface); border:1px solid color-mix(in srgb,var(--seat,var(--signal-yellow)) 55%,transparent);
-  color:var(--seat,var(--signal-yellow)); font:700 var(--micro)/1 var(--type); letter-spacing:.05em; text-transform:uppercase;
+  padding:.26vh .42vw; background:var(--surface); border:1px solid color-mix(in srgb,var(--seat,var(--electric-blue)) 55%,transparent);
+  color:var(--seat,var(--electric-blue)); font:700 var(--micro)/1 var(--type); letter-spacing:.05em; text-transform:uppercase;
 }
 .seat-chip em { font-style:normal; color:var(--muted); letter-spacing:.03em; font-weight:600 }
 .assemble-kbd-map {
   margin-top:.3vh; padding:.95vh 1vw .75vh; background:color-mix(in srgb,var(--ink-deep) 90%,transparent); border:1px solid var(--rule);
-  border-left:.35vw solid var(--alert-coral); display:grid; gap:.55vh;
+  border-left:.35vw solid var(--hot-pink); display:grid; gap:.55vh;
 }
 .assemble-map-head { display:flex; align-items:center; justify-content:space-between; gap:1vw }
 .assemble-map-title { font:700 var(--micro)/1 var(--type); letter-spacing:.12em; color:color-mix(in srgb,var(--ivory) 82%,transparent) }

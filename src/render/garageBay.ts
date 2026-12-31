@@ -1,8 +1,8 @@
 import * as T from 'three';
 import { carMeetOrigin, carMeetYaw } from './carMeetStage';
-import { meetKit, canvasMap } from './meetKit';
+import { canvasMap, meetKit } from './meetKit';
 import { RENDER } from './renderConfig';
-import { epoxyFloorTexture, epoxyReflector, studioEnvironment } from './garageLighting';
+import { epoxyFloorMaps, floorWidth, floorDepth, epoxyReflector, studioEnvironment } from './garageLighting';
 import { shell, streaks } from './garageShell';
 import { tread, bench } from './garageTools';
 import { lift, electronics } from './garageService';
@@ -18,39 +18,35 @@ export function buildGarageBay(scene: T.Scene, low: boolean, camera: T.Camera) {
   // Keep root at origin while meetKit bakes node transforms, then apply carMeetOrigin/carMeetYaw once.
   scene.add(root);
 
-  const floorTex = epoxyFloorTexture();
-  const surface = canvasMap(256,256,c=>{
-    const g=c.createRadialGradient(128,128,35,128,128,128);
-    g.addColorStop(0,'#b6b6b6');g.addColorStop(1,'#ffffff');
-    c.fillStyle=g;c.fillRect(0,0,256,256);
-  });
-  surface.colorSpace = T.NoColorSpace;
+  const maps = epoxyFloorMaps(low);
   const floorMat = new T.MeshStandardMaterial({
-    map: floorTex,
-    roughness: .87,
-    roughnessMap: surface,
+    ...maps,
+    roughness: 1,
+    bumpScale: .016,
     metalness: 0.08,
   });
-  const floor = new T.Mesh(new T.PlaneGeometry(19.2, 19.6), floorMat);
+  const floor = new T.Mesh(new T.PlaneGeometry(floorWidth, floorDepth), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   floor.userData.noShadowCast = true;
   floor.layers.set(1);
   root.add(floor);
 
-  const mirror = low ? null : epoxyReflector(camera);
+  const mirror = low ? null : epoxyReflector(camera, maps.roughnessMap);
   if (mirror) root.add(mirror);
 
   const kit = meetKit(root, low, new Map([
     ['machined',new Set([0xc3ccd2,0xb58754,0xd1d7da,0xfaf8eb,0x535964,0x282a33])],
     ['matte',new Set([0x12141b,0x11141c,0x714334,0x835735,0x48515a,0xa57650])],
-  ]), 16);
+  ]), 24);
+  kit.frame().pool(0, 0, 2.55, 4.95, 0, .006);
   shell(kit);
   tread(kit);
   bench(kit);
   electronics(kit);
   const project = lift(kit);
-  const daylight = exit(kit);
+  const exterior = exit(kit);
+  const shafts = low ? null : lightSheets(root);
   club(kit);
   clutter(kit);
   const redraw = displays(kit);
@@ -60,7 +56,7 @@ export function buildGarageBay(scene: T.Scene, low: boolean, camera: T.Camera) {
   root.rotation.y = carMeetYaw;
 
   // Clerestory frosted transom windows on Left & Right upper walls (shift tint with Night/Day toggle).
-  const clerestoryMat = new T.MeshBasicMaterial({ color: 0x1d5d7a, map: streaks() });
+  const clerestoryMat = new T.MeshBasicMaterial({ color: 0x425878, map: streaks() });
   const winGeo = new T.PlaneGeometry(19.2, 0.72);
   for (const [wx, wy, wz, ry] of [
     [-9.34, 4.86, -2, Math.PI / 2],
@@ -80,21 +76,21 @@ export function buildGarageBay(scene: T.Scene, low: boolean, camera: T.Camera) {
   }
 
   // Dedicated studio-bay lights parented under root so hiding root disables them cleanly.
-  const overhead = new T.DirectionalLight(0xf5f8ff, 1.55);
+  const overhead = new T.DirectionalLight(0xfffdf8, 1.32);
   overhead.position.set(2.5, 5.2, 3.2);
   const overheadTarget = new T.Object3D();
   root.add(overhead, overheadTarget);
   overhead.target = overheadTarget;
 
-  const flankLight = new T.PointLight(0xe6f4ff, 12, 18, 1.4);
+  const flankLight = new T.PointLight(0xf2f7ff, 10, 18, 1.4);
   flankLight.position.set(4.8, 2.4, 3.8);
-  const benchLight = new T.PointLight(0xffb45a, 16, 18, 1.4);
+  const benchLight = new T.PointLight(0xffaa54, 18, 18, 1.4);
   benchLight.position.set(-6.2, 2.8, -3.5);
-  const cyanBounce = new T.PointLight(0x5ce4ff, 14, 18, 1.4);
-  cyanBounce.position.set(6.7, 2.8, -2.6);
-  const rearFill = new T.PointLight(0xd8eeff, 10, 16, 1.4);
+  const studioFill = new T.PointLight(0xbfe4ff, 12, 18, 1.4);
+  studioFill.position.set(6.7, 2.8, -2.6);
+  const rearFill = new T.PointLight(0xd8e5ff, 8, 16, 1.4);
   rearFill.position.set(-2.5, 2.4, 5.8);
-  root.add(flankLight, benchLight, cyanBounce, rearFill);
+  root.add(flankLight, benchLight, studioFill, rearFill);
 
   const nightEnv = studioEnvironment(false);
   const dayEnv = studioEnvironment(true);
@@ -102,19 +98,23 @@ export function buildGarageBay(scene: T.Scene, low: boolean, camera: T.Camera) {
 
   function refreshLook() {
     const isDay = RENDER.nightGlow < 0.35;
-    daylight(isDay);
-    overhead.intensity = isDay ? 2.15 : 1.55;
-    flankLight.intensity = isDay ? 16 : 12;
-    benchLight.intensity = isDay ? 8 : 16;
-    cyanBounce.intensity = isDay ? 5 : 9;
-    rearFill.intensity = isDay ? 16 : 11;
-    clerestoryMat.color.setHex(isDay ? 0xd8eeff : 0x1d5d7a);
+    exterior.daylight(isDay);
+    if (shafts) {
+      shafts.color.setHex(isDay ? 0xbfe4ff : 0xfff6e6);
+      shafts.opacity = isDay ? .064 : .047;
+    }
+    overhead.intensity = isDay ? 2.25 : 1.32;
+    flankLight.intensity = isDay ? 17 : 10;
+    benchLight.intensity = isDay ? 9 : 18;
+    studioFill.intensity = isDay ? 8 : 12;
+    rearFill.intensity = isDay ? 15 : 8;
+    clerestoryMat.color.setHex(isDay ? 0xd8eeff : 0x425878);
     if (scene.environment !== nightEnv && scene.environment !== dayEnv) {
       baseEnv = scene.environment;
     }
     if (root.visible) {
       scene.environment = isDay ? dayEnv : nightEnv;
-      scene.environmentIntensity = isDay ? 1.05 : 0.95;
+      scene.environmentIntensity = isDay ? 1.1 : 0.82;
     } else {
       scene.environment = baseEnv;
       scene.environmentIntensity = RENDER.envIntensity;
@@ -150,9 +150,55 @@ export function buildGarageBay(scene: T.Scene, low: boolean, camera: T.Camera) {
         mirror.dispose();
         mirror.geometry.dispose();
       }
+      exterior.dispose();
       nightEnv.dispose();
       dayEnv.dispose();
       root.removeFromParent();
     },
   };
+}
+
+// The five banks share a single instanced draw, excluded from the floor mirror.
+function lightSheets(root: T.Group) {
+  const map = canvasMap(64, 128, c => {
+    const fade = c.createLinearGradient(0, 0, 0, 128);
+    fade.addColorStop(0, '#ffffff00');
+    fade.addColorStop(.04, '#ffffff');
+    fade.addColorStop(.48, '#ffffff45');
+    fade.addColorStop(1, '#ffffff00');
+    c.fillStyle = fade;
+    c.fillRect(0, 0, 64, 128);
+    c.globalCompositeOperation = 'destination-in';
+    const edges = c.createLinearGradient(0, 0, 64, 0);
+    edges.addColorStop(0, '#ffffff00');
+    edges.addColorStop(.5, '#ffffff');
+    edges.addColorStop(1, '#ffffff00');
+    c.fillStyle = edges;
+    c.fillRect(0, 0, 64, 128);
+  });
+  const material = new T.MeshBasicMaterial({
+    map, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    side: T.DoubleSide, forceSinglePass: true,
+  });
+  const banks = [-5.8, -2.1, 0, 2.1, 5.8];
+  const geometry = new T.PlaneGeometry(7, 3.9);
+  const vertices = geometry.attributes.position;
+  for (let i=0; i<vertices.count; i++) {
+    if (vertices.getY(i)<0) vertices.setX(i, vertices.getX(i)*1.4);
+  }
+  const sheets = new T.InstancedMesh(geometry, material, banks.length);
+  const pose = new T.Object3D();
+  banks.forEach((x,i) => {
+    const side = Math.sign(x);
+    pose.rotation.set(0, Math.PI/2, 0);
+    pose.rotateX(side * .22);
+    pose.position.set(x - side * .425, 2.87, 0);
+    pose.updateMatrix();
+    sheets.setMatrixAt(i, pose.matrix);
+  });
+  sheets.computeBoundingSphere();
+  sheets.name = 'Softbox haze';
+  sheets.layers.set(1);
+  root.add(sheets);
+  return material;
 }

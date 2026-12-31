@@ -1,13 +1,59 @@
 import { afterEach, expect, it } from 'vitest';
+import { AIDriver } from '../src/ai/AIDriver';
 import { CATCHUP, DDA } from '../src/ai/aiConfig';
 import reference from '../src/ai/ddaReference.json';
 import type { DdaDiagnostics } from '../src/ai/dda';
-import { buildRaceWorld, defaultRaceSetup } from '../src/game/raceSetup';
+import { buildRaceWorld, defaultRaceSetup, deriveDriverSeed } from '../src/game/raceSetup';
+import { restartRace } from '../src/game/restart';
 import { createStepSystems, stepWorld } from '../src/game/stepSystems';
 import { EventBus } from '../src/game/events';
 import { emptyInput } from '../src/input/Keyboard';
 const savedCatchup = { ...CATCHUP }, savedDda = { ...DDA };
 afterEach(() => { Object.assign(CATCHUP, savedCatchup); Object.assign(DDA, savedDda); });
+
+it('replays the three Shinkai paces exactly and orders their clean laps', () => {
+  CATCHUP.enabled = DDA.enabled = false;
+  const dt = 1 / 120;
+  const seed = 42;
+  const times = (['easy', 'normal', 'hard'] as const).map(difficulty => {
+    const world = buildRaceWorld(defaultRaceSetup({
+      trackId: 'c1-shinkai-bay', difficulty, seed, laps: 3, entrants: [{ driver: 'player' }],
+    }));
+    const car = world.player.phys;
+    const derived = deriveDriverSeed(seed, 0);
+    const driver = new AIDriver(world.track, -3.6, 0.94, derived.phase, derived.seed, true, difficulty);
+    world.resetHooks.push(() => driver.reset());
+    const systems = createStepSystems(world, new EventBus(),
+      () => driver.drive(car, world.physList, world.time, dt), { countdown: false, laps: 3 });
+    const run = () => {
+      const trace: number[] = [];
+      const state = world.race!.cars.get(world.player)!;
+      let walls = 0, contacts = 0, badLaunches = 0;
+      const revision = car.placementRevision;
+      for (let step = 0; step < 160 / dt && state.finishTime === null; step++) {
+        const s = car.s;
+        const wasAirborne = car.airborne;
+        stepWorld(world, systems, dt);
+        walls += Number(car.touchingWall);
+        contacts += car.touching.size;
+        if (car.airborne && !wasAirborne && !world.track.isJumpAt?.(s + 2)) badLaunches++;
+        trace.push(car.x, car.y, car.z, car.heading, car.speed, car.nitro, state.progress);
+      }
+      expect({ walls, contacts, badLaunches, resets: car.placementRevision - revision })
+        .toEqual({ walls: 0, contacts: 0, badLaunches: 0, resets: 0 });
+      expect(state.lapTimes).toHaveLength(3);
+      return { trace, laps: [...state.lapTimes] };
+    };
+    try {
+      const first = run();
+      restartRace(world);
+      expect(run()).toEqual(first);
+      return (first.laps[1] + first.laps[2]) / 2;
+    } finally { world.physics.free(); }
+  });
+  expect(times[2]).toBeLessThan(times[1]);
+  expect(times[1]).toBeLessThan(times[0]);
+}, 30_000);
 
 it.each([42, 1234, 991122])('seed %i: solo pace ceiling and synthetic 40.8s pace pressure remain safe', seed => {
   for (const mode of ['baseline', 'maximum', 'synthetic'] as const) {
@@ -46,10 +92,10 @@ it.each([42, 1234, 991122])('seed %i: solo pace ceiling and synthetic 40.8s pace
       const laps = state().lapTimes;
       console.log('Competitive pace', { seed, mode, laps, finish: state().finishTime, walls, resets, badLaunches });
       expect(laps).toHaveLength(3); expect(walls).toBe(0); expect(resets).toBe(0); expect(badLaunches).toBe(0);
-      // Normal now earns its pace without assistance. Full assistance must remain a small,
-      // safe improvement; the previous 40.5–41.5 s assisted target described the old 82 baseline.
+      // The recalibrated Normal reference is about 42.3 s. Keep the assisted
+      // target bounded and preserve the same continuous player-pace fixture.
       const cleanMean = laps.slice(1).reduce((a, b) => a + b, 0) / 2;
-      if (mode === 'baseline') { expect(cleanMean).toBeGreaterThan(41); expect(cleanMean).toBeLessThan(43); }
+      if (mode === 'baseline') { expect(cleanMean).toBeGreaterThan(41); expect(cleanMean).toBeLessThan(42.8); }
       if (mode === 'maximum') { expect(cleanMean).toBeGreaterThan(40); expect(cleanMean).toBeLessThan(42); }
       // Continuous 40.8s pace is tougher than the reported race average. Require a rival
       // to remain within five seconds over three laps, rather than guaranteeing a win.

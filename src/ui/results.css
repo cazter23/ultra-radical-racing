@@ -3,14 +3,14 @@
   color: var(--white);
   font-variant-numeric: tabular-nums;
 }
-#shell.results .list button:focus { background: none; color: var(--signal-yellow) }
-#shell.results .list button:focus::after { background: var(--signal-yellow) }
-:where(body:not(.kbd-nav)) #shell.results .list button:hover { color: var(--signal-yellow) }
+#shell.results .list button:focus { background: none; color: var(--electric-blue) }
+#shell.results .list button:focus::after { background: var(--electric-blue) }
+:where(body:not(.kbd-nav)) #shell.results .list button:hover { color: var(--electric-blue) }
 #shell.results .list { flex-direction: row; gap: 1.4vw }
 #shell.results .list button { font-size: var(--value) }
 #shell.results .payout { background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); border-left: 3px solid var(--yellow) }
 #shell.results .payout-total { font-style: normal }
-#shell.results .stamp { background: var(--alert-coral); color: var(--ink-deep); margin: 0 .4em; font-size: var(--micro) }
+#shell.results .stamp { background: var(--hot-pink); color: var(--ink-deep); margin: 0 .4em; font-size: var(--micro) }
 #shell.results .reward .stamp { margin-left: 0; background: var(--yellow); color: var(--ink-deep) }
 #shell.results .rh-badge { margin-right: .45em; font-size: .65em; vertical-align: middle }
 #shell.results .rh-num { font-style: normal }
@@ -81,7 +81,7 @@
 .results :is(td,th) { border-bottom: 1px solid var(--line); padding: .85vh 1vw }
 .results th { background: var(--glass-strong); color: var(--white); letter-spacing: .07em; font-size: var(--small) }
 .results td { font-size: var(--value) }
-.results .rh-you { background: color-mix(in srgb, var(--signal-yellow) 16%, transparent); color: var(--yellow); box-shadow: inset 3px 0 var(--yellow) }
+.results .rh-you { background: color-mix(in srgb, var(--electric-blue) 14%, transparent); color: var(--electric-blue); box-shadow: inset 3px 0 var(--electric-blue) }
 .results .rh-human { background: rgba(255, 255, 255, 0.06); box-shadow: inset 3px 0 var(--p-accent, var(--cyan)) }
 .results .rh-num { text-align: right }
 
@@ -183,7 +183,7 @@
   border: .21vh solid var(--white);
   border-radius: 50%;
   box-sizing: border-box;
-  box-shadow: 0 0 10px color-mix(in srgb, var(--telemetry-mint) 80%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--electric-blue) 80%, transparent);
 }
 @keyframes trace { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
 #urr-fps {
@@ -195,7 +195,7 @@
   padding: .35vh .7vw;
   font: 700 12px/1.2 var(--type, monospace);
   letter-spacing: .06em;
-  color: var(--telemetry-mint);
+  color: var(--electric-blue);
   background: rgba(5, 10, 18, 0.72);
   border: 1px solid var(--line-cyan);
 }

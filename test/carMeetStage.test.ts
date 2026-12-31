@@ -122,10 +122,38 @@ it('builds, toggles day/night looks, and cleanly disposes Bay 07 interior',()=>{
       const mirror=scene.getObjectByProperty('isReflector',true);
       expect(!!mirror).toBe(!low);
       bay.setVisible(true);
+      const floor=bay.root.children.find(o=>o instanceof T.Mesh && o.material.roughnessMap) as T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>;
+      const {map,roughnessMap,bumpMap}=floor.material;
+      expect(!!bumpMap).toBe(!low);
+      const floorDisposals=[map!,roughnessMap!,...(bumpMap ? [bumpMap] : [])].map(texture=>{
+        expect((texture.image as HTMLCanvasElement).width).toBe(low ? 512 : 1024);
+        expect(texture.colorSpace).toBe(texture===map ? T.SRGBColorSpace : T.NoColorSpace);
+        const disposed=vi.fn();
+        texture.addEventListener('dispose',disposed);
+        return disposed;
+      });
+      const horizon=bay.root.getObjectByName('Shinkai horizon') as T.Mesh<T.PlaneGeometry,T.MeshBasicMaterial>;
+      const nightSky=horizon.material.map!;
+      const disposedSky=vi.fn();
+      nightSky.addEventListener('dispose',disposedSky);
+      const haze=bay.root.getObjectByName('Softbox haze') as T.InstancedMesh<T.PlaneGeometry,T.MeshBasicMaterial> | undefined;
+      expect(!!haze).toBe(!low);
+      if(haze){
+        expect(haze.boundingSphere?.radius).toBeGreaterThan(5);
+        const center=new T.Matrix4();
+        haze.getMatrixAt(2,center);
+        expect(center.elements[12]).toBeCloseTo(0);
+      }
+      const disposedHaze=vi.fn();
+      haze?.material.map!.addEventListener('dispose',disposedHaze);
       const nightEnv=scene.environment;
       expect(nightEnv).not.toBe(base);
       RENDER.nightGlow=0;
       bay.refreshLook();
+      const daySky=horizon.material.map!;
+      expect(daySky).not.toBe(nightSky);
+      const disposedDaySky=vi.fn();
+      daySky.addEventListener('dispose',disposedDaySky);
       const dayEnv=scene.environment;
       expect(dayEnv).not.toBe(base);
       expect(dayEnv).not.toBe(nightEnv);
@@ -149,6 +177,9 @@ it('builds, toggles day/night looks, and cleanly disposes Bay 07 interior',()=>{
       expect(tex.version).toBe(version);
       bay.setCar(resolveLoadout({carId:'strada-evo',slots:{engine:'engine:pro'}}));
       expect(tex.version).toBeGreaterThan(version);
+      // Partial/missing tune slots must not throw when redrawing the diagnostics console.
+      const partial=resolveLoadout({carId:'helios-9',slots:{engine:'engine:radical',turbo:'turbo:radical'}});
+      expect(()=>bay.setCar({...partial,slots:{...partial.slots,drift:''}})).not.toThrow();
       bay.setCar(resolveLoadout({carId:'kanjo-r',slots:{}}));
       expect(bay.root.getObjectByName('Lift Strada')!.visible).toBe(true);
       expect(bay.root.getObjectByName('Lift Kanjo')!.visible).toBe(false);
@@ -171,7 +202,11 @@ it('builds, toggles day/night looks, and cleanly disposes Bay 07 interior',()=>{
       expect(scene.environment).toBe(base);
       bay.dispose();
       disposeScene(bay.root);
+      for(const disposed of floorDisposals) expect(disposed).toHaveBeenCalledOnce();
       expect(disposedDisplay).toHaveBeenCalledOnce();
+      expect(disposedSky).toHaveBeenCalledOnce();
+      expect(disposedDaySky).toHaveBeenCalledOnce();
+      expect(disposedHaze).toHaveBeenCalledTimes(low?0:1);
       expect(disposedNight).toHaveBeenCalledOnce();
       expect(disposedDay).toHaveBeenCalledOnce();
       expect(scene.children).toHaveLength(0);

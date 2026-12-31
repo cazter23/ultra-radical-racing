@@ -1,26 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 202 81">
   <title>URR</title>
   <defs>
-    <linearGradient id="u-cyan" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#a8fbff"/>
-      <stop offset="55%" stop-color="#00e5ff"/>
-      <stop offset="100%" stop-color="#009fd0"/>
+    <linearGradient id="u-electric" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8cf4ff"/>
+      <stop offset="52%" stop-color="#1ee2ff"/>
+      <stop offset="100%" stop-color="#00b0e8"/>
     </linearGradient>
-    <linearGradient id="u-chrome" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="60%" stop-color="#d6ecff"/>
-      <stop offset="100%" stop-color="#a4c4dd"/>
+    <linearGradient id="u-ivory" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff9ec"/>
+      <stop offset="68%" stop-color="#fff1d5"/>
+      <stop offset="100%" stop-color="#e4d6bd"/>
     </linearGradient>
-    <linearGradient id="u-slash" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#ff246a"/>
-      <stop offset="55%" stop-color="#00e5ff"/>
-      <stop offset="100%" stop-color="#00e5ff" stop-opacity="0.3"/>
-    </linearGradient>
+    <path id="u" d="M0 0H19V41L22 44H30L33 41V0H52V46L38 60H14L0 46Z"/>
+    <path id="r" d="M56 60V0H99L109 10V31L98 41L111 60H89L75 35V60ZM75 15V28H88L91 25V18L88 15Z"/>
   </defs>
   <g transform="translate(29 4) skewX(-14)" fill-rule="evenodd">
-    <path fill="url(#u-cyan)" d="M0 0H19V41L22 44H30L33 41V0H52V46L38 60H14L0 46Z"/>
-    <path id="r" fill="url(#u-chrome)" d="M56 60V0H99L109 10V31L98 41L111 60H89L75 35V60ZM75 15V28H88L91 25V18L88 15Z"/>
-    <use href="#r" x="57"/>
-    <path fill="url(#u-slash)" d="M0 66H184L177 72H-4Z"/>
+    <!-- Hard midnight-ink offset shadow -->
+    <g fill="#07101c" transform="translate(4 4)">
+      <use href="#u"/>
+      <use href="#r"/>
+      <use href="#r" x="57"/>
+      <path d="M2 66H184L178 72H-4Z"/>
+    </g>
+    <!-- Subtle coral-pink print edge on U -->
+    <use href="#u" fill="#ff396b" transform="translate(2 2)"/>
+    <!-- Crisp letterforms -->
+    <use href="#u" fill="url(#u-electric)" stroke="#07101c" stroke-width="2" stroke-linejoin="miter" paint-order="stroke fill"/>
+    <use href="#r" fill="url(#u-ivory)" stroke="#07101c" stroke-width="2" stroke-linejoin="miter" paint-order="stroke fill"/>
+    <use href="#r" x="57" fill="url(#u-ivory)" stroke="#07101c" stroke-width="2" stroke-linejoin="miter" paint-order="stroke fill"/>
+    <!-- Split coral-pink + electric-blue speed slash -->
+    <path fill="#ff396b" d="M2 66H136L130 72H-4Z"/>
+    <path fill="#2ce6ff" d="M142 66H184L178 72H136Z"/>
   </g>
 </svg>
