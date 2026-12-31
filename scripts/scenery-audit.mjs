@@ -36,19 +36,6 @@ globalThis.document = {
 };
 globalThis.Path2D = class {};
 
-const ALL_TRACKS = [
-  'c1-shinkai-bay',
-  'c2-kurogane-ridge',
-  'c3-minato-interchange',
-  'c4-arashi-dam',
-  'c5-yotsuba-metro',
-  'c6-tatsumi-wangan',
-  'c7-sakuragi-canal',
-  'c8-kazan-steelworks',
-];
-
-const targetTracks = trackArg ? [trackArg] : ALL_TRACKS;
-
 const server = await createServer({
   root: rootDir,
   server: { middlewareMode: true },
@@ -57,7 +44,9 @@ const server = await createServer({
 });
 
 try {
-  const { getTrackDef, cityDecoratorFor } = await server.ssrLoadModule('/src/tracks/registry.ts');
+  const { TRACKS, getTrackDef, cityDecoratorFor } = await server.ssrLoadModule('/src/tracks/registry.ts');
+  const ALL_TRACKS = TRACKS.filter(t => t.selectable).map(t => t.id);
+  const targetTracks = trackArg ? [trackArg] : ALL_TRACKS;
   const { loadCircuitArtPlugin } = await server.ssrLoadModule('/src/render/circuitArtRegistry.ts');
   const { createCityKitResources, createCityBatches } = await server.ssrLoadModule('/src/render/cityKit.ts');
   const { SHINKAI_ONLY_GANTRY_VARIANTS } = await server.ssrLoadModule('/src/render/cityProps.ts');

@@ -4,7 +4,7 @@
 // gateway arch, and lit ferry pier gazebos. Visual only, Node-safe.
 import * as THREE from 'three';
 import type { NetworkRoute } from '../../track/NetworkRoute';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';

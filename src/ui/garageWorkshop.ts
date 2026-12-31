@@ -4,13 +4,13 @@ import { garageCueForSlot } from '../audio/garageSfx';
 import {
   BODY_KITS, CALIPERS, CUSTOM_SLOTS, DRIFT_TIERS, ENGINE_TIERS, HEADLIGHTS,
   LIVERIES, LIVERY_ACCENTS, PAINT_FINISHES, PAINTS, RIM_FINISHES, STANCES,
-  TURBO_TIERS, TYRE_TIERS, TYRE_WALLS, UNDERGLOWS, WHEELS, WINGS,
-  type LiveryPattern, type resolveLoadout,
+  TUNE_SLOTS, TURBO_TIERS, TYRE_TIERS, TYRE_WALLS, UNDERGLOWS, WHEELS, WINGS,
+  type LiveryPattern, type TuneSlot, type resolveLoadout,
 } from '../car/customization';
 import type { CarStats } from '../car/carStats';
 import type { GarageFocus } from '../car/showroom';
 import { HUD } from '../game/raceConfig';
-import { convertSpeed } from '../game/systems/raceHud';
+import { convertSpeed } from '../game/systems/raceHudFormat';
 import { unlockLabel } from '../meta/access';
 import { formatCash, itemPrice } from '../meta/economy';
 import { isCarOwned, isSlotOwned, loadoutFor, slotContentKind } from '../meta/garage';
@@ -58,14 +58,18 @@ export function garageBuildSummary(slots: Record<string, string>): string {
   const tierMap: Record<string, number> = { stock: 0, street: 1, pro: 2, radical: 3 };
   let maxTier = 0;
   let tunedCount = 0;
-  for (const key of ['engine', 'turbo', 'tyres', 'drift']) {
+  for (const key of TUNE_SLOTS) {
     const suffix = slots[key]?.split(':')[1] ?? 'stock';
     const level = tierMap[suffix] ?? 0;
     if (level > 0) tunedCount++;
     if (level > maxTier) maxTier = level;
   }
   const tags: string[] = [];
-  if (tunedCount > 0) tags.push(tunedCount === 4 ? `${tierNames[maxTier]} Tune` : `${tierNames[maxTier]} (${tunedCount}/4)`);
+  if (tunedCount > 0) {
+    tags.push(tunedCount === TUNE_SLOTS.length
+      ? `${tierNames[maxTier]} Tune`
+      : `${tierNames[maxTier]} (${tunedCount}/${TUNE_SLOTS.length})`);
+  }
   const kit = BODY_KITS.find(k => k.id === slots.bodyKit);
   if (kit && kit.style !== 'stock') tags.push(kit.name);
   const wing = WINGS.find(w => w.id === slots.wing);
@@ -109,9 +113,9 @@ const TUNE_PARTS = {
   turbo: { name: 'Turbo', options: TURBO_TIERS, icon: 'M13.5 6H17V3h-6a6 6 0 1 0 5 6M13.5 6a4 4 0 1 1-5 0' },
   tyres: { name: 'Tyres', options: TYRE_TIERS, icon: 'M4 3h10v12H4zM7 3v12m4-12v12M4 6l3 2 4-2 3 2M4 10l3 2 4-2 3 2' },
   drift: { name: 'Drift Kit', options: DRIFT_TIERS, icon: 'M2 15C10 15 6 3 16 3M6 15c7-1 4-9 10-9m-4-5 4 2-3 3' },
-};
-type TunePart = keyof typeof TUNE_PARTS;
-const TUNE_KEYS = Object.keys(TUNE_PARTS) as TunePart[];
+} satisfies Record<TuneSlot, { name: string; options: readonly { id: string; name: string }[]; icon: string }>;
+type TunePart = TuneSlot;
+const TUNE_KEYS: readonly TunePart[] = TUNE_SLOTS;
 
 const CHASSIS_X_RAY = `<svg viewBox="0 0 260 92" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
   <g class="tune-chassis">
@@ -384,6 +388,7 @@ export function createWorkshopController(host: WorkshopHost): WorkshopController
     // Overlay sibling buttons so the option remains a valid, single keyboard stop.
     const control = el('div', 'tune-control');
     const stageRail = el('div', 'tune-stages');
+    stageRail.style.setProperty('--stage-count', String(Math.max(1, options.length)));
     const stages = options.map(opt => {
       const b = el('button', 'tune-stage');
       b.tabIndex = -1;

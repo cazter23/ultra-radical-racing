@@ -3,7 +3,8 @@
 //  2) Translucent futuristic holographic street, blade, corner-chevron & curved media signs (4×2 = 8 variants)
 // Decoupled from city.ts's flat-route placer so future 3D city circuits can reuse them directly.
 import * as THREE from 'three';
-import type { CityDecorator } from '../track/route';
+import { buildDecoratorThemeMap, type GantryPaletteSpec } from '../track/circuitVisualThemes';
+import { defaultRoadThemeFor, type CityDecorator } from '../track/route';
 import { RENDER } from './renderConfig';
 import { seeded } from './buildingMaterials';
 
@@ -472,17 +473,8 @@ function streetSignAtlasTexture() {
   return t;
 }
 
-export const GANTRY_THEME_PALETTES: Readonly<Record<CityDecorator | 'default', { bg: number; ink: number }>> = {
-  default: { bg: 0x166d54, ink: 0xf6faff },
-  'shinkai-bay': { bg: 0x166d54, ink: 0xf6faff },
-  'kurogane-ridge': { bg: 0x164886, ink: 0xf6faff },
-  'minato-interchange': { bg: 0x1b3452, ink: 0xffe2a8 },
-  'arashi-dam': { bg: 0x2b3844, ink: 0xf5d47a },
-  'yotsuba-metro': { bg: 0x242c38, ink: 0xffe894 },
-  'tatsumi-wangan': { bg: 0x14664e, ink: 0xf6faff },
-  'sakuragi-canal': { bg: 0x3f2e24, ink: 0xf5ecd8 },
-  'kazan-steelworks': { bg: 0x23262c, ink: 0xffc660 },
-};
+export const GANTRY_THEME_PALETTES: Readonly<Record<CityDecorator | 'default', GantryPaletteSpec>> =
+  buildDecoratorThemeMap(defaultRoadThemeFor, theme => theme.gantry);
 
 export function createCityPropMaterials() {
   const gantryTex = gantrySignAtlasTexture();

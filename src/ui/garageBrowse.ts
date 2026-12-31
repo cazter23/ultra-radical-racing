@@ -1,12 +1,12 @@
 // Garage Car Bay & vehicle picker screen: class tabs, car cards, marque imprint, studio look
 // toggle, live comparison ratings, purchase work order, and transition into Bay 07 Workshop.
 import { carRatings, getCar } from '../car/cars';
-import { CUSTOM_SLOTS, resolveLoadout, type CarLoadout } from '../car/customization';
+import { CUSTOM_SLOTS, resolveLoadout, TUNE_SLOTS, type CarLoadout, type TuneSlot } from '../car/customization';
 import { HUD } from '../game/raceConfig';
 import { isUnlocked, unlockLabel, unlockRequirement } from '../meta/access';
 import { carsFor, classesFor, type Mode } from '../meta/catalog';
 import { carPrice, formatCash, itemPrice } from '../meta/economy';
-import { buyCar, buyParts, isCarOwned, isSlotOwned, loadoutFor, slotContentKind } from '../meta/garage';
+import { buyCar, buyParts, isCarOwned, isSlotOwned, loadoutFor, resolveAllowedModeCar, slotContentKind } from '../meta/garage';
 import type { LookPresetId } from '../render/lookPresets';
 import { MARQUES } from './circuit';
 import { cut } from './courseArt';
@@ -17,11 +17,14 @@ import {
   type ModTab,
 } from './garageWorkshop';
 import type { Player } from './stack';
-import { bars, button, content, el, grid, screen, tabs } from './widgets';
+import { bars, button, content, el, footerPrompt, grid, screen, tabs, wrap } from './widgets';
 
 type PickerView = 'browse' | 'customize';
 const TUNE_STAT_LABELS: Record<string, string> = { speed: 'SPD', acceleration: 'ACC', handling: 'HND', drift: 'DRF' };
-const TUNE_SLOT_LABELS: Record<string, string> = { engine: 'Engine', turbo: 'Turbo', tyres: 'Tyres', drift: 'Drift' };
+const TUNE_SLOT_NAMES: Record<TuneSlot, string> = { engine: 'Engine', turbo: 'Turbo', tyres: 'Tyres', drift: 'Drift' };
+const TUNE_SLOT_LABELS: Record<string, string> = Object.fromEntries(
+  TUNE_SLOTS.map((key) => [key, TUNE_SLOT_NAMES[key]]),
+);
 
 function imprint(id: string, index: number, count: number) {
   const line = el('div', 'imprint');
@@ -67,7 +70,24 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     const previewLoadout = (): CarLoadout => ({ carId: previewCarId, slots: previewSlots });
 
     const finish = () => {
-      player.loadout = loadoutFor(ctx.garage, ctx.garage.activeCarId);
+      let carId = ctx.garage.activeCarId;
+      if (mode) {
+        const eligible = resolveAllowedModeCar(ctx.garage, mode, previewCarId, ctx.freeAll);
+        if (!eligible) {
+          confirm.disabled = true;
+          confirm.textContent = 'No eligible car';
+          carStatus.hidden = false;
+          carStatus.textContent = 'No eligible car owned for this mode';
+          ctx.playGarageSfx?.('reject');
+          return;
+        }
+        carId = eligible;
+        if (carId !== ctx.garage.activeCarId) {
+          ctx.garage.activeCarId = carId;
+          ctx.saveGarage();
+        }
+      }
+      player.loadout = loadoutFor(ctx.garage, carId);
       // Drop unbought previewed parts or cars from the showroom car behind the next screen.
       ctx.setFocus?.('overview');
       ctx.setLook?.('night');
@@ -242,24 +262,28 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
           showGroup();
           cards.querySelector<HTMLButtonElement>(`button[id="${carId}"]`)?.focus();
         };
-        const activeCar = getCar(ctx.garage.activeCarId);
-        const returnBtn = button(`Back to ${activeCar.name}`, () => {
-          const targetGroup = classes.find(c => c.id === activeCar.class);
-          if (targetGroup && targetGroup !== group) {
-            group = targetGroup;
-            previewCarId = activeCar.id;
-            previewSlots = { ...loadoutFor(ctx.garage, activeCar.id).slots };
-            showGroup();
-          } else {
-            selectCar(activeCar.id);
-          }
-          cards.querySelector<HTMLButtonElement>(`button[id="${activeCar.id}"]`)?.focus();
-        }, 'revert-btn');
-        if (pending.length > 0) {
-          buyBar.replaceChildren(el('span', 'buy-note', 'Buy car to install parts'), returnBtn);
-        } else {
-          buyBar.replaceChildren(returnBtn);
-        }
+        const returnCarId = mode
+          ? resolveAllowedModeCar(ctx.garage, mode, ctx.garage.activeCarId, ctx.freeAll)
+          : ctx.garage.activeCarId;
+        const returnCar = returnCarId ? getCar(returnCarId) : undefined;
+        const targetGroup = returnCar ? classes.find(c => c.id === returnCar.class) : undefined;
+        const returnBtn = returnCar && targetGroup
+          ? button(`Back to ${returnCar.name}`, () => {
+              if (targetGroup !== group) {
+                group = targetGroup;
+                previewCarId = returnCar.id;
+                previewSlots = { ...loadoutFor(ctx.garage, returnCar.id).slots };
+                showGroup();
+              } else {
+                selectCar(returnCar.id);
+              }
+              cards.querySelector<HTMLButtonElement>(`button[id="${returnCar.id}"]`)?.focus();
+            }, 'revert-btn')
+          : null;
+        const barNodes: HTMLElement[] = [];
+        if (pending.length > 0) barNodes.push(el('span', 'buy-note', 'Buy car to install parts'));
+        if (returnBtn) barNodes.push(returnBtn);
+        buyBar.replaceChildren(...barNodes);
       } else {
         if (pending.length > 0) {
           confirm.classList.add('has-pending');
@@ -463,6 +487,7 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
         cards.append(b);
       }
       cards.style.setProperty('--count', String(Math.max(1, cards.childElementCount)));
+      cards.toggleAttribute('data-overflow', cards.childElementCount > 5);
       workshop.renderTab();
       update();
     }
@@ -516,6 +541,109 @@ export function picker(player: Player, done: () => void, mode?: Mode) {
     backCtx.setLook?.('night');
     backCtx.preview(player.loadout);
     backCtx.nav.pop();
+  }, {
+    footerExtra(foot) {
+      const cust = footerPrompt('↑', '↑', 'Customize', () => {
+        foot.parentElement?.querySelector<HTMLButtonElement>('.customize-btn:enabled, .mod-tabs button:enabled, .option:enabled')?.focus();
+      });
+      cust.classList.add('customize-prompt');
+      foot.append(cust, el('span', 'drag-hint', 'Drag to orbit · Scroll to zoom'));
+    },
+    suppressMoveSfx: target => Boolean(target.closest('.cards')),
+    suppressConfirmSfx: btn => Boolean(
+      btn.closest('.cards') || btn.closest('.swatches')
+      || btn.closest('.mini-swatches') || btn.closest('.tier-strip')
+      || btn.classList.contains('work-order-remove')
+      || btn.classList.contains('buy-btn') || btn.classList.contains('revert-btn'),
+    ),
+    onNavigate(action, { body, all, active }) {
+      const cards = all.filter(b => b.closest('.cards'));
+      const classTabs = all.filter(b => b.closest('.tabs'));
+      const rail = all.filter(b => !!b.closest('.workshop-head, .browse-actions, .mod-tabs, .mod-panel, .buy-bar'));
+      if (classTabs.includes(active)) {
+        if (action === 'down') {
+          (body.querySelector<HTMLButtonElement>('.customize-btn:enabled')
+            ?? body.querySelector<HTMLButtonElement>('.mod-tabs button.active:enabled')
+            ?? body.querySelector<HTMLButtonElement>('.mod-tabs button:enabled')
+            ?? rail[0])?.focus();
+          return true;
+        }
+        if (action === 'left' || action === 'right') {
+          const index = classTabs.indexOf(active) + (action === 'left' ? -1 : 1);
+          classTabs[(index + classTabs.length) % classTabs.length].focus();
+          return true;
+        }
+      }
+      if (cards.includes(active)) {
+        if (action === 'up') {
+          (body.querySelector<HTMLButtonElement>('.customize-btn:enabled')
+            ?? body.querySelector<HTMLButtonElement>('.option:enabled')
+            ?? body.querySelector<HTMLButtonElement>('.mod-tabs button:enabled'))?.focus();
+          return true;
+        }
+        const primary = body.querySelector<HTMLButtonElement>('.primary:enabled');
+        if (action === 'down') {
+          primary?.focus();
+          return true;
+        }
+        const index = cards.indexOf(active) + (action === 'left' ? -1 : 1);
+        if (action === 'right' && index === cards.length && primary) primary.focus();
+        else cards[wrap(index, cards.length)].focus();
+        return true;
+      }
+      if (action === 'left' && active.matches('.primary') && cards.length) {
+        (cards.find(b => b.matches('.chosen')) ?? cards.at(-1))?.focus();
+        return true;
+      }
+      if (active.closest('.mod-tabs') && (action === 'left' || action === 'right')) {
+        const modTabs = rail.filter(b => b.closest('.mod-tabs'));
+        modTabs[wrap(modTabs.indexOf(active) + (action === 'left' ? -1 : 1), modTabs.length)].focus();
+        return true;
+      }
+      if (action === 'up' && active.matches('.primary')) {
+        (cards.find(b => b.matches('.chosen')) ?? rail.at(-1))?.focus();
+        return true;
+      }
+      if (rail.includes(active) && (action === 'up' || action === 'down')) {
+        const idx = rail.indexOf(active);
+        if (active.closest('.workshop-head')) {
+          if (action === 'down') {
+            (body.querySelector<HTMLButtonElement>('.mod-tabs button.active:enabled') ?? rail[idx + 1])?.focus();
+          } else {
+            body.querySelector<HTMLButtonElement>('.primary:enabled')?.focus();
+          }
+          return true;
+        }
+        if (active.closest('.mod-tabs')) {
+          if (action === 'down') {
+            (rail.find(b => !b.closest('.mod-tabs, .workshop-head'))
+              ?? cards.find(b => b.matches('.chosen')))?.focus();
+          } else {
+            (body.querySelector<HTMLButtonElement>('.back-cars-btn:enabled')
+              ?? body.querySelector<HTMLButtonElement>('.tabs button.active:enabled')
+              ?? classTabs[0])?.focus();
+          }
+          return true;
+        }
+        if (action === 'down') {
+          const next = rail[idx + 1];
+          if (next && !active.closest('.buy-bar')) next.focus();
+          else {
+            (cards.find(b => b.matches('.chosen'))
+              ?? body.querySelector<HTMLButtonElement>('.primary:enabled'))?.focus();
+          }
+          return true;
+        }
+        const prev = rail[idx - 1];
+        if (prev?.closest('.mod-tabs')) {
+          (body.querySelector<HTMLButtonElement>('.mod-tabs button.active:enabled') ?? prev).focus();
+        } else {
+          (prev ?? body.querySelector<HTMLButtonElement>('.tabs button.active:enabled') ?? classTabs[0])?.focus();
+        }
+        return true;
+      }
+      return false;
+    },
   });
   pickerScreen.onSeatKey = (code, repeat) => {
     if (code !== 'KeyL') return false;

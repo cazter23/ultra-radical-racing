@@ -10,7 +10,7 @@
 //    basalt crags at S5 hairpin, stepped distant haul ledges, and receding pipe runs + stack beacons on S6.
 // Pure Node-safe geometry batched into the shared Harbour mesh + CityBatches.
 import type { NetworkRoute } from '../../track/NetworkRoute';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
 import type { Harbour } from '../harbourArt';

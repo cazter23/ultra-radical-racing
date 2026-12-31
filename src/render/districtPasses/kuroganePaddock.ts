@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CREWS } from '../../car/crews';
 import type { NetworkRoute } from '../../track/NetworkRoute';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
 import type { Harbour } from '../harbourArt';
@@ -224,12 +224,12 @@ export function emitKuroganePaddock(h: Harbour, batches: CityBatches, _route: Ne
 export function kuroganePaddockCars(): DisplayCar[] {
   const [apex, redshift, pixel] = CREWS;
   return [
-    { x: -15.2, y: 0.28, z: -76, yaw: 1.26, crew: apex, modelId: 'shinkai-rs', wing: 'gt', groupKey: 'k-paddock' },
-    { x: -15.4, y: 0.28, z: -64, yaw: 1.38, crew: apex, modelId: 'solstice-lm', wing: 'gt', groupKey: 'k-paddock' },
-    { x: -15.2, y: 0.28, z: -160, yaw: 1.22, crew: pixel, modelId: 'kanjo-r', wing: 'ducktail', groupKey: 'k-paddock' },
-    { x: -15.4, y: 0.28, z: -148, yaw: 1.34, crew: pixel, modelId: 'vector-s', wing: 'gt', groupKey: 'k-paddock' },
-    { x: -15.2, y: 0.28, z: -196, yaw: 1.24, crew: redshift, modelId: 'strada-evo', wing: 'gt', groupKey: 'k-paddock' },
-    { x: -15.4, y: 0.28, z: -184, yaw: 1.36, crew: redshift, modelId: 'breaker-gt', wing: 'ducktail', groupKey: 'k-paddock' },
+    { x: -15.2, y: 0.28, z: -76, yaw: 1.26, crew: apex, modelId: 'arcade-coupe', wing: 'gt', groupKey: 'k-paddock' },
+    { x: -15.4, y: 0.28, z: -64, yaw: 1.38, crew: apex, modelId: 'solstice-gt', wing: 'gt', groupKey: 'k-paddock' },
+    { x: -15.2, y: 0.28, z: -160, yaw: 1.22, crew: pixel, modelId: 'kanjo-hatch', wing: 'ducktail', groupKey: 'k-paddock' },
+    { x: -15.4, y: 0.28, z: -148, yaw: 1.34, crew: pixel, modelId: 'vector-wedge', wing: 'gt', groupKey: 'k-paddock' },
+    { x: -15.2, y: 0.28, z: -196, yaw: 1.24, crew: redshift, modelId: 'rally-sedan', wing: 'gt', groupKey: 'k-paddock' },
+    { x: -15.4, y: 0.28, z: -184, yaw: 1.36, crew: redshift, modelId: 'bay-muscle', wing: 'ducktail', groupKey: 'k-paddock' },
   ];
 }
 

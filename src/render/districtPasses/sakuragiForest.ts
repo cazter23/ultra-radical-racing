@@ -2,22 +2,25 @@
 // bamboo groves & spring azalea/garden shrub scatter pass for C7 ("Sakuragi Old Town & Canal").
 // Node-safe, deterministic (independent of race RNG), strictly enforces 3D road/underpass/overpass/jump
 // clearances, canal/tram corridors, building keepouts, and hero Pagoda/Depot sightlines.
-import type { CompiledEdge, NetworkRoute } from '../../track/NetworkRoute';
+import type { NetworkRoute } from '../../track/NetworkRoute';
 import type { XZ } from '../../track/route';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame, type NetworkCityPlan } from '../cityPlanning';
 import { groundHash, pointInPolygon2D } from '../groundContinuityPlan';
+import { buildRoadClearanceBoxes, isClearOfRoadCylinder, type RoadClearanceBox } from '../circuitClearance';
 import {
   buildInstancedFoliageMesh,
   createBambooGroveGeometry,
   createCoastalCedarGeometry,
+  type FoliageInstance,
+} from '../instancedFoliage';
+import {
   createGardenShrubClusterGeometry,
   createJapaneseMapleGeometry,
   createSakuraArchTreeGeometry,
   createSakuraTreeGeometry,
   createWeepingWillowGeometry,
-  type FoliageInstance,
-} from '../instancedFoliage';
+} from '../instancedTownFoliage';
 import {
   SAKURAGI_DEPOT_POS,
   SAKURAGI_FOOTBRIDGE_Z,
@@ -55,17 +58,9 @@ function h01(a: number, b: number, salt: number): number {
   return groundHash(a, b, salt);
 }
 
-interface EdgeBound {
-  e: CompiledEdge;
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
-
 /** Conservative 3D clearance & sightline oracle for all C7 instanced foliage. */
 class SakuragiClearanceOracle {
-  private readonly edgeBounds: EdgeBound[];
+  private readonly edgeBounds: RoadClearanceBox[];
   private readonly exclusions: XZ[][];
   private readonly keepouts: SakuragiBuildingKeepout[];
   private readonly s5EndX: number;
@@ -74,20 +69,7 @@ class SakuragiClearanceOracle {
   constructor(route: NetworkRoute, plan?: NetworkCityPlan) {
     this.exclusions = sakuragiGroundExclusions(route);
     this.keepouts = buildSakuragiBuildingKeepouts(route, plan);
-    this.edgeBounds = route.compiledEdges.map(e => {
-      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxOff = 0;
-      for (let i = 0; i < e.sampleCount; i++) {
-        const x = e.px[i], z = e.pz[i];
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (z < minZ) minZ = z;
-        if (z > maxZ) maxZ = z;
-        const off = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
-        if (off > maxOff) maxOff = off;
-      }
-      const pad = maxOff + 14.0;
-      return { e, minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
-    });
+    this.edgeBounds = buildRoadClearanceBoxes(route);
     const s5 = route.edgeById('s5DrawbridgeJump');
     if (s5) {
       const fEnd = edgeFrame(s5, s5.length, 0, 0);
@@ -105,35 +87,19 @@ class SakuragiClearanceOracle {
    */
   isClearOfRoads3D(x: number, baseY: number, z: number, horizRad: number, topHeight: number): boolean {
     const topY = baseY + topHeight;
-    for (let bi = 0; bi < this.edgeBounds.length; bi++) {
-      const eb = this.edgeBounds[bi];
-      if (x < eb.minX || x > eb.maxX || z < eb.minZ || z > eb.maxZ) continue;
-      const e = eb.e;
-      for (let i = 0; i < e.sampleCount - 1; i++) {
-        const ax = e.px[i], az = e.pz[i], bx = e.px[i + 1], bz = e.pz[i + 1];
-        const dx = bx - ax, dz = bz - az;
-        const len = Math.hypot(dx, dz) || 1;
-        const tx = dx / len, tz = dz / len;
-        const px = x - ax, pz = z - az;
-        const along = px * tx + pz * tz;
-        if (along < -horizRad || along > len + horizRad) continue;
-        const lat = -px * tz + pz * tx;
-        const lo = Math.abs(e.leftRibbonOffsets[i]) + horizRad;
-        const ro = Math.abs(e.rightRibbonOffsets[i]) + horizRad;
-        if (lat > -lo && lat < ro) {
-          const roadY = Math.max(e.py[i], e.py[i + 1]);
-          const minRoadY = Math.min(e.py[i], e.py[i + 1]);
-          const headroom =
-            e.id === 's5DrawbridgeJump' && e.sampleU[i] >= 180 && e.sampleU[i] <= 240
-              ? roadY + 9.6
-              : e.id === 'canalUnderpass'
-                ? roadY + 7.6
-                : roadY + 6.5;
-          if (topY >= minRoadY - 0.55 && baseY < headroom) return false;
-        }
-      }
-    }
-    return true;
+    return isClearOfRoadCylinder(this.edgeBounds, {
+      x, z, radius: horizRad,
+      boxPadMode: 'none',
+      overlaps: (e, i, minRoadY, roadY) => {
+        const headroom =
+          e.id === 's5DrawbridgeJump' && e.sampleU[i] >= 180 && e.sampleU[i] <= 240
+            ? roadY + 9.6
+            : e.id === 'canalUnderpass'
+              ? roadY + 7.6
+              : roadY + 6.5;
+        return topY >= minRoadY - 0.55 && baseY < headroom;
+      },
+    });
   }
 
   /** Keeps trunks/bases out of both canal basins, sunken cuttings, and the S0 West tramway. */

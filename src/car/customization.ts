@@ -200,6 +200,12 @@ export const ENGINE_TIERS: UpgradeOption[] = tiers('engine');
 export const TURBO_TIERS: UpgradeOption[] = tiers('turbo');
 export const TYRE_TIERS: UpgradeOption[] = tiers('tyres');
 export const DRIFT_TIERS: UpgradeOption[] = tiers('drift');
+/** Single source of truth for performance tune slot keys (order matches the Garage tune cards). */
+export const TUNE_SLOTS = ['engine', 'turbo', 'tyres', 'drift'] as const;
+export type TuneSlot = (typeof TUNE_SLOTS)[number];
+export function isTuneSlot(slotKey: string): boolean {
+  return (TUNE_SLOTS as readonly string[]).includes(slotKey);
+}
 
 export interface CarMods {
   rim?: RimStyle;

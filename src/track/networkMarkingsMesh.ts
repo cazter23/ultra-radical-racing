@@ -353,9 +353,9 @@ export function appendAllMarkings(
         0.02,
       );
 
-      // Sakuragi Old Town: terracotta (benigara) crosswalk framing borders at street junctions
-      if (isAuthoredCircuit && surfaceTheme === 'heritage') {
-        const terra = new THREE.Color(0xb5503c);
+      // Optional theme-configured crosswalk framing borders at street junctions (e.g. Sakuragi terracotta)
+      if (isAuthoredCircuit && markSpec.crosswalkBorderHex !== null) {
+        const terra = new THREE.Color(markSpec.crosswalkBorderHex);
         const dirSign = app.attach === 'start' ? 1 : -1;
         for (const off of [0.35, 3.65]) {
           const uc = uMouth + dirSign * off;
@@ -422,57 +422,40 @@ export function appendAllMarkings(
         }
       }
 
-      // Touge & Dam: transverse red anti-skid optical slowdown bars approaching tight hairpins
-      if (
-        (surfaceTheme === 'touge' && (edge.id === 's4aSwitchback1' || edge.id === 's4cSwitchback2' || edge.id === 's2CliffGallery')) ||
-        (surfaceTheme === 'dam' && (edge.id === 's2aIntakeHairpin' || edge.id === 's6aGorgeHairpin'))
-      ) {
+      // Declarative per-edge accent markings (EdgeDef.accentMarking)
+      const accent = edge.definition.accentMarking;
+      if (accent === 'opticalSlowdown') {
+        // Transverse red anti-skid optical slowdown bars approaching tight hairpins
         const barStart = Math.max(uStart + 6, uStart + 8);
         const barEnd = Math.min(uEnd - 8, barStart + 48);
         for (let u = barStart; u <= barEnd; u += 4.2) {
           appendEdgeStripe(accentBuilder, edge, sampleLanes, u, u + 0.52, s => [-s.lw + 0.9, s.rw - 0.9], 0.019, colRed);
         }
-      }
-
-      // Tatsumi Wangan: Japanese ETC purple (Toll) & emerald (PA) painted lane-guide bands
-      if (surfaceTheme === 'wangan') {
-        if (edge.id === 's4IslandSBends' && uEnd - uStart > 90) {
+      } else if (accent === 'etcApproach') {
+        if (uEnd - uStart > 90) {
           const bandStart = Math.max(uStart + 10, uEnd - 110);
           appendEdgeStripe(accentBuilder, edge, sampleLanes, bandStart, uEnd - 2, s => [-s.lw + 1.1, -0.5], 0.016, colEtcPurple);
           appendEdgeStripe(accentBuilder, edge, sampleLanes, bandStart, uEnd - 2, s => [0.5, s.rw - 1.1], 0.016, colEtcGreen);
-        } else if (edge.id === 'tollExpress') {
-          appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 4, uEnd - 4, s => [-s.lw + 1.2, -s.lw + 3.2], 0.016, colEtcPurple);
-          appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 4, uEnd - 4, s => [s.rw - 3.2, s.rw - 1.2], 0.016, colEtcPurple);
-        } else if (edge.id === 'paBypass') {
-          appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 4, uEnd - 4, s => [-s.lw + 1.2, -s.lw + 3.0], 0.016, colEtcGreen);
-          appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 4, uEnd - 4, s => [s.rw - 3.0, s.rw - 1.2], 0.016, colEtcGreen);
         }
-      }
-
-      // Yotsuba Metro: crisp golden-amber transit lane stripes flanking downtown avenues
-      if (surfaceTheme === 'metro' && (edge.id === 's0Concourse' || edge.id === 's1ArcadeEsses')) {
+      } else if (accent === 'etcToll') {
+        appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 4, uEnd - 4, s => [-s.lw + 1.2, -s.lw + 3.2], 0.016, colEtcPurple);
+        appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 4, uEnd - 4, s => [s.rw - 3.2, s.rw - 1.2], 0.016, colEtcPurple);
+      } else if (accent === 'etcBypass') {
+        appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 4, uEnd - 4, s => [-s.lw + 1.2, -s.lw + 3.0], 0.016, colEtcGreen);
+        appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 4, uEnd - 4, s => [s.rw - 3.0, s.rw - 1.2], 0.016, colEtcGreen);
+      } else if (accent === 'transitStripes') {
         appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 3, uEnd - 3, s => [-s.lw + 0.72, -s.lw + 1.05], 0.019, colGold);
         appendEdgeStripe(accentBuilder, edge, sampleLanes, uStart + 3, uEnd - 3, s => [s.rw - 1.05, s.rw - 0.72], 0.019, colGold);
-      }
-
-      // Minato Harbour: yellow diagonal freight-zone hatch strips on customs & rail-yard shoulders
-      if (surfaceTheme === 'harbour' && (edge.id === 's0CustomsStraight' || edge.id === 'portRailYard')) {
-        appendDiagonalHatches(accentBuilder, edge, sampleLanes, uStart + 8, uEnd - 8, -1, 1.15, 5.5, colHazard, 0.019);
-        appendDiagonalHatches(accentBuilder, edge, sampleLanes, uStart + 8, uEnd - 8, 1, 1.15, 5.5, colHazard, 0.019);
-      }
-
-      // Arashi Dam: weathered yellow spillway hazard hatching along narrow hydro-dam crest
-      if (surfaceTheme === 'dam' && edge.id === 's3DamCrest') {
-        appendDiagonalHatches(accentBuilder, edge, sampleLanes, uStart + 6, uEnd - 6, -1, 0.95, 4.8, colHazard, 0.019);
-        appendDiagonalHatches(accentBuilder, edge, sampleLanes, uStart + 6, uEnd - 6, 1, 0.95, 4.8, colHazard, 0.019);
-      }
-
-      // Kazan Steelworks: yellow/amber industrial hazard hatch zones approaching furnace split
-      if (surfaceTheme === 'industrial' && (edge.id === 's2bViaductClimb' || edge.id === 'slagTunnel')) {
-        const hStart = edge.id === 's2bViaductClimb' ? Math.max(uStart + 6, uEnd - 80) : uStart + 6;
-        const hEnd = edge.id === 'slagTunnel' ? Math.min(uEnd - 6, uStart + 65) : uEnd - 4;
-        appendDiagonalHatches(accentBuilder, edge, sampleLanes, hStart, hEnd, -1, 1.1, 4.5, colHazard, 0.019);
-        appendDiagonalHatches(accentBuilder, edge, sampleLanes, hStart, hEnd, 1, 1.1, 4.5, colHazard, 0.019);
+      } else if (accent === 'hazardHatches' || accent === 'hazardHatchesStart' || accent === 'hazardHatchesEnd') {
+        const { bandW, pitch, inset } = markSpec.hazardHatch;
+        const hStart = accent === 'hazardHatchesEnd'
+          ? Math.max(uStart + 6, uEnd - 80)
+          : uStart + (accent === 'hazardHatchesStart' ? 6 : inset);
+        const hEnd = accent === 'hazardHatchesStart'
+          ? Math.min(uEnd - 6, uStart + 65)
+          : uEnd - (accent === 'hazardHatchesEnd' ? 4 : inset);
+        appendDiagonalHatches(accentBuilder, edge, sampleLanes, hStart, hEnd, -1, bandW, pitch, colHazard, 0.019);
+        appendDiagonalHatches(accentBuilder, edge, sampleLanes, hStart, hEnd, 1, bandW, pitch, colHazard, 0.019);
       }
     }
   }
@@ -493,7 +476,8 @@ export function collectCatEyes(
   surfaceTheme: RoadSurfaceTheme,
 ): CatEyeSample[] {
   if (!resolvedCityDecorator(route.definition)) return [];
-  const colors = MARKING_THEME_SPECS[surfaceTheme].catEyeColors;
+  const markSpec = MARKING_THEME_SPECS[surfaceTheme];
+  const colors = markSpec.catEyeColors;
   if (!colors) return [];
 
   const [primaryHex, secondaryHex] = colors;
@@ -512,7 +496,7 @@ export function collectCatEyes(
   }
 
   const out: CatEyeSample[] = [];
-  const spacing = surfaceTheme === 'wangan' ? 12 : 14;
+  const spacing = markSpec.catEyeSpacing;
 
   for (const edge of route.compiledEdges) {
     if (internalVia.has(edge.id)) continue;
@@ -527,8 +511,8 @@ export function collectCatEyes(
       const rx = -s.tz, rz = s.tx;
 
       // Edge-line cat's-eyes flanking the roadway
-      const leftHex = surfaceTheme === 'wangan' && edge.id === 'tollExpress' ? 0x9b6eff
-        : surfaceTheme === 'wangan' && edge.id === 'paBypass' ? 0x2ce69b
+      const leftHex = edge.definition.accentMarking === 'etcToll' ? 0x9b6eff
+        : edge.definition.accentMarking === 'etcBypass' ? 0x2ce69b
         : primaryHex;
       const rightHex = secondaryHex;
       for (const [lat, hex] of [[-s.lw + 0.43, leftHex], [s.rw - 0.43, rightHex]] as const) {

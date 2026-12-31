@@ -537,3 +537,42 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
 #shell.board aside.risk-card .risk-note { font-size: var(--micro); opacity: .75; text-transform: none; letter-spacing: .02em }
 #shell footer { color: var(--white) }
 
+#shell:where(:not(.picker)) .tabs { width: 100%; display: flex; align-items: center; gap: .4vw }
+#shell:where(:not(.picker)) .tabs span { color: var(--cyan); margin-right: .2vw }
+#shell:where(:not(.picker)) .tabs button {
+  padding: .45vh .65vw;
+  font: 600 var(--small)/1 var(--type);
+  letter-spacing: .04em;
+  background: rgba(255, 248, 233, .08);
+  color: var(--white);
+  opacity: .78;
+  border-bottom: .28vh solid transparent;
+}
+#shell:where(:not(.picker)) .tabs button.active {
+  opacity: 1;
+  background: rgba(0, 229, 255, .14);
+  color: var(--cyan);
+  border-bottom-color: var(--magenta);
+  font-style: italic;
+  font-weight: 800;
+}
+#shell:where(:not(.picker)) .tabs button:focus {
+  opacity: 1;
+  background: var(--cyan);
+  color: var(--navy);
+  border-bottom-color: var(--yellow);
+}
+#shell:where(:not(.picker)) .bars {
+  display: grid;
+  grid-template-columns: auto 1fr 2.4ch;
+  align-items: center;
+  gap: .38vh .65vw;
+  font-size: var(--small);
+}
+#shell:where(:not(.picker)) .bars > i { display: flex; height: 1.25vh; gap: .21vw }
+#shell:where(:not(.picker)) .bars i i { flex: 1; background: var(--white); opacity: .2 }
+#shell:where(:not(.picker)) .bars .filled { background: linear-gradient(90deg, #00b8e6, #4fd8ff); opacity: 1 }
+#shell:where(:not(.picker)) .bars .filled.boosted { background: var(--yellow); opacity: 1 }
+#shell:where(:not(.picker)) .bars .roll { text-align: right; font-size: var(--value) }
+#shell:where(:not(.picker)) .bars .roll.boosted { color: var(--yellow) }
+

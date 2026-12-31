@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { probeRelay, RelayClient } from '../src/net/RelayClient';
-import type { LobbyMessage, RoomState } from '../src/net/protocol';
+import { NET_PROTOCOL_VERSION, type LobbyMessage, type RoomState } from '../src/net/protocol';
 // @ts-expect-error ESM relay script without declaration file
 import { startRelayServer } from '../scripts/mp-relay.mjs';
 
@@ -123,4 +123,54 @@ describe('connection failures', () => {
     expect(SilentSocket.instances[0].closed).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });
+});
+
+it('rejects room:create and room:join on mismatched protocolVersion', async () => {
+  const { server, port } = await startRelayServer(0);
+  const url = `ws://127.0.0.1:${port}`;
+  const sendAndAwaitError = (payload: LobbyMessage) =>
+    new Promise<LobbyMessage>((resolve, reject) => {
+      let settled = false;
+      const ws = new WebSocket(url);
+      ws.addEventListener('open', () => ws.send(JSON.stringify(payload)));
+      ws.addEventListener('message', (ev) => {
+        settled = true;
+        ws.close();
+        resolve(JSON.parse(String(ev.data)) as LobbyMessage);
+      });
+      ws.addEventListener('close', () => {
+        if (!settled) reject(new Error('WebSocket closed before sending response'));
+      });
+      ws.addEventListener('error', () => {
+        if (!settled) {
+          settled = true;
+          reject(new Error('WebSocket error'));
+        }
+      });
+    });
+
+  const host = new RelayClient();
+  try {
+    const createErr = await sendAndAwaitError({
+      type: 'room:create',
+      name: 'OldClient',
+      loadout: car,
+      protocolVersion: NET_PROTOCOL_VERSION + 1,
+    });
+    expect(createErr).toMatchObject({ type: 'room:error', code: 'VERSION_MISMATCH' });
+
+    const room = await host.createRoom(url, 'Host', car, { aiCount: 0 });
+    expect(room.config.stockFairPlay).toBe(true);
+    const joinErr = await sendAndAwaitError({
+      type: 'room:join',
+      code: room.code,
+      name: 'OldGuest',
+      loadout: car,
+      protocolVersion: NET_PROTOCOL_VERSION + 1,
+    });
+    expect(joinErr).toMatchObject({ type: 'room:error', code: 'VERSION_MISMATCH' });
+  } finally {
+    host.close();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
 });

@@ -5,8 +5,9 @@
 // Coordinates: Y up, North = -Z, East = +X. All profiles are one-way (`direction: 1`) with bank = 0.
 import type {
   AuthoredLandmark, JunctionDefinition, NetworkEdgeDefinition, NetworkRouteDefinition,
-  PlanSegment, RoadProfile, VerticalSegment, WaterfrontDefinition, XZ,
+  RoadProfile, WaterfrontDefinition, XZ,
 } from './route';
+import { addArc, chainPlan, DEG, verticalTransition, type Cursor, type PlanStep } from './routeBuilder';
 
 const barrier = (offset: number) => ({ offset, height: 4, thickness: 3 });
 
@@ -84,82 +85,6 @@ const PROFILES: Record<string, RoadProfile> = {
   },
 };
 
-// ---- Analytical 2D & vertical chain helpers (exact < 1e-12 m loop closure) ----
-
-interface Cursor { x: number; z: number; psi: number }
-
-type PlanStep = { kind: 'line'; len: number } | { kind: 'arc'; radius: number; dPsi: number };
-
-function addLine(cur: Cursor, len: number): { seg: PlanSegment; end: Cursor } {
-  const nx = cur.x + len * Math.cos(cur.psi);
-  const nz = cur.z + len * Math.sin(cur.psi);
-  return {
-    seg: { kind: 'line', from: [cur.x, cur.z], to: [nx, nz] },
-    end: { x: nx, z: nz, psi: cur.psi },
-  };
-}
-
-/** `dPsi > 0` turns RIGHT (clockwise in heading), `dPsi < 0` turns LEFT. */
-function addArc(cur: Cursor, radius: number, dPsi: number): { seg: PlanSegment; end: Cursor } {
-  const sign = dPsi >= 0 ? 1 : -1;
-  const startAngle = cur.psi - sign * (Math.PI / 2);
-  const cx = cur.x - radius * Math.cos(startAngle);
-  const cz = cur.z - radius * Math.sin(startAngle);
-  const endAngle = startAngle + dPsi;
-  return {
-    seg: { kind: 'arc', center: [cx, cz], radius, startAngle, sweep: dPsi },
-    end: {
-      x: cx + radius * Math.cos(endAngle),
-      z: cz + radius * Math.sin(endAngle),
-      psi: cur.psi + dPsi,
-    },
-  };
-}
-
-function chainPlan(start: Cursor, steps: readonly PlanStep[]) {
-  const plan: PlanSegment[] = [];
-  let cur = start;
-  let planLen = 0;
-  for (const st of steps) {
-    if (st.kind === 'line') {
-      const r = addLine(cur, st.len);
-      plan.push(r.seg);
-      cur = r.end;
-      planLen += st.len;
-    } else {
-      const r = addArc(cur, st.radius, st.dPsi);
-      plan.push(r.seg);
-      cur = r.end;
-      planLen += st.radius * Math.abs(st.dPsi);
-    }
-  }
-  return { plan, end: cur, planLen };
-}
-
-/** Computes a smooth S-grade transition between two level elevations at zero endpoint grades. */
-function verticalTransition(len: number, dy: number, gradeMag: number, sagR: number, crestR: number, leadFlat = 0): VerticalSegment[] {
-  const sign = dy >= 0 ? 1 : -1;
-  const g = sign * Math.abs(gradeMag);
-  const rFirst = sign > 0 ? sagR : crestR;
-  const rSecond = sign > 0 ? crestR : sagR;
-  const lFirst = rFirst * Math.abs(g);
-  const lSecond = rSecond * Math.abs(g);
-  const dyCurves = 0.5 * g * (lFirst + lSecond);
-  const lMid = (dy - dyCurves) / g;
-  const trailFlat = len - leadFlat - lFirst - lMid - lSecond;
-  if (lMid < -1e-6 || trailFlat < -1e-6) {
-    throw new Error(`Invalid vertical transition: len=${len.toFixed(2)}, dy=${dy}, lMid=${lMid.toFixed(2)}, trailFlat=${trailFlat.toFixed(2)}`);
-  }
-  const segs: VerticalSegment[] = [];
-  if (leadFlat > 1e-6) segs.push({ kind: 'grade', length: leadFlat, grade: 0 });
-  segs.push({ kind: 'curve', radius: rFirst, fromGrade: 0, toGrade: g });
-  if (lMid > 1e-6) segs.push({ kind: 'grade', length: lMid, grade: g });
-  segs.push({ kind: 'curve', radius: rSecond, fromGrade: g, toGrade: 0 });
-  if (trailFlat > 1e-6) segs.push({ kind: 'grade', length: trailFlat, grade: 0 });
-  return segs;
-}
-
-/** Computes a symmetric bow split leg connecting `p1Cur` to a point `span` metres ahead along the split axis. */
 function buildSymmetricSplitLeg(
   p1Cur: Cursor,
   span: number,
@@ -187,8 +112,6 @@ function buildSymmetricSplitLeg(
   return chainPlan(p1Cur, steps);
 }
 
-const DEG = Math.PI / 180;
-
 function buildMinatoInterchangeTrack(): NetworkRouteDefinition {
   const edges: NetworkEdgeDefinition[] = [];
 
@@ -201,6 +124,7 @@ function buildMinatoInterchangeTrack(): NetworkRouteDefinition {
     id: 's0CustomsStraight',
     profile: 'portGrid4',
     district: 'industrial',
+    accentMarking: 'hazardHatches',
     plan: s0.plan,
     vertical: { startY: 0, segments: [] },
   });
@@ -242,6 +166,7 @@ function buildMinatoInterchangeTrack(): NetworkRouteDefinition {
     profile: 'interchange13',
     slabThickness: 1.0,
     district: 'downtown',
+    audioEnclosure: { kind: 'stackedDeck' },
     plan: s2a.plan,
     vertical: {
       startY: 4.5,
@@ -291,6 +216,7 @@ function buildMinatoInterchangeTrack(): NetworkRouteDefinition {
     ],
     slabThickness: 1.0,
     district: 'downtown',
+    audioEnclosure: { kind: 'stackedDeck' },
     plan: s2b.plan,
     vertical: {
       startY: 9.0,
@@ -422,6 +348,7 @@ function buildMinatoInterchangeTrack(): NetworkRouteDefinition {
       slabThickness: 1.0,
       district: 'industrial',
       surfaceOverlay: 'freightRails',
+      accentMarking: 'hazardHatches',
       plan: railYardMid.plan,
       vertical: {
         startY: 18.0,

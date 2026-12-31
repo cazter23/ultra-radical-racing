@@ -18,29 +18,41 @@ export function cameraSystem(
   targetCar: Car = world.player,
 ) {
   const chase = new ChaseCamera(camera);
-  bus.on('wallHit', ({ car, impact }) => {
-    if (car === targetCar && impact > 3) chase.addShake(Math.min(1, impact / 25));
-  });
-  // Landing is impact feedback like wallHit, so it ignores FX.enabled (decision 0011 §5).
-  bus.on('landing', ({ car, impact }) => {
-    if (car === targetCar && impact > 3) chase.addShake(Math.min(1, impact / 25));
-  });
-  // Car/traffic crash shake is impact feedback like wallHit/landing (decision 0012 §4).
-  bus.on('carHit', ({ a, b, impulse }) => {
-    if ((a === targetCar || b === targetCar) && impulse > 1.5) chase.addShake(Math.min(1, impulse / 18));
-  });
-  bus.on('gearShift', ({ car, up }) => {
-    chase.effectsOn = FX.enabled;
-    if (car === targetCar && up) chase.kick(CAMERA.gearKickFov, CAMERA.gearKickShake, CAMERA.gearKickBack);
-  });
-  bus.on('nitroStart', ({ car }) => {
-    chase.effectsOn = FX.enabled;
-    if (car === targetCar) chase.kick(CAMERA.nitroKickFov, CAMERA.nitroKickShake, CAMERA.nitroKickBack);
-  });
+  const offs = [
+    bus.on('wallHit', ({ car, impact }) => {
+      if (car === targetCar && impact > 3) chase.addShake(Math.min(1, impact / 25));
+    }),
+    // Landing is impact feedback like wallHit, so it ignores FX.enabled (decision 0011 §5).
+    bus.on('landing', ({ car, impact }) => {
+      if (car === targetCar && impact > 3) chase.addShake(Math.min(1, impact / 25));
+    }),
+    // Car/traffic crash shake is impact feedback like wallHit/landing (decision 0012 §4).
+    bus.on('carHit', ({ a, b, impulse }) => {
+      if ((a === targetCar || b === targetCar) && impulse > 1.5) chase.addShake(Math.min(1, impulse / 18));
+    }),
+    bus.on('gearShift', ({ car, up }) => {
+      chase.effectsOn = FX.enabled;
+      if (car === targetCar && up) chase.kick(CAMERA.gearKickFov, CAMERA.gearKickShake, CAMERA.gearKickBack);
+    }),
+    bus.on('nitroStart', ({ car }) => {
+      chase.effectsOn = FX.enabled;
+      if (car === targetCar) chase.kick(CAMERA.nitroKickFov, CAMERA.nitroKickShake, CAMERA.nitroKickBack);
+    }),
+  ];
+  const reset = () => {
+    targetCar.syncVisual?.(1, 0, 0);
+    chase.snap(targetCar);
+  };
+  world.resetHooks.push(reset);
   const system: System = {
     frame(dt) {
       chase.effectsOn = FX.enabled;
       chase.update(targetCar, dt);
+    },
+    dispose() {
+      for (const off of offs) off();
+      const index = world.resetHooks.indexOf(reset);
+      if (index >= 0) world.resetHooks.splice(index, 1);
     },
   };
   return { system, chase };

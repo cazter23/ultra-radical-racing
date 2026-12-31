@@ -1,12 +1,12 @@
 // Barrier, soundwall and blocked-arm barricade builders for NetworkRoute city roads.
 import * as THREE from 'three';
 import type { CompiledEdge, NetworkRoute } from './NetworkRoute';
+import { getBarrierVisualTheme } from './circuitVisualThemes';
 import {
   type BarrierRun,
   type BarrierTheme,
   type Lane,
 } from './route';
-import { CYAN, MAGENTA } from './streetStyle';
 import { BARRIER_BASE_W, GeoBuilder, sampleCompiledEdge, subtractIntervals } from './networkMeshGeo';
 
 const KERB_W = 0.4;
@@ -286,25 +286,13 @@ export function appendBarrierRunVisuals(
   });
 
   // 2. Theme-specific visual road border silhouette (always outside road edge; collider stays unchanged)
-  const wallH =
-    theme === 'heritage' ? 0.90
-    : theme === 'shuto' ? 0.94
-    : theme === 'metro' ? 0.98
-    : theme === 'harbour' ? 1.02
-    : theme === 'dam' ? 1.04
-    : theme === 'touge' ? 0.90
-    : theme === 'industrial' ? 1.04
-    : H;
+  const bv = getBarrierVisualTheme(theme);
+  const wallH = bv.wallHeight ?? H;
   const hAt = (p: BarrierRun['points'][number]) => Math.min(wallH, barrierHeightAt(p.x, p.y, p.z, H, crossing));
 
-  if (theme === 'touge' || theme === 'industrial') {
+  if (bv.profileKind === 'guardrail' && bv.guardrail) {
     // Low concrete shoulder curb + open gap + floating corrugated/box-beam steel guardrail on posts!
-    const curbH = theme === 'touge' ? 0.24 : 0.34;
-    const beamBot = theme === 'touge' ? 0.44 : 0.52;
-    const beamTop = theme === 'touge' ? 0.88 : 1.02;
-    const beamThick = theme === 'touge' ? 0.16 : 0.24;
-    const uBot = theme === 'touge' ? 0.32 : 0.26;
-    const uTop = theme === 'touge' ? 0.96 : 0.98;
+    const { curbH, beamBot, beamTop, beamThick, uBot, uTop, postHex, topFlangeHex } = bv.guardrail;
 
     // Concrete toe curb (y = 0..curbH)
     emitStrip(barrierBuilder, (k) => {
@@ -367,16 +355,16 @@ export function appendBarrierRunVisuals(
     });
 
     // Vertical galvanized / bolted industrial I-beam stanchion posts supporting the guardrail every 4 m
-    const postCol = theme === 'touge' ? new THREE.Color(0xc2ccd8) : new THREE.Color(0x8c644e);
-    emitPostsAlongRun(4.0, 0.05, beamTop + 0.08, beamThick + 0.11, 0.09, 0.09, postCol);
-    if (theme === 'industrial') {
+    emitPostsAlongRun(4.0, 0.05, beamTop + 0.08, beamThick + 0.11, 0.09, 0.09, new THREE.Color(postHex));
+    if (topFlangeHex !== null) {
       // Secondary dark-steel top flange rail tying heavy foundry posts together
-      emitRailBand(beamTop + 0.04, beamTop + 0.12, 0.02, beamThick + 0.18, new THREE.Color(0x9a8c7e));
+      emitRailBand(beamTop + 0.04, beamTop + 0.12, 0.02, beamThick + 0.18, new THREE.Color(topFlangeHex));
     }
   } else {
     // Solid masonry / Shuto concrete / hydro-dam / Neo-Tokyo Jersey wall body
-    const topW = theme === 'heritage' ? 0.44 : BARRIER_TOP_W;
-    const baseW = theme === 'heritage' ? 0.48 : BARRIER_BASE_W;
+    const solid = bv.solid!;
+    const topW = solid.topW ?? BARRIER_TOP_W;
+    const baseW = solid.baseW ?? BARRIER_BASE_W;
     emitStrip(barrierBuilder, (k) => {
       const p = pts[k % nPts];
       const h = hAt(p);
@@ -435,59 +423,63 @@ export function appendBarrierRunVisuals(
     }
 
     // Theme-specific 3D top rails, coping slabs, catch-fencing, and heritage bollards
-    if (theme === 'shuto') {
-      const silver = new THREE.Color(0xd8e2ec);
-      emitRailBand(wallH + 0.14, wallH + 0.22, 0.08, 0.18, silver);
-      emitRailBand(wallH + 0.34, wallH + 0.42, 0.08, 0.18, silver);
-      emitPostsAlongRun(4.0, wallH - 0.02, wallH + 0.44, 0.14, 0.055, 0.055, new THREE.Color(0x9aa6b4));
-    } else if (theme === 'harbour') {
-      // Heavy marine galvanized twin-pipe dock guardrail + chunky bolted stanchions + rubber coping lip
-      const galv = new THREE.Color(0xcad4de);
-      emitRailBand(wallH, wallH + 0.08, -0.02, topW + 0.05, new THREE.Color(0x3a424c));
-      emitRailBand(wallH + 0.18, wallH + 0.26, 0.08, 0.20, galv);
-      emitRailBand(wallH + 0.40, wallH + 0.48, 0.08, 0.20, galv);
-      emitPostsAlongRun(3.5, wallH - 0.02, wallH + 0.52, 0.14, 0.075, 0.075, new THREE.Color(0x8894a2));
-    } else if (theme === 'metro') {
-      // Dark-slate transit top rail + golden trim; adds open steel rail-trench / viaduct catch-fence on elevated or sunken runs
-      emitRailBand(wallH, wallH + 0.08, 0.02, topW - 0.02, new THREE.Color(0xeab308));
-      const isTrenchOrDeck = pts.some(p => p.y < -0.5 || p.y > 2.0);
-      if (isTrenchOrDeck) {
-        const fenceCol = new THREE.Color(0x8c98a8);
-        emitPostsAlongRun(4.0, wallH + 0.06, wallH + 1.12, topW * 0.52, 0.055, 0.055, new THREE.Color(0x4c5664));
-        emitRailBand(wallH + 0.42, wallH + 0.48, topW * 0.42, topW * 0.60, fenceCol);
-        emitRailBand(wallH + 0.76, wallH + 0.82, topW * 0.42, topW * 0.60, fenceCol);
-        emitRailBand(wallH + 1.06, wallH + 1.14, topW * 0.40, topW * 0.62, new THREE.Color(0xb8c4d2));
-      } else {
-        emitPostsAlongRun(6.0, wallH + 0.06, wallH + 0.30, topW * 0.5, 0.06, 0.06, new THREE.Color(0x646e7c));
+    switch (solid.trimStyle) {
+      case 'shuto': {
+        const silver = new THREE.Color(0xd8e2ec);
+        emitRailBand(wallH + 0.14, wallH + 0.22, 0.08, 0.18, silver);
+        emitRailBand(wallH + 0.34, wallH + 0.42, 0.08, 0.18, silver);
+        emitPostsAlongRun(4.0, wallH - 0.02, wallH + 0.44, 0.14, 0.055, 0.055, new THREE.Color(0x9aa6b4));
+        break;
       }
-    } else if (theme === 'dam') {
-      const darkSteel = new THREE.Color(0x8894a4);
-      emitRailBand(wallH + 0.16, wallH + 0.26, 0.06, 0.20, darkSteel);
-      emitPostsAlongRun(4.5, wallH - 0.02, wallH + 0.28, 0.14, 0.075, 0.075, new THREE.Color(0x6e7886));
-    } else if (theme === 'heritage') {
-      // Overhanging dressed-granite coping slab + dark cast-iron heritage bollards every 6 m
-      emitRailBand(wallH, wallH + 0.09, -0.04, topW + 0.04, new THREE.Color(0xd8d1c4));
-      emitPostsAlongRun(6.0, wallH + 0.09, wallH + 0.44, topW * 0.5, 0.085, 0.085, new THREE.Color(0x2c3238));
-      emitPostsAlongRun(6.0, wallH + 0.44, wallH + 0.50, topW * 0.5, 0.065, 0.065, new THREE.Color(0xcfa14e));
-    } else {
-      // 'cyber': sleek dark brushed-steel cap rail along top edge
-      emitRailBand(wallH, wallH + 0.07, 0.04, topW - 0.04, new THREE.Color(0xa6b2c2));
+      case 'harbour': {
+        // Heavy marine galvanized twin-pipe dock guardrail + chunky bolted stanchions + rubber coping lip
+        const galv = new THREE.Color(0xcad4de);
+        emitRailBand(wallH, wallH + 0.08, -0.02, topW + 0.05, new THREE.Color(0x3a424c));
+        emitRailBand(wallH + 0.18, wallH + 0.26, 0.08, 0.20, galv);
+        emitRailBand(wallH + 0.40, wallH + 0.48, 0.08, 0.20, galv);
+        emitPostsAlongRun(3.5, wallH - 0.02, wallH + 0.52, 0.14, 0.075, 0.075, new THREE.Color(0x8894a2));
+        break;
+      }
+      case 'metro': {
+        // Dark-slate transit top rail + golden trim; adds open steel rail-trench / viaduct catch-fence on elevated or sunken runs
+        emitRailBand(wallH, wallH + 0.08, 0.02, topW - 0.02, new THREE.Color(0xeab308));
+        const isTrenchOrDeck = pts.some(p => p.y < -0.5 || p.y > 2.0);
+        if (isTrenchOrDeck) {
+          const fenceCol = new THREE.Color(0x8c98a8);
+          emitPostsAlongRun(4.0, wallH + 0.06, wallH + 1.12, topW * 0.52, 0.055, 0.055, new THREE.Color(0x4c5664));
+          emitRailBand(wallH + 0.42, wallH + 0.48, topW * 0.42, topW * 0.60, fenceCol);
+          emitRailBand(wallH + 0.76, wallH + 0.82, topW * 0.42, topW * 0.60, fenceCol);
+          emitRailBand(wallH + 1.06, wallH + 1.14, topW * 0.40, topW * 0.62, new THREE.Color(0xb8c4d2));
+        } else {
+          emitPostsAlongRun(6.0, wallH + 0.06, wallH + 0.30, topW * 0.5, 0.06, 0.06, new THREE.Color(0x646e7c));
+        }
+        break;
+      }
+      case 'dam': {
+        const darkSteel = new THREE.Color(0x8894a4);
+        emitRailBand(wallH + 0.16, wallH + 0.26, 0.06, 0.20, darkSteel);
+        emitPostsAlongRun(4.5, wallH - 0.02, wallH + 0.28, 0.14, 0.075, 0.075, new THREE.Color(0x6e7886));
+        break;
+      }
+      case 'heritage': {
+        // Overhanging dressed-granite coping slab + dark cast-iron heritage bollards every 6 m
+        emitRailBand(wallH, wallH + 0.09, -0.04, topW + 0.04, new THREE.Color(0xd8d1c4));
+        emitPostsAlongRun(6.0, wallH + 0.09, wallH + 0.44, topW * 0.5, 0.085, 0.085, new THREE.Color(0x2c3238));
+        emitPostsAlongRun(6.0, wallH + 0.44, wallH + 0.50, topW * 0.5, 0.065, 0.065, new THREE.Color(0xcfa14e));
+        break;
+      }
+      case 'cyber': {
+        // Sleek dark brushed-steel cap rail along top edge
+        emitRailBand(wallH, wallH + 0.07, 0.04, topW - 0.04, new THREE.Color(0xa6b2c2));
+        break;
+      }
     }
   }
 
-  // 3. Theme-specific road-edge accent strip (omitted on historic 'heritage' Old Town!)
-  if (theme !== 'heritage') {
-    const accentHex =
-      theme === 'touge' ? (run.side === -1 ? 0xff4c3b : 0xf4f7fb)
-      : theme === 'shuto' ? (run.side === -1 ? 0xffb840 : 0xeaf4ff)
-      : theme === 'harbour' ? (run.side === -1 ? 0xf5a623 : 0x46b8d4)
-      : theme === 'metro' ? (run.side === -1 ? 0xf2b824 : 0xeaf4ff)
-      : theme === 'dam' ? (run.side === -1 ? 0xffa638 : 0x70d8ec)
-      : theme === 'industrial' ? (run.side === -1 ? 0xff6e1f : 0xffbe2e)
-      : (run.side === -1 ? CYAN : MAGENTA);
-    const accentColor = new THREE.Color(accentHex);
-    const stripOffset = theme === 'touge' ? 0.12 : theme === 'industrial' ? 0.14 : 0.16;
-    const stripH = theme === 'industrial' ? 0.065 : 0.05;
+  // 3. Theme-specific road-edge accent strip (omitted when null, e.g. historic 'heritage' Old Town!)
+  if (bv.accent) {
+    const { leftHex, rightHex, stripOffset, stripH } = bv.accent;
+    const accentColor = new THREE.Color(run.side === -1 ? leftHex : rightHex);
     emitStrip(accentBuilder, (k) => {
       const p = pts[k % nPts];
       const h = hAt(p);
@@ -501,7 +493,7 @@ export function appendBarrierRunVisuals(
   }
 
   // 4. Reflector delineators (spaced per theme; stop >= 2 m before open run ends)
-  const dStep = theme === 'touge' ? 8 : theme === 'heritage' ? 14 : 10;
+  const dStep = bv.delineator.spacing;
   const dStart = run.closed ? 0 : OPEN_DELINEATOR_MARGIN;
   const dEnd = run.closed ? totalLen - 2.0 : totalLen - OPEN_DELINEATOR_MARGIN;
   if (dStart <= dEnd) {

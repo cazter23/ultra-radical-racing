@@ -3,6 +3,7 @@
 // and aligns cleanly with the animated 6-lamp `gridLights` bar at y = 6.51 m.
 import * as THREE from 'three';
 import { RENDER } from '../render/renderConfig';
+import { getCircuitVisualTheme } from './circuitVisualThemes';
 import type { RoadSurfaceTheme, Section } from './route';
 
 function glowCol(hex: number, intensity: number) {
@@ -65,82 +66,6 @@ function mergeGeos(geos: THREE.BufferGeometry[], withColor = false): THREE.Buffe
   return out;
 }
 
-interface StartSignPalette {
-  readonly bg: readonly [string, string, string, string];
-  readonly border: string;
-  readonly text: string;
-  readonly label: string;
-  readonly accentBar: string;
-  readonly lampFill: string;
-}
-
-const START_SIGN_PALETTES: Readonly<Record<RoadSurfaceTheme, StartSignPalette>> = {
-  cyber: {
-    bg: ['#19795e', '#166f56', '#14664f', '#125e49'],
-    border: '#f2f7fb',
-    text: '#f6faff',
-    label: 'START  /  FINISH',
-    accentBar: '#f2f7fb',
-    lampFill: '#b42038',
-  },
-  touge: {
-    bg: ['#184a86', '#154279', '#123a6c', '#10325e'],
-    border: '#f4f7fb',
-    text: '#f8fbff',
-    label: 'KUROGANE RIDGE',
-    accentBar: '#d9382e',
-    lampFill: '#d8362a',
-  },
-  harbour: {
-    bg: ['#1c3450', '#182e48', '#15283f', '#122236'],
-    border: '#f5a623',
-    text: '#fff4da',
-    label: 'MINATO FREIGHT',
-    accentBar: '#f5a623',
-    lampFill: '#e87820',
-  },
-  dam: {
-    bg: ['#2d3844', '#28323d', '#232c36', '#1f2730'],
-    border: '#eab434',
-    text: '#f5f2e6',
-    label: 'ARASHI HYDRO DAM',
-    accentBar: '#eab434',
-    lampFill: '#e89024',
-  },
-  metro: {
-    bg: ['#242b36', '#202630', '#1c212a', '#181d25'],
-    border: '#eab308',
-    text: '#fff8e2',
-    label: 'YOTSUBA METRO',
-    accentBar: '#eab308',
-    lampFill: '#d83838',
-  },
-  wangan: {
-    bg: ['#156850', '#135f49', '#115642', '#0f4d3b'],
-    border: '#f4f8fc',
-    text: '#f6faff',
-    label: 'TATSUMI WANGAN',
-    accentBar: '#7042d8',
-    lampFill: '#c82438',
-  },
-  heritage: {
-    bg: ['#eee5d3', '#e7decb', '#e0d6c2', '#d8ceb9'],
-    border: '#3a2b22',
-    text: '#2c2019',
-    label: 'SAKURAGI CANAL',
-    accentBar: '#b84232',
-    lampFill: '#a82e24',
-  },
-  industrial: {
-    bg: ['#25282e', '#21242a', '#1d2026', '#191c21'],
-    border: '#f09424',
-    text: '#ffebd0',
-    label: 'KAZAN STEELWORKS',
-    accentBar: '#e85e1e',
-    lampFill: '#ff5218',
-  },
-};
-
 /** Generates a 512×128 stub-safe Start/Finish signboard tailored to the active circuit theme. */
 export function createThemedStartSignTexture(theme: RoadSurfaceTheme = 'cyber'): THREE.CanvasTexture {
   const w = 512;
@@ -149,7 +74,7 @@ export function createThemedStartSignTexture(theme: RoadSurfaceTheme = 'cyber'):
   c.width = w;
   c.height = h;
   const g = c.getContext('2d')!;
-  const pal = START_SIGN_PALETTES[theme];
+  const pal = getCircuitVisualTheme(theme).startSign;
 
   for (let i = 0; i < 4; i++) {
     g.fillStyle = pal.bg[i];
@@ -157,7 +82,7 @@ export function createThemedStartSignTexture(theme: RoadSurfaceTheme = 'cyber'):
   }
 
   // Wangan ETC Toll-Plaza side lane panels (purple ETC left, emerald EXPRESS right)
-  if (theme === 'wangan') {
+  if (pal.wanganEtcPanels) {
     g.fillStyle = '#5a32b8';
     g.fillRect(10, 10, 104, h - 20);
     g.fillStyle = '#18885c';
@@ -177,9 +102,9 @@ export function createThemedStartSignTexture(theme: RoadSurfaceTheme = 'cyber'):
   const ox = Math.floor((w - cols * sq) / 2);
   for (let x = 0; x < cols; x++) {
     for (let row = 0; row < 2; row++) {
-      if (theme === 'industrial' || theme === 'harbour') {
+      if (pal.checkerStyle === 'hazard') {
         g.fillStyle = (x + row) % 2 === 0 ? pal.border : '#1c2028';
-      } else if (theme === 'heritage') {
+      } else if (pal.checkerStyle === 'heritage') {
         g.fillStyle = (x + row) % 2 === 0 ? '#b84232' : '#f4ede0';
       } else {
         g.fillStyle = (x + row) % 2 === 0 ? '#f2f5fa' : '#1e232e';
@@ -198,7 +123,7 @@ export function createThemedStartSignTexture(theme: RoadSurfaceTheme = 'cyber'):
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(pal.label, w / 2, 64);
-    if (theme === 'wangan') {
+    if (pal.wanganEtcPanels) {
       g.fillStyle = '#ffffff';
       g.font = 'bold 24px sans-serif';
       g.fillText('ETC', 62, 64);
@@ -207,7 +132,7 @@ export function createThemedStartSignTexture(theme: RoadSurfaceTheme = 'cyber'):
   }
 
   // Lower start-light housing bar + 5 individual lamp bezels
-  g.fillStyle = theme === 'heritage' ? '#3a2b22' : '#18202c';
+  g.fillStyle = pal.bezelBg;
   g.fillRect(w / 2 - 154, 84, 308, 28);
   g.fillStyle = pal.accentBar;
   g.fillRect(w / 2 - 154, 84, 308, 2);
@@ -223,7 +148,7 @@ export function createThemedStartSignTexture(theme: RoadSurfaceTheme = 'cyber'):
   g.strokeStyle = pal.border;
   g.lineWidth = 3;
   for (const cx of [44, w - 44]) {
-    if (theme === 'wangan') continue;
+    if (!pal.showFlankChevrons) continue;
     for (const dy of [-10, 4]) {
       g.beginPath();
       g.moveTo(cx - 12, 66 + dy);
@@ -248,13 +173,14 @@ export function buildThemedStartGantry(p: Section, theme: RoadSurfaceTheme = 'cy
   g.position.set(p.x, p.position.y, p.z);
   g.rotation.y = Math.atan2(p.tx, p.tz);
 
+  const spec = getCircuitVisualTheme(theme).startPortal;
   const leftBarrier = p.leftBarrier ? Math.abs(p.leftBarrier.offset) : p.leftWidth + 0.4;
   const rightBarrier = p.rightBarrier ? Math.abs(p.rightBarrier.offset) : p.rightWidth + 0.4;
   const leftSpan = leftBarrier + 1.3;
   const rightSpan = rightBarrier + 1.3;
   const span = leftSpan + rightSpan;
   const centre = (leftSpan - rightSpan) / 2;
-  const H = theme === 'harbour' || theme === 'industrial' ? 10.6 : theme === 'heritage' ? 9.4 : 9.8;
+  const H = spec.height;
   const lowerChordY = H - 1.15;
 
   const structGeos: THREE.BufferGeometry[] = [];
@@ -266,46 +192,28 @@ export function buildThemedStartGantry(p: Section, theme: RoadSurfaceTheme = 'cy
   const boardY = Math.max(7.35, lowerChordY - 0.22 - boardH / 2);
 
   // Per-theme portal 3D silhouette (vertex-colored structure so 1 draw call carries multi-tone steel/stone/wood!)
-  const colMain = new THREE.Color(
-    theme === 'touge' ? 0x3b4450
-    : theme === 'harbour' ? 0xdca024
-    : theme === 'dam' ? 0x9aa2ac
-    : theme === 'metro' ? 0x38404c
-    : theme === 'wangan' ? 0xd4dce6
-    : theme === 'heritage' ? 0x4a3428
-    : theme === 'industrial' ? 0x3e393a
-    : 0x9aa8bc,
-  );
-  const colTrim = new THREE.Color(
-    theme === 'touge' ? 0xc83228
-    : theme === 'harbour' ? 0x263242
-    : theme === 'dam' ? 0x424a54
-    : theme === 'metro' ? 0xeab308
-    : theme === 'wangan' ? 0x3c4858
-    : theme === 'heritage' ? 0xcfa14e
-    : theme === 'industrial' ? 0x8f462c
-    : 0x627082,
-  );
+  const colMain = new THREE.Color(spec.colMain);
+  const colTrim = new THREE.Color(spec.colTrim);
 
   // Portal columns & base plinths
-  const colW = theme === 'dam' ? 1.45 : theme === 'industrial' || theme === 'harbour' ? 1.1 : theme === 'heritage' ? 0.72 : 0.82;
+  const colW = spec.colW;
   for (const x of [-rightSpan, leftSpan]) {
     structGeos.push(boxColored(x, H / 2, 0, colW, H, colW, colMain));
     structGeos.push(boxColored(x, 0.35, 0, colW + 0.5, 0.7, colW + 0.5, colTrim));
     structGeos.push(boxColored(x, H - 0.85, 0, colW + 0.28, 0.44, colW + 0.28, colTrim));
-    if (theme === 'harbour' || theme === 'industrial') {
+    if (spec.doubleLegStabilizers) {
       // Heavy twin-leg A-frame outer stabilizer columns
       const outX = x + Math.sign(x) * 1.15;
       structGeos.push(boxColored(outX, H * 0.48, 0, 0.55, H * 0.96, 0.72, colTrim));
       structGeos.push(boxColored((x + outX) * 0.5, H * 0.5, 0, 1.2, 0.28, 0.55, colMain));
-    } else if (theme === 'dam') {
+    } else if (spec.buttressShoulders) {
       // Stepped hydro-intake concrete buttress shoulders
       structGeos.push(boxColored(x, 2.2, 0, colW + 0.45, 4.4, colW + 0.55, colMain));
     }
   }
 
   // Overhead span architecture per theme
-  if (theme === 'touge') {
+  if (spec.variant === 'torii') {
     // Sweeping vermilion torii-inspired twin overhanging crossbeams (kasagi & nuki)
     structGeos.push(boxColored(centre, H + 0.38, 0, span + 4.4, 0.52, 0.95, colTrim));
     structGeos.push(boxColored(centre, H + 0.72, 0, span + 4.8, 0.22, 1.08, colMain));
@@ -313,7 +221,7 @@ export function buildThemedStartGantry(p: Section, theme: RoadSurfaceTheme = 'cy
     for (const sx of [-rightSpan * 0.52, 0, leftSpan * 0.52]) {
       structGeos.push(boxColored(sx, H - 0.38, 0, 0.36, 1.4, 0.46, colTrim));
     }
-  } else if (theme === 'wangan') {
+  } else if (spec.variant === 'wanganEtc') {
     // Iconic Japanese Shuto ETC Toll-Plaza Canopy Arch + illuminated overhead gate bays
     structGeos.push(boxColored(centre, H + 0.25, 0, span + 2.6, 0.95, 2.8, colMain));
     structGeos.push(boxColored(centre, H - 0.35, 0, span + 2.2, 0.36, 2.4, colTrim));
@@ -326,7 +234,7 @@ export function buildThemedStartGantry(p: Section, theme: RoadSurfaceTheme = 'cy
         lightGeos.push(boxColored(gx, boardY + 0.4, 0, 2.6, 0.55, 0.48, col));
       }
     }
-  } else if (theme === 'heritage') {
+  } else if (spec.variant === 'heritageArch') {
     // Dark-cedar timber historic canal street arch with eaves roof + warm hanging chochin lanterns
     structGeos.push(boxColored(centre, H + 0.32, 0, span + 3.4, 0.42, 1.9, colMain));
     structGeos.push(boxColored(centre, H + 0.62, 0, span + 2.2, 0.28, 1.3, colTrim));
@@ -340,15 +248,16 @@ export function buildThemedStartGantry(p: Section, theme: RoadSurfaceTheme = 'cy
       structGeos.push(boxColored(lx, lowerChordY - 0.35, 0, 0.08, 0.5, 0.08, colTrim));
       lightGeos.push(boxColored(lx, lowerChordY - 0.85, 0, 0.46, 0.64, 0.46, lanternWarm));
     }
-  } else if (theme === 'metro') {
+  } else if (spec.variant === 'metroCanopy') {
     // Stepped curved-feel charcoal & gold metro concourse canopy
     structGeos.push(boxColored(centre, H + 0.15, 0, span + 2.0, 0.48, 2.2, colMain));
     structGeos.push(boxColored(centre, H + 0.48, 0, span * 0.72, 0.34, 1.6, colTrim));
     structGeos.push(boxColored(centre, lowerChordY, 0, span + 1.0, 0.32, 0.78, colMain));
   } else {
-    // Truss bridge ('cyber', 'harbour', 'dam', 'industrial') with upper/lower chords & diagonal web struts
-    structGeos.push(boxColored(centre, H, 0, span + 1.1, theme === 'industrial' ? 0.52 : 0.36, 0.78, colMain));
-    structGeos.push(boxColored(centre, lowerChordY, 0, span + 0.9, theme === 'industrial' ? 0.44 : 0.32, 0.74, colMain));
+    // Truss bridge with upper/lower chords & diagonal web struts
+    const [upperThick, lowerThick] = spec.trussChordThick;
+    structGeos.push(boxColored(centre, H, 0, span + 1.1, upperThick, 0.78, colMain));
+    structGeos.push(boxColored(centre, lowerChordY, 0, span + 0.9, lowerThick, 0.74, colMain));
     const bays = Math.max(6, Math.round(span / 3.0));
     const bayW = span / bays;
     const diagLen = Math.hypot(bayW * 0.88, 1.08);
@@ -367,10 +276,10 @@ export function buildThemedStartGantry(p: Section, theme: RoadSurfaceTheme = 'cy
         tintGeo(new THREE.BoxGeometry(diagLen, 0.12, 0.15).rotateZ(-dir * diagAngle).translate(mx, H - 0.575, -0.23), colTrim),
       );
     }
-    if (theme === 'industrial' || theme === 'harbour') {
+    if (spec.craneBeaconHex !== null) {
       // Overhead crane trolley box & rooftop amber/orange beacons
       structGeos.push(boxColored(centre, H + 0.55, 0, span * 0.32, 0.62, 1.25, colTrim));
-      const beaconCol = glowCol(theme === 'industrial' ? 0xff5a18 : 0xffaa28, 1.6);
+      const beaconCol = glowCol(spec.craneBeaconHex, 1.6);
       for (const bx of [-rightSpan, centre, leftSpan]) {
         lightGeos.push(boxColored(bx, H + 0.72, 0, 0.44, 0.42, 0.44, beaconCol));
       }
@@ -386,8 +295,8 @@ export function buildThemedStartGantry(p: Section, theme: RoadSurfaceTheme = 'cy
   const steelMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     color: 0xffffff,
-    metalness: theme === 'heritage' || theme === 'dam' ? 0.18 : 0.52,
-    roughness: theme === 'heritage' ? 0.72 : theme === 'dam' ? 0.78 : 0.36,
+    metalness: spec.steelMetalness,
+    roughness: spec.steelRoughness,
   });
   g.add(new THREE.Mesh(mergeGeos(structGeos, true), steelMat));
 
@@ -402,8 +311,7 @@ export function buildThemedStartGantry(p: Section, theme: RoadSurfaceTheme = 'cy
   g.add(sign);
 
   // 3. Five crisp glowing start-light pods protruding on both faces (+ theme beacons/lanterns)
-  const podHex = theme === 'industrial' ? 0xff4c18 : theme === 'heritage' ? 0xff9436 : 0xff2846;
-  const redCol = glowCol(podHex, 1.55);
+  const redCol = glowCol(spec.podHex, 1.55);
   const podY = boardY - boardH * 0.265;
   for (let k = 0; k < 5; k++) {
     const lx = centre + ((k - 2) * (boardW * 60)) / 512;
@@ -411,25 +319,9 @@ export function buildThemedStartGantry(p: Section, theme: RoadSurfaceTheme = 'cy
   }
   g.add(new THREE.Mesh(mergeGeos(lightGeos, true), new THREE.MeshBasicMaterial({ vertexColors: true })));
 
-  // 4. Theme-specific accent rail along columns & flanking wings (warm brass on heritage, gold on metro, amber on dam/industrial, cyan/magenta on cyber)
-  const railLeftHex =
-    theme === 'touge' ? 0xff4c3b
-    : theme === 'harbour' ? 0xf5a623
-    : theme === 'dam' ? 0xffa638
-    : theme === 'metro' ? 0xeab308
-    : theme === 'wangan' ? 0x7c4dff
-    : theme === 'heritage' ? 0xffc66e
-    : theme === 'industrial' ? 0xff6a1c
-    : 0x00e8ff;
-  const railRightHex =
-    theme === 'touge' ? 0xf4f7fb
-    : theme === 'harbour' ? 0x46b8d4
-    : theme === 'dam' ? 0x70d8ec
-    : theme === 'metro' ? 0xfff0c2
-    : theme === 'wangan' ? 0x22e088
-    : theme === 'heritage' ? 0xffc66e
-    : theme === 'industrial' ? 0xffbe2e
-    : 0xff36c6;
+  // 4. Theme-specific accent rail along columns & flanking wings
+  const railLeftHex = spec.railLeftHex;
+  const railRightHex = spec.railRightHex;
 
   railGeos.push(
     boxColored(leftSpan - colW * 0.55, H * 0.46, 0, 0.07, H * 0.72, 0.12, new THREE.Color(railLeftHex)),

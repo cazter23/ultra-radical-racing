@@ -1,4 +1,5 @@
-import { gridIdentities, paintBadge } from '../racerIdentity';
+import { gridIdentities } from '../racerIdentity';
+import { paintBadge } from '../../ui/racerBadge';
 import { NetworkRoute } from '../../track/NetworkRoute';
 import type { Car } from '../../car/Car';
 import type { World } from '../world';

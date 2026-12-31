@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { expect, it, vi } from 'vitest';
-import { disposeScene } from '../src/game/Game';
+import { disposeScene } from '../src/render/disposeScene';
 
 it('disposes each race GPU asset once and preserves app-lifetime assets', () => {
   const scene = new THREE.Scene();

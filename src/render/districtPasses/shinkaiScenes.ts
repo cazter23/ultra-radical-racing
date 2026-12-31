@@ -15,12 +15,8 @@ import {
   pointInPolygon2D,
 } from '../groundContinuityPlan';
 import { Harbour } from '../harbourArt';
-import {
-  buildInstancedFoliageMesh,
-  createGardenShrubClusterGeometry,
-  createJapaneseMapleGeometry,
-  type FoliageInstance,
-} from '../instancedFoliage';
+import { buildInstancedFoliageMesh, type FoliageInstance } from '../instancedFoliage';
+import { createGardenShrubClusterGeometry, createJapaneseMapleGeometry } from '../instancedTownFoliage';
 import { RENDER } from '../renderConfig';
 
 const PAL = {

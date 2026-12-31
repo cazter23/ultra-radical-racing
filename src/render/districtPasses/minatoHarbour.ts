@@ -6,7 +6,7 @@
 // Visual only, Node-safe, zero per-frame allocations.
 import * as THREE from 'three';
 import type { NetworkRoute } from '../../track/NetworkRoute';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
 import { Harbour } from '../harbourArt';

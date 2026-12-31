@@ -43,9 +43,9 @@ function makeMockCanvas2D(): CanvasRenderingContext2D {
 }
 
 describe('Phase 1 anti-slop environment foundation', () => {
-  it('prevents Shinkai/Akiba route sign leaks on every non-Shinkai playable circuit (C2–C8)', () => {
+  it('prevents Shinkai/Akiba route sign leaks on every non-Shinkai playable circuit', () => {
     const nonShinkai = TRACKS.filter(t => t.selectable && t.id !== 'c1-shinkai-bay');
-    expect(nonShinkai.length).toBe(7);
+    expect(nonShinkai.length).toBeGreaterThanOrEqual(7);
 
     for (const track of nonShinkai) {
       const route = track.build();

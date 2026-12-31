@@ -1,5 +1,6 @@
 import { checkSceneryCoverage } from './sceneryCoverage';
 import { afterEach, describe, expect, it } from 'vitest';
+import { checkGeometryRoadClearance } from './circuitTestHelpers';
 import * as THREE from 'three';
 import { createCityBatches } from '../src/render/cityKit';
 import { planNetworkCity } from '../src/render/cityPlan';
@@ -29,68 +30,6 @@ function pointInPolygon(poly: readonly (readonly [number, number])[], x: number,
     if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
-}
-
-/**
- * Full-vertex road, tunnel & jump headroom clearance check across every compiled edge of Kazan Steelworks.
- * Enforces >= 6.0 m clearance on normal roads, >= 6.5 m inside slagTunnel, and >= 10.0 m over conveyorJump.
- */
-function checkGeometryRoadClearance(
-  route: NetworkRoute,
-  geo: THREE.BufferGeometry,
-  label: string,
-) {
-  const pos = geo.attributes.position;
-  if (!pos || pos.count === 0) return;
-  const bad = new Set<string>();
-  const p = new THREE.Vector3();
-
-  const edgeBounds = route.compiledEdges.map(e => {
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxOff = 0;
-    for (let i = 0; i < e.sampleCount; i++) {
-      const x = e.px[i], z = e.pz[i];
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (z < minZ) minZ = z;
-      if (z > maxZ) maxZ = z;
-      const off = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
-      if (off > maxOff) maxOff = off;
-    }
-    const pad = maxOff + 2.0;
-    return { e, minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
-  });
-
-  for (let vi = 0; vi < pos.count; vi++) {
-    p.fromBufferAttribute(pos, vi);
-    const x = p.x, y = p.y, z = p.z;
-    for (const eb of edgeBounds) {
-      if (x < eb.minX || x > eb.maxX || z < eb.minZ || z > eb.maxZ) continue;
-      const e = eb.e;
-      for (let i = 0; i < e.sampleCount - 1; i++) {
-        const ax = e.px[i], az = e.pz[i], bx = e.px[i + 1], bz = e.pz[i + 1];
-        const dx = bx - ax, dz = bz - az;
-        const len = Math.hypot(dx, dz) || 1;
-        const tx = dx / len, tz = dz / len;
-        const px = x - ax, pz = z - az;
-        const along = px * tx + pz * tz;
-        if (along < -0.5 || along > len + 0.5) continue;
-        const lat = -px * tz + pz * tx;
-        const lo = Math.abs(e.leftRibbonOffsets[i]);
-        const ro = Math.abs(e.rightRibbonOffsets[i]);
-        const roadY = Math.max(e.py[i], e.py[i + 1]);
-        const minHeadroom =
-          e.id === 'conveyorJump'
-            ? roadY + 10.0
-            : e.id === 'slagTunnel'
-              ? roadY + 6.5
-              : roadY + 6.0;
-        if (lat > -lo + 0.05 && lat < ro - 0.05 && y >= roadY - 0.25 && y < minHeadroom) {
-          bad.add(`${label}@${e.id}(${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)})`);
-        }
-      }
-    }
-  }
-  expect([...bad].slice(0, 8)).toEqual([]);
 }
 
 describe('C8 Milestone 2: Kazan Steelworks & Quarry dusk art kit, clearances, motion & UI prints', () => {
@@ -222,7 +161,15 @@ describe('C8 Milestone 2: Kazan Steelworks & Quarry dusk art kit, clearances, mo
           }
         }
         if (m.name === 'kazan-structures' || m.name === 'kazan-terrain') {
-          checkGeometryRoadClearance(route, m.geometry, m.name);
+          checkGeometryRoadClearance(route, m.geometry, m.name, {
+            minHeadroom: (e, _i, roadY) => (
+              e.id === 'conveyorJump'
+                ? roadY + 10.0
+                : e.id === 'slagTunnel'
+                  ? roadY + 6.5
+                  : roadY + 6.0
+            ),
+          });
         }
         disposables.push(m.geometry);
         if (m.material instanceof THREE.Material) disposables.push(m.material);

@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { NetworkRoute } from '../track/NetworkRoute';
-import type { RoadSurfaceTheme } from '../track/route';
+import { getCircuitVisualTheme } from '../track/circuitVisualThemes';
 import { RENDER } from './renderConfig';
 import type { Occupancy } from './cityGrid';
 import type { RoadLookup } from './cityPlan';
@@ -95,21 +95,10 @@ function appendBatches(into: CityBatches, from: CityBatches) {
   }
 }
 
-const VIADUCT_THEME_PALETTE: Readonly<Record<RoadSurfaceTheme, { hex: number; roughness: number; metalness: number; heroAccent: number }>> = {
-  cyber: { hex: 0xc8ced8, roughness: 0.84, metalness: 0.06, heroAccent: 0x00e8ff },
-  touge: { hex: 0x9fa8b4, roughness: 0.86, metalness: 0.08, heroAccent: 0xffaa40 },
-  harbour: { hex: 0x788492, roughness: 0.74, metalness: 0.24, heroAccent: 0xf5a623 },
-  dam: { hex: 0x8a929c, roughness: 0.90, metalness: 0.04, heroAccent: 0xffa638 },
-  metro: { hex: 0x6a727e, roughness: 0.76, metalness: 0.18, heroAccent: 0xeab308 },
-  wangan: { hex: 0x8fa2b8, roughness: 0.72, metalness: 0.22, heroAccent: 0xffbe46 },
-  heritage: { hex: 0xb8b0a0, roughness: 0.92, metalness: 0.03, heroAccent: 0xcfa14e },
-  industrial: { hex: 0x504c4e, roughness: 0.66, metalness: 0.34, heroAccent: 0xff6e1f },
-};
-
 /** Emits a planned kit into the city batches (browser side; called from the `decorate` hook). */
 export function emitNetworkDecor(batches: CityBatches, plan: NetworkDecorPlan) {
   const theme = plan.theme ?? 'cyber';
-  const vPal = VIADUCT_THEME_PALETTE[theme];
+  const vPal = getCircuitVisualTheme(theme).viaduct;
   const pierBaseColor = new THREE.Color(vPal.hex);
 
   // M1: markings (1 instanced draw call shared with every decal).

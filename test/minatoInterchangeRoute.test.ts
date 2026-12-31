@@ -7,7 +7,7 @@ import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { MINATO_INTERCHANGE_TRACK } from '../src/track/minatoInterchangeDef';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { createSection } from '../src/track/route';
-import { getTrackDef } from '../src/tracks/registry';
+import { assertStandardRouteInvariants } from './circuitTestHelpers';
 
 const DT = 1 / 120;
 const route = new NetworkRoute(MINATO_INTERCHANGE_TRACK);
@@ -18,27 +18,28 @@ afterEach(() => {
 
 describe('C3 Milestone 1: Minato Freight & Interchange route, geometry, split and physics gate', () => {
   it('validates route metrics, seams, 3-tier clearances, crests, profiles and junctions', () => {
-    const def = getTrackDef('c3-minato-interchange');
-    expect(def.selectable).toBe(true);
-    expect(def.biome).toBe('harbour');
-    expect(def.defaultLook).toBe('daylight');
-    expect(def.defaultLaps).toBe(3);
-    expect(def.rivalPace).toBe('competitive');
-    expect(def.crewLiveries).toBe(true);
+    assertStandardRouteInvariants(route, {
+      trackId: 'c3-minato-interchange',
+      selectable: true,
+      biome: 'harbour',
+      defaultLook: 'daylight',
+      defaultLaps: 3,
+      rivalPace: 'competitive',
+      crewLiveries: true,
+      guessedGantries: false,
+      lengthRange: [2860, 2940],
+      maxSeamGap: 0.001,
+      maxSeamVerticalStep: 0.001,
+      minSurfaceClearance: 8.8,
+      minHeadroom: 7.8,
+      assertProfilesOneWayLevel: true,
+      legalSplitCount: 1,
+      expectedJumpEdges: ['s5QuayJump'],
+      minCrestLaunchFloor: 103,
+    });
 
-    expect(route.length).toBeGreaterThanOrEqual(2860);
-    expect(route.length).toBeLessThanOrEqual(2940);
-    expect(route.validation.maxSeamGap).toBeLessThanOrEqual(0.001);
-    expect(route.validation.maxSeamVerticalStep).toBeLessThanOrEqual(0.001);
-    expect(route.validation.minSurfaceClearance).toBeGreaterThanOrEqual(8.8);
-    expect(route.validation.minHeadroom).toBeGreaterThanOrEqual(7.8);
-    expect(route.validation.warnings).toHaveLength(0);
-    expect(MINATO_INTERCHANGE_TRACK.guessedGantries).toBe(false);
-
-    // Every profile has bank = 0 and one-way lanes (direction = 1) with persistent fwd1 / fwd2.
+    // Every profile keeps persistent fwd1 / fwd2 lanes.
     for (const p of Object.values(MINATO_INTERCHANGE_TRACK.profiles)) {
-      expect(p.bank).toBe(0);
-      expect(p.lanes.every(l => l.direction === 1)).toBe(true);
       expect(p.lanes.some(l => l.id === 'fwd1')).toBe(true);
       expect(p.lanes.some(l => l.id === 'fwd2')).toBe(true);
     }
@@ -53,19 +54,8 @@ describe('C3 Milestone 1: Minato Freight & Interchange route, geometry, split an
     expect(s2a.py[s2a.sampleCount - 1]).toBeCloseTo(9.0, 3);
     expect(s2b.py[s2b.sampleCount - 1]).toBeCloseTo(18.0, 3);
 
-    // Both split/rejoin junctions enclose both fork via edges.
-    for (const j of route.junctions) {
-      expect(j.internalViaEdgeIds).toHaveLength(2);
-    }
     expect(route.legalSplits).toHaveLength(1);
     expect(route.legalSplits[0].id).toBe('portSplit');
-
-    // Only s5QuayJump launches; all other crests clear fastest nitro speed (> 103 m/s).
-    const maxNitro = Math.max(...Object.values(CARS).map(c => c.stats.maxSpeed * c.stats.speedMult), 103);
-    for (const crest of route.validation.crests) {
-      if (crest.flaggedJump) expect(crest.edgeId).toBe('s5QuayJump');
-      else expect(crest.launchSpeed).toBeGreaterThan(maxNitro);
-    }
   });
 
   it('rewards handbrake drift over full grip through the S6 Terminal Hairpin', () => {

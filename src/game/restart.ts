@@ -23,6 +23,7 @@ export function restartRace(world: World, opts: RestartOptions = {}): void {
   world.contacts = [];
   world.inputs.clear();
   world.drivetrains.clear();
+  world.modeState = null;
 
   world.physics.reset();
 

@@ -77,7 +77,7 @@ function addCar(
   u: number, v: number, carYaw: number,
   y: number, supportTopY: number,
   crew: typeof red | typeof pixel | typeof apex,
-  modelId: string,
+  modelId: NonNullable<DisplayCar['modelId']>,
   wing: DisplayCar['wing'],
 ) {
   const { x, z } = localToWorld(ox, oz, yaw, u, v);
@@ -308,10 +308,11 @@ function buildRedshiftKuroshio(
   }
 
   // Adjacent modified vehicle lineup outside on the apron (grounded y = 0.0).
-  const lineup: [number, string, DisplayCar['wing']][] = [
+  type LineupModel = NonNullable<DisplayCar['modelId']>;
+  const lineup: [number, LineupModel, DisplayCar['wing']][] = [
     [16.5, 'rally-sedan', 'gt'],
     [22.5, 'arcade-coupe', 'ducktail'],
-    ...(low ? [] : [[28.5, 'bay-muscle', 'gt'] as [number, string, DisplayCar['wing']]]),
+    ...(low ? [] : [[28.5, 'bay-muscle', 'gt'] as [number, LineupModel, DisplayCar['wing']]]),
   ];
   for (const [lu, modelId, wing] of lineup) {
     addCar(cars, checks, 'redshift', `Kuroshio Lineup ${modelId}`, fx, fz, yaw, lu, 3.1, yaw + 0.42, 0.0, 0.0, red, modelId, wing);

@@ -1,6 +1,7 @@
 // Node-safe M1–M8 planning passes for every 'city' NetworkRoute.
 // Runs in the city planner's `reserve` hook (after roads are rasterised, before anything else is placed).
 import type { CompiledEdge, NetworkRoute } from '../track/NetworkRoute';
+import { getCircuitVisualTheme } from '../track/circuitVisualThemes';
 import { createSection, defaultRoadThemeFor, resolvedCityDecorator, type BarrierRun } from '../track/route';
 import { getBlockedBarricadePlacements } from '../track/networkCityMesh';
 import { RENDER } from './renderConfig';
@@ -271,7 +272,9 @@ const GENERIC_TURN_VARIANT: Record<Turn, GantryVariant> = { right: 13, left: 14,
 function planSignage(ctx: DecorPlanCtx) {
   const { route, plan, grid } = ctx;
   const decorator = route.definition.cityDecorator;
-  const defaultTurns = decorator && decorator !== 'shinkai-bay' ? GENERIC_TURN_VARIANT : TURN_VARIANT;
+  const defaultTurns = decorator && getCircuitVisualTheme(defaultRoadThemeFor(decorator)).junctionSignSet === 'generic'
+    ? GENERIC_TURN_VARIANT
+    : TURN_VARIANT;
   const raceEdges = new Set(route.occurrences.map(o => o.edgeId));
   const start = route.sampleAt(route.startS, createSection());
   const busy: [number, number][] = [[start.x, start.z]];

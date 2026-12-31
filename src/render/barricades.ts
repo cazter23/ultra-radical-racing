@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { cityAccent } from './buildingMaterials';
 import { RENDER } from './renderConfig';
-import { glow } from '../track/trackMesh';
+import { glow } from './glow';
+import { getCircuitVisualTheme } from '../track/circuitVisualThemes';
 import type { BlockedBarricadePlacement } from '../track/networkCityMesh';
 import type { RoadSurfaceTheme } from '../track/route';
 import type { CityBatches } from './cityKit';
@@ -448,15 +449,16 @@ export function emitBlockedStreetBarricade(
   p: BlockedBarricadePlacement,
   theme: RoadSurfaceTheme = 'cyber',
 ) {
-  if (theme === 'heritage') {
+  const variant = getCircuitVisualTheme(theme).barricadeVariant;
+  if (variant === 'heritage') {
     emitHeritageBarricade(out, p);
     return;
   }
-  if (theme === 'industrial') {
+  if (variant === 'industrial') {
     emitIndustrialBarricade(out, p);
     return;
   }
-  if ((theme === 'touge' || theme === 'dam') && p.blockerStyle === 'bollards') {
+  if (variant === 'noHoloBollards' && p.blockerStyle === 'bollards') {
     // Avoid floating Neo-Tokyo magenta holo sign on mountain/dam roads
     emitRoadworksBarricade(out, p);
     return;

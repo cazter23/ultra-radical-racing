@@ -1,7 +1,7 @@
 // Per-circuit themed street lamp silhouettes & luminaire colour temperatures.
 // Emits directly into existing instanced city-kit batches (+0 draw calls).
 import * as THREE from 'three';
-import { glow } from '../track/trackMesh';
+import { glow } from './glow';
 import type { CityDecorator } from '../track/route';
 import type { CityBatches } from './cityKit';
 import type { NetworkCityPlan } from './cityPlan';
@@ -145,6 +145,11 @@ const LAMP_EMITTERS: Readonly<Record<CityDecorator, StreetLampEmitter>> = {
   'sakuragi-canal': emitSakuragiCanalLamp,
   'kazan-steelworks': emitKazanSteelworksLamp,
 };
+
+/** Returns true if the circuit decorator has an explicit street lamp emitter entry. */
+export function hasLampEmitter(decorator: CityDecorator | undefined): boolean {
+  return decorator !== undefined && Object.hasOwn(LAMP_EMITTERS, decorator);
+}
 
 /** Emits a circuit-themed street lamp silhouette & luminaire colour temperature into existing instanced batches (+0 draw calls). */
 export function emitThemedStreetLamp(

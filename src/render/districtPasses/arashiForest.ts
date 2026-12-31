@@ -2,7 +2,7 @@
 // boulders, and wet gorge fern/scrub clusters for Arashi Dam & Canyon (`c4-arashi-dam`).
 // Visual only, Node-safe, deterministic, grounded via `ArashiTerrainSurface`, and strictly clear
 // of all 3D road envelopes, tunnel bores, water basins, buildings, and dam/mast sightlines.
-import type { CompiledEdge, NetworkRoute } from '../../track/NetworkRoute';
+import type { NetworkRoute } from '../../track/NetworkRoute';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame, type NetworkCityPlan } from '../cityPlanning';
 import {
@@ -14,6 +14,7 @@ import {
   createWindsweptPineGeometry,
   type FoliageInstance,
 } from '../instancedFoliage';
+import { buildRoadClearanceBoxes, isClearOfRoadCylinder, minRoadDistance, type RoadClearanceBox } from '../circuitClearance';
 import {
   ARASHI_GORGE_RIVER_POLY,
   ARASHI_UPPER_RESERVOIR_POLY,
@@ -32,34 +33,13 @@ const ALPINE_PINE_TINTS = [0x82a49c, 0x90b296, 0x77999c, 0xa2b692, 0x85a492] as 
 const GRANITE_BOULDER_TINTS = [0xd8e0ea, 0xc2ccd8, 0xe4e2dc, 0xb6c2ce, 0xcfd6de] as const;
 const GORGE_FERN_TINTS = [0xdcead6, 0xcce0d0, 0xe8eed8, 0xd0e2c8] as const;
 
-interface EdgeBox {
-  e: CompiledEdge;
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
-
 class ArashiClearanceOracle {
-  private readonly edgeBoxes: EdgeBox[];
+  private readonly edgeBoxes: RoadClearanceBox[];
   private readonly keepouts: readonly ArashiBuildingKeepout[];
 
   constructor(route: NetworkRoute, plan?: NetworkCityPlan) {
     this.keepouts = collectArashiBuildingKeepouts(plan);
-    this.edgeBoxes = route.compiledEdges.map(e => {
-      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxOff = 0;
-      for (let i = 0; i < e.sampleCount; i++) {
-        const x = e.px[i], z = e.pz[i];
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (z < minZ) minZ = z;
-        if (z > maxZ) maxZ = z;
-        const off = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
-        if (off > maxOff) maxOff = off;
-      }
-      const pad = maxOff + 14.0;
-      return { e, minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
-    });
+    this.edgeBoxes = buildRoadClearanceBoxes(route);
   }
 
   /** True if `(x, z)` is outside both alpine water polygons by at least `waterMargin`. */
@@ -90,26 +70,11 @@ class ArashiClearanceOracle {
    */
   isClearOfRoads3D(x: number, yBase: number, z: number, radius: number, height: number): boolean {
     const topY = yBase + height;
-    for (let bi = 0; bi < this.edgeBoxes.length; bi++) {
-      const eb = this.edgeBoxes[bi];
-      if (x + radius < eb.minX || x - radius > eb.maxX || z + radius < eb.minZ || z - radius > eb.maxZ) continue;
-      const e = eb.e;
-      for (let i = 0; i < e.sampleCount - 1; i++) {
-        const ax = e.px[i], az = e.pz[i];
-        const bx = e.px[i + 1], bz = e.pz[i + 1];
-        const dx = bx - ax, dz = bz - az;
-        const len = Math.hypot(dx, dz) || 1;
-        const tx = dx / len, tz = dz / len;
-        const px = x - ax, pz = z - az;
-        const along = px * tx + pz * tz;
-        if (along < -radius - 1.0 || along > len + radius + 1.0) continue;
-        const lat = -px * tz + pz * tx;
-        const lo = Math.abs(e.leftRibbonOffsets[i]);
-        const ro = Math.abs(e.rightRibbonOffsets[i]);
-        if (lat <= -(lo + radius) || lat >= ro + radius) continue;
-
-        const minRoadY = Math.min(e.py[i], e.py[i + 1]);
-        const maxRoadY = Math.max(e.py[i], e.py[i + 1]);
+    return isClearOfRoadCylinder(this.edgeBoxes, {
+      x, z, radius,
+      alongPad: 1.0,
+      boxPadMode: 'add',
+      overlaps: (e, _i, minRoadY, maxRoadY) => {
         const headroom =
           e.id === 's5SpillwayJump'
             ? 12.0
@@ -117,23 +82,14 @@ class ArashiClearanceOracle {
               ? 10.8
               : 7.4;
         // Reject if object's vertical span overlaps `[minRoadY - 1.6, maxRoadY + headroom]`
-        if (topY >= minRoadY - 1.6 && yBase <= maxRoadY + headroom) return false;
-      }
-    }
-    return true;
+        return topY >= minRoadY - 1.6 && yBase <= maxRoadY + headroom;
+      },
+    });
   }
 
   /** Minimum horizontal distance from `(x, z)` to any compiled road centreline. */
   minRoadDist(x: number, z: number): number {
-    let best = Infinity;
-    for (let bi = 0; bi < this.edgeBoxes.length; bi++) {
-      const e = this.edgeBoxes[bi].e;
-      for (let i = 0; i < e.sampleCount; i += 3) {
-        const d = Math.hypot(x - e.px[i], z - e.pz[i]);
-        if (d < best) best = d;
-      }
-    }
-    return best;
+    return minRoadDistance(this.edgeBoxes, x, z, 3);
   }
 }
 

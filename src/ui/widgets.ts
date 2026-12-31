@@ -125,46 +125,69 @@ export function option<T extends Value>(name: string, values: readonly T[], curr
   });
 }
 
+export function cycleOption(target: HTMLElement, delta: number): boolean {
+  const cycle = cycles.get(target);
+  if (!cycle) return false;
+  cycle(delta);
+  return true;
+}
+
 export interface FooterHint {
   key: string;
   pad: string;
   text: string;
 }
 
-function footer(back: () => void, picker: boolean, backLabel = 'Back', hints?: readonly FooterHint[]) {
+export interface ScreenNavContext {
+  body: HTMLElement;
+  all: (HTMLButtonElement | HTMLInputElement)[];
+  active: HTMLButtonElement | HTMLInputElement;
+  cycle: (el: HTMLElement, delta: number) => boolean;
+}
+
+export interface ScreenOptions {
+  opaque?: boolean;
+  showFooter?: boolean;
+  backLabel?: string;
+  hints?: readonly FooterHint[];
+  footerExtra?: (foot: HTMLElement, ctx: Context) => void;
+  backSfx?: boolean;
+  seamlessFrom?: readonly string[];
+  suppressMoveSfx?: (target: HTMLElement) => boolean;
+  suppressConfirmSfx?: (btn: HTMLButtonElement) => boolean;
+  onNavigate?: (action: Action, nav: ScreenNavContext) => boolean;
+  onStart?: (ctx: Context) => boolean | void;
+}
+
+export function footerPrompt(key: string, pad: string, text: string, click: () => void) {
+  const b = button('', click);
+  b.tabIndex = -1;
+  b.onmousedown = e => e.preventDefault();
+  b.append(el('kbd', 'key', key), el('kbd', 'pad', pad), text);
+  return b;
+}
+
+function footer(back: () => void, ctx: Context, opts?: ScreenOptions) {
   const foot = el('footer');
-  const prompt = (key: string, pad: string, text: string, click: () => void) => {
-    const b = button('', click);
-    b.tabIndex = -1;
-    b.onmousedown = e => e.preventDefault();
-    b.append(el('kbd', 'key', key), el('kbd', 'pad', pad), text);
-    return b;
-  };
-  foot.append(prompt('Esc', 'B', backLabel, back), prompt('Enter', 'A', 'Select', () => {
+  foot.append(footerPrompt('Esc', 'B', opts?.backLabel ?? 'Back', back), footerPrompt('Enter', 'A', 'Select', () => {
     const active = document.activeElement;
     if (active instanceof HTMLButtonElement && !foot.contains(active)) active.click();
   }));
-  if (hints) {
-    for (const h of hints) {
+  if (opts?.hints) {
+    for (const h of opts.hints) {
       const span = el('span', 'foot-hint');
       span.append(el('kbd', 'key', h.key), el('kbd', 'pad', h.pad), h.text);
       foot.append(span);
     }
   }
-  if (picker) {
-    const cust = prompt('↑', '↑', 'Customize', () => {
-      document.querySelector<HTMLButtonElement>('#shell .customize-btn:enabled, #shell .mod-tabs button:enabled, #shell .option:enabled')?.focus();
-    });
-    cust.classList.add('customize-prompt');
-    foot.append(cust, el('span', 'drag-hint', 'Drag to orbit · Scroll to zoom'));
-  }
+  opts?.footerExtra?.(foot, ctx);
   foot.append(el('span', 'emblem', 'URR'));
   return foot;
 }
 
 /** Each screen owns its focus cursor. Only its mounted DOM holds widget listeners. */
 export function screen(style: string, title: string, draw: (body: HTMLElement, ctx: Context) => void,
-  back: (ctx: Context) => void = ctx => ctx.nav.pop(), opts?: { backLabel?: string; hints?: readonly FooterHint[] }): Screen {
+  back: (ctx: Context) => void = ctx => ctx.nav.pop(), opts?: ScreenOptions): Screen {
   let body: HTMLElement;
   let ctx: Context;
   let cursor = -1;
@@ -175,21 +198,23 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
     ),
   ].filter(node => !node.closest('[hidden]'));
   const goBack = () => {
-    if (!style.includes('pause')) ctx.playUiSfx?.('back');
+    if (opts?.backSfx !== false) ctx.playUiSfx?.('back');
     back(ctx);
   };
   return {
+    opaque: opts?.opaque,
+    onStart: opts?.onStart,
     mount(root, context) {
       ctx = context;
       ready = false;
       const prev = root.dataset.screen ?? '';
-      const seamless = (prev === 'title' && style === 'home') || (prev === 'home' && style === 'title');
+      const seamless = Boolean(opts?.seamlessFrom?.includes(prev));
       root.className = style;
       root.dataset.screen = style;
       body = el('article');
       body.addEventListener('focusin', e => {
         if (!ready || !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement) || e.target.disabled) return;
-        if (style === 'picker' && e.target.closest('.cards')) return;
+        if (opts?.suppressMoveSfx?.(e.target)) return;
         ctx.playUiSfx?.('move');
       });
       body.addEventListener('keydown', e => {
@@ -204,17 +229,14 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
       body.addEventListener('click', e => {
         const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('button') : null;
         if (!btn || btn.disabled || btn.classList.contains('option') || btn.dataset.noUiConfirm !== undefined) return;
-        if (style === 'picker' && (btn.closest('.cards') || btn.closest('.swatches')
-          || btn.closest('.mini-swatches') || btn.closest('.tier-strip')
-          || btn.classList.contains('work-order-remove')
-          || btn.classList.contains('buy-btn') || btn.classList.contains('revert-btn'))) return;
+        if (opts?.suppressConfirmSfx?.(btn)) return;
         ctx.playUiSfx?.('confirm');
       });
       if (title) body.append(el('h1', '', title));
       root.append(body);
       if (!seamless) root.append(el('div', 'wipe'));
       draw(body, ctx);
-      if (style !== 'title') root.append(footer(goBack, style === 'picker', opts?.backLabel, opts?.hints));
+      if (opts?.showFooter !== false) root.append(footer(goBack, ctx, opts));
       const all = focusables();
       (all[cursor] ?? all.find(b => b.hasAttribute('autofocus')) ?? all[0])?.focus();
       ready = true;
@@ -233,6 +255,7 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
         if (active instanceof HTMLButtonElement) active.click();
         return;
       }
+      if (opts?.onNavigate?.(action, { body, all, active, cycle: cycleOption })) return;
       if (action === 'tabPrev' || action === 'tabNext') {
         const tabButtons = all.filter(b => b.closest('.tabs'));
         if (tabButtons.length) {
@@ -240,120 +263,11 @@ export function screen(style: string, title: string, draw: (body: HTMLElement, c
           const nextTab = tabButtons[wrap(curIdx + (action === 'tabPrev' ? -1 : 1), tabButtons.length)];
           nextTab.click();
           nextTab.focus();
-          return;
-        }
-        if (style.includes('split-setup')) {
-          const inCard = Boolean(active.closest('aside.mp-card'));
-          const targetCol = all.filter(b => Boolean(b.closest('aside.mp-card')) !== inCard);
-          targetCol[0]?.focus();
-          return;
         }
         return;
       }
-      if (style.includes('settings')) {
-        const tabButtons = all.filter(b => b.closest('.tabs'));
-        const panelBtns = all.filter(b => b.closest('.settings-panel'));
-        const actionBtns = all.filter(b => b.closest('.settings-actions'));
-        if (tabButtons.includes(active)) {
-          if (action === 'left' || action === 'right') {
-            const nextTab = tabButtons[wrap(tabButtons.indexOf(active) + (action === 'left' ? -1 : 1), tabButtons.length)];
-            nextTab.click();
-            nextTab.focus();
-            return;
-          }
-          if (action === 'down') return (panelBtns[0] ?? actionBtns[0])?.focus();
-          if (action === 'up') return (actionBtns[0] ?? panelBtns.at(-1))?.focus();
-        }
-        if (panelBtns.includes(active)) {
-          const cycle = cycles.get(active);
-          if (cycle && (action === 'left' || action === 'right')) return cycle(action === 'left' ? -1 : 1);
-          const idx = panelBtns.indexOf(active);
-          if (action === 'up') {
-            return (panelBtns[idx - 1] ?? tabButtons.find(b => b.classList.contains('active')) ?? tabButtons[0])?.focus();
-          }
-          if (action === 'down') {
-            return (panelBtns[idx + 1] ?? actionBtns[0])?.focus();
-          }
-        }
-        if (actionBtns.includes(active)) {
-          if (action === 'left' || action === 'right') {
-            return actionBtns[wrap(actionBtns.indexOf(active) + (action === 'left' ? -1 : 1), actionBtns.length)].focus();
-          }
-          if (action === 'up') return (panelBtns.at(-1) ?? tabButtons.find(b => b.classList.contains('active')))?.focus();
-          if (action === 'down') return (tabButtons.find(b => b.classList.contains('active')) ?? tabButtons[0])?.focus();
-        }
-      }
-      if (style === 'picker') {
-        const cards = all.filter(b => b.closest('.cards'));
-        const classTabs = all.filter(b => b.closest('.tabs'));
-        const rail = all.filter(b => !!b.closest('.workshop-head, .browse-actions, .mod-tabs, .mod-panel, .buy-bar'));
-        if (classTabs.includes(active)) {
-          if (action === 'down') {
-            return (body.querySelector<HTMLButtonElement>('.customize-btn:enabled')
-              ?? body.querySelector<HTMLButtonElement>('.mod-tabs button.active:enabled')
-              ?? body.querySelector<HTMLButtonElement>('.mod-tabs button:enabled')
-              ?? rail[0])?.focus();
-          }
-          if (action === 'left' || action === 'right') {
-            const index = classTabs.indexOf(active) + (action === 'left' ? -1 : 1);
-            return classTabs[(index + classTabs.length) % classTabs.length].focus();
-          }
-        }
-        if (cards.includes(active)) {
-          if (action === 'up') {
-            return (body.querySelector<HTMLButtonElement>('.customize-btn:enabled')
-              ?? body.querySelector<HTMLButtonElement>('.option:enabled')
-              ?? body.querySelector<HTMLButtonElement>('.mod-tabs button:enabled'))?.focus();
-          }
-          const primary = body.querySelector<HTMLButtonElement>('.primary:enabled');
-          if (action === 'down') return primary?.focus();
-          const index = cards.indexOf(active) + (action === 'left' ? -1 : 1);
-          if (action === 'right' && index === cards.length && primary) return primary.focus();
-          return cards[wrap(index, cards.length)].focus();
-        }
-        if (action === 'left' && active.matches('.primary') && cards.length) {
-          return (cards.find(b => b.matches('.chosen')) ?? cards.at(-1))?.focus();
-        }
-        if (active.closest('.mod-tabs') && (action === 'left' || action === 'right')) {
-          const modTabs = rail.filter(b => b.closest('.mod-tabs'));
-          return modTabs[wrap(modTabs.indexOf(active) + (action === 'left' ? -1 : 1), modTabs.length)].focus();
-        }
-        if (action === 'up' && active.matches('.primary')) {
-          return (cards.find(b => b.matches('.chosen')) ?? rail.at(-1))?.focus();
-        }
-        if (rail.includes(active) && (action === 'up' || action === 'down')) {
-          const idx = rail.indexOf(active);
-          if (active.closest('.workshop-head')) {
-            if (action === 'down') {
-              return (body.querySelector<HTMLButtonElement>('.mod-tabs button.active:enabled') ?? rail[idx + 1])?.focus();
-            }
-            return body.querySelector<HTMLButtonElement>('.primary:enabled')?.focus();
-          }
-          if (active.closest('.mod-tabs')) {
-            if (action === 'down') {
-              return (rail.find(b => !b.closest('.mod-tabs, .workshop-head'))
-                ?? cards.find(b => b.matches('.chosen')))?.focus();
-            }
-            return (body.querySelector<HTMLButtonElement>('.back-cars-btn:enabled')
-              ?? body.querySelector<HTMLButtonElement>('.tabs button.active:enabled')
-              ?? classTabs[0])?.focus();
-          }
-          if (action === 'down') {
-            const next = rail[idx + 1];
-            if (next && !active.closest('.buy-bar')) return next.focus();
-            return (cards.find(b => b.matches('.chosen'))
-              ?? body.querySelector<HTMLButtonElement>('.primary:enabled'))?.focus();
-          }
-          const prev = rail[idx - 1];
-          if (prev?.closest('.mod-tabs')) {
-            return (body.querySelector<HTMLButtonElement>('.mod-tabs button.active:enabled') ?? prev).focus();
-          }
-          return (prev ?? body.querySelector<HTMLButtonElement>('.tabs button.active:enabled') ?? classTabs[0])?.focus();
-        }
-      }
       const delta = action === 'up' || action === 'left' ? -1 : 1;
-      const cycle = cycles.get(active);
-      if (cycle && (action === 'left' || action === 'right')) return cycle(delta);
+      if ((action === 'left' || action === 'right') && cycleOption(active, delta)) return;
       all[(all.indexOf(active) + delta + all.length) % all.length].focus();
     },
   };

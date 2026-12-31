@@ -1,7 +1,7 @@
 import { CREWS } from '../../car/crews';
 import { MARQUES } from '../circuit';
 import { carRatings, getCar, ROSTER } from '../../car/cars';
-import { PAINTS, resolveLoadout, type CarLoadout } from '../../car/customization';
+import { PAINTS, resolveLoadout, TUNE_SLOTS, type CarLoadout } from '../../car/customization';
 import { PLAYER_ACCENTS } from '../../input/splitBindings';
 import { loadoutFor } from '../../meta/garage';
 import { difficulties, type DifficultySetting } from '../../meta/settings';
@@ -206,7 +206,7 @@ export function mpLobbyScreen(relay: RelayClient): Screen {
         const syncBars = (loadout: CarLoadout, fair: boolean) => {
           const eff = applyFairPlayLoadout(loadout, fair);
           const resolved = resolveLoadout(eff);
-          const nextKey = `${eff.carId}:${fair}:${resolved.slots.engine}:${resolved.slots.turbo}:${resolved.slots.tyres}:${resolved.slots.drift}`;
+          const nextKey = `${eff.carId}:${fair}:${TUNE_SLOTS.map((k) => resolved.slots[k]).join(':')}`;
           if (nextKey === lastStatsKey) return;
           lastStatsKey = nextKey;
           const baseRatings = carRatings(resolved.car);
@@ -444,6 +444,13 @@ export function mpLobbyScreen(relay: RelayClient): Screen {
       { key: '←/→', pad: 'D-Pad', text: 'Adjust' },
       { key: 'Q/E', pad: 'LB/RB', text: 'Switch panel' },
     ],
+    onNavigate(action, { all, active }) {
+      if (action !== 'tabPrev' && action !== 'tabNext') return false;
+      const inCard = Boolean(active.closest('aside.mp-card'));
+      const targetCol = all.filter(b => Boolean(b.closest('aside.mp-card')) !== inCard);
+      targetCol[0]?.focus();
+      return true;
+    },
   });
 
   return {

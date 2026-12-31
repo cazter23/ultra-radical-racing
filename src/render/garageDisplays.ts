@@ -1,16 +1,32 @@
 import * as T from 'three';
-import { ROSTER, getCar, carRatings } from '../car/cars';
+import { ROSTER, getCar, carRatings, type CarClassId } from '../car/cars';
 import { CREWS } from '../car/crews';
-import type { resolveLoadout } from '../car/customization';
+import { TUNE_SLOTS, type resolveLoadout } from '../car/customization';
 import { SHINKAI_BAY_TRACK } from '../track/shinkaiBayDef';
 import { canvasMap, ink, steel, ice, type Kit } from './meetKit';
 
 type Preview=ReturnType<typeof resolveLoadout>;
 type Pen=CanvasRenderingContext2D;
 const half=Math.PI/2;
-function profile(c:Pen,id:string,x:number,y:number,w:number,color:string){
-  const index=Math.max(0,ROSTER.indexOf(id));
-  const roof=[19,11,24,17,31,35][index],h=[29,36,30,33,26,25][index];
+const PROFILE_BY_CAR: Readonly<Record<string, { roof: number; h: number }>> = {
+  'shinkai-rs': { roof: 19, h: 29 },
+  'kanjo-r': { roof: 11, h: 36 },
+  'breaker-gt': { roof: 24, h: 30 },
+  'strada-evo': { roof: 17, h: 33 },
+  'vector-s': { roof: 31, h: 26 },
+  'solstice-lm': { roof: 35, h: 25 },
+};
+const PROFILE_BY_CLASS: Record<CarClassId, { roof: number; h: number }> = {
+  street: { roof: 19, h: 29 },
+  tuner: { roof: 24, h: 30 },
+  super: { roof: 31, h: 26 },
+};
+export function silhouetteFor(id: string): { roof: number; h: number } {
+  if (Object.hasOwn(PROFILE_BY_CAR, id)) return PROFILE_BY_CAR[id];
+  return PROFILE_BY_CLASS[getCar(id).class] ?? PROFILE_BY_CLASS.street;
+}
+export function profile(c:Pen,id:string,x:number,y:number,w:number,color:string){
+  const { roof, h } = silhouetteFor(id);
   c.save();c.translate(x,y);c.scale(w/124,w/124);
   c.fillStyle=color;c.beginPath();
   c.moveTo(2,0);c.lineTo(0,-15);c.lineTo(roof,-h);
@@ -114,19 +130,25 @@ export function displays(kit:Kit){
       profile(c,car.id,695,172,300,'#'+paint.base.toString(16).padStart(6,'0'));
       board.needsUpdate=true;
     }
-    const nextDiag=`${car.id}:${slots.engine}:${slots.turbo}:${slots.tyres}:${slots.drift}`;
+    const nextDiag=`${car.id}:${TUNE_SLOTS.map(k=>slots[k] ?? '').join(':')}`;
     if(diagKey!==nextDiag){
       diagKey=nextDiag;
       const d=(diag.image as HTMLCanvasElement).getContext('2d')!;
       d.fillStyle='#0b1b25';d.fillRect(0,0,1024,640);
       d.font='bold 72px monospace';d.fillStyle='#ffd293';d.fillText('07    /    SETUP',45,98);
       const ratings=Object.entries(carRatings({...car,stats}));
-      ['engine','turbo','tyres','drift'].forEach((k,i)=>{
+      ratings.forEach(([label,rating],i)=>{
         const y=187+i*109;
         d.fillStyle='#bee5ed';d.font='bold 45px monospace';
-        d.fillText(ratings[i][0].toUpperCase(),44,y);
-        d.fillText(slots[k].replace(':',' / ').toUpperCase(),524,y,467);
-        d.fillStyle='#59bacc';d.fillRect(44,y+19,ratings[i][1]*39,21);
+        d.fillText(label.toUpperCase(),44,y);
+        d.fillStyle='#59bacc';d.fillRect(44,y+19,rating*39,21);
+      });
+      const tuneStep=Math.min(109,Math.floor(436/Math.max(1,TUNE_SLOTS.length)));
+      const tuneFont=TUNE_SLOTS.length>4?36:45;
+      d.fillStyle='#bee5ed';d.font=`bold ${tuneFont}px monospace`;
+      TUNE_SLOTS.forEach((slotKey,i)=>{
+        const y=187+i*tuneStep;
+        d.fillText(String(slots[slotKey] ?? '').replace(':',' / ').toUpperCase(),524,y,467);
       });
       diag.needsUpdate=true;
     }

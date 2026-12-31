@@ -1,6 +1,7 @@
 // Shared geometry builder and road-surface mesh helpers for NetworkRoute city roads.
 import * as THREE from 'three';
 import type { CompiledEdge, NetworkRoute } from './NetworkRoute';
+import { getCircuitVisualTheme } from './circuitVisualThemes';
 import { buildRouteGroundMesh } from './routeGround';
 import {
   createProjection,
@@ -423,10 +424,6 @@ export function appendOverlayRibbon(
   }
 }
 
-const EXPANSION_JOINT_THEMES: ReadonlySet<RoadSurfaceTheme> = new Set([
-  'harbour', 'wangan', 'touge', 'dam', 'industrial',
-]);
-
 /** Builds merged visual surface inlays (cobbles, tram rails, dam deck, steel grates, bridge expansion joints). */
 export function buildEdgeSurfaceOverlays(
   route: NetworkRoute,
@@ -453,7 +450,7 @@ export function buildEdgeSurfaceOverlays(
     if (!b) builders.set(kind, (b = new GeoBuilder(false)));
     return b;
   };
-  const emitJoints = Boolean(resolvedCityDecorator(route.definition)) && EXPANSION_JOINT_THEMES.has(surfaceTheme);
+  const emitJoints = Boolean(resolvedCityDecorator(route.definition)) && getCircuitVisualTheme(surfaceTheme).hasExpansionJoints;
 
   for (const edge of route.compiledEdges) {
     if (internalVia.has(edge.id)) continue;

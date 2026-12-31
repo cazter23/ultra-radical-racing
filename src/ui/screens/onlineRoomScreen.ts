@@ -113,7 +113,7 @@ export function onlineRoomScreen(initialNotice = '', initialCode = ''): Screen {
       try {
         await relay.createRoom(url, getName(), ctx.players[0].loadout, {
           trackId: TRACKS.find((t) => t.selectable)?.id ?? ctx.trackId,
-          laps: ctx.options.laps ?? getTrackDef(ctx.trackId).defaultLaps,
+          laps: typeof ctx.options.laps === 'number' ? ctx.options.laps : getTrackDef(ctx.trackId).defaultLaps,
           difficulty: ctx.settings.defaultDifficulty,
           look: 'night',
           aiCount: 0,

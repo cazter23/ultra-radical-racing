@@ -6,7 +6,7 @@ import { TRACKS, getTrackDef } from '../src/tracks/registry';
 describe('buildHorizonBackdrop', () => {
   it('places every backdrop vertex well clear of all road edges on every playable circuit', () => {
     const circuits = TRACKS.filter(t => /^c\d+-/.test(t.id));
-    expect(circuits.length).toBe(8);
+    expect(circuits.length).toBeGreaterThanOrEqual(8);
 
     for (const def of circuits) {
       const route = def.build();

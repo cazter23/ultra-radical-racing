@@ -2,20 +2,22 @@ import { cut, edition, panorama } from './courseArt';
 import { MARQUES } from './circuit';
 import { getCircuitUiMeta } from './circuitMeta';
 import { resultsTier } from '../audio/uiSfx';
-import { gridIdentities, paintBadge } from '../game/racerIdentity';
+import { gridIdentities } from '../game/racerIdentity';
+import { paintBadge } from './racerBadge';
 import type { Car } from '../car/Car';
 import { resolveLoadout } from '../car/customization';
 import type { World } from '../game/world';
+import type { RaceMode } from '../game/raceSetup';
 import type { RaceResult } from '../game/systems/race';
-import { RACE } from '../game/raceConfig';
-import { formatTime, formatUnfinishedGap, ordinal } from '../game/systems/raceHud';
+import { formatTime, formatUnfinishedGap, ordinal } from '../game/systems/raceHudFormat';
 import { PLAYER_ACCENTS } from '../input/splitBindings';
 import { EVENTS, MODES } from '../meta/catalog';
 import { formatCash, formatSignedCash, type RacePayout } from '../meta/economy';
 import type { PersonalBest, recordRaceProgress } from '../meta/garage';
 import { getTrackDef, trackDefForRoute } from '../tracks/registry';
-import { getActiveRelay, launchOnlineRace, mpLobbyScreen } from './screens/mpLobby';
+import { getModeUiHooks } from './modeUiHooks';
 import { mpMenu } from './screens/mpMenu';
+import { createOnlineResultsFooter, type OnlineResultsFooter } from './screens/onlineResultsFooter';
 import { settings } from './settingsScreen';
 import { picker, setup } from './setup';
 import { button, content, el, list, printMenu, roll, screen } from './widgets';
@@ -34,7 +36,7 @@ export function title() {
     }, 'primary');
     start.append('Press ', el('kbd', 'key', 'Enter'), el('kbd', 'pad', 'Start'));
     body.append(logo(), start);
-  });
+  }, undefined, { showFooter: false, seamlessFrom: ['home'] });
 }
 
 function personalBestLine(best: PersonalBest | undefined, laps: number) {
@@ -53,7 +55,8 @@ export function mainMenu() {
     ctx.setLook?.('night');
     const resolved = resolveLoadout(player.loadout);
     const track = getTrackDef(ctx.trackId);
-    const laps = ctx.options.laps ?? ctx.mode.defaultsFor(track).laps;
+    const rawLaps = ctx.options.laps ?? ctx.mode.defaultsFor(track).laps;
+    const laps = typeof rawLaps === 'number' ? rawLaps : track.defaultLaps;
     const best = personalBestLine(ctx.garage.bestTimes[track.id]?.[resolved.car.id], laps);
 
     const items: HTMLButtonElement[] = [];
@@ -122,26 +125,33 @@ export function mainMenu() {
     plate.append(el('small', '', make?.[0] ?? 'P1'), el('strong', '', resolved.car.name));
     cashPill.prepend(plate);
     body.append(logo(), nav, cashPill);
-  }, ctx => ctx.nav.replace(title()), { backLabel: 'Title' });
+  }, ctx => ctx.nav.replace(title()), { backLabel: 'Title', seamlessFrom: ['title'] });
 }
 
 export { settings };
 
-export function pause(isOnline = false, world?: World<Car>) {
+export function pause(isOnline = false, world?: World<Car>, mode?: RaceMode) {
   return screen('board pause', isOnline ? 'Race Live' : 'Paused', (body, ctx) => {
     if (isOnline) {
       body.append(el('p', 'mp-live-note', 'Online race stays live in the background — press Esc to return to track.'));
     }
+    const customPauseMeta = world && !isOnline
+      ? getModeUiHooks(mode ?? 'race').pauseMeta?.(world)
+      : undefined;
     if (world) {
       const strip = el('div', 'race-interrupt');
       strip.append(el('strong', '', trackDefForRoute(world.track)?.name ?? 'Circuit'));
       const race = world.race;
       if (race && !isOnline) {
-        for (const player of world.players) {
-          const status = race.cars.get(player);
-          if (!status) continue;
-          const driver = world.players.length > 1 ? `P${(player.playerIndex ?? 0) + 1}  /  ` : '';
-          strip.append(el('span', '', `${driver}${ordinal(status.position)}  ·  Lap ${status.lap}`));
+        if (customPauseMeta) {
+          if (customPauseMeta.subtitle) strip.append(el('span', '', customPauseMeta.subtitle));
+        } else {
+          for (const player of world.players) {
+            const status = race.cars.get(player);
+            if (!status) continue;
+            const driver = world.players.length > 1 ? `P${(player.playerIndex ?? 0) + 1}  /  ` : '';
+            strip.append(el('span', '', `${driver}${ordinal(status.position)}  ·  Lap ${status.lap}`));
+          }
         }
         strip.append(el('b', '', formatTime(race.elapsed)));
       }
@@ -151,6 +161,9 @@ export function pause(isOnline = false, world?: World<Car>) {
     resumeBtn.dataset.noUiConfirm = '1';
     const items = [resumeBtn];
     if (!isOnline) items.push(button('Restart', ctx.retry));
+    for (const extra of customPauseMeta?.extraActions ?? []) {
+      items.push(button(extra.label, () => extra.action(ctx)));
+    }
     items.push(
       button('Settings', () => ctx.nav.push(settings())),
       button(isOnline ? 'Leave Room' : 'Quit to menu', () => {
@@ -159,7 +172,13 @@ export function pause(isOnline = false, world?: World<Car>) {
       }),
     );
     body.append(list(...items));
-  }, ctx => ctx.resume());
+  }, ctx => ctx.resume(), {
+    backSfx: false,
+    onStart(ctx) {
+      ctx.resume();
+      return true;
+    },
+  });
 }
 
 export interface ResultsSummary {
@@ -252,7 +271,10 @@ export function results(
     if (r.finishTime !== null) time.append(roll(formatTime(r.finishTime)));
     else {
       time.classList.add('rh-dnf');
-      time.textContent = formatUnfinishedGap(r.progress, Math.max(1, Math.round(RACE.laps)), world.track.length);
+      const totalLaps = world.race?.totalLaps ?? null;
+      time.textContent = totalLaps === null
+        ? '—'
+        : formatUnfinishedGap(r.progress, totalLaps, world.track.length);
     }
     const best = Math.min(...r.lapTimes);
     if (best === fastest && isFinite(best)) racer.append(el('span', 'stamp', 'Fastest lap'));
@@ -260,7 +282,7 @@ export function results(
     lap.className = 'rh-num';
     lap.append(roll(isFinite(best) ? formatTime(best) : '—'));
   }
-  let offRelay: (() => void) | null = null;
+  let onlineFooter: OnlineResultsFooter | null = null;
   const scr = screen('results' + (summary.isWin ? ' win' : ''), '', (body, ctx) => {
     ctx.playUiSfx?.(resultsTier(summary.sfxPlace));
     const hasPayout = Boolean(payout && !payout.autopilot && payout.total > 0);
@@ -284,9 +306,10 @@ export function results(
       );
 
       const lines = el('div', 'payout-lines');
-      const lapCount = Math.max(1, Math.round(RACE.laps));
-      const baseLabel = (world.cars.length > 1 ? ordinal(payout.position) + ' Place' : 'Solo Run')
-        + ` · ${lapCount} ${lapCount === 1 ? 'Lap' : 'Laps'}`;
+      const totalLaps = world.race?.totalLaps ?? null;
+      const lapCount = totalLaps ?? playerResult.lapTimes.length;
+      const lapSuffix = lapCount > 0 ? ` · ${lapCount} ${lapCount === 1 ? 'Lap' : 'Laps'}` : '';
+      const baseLabel = (world.cars.length > 1 ? ordinal(payout.position) + ' Place' : 'Solo Run') + lapSuffix;
       const appendLine = (label: string, amount: string) => {
         const line = el('div', 'payout-line');
         line.append(el('span', '', label), el('strong', '', amount));
@@ -354,39 +377,9 @@ export function results(
     }
     for (const reward of progress?.unlocked ?? []) body.append(el('p', 'reward', `Unlocked ${reward}`));
     if (isOnline) {
-      const relay = getActiveRelay();
-      const isHost = relay?.isHost ?? false;
-      const onlineBtns: HTMLButtonElement[] = [];
-      if (isHost && relay) {
-        const rematchBtn = button('Rematch', () => {
-          if (!launchOnlineRace(relay, ctx)) {
-            relay.sendJson({ type: 'race:rematch', action: 'lobby' });
-            ctx.nav.replace(mpLobbyScreen(relay));
-          }
-        }, 'primary');
-        const syncRematch = () => {
-          rematchBtn.disabled = (relay.roomState?.peers.length ?? 0) < 2;
-        };
-        syncRematch();
-        offRelay?.();
-        offRelay = relay.onJson((msg) => {
-          if (msg.type === 'room:state' || msg.type === 'peer:left') syncRematch();
-        });
-        const lobbyBtn = button('Return to Lobby', () => {
-          relay.sendJson({ type: 'race:rematch', action: 'lobby' });
-          ctx.nav.replace(mpLobbyScreen(relay));
-        });
-        onlineBtns.push(rematchBtn, lobbyBtn);
-      }
-      onlineBtns.push(button('Leave Room', () => {
-        ctx.leaveOnlineRoom?.();
-        ctx.home();
-      }));
-      body.append(
-        rewardEl,
-        ...(isHost ? [] : [el('p', 'mp-note', 'Waiting for Host to start a rematch or return to lobby...')]),
-        list(...onlineBtns),
-      );
+      onlineFooter?.dispose();
+      onlineFooter = createOnlineResultsFooter(ctx);
+      body.append(rewardEl, ...onlineFooter.nodes);
     } else if (isMp) {
       body.append(
         rewardEl,
@@ -415,8 +408,8 @@ export function results(
     mount: scr.mount,
     onInput: scr.onInput,
     unmount() {
-      offRelay?.();
-      offRelay = null;
+      onlineFooter?.dispose();
+      onlineFooter = null;
       scr.unmount();
     },
   };

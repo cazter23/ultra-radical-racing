@@ -1,6 +1,7 @@
 import { terminalUse } from '../src/render/districtPasses/minatoTerminals';
 import { checkSceneryCoverage } from './sceneryCoverage';
 import { afterEach, describe, expect, it } from 'vitest';
+import { checkGeometryRoadClearance } from './circuitTestHelpers';
 import * as THREE from 'three';
 import { Harbour } from '../src/render/harbourArt';
 import { emitMinatoLogistics } from '../src/render/districtPasses/minatoLogistics';
@@ -24,80 +25,6 @@ function pointInPolygon(poly: readonly (readonly [number, number])[], x: number,
     if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
-}
-
-/**
- * Full-vertex clearance audit against every compiled road ribbon, enforcing >= 7.8 m headroom
- * over S0 (3-tier hub) & S2a mid-deck and >= 6.0 m headroom on every other road edge.
- */
-function checkGeometryRoadClearance(
-  route: NetworkRoute,
-  mesh: THREE.Mesh,
-  label: string,
-) {
-  const geo = mesh.geometry;
-  const pos = geo.attributes.position;
-  if (!pos || pos.count === 0) return;
-  const bad = new Set<string>();
-  const p = new THREE.Vector3();
-  const instMat = new THREE.Matrix4();
-
-  const edgeBounds = route.compiledEdges.map(e => {
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxOff = 0;
-    for (let i = 0; i < e.sampleCount; i++) {
-      const x = e.px[i], z = e.pz[i];
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (z < minZ) minZ = z;
-      if (z > maxZ) maxZ = z;
-      const off = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
-      if (off > maxOff) maxOff = off;
-    }
-    const pad = maxOff + 2.0;
-    return { e, minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
-  });
-
-  const checkPt = (x: number, y: number, z: number) => {
-    for (const eb of edgeBounds) {
-      if (x < eb.minX || x > eb.maxX || z < eb.minZ || z > eb.maxZ) continue;
-      const e = eb.e;
-      for (let i = 0; i < e.sampleCount - 1; i++) {
-        const ax = e.px[i], az = e.pz[i], bx = e.px[i + 1], bz = e.pz[i + 1];
-        const dx = bx - ax, dz = bz - az;
-        const len = Math.hypot(dx, dz) || 1;
-        const tx = dx / len, tz = dz / len;
-        const px = x - ax, pz = z - az;
-        const along = px * tx + pz * tz;
-        if (along < -0.5 || along > len + 0.5) continue;
-        const lat = -px * tz + pz * tx;
-        const lo = Math.abs(e.leftRibbonOffsets[i]);
-        const ro = Math.abs(e.rightRibbonOffsets[i]);
-        const roadY = Math.max(e.py[i], e.py[i + 1]);
-        const headroom = e.id === 's0CustomsStraight' || e.id === 's2aInterchangeMid' ? 7.8 : 6.0;
-        if (lat > -lo + 0.05 && lat < ro - 0.05 && y >= roadY - 0.25 && y < roadY + headroom) {
-          bad.add(`${label}@${e.id}(${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)})`);
-        }
-      }
-    }
-  };
-
-  if (mesh instanceof THREE.InstancedMesh) {
-    // Check bounding anchor & sampled vertices of every world-space instance against all roads
-    const step = Math.max(1, Math.floor(pos.count / 12));
-    for (let inst = 0; inst < mesh.count; inst++) {
-      mesh.getMatrixAt(inst, instMat);
-      for (let i = 0; i < pos.count; i += step) {
-        p.fromBufferAttribute(pos, i).applyMatrix4(instMat);
-        checkPt(p.x, p.y, p.z);
-      }
-    }
-  } else {
-    for (let i = 0; i < pos.count; i++) {
-      p.fromBufferAttribute(pos, i);
-      checkPt(p.x, p.y, p.z);
-    }
-  }
-  expect([...bad].slice(0, 8)).toEqual([]);
 }
 
 describe('C3 Milestone 2: Minato Freight & Interchange daylight harbour art kit & motion rig', () => {
@@ -288,7 +215,12 @@ describe('C3 Milestone 2: Minato Freight & Interchange daylight harbour art kit 
             ).toBe(false);
           }
         }
-        checkGeometryRoadClearance(route, m, m.name);
+        checkGeometryRoadClearance(route, m, m.name, {
+          instancedVertexDivisor: 12,
+          minHeadroom: (e, _i, roadY) => (
+            e.id === 's0CustomsStraight' || e.id === 's2aInterchangeMid' ? roadY + 7.8 : roadY + 6.0
+          ),
+        });
         disposables.push(m.geometry);
         if (m.material instanceof THREE.Material) disposables.push(m.material);
       }

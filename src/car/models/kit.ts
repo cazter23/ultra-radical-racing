@@ -23,7 +23,7 @@ import {
 } from './wheels';
 import type { CarVisual } from '../carMesh';
 import { RENDER } from '../../render/renderConfig';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../../render/glow';
 
 export type Part = 'blade' | 'paint' | 'accent' | 'dark' | 'glass' | 'head' | 'tail' | 'strip' | 'chrome' | 'lens' | 'marker';
 export type Parts = Record<Part, THREE.BufferGeometry[]>;

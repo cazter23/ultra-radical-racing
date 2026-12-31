@@ -5,7 +5,7 @@
 import type { NetworkRoute } from '../../track/NetworkRoute';
 import type { NetworkCityPlan } from '../cityPlan';
 import { SceneryLots } from './sceneryLots';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
 import type { Harbour } from '../harbourArt';

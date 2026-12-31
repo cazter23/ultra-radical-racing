@@ -15,7 +15,7 @@ import {
   rearAnchors,
   shell,
   type Cabin,
-} from './shapes';
+} from './shapeHelpers';
 import { box, profile, type Anchor, type ModelStyle, type Parts } from './kit';
 
 function afterburnerTail(p: Parts, x: number, y: number, z: number, radius = 0.088) {

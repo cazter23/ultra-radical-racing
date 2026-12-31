@@ -1,7 +1,7 @@
 import { shop } from './sakuragiDistrict';
 import { CREWS } from '../../car/crews';
 import type { NetworkRoute } from '../../track/NetworkRoute';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
@@ -415,7 +415,7 @@ export function emitSakuragiStreets(
 /** Street-parked heritage/tuner cars tucked cleanly across S0 Tram Ave, S3 Warehouses & S6 Depot/Canal bays (12+ cars). */
 export function sakuragiStreetCars(route: NetworkRoute): DisplayCar[] {
   const [apex, redshift, pixel] = CREWS;
-  const models = ['kanjo-r', 'shinkai-rs', 'breaker-gt', 'velox-gt', 'solstice-lm', 'apex-v8'] as const;
+  const models = ['kanjo-hatch', 'arcade-coupe', 'bay-muscle', 'sirocco-gt', 'solstice-gt', 'helios-lt'] as const;
   const crews = [pixel, apex, redshift] as const;
   const cars: DisplayCar[] = [];
   const anchors: readonly [string, number, -1 | 1][] = [

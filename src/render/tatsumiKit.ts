@@ -14,12 +14,9 @@ import type { CityBatches } from './cityKit';
 import { rectPoints, TAKEN, type Occupancy } from './cityGrid';
 import { edgeFrame, type NetworkCityPlan, type RoadLookup } from './cityPlanning';
 import { Harbour } from './harbourArt';
-import { RENDER } from './renderConfig';
-import { emitBrakingBoard, emitCornerChevron, emitDoubleCornerChevron } from './streetscape';
-import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
+import { emitElevatedBrakingBoardsAndChevrons, finishHarbourMesh } from './circuitKitHelpers';
 import { acquireTatsumiAtlas, tatsumiAtlasRows } from './districtPasses/tatsumiArt';
 import {
-  headingOf,
   registerTatsumiSurfaces,
   TATSUMI_PALETTE as P,
   tatsumiPaDeckAnchor,
@@ -32,13 +29,6 @@ import {
   emitTatsumiLandmarks,
 } from './districtPasses/tatsumiLandmarks';
 
-function edgeCurveSign(e: CompiledEdge, u: number): 1 | -1 | 0 {
-  const f0 = edgeFrame(e, Math.max(0, u - 3.0), 0, 0);
-  const f1 = edgeFrame(e, Math.min(e.length, u + 3.0), 0, 0);
-  const cross = f0.tx * f1.tz - f0.tz * f1.tx;
-  if (Math.abs(cross) < 0.01) return 0;
-  return cross > 0 ? 1 : -1;
-}
 
 /**
  * Reserves footprints for Tatsumi Wangan hero structures:
@@ -85,131 +75,54 @@ export function reserveTatsumi(route: NetworkRoute, grid: Occupancy, _roads: Roa
  * and backed single-sided directional chevrons across every `R <= 85 m` bend.
  */
 function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, low: boolean): void {
-  const emitBoard = (edge: CompiledEdge, u: number, side: -1 | 1, distance: 150 | 75) => {
-    const cu = Math.max(2, Math.min(edge.length - 2, u));
-    const f = edgeFrame(edge, cu, 0, 0);
-    const elevated = f.y > 0.35;
-    const sunken = f.y < -0.35;
-    const extra = elevated || sunken ? 0.35 : 1.15;
-    const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + extra);
-    emitBrakingBoard(
-      batches,
-      f.x + f.rx * lat,
-      elevated || sunken ? f.y + 1.15 : 0,
-      f.z + f.rz * lat,
-      headingOf(f.tx, f.tz),
-      distance,
-    );
-  };
-
-  // Ahead of S1 `r1b = 57 m` right-hander (entry around u ~ 250 m along `L_east`)
-  const s1 = route.edgeById('s1RainbowViaduct');
-  if (s1) {
-    emitBoard(s1, 100, -1, 150);
-    emitBoard(s1, 175, -1, 75);
-  }
-
-  // Ahead of S4 Reclaimed-Island S-Bends entry (`R = 57 m L`, along S3 exit climb) & tightest corner (`R = 52 m L`)
-  const s3 = route.edgeById('s3ImmersedTube');
-  if (s3) {
-    emitBoard(s3, s3.length - 135, 1, 150);
-    emitBoard(s3, s3.length - 68, 1, 75);
-  }
-  const s4 = route.edgeById('s4IslandSBends');
-  if (s4) {
-    // 75 m board ahead of the tightest R = 52 m left bend (starts around u = 173 m)
-    emitBoard(s4, 118, 1, 75);
-  }
-
-  // Backed single-sided directional chevrons on all R <= 85 m corners (S1 r1a/r1b & S4 esses)
-  const step = low ? 22 : 14;
-  const cornerEdges = ['s1RainbowViaduct', 's4IslandSBends'] as const;
-  for (const id of cornerEdges) {
-    const e = route.edgeById(id);
-    if (!e) continue;
-    const maxU = id === 's1RainbowViaduct' ? 350 : e.length - 20;
-    for (let u = 8; u < maxU; u += step) {
-      const sign = edgeCurveSign(e, u);
-      if (sign === 0) continue;
-      const f = edgeFrame(e, u, 0.25, 0.25);
-      const outside: -1 | 1 = sign > 0 ? -1 : 1;
-      const onDeck = f.y > 0.35;
-      const lat = outside * ((outside < 0 ? f.leftOuter : f.rightOuter) + (onDeck ? 0.05 : 0.35));
-      const useDouble = id === 's4IslandSBends' && u >= 168 && u <= 275;
-      const emit = useDouble ? emitDoubleCornerChevron : emitCornerChevron;
-      emit(
-        batches,
-        f.x + f.rx * lat,
-        onDeck ? f.y + 1.15 : 0,
-        f.z + f.rz * lat,
-        headingOf(f.tx, f.tz),
-        sign,
-        sign > 0 ? P.amberGold : P.tealCyan,
-      );
-    }
-  }
+  emitElevatedBrakingBoardsAndChevrons(batches, route, low, {
+    clampBoardU: true,
+    boards: [
+      { edgeId: 's1RainbowViaduct', u: 100, side: -1, distance: 150 },
+      { edgeId: 's1RainbowViaduct', u: 175, side: -1, distance: 75 },
+      { edgeId: 's3ImmersedTube', u: e => e.length - 135, side: 1, distance: 150 },
+      { edgeId: 's3ImmersedTube', u: e => e.length - 68, side: 1, distance: 75 },
+      { edgeId: 's4IslandSBends', u: 118, side: 1, distance: 75 },
+    ],
+    boardPlace: f => {
+      const elevated = f.y > 0.35;
+      const sunken = f.y < -0.35;
+      const raised = elevated || sunken;
+      return { extra: raised ? 0.35 : 1.15, y: raised ? f.y + 1.15 : 0 };
+    },
+    chevrons: (['s1RainbowViaduct', 's4IslandSBends'] as const).map(edgeId => ({
+      edgeId,
+      startU: 8,
+      endU: (e: CompiledEdge) => (edgeId === 's1RainbowViaduct' ? 350 : e.length - 20),
+      place: (f: ReturnType<typeof edgeFrame>) => {
+        const onDeck = f.y > 0.35;
+        return { extra: onDeck ? 0.05 : 0.35, y: onDeck ? f.y + 1.15 : 0 };
+      },
+      double: (id: string, u: number) => id === 's4IslandSBends' && u >= 168 && u <= 275,
+      color: (sign: 1 | -1) => (sign > 0 ? P.amberGold : P.tealCyan),
+    })),
+    step: low => (low ? 22 : 14),
+    edgeHalfSpan: 3.0,
+    edgeCrossThreshold: 0.01,
+  });
 }
 
 function finishTatsumiMesh(h: Harbour, name: string, low: boolean): THREE.Mesh {
-  const data = h.finish();
-  data.geometry.userData.tiles = data.tiles;
-  const atlas = acquireTatsumiAtlas(data.tiles);
-  const atlasRows = tatsumiAtlasRows(data.tiles.length);
-  if (atlasRows !== 8) {
-    const uv = data.geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - ((1 - uv.getY(i)) * 8) / atlasRows);
-  }
-
-  const tatsumiUniforms = { uNightGlow: { value: RENDER.nightGlow } };
-  const structMat = new THREE.MeshStandardMaterial({
-    ...(atlas ? { map: atlas.map } : {}),
-    vertexColors: true,
-    roughness: 1.0,
-    metalness: 1.0,
-  });
-  if (atlas) structMat.addEventListener('dispose', atlas.release);
-
-  structMat.customProgramCacheKey = () => `tatsumi-struct-v2-${atlasRows}-${low ? 'l' : 'h'}`;
-  structMat.onBeforeCompile = shader => {
-    shader.uniforms.uNightGlow = tatsumiUniforms.uNightGlow;
-    shader.vertexShader =
-      'attribute vec2 pbr;\nvarying vec2 vPbr;\nvarying vec2 vTatUv;\nvarying vec3 vTatWorldPos;\nvarying vec3 vTatWorldNorm;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vPbr = pbr;
-        vTatUv = uv;
-        vTatWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vTatWorldNorm = normalize(mat3(modelMatrix) * objectNormal);`,
-      );
-    shader.fragmentShader =
-      'uniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vTatUv;\nvarying vec3 vTatWorldPos;\nvarying vec3 vTatWorldNorm;\n' +
-      shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
-        .replace(
-          '#include <color_fragment>',
-          '#include <color_fragment>\n' +
-            harbourBlankTileColorChunk({
-              uvVar: 'vTatUv',
-              posVar: 'vTatWorldPos',
-              normVar: 'vTatWorldNorm',
-              blankVMin: 1 - 1 / atlasRows,
-              theme: 'tatsumi',
-              low,
-            }),
-        )
-        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
-        .replace(
-          '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.08, 0.96);',
-        )
-        .replace(
-          '#include <metalnessmap_fragment>',
-          '#include <metalnessmap_fragment>\nmetalnessFactor = clamp(vPbr.y, 0.0, 0.88);',
-        )
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
+  return finishHarbourMesh(h, {
+    name,
+    low,
+    acquireAtlas: acquireTatsumiAtlas,
+    atlasRows: tatsumiAtlasRows,
+    cacheKeyPrefix: 'tatsumi-struct-v2',
+    theme: 'tatsumi',
+    uvVar: 'vTatUv',
+    posVar: 'vTatWorldPos',
+    normVar: 'vTatWorldNorm',
+    roughLine: 'roughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.08, 0.96);',
+    metalLine: 'metalnessFactor = clamp(vPbr.y, 0.0, 0.88);',
+    exposeLookUniforms: true,
+    syncOnBeforeRender: false,
+    emissive: atlasRows => `#include <emissivemap_fragment>
           {
             bool isSignTile = !(vTatUv.x < 0.25 && vTatUv.y > ${(1 - 1 / atlasRows).toFixed(6)});
             if (isSignTile) {
@@ -218,16 +131,7 @@ function finishTatsumiMesh(h: Harbour, name: string, low: boolean): THREE.Mesh {
               totalEmissiveRadiance += diffuseColor.rgb * mix(0.45, 1.25, uNightGlow);
             }
           }`,
-        );
-  };
-
-  const mesh = new THREE.Mesh(data.geometry, structMat);
-  mesh.name = name;
-  mesh.userData.disposeMaterial = true;
-  mesh.userData.lookUniforms = tatsumiUniforms;
-  mesh.castShadow = !low;
-  mesh.receiveShadow = true;
-  return mesh;
+  });
 }
 
 /**

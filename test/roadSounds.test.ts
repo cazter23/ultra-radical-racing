@@ -5,18 +5,43 @@ import { garageCueForSlot } from '../src/audio/garageSfx';
 import { MENU_TRACKS, RACE_TRACKS, menuPlaylist, nextMenuPlaylist, nextRacePlaylist, racePlaylist, resetPlaylistMemory } from '../src/audio/raceMusic';
 import { landingStrength, NITRO_FULL_THRESHOLD, NITRO_REARM_THRESHOLD, WRONG_WAY_INTERVAL } from '../src/audio/raceSfx';
 import { doppler, spatialGain, voiceFor } from '../src/audio/roadSounds';
-import { ROSTER } from '../src/car/cars';
+import { ROSTER, getCar } from '../src/car/cars';
 import { resultsTier, stepPitch } from '../src/audio/uiSfx';
 import { loadSettings } from '../src/meta/settings';
 
-it('keeps all 15 car voice profiles distinct and provides a fallback', () => {
-  expect(ROSTER).toHaveLength(15);
+it('keeps all roster car voice profiles distinct and provides a fallback', () => {
+  expect(ROSTER.length).toBeGreaterThanOrEqual(15);
   expect(new Set(ROSTER.map(id => voiceFor(id).pitch)).size).toBe(ROSTER.length);
   expect(voiceFor('missing')).toBe(voiceFor('shinkai-rs'));
   expect(voiceFor('kanjo-r').turbo).toBe(0);
   expect(voiceFor('vector-s').cylinders).toBe(10);
   expect(voiceFor('sirocco').cylinders).toBe(12);
   expect(voiceFor('velune-45').hybrid).toBeGreaterThan(1);
+});
+
+it('keeps car-specific shift crackle and cam crossover flags on EngineVoiceSpec', () => {
+  const crackleCars = ['strada-evo', 'koru-spec-v'] as const;
+  const camCars = ['kanjo-r', 'ronin-rx'] as const;
+  const baselineRoster = [
+    'shinkai-rs', 'kanjo-r', 'kitsune', 'sora-spyder', 'bayside-280',
+    'breaker-gt', 'strada-evo', 'ronin-rx', 'kurogane-gt', 'koru-spec-v',
+    'vector-s', 'solstice-lm', 'sirocco', 'velune-45', 'helios-9',
+  ] as const;
+
+  for (const id of crackleCars) {
+    expect(getCar(id).voice.upshiftCrackle).toBe(true);
+  }
+  for (const id of camCars) {
+    expect(getCar(id).voice.camCrossoverRpm).toBe(5300);
+  }
+  for (const id of baselineRoster) {
+    if (!(crackleCars as readonly string[]).includes(id)) {
+      expect(getCar(id).voice.upshiftCrackle, id).toBeUndefined();
+    }
+    if (!(camCars as readonly string[]).includes(id)) {
+      expect(getCar(id).voice.camCrossoverRpm, id).toBeUndefined();
+    }
+  }
 });
 
 it('raises the pitch of approaching rivals and fades distant voices', () => {

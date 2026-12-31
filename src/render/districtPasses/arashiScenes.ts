@@ -6,7 +6,7 @@
 //    & seepage streaks) + `s5SpillwayJump` flanking spillway discharge chutes (strictly clear of sightline)
 // Pure Node-safe geometry batched into shared `Harbour` + `CityBatches`. Zero colliders.
 import type { NetworkRoute } from '../../track/NetworkRoute';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
 import type { Harbour } from '../harbourArt';

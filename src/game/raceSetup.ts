@@ -58,6 +58,10 @@ export interface RaceSetup {
   /** Browser pad index per local seat. -1 leaves a seat keyboard-only. */
   localPads?: readonly number[];
   splitLayout?: 'horizontal' | 'vertical';
+  /** Mode-specific configuration forwarded to the active `ModeSimPlugin` / `ModeUiPlugin`. */
+  modeConfig?: Readonly<Record<string, unknown>>;
+  /** Optional career/challenge event id when launched from an event definition. */
+  eventId?: string;
 }
 
 /** Default grid paint hex for entrant index `k` (reproduces today's CAR_COLORS assignment). */
@@ -71,21 +75,25 @@ export function entrantPaint(entrant: RaceEntrant, index: number): PaintSpec {
     : { base: entrant.paint ?? defaultEntrantPaint(index, entrant.driver === 'player'), finish: 'gloss' };
 }
 
+function buildSoloEntrants(aiCount: number): RaceEntrant[] {
+  const total = aiCount + 1;
+  return Array.from({ length: total }, (_, k) => {
+    const slot = gridSlot(k, total, 0);
+    return {
+      driver: slot.isPlayer ? 'player' : { ai: { skill: slot.skill } },
+      ...(slot.isPlayer ? { playerIndex: 0 } : {}),
+      paint: defaultEntrantPaint(k, slot.isPlayer),
+      ...(!slot.isPlayer ? { loadout: { carId: 'default', slots: { paint: PAINTS[(k + 1) % PAINTS.length].id } } } : {}),
+    };
+  });
+}
+
 /** Builds today's default field: AI.count rivals + 1 player, skills from gridSlot, RACE.laps. */
 export function defaultRaceSetup(overrides: Partial<RaceSetup> = {}): RaceSetup {
   const trackId = overrides.trackId ?? DEFAULT_TRACK_ID;
-  const total = AI.count + 1;
   const entrants: RaceEntrant[] = overrides.entrants
     ? overrides.entrants.map((e) => ({ ...e }))
-    : Array.from({ length: total }, (_, k) => {
-        const slot = gridSlot(k, total, 0);
-        return {
-          driver: slot.isPlayer ? 'player' : { ai: { skill: slot.skill } },
-          ...(slot.isPlayer ? { playerIndex: 0 } : {}),
-          paint: defaultEntrantPaint(k, slot.isPlayer),
-          ...(!slot.isPlayer ? { loadout: { carId: 'default', slots: { paint: PAINTS[(k + 1) % PAINTS.length].id } } } : {}),
-        };
-      });
+    : buildSoloEntrants(AI.count);
 
   return {
     trackId,
@@ -96,6 +104,8 @@ export function defaultRaceSetup(overrides: Partial<RaceSetup> = {}): RaceSetup 
     entrants,
     ...(overrides.seed !== undefined ? { seed: overrides.seed } : {}),
     ...(overrides.autopilot !== undefined ? { autopilot: overrides.autopilot } : {}),
+    ...(overrides.modeConfig !== undefined ? { modeConfig: overrides.modeConfig } : {}),
+    ...(overrides.eventId !== undefined ? { eventId: overrides.eventId } : {}),
   };
 }
 
@@ -104,8 +114,17 @@ export function raceSetupFromSearch(search: string): RaceSetup {
   const params = new URLSearchParams(search);
   const trackParam = params.get('track');
   const trackDef = (trackParam && findTrackDef(trackParam)) || getTrackDef(DEFAULT_TRACK_ID);
-  const lapsParam = Number(params.get('laps'));
-  const laps = Number.isInteger(lapsParam) && lapsParam >= 1 ? lapsParam : RACE.laps;
+  const modeParam = params.get('mode');
+  const matchedPlugin = modeParam ? getModeSimPlugin(modeParam) : undefined;
+  const mode: RaceMode = matchedPlugin ? (modeParam as RaceMode) : 'race';
+  const resolvedPlugin = matchedPlugin ?? getModeSimPlugin(mode);
+  const allowsInfiniteLaps = Boolean(
+    resolvedPlugin?.infiniteLaps
+    || resolvedPlugin?.raceOptions?.({ mode, laps: 0 })?.infiniteLaps,
+  );
+  const lapsRaw = params.get('laps');
+  const lapsParam = lapsRaw !== null && lapsRaw.trim() !== '' ? Number(lapsRaw) : NaN;
+  const laps = Number.isInteger(lapsParam) && lapsParam >= (allowsInfiniteLaps ? 0 : 1) ? lapsParam : RACE.laps;
   const seedRaw = params.get('seed');
   const seedNum = seedRaw !== null && seedRaw.trim() !== '' ? Number(seedRaw) : NaN;
   const seed = Number.isInteger(seedNum) ? (seedNum >>> 0) : undefined;
@@ -113,16 +132,16 @@ export function raceSetupFromSearch(search: string): RaceSetup {
   const difficulty = difficultyParam === 'easy' || difficultyParam === 'hard' ? difficultyParam : 'normal';
   const lookParam = params.get('look');
   const look = LOOK_PRESET_IDS.includes(lookParam as LookPresetId) ? (lookParam as LookPresetId) : undefined;
-  const modeParam = params.get('mode');
-  const mode: RaceMode = modeParam && getModeSimPlugin(modeParam) ? (modeParam as RaceMode) : 'race';
   const playersParam = Number(params.get('players'));
-  const rivalsParam = Number(params.get('rivals'));
+  const rivalsRaw = params.get('rivals');
+  const rivalsParam = rivalsRaw !== null && rivalsRaw.trim() !== '' ? Number(rivalsRaw) : NaN;
+  const hasExplicitRivals = Number.isInteger(rivalsParam) && rivalsParam >= 0;
   const splitParam = params.get('split') === 'vertical' ? 'vertical' : 'horizontal';
 
   let setup: RaceSetup;
   if (Number.isInteger(playersParam) && playersParam > 1) {
     const count = Math.min(4, Math.max(2, playersParam));
-    const aiCount = Number.isInteger(rivalsParam) && rivalsParam >= 0 ? rivalsParam : Math.max(0, 4 - count);
+    const aiCount = hasExplicitRivals ? rivalsParam : Math.max(0, 4 - count);
     setup = buildMultiplayerSetup({
       trackId: trackDef.id,
       players: Array.from({ length: count }, (_, i) => ({ label: `P${i + 1}` })),
@@ -142,6 +161,7 @@ export function raceSetupFromSearch(search: string): RaceSetup {
       difficulty,
       ...(look ? { look } : {}),
       laps,
+      ...(hasExplicitRivals ? { entrants: buildSoloEntrants(Math.min(7, rivalsParam)) } : {}),
       autopilot: params.has('autopilot'),
       seed,
     });
@@ -273,37 +293,42 @@ export function buildRaceWorld(setup: RaceSetup, options?: RaceWorldOptions<CarE
   const cars: CarEntity[] = [];
   let nextPlayerIdx = 0;
 
-  for (let k = 0; k < total; k++) {
-    const entrant = setup.entrants[k];
-    const slot = gridSlot(k, total, track.startS, humanCount);
-    const isPlayer = entrant.driver === 'player';
-    const playerIndex = isPlayer ? (entrant.playerIndex ?? nextPlayerIdx++) : undefined;
-    const aiDriven = !isPlayer || autopilot;
-    const skill = entrant.driver === 'player' ? 1 : entrant.driver.ai.skill;
-    const personality = entrant.driver === 'player'
-      ? undefined
-      : (entrant.driver.ai.personality ?? getDrivingStyle(entrant.driver.ai.style));
-    const derived = aiDriven && setup.seed !== undefined ? deriveDriverSeed(setup.seed, k) : undefined;
-    const driver = aiDriven
-      ? new AIDriver(track, slot.aiLane, skill, derived?.phase, derived?.seed, trackDef.rivalPace === 'competitive', setup.difficulty, personality)
-      : null;
-    const role = isPlayer ? 'player' : 'rival';
-    const resolved = entrant.loadout ? resolveLoadout(entrant.loadout) : null;
-    const definition = resolved ? { ...resolved.car, stats: resolved.stats } : getCar(entrant.carId);
-    const car: CarEntity = options
-      ? options.createCar({
-          entrant, track, physics, role, driver, definition,
-          paint: resolved?.paint ?? entrantPaint(entrant, k),
-          mods: resolved?.mods,
-        })
-      : { phys: new CarPhysics(track, physics, definition.stats), role, driver };
-    if (isPlayer) {
-      if (car.playerIndex === undefined) car.playerIndex = playerIndex;
+  try {
+    for (let k = 0; k < total; k++) {
+      const entrant = setup.entrants[k];
+      const slot = gridSlot(k, total, track.startS, humanCount);
+      const isPlayer = entrant.driver === 'player';
+      const playerIndex = isPlayer ? (entrant.playerIndex ?? nextPlayerIdx++) : undefined;
+      const aiDriven = !isPlayer || autopilot;
+      const skill = entrant.driver === 'player' ? 1 : entrant.driver.ai.skill;
+      const personality = entrant.driver === 'player'
+        ? undefined
+        : (entrant.driver.ai.personality ?? getDrivingStyle(entrant.driver.ai.style));
+      const derived = aiDriven && setup.seed !== undefined ? deriveDriverSeed(setup.seed, k) : undefined;
+      const driver = aiDriven
+        ? new AIDriver(track, slot.aiLane, skill, derived?.phase, derived?.seed, trackDef.rivalPace === 'competitive', setup.difficulty, personality)
+        : null;
+      const role = isPlayer ? 'player' : 'rival';
+      const resolved = entrant.loadout ? resolveLoadout(entrant.loadout) : null;
+      const definition = resolved ? { ...resolved.car, stats: resolved.stats } : getCar(entrant.carId);
+      const car: CarEntity = options
+        ? options.createCar({
+            entrant, track, physics, role, driver, definition,
+            paint: resolved?.paint ?? entrantPaint(entrant, k),
+            mods: resolved?.mods,
+          })
+        : { phys: new CarPhysics(track, physics, definition.stats), role, driver };
+      if (isPlayer) {
+        if (car.playerIndex === undefined) car.playerIndex = playerIndex;
+      }
+      if (car.label === undefined && entrant.label !== undefined) car.label = entrant.label;
+      if (car.rivalId === undefined && entrant.rivalId !== undefined) car.rivalId = entrant.rivalId;
+      car.phys.placeAt(track.wrapS(slot.s), slot.lane);
+      cars.push(car);
     }
-    if (car.label === undefined && entrant.label !== undefined) car.label = entrant.label;
-    if (car.rivalId === undefined && entrant.rivalId !== undefined) car.rivalId = entrant.rivalId;
-    car.phys.placeAt(track.wrapS(slot.s), slot.lane);
-    cars.push(car);
+  } catch (error) {
+    physics.free();
+    throw error;
   }
 
   return createWorld(track, cars, setup.localPlayerIndex ?? 0);

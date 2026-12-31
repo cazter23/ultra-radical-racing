@@ -63,6 +63,13 @@ export function resetSplitSetupDraft(): void {
   savedDraft = defaultDraft();
 }
 
+/** Splits a car display name into main prefix + optional trailing model badge without dropping middle words. */
+export function splitCarNameBadge(name: string): { prefix: string; badge: string | null } {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= 1) return { prefix: words[0] ?? '', badge: null };
+  return { prefix: words.slice(0, -1).join(' '), badge: words[words.length - 1] };
+}
+
 const seatKeys = [
   ['KeyA','KeyD','KeyW','KeyS','Space'],
   ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter'],
@@ -176,7 +183,7 @@ export function splitSetup():Screen {
       window.removeEventListener('gamepadconnected',connected);
       window.removeEventListener('gamepaddisconnected',updateSeats);
     };
-  });
+  }, undefined, { opaque: true });
   return {...page,unmount(){cleanup();page.unmount();}};
 }
 
@@ -227,13 +234,14 @@ function makeFighter(i:number, d:SplitSetupDraft, ctx:Context, check:()=>void) {
     crest.innerHTML=make?`<svg viewBox="0 0 65 34" aria-hidden="true"><path d="${make[1]}"/></svg>${make[0]}`:'';
     ink.innerHTML=battleCar(choice.carId);
     const name=getCar(choice.carId).name;
-    const badge=el('span','model-badge',name.split(' ').at(-1));
+    const { prefix, badge: badgeText } = splitCarNameBadge(name);
+    const badge=badgeText?el('span','model-badge',badgeText):null;
     car.setAttribute('aria-label','P'+(i+1)+' car: '+name);
     const title=car.querySelector('strong')!;
     // Preserve the option's text node so set()/select() still work on the next change.
-    title.firstChild!.textContent=name.split(' ')[0];
+    title.firstChild!.textContent=prefix;
     title.querySelector('.model-badge')?.remove();
-    title.append(badge);
+    if(badge)title.append(badge);
     card.dataset.car=choice.carId;
     card.dataset.badgeStyle=getCar(choice.carId).ui.badgeStyle;
     const data=carSpecSummary(playerLoadout(d,i,ctx),d.stockFairPlay);
@@ -295,8 +303,9 @@ function faceOff(d:SplitSetupDraft):Screen {
     arena.append(...seats.map(s=>s.card),emblem);
     body.append(arena,hint);
     check();
-  });
+  }, undefined, { opaque: true });
   return {
+    opaque: page.opaque,
     mount(root,ctx){
       page.mount(root,ctx);
       root.querySelector('footer button:nth-child(2)')?.remove();
@@ -324,7 +333,7 @@ function destination(d:SplitSetupDraft):Screen {
     stageHeader(body,3);
     const tracks=TRACKS.filter(t=>t.selectable||ctx.dev);
     d.trackId=tracks.find(t=>t.id===(d.trackId??ctx.trackId))?.id??tracks[0].id;
-    d.laps??=ctx.options.laps??getTrackDef(d.trackId).defaultLaps;
+    d.laps??=typeof ctx.options.laps==='number'?ctx.options.laps:getTrackDef(d.trackId).defaultLaps;
     d.difficulty??=ctx.settings.defaultDifficulty;
     const start=()=>ctx.start({
       ...buildMultiplayerSetup({
@@ -346,7 +355,7 @@ function destination(d:SplitSetupDraft):Screen {
       option('Light',LOOK_PRESET_IDS,d.look,v=>{d.look=v;look(v);},v=>LOOK_LABELS[v]),
       option('Catch-up',[false,true],d.mpCatchup,v=>{d.mpCatchup=v;}));
     body.querySelector('.atlas-index')!.before(rules);
-  });
+  }, undefined, { opaque: true });
   return {...page,onInput(action){
     const active=document.activeElement;
     const ticket=panel.querySelector<HTMLButtonElement>('.track.selected');

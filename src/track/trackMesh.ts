@@ -7,7 +7,6 @@ import {
   buildStartGantry,
   createStreetMaterials,
   CYAN,
-  glow,
   MAGENTA,
   mergeGeometries,
   REFLECTOR_AMBER,
@@ -17,7 +16,8 @@ import {
   tintGeometry,
 } from './streetStyle';
 
-export { glow, refreshTrackMaterials };
+export { glow } from '../render/glow';
+export { refreshTrackMaterials };
 
 /**
  * Builds a strip that follows the track between two lateral offsets/heights relative to per-sample Y.

@@ -111,14 +111,22 @@ it('uses the selected circuit’s lap and look settings', () => {
 it('filters classes by both mode and event, and matches AI rivals to player class', () => {
   expect(classesFor(mode).map(c => c.id)).toEqual(['street', 'tuner', 'super']);
   expect(classesFor({ allowedClasses: ['street'] }, { allowedClasses: ['sport'] })).toEqual([]);
-  const streetIds = ['shinkai-rs', 'kanjo-r', 'kitsune', 'sora-spyder', 'bayside-280'];
-  const tunerIds = ['breaker-gt', 'strada-evo', 'ronin-rx', 'kurogane-tourer', 'koru-spec-v'];
-  const superIds = ['vector-s', 'solstice-lm', 'sirocco', 'velune-45', 'helios-9'];
-  expect(carsFor('street').map(c => c.id)).toEqual(streetIds);
-  expect(carsFor('tuner').map(c => c.id)).toEqual(tunerIds);
-  expect(carsFor('super').map(c => c.id)).toEqual(superIds);
+  const streetIds = carsFor('street').map(c => c.id);
+  const tunerIds = carsFor('tuner').map(c => c.id);
+  const superIds = carsFor('super').map(c => c.id);
+  expect(streetIds.length).toBeGreaterThanOrEqual(5);
+  expect(tunerIds.length).toBeGreaterThanOrEqual(5);
+  expect(superIds.length).toBeGreaterThanOrEqual(5);
+  for (const id of ['shinkai-rs', 'kanjo-r', 'kitsune', 'sora-spyder', 'bayside-280']) expect(streetIds).toContain(id);
+  for (const id of ['breaker-gt', 'strada-evo', 'ronin-rx', 'kurogane-tourer', 'koru-spec-v']) expect(tunerIds).toContain(id);
+  for (const id of ['vector-s', 'solstice-lm', 'sirocco', 'velune-45', 'helios-9']) expect(superIds).toContain(id);
   expect(carsFor('sport')).toEqual([]);
-  expect(TRACKS.filter(t => t.selectable).map(t => t.id)).toEqual(['c1-shinkai-bay', 'c2-kurogane-ridge', 'c3-minato-interchange', 'c4-arashi-dam', 'c5-yotsuba-metro', 'c6-tatsumi-wangan', 'c7-sakuragi-canal', 'c8-kazan-steelworks']);
+  const selectableIds = TRACKS.filter(t => t.selectable).map(t => t.id);
+  expect(selectableIds.length).toBeGreaterThanOrEqual(8);
+  expect(new Set(selectableIds).size).toBe(selectableIds.length);
+  for (const id of ['c1-shinkai-bay', 'c2-kurogane-ridge', 'c3-minato-interchange', 'c4-arashi-dam', 'c5-yotsuba-metro', 'c6-tatsumi-wangan', 'c7-sakuragi-canal', 'c8-kazan-steelworks']) {
+    expect(selectableIds).toContain(id);
+  }
 
   const superSetup = mode.toRaceSetup(choices);
   const superRivals = superSetup.entrants.filter(e => e.driver !== 'player');

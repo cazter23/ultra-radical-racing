@@ -4,7 +4,7 @@
 // wrap-around end walls, AC units, drainpipes, vending machines, stepped lantern stairs & drift rubber.
 import * as THREE from 'three';
 import type { CompiledEdge, NetworkRoute } from '../../track/NetworkRoute';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame, type PlanFrame } from '../cityPlanning';

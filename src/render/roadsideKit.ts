@@ -4,7 +4,7 @@
 // overhead headroom). Batches directly into existing `Harbour` + `CityBatches` (zero extra draw calls).
 // Node-safe, deterministic, zero per-frame allocations.
 import type { CompiledEdge, NetworkRoute } from '../track/NetworkRoute';
-import { glow } from '../track/trackMesh';
+import { glow } from './glow';
 import type { CityBatches } from './cityKit';
 import { edgeFrame } from './cityPlanning';
 import type { Harbour } from './harbourArt';

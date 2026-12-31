@@ -9,7 +9,7 @@ import { Car } from '../src/car/Car';
 import { CarPhysics } from '../src/car/CarPhysics';
 import { gearCount } from '../src/car/drivetrain';
 import { EventBus, type GameEvents } from '../src/game/events';
-import { disposeScene } from '../src/game/Game';
+import { disposeScene } from '../src/render/disposeScene';
 import { FX } from '../src/game/fx';
 import { gridSlot } from '../src/game/grid';
 import { buildRaceWorld, defaultRaceSetup } from '../src/game/raceSetup';
@@ -305,4 +305,20 @@ it('removes bloom kick, live marks and particles, and car motion effects when FX
     driving.dispose?.();
     disposeScene(scene);
   }
+});
+
+it('buildRaceWorld frees its PhysicsWorld if createCar throws partway through the grid', () => {
+  const setup = defaultRaceSetup({ trackId: 'test', laps: 1, seed: 7 });
+  let freeSpy: ReturnType<typeof vi.spyOn> | undefined;
+  let calls = 0;
+  expect(() => buildRaceWorld(setup, {
+    track: getTrack(),
+    createCar({ track, physics, role, driver, definition }) {
+      if (!freeSpy) freeSpy = vi.spyOn(physics, 'free');
+      calls++;
+      if (calls === 2) throw new Error('boom on second car');
+      return { phys: new CarPhysics(track, physics, definition.stats), role, driver };
+    },
+  })).toThrow('boom on second car');
+  expect(freeSpy).toHaveBeenCalledTimes(1);
 });

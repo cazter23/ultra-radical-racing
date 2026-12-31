@@ -2,6 +2,7 @@ import { Harbour } from '../src/render/harbourArt';
 import { emitSakuragiStreets } from '../src/render/districtPasses/sakuragiStreets';
 import { checkSceneryCoverage } from './sceneryCoverage';
 import { afterEach, describe, expect, it } from 'vitest';
+import { checkGeometryRoadClearance, checkInstancedRoadClearance } from './circuitTestHelpers';
 import * as THREE from 'three';
 import { createCityBatches } from '../src/render/cityKit';
 import { planNetworkCity } from '../src/render/cityPlan';
@@ -17,163 +18,6 @@ import { NetworkRoute } from '../src/track/NetworkRoute';
 import { SAKURAGI_CANAL_TRACK } from '../src/track/sakuragiCanalDef';
 import { getTrackDef } from '../src/tracks/registry';
 import { circuitPrintSvg } from '../src/ui/circuit';
-
-/**
- * Full-vertex road & 3D-crossing headroom clearance check across every compiled edge
- * of Sakuragi Old Town & Canal. Enforces >= 6.0 m over all ground/elevated roads,
- * >= 7.0 m over S4 sunken `canalUnderpass`, and >= 9.0 m over S5 jump crest (`u = 185..235`).
- */
-function checkGeometryRoadClearance(
-  route: NetworkRoute,
-  geo: THREE.BufferGeometry,
-  label: string,
-) {
-  const pos = geo.attributes.position;
-  if (!pos || pos.count === 0) return;
-  const bad = new Set<string>();
-  const p = new THREE.Vector3();
-
-  const edgeBounds = route.compiledEdges.map(e => {
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxOff = 0;
-    for (let i = 0; i < e.sampleCount; i++) {
-      const x = e.px[i], z = e.pz[i];
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (z < minZ) minZ = z;
-      if (z > maxZ) maxZ = z;
-      const off = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
-      if (off > maxOff) maxOff = off;
-    }
-    const pad = maxOff + 2.0;
-    return { e, minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
-  });
-
-  for (let vi = 0; vi < pos.count; vi++) {
-    p.fromBufferAttribute(pos, vi);
-    const x = p.x, y = p.y, z = p.z;
-    for (const eb of edgeBounds) {
-      if (x < eb.minX || x > eb.maxX || z < eb.minZ || z > eb.maxZ) continue;
-      const e = eb.e;
-      for (let i = 0; i < e.sampleCount - 1; i++) {
-        const ax = e.px[i], az = e.pz[i], bx = e.px[i + 1], bz = e.pz[i + 1];
-        const dx = bx - ax, dz = bz - az;
-        const len = Math.hypot(dx, dz) || 1;
-        const tx = dx / len, tz = dz / len;
-        const px = x - ax, pz = z - az;
-        const along = px * tx + pz * tz;
-        if (along < -0.5 || along > len + 0.5) continue;
-        const lat = -px * tz + pz * tx;
-        const lo = Math.abs(e.leftRibbonOffsets[i]);
-        const ro = Math.abs(e.rightRibbonOffsets[i]);
-        const roadY = Math.max(e.py[i], e.py[i + 1]);
-        const minHeadroom =
-          e.id === 's5DrawbridgeJump' && e.sampleU[i] >= 185 && e.sampleU[i] <= 235
-            ? roadY + 9.0
-            : e.id === 'canalUnderpass'
-              ? roadY + 7.0
-              : roadY + 6.0;
-        if (lat > -lo + 0.05 && lat < ro - 0.05 && y >= roadY - 0.25 && y < minHeadroom) {
-          bad.add(`${label}@${e.id}(${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)})`);
-        }
-      }
-    }
-  }
-  expect([...bad].slice(0, 8)).toEqual([]);
-}
-
-/**
- * Checks 3D road/underpass/overpass/jump clearance across every instance of a `THREE.InstancedMesh`.
- * Overhanging `sakuragi-inst-sakura-arch` checks actual transformed prototype vertices (since its crown
- * arches >= 6.9 m over Blossom Ave while its trunk stands clear); upright layers check all 9 AABB points.
- */
-function checkInstancedRoadClearance(route: NetworkRoute, mesh: THREE.InstancedMesh) {
-  const geo = mesh.geometry;
-  geo.computeBoundingBox();
-  const bb = geo.boundingBox!;
-  const bad: string[] = [];
-
-  const edgeBounds = route.compiledEdges.map(e => {
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxOff = 0;
-    for (let i = 0; i < e.sampleCount; i++) {
-      const x = e.px[i], z = e.pz[i];
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (z < minZ) minZ = z;
-      if (z > maxZ) maxZ = z;
-      const off = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
-      if (off > maxOff) maxOff = off;
-    }
-    const pad = maxOff + 2.0;
-    return { e, minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
-  });
-
-  const testPt = (x: number, y: number, z: number, instIdx: number) => {
-    for (const eb of edgeBounds) {
-      if (x < eb.minX || x > eb.maxX || z < eb.minZ || z > eb.maxZ) continue;
-      const e = eb.e;
-      for (let i = 0; i < e.sampleCount - 1; i++) {
-        const ax = e.px[i], az = e.pz[i], bx = e.px[i + 1], bz = e.pz[i + 1];
-        const dx = bx - ax, dz = bz - az;
-        const len = Math.hypot(dx, dz) || 1;
-        const tx = dx / len, tz = dz / len;
-        const px = x - ax, pz = z - az;
-        const along = px * tx + pz * tz;
-        if (along < -0.5 || along > len + 0.5) continue;
-        const lat = -px * tz + pz * tx;
-        const lo = Math.abs(e.leftRibbonOffsets[i]);
-        const ro = Math.abs(e.rightRibbonOffsets[i]);
-        const roadY = Math.max(e.py[i], e.py[i + 1]);
-        const minHeadroom =
-          e.id === 's5DrawbridgeJump' && e.sampleU[i] >= 185 && e.sampleU[i] <= 235
-            ? roadY + 9.0
-            : e.id === 'canalUnderpass'
-              ? roadY + 7.0
-              : roadY + 6.0;
-        if (lat > -lo + 0.05 && lat < ro - 0.05 && y >= roadY - 0.25 && y < minHeadroom) {
-          bad.push(`${mesh.name}#${instIdx}@${e.id}(${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)})`);
-          return;
-        }
-      }
-    }
-  };
-
-  const m = new THREE.Matrix4();
-  const v = new THREE.Vector3();
-  const isArch = mesh.name === 'sakuragi-inst-sakura-arch';
-  const posAttr = geo.attributes.position;
-  const aabbPts: THREE.Vector3[] = [];
-  if (!isArch) {
-    const cx = (bb.min.x + bb.max.x) * 0.5;
-    const cy = (bb.min.y + bb.max.y) * 0.5;
-    const cz = (bb.min.z + bb.max.z) * 0.5;
-    aabbPts.push(new THREE.Vector3(cx, cy, cz));
-    for (const sx of [bb.min.x, bb.max.x]) {
-      for (const sy of [bb.min.y, bb.max.y]) {
-        for (const sz of [bb.min.z, bb.max.z]) aabbPts.push(new THREE.Vector3(sx, sy, sz));
-      }
-    }
-  }
-
-  for (let i = 0; i < mesh.count; i++) {
-    mesh.getMatrixAt(i, m);
-    for (let k = 0; k < 16; k++) expect(Number.isFinite(m.elements[k])).toBe(true);
-    if (isArch) {
-      for (let vi = 0; vi < posAttr.count; vi++) {
-        v.fromBufferAttribute(posAttr, vi).applyMatrix4(m);
-        testPt(v.x, v.y, v.z, i);
-        if (bad.length >= 8) break;
-      }
-    } else {
-      for (const pt of aabbPts) {
-        v.copy(pt).applyMatrix4(m);
-        testPt(v.x, v.y, v.z, i);
-        if (bad.length >= 8) break;
-      }
-    }
-    if (bad.length >= 8) break;
-  }
-  expect(bad).toEqual([]);
-}
 
 describe('C7 Milestone 2: Sakuragi Old Town & Canal daylight art kit, motion rig & 4-look UI print', () => {
   const disposables: { dispose(): void }[] = [];
@@ -293,7 +137,18 @@ describe('C7 Milestone 2: Sakuragi Old Town & Canal daylight art kit, motion rig
         verts.push(m.geometry.attributes.position.count);
         if (m instanceof THREE.InstancedMesh) {
           instCounts.push(m.count);
-          checkInstancedRoadClearance(route, m);
+          checkInstancedRoadClearance(route, m, m.name, {
+            prototypeVertexNames: ['sakuragi-inst-sakura-arch'],
+            sampleStyle: 'aabb',
+            assertFiniteMatrices: true,
+            minHeadroom: (e, i, roadY) => (
+              e.id === 's5DrawbridgeJump' && e.sampleU[i] >= 185 && e.sampleU[i] <= 235
+                ? roadY + 9.0
+                : e.id === 'canalUnderpass'
+                  ? roadY + 7.0
+                  : roadY + 6.0
+            ),
+          });
           if (m.name === 'sakuragi-inst-shrubs' || m.name === 'sakuragi-inst-bamboo') {
             totalUnderstory += m.count;
           } else {
@@ -306,9 +161,25 @@ describe('C7 Milestone 2: Sakuragi Old Town & Canal daylight art kit, motion rig
             for (let i = 0; i < uv.count; i++) {
               if (uv.getY(i) < 0 || uv.getY(i) > 1) throw new Error('atlas V out of range');
             }
-            checkGeometryRoadClearance(route, m.geometry, m.name);
+            checkGeometryRoadClearance(route, m.geometry, m.name, {
+              minHeadroom: (e, i, roadY) => (
+                e.id === 's5DrawbridgeJump' && e.sampleU[i] >= 185 && e.sampleU[i] <= 235
+                  ? roadY + 9.0
+                  : e.id === 'canalUnderpass'
+                    ? roadY + 7.0
+                    : roadY + 6.0
+              ),
+            });
           } else if (m.name === 'sakuragi-terrain') {
-            checkGeometryRoadClearance(route, m.geometry, m.name);
+            checkGeometryRoadClearance(route, m.geometry, m.name, {
+              minHeadroom: (e, i, roadY) => (
+                e.id === 's5DrawbridgeJump' && e.sampleU[i] >= 185 && e.sampleU[i] <= 235
+                  ? roadY + 9.0
+                  : e.id === 'canalUnderpass'
+                    ? roadY + 7.0
+                    : roadY + 6.0
+              ),
+            });
           }
         }
         disposables.push(m.geometry);

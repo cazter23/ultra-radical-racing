@@ -1,9 +1,10 @@
 // Node-safe rival roster and deterministic field selection.
 // Each rival has a callsign, crew (or independent), driving style, class cars, and custom visual loadout.
 import type { DrivingStyleId } from '../ai/personality';
+import type { CarClassId } from '../car/cars';
 import type { CrewDefinition } from '../car/crews';
 
-export type CarClassId = 'street' | 'tuner' | 'super';
+export type { CarClassId };
 
 export interface RivalProfile {
   readonly id: string;

@@ -1,37 +1,11 @@
 // Node-safe district zoning, whole-footprint suppression, height caps, and distance-capped
 // daylight old-town skyline for Course 7 ("Sakuragi Old Town & Canal", `c7-sakuragi-canal`).
 // Keeps GPU tri count well under the <= 1.4M budget (target <= 950k tris).
-import { rectPoints } from '../cityGrid';
 import type { BuildingStyle } from '../buildingMaterials';
 import type { BuildingArchetype } from '../buildingPrefabs';
-import type { KuroganeRect } from '../../track/route';
-import {
-  BUILD_MASK,
-  claim,
-  seededRandom,
-  type Ctx,
-  type PlannedBuilding,
-} from '../cityPlanning';
+import { footprintTouchesRect, scatterSkylineBuildings } from '../circuitPlanHelpers';
+import type { Ctx, PlannedBuilding } from '../cityPlanning';
 
-function footprintTouchesRect(b: PlannedBuilding, r: KuroganeRect, pad = 0): boolean {
-  const f = b.footprint;
-  const rx = -f.az;
-  const rz = f.ax;
-  const minX = r.minX - pad;
-  const maxX = r.maxX + pad;
-  const minZ = r.minZ - pad;
-  const maxZ = r.maxZ + pad;
-  const check = (x: number, z: number) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
-  if (check(f.cx, f.cz)) return true;
-  for (const su of [-1, 1]) {
-    for (const sv of [-1, 1]) {
-      const px = f.cx + f.ax * (su * f.hu) + rx * (sv * f.hv);
-      const pz = f.cz + f.az * (su * f.hu) + rz * (sv * f.hv);
-      if (check(px, pz)) return true;
-    }
-  }
-  return false;
-}
 
 // Heritage daylight stone, sandstone, terracotta brick, and warm classic hotel styles (no futuristic neon glass).
 const SAKURAGI_STYLES: readonly BuildingStyle[] = [15, 16, 17, 19, 5, 1, 18, 16] as const;
@@ -58,7 +32,7 @@ export function applySakuragiDistrictPass(ctx: Ctx): void {
   const area = ctx.route.definition.sakuragiArea;
   if (!area) return;
 
-  const { plan, grid, roads, route } = ctx;
+  const { plan, route } = ctx;
   const underpass = route.edgeById('canalUnderpass');
   const s6Return = route.edgeById('s6CanalReturn');
 
@@ -104,49 +78,34 @@ export function applySakuragiDistrictPass(ctx: Ctx): void {
 
   // Keep outer skyline restrained & heritage-scaled (<= 5 low mid-rise roofs, zero tall modern glass slabs)
   const band = area.skylineBand;
-  const rng = seededRandom(0x53414b55);
-  let added = 0;
-  for (let tries = 0; tries < 240 && added < 5; tries++) {
-    const x = band.minX + 20 + rng() * (band.maxX - band.minX - 40);
-    const z = band.minZ + 20 + rng() * (band.maxZ - band.minZ - 40);
-    // Keep inner canal basin, Pagoda hill & Tram Depot sightline completely open
-    if (x > -245 && x < 185 && z > -40 && z < 345) continue;
-    if (x > -20 && x < 145 && z > -460 && z < -240) continue;
-    if (roads.clearance(x, z, 44) < 40) continue;
-
-    const w = 18 + rng() * 14;
-    const d = 18 + rng() * 14;
-    const yaw = rng() < 0.5 ? 0 : Math.PI * 0.5;
-    const ax = Math.sin(yaw);
-    const az = Math.cos(yaw);
-    const h = Math.min(26, band.minH * 0.72 + rng() * 8);
-
-    const candidate: PlannedBuilding = {
-      kind: 'building',
-      cx: x,
-      cz: z,
-      y0: 0,
-      yaw,
-      tx: ax,
-      tz: az,
-      nx: -az,
-      nz: ax,
-      w,
-      d,
-      h,
-      row: 2,
-      district: 'downtown',
-      seed: rng(),
-      footprint: { cx: x, cz: z, ax, az, hu: w / 2, hv: d / 2 },
-    };
-    if (area.suppressRects.some(r => footprintTouchesRect(candidate, r, 4))) continue;
-    if (!rectPoints(x, z, ax, az, w / 2 + 5, d / 2 + 5, (px, pz) => !grid.has(px, pz, BUILD_MASK))) continue;
-
-    claim(grid, x, z, ax, az, w / 2 + 3, d / 2 + 3);
-    const styled = styleSakuragiBuilding(h, styleIdx++);
-    plan.buildings.push({ ...candidate, archetype: styled.archetype, style: styled.style });
-    added++;
-  }
+  const styleIndex = { value: styleIdx };
+  scatterSkylineBuildings({
+    ctx,
+    area,
+    band,
+    seed: 0x53414b55,
+    maxTries: 240,
+    maxAdded: 5,
+    marginX: 20,
+    marginZ: 20,
+    acceptSite: (x, z) => {
+      // Keep inner canal basin, Pagoda hill & Tram Depot sightline completely open
+      if (x > -245 && x < 185 && z > -40 && z < 345) return false;
+      if (x > -20 && x < 145 && z > -460 && z < -240) return false;
+      return true;
+    },
+    roadPad: 44,
+    widthMin: 18,
+    widthMax: 32,
+    depthMin: 18,
+    depthMax: 32,
+    height: (r, b) => Math.min(26, b.minH * 0.72 + r * 8),
+    suppressPad: 4,
+    gridPad: 5,
+    claimPad: 3,
+    styleIndex,
+    style: styleSakuragiBuilding,
+  });
 }
 
 /**

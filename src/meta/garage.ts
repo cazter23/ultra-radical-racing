@@ -1,7 +1,17 @@
 import { DEFAULT_CAR, getCar, ROSTER } from '../car/cars';
-import { CUSTOM_SLOTS, defaultSlots, resolveLoadout, type CarLoadout } from '../car/customization';
+import { CUSTOM_SLOTS, defaultSlots, resolveLoadout, TUNE_SLOTS, type CarLoadout } from '../car/customization';
 import type { RaceResult } from '../game/systems/race';
-import { isUnlocked, priceOf, RACE_UNLOCKS, unlockKey, type ContentKind } from './access';
+import {
+  CONTENT_KINDS,
+  isUnlocked,
+  priceOf,
+  RACE_UNLOCKS,
+  unlockKey,
+  type ContentKind,
+  type UnlockContext,
+  type UnlockRule,
+} from './access';
+import { carsFor, classesFor, type ClassRestriction } from './catalog';
 import {
   STARTING_CASH,
   STARTER_CARS,
@@ -12,10 +22,14 @@ import {
 
 export const GARAGE_SCHEMA_VERSION = 3 as const;
 
-const LEGACY_KEY = 'urr.garage.v1';
-const V2_KEY = 'urr.garage.v2';
-const KEY = 'urr.garage.v3';
-type StorageAdapter = Pick<Storage, 'getItem' | 'setItem'>;
+export const GARAGE_STORAGE_KEYS = ['urr.garage.v3', 'urr.garage.v2', 'urr.garage.v1'] as const;
+export const GARAGE_BACKUP_KEY = 'urr.garage.backup';
+const KEY = GARAGE_STORAGE_KEYS[0];
+
+export type SlotId = keyof typeof CUSTOM_SLOTS;
+export type CarBuild = Record<string, string>;
+
+type StorageAdapter = Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'setItem'>>;
 
 type RawSave = Record<string, unknown>;
 
@@ -91,7 +105,7 @@ export interface GarageState {
   ownedCars: string[];
   ownedParts: string[];
   ownedTunes: Record<string, string[]>;
-  builds: Record<string, Record<string, string>>;
+  builds: Record<string, CarBuild>;
 }
 
 function defaultGarage(): GarageState {
@@ -129,9 +143,28 @@ export function isSlotOwned(
     || (isTuneSlot(slotKey) && (state.ownedTunes[carId]?.includes(id) ?? false));
 }
 
+const UNLOCK_KINDS: ReadonlySet<string> = new Set<string>(CONTENT_KINDS);
+
+function isUnlockKey(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const slash = value.indexOf('/');
+  if (slash <= 0 || slash === value.length - 1) return false;
+  return UNLOCK_KINDS.has(value.slice(0, slash));
+}
+
 function hydrateGarage(data: RawSave): GarageState | null {
   // Legacy pre-economy saves lack `cash`: reject so caller falls back cleanly to starter state.
   if (typeof data.cash !== 'number' || !Number.isFinite(data.cash) || data.cash < 0) return null;
+
+  const validParts = new Set<string>(STARTER_PARTS);
+  for (const [slotKey, slot] of Object.entries(CUSTOM_SLOTS)) {
+    if (isTuneSlot(slotKey)) continue;
+    for (const option of slot.options) validParts.add(option.id);
+  }
+  const validTunes = new Set<string>();
+  for (const slotKey of TUNE_SLOTS) {
+    for (const option of CUSTOM_SLOTS[slotKey]?.options ?? []) validTunes.add(option.id);
+  }
 
   const state = defaultGarage();
   state.cash = Math.floor(data.cash);
@@ -153,7 +186,7 @@ function hydrateGarage(data: RawSave): GarageState | null {
   const parts = new Set<string>(STARTER_PARTS);
   if (Array.isArray(data.ownedParts)) {
     for (const id of data.ownedParts) {
-      if (typeof id === 'string') parts.add(id);
+      if (typeof id === 'string' && validParts.has(id)) parts.add(id);
     }
   }
   state.ownedParts = [...parts];
@@ -163,14 +196,18 @@ function hydrateGarage(data: RawSave): GarageState | null {
       if (!ROSTER.includes(carId) || !Array.isArray(list)) continue;
       const tunes = new Set<string>();
       for (const id of list) {
-        if (typeof id === 'string') tunes.add(id);
+        if (typeof id === 'string' && validTunes.has(id)) tunes.add(id);
       }
       if (tunes.size > 0) state.ownedTunes[carId] = [...tunes];
     }
   }
 
   if (Array.isArray(data.unlockedIds)) {
-    state.unlockedIds = [...new Set<string>(data.unlockedIds.filter((id): id is string => typeof id === 'string'))];
+    const unlocked = new Set<string>();
+    for (const id of data.unlockedIds) {
+      if (isUnlockKey(id)) unlocked.add(id);
+    }
+    state.unlockedIds = [...unlocked];
   }
   loadBestTimes(state, data.bestTimes);
 
@@ -181,7 +218,7 @@ function hydrateGarage(data: RawSave): GarageState | null {
   if (data.builds && typeof data.builds === 'object' && !Array.isArray(data.builds)) {
     for (const [carId, saved] of Object.entries(data.builds as Record<string, unknown>)) {
       if (!ROSTER.includes(carId) || !saved || typeof saved !== 'object' || Array.isArray(saved)) continue;
-      const clean: Record<string, string> = {};
+      const clean: CarBuild = {};
       for (const [k, v] of Object.entries(saved as Record<string, unknown>)) {
         if (typeof v === 'string') clean[k] = v;
       }
@@ -197,14 +234,41 @@ function hydrateGarage(data: RawSave): GarageState | null {
   return state;
 }
 
-export function loadGarage(storage?: StorageAdapter): GarageState {
+function backupRawGarage(store: StorageAdapter, raw: string): void {
+  if (typeof store.setItem !== 'function') return;
   try {
-    const store = storage ?? localStorage;
-    const raw = store.getItem(KEY) ?? store.getItem(V2_KEY) ?? store.getItem(LEGACY_KEY);
-    if (!raw) return defaultGarage();
-    const migrated = migrateRawGarage(JSON.parse(raw));
-    if (!migrated) return defaultGarage();
-    return hydrateGarage(migrated) ?? defaultGarage();
+    store.setItem(GARAGE_BACKUP_KEY, raw);
+  } catch { /* Best-effort backup must never block loading defaults. */ }
+}
+
+export function loadGarage(storage?: StorageAdapter): GarageState {
+  let store: StorageAdapter;
+  try {
+    store = storage ?? localStorage;
+  } catch {
+    return defaultGarage();
+  }
+  try {
+    let raw: string | null = null;
+    for (const key of GARAGE_STORAGE_KEYS) {
+      const value = store.getItem(key);
+      if (value !== null && value !== undefined) {
+        raw = value;
+        break;
+      }
+    }
+    if (raw === null) return defaultGarage();
+
+    let loaded: GarageState | null = null;
+    try {
+      const migrated = migrateRawGarage(JSON.parse(raw));
+      loaded = migrated ? hydrateGarage(migrated) : null;
+    } catch {
+      loaded = null;
+    }
+    if (loaded) return loaded;
+    backupRawGarage(store, raw);
+    return defaultGarage();
   } catch { /* Corrupt or unavailable storage uses clean defaults. */ }
   return defaultGarage();
 }
@@ -236,11 +300,32 @@ function loadBestTimes(state: GarageState, data: unknown) {
   }
 }
 
+function isOwnedUnlockKind(kind: ContentKind): boolean {
+  return kind === 'car' || kind === 'paint' || kind === 'part' || kind === 'tune';
+}
+
+export function evaluateRaceUnlocks(
+  state: GarageState,
+  ctx: UnlockContext,
+  rules: readonly UnlockRule[] = RACE_UNLOCKS,
+): string[] {
+  const unlocked: string[] = [];
+  for (const reward of rules) {
+    const key = unlockKey(reward.kind, reward.id);
+    if (state.unlockedIds.includes(key)) continue;
+    if (isOwnedUnlockKind(reward.kind) && isUnlocked(reward.kind, reward.id, state)) continue;
+    if (!reward.check(ctx)) continue;
+    state.unlockedIds.push(key);
+    unlocked.push(reward.name);
+  }
+  return unlocked;
+}
+
 export function recordRaceProgress(
   state: GarageState,
   trackId: string,
   carId: string,
-  result: Pick<RaceResult, 'lapTimes' | 'finishTime'>,
+  result: Pick<RaceResult, 'lapTimes' | 'finishTime'> & { readonly position?: number },
 ) {
   const unlocked: string[] = [];
   if (!validTime(result.finishTime) || !ROSTER.includes(carId)) {
@@ -256,16 +341,19 @@ export function recordRaceProgress(
   const raceImproved = laps > 0 && result.finishTime < (best.raceByLaps[laps] ?? Infinity);
   if (raceImproved) best.raceByLaps[laps] = result.finishTime;
 
-  for (const reward of RACE_UNLOCKS) {
-    if (isUnlocked(reward.kind, reward.id, state)) continue;
-    state.unlockedIds.push(unlockKey(reward.kind, reward.id));
-    unlocked.push(reward.name);
-  }
+  const ctx: UnlockContext = {
+    trackId,
+    carId,
+    carClass: getCar(carId).class,
+    result,
+    state,
+  };
+  unlocked.push(...evaluateRaceUnlocks(state, ctx));
   return { lapImproved, raceImproved, unlocked };
 }
 
 export function saveGarage(state: GarageState, storage?: StorageAdapter) {
-  try { (storage ?? localStorage).setItem(KEY, JSON.stringify(state)); }
+  try { (storage ?? localStorage).setItem?.(KEY, JSON.stringify(state)); }
   catch { /* Builds still persist for the current session. */ }
 }
 
@@ -360,7 +448,59 @@ export function importGarage(raw: string): GarageState | null {
   }
 }
 
+function cloneGarageValue<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(item => cloneGarageValue(item)) as T;
+  if (value && typeof value === 'object') {
+    const copy: Record<string, unknown> = Object.create(Object.getPrototypeOf(value));
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      copy[key] = cloneGarageValue(item);
+    }
+    return copy as T;
+  }
+  return value;
+}
+
+/** Replaces every field on `target` with a deep copy of `next`, deleting stale keys. */
+export function replaceGarageState(target: GarageState, next: GarageState): void {
+  const targetRecord = target as unknown as Record<string, unknown>;
+  const nextRecord = next as unknown as Record<string, unknown>;
+  for (const key of Object.keys(targetRecord)) {
+    if (!Object.hasOwn(nextRecord, key)) delete targetRecord[key];
+  }
+  for (const [key, value] of Object.entries(nextRecord)) {
+    targetRecord[key] = cloneGarageValue(value);
+  }
+}
+
+/**
+ * Picks an owned, class-eligible car for a restricted mode: prefers `previewCarId`, then
+ * `state.activeCarId`, then the first owned car in the mode's allowed & unlocked classes, or `null`.
+ */
+export function resolveAllowedModeCar(
+  state: GarageState,
+  rule: ClassRestriction,
+  previewCarId: string,
+  freeAll = false,
+): string | null {
+  const allowedClasses = classesFor(rule);
+  const usable = (id: string) => {
+    const car = getCar(id);
+    return car.id === id
+      && allowedClasses.some(c => c.id === car.class)
+      && isUnlocked('class', car.class, state, freeAll)
+      && isCarOwned(state, id, freeAll);
+  };
+  if (usable(previewCarId)) return previewCarId;
+  if (usable(state.activeCarId)) return state.activeCarId;
+  for (const cls of allowedClasses) {
+    if (!isUnlocked('class', cls.id, state, freeAll)) continue;
+    const match = carsFor(cls.id).find(car => isCarOwned(state, car.id, freeAll));
+    if (match) return match.id;
+  }
+  return null;
+}
+
 /** Resets `target` in-place back to a fresh starter garage. */
 export function resetGarageState(target: GarageState): void {
-  Object.assign(target, defaultGarage());
+  replaceGarageState(target, defaultGarage());
 }

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { checkGeometryRoadClearance, checkInstancedRoadClearance } from './circuitTestHelpers';
 import * as THREE from 'three';
 import { createCityBatches } from '../src/render/cityKit';
 import { planNetworkCity, polygonSignedDistance } from '../src/render/cityPlan';
@@ -23,134 +24,6 @@ function pointInPolygon(poly: readonly (readonly [number, number])[], x: number,
     if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
-}
-
-function checkGeometryRoadClearance(
-  route: NetworkRoute,
-  geo: THREE.BufferGeometry,
-  label: string,
-) {
-  const pos = geo.attributes.position;
-  if (!pos || pos.count === 0) return;
-  const bad = new Set<string>();
-  const p = new THREE.Vector3();
-
-  // Exact per-edge AABB broadphase so full-vertex clearance stays fast without skipping any hit.
-  const edgeBounds = route.compiledEdges.map(e => {
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxOff = 0;
-    for (let i = 0; i < e.sampleCount; i++) {
-      const x = e.px[i], z = e.pz[i];
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (z < minZ) minZ = z;
-      if (z > maxZ) maxZ = z;
-      const off = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
-      if (off > maxOff) maxOff = off;
-    }
-    const pad = maxOff + 2.0;
-    return { e, minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
-  });
-
-  const checkPt = (x: number, y: number, z: number) => {
-    for (const eb of edgeBounds) {
-      if (x < eb.minX || x > eb.maxX || z < eb.minZ || z > eb.maxZ) continue;
-      const e = eb.e;
-      for (let i = 0; i < e.sampleCount - 1; i++) {
-        const ax = e.px[i], az = e.pz[i], bx = e.px[i + 1], bz = e.pz[i + 1];
-        const dx = bx - ax, dz = bz - az;
-        const len = Math.hypot(dx, dz) || 1;
-        const tx = dx / len, tz = dz / len;
-        const px = x - ax, pz = z - az;
-        const along = px * tx + pz * tz;
-        if (along < -0.5 || along > len + 0.5) continue;
-        const lat = -px * tz + pz * tx;
-        const lo = Math.abs(e.leftRibbonOffsets[i]);
-        const ro = Math.abs(e.rightRibbonOffsets[i]);
-        const roadY = Math.max(e.py[i], e.py[i + 1]);
-        const minHeadroom = e.id === 's5BridgeJump' ? Math.max(18.5, roadY + 12.0) : roadY + 6.0;
-        if (lat > -lo + 0.05 && lat < ro - 0.05 && y >= roadY - 0.25 && y < minHeadroom) {
-          bad.add(`${label}@${e.id}(${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)})`);
-        }
-      }
-    }
-  };
-
-  for (let i = 0; i < pos.count; i++) {
-    p.fromBufferAttribute(pos, i);
-    checkPt(p.x, p.y, p.z);
-  }
-  expect([...bad].slice(0, 8)).toEqual([]);
-}
-
-function checkInstancedRoadClearance(
-  route: NetworkRoute,
-  mesh: THREE.InstancedMesh,
-  label: string,
-) {
-  const geo = mesh.geometry;
-  if (!geo.boundingBox) geo.computeBoundingBox();
-  const bb = geo.boundingBox!;
-  const bad = new Set<string>();
-  const mat = new THREE.Matrix4();
-  const p = new THREE.Vector3();
-
-  // Sample 9 points per instance (8 AABB corners + top-center) transformed to world space
-  const corners: [number, number, number][] = [
-    [bb.min.x, Math.max(0, bb.min.y), bb.min.z],
-    [bb.max.x, Math.max(0, bb.min.y), bb.min.z],
-    [bb.min.x, Math.max(0, bb.min.y), bb.max.z],
-    [bb.max.x, Math.max(0, bb.min.y), bb.max.z],
-    [bb.min.x, bb.max.y, bb.min.z],
-    [bb.max.x, bb.max.y, bb.min.z],
-    [bb.min.x, bb.max.y, bb.max.z],
-    [bb.max.x, bb.max.y, bb.max.z],
-    [0, (Math.max(0, bb.min.y) + bb.max.y) * 0.5, 0],
-  ];
-
-  const edgeBounds = route.compiledEdges.map(e => {
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxOff = 0;
-    for (let i = 0; i < e.sampleCount; i++) {
-      const x = e.px[i], z = e.pz[i];
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (z < minZ) minZ = z;
-      if (z > maxZ) maxZ = z;
-      const off = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
-      if (off > maxOff) maxOff = off;
-    }
-    const pad = maxOff + 2.0;
-    return { e, minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
-  });
-
-  for (let idx = 0; idx < mesh.count; idx++) {
-    mesh.getMatrixAt(idx, mat);
-    for (let c = 0; c < corners.length; c++) {
-      p.set(corners[c][0], corners[c][1], corners[c][2]).applyMatrix4(mat);
-      const x = p.x, y = p.y, z = p.z;
-      for (const eb of edgeBounds) {
-        if (x < eb.minX || x > eb.maxX || z < eb.minZ || z > eb.maxZ) continue;
-        const e = eb.e;
-        for (let i = 0; i < e.sampleCount - 1; i++) {
-          const ax = e.px[i], az = e.pz[i], bx = e.px[i + 1], bz = e.pz[i + 1];
-          const dx = bx - ax, dz = bz - az;
-          const len = Math.hypot(dx, dz) || 1;
-          const tx = dx / len, tz = dz / len;
-          const px = x - ax, pz = z - az;
-          const along = px * tx + pz * tz;
-          if (along < -0.5 || along > len + 0.5) continue;
-          const lat = -px * tz + pz * tx;
-          const lo = Math.abs(e.leftRibbonOffsets[i]);
-          const ro = Math.abs(e.rightRibbonOffsets[i]);
-          const roadY = Math.max(e.py[i], e.py[i + 1]);
-          const minHeadroom = e.id === 's5BridgeJump' ? Math.max(18.5, roadY + 12.0) : roadY + 6.0;
-          if (lat > -lo + 0.05 && lat < ro - 0.05 && y >= roadY - 0.25 && y < minHeadroom) {
-            bad.add(`${label}#${idx}@${e.id}(${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)})`);
-          }
-        }
-      }
-    }
-  }
-  expect([...bad].slice(0, 8)).toEqual([]);
 }
 
 describe('C2 Milestone 2 & District Passes K0-K7: Kurogane Ridge art kit & city zoning', () => {
@@ -281,12 +154,21 @@ describe('C2 Milestone 2 & District Passes K0-K7: Kurogane Ridge art kit & city 
           for (let i = 0; i < uv.count; i++) if (uv.getY(i) < 0 || uv.getY(i) > 1) throw new Error('atlas V out of range');
         }
         if (m instanceof THREE.InstancedMesh) {
-          checkInstancedRoadClearance(route, m, m.name);
+          checkInstancedRoadClearance(route, m, m.name, {
+            sampleStyle: 'groundedAabb',
+            minHeadroom: (e, _i, roadY) => (
+              e.id === 's5BridgeJump' ? Math.max(18.5, roadY + 12.0) : roadY + 6.0
+            ),
+          });
           if (m.name === 'kurogane-inst-cedars' || m.name === 'kurogane-inst-pines') trees += m.count;
           if (m.name === 'kurogane-inst-hydrangeas' || m.name === 'kurogane-inst-bamboo' || m.name === 'kurogane-inst-pampas') understory += m.count;
           if (m.name === 'kurogane-inst-tetrapods') tetrapods += m.count;
         } else if (m.name === 'kurogane-structures' || m.name === 'kurogane-spire' || m.name === 'kurogane-terrain') {
-          checkGeometryRoadClearance(route, m.geometry, m.name);
+          checkGeometryRoadClearance(route, m.geometry, m.name, {
+            minHeadroom: (e, _i, roadY) => (
+              e.id === 's5BridgeJump' ? Math.max(18.5, roadY + 12.0) : roadY + 6.0
+            ),
+          });
         }
         if (m.name === 'kurogane-terrain') {
           const p = m.geometry.attributes.position;

@@ -7,7 +7,7 @@ import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { ARASHI_DAM_TRACK } from '../src/track/arashiDamDef';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { createSection } from '../src/track/route';
-import { getTrackDef } from '../src/tracks/registry';
+import { assertStandardRouteInvariants } from './circuitTestHelpers';
 
 const DT = 1 / 120;
 const route = new NetworkRoute(ARASHI_DAM_TRACK);
@@ -63,27 +63,26 @@ function runHairpin(startS: number, endS: number, startLat: number, useDrift: bo
 
 describe('C4 Milestone 1: Arashi Dam & Canyon route, geometry, twin tunnels and physics gate', () => {
   it('validates route metrics, 24 m elevation, 9 balanced corners, seams, clearances, crests and tunnels', () => {
-    const def = getTrackDef('c4-arashi-dam');
-    expect(def.selectable).toBe(true);
-    expect(def.biome).toBe('coastal');
-    expect(def.defaultLook).toBe('dusk');
-    expect(def.defaultLaps).toBe(3);
-    expect(def.rivalPace).toBe('competitive');
-    expect(def.crewLiveries).toBe(true);
-    expect(ARASHI_DAM_TRACK.guessedGantries).toBe(false);
-
-    for (const p of Object.values(ARASHI_DAM_TRACK.profiles)) {
-      expect(p.bank).toBe(0);
-      expect(p.lanes.every(l => l.direction === 1)).toBe(true);
-    }
-
-    expect(route.length).toBeGreaterThanOrEqual(2660);
-    expect(route.length).toBeLessThanOrEqual(2740);
-    expect(route.validation.maxSeamGap).toBeLessThanOrEqual(0.001);
-    expect(route.validation.maxSeamVerticalStep).toBeLessThanOrEqual(0.001);
-    expect(route.validation.minSurfaceClearance).toBeGreaterThanOrEqual(5.0);
-    expect(route.validation.minHeadroom).toBeGreaterThanOrEqual(3.0);
-    expect(route.validation.warnings).toHaveLength(0);
+    assertStandardRouteInvariants(route, {
+      trackId: 'c4-arashi-dam',
+      selectable: true,
+      biome: 'coastal',
+      defaultLook: 'dusk',
+      defaultLaps: 3,
+      rivalPace: 'competitive',
+      crewLiveries: true,
+      guessedGantries: false,
+      lengthRange: [2660, 2740],
+      maxSeamGap: 0.001,
+      maxSeamVerticalStep: 0.001,
+      minSurfaceClearance: 5.0,
+      minHeadroom: 3.0,
+      assertProfilesOneWayLevel: true,
+      legalSplitCount: 1,
+      expectedJumpEdges: ['s5SpillwayJump'],
+      minCrestLaunchFloor: 103,
+      minCrestRadius: 550,
+    });
 
     let minY = Infinity, maxY = -Infinity;
     for (const e of route.compiledEdges) {
@@ -113,22 +112,9 @@ describe('C4 Milestone 1: Arashi Dam & Canyon route, geometry, twin tunnels and 
     expect(pctL).toBeGreaterThanOrEqual(45);
     expect(pctL).toBeLessThanOrEqual(55);
 
-    for (const j of route.junctions) {
-      expect(j.internalViaEdgeIds).toHaveLength(2);
-    }
     expect(route.legalSplits).toHaveLength(1);
     expect(route.edgeById('damTunnelWest')!.definition.tunnels?.length).toBeGreaterThan(0);
     expect(route.edgeById('damTunnelEast')!.definition.tunnels?.length ?? 0).toBe(0);
-
-    const maxNitro = Math.max(...Object.values(CARS).map(c => c.stats.maxSpeed * c.stats.speedMult));
-    for (const crest of route.validation.crests) {
-      if (crest.flaggedJump) {
-        expect(crest.edgeId).toBe('s5SpillwayJump');
-      } else {
-        expect(crest.radius).toBeGreaterThanOrEqual(550);
-        expect(crest.launchSpeed).toBeGreaterThan(Math.max(103, maxNitro));
-      }
-    }
   });
 
   it('rewards handbrake drift over full grip on both S2 (right, R=28 m) and S6 (left, R=26 m) hairpins', () => {

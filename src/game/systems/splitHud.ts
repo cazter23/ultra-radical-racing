@@ -5,11 +5,11 @@ import type { ViewportRect } from '../../render/viewports';
 import { splitInfoRect } from '../../render/viewports';
 import type { GameBus } from '../events';
 import { FX } from '../fx';
-import { HUD, RACE } from '../raceConfig';
+import { HUD } from '../raceConfig';
 import { gridIdentities } from '../racerIdentity';
 import type { System } from '../system';
 import type { World } from '../world';
-import { convertSpeed, ordinal } from './raceHud';
+import { convertSpeed, ordinal } from './raceHudFormat';
 
 export interface SplitHudViewport {
   car: Car;
@@ -82,7 +82,8 @@ export function splitRaceHudSystem(
     topLeft.append(tag, posEl);
 
     const topRight = makeDiv('sh-tr');
-    const lapEl = makeDiv('sh-lap', `LAP 1/${Math.max(1, Math.round(RACE.laps))}`);
+    const initTotalLaps = world.race?.totalLaps ?? null;
+    const lapEl = makeDiv('sh-lap', initTotalLaps === null ? 'LAP 1' : `LAP 1/${initTotalLaps}`);
     topRight.append(lapEl);
 
     const bottomRight = makeDiv('sh-br');
@@ -202,7 +203,7 @@ export function splitRaceHudSystem(
 
       const unitChanged = HUD.speedUnit !== lastUnit;
       if (unitChanged) lastUnit = HUD.speedUnit;
-      const totalLaps = Math.max(1, Math.round(RACE.laps));
+      const totalLaps = race?.totalLaps ?? null;
 
       for (const c of cells) {
         const st = race?.cars.get(c.car);
@@ -211,9 +212,10 @@ export function splitRaceHudSystem(
             c.lastPos = st.position;
             c.posEl.textContent = `${ordinal(st.position)} / ${totalRacers}`;
           }
-          if (st.lap !== c.lastLap) {
-            c.lastLap = st.lap;
-            c.lapEl.textContent = `LAP ${st.lap}/${totalLaps}`;
+          const lapKey = st.lap * 1000 + (totalLaps ?? 0);
+          if (lapKey !== c.lastLap) {
+            c.lastLap = lapKey;
+            c.lapEl.textContent = totalLaps === null ? `LAP ${st.lap}` : `LAP ${st.lap}/${totalLaps}`;
           }
           const done = st.finishTime !== null;
           if (done !== c.lastFinish) {

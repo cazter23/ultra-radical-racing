@@ -1,5 +1,6 @@
 import { checkSceneryCoverage } from './sceneryCoverage';
 import { afterEach, describe, expect, it } from 'vitest';
+import { checkGeometryRoadClearance } from './circuitTestHelpers';
 import * as THREE from 'three';
 import { emitArashiKit, reserveArashi } from '../src/render/arashiKit';
 import { arashiSpectators, arashiYardCars } from '../src/render/districtPasses/arashiDamStructures';
@@ -25,109 +26,6 @@ function pointInPolygon(poly: readonly (readonly [number, number])[], x: number,
     if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
-}
-
-/**
- * Full-vertex road & tunnel headroom clearance check across every compiled edge of Arashi Dam.
- * Enforces >= 6.0 m clearance on normal roads, >= 6.5 m inside twin tunnels, and >= 10.0 m over S5 jump.
- */
-function checkGeometryRoadClearance(
-  route: NetworkRoute,
-  geo: THREE.BufferGeometry,
-  label: string,
-) {
-  const pos = geo.attributes.position;
-  if (!pos || pos.count === 0) return;
-  const bad = new Set<string>();
-  const p = new THREE.Vector3();
-
-  const edgeBounds = route.compiledEdges.map(e => {
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxOff = 0;
-    for (let i = 0; i < e.sampleCount; i++) {
-      const x = e.px[i], z = e.pz[i];
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (z < minZ) minZ = z;
-      if (z > maxZ) maxZ = z;
-      const off = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
-      if (off > maxOff) maxOff = off;
-    }
-    const pad = maxOff + 2.0;
-    return { e, minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
-  });
-
-  const checkPt = (x: number, y: number, z: number) => {
-    for (const eb of edgeBounds) {
-      if (x < eb.minX || x > eb.maxX || z < eb.minZ || z > eb.maxZ) continue;
-      const e = eb.e;
-      for (let i = 0; i < e.sampleCount - 1; i++) {
-        const ax = e.px[i], az = e.pz[i], bx = e.px[i + 1], bz = e.pz[i + 1];
-        const dx = bx - ax, dz = bz - az;
-        const len = Math.hypot(dx, dz) || 1;
-        const tx = dx / len, tz = dz / len;
-        const px = x - ax, pz = z - az;
-        const along = px * tx + pz * tz;
-        if (along < -0.5 || along > len + 0.5) continue;
-        const lat = -px * tz + pz * tx;
-        const lo = Math.abs(e.leftRibbonOffsets[i]);
-        const ro = Math.abs(e.rightRibbonOffsets[i]);
-        const roadY = Math.max(e.py[i], e.py[i + 1]);
-        const minHeadroom =
-          e.id === 's5SpillwayJump'
-            ? roadY + 10.0
-            : e.id === 'damTunnelWest' || e.id === 'damTunnelEast'
-              ? roadY + 6.5
-              : roadY + 6.0;
-        if (lat > -lo + 0.05 && lat < ro - 0.05 && y >= roadY - 0.25 && y < minHeadroom) {
-          bad.add(`${label}@${e.id}(${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)})`);
-        }
-      }
-    }
-  };
-
-  for (let vi = 0; vi < pos.count; vi++) {
-    p.fromBufferAttribute(pos, vi);
-    checkPt(p.x, p.y, p.z);
-  }
-
-  // For terrain meshes, also sample triangle interiors so large slope facets can never slice across a road!
-  if (label === 'arashi-terrain') {
-    const a = new THREE.Vector3();
-    const b = new THREE.Vector3();
-    const c = new THREE.Vector3();
-    for (let vi = 0; vi + 2 < pos.count; vi += 3) {
-      a.fromBufferAttribute(pos, vi);
-      b.fromBufferAttribute(pos, vi + 1);
-      c.fromBufferAttribute(pos, vi + 2);
-      const minX = Math.min(a.x, b.x, c.x);
-      const maxX = Math.max(a.x, b.x, c.x);
-      const minZ = Math.min(a.z, b.z, c.z);
-      const maxZ = Math.max(a.z, b.z, c.z);
-      let nearEdge = false;
-      for (const eb of edgeBounds) {
-        if (maxX >= eb.minX && minX <= eb.maxX && maxZ >= eb.minZ && minZ <= eb.maxZ) {
-          nearEdge = true;
-          break;
-        }
-      }
-      if (!nearEdge) continue;
-      const maxSpan = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a));
-      const steps = Math.max(2, Math.min(12, Math.ceil(maxSpan / 4.0)));
-      for (let i = 0; i <= steps; i++) {
-        for (let j = 0; j <= steps - i; j++) {
-          const u = i / steps;
-          const v = j / steps;
-          const w = 1 - u - v;
-          checkPt(
-            a.x * w + b.x * u + c.x * v,
-            a.y * w + b.y * u + c.y * v,
-            a.z * w + b.z * u + c.z * v,
-          );
-        }
-      }
-    }
-  }
-  expect([...bad].slice(0, 12)).toEqual([]);
 }
 
 describe('C4 Milestone 2: Arashi Dam & Canyon dusk art kit, clearances, tunnel lighting & disposal', () => {
@@ -307,7 +205,17 @@ describe('C4 Milestone 2: Arashi Dam & Canyon dusk art kit, clearances, tunnel l
           }
         }
         if (m.name === 'arashi-structures' || m.name === 'arashi-terrain') {
-          checkGeometryRoadClearance(route, m.geometry, m.name);
+          checkGeometryRoadClearance(route, m.geometry, m.name, {
+            minHeadroom: (e, _i, roadY) => (
+              e.id === 's5SpillwayJump'
+                ? roadY + 10.0
+                : e.id === 'damTunnelWest' || e.id === 'damTunnelEast'
+                  ? roadY + 6.5
+                  : roadY + 6.0
+            ),
+            maxReported: 12,
+            sampleTriangleInteriors: m.name === 'arashi-terrain',
+          });
         }
         disposables.push(m.geometry);
         if (m.material instanceof THREE.Material) disposables.push(m.material);

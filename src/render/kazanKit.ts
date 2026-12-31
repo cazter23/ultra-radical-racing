@@ -3,18 +3,14 @@ import { emitKazanDistrict } from './districtPasses/kazanDistrict';
 // Visual only: zero colliders, zero runtime impact on fixed-step physics or parity.
 // Emits <= 4 custom meshes (`kazan-structures`, `kazan-terrain`, `kazan-slag-water`, `kazan-drift-rubber`),
 // all with `userData.disposeMaterial = true` and zero per-frame allocations. Node-safe.
-import * as THREE from 'three';
 import type { CompiledEdge, NetworkRoute } from '../track/NetworkRoute';
 import type { CityBatches } from './cityKit';
 import { rectPoints, TAKEN, type Occupancy } from './cityGrid';
 import { edgeFrame, type NetworkCityPlan, type RoadLookup } from './cityPlanning';
 import { Harbour } from './harbourArt';
-import { RENDER } from './renderConfig';
-import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
-import { emitBrakingBoard, emitCornerChevron, emitDoubleCornerChevron } from './streetscape';
+import { emitElevatedBrakingBoardsAndChevrons, finishHarbourMesh } from './circuitKitHelpers';
 import { acquireKazanAtlas, kazanAtlasRows } from './districtPasses/kazanArt';
 import {
-  headingOf,
   KAZAN_CRUSHER_POS,
   KAZAN_FURNACE_TOWERS,
   KAZAN_PALETTE as P,
@@ -24,13 +20,6 @@ import {
 import { addKazanDriftRubberMesh, emitKazanStructures } from './districtPasses/kazanStructures';
 import { emitKazanSlagAndWater, emitKazanTerrain } from './districtPasses/kazanTerrain';
 
-function edgeCurveSign(e: CompiledEdge, u: number): 1 | -1 | 0 {
-  const f0 = edgeFrame(e, Math.max(0, u - 2.5), 0, 0);
-  const f1 = edgeFrame(e, Math.min(e.length, u + 2.5), 0, 0);
-  const cross = f0.tx * f1.tz - f0.tz * f1.tx;
-  if (Math.abs(cross) < 0.008) return 0;
-  return cross > 0 ? 1 : -1;
-}
 
 /**
  * Reserves Twin Blast Furnace Towers, Start Gateway piers, Ore Crusher House, Quarry Sump Pump
@@ -75,44 +64,6 @@ export function reserveKazan(route: NetworkRoute, grid: Occupancy, _roads: RoadL
  * stacked double chevrons on both opposing `R = 28 m` drift hairpins).
  */
 function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, low: boolean): void {
-  const emitBoard = (edge: CompiledEdge, u: number, side: -1 | 1, distance: 150 | 75) => {
-    const cu = Math.max(2, Math.min(edge.length - 2, u));
-    const f = edgeFrame(edge, cu, 0, 0);
-    const extra = Math.abs(f.y) > 0.3 ? 0.35 : 1.15;
-    const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + extra);
-    emitBrakingBoard(
-      batches,
-      f.x + f.rx * lat,
-      Math.abs(f.y) > 0.3 ? f.y + 1.15 : 0,
-      f.z + f.rz * lat,
-      headingOf(f.tx, f.tz),
-      distance,
-    );
-  };
-
-  // Braking boards ahead of S2a Ore Crusher Hairpin (R = 28 m right hairpin) on S1 exit
-  const s1 = route.edgeById('s1QuarryClimb');
-  if (s1) {
-    emitBoard(s1, s1.length - 124, -1, 150);
-    emitBoard(s1, s1.length - 50, -1, 75);
-  }
-
-  // Braking / split countdown boards ahead of J1_FURNACE_SPLIT on S2b Steel Viaduct
-  const s2b = route.edgeById('s2bViaductClimb');
-  if (s2b) {
-    emitBoard(s2b, s2b.length - 150, 1, 150);
-    emitBoard(s2b, s2b.length - 75, 1, 75);
-  }
-
-  // Braking boards ahead of S5 Pit-Floor Hairpin (R = 28 m left hairpin) on S4 plunge
-  const s4 = route.edgeById('s4QuarryPlunge');
-  if (s4) {
-    emitBoard(s4, s4.length - 126, 1, 150);
-    emitBoard(s4, s4.length - 52, 1, 75);
-  }
-
-  // Backed single-sided directional corner chevrons across every sharp corner & opposing hairpin
-  const step = low ? 22 : 14;
   const cornerEdges = [
     's1QuarryClimb',
     's2aCrusherHairpin',
@@ -120,29 +71,33 @@ function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, 
     's5PitHairpin',
     's6PitExitReturn',
   ] as const;
-
-  for (const id of cornerEdges) {
-    const e = route.edgeById(id);
-    if (!e) continue;
-    const isHairpin = id === 's2aCrusherHairpin' || id === 's5PitHairpin';
-    for (let u = 12; u < e.length - 10; u += step) {
-      const sign = edgeCurveSign(e, u);
-      if (sign === 0) continue;
-      const f = edgeFrame(e, u, 0.25, 0.25);
-      const outside: -1 | 1 = sign > 0 ? -1 : 1;
-      const lat = outside * (outside < 0 ? f.leftOuter : f.rightOuter);
-      const emit = isHairpin ? emitDoubleCornerChevron : emitCornerChevron;
-      emit(
-        batches,
-        f.x + f.rx * lat,
-        Math.abs(f.y) > 0.3 ? f.y + 1.15 : 0,
-        f.z + f.rz * lat,
-        headingOf(f.tx, f.tz),
-        sign,
-        sign > 0 ? P.sodiumAmber : P.cyanTelemetry,
-      );
-    }
-  }
+  emitElevatedBrakingBoardsAndChevrons(batches, route, low, {
+    clampBoardU: true,
+    boards: [
+      { edgeId: 's1QuarryClimb', u: e => e.length - 124, side: -1, distance: 150 },
+      { edgeId: 's1QuarryClimb', u: e => e.length - 50, side: -1, distance: 75 },
+      { edgeId: 's2bViaductClimb', u: e => e.length - 150, side: 1, distance: 150 },
+      { edgeId: 's2bViaductClimb', u: e => e.length - 75, side: 1, distance: 75 },
+      { edgeId: 's4QuarryPlunge', u: e => e.length - 126, side: 1, distance: 150 },
+      { edgeId: 's4QuarryPlunge', u: e => e.length - 52, side: 1, distance: 75 },
+    ],
+    boardPlace: f => {
+      const raised = Math.abs(f.y) > 0.3;
+      return { extra: raised ? 0.35 : 1.15, y: raised ? f.y + 1.15 : 0 };
+    },
+    chevrons: cornerEdges.map(edgeId => ({
+      edgeId,
+      startU: 12,
+      endU: (e: CompiledEdge) => e.length - 10,
+      place: (f: ReturnType<typeof edgeFrame>) => ({
+        extra: 0,
+        y: Math.abs(f.y) > 0.3 ? f.y + 1.15 : 0,
+      }),
+      double: (id: string) => id === 's2aCrusherHairpin' || id === 's5PitHairpin',
+      color: (sign: 1 | -1) => (sign > 0 ? P.sodiumAmber : P.cyanTelemetry),
+    })),
+    step: low => (low ? 22 : 14),
+  });
 }
 
 /**
@@ -160,57 +115,20 @@ export function emitKazanKit(batches: CityBatches, route: NetworkRoute, low: boo
   // Restrain additive ground lamp pools so dusk wet-asphalt reflections stay crisp without washout.
   for (const pool of batches.pools) pool.color?.multiplyScalar(0.48);
 
-  const data = h.finish();
-  data.geometry.userData.tiles = data.tiles;
-  const atlas = acquireKazanAtlas(data.tiles);
-  const atlasRows = kazanAtlasRows(data.tiles.length);
-  if (atlasRows !== 8) {
-    const uv = data.geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - ((1 - uv.getY(i)) * 8) / atlasRows);
-  }
-
-  const kazanUniforms = { uNightGlow: { value: RENDER.nightGlow } };
-  const structMat = new THREE.MeshStandardMaterial({
-    ...(atlas ? { map: atlas.map } : {}),
-    vertexColors: true,
-    roughness: 1.0,
-    metalness: 1.0,
-  });
-  if (atlas) structMat.addEventListener('dispose', atlas.release);
-
-  structMat.customProgramCacheKey = () => `kazan-struct-v2-${atlasRows}-${low ? 'l' : 'h'}`;
-  structMat.onBeforeCompile = shader => {
-    shader.uniforms.uNightGlow = kazanUniforms.uNightGlow;
-    shader.vertexShader =
-      'attribute vec2 pbr;\nvarying vec2 vPbr;\nvarying vec2 vKazanUv;\nvarying vec3 vKazanWorldPos;\nvarying vec3 vKazanWorldNorm;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vPbr = pbr;
-        vKazanUv = uv;
-        vKazanWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vKazanWorldNorm = normalize(mat3(modelMatrix) * objectNormal);`,
-      );
-    shader.fragmentShader =
-      'uniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vKazanUv;\nvarying vec3 vKazanWorldPos;\nvarying vec3 vKazanWorldNorm;\n' +
-      shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
-        .replace(
-          '#include <color_fragment>',
-          '#include <color_fragment>\n' +
-            harbourBlankTileColorChunk({
-              uvVar: 'vKazanUv',
-              posVar: 'vKazanWorldPos',
-              normVar: 'vKazanWorldNorm',
-              blankVMin: 1 - 1 / atlasRows,
-              theme: 'kazan',
-              low,
-            }),
-        )
-        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
+  // Custom Mesh #2: Batched Harbour steelworks & quarry hero structures
+  const structMesh = finishHarbourMesh(h, {
+    name: 'kazan-structures',
+    low,
+    acquireAtlas: acquireKazanAtlas,
+    atlasRows: kazanAtlasRows,
+    cacheKeyPrefix: 'kazan-struct-v2',
+    theme: 'kazan',
+    uvVar: 'vKazanUv',
+    posVar: 'vKazanWorldPos',
+    normVar: 'vKazanWorldNorm',
+    roughLine: 'roughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.06, 0.98);',
+    metalLine: 'metalnessFactor = vPbr.y;',
+    emissive: atlasRows => `#include <emissivemap_fragment>
           {
             bool isBlankTile = vKazanUv.x < 0.25 && vKazanUv.y > ${(1 - 1 / atlasRows).toFixed(6)};
             if (!isBlankTile) {
@@ -220,18 +138,7 @@ export function emitKazanKit(batches: CityBatches, route: NetworkRoute, low: boo
               totalEmissiveRadiance += diffuseColor.rgb * (0.22 + ng * 0.74) * mask;
             }
           }`,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.06, 0.98);',
-        )
-        .replace(
-          '#include <metalnessmap_fragment>',
-          '#include <metalnessmap_fragment>\nmetalnessFactor = vPbr.y;',
-        )
-        .replace(
-          '#include <lights_fragment_end>',
-          `#include <lights_fragment_end>
+    lights: () => `#include <lights_fragment_end>
           {
             float ng = clamp(uNightGlow, 0.0, 1.0);
             vec3 wn = normalize(vKazanWorldNorm);
@@ -255,18 +162,7 @@ export function emitKazanKit(batches: CityBatches, route: NetworkRoute, low: boo
               reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor * 0.65) * twilightFill * (0.45 + 0.82 * duskKey) * (0.28 + 0.72 * ng);
             }
           }`,
-        );
-  };
-
-  // Custom Mesh #2: Batched Harbour steelworks & quarry hero structures
-  const structMesh = new THREE.Mesh(data.geometry, structMat);
-  structMesh.name = 'kazan-structures';
-  structMesh.userData.disposeMaterial = true;
-  structMesh.castShadow = !low;
-  structMesh.receiveShadow = true;
-  structMesh.onBeforeRender = () => {
-    kazanUniforms.uNightGlow.value = RENDER.nightGlow;
-  };
+  });
   batches.customMeshes.push(structMesh);
 
   // Custom Mesh #3: Molten Slag Canal & East Harbour Basin water

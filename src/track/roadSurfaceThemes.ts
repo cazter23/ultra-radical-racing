@@ -3,7 +3,15 @@
 // Browser-only (uses DOM canvas textures & Three.js). Strictly uses fillRect/beginPath/moveTo/lineTo/stroke
 // so headless tests using testTrack.test.ts's minimal 2D canvas stub pass cleanly.
 import * as THREE from 'three';
+import {
+  CIRCUIT_VISUAL_THEMES,
+  getCircuitVisualTheme,
+  type MarkingThemeSpec,
+  type WetSurfaceSpec,
+} from './circuitVisualThemes';
 import type { EdgeSurfaceOverlay, RoadSurfaceTheme } from './route';
+
+export type { MarkingThemeSpec, WetSurfaceSpec };
 
 function seeded(seed: number) {
   let a = seed >>> 0;
@@ -16,81 +24,16 @@ function seeded(seed: number) {
   };
 }
 
-export interface WetSurfaceSpec {
-  readonly colA: readonly [number, number, number];
-  readonly colB: readonly [number, number, number];
-  readonly colC: readonly [number, number, number];
-  readonly neonScale: number;
-  readonly puddleRough: number;
-  readonly dampDarken: number;
-}
-
-/** Per-circuit wet-road shader reflection palettes & puddle roughness floors. */
+/** Per-circuit wet-road shader reflection palettes & puddle roughness floors (sourced from circuitVisualThemes.ts). */
 export const WET_SURFACE_SPECS: Readonly<Record<RoadSurfaceTheme, WetSurfaceSpec>> = {
-  cyber: {
-    colA: [0.02, 0.72, 0.95],
-    colB: [0.95, 0.14, 0.48],
-    colC: [0.98, 0.56, 0.16],
-    neonScale: 1.0,
-    puddleRough: 0.06,
-    dampDarken: 0.54,
-  },
-  touge: {
-    colA: [0.95, 0.58, 0.22],
-    colB: [0.36, 0.58, 0.85],
-    colC: [0.85, 0.34, 0.24],
-    neonScale: 0.48,
-    puddleRough: 0.18,
-    dampDarken: 0.62,
-  },
-  harbour: {
-    colA: [0.84, 0.88, 0.94],
-    colB: [0.92, 0.74, 0.44],
-    colC: [0.48, 0.66, 0.82],
-    neonScale: 0.14,
-    puddleRough: 0.24,
-    dampDarken: 0.72,
-  },
-  dam: {
-    colA: [0.96, 0.60, 0.22],
-    colB: [0.42, 0.62, 0.84],
-    colC: [0.72, 0.56, 0.36],
-    neonScale: 0.42,
-    puddleRough: 0.14,
-    dampDarken: 0.60,
-  },
-  metro: {
-    colA: [0.98, 0.74, 0.26],
-    colB: [0.76, 0.86, 0.98],
-    colC: [0.95, 0.48, 0.20],
-    neonScale: 0.58,
-    puddleRough: 0.10,
-    dampDarken: 0.58,
-  },
-  wangan: {
-    colA: [0.98, 0.68, 0.24],
-    colB: [0.82, 0.90, 1.0],
-    colC: [0.46, 0.36, 0.92],
-    neonScale: 0.62,
-    puddleRough: 0.09,
-    dampDarken: 0.56,
-  },
-  heritage: {
-    colA: [0.92, 0.84, 0.70],
-    colB: [0.68, 0.78, 0.88],
-    colC: [0.86, 0.58, 0.36],
-    neonScale: 0.08,
-    puddleRough: 0.26,
-    dampDarken: 0.76,
-  },
-  industrial: {
-    colA: [1.0, 0.42, 0.10],
-    colB: [0.96, 0.64, 0.20],
-    colC: [0.36, 0.44, 0.54],
-    neonScale: 0.68,
-    puddleRough: 0.11,
-    dampDarken: 0.56,
-  },
+  cyber: CIRCUIT_VISUAL_THEMES.cyber.wet,
+  touge: CIRCUIT_VISUAL_THEMES.touge.wet,
+  harbour: CIRCUIT_VISUAL_THEMES.harbour.wet,
+  dam: CIRCUIT_VISUAL_THEMES.dam.wet,
+  metro: CIRCUIT_VISUAL_THEMES.metro.wet,
+  wangan: CIRCUIT_VISUAL_THEMES.wangan.wet,
+  heritage: CIRCUIT_VISUAL_THEMES.heritage.wet,
+  industrial: CIRCUIT_VISUAL_THEMES.industrial.wet,
 };
 
 function makeRepeatTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
@@ -107,21 +50,12 @@ export function createThemedRoadTexture(theme: RoadSurfaceTheme = 'cyber'): THRE
   c.width = c.height = 512;
   const g = c.getContext('2d')!;
 
-  const seedMap: Record<RoadSurfaceTheme, number> = {
-    cyber: 20261206,
-    touge: 20261212,
-    harbour: 20261218,
-    dam: 20261224,
-    metro: 20261230,
-    wangan: 20261236,
-    heritage: 20261242,
-    industrial: 20261248,
-  };
-  const rnd = seeded(seedMap[theme]);
+  const vt = getCircuitVisualTheme(theme);
+  const rnd = seeded(vt.roadTexSeed);
 
   if (theme === 'harbour') {
     // Sunlit pale precast concrete-aggregate highway slabs + 6 m transverse panel seams & freight tyre paths
-    g.fillStyle = '#6c7178';
+    g.fillStyle = vt.roadBaseHex;
     g.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 16000; i++) {
       const v = 92 + Math.floor(rnd() * 30);
@@ -147,7 +81,7 @@ export function createThemedRoadTexture(theme: RoadSurfaceTheme = 'cyber'): THRE
 
   if (theme === 'touge') {
     // Coarse dark mountain tarmac with granite grit, damp rainwater runoff streaks & mossy shoulder edge
-    g.fillStyle = '#41454b';
+    g.fillStyle = vt.roadBaseHex;
     g.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 20000; i++) {
       const v = 50 + Math.floor(rnd() * 34);
@@ -177,7 +111,7 @@ export function createThemedRoadTexture(theme: RoadSurfaceTheme = 'cyber'): THRE
 
   if (theme === 'dam') {
     // Weathered damp slate-grey hydro mountain tarmac with longitudinal rainwater wash bands
-    g.fillStyle = '#4b5159';
+    g.fillStyle = vt.roadBaseHex;
     g.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 17000; i++) {
       const v = 64 + Math.floor(rnd() * 28);
@@ -199,7 +133,7 @@ export function createThemedRoadTexture(theme: RoadSurfaceTheme = 'cyber'): THRE
 
   if (theme === 'metro') {
     // Smooth warm-charcoal metropolitan avenue asphalt with crisp utility trench seams
-    g.fillStyle = '#4b4c52';
+    g.fillStyle = vt.roadBaseHex;
     g.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 15000; i++) {
       const v = 64 + Math.floor(rnd() * 22);
@@ -225,7 +159,7 @@ export function createThemedRoadTexture(theme: RoadSurfaceTheme = 'cyber'): THRE
 
   if (theme === 'wangan') {
     // Sleek dark high-speed Shuto expressway asphalt with smooth longitudinal rolling bands
-    g.fillStyle = '#3f434a';
+    g.fillStyle = vt.roadBaseHex;
     g.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 14000; i++) {
       const v = 54 + Math.floor(rnd() * 18);
@@ -246,7 +180,7 @@ export function createThemedRoadTexture(theme: RoadSurfaceTheme = 'cyber'): THRE
 
   if (theme === 'heritage') {
     // Sunlit warm stone-grey aged Old-Town tarmac with warm sandstone aggregate & stone-edge gutter fade
-    g.fillStyle = '#605c54';
+    g.fillStyle = vt.roadBaseHex;
     g.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 18000; i++) {
       const v = 82 + Math.floor(rnd() * 30);
@@ -269,7 +203,7 @@ export function createThemedRoadTexture(theme: RoadSurfaceTheme = 'cyber'): THRE
 
   if (theme === 'industrial') {
     // Dark basalt-grit foundry tarmac dusted with iron-ore ochre near shoulders & heavy oil/slag marks
-    g.fillStyle = '#3b3a3d';
+    g.fillStyle = vt.roadBaseHex;
     g.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 20000; i++) {
       const v = 46 + Math.floor(rnd() * 28);
@@ -299,7 +233,7 @@ export function createThemedRoadTexture(theme: RoadSurfaceTheme = 'cyber'): THRE
   }
 
   // 'cyber': default sunlit neutral charcoal-slate metropolitan asphalt (matches original baseline)
-  g.fillStyle = '#4e5057';
+  g.fillStyle = vt.roadBaseHex;
   g.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 18000; i++) {
     const v = 66 + Math.floor(rnd() * 24);
@@ -649,98 +583,14 @@ export const OVERLAY_MATERIAL_PROPS: Readonly<Record<EdgeSurfaceOverlay, { rough
   expansionJoints: { roughness: 0.42, metalness: 0.58 },
 };
 
-export interface MarkingThemeSpec {
-  readonly leftEdgeHex: number;
-  readonly rightEdgeHex: number;
-  readonly dashPeriod: number;
-  readonly dashFill: number;
-  readonly brightnessScale: number;
-  readonly centerDoubleAmber: boolean;
-  readonly jumpAccentHex: number;
-  /** Pair of [primaryHex, secondaryHex] for recessed cat's-eye road studs, or null when omitted. */
-  readonly catEyeColors: readonly [number, number] | null;
-}
-
-/** Per-circuit road paint language, dash cadence, jump-chevron colour, and cat's-eye stud palette. */
+/** Per-circuit road paint language, dash cadence, jump-chevron colour, and cat's-eye stud palette (sourced from circuitVisualThemes.ts). */
 export const MARKING_THEME_SPECS: Readonly<Record<RoadSurfaceTheme, MarkingThemeSpec>> = {
-  cyber: {
-    leftEdgeHex: 0xf5c038,
-    rightEdgeHex: 0xf2f6fb,
-    dashPeriod: 9.0,
-    dashFill: 0.5,
-    brightnessScale: 1.0,
-    centerDoubleAmber: false,
-    jumpAccentHex: 0x00e8ff,
-    catEyeColors: [0x00e8ff, 0xf2f7ff],
-  },
-  touge: {
-    leftEdgeHex: 0xffae22,
-    rightEdgeHex: 0xf2f6fb,
-    dashPeriod: 8.0,
-    dashFill: 0.46,
-    brightnessScale: 0.96,
-    centerDoubleAmber: true,
-    jumpAccentHex: 0xff4c3b,
-    catEyeColors: [0xffb430, 0xff4238],
-  },
-  harbour: {
-    leftEdgeHex: 0xf5a623,
-    rightEdgeHex: 0xf2f6fb,
-    dashPeriod: 9.0,
-    dashFill: 0.5,
-    brightnessScale: 0.96,
-    centerDoubleAmber: false,
-    jumpAccentHex: 0xf5a623,
-    catEyeColors: null,
-  },
-  dam: {
-    leftEdgeHex: 0xe8b434,
-    rightEdgeHex: 0xe4e8ee,
-    dashPeriod: 9.0,
-    dashFill: 0.48,
-    brightnessScale: 0.92,
-    centerDoubleAmber: false,
-    jumpAccentHex: 0xffaa30,
-    catEyeColors: [0xffb038, 0xeef4ff],
-  },
-  metro: {
-    leftEdgeHex: 0xf2b824,
-    rightEdgeHex: 0xf4f8fc,
-    dashPeriod: 8.0,
-    dashFill: 0.5,
-    brightnessScale: 1.0,
-    centerDoubleAmber: false,
-    jumpAccentHex: 0xf2b824,
-    catEyeColors: null,
-  },
-  wangan: {
-    leftEdgeHex: 0xf5c038,
-    rightEdgeHex: 0xf4f8fc,
-    dashPeriod: 12.0,
-    dashFill: 0.45,
-    brightnessScale: 1.0,
-    centerDoubleAmber: false,
-    jumpAccentHex: 0xffbe46,
-    catEyeColors: [0xf4f8ff, 0xffc048],
-  },
-  heritage: {
-    leftEdgeHex: 0xe4dfd2,
-    rightEdgeHex: 0xe4dfd2,
-    dashPeriod: 7.5,
-    dashFill: 0.42,
-    brightnessScale: 0.88,
-    centerDoubleAmber: false,
-    jumpAccentHex: 0xd86048,
-    catEyeColors: null,
-  },
-  industrial: {
-    leftEdgeHex: 0xe87828,
-    rightEdgeHex: 0xe8a034,
-    dashPeriod: 9.0,
-    dashFill: 0.46,
-    brightnessScale: 0.94,
-    centerDoubleAmber: false,
-    jumpAccentHex: 0xff7e24,
-    catEyeColors: [0xff7e24, 0xffbe32],
-  },
+  cyber: CIRCUIT_VISUAL_THEMES.cyber.marking,
+  touge: CIRCUIT_VISUAL_THEMES.touge.marking,
+  harbour: CIRCUIT_VISUAL_THEMES.harbour.marking,
+  dam: CIRCUIT_VISUAL_THEMES.dam.marking,
+  metro: CIRCUIT_VISUAL_THEMES.metro.marking,
+  wangan: CIRCUIT_VISUAL_THEMES.wangan.marking,
+  heritage: CIRCUIT_VISUAL_THEMES.heritage.marking,
+  industrial: CIRCUIT_VISUAL_THEMES.industrial.marking,
 };

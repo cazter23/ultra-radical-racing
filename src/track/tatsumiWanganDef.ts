@@ -5,8 +5,9 @@
 // Coordinates: Y up, North = -Z, East = +X. All profiles are one-way (`direction: 1`) with `bank: 0`.
 import type {
   JunctionDefinition, NetworkEdgeDefinition, NetworkRouteDefinition,
-  PlanSegment, RoadProfile, VerticalSegment, XZ,
+  RoadProfile, VerticalSegment,
 } from './route';
+import { addArc, buildTrenchCutout, chainPlan, DEG, verticalDip, verticalTransition, type Cursor, type PlanStep } from './routeBuilder';
 
 const barrier = (offset: number) => ({ offset, height: 4, thickness: 3 });
 
@@ -72,163 +73,6 @@ const PROFILES: Record<string, RoadProfile> = {
     leftBarrier: barrier(-9.15), rightBarrier: barrier(9.15),
   },
 };
-
-// ---- Analytical 2D & vertical chain helpers (exact < 1e-12 m loop closure) ----
-
-interface Cursor { x: number; z: number; psi: number }
-type PlanStep = { kind: 'line'; len: number } | { kind: 'arc'; radius: number; dPsi: number };
-
-function addLine(cur: Cursor, len: number): { seg: PlanSegment; end: Cursor } {
-  const nx = cur.x + len * Math.cos(cur.psi);
-  const nz = cur.z + len * Math.sin(cur.psi);
-  return {
-    seg: { kind: 'line', from: [cur.x, cur.z], to: [nx, nz] },
-    end: { x: nx, z: nz, psi: cur.psi },
-  };
-}
-
-/** `dPsi > 0` turns RIGHT (clockwise in heading), `dPsi < 0` turns LEFT. */
-function addArc(cur: Cursor, radius: number, dPsi: number): { seg: PlanSegment; end: Cursor } {
-  const sign = dPsi >= 0 ? 1 : -1;
-  const startAngle = cur.psi - sign * (Math.PI / 2);
-  const cx = cur.x - radius * Math.cos(startAngle);
-  const cz = cur.z - radius * Math.sin(startAngle);
-  const endAngle = startAngle + dPsi;
-  return {
-    seg: { kind: 'arc', center: [cx, cz], radius, startAngle, sweep: dPsi },
-    end: {
-      x: cx + radius * Math.cos(endAngle),
-      z: cz + radius * Math.sin(endAngle),
-      psi: cur.psi + dPsi,
-    },
-  };
-}
-
-function chainPlan(start: Cursor, steps: readonly PlanStep[]) {
-  const plan: PlanSegment[] = [];
-  let cur = start;
-  let planLen = 0;
-  for (const st of steps) {
-    if (st.kind === 'line') {
-      const r = addLine(cur, st.len);
-      plan.push(r.seg);
-      cur = r.end;
-      planLen += st.len;
-    } else {
-      const r = addArc(cur, st.radius, st.dPsi);
-      plan.push(r.seg);
-      cur = r.end;
-      planLen += st.radius * Math.abs(st.dPsi);
-    }
-  }
-  return { plan, end: cur, planLen };
-}
-
-/** Computes a smooth S-grade transition between two level elevations at zero endpoint grades. */
-function verticalTransition(
-  len: number,
-  dy: number,
-  gradeMag: number,
-  sagR: number,
-  crestR: number,
-  leadFlat = 0,
-): VerticalSegment[] {
-  const sign = dy >= 0 ? 1 : -1;
-  const g = sign * Math.abs(gradeMag);
-  const rFirst = sign > 0 ? sagR : crestR;
-  const rSecond = sign > 0 ? crestR : sagR;
-  const lFirst = rFirst * Math.abs(g);
-  const lSecond = rSecond * Math.abs(g);
-  const dyCurves = 0.5 * g * (lFirst + lSecond);
-  const lMid = (dy - dyCurves) / g;
-  const trailFlat = len - leadFlat - lFirst - lMid - lSecond;
-  if (lMid < -1e-6 || trailFlat < -1e-6) {
-    throw new Error(`Invalid verticalTransition: lMid=${lMid.toFixed(3)}, trailFlat=${trailFlat.toFixed(3)}`);
-  }
-  const segs: VerticalSegment[] = [];
-  if (leadFlat > 1e-6) segs.push({ kind: 'grade', length: leadFlat, grade: 0 });
-  segs.push({ kind: 'curve', radius: rFirst, fromGrade: 0, toGrade: g });
-  if (lMid > 1e-6) segs.push({ kind: 'grade', length: lMid, grade: g });
-  segs.push({ kind: 'curve', radius: rSecond, fromGrade: g, toGrade: 0 });
-  if (trailFlat > 1e-6) segs.push({ kind: 'grade', length: trailFlat, grade: 0 });
-  return segs;
-}
-
-/** Symmetric 0 -> peakY -> 0 vertical dip or rise with zero endpoint grades. */
-function verticalDip(
-  totalLen: number,
-  peakY: number,
-  gradeMag: number,
-  sagR: number,
-  crestR: number,
-  leadFlat = 4,
-): VerticalSegment[] {
-  const sign = peakY >= 0 ? 1 : -1;
-  const g = sign * Math.abs(gradeMag);
-  const r1 = sign > 0 ? sagR : crestR;
-  const r2 = sign > 0 ? crestR : sagR;
-  const l1 = r1 * Math.abs(g);
-  const l2 = r2 * Math.abs(g);
-  const lMid = (peakY - 0.5 * g * (l1 + l2)) / g;
-  const rampLen = l1 + lMid + l2;
-  const midFlat = totalLen - 2 * leadFlat - 2 * rampLen;
-  if (lMid < -1e-6 || midFlat < -1e-6) {
-    throw new Error(`Invalid verticalDip: lMid=${lMid.toFixed(3)}, midFlat=${midFlat.toFixed(3)}`);
-  }
-  const segs: VerticalSegment[] = [];
-  if (leadFlat > 1e-6) segs.push({ kind: 'grade', length: leadFlat, grade: 0 });
-  segs.push({ kind: 'curve', radius: r1, fromGrade: 0, toGrade: g });
-  if (lMid > 1e-6) segs.push({ kind: 'grade', length: lMid, grade: g });
-  segs.push({ kind: 'curve', radius: r2, fromGrade: g, toGrade: 0 });
-  if (midFlat > 1e-6) segs.push({ kind: 'grade', length: midFlat, grade: 0 });
-  segs.push({ kind: 'curve', radius: r2, fromGrade: 0, toGrade: -g });
-  if (lMid > 1e-6) segs.push({ kind: 'grade', length: lMid, grade: -g });
-  segs.push({ kind: 'curve', radius: r1, fromGrade: -g, toGrade: 0 });
-  if (leadFlat > 1e-6) segs.push({ kind: 'grade', length: leadFlat, grade: 0 });
-  return segs;
-}
-
-/** Builds a clean floor-cutout polygon wrapping the depressed immersed-tube corridor (y < 0). */
-function buildCorridorCutout(
-  start: Cursor,
-  steps: readonly PlanStep[],
-  trimStart: number,
-  trimEnd: number,
-  leftW: number,
-  rightW = leftW,
-): XZ[] {
-  const left: XZ[] = [];
-  const right: XZ[] = [];
-  let cur = start;
-  let acc = 0;
-  const totalLen = steps.reduce((a, st) => a + (st.kind === 'line' ? st.len : st.radius * Math.abs(st.dPsi)), 0);
-  const uMin = trimStart;
-  const uMax = totalLen - trimEnd;
-  const pushPt = (p: Cursor) => {
-    const rx = -Math.sin(p.psi);
-    const rz = Math.cos(p.psi);
-    left.push([p.x - rx * leftW, p.z - rz * leftW]);
-    right.push([p.x + rx * rightW, p.z + rz * rightW]);
-  };
-  for (const st of steps) {
-    const segLen = st.kind === 'line' ? st.len : st.radius * Math.abs(st.dPsi);
-    const n = Math.max(2, Math.ceil(segLen / 10));
-    for (let k = 0; k <= n; k++) {
-      const u = acc + (segLen * k) / n;
-      if (u < uMin - 1e-6 || u > uMax + 1e-6) continue;
-      const frac = k / n;
-      const sub = st.kind === 'line'
-        ? addLine(cur, st.len * frac).end
-        : addArc(cur, st.radius, st.dPsi * frac).end;
-      pushPt(sub);
-    }
-    cur = st.kind === 'line' ? addLine(cur, st.len).end : addArc(cur, st.radius, st.dPsi).end;
-    acc += segLen;
-  }
-  return [...left, ...right.reverse()];
-}
-
-const DEG = Math.PI / 180;
 
 function buildTatsumiWanganTrack(): NetworkRouteDefinition {
   const edges: NetworkEdgeDefinition[] = [];
@@ -405,6 +249,7 @@ function buildTatsumiWanganTrack(): NetworkRouteDefinition {
       { u: s4.planLen, profile: 'splitMouth17' },
     ],
     district: 'industrial',
+    accentMarking: 'etcApproach',
     plan: s4.plan,
     vertical: { startY: 0, segments: [] },
   });
@@ -477,6 +322,7 @@ function buildTatsumiWanganTrack(): NetworkRouteDefinition {
       id: 'tollExpress',
       profile: 'tollExpress11',
       district: 'commercial',
+      accentMarking: 'etcToll',
       plan: toll.plan,
       vertical: { startY: 0, segments: [] },
     },
@@ -508,6 +354,7 @@ function buildTatsumiWanganTrack(): NetworkRouteDefinition {
       id: 'paBypass',
       profile: 'paBypass14',
       district: 'commercial',
+      accentMarking: 'etcBypass',
       plan: pa.plan,
       vertical: { startY: 0, segments: [] },
     },
@@ -595,7 +442,7 @@ function buildTatsumiWanganTrack(): NetworkRouteDefinition {
 
   // Clean floor-cutout polygon wrapping the depressed S3 immersed bay tube corridor (y < 0).
   // Trims 10 m inside each level approach so the y = 0 ground plane meets the portal headwalls cleanly.
-  const groundCutouts = [buildCorridorCutout(s2.end, s3Steps, 10, 10, 11.2, 11.2)];
+  const groundCutouts = [buildTrenchCutout(s2.end, s3Steps, 10, 10, 11.2, 11.2, 10)];
 
   return {
     startS: 105,

@@ -6,7 +6,7 @@
 // Visual only, Node-safe, baked into shared Minato Harbour mesh + CityBatches.
 import { emitMinatoLogistics } from './minatoLogistics';
 import type { NetworkRoute } from '../../track/NetworkRoute';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
 import type { Harbour } from '../harbourArt';

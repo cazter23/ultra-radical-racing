@@ -5,7 +5,7 @@ import { presentationSpeed } from '../../car/drivetrain';
 import { DRIVETRAIN } from '../../car/drivetrainConfig';
 import type { GameBus } from '../events';
 import { FX } from '../fx';
-import { HUD, RACE, type SpeedUnit } from '../raceConfig';
+import { HUD, type SpeedUnit } from '../raceConfig';
 import { trackDefForRoute } from '../../tracks/registry';
 import type { System } from '../system';
 import type { World } from '../world';
@@ -66,6 +66,8 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
   const root = document.createElement('div');
   root.id = ROOT_ID;
   if ('definition' in world.track && world.track.definition.startArea) root.classList.add('rh-festival');
+  const initTotalLaps = world.race?.totalLaps ?? null;
+  const initLapText = initTotalLaps === null ? '1' : `1 / ${initTotalLaps}`;
   root.innerHTML = `
     <div class="rh-top-left">
       <div class="rh-pos" id="rh-pos">
@@ -81,7 +83,7 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
 
     <div class="rh-top-right">
       <span class="rh-micro">LAP</span>
-      <span class="rh-lap-val" id="rh-lap">1 / ${Math.max(1, Math.round(RACE.laps))}</span>
+      <span class="rh-lap-val" id="rh-lap">${initLapText}</span>
       <span class="rh-lap-clock" id="rh-lap-time">0:00.00</span>
       <span class="rh-best-wrap rh-best-empty" id="rh-best-wrap" hidden><span class="rh-micro">BEST</span><span class="rh-best-val" id="rh-best-time">--:--.--</span></span>
     </div>
@@ -190,10 +192,10 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
       if (delta) feed.show('best', 'NEW BEST', `−${(delta / 100).toFixed(2)} S`);
       if (lapClean && !delta) feed.show('clean', 'CLEAN LAP', '');
       lapClean = true;
-      const totalLaps = Math.max(1, Math.round(RACE.laps));
-      if (lap >= totalLaps) return;
+      const totalLaps = world.race?.totalLaps ?? null;
+      if (totalLaps !== null && lap >= totalLaps) return;
       const nextLap = lap + 1;
-      const isFinal = nextLap === totalLaps;
+      const isFinal = totalLaps !== null && nextLap === totalLaps;
       const label = isFinal ? 'FINAL LAP' : `LAP ${nextLap}`;
       const sub = `LAP ${lap} · ${formatTime(lapTime)}`;
       showBanner(isFinal ? 'final' : 'lap', label, sub, LAP_FLASH_DURATION, LAP_FLASH_FADE);
@@ -325,11 +327,11 @@ export function raceHudSystem(world: World<Car>, bus: GameBus): System {
       lastTotal = world.cars.length;
       posTotalEl.textContent = `/${lastTotal}`;
     }
-    const totalLaps = Math.max(1, Math.round(RACE.laps));
-    const lapKey = st.lap * 1000 + totalLaps;
+    const totalLaps = race.totalLaps;
+    const lapKey = st.lap * 1000 + (totalLaps ?? 0);
     if (lapKey !== lastLap) {
       lastLap = lapKey;
-      lapEl.textContent = `${st.lap} / ${totalLaps}`;
+      lapEl.textContent = totalLaps === null ? String(st.lap) : `${st.lap} / ${totalLaps}`;
     }
 
     let completedSum = 0;

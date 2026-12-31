@@ -4,7 +4,7 @@ import { CAMERA } from '../src/camera/cameraConfig';
 import { EventBus, type GameEvents } from '../src/game/events';
 import { FX } from '../src/game/fx';
 import { HUD } from '../src/game/raceConfig';
-import { convertSpeed } from '../src/game/systems/raceHud';
+import { convertSpeed } from '../src/game/systems/raceHudFormat';
 import { rumbleSystem, stopRumble } from '../src/game/systems/rumble';
 import type { World } from '../src/game/world';
 import { GAMEPAD_BUTTON, mapGamepad } from '../src/input/gamepad';
@@ -17,11 +17,11 @@ import { DRIVING_FX } from '../src/render/fx/drivingFxConfig';
 import { MOTION_BLUR, RENDER } from '../src/render/renderConfig';
 import { LOOK_PRESET_IDS } from '../src/render/lookPresets';
 import { TRACKS } from '../src/tracks/registry';
-import { createKbdNavTracker, isOpaqueMenuScreen, launchesRace, persistedSettings } from '../src/ui/app';
-import { cachedLayout, circuitPrintSvg, layout } from '../src/ui/circuit';
+import { createKbdNavTracker, launchesRace, persistedSettings } from '../src/ui/app';
+import { cachedLayout, circuitPrintSvg, layout, loading } from '../src/ui/circuit';
 import { edition, panorama } from '../src/ui/courseArt';
 import { MODE_UI_PLUGINS, createModeFrameSystems, getModeUiPlugin } from '../src/ui/modeUi';
-import { resolveResultsSummary } from '../src/ui/screens';
+import { mainMenu, pause, resolveResultsSummary, settings, title } from '../src/ui/screens';
 import { buildRoomInviteUrl, closeActiveRelay, getActiveRelay, launchOnlineRace, normalizeRoomCode, roomCodeFromSearch } from '../src/ui/screens/mpLobby';
 import { setRelay } from '../src/ui/screens/mpSession';
 import {
@@ -33,8 +33,11 @@ import {
   riskDeltaForOption,
 } from '../src/meta/economy';
 import { applyFairPlayLoadout, carSpecSummary, connectedGamepadIndices, paintHex } from '../src/ui/screens/mpWidgets';
+import { splitCarNameBadge, splitSetup } from '../src/ui/screens/splitSetup';
 import { getSplitSetupDraft, resetSplitSetupDraft } from '../src/ui/screens/splitSetup';
 import { DEFAULT_CAR } from '../src/car/cars';
+import { CUSTOM_SLOTS, TUNE_SLOTS } from '../src/car/customization';
+import { TUNE_SLOTS as ECONOMY_TUNE_SLOTS } from '../src/meta/economy';
 import { garageBuildSummary, garageTelemetry, liveryUsesAccent } from '../src/ui/setup';
 import { wrap } from '../src/ui/widgets';
 
@@ -398,6 +401,22 @@ it('equalizes performance tunes in Stock Equal mode while preserving cosmetics a
   expect(garage.slots.engine).toBe('engine:radical');
   expect(garage.slots.turbo).toBe('turbo:pro');
 
+  expect(ECONOMY_TUNE_SLOTS).toBe(TUNE_SLOTS);
+  const allTuned: { carId: string; slots: Record<string, string> } = {
+    carId: 'shinkai-rs',
+    slots: { ...tunedLoadout.slots, paint: 'paint:bay-blue' },
+  };
+  for (const key of TUNE_SLOTS) {
+    allTuned.slots[key] = `${key}:radical`;
+    expect(CUSTOM_SLOTS[key].default).toBe(`${key}:stock`);
+  }
+  const stockAll = applyFairPlayLoadout(allTuned, true);
+  const garageAll = applyFairPlayLoadout(allTuned, false);
+  for (const key of TUNE_SLOTS) {
+    expect(stockAll.slots[key]).toBe(CUSTOM_SLOTS[key].default);
+    expect(garageAll.slots[key]).toBe(`${key}:radical`);
+  }
+
   const stockSpec = carSpecSummary(tunedLoadout, true);
   const tunedSpec = carSpecSummary(tunedLoadout, false);
   expect(stockSpec.className).toBe('Street');
@@ -407,6 +426,13 @@ it('equalizes performance tunes in Stock Equal mode while preserving cosmetics a
   expect(tunedSpec.tuned).toBe(true);
   expect(tunedSpec.ratings.speed).toBeGreaterThan(stockSpec.ratings.speed);
   expect(connectedGamepadIndices()).toEqual([]);
+
+  // Single-word, hyphenated, two-word, and 3+ word car names split cleanly for splitscreen badges
+  expect(splitCarNameBadge('Kitsune')).toEqual({ prefix: 'Kitsune', badge: null });
+  expect(splitCarNameBadge('Helios-9')).toEqual({ prefix: 'Helios-9', badge: null });
+  expect(splitCarNameBadge('Koru Spec-V')).toEqual({ prefix: 'Koru', badge: 'Spec-V' });
+  expect(splitCarNameBadge('Aomi Shinkai RS')).toEqual({ prefix: 'Aomi Shinkai', badge: 'RS' });
+  expect(splitCarNameBadge('  Sirocco  ')).toEqual({ prefix: 'Sirocco', badge: null });
 
   // Online launch enforces Stock Equal by default unless stockFairPlay is false
   const sent: { setup: { entrants: { driver: unknown; loadout?: { slots: Record<string, string> } }[] } }[] = [];
@@ -502,20 +528,15 @@ it('computes pre-race podium purses, inline risk deltas, race duration strings, 
   expect(paintHex('paint:missing')).toBe('#8899aa');
 });
 
-it('identifies opaque 2D menu screens that pause showroom rendering and caches track length in layout', () => {
-  expect(isOpaqueMenuScreen('destination')).toBe(true);
-  expect(isOpaqueMenuScreen('destination local-grid')).toBe(true);
-  expect(isOpaqueMenuScreen('battle assemble')).toBe(true);
-  expect(isOpaqueMenuScreen('battle faceoff')).toBe(true);
-  expect(isOpaqueMenuScreen('poster')).toBe(true);
-  expect(isOpaqueMenuScreen('title')).toBe(false);
-  expect(isOpaqueMenuScreen('home')).toBe(false);
-  expect(isOpaqueMenuScreen('picker')).toBe(false);
-  expect(isOpaqueMenuScreen('board pre-race solo-options')).toBe(false);
-  expect(isOpaqueMenuScreen('solo-options')).toBe(false);
-  expect(isOpaqueMenuScreen('board settings')).toBe(false);
-
+it('declares opaque 2D menu screens via screen.opaque and caches track length in layout', () => {
   const def = TRACKS.find((t) => t.id === 'c1-shinkai-bay')!;
+  expect(loading(def, { trackId: def.id, mode: 'race', laps: 3, entrants: [] }).opaque).toBe(true);
+  expect(splitSetup().opaque).toBe(true);
+  expect(Boolean(title().opaque)).toBe(false);
+  expect(Boolean(mainMenu().opaque)).toBe(false);
+  expect(Boolean(pause().opaque)).toBe(false);
+  expect(Boolean(settings().opaque)).toBe(false);
+
   const built = layout(def);
   expect(cachedLayout(def)).toBe(built);
   expect(built.length).toBeGreaterThan(2000);

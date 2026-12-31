@@ -1,6 +1,7 @@
 @import '../game/systems/raceHud.css';
 @import './shellBase.css';
 @import './garage.css';
+@import './garageWorkshop.css';
 @import './results.css';
 @import './multiplayer.css';
 @import './soloSetup.css';

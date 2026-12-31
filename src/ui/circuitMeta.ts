@@ -447,3 +447,7 @@ export const CIRCUIT_UI_META: Readonly<Record<string, CircuitUiMeta>> = {
 export function getCircuitUiMeta(trackId: string): CircuitUiMeta | undefined {
   return Object.hasOwn(CIRCUIT_UI_META, trackId) ? CIRCUIT_UI_META[trackId] : undefined;
 }
+
+export function landscape(id: string, look: LookPresetId) {
+  return getCircuitUiMeta(id)?.landscapeSvg(look) ?? '';
+}

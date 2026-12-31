@@ -7,7 +7,7 @@ import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { createSection } from '../src/track/route';
 import { YOTSUBA_METRO_TRACK } from '../src/track/yotsubaMetroDef';
-import { getTrackDef } from '../src/tracks/registry';
+import { assertStandardRouteInvariants } from './circuitTestHelpers';
 
 const DT = 1 / 120;
 const route = new NetworkRoute(YOTSUBA_METRO_TRACK);
@@ -63,27 +63,26 @@ function runHairpin(startS: number, endS: number, startLat: number, useDrift: bo
 
 describe('C5 Milestone 1: Yotsuba Metro Circuit route, stacked split and physics gate', () => {
   it('validates registry metadata, -6..+8 m elevation, 10 balanced corners, seams, clearances, stacked headroom and crests', () => {
-    const def = getTrackDef('c5-yotsuba-metro');
-    expect(def.selectable).toBe(true);
-    expect(def.biome).toBe('neoTokyo');
-    expect(def.defaultLook).toBe('goldenHour');
-    expect(def.defaultLaps).toBe(4);
-    expect(def.rivalPace).toBe('competitive');
-    expect(def.crewLiveries).toBe(true);
-    expect(YOTSUBA_METRO_TRACK.guessedGantries).toBe(false);
-
-    for (const p of Object.values(YOTSUBA_METRO_TRACK.profiles)) {
-      expect(p.bank).toBe(0);
-      expect(p.lanes.every(l => l.direction === 1)).toBe(true);
-    }
-
-    expect(route.length).toBeGreaterThanOrEqual(2210);
-    expect(route.length).toBeLessThanOrEqual(2290);
-    expect(route.validation.maxSeamGap).toBeLessThanOrEqual(0.001);
-    expect(route.validation.maxSeamVerticalStep).toBeLessThanOrEqual(0.001);
-    expect(route.validation.minSurfaceClearance).toBeGreaterThanOrEqual(5.0);
-    expect(route.validation.minHeadroom).toBeGreaterThanOrEqual(3.0);
-    expect(route.validation.warnings).toHaveLength(0);
+    assertStandardRouteInvariants(route, {
+      trackId: 'c5-yotsuba-metro',
+      selectable: true,
+      biome: 'neoTokyo',
+      defaultLook: 'goldenHour',
+      defaultLaps: 4,
+      rivalPace: 'competitive',
+      crewLiveries: true,
+      guessedGantries: false,
+      lengthRange: [2210, 2290],
+      maxSeamGap: 0.001,
+      maxSeamVerticalStep: 0.001,
+      minSurfaceClearance: 5.0,
+      minHeadroom: 3.0,
+      assertProfilesOneWayLevel: true,
+      legalSplitCount: 1,
+      expectedJumpEdges: ['s4OverpassJump'],
+      minCrestLaunchFloor: 103,
+      minCrestRadius: 550,
+    });
 
     let minY = Infinity, maxY = -Infinity;
     for (const e of route.compiledEdges) {
@@ -113,11 +112,6 @@ describe('C5 Milestone 1: Yotsuba Metro Circuit route, stacked split and physics
     expect(pctL).toBeGreaterThanOrEqual(45);
     expect(pctL).toBeLessThanOrEqual(55);
 
-    for (const j of route.junctions) {
-      expect(j.internalViaEdgeIds).toHaveLength(2);
-    }
-    expect(route.legalSplits).toHaveLength(1);
-
     // Verify >= 7.5 m headroom where trenchLower and arcadeUpper footprints overlap in XZ.
     const trenchEdge = route.edgeById('trenchLower')!;
     const arcadeEdge = route.edgeById('arcadeUpper')!;
@@ -135,16 +129,6 @@ describe('C5 Milestone 1: Yotsuba Metro Circuit route, stacked split and physics
     }
     expect(overlapPairs).toBeGreaterThan(20);
     expect(minStackedHeadroom).toBeGreaterThanOrEqual(7.5);
-
-    const maxNitro = Math.max(...Object.values(CARS).map(c => c.stats.maxSpeed * c.stats.speedMult));
-    for (const crest of route.validation.crests) {
-      if (crest.flaggedJump) {
-        expect(crest.edgeId).toBe('s4OverpassJump');
-      } else {
-        expect(crest.radius).toBeGreaterThanOrEqual(550);
-        expect(crest.launchSpeed).toBeGreaterThan(Math.max(103, maxNitro));
-      }
-    }
   });
 
   it('disambiguates stacked split projection without cross-level snapping and resets cleanly on both legs', () => {

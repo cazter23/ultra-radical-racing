@@ -50,7 +50,7 @@ function fakeCar() {
 /** Run the camera system for 3 s of frames at 250+ km/h with hard acceleration and event kicks. */
 function run() {
   const car = fakeCar();
-  const world = { player: car } as unknown as World<Car>;
+  const world = { player: car, resetHooks: [] as (() => void)[] } as unknown as World<Car>;
   const bus = new EventBus<GameEvents>();
   const cam = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 7000);
   const { system, chase } = cameraSystem(world, bus, cam);
@@ -98,7 +98,7 @@ describe('camera effects', () => {
   it('kicks are ignored while off, even if the event fires', () => {
     FX.enabled = false;
     const car = fakeCar();
-    const world = { player: car } as unknown as World<Car>;
+    const world = { player: car, resetHooks: [] as (() => void)[] } as unknown as World<Car>;
     const bus = new EventBus<GameEvents>();
     const { chase } = cameraSystem(world, bus, new THREE.PerspectiveCamera());
     bus.emit('nitroStart', { car: car as unknown as CarEntity });
@@ -114,7 +114,7 @@ describe('camera effects', () => {
       car.phys.speed = car.phys.fwdSpeed = car.phys.vz = 30;
       car.phys.longAccel = 0;
       car.boostVis = 0;
-      const world = { player: car } as unknown as World<Car>;
+      const world = { player: car, resetHooks: [] as (() => void)[] } as unknown as World<Car>;
       const bus = new EventBus<GameEvents>();
       const cam = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 7000);
       const { system, chase } = cameraSystem(world, bus, cam);
@@ -145,7 +145,7 @@ describe('camera effects', () => {
   it('a hard landing shakes the camera even with FX off; a soft one does not', () => {
     FX.enabled = false;
     const car = fakeCar();
-    const world = { player: car } as unknown as World<Car>;
+    const world = { player: car, resetHooks: [] as (() => void)[] } as unknown as World<Car>;
     const bus = new EventBus<GameEvents>();
     const { chase } = cameraSystem(world, bus, new THREE.PerspectiveCamera());
     const shake = () => (chase as unknown as { shake: number }).shake;
@@ -153,6 +153,43 @@ describe('camera effects', () => {
     expect(shake()).toBe(0);
     bus.emit('landing', { car: car as unknown as CarEntity, impact: 10, airTime: 0.9 });
     expect(shake()).toBeCloseTo(10 / 25, 9);
+  });
+
+  it('registers on world.resetHooks to reset shake/kick/FOV and cleans up hook + bus listeners on dispose', () => {
+    FX.enabled = true;
+    const car = fakeCar();
+    const world = { player: car, resetHooks: [] as (() => void)[] } as unknown as World<Car>;
+    const bus = new EventBus<GameEvents>();
+    const cam = new THREE.PerspectiveCamera(CAMERA.baseFov, 16 / 9, 0.1, 7000);
+    const { system, chase } = cameraSystem(world, bus, cam);
+    expect(world.resetHooks).toHaveLength(1);
+
+    chase.snap(car);
+    bus.emit('wallHit', { car: car as unknown as CarEntity, impact: 20 });
+    bus.emit('nitroStart', { car: car as unknown as CarEntity });
+    system.frame!(1 / 60, 1, 1 / 60);
+    const internal = chase as unknown as { shake: number; kickFov: number; kickBack: number; lagAccel: number };
+    expect(internal.shake).toBeGreaterThan(0);
+    expect(internal.kickFov).toBeGreaterThan(0);
+
+    // Firing resetHooks (as restartRace does) snaps the camera and clears transient shake/kick/lag/FOV state.
+    car.phys.speed = car.phys.fwdSpeed = car.phys.vz = 0;
+    car.phys.longAccel = 0;
+    car.boostVis = 0;
+    for (const hook of world.resetHooks) hook();
+    expect(internal.shake).toBe(0);
+    expect(internal.kickFov).toBe(0);
+    expect(internal.kickBack).toBe(0);
+    expect(internal.lagAccel).toBe(0);
+    expect(cam.fov).toBeCloseTo(CAMERA.baseFov, 5);
+
+    // dispose() removes the reset hook and unsubscribes bus listeners.
+    system.dispose!();
+    expect(world.resetHooks).toHaveLength(0);
+    bus.emit('wallHit', { car: car as unknown as CarEntity, impact: 20 });
+    bus.emit('nitroStart', { car: car as unknown as CarEntity });
+    expect(internal.shake).toBe(0);
+    expect(internal.kickFov).toBe(0);
   });
 });
 

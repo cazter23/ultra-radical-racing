@@ -9,8 +9,8 @@ import { rememberLivery } from './racerIdentity';
 import { gridGraphics } from '../car/crews';
 import { resolveLoadout } from '../car/customization';
 import { clearCarMaterials } from '../car/carMesh';
-import { createDevTools } from '../debug/devTools';
-import { routeOverlaySystem } from '../debug/routeOverlay';
+import type { DevToolsHandle } from '../debug/devTools';
+import type { RouteOverlayControl } from '../debug/routeOverlay';
 import { Keyboard, type PressSource } from '../input/Keyboard';
 import { MultiPlayerInput, PlayerInput } from '../input/PlayerInput';
 import { PLAYER_ACCENTS } from '../input/splitBindings';
@@ -19,6 +19,7 @@ import type { HostSession } from '../net/HostSession';
 import { cityMotionSystem } from '../render/cityMotion';
 import { getLoadedCircuitArtPlugin, loadCircuitArtPlugin } from '../render/circuitArtRegistry';
 import { cityMotionState, cityCrowdState, disposeCityBuild } from '../render/city';
+import { disposeScene } from '../render/disposeScene';
 import { buildEnvironment, disposeEnvironment } from '../render/environment';
 import { resolveTrackLookPreset } from '../render/lookPresets';
 import { createPostFx } from '../render/postfx';
@@ -34,6 +35,7 @@ import { cityDecoratorFor, getTrackDef } from '../tracks/registry';
 import { EventBus, type GameEvents } from './events';
 import { restoreRuntimeConfig, snapshotRuntimeConfig, type RuntimeConfigSnapshot } from './configGuard';
 import { FX } from './fx';
+import { resolveModeRaceOptions } from './modeRuntime';
 import { RACE } from './raceConfig';
 import { buildRaceWorld, defaultRaceSetup, type RaceSetup } from './raceSetup';
 import { resetLateral } from './resetSpot';
@@ -52,73 +54,11 @@ import { renderSystem } from './systems/render';
 import { rumbleSystem } from './systems/rumble';
 import { screenFxSystem } from './systems/screenFx';
 import { speedLinesSystem } from './systems/speedLines';
-import { splitRaceHudSystem } from './systems/splitHud';
+import { splitRaceHudSystem, type SplitHudViewport } from './systems/splitHud';
 import { visualsSystem } from './systems/visuals';
 import type { World } from './world';
 
 const STEP = 1 / 120;
-
-/**
- * Disposes all race-lifetime GPU resources left in `scene` after the city has removed itself
- * (`disposeCityBuild()`). Resources tagged `userData.appLifetime` are kept for future races.
- */
-export function disposeScene(scene: THREE.Scene | THREE.Group) {
-  const geometries = new Set<THREE.BufferGeometry>();
-  const materials = new Set<THREE.Material>();
-  const textures = new Set<THREE.Texture>();
-  const instancedMeshes: THREE.InstancedMesh[] = [];
-
-  const collectMaterial = (mat: THREE.Material) => {
-    if (materials.has(mat)) return;
-    materials.add(mat);
-    for (const val of Object.values(mat)) {
-      if (val instanceof THREE.Texture && !val.userData?.appLifetime) {
-        textures.add(val);
-      }
-    }
-    if (mat instanceof THREE.ShaderMaterial && mat.uniforms) {
-      for (const u of Object.values(mat.uniforms)) {
-        if (u?.value instanceof THREE.Texture && !u.value.userData?.appLifetime) {
-          textures.add(u.value);
-        }
-      }
-    }
-  };
-
-  scene.traverse((obj) => {
-    if (obj instanceof THREE.InstancedMesh) instancedMeshes.push(obj);
-    if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Points) {
-      geometries.add(obj.geometry);
-    }
-    if ('material' in obj) {
-      const m = (obj as THREE.Mesh).material;
-      if (Array.isArray(m)) {
-        for (const item of m) collectMaterial(item);
-      } else if (m) {
-        collectMaterial(m);
-      }
-    }
-  });
-
-  if (scene instanceof THREE.Scene && scene.environment instanceof THREE.Texture && !scene.environment.userData?.appLifetime) {
-    textures.add(scene.environment);
-  }
-  if (scene instanceof THREE.Scene && scene.background instanceof THREE.Texture && !scene.background.userData?.appLifetime) {
-    textures.add(scene.background);
-  }
-
-  for (const im of instancedMeshes) im.dispose();
-  for (const g of geometries) if (!g.userData.appLifetime) g.dispose();
-  for (const t of textures) t.dispose();
-  for (const m of materials) if (!m.userData.appLifetime) m.dispose();
-
-  if (scene instanceof THREE.Scene) {
-    scene.environment = null;
-    scene.background = null;
-    scene.fog = null;
-  }
-  scene.clear();
-}
 
 function buildRoad(scene: THREE.Scene, id: string) {
   const track = getTrackDef(id).build();
@@ -130,6 +70,16 @@ function buildRoad(scene: THREE.Scene, id: string) {
 
 export type OnlineSession = HostSession | ClientSession;
 
+export interface ModeHudContext {
+  readonly setup: RaceSetup;
+  readonly world: World<Car>;
+  readonly bus: EventBus<GameEvents>;
+}
+
+export interface ModeSplitHudContext extends ModeHudContext {
+  readonly viewports: readonly SplitHudViewport[];
+}
+
 export interface ModeFrameContext {
   readonly setup: RaceSetup;
   readonly world: World<Car>;
@@ -139,6 +89,12 @@ export interface ModeFrameContext {
 }
 
 export type ModeFrameSystemsFactory = (ctx: ModeFrameContext) => System[];
+
+export interface ModeGameUiHooks {
+  createHud?(ctx: ModeHudContext): System;
+  createSplitHud?(ctx: ModeSplitHudContext): System;
+  createFrameSystems?: ModeFrameSystemsFactory;
+}
 
 interface FrameSystemsArgs {
   setup: RaceSetup;
@@ -150,7 +106,7 @@ interface FrameSystemsArgs {
   cameraSystems: System[];
   sound?: System;
   rumbleSystems: System[];
-  dev: ReturnType<typeof createDevTools>;
+  dev: DevToolsHandle;
   autopilot: boolean;
   createRaceHud: () => System;
   overlaySystem: System;
@@ -171,29 +127,41 @@ function buildFrameSystems(args: FrameSystemsArgs): { frameSystems: System[]; dr
     dev, autopilot, createRaceHud, overlaySystem, includeScreenFx, netSession,
     createModeFrameSystems,
   } = args;
-  const drivingFx = drivingFxSystem(world, bus, scene, camera);
-  const draw = renderSystem(fx, scene, world.player.vis.root);
-  const frameSystems: System[] = [
-    ...(netSession?.kind === 'client' ? [netSession.createFrameSystem(world, bus)] : []),
-    visualsSystem(world, bus),
-    cityMotionSystem(world, bus, () => cityMotionState(scene)),
-    crowdSystem(world, world.player.vis.root, () => cityCrowdState(scene)),
-    ...cameraSystems,
-    nitroFxSystem(world, bus, scene, camera, drivingFx.pools), // before driving FX: it updates the shared pools
-    windFxSystem(world, scene, camera, drivingFx.pools), // before driving FX: it spawns into the shared pools it updates
-    drivingFx,
-    speedLinesSystem(world, scene, camera),
-    ...(includeScreenFx ? [screenFxSystem(world, bus, camera, fx.motion)] : []),
-    bloomKickSystem(world, fx.bloom),
-    ...(sound ? [sound] : []),
-    ...rumbleSystems,
-    hudSystem(world, dev, autopilot),
-    createRaceHud(),
-    overlaySystem,
-    ...(createModeFrameSystems ? createModeFrameSystems({ setup, world, bus, scene, camera }) : []),
-    draw,
-  ];
-  return { frameSystems, draw };
+  const owned: System[] = [];
+  const trackOwned = <T extends System>(s: T): T => {
+    owned.push(s);
+    return s;
+  };
+  try {
+    const drivingFx = trackOwned(drivingFxSystem(world, bus, scene, camera));
+    const draw = trackOwned(renderSystem(fx, scene, world.player.vis.root));
+    const frameSystems: System[] = [
+      ...(netSession?.kind === 'client' ? [trackOwned(netSession.createFrameSystem(world, bus))] : []),
+      trackOwned(visualsSystem(world, bus)),
+      trackOwned(cityMotionSystem(world, bus, () => cityMotionState(scene))),
+      trackOwned(crowdSystem(world, world.player.vis.root, () => cityCrowdState(scene))),
+      ...cameraSystems,
+      trackOwned(nitroFxSystem(world, bus, scene, camera, drivingFx.pools)), // before driving FX: it updates the shared pools
+      trackOwned(windFxSystem(world, scene, camera, drivingFx.pools)), // before driving FX: it spawns into the shared pools it updates
+      drivingFx,
+      trackOwned(speedLinesSystem(world, scene, camera)),
+      ...(includeScreenFx ? [trackOwned(screenFxSystem(world, bus, camera, fx.motion))] : []),
+      trackOwned(bloomKickSystem(world, fx.bloom)),
+      ...(sound ? [sound] : []),
+      ...rumbleSystems,
+      trackOwned(hudSystem(world, dev, autopilot)),
+      trackOwned(createRaceHud()),
+      overlaySystem,
+      ...(createModeFrameSystems
+        ? createModeFrameSystems({ setup, world, bus, scene, camera }).map((s) => trackOwned(s))
+        : []),
+      draw,
+    ];
+    return { frameSystems, draw };
+  } catch (error) {
+    for (const s of owned) s.dispose?.();
+    throw error;
+  }
 }
 
 export class Game {
@@ -215,17 +183,18 @@ export class Game {
   private readonly viewCameras: { camera: THREE.PerspectiveCamera; rect: ViewportRect }[];
   private readonly draw: System;
   private readonly fx: ReturnType<typeof createPostFx>;
-  private readonly dev: ReturnType<typeof createDevTools>;
+  private readonly dev: DevToolsHandle = { update() {}, dispose() {} };
   private readonly onResize: () => void;
   private readonly hint: HTMLElement | null;
   private readonly baseHint: string;
   private readonly detachHost?: () => void;
   private readonly configSnapshot: RuntimeConfigSnapshot;
+  private readonly snapCameras: () => void;
   private last = 0;
   private rafId: number | null = null;
   private disposed = false;
 
-  /** Yield between road, city, grid and first draw. Dev tools still construct synchronously. */
+  /** Yield between road, city, grid and first draw. */
   static async prepare(
     renderer: THREE.WebGLRenderer,
     setup: RaceSetup,
@@ -233,7 +202,7 @@ export class Game {
     yieldFrame: () => Promise<void>,
     onStage?: (stage: 'road' | 'environment' | 'grid') => void,
     netSession?: OnlineSession,
-    createModeFrameSystems?: ModeFrameSystemsFactory,
+    modeUi?: ModeGameUiHooks,
   ) {
     const scene = new THREE.Scene();
     const configSnapshot = snapshotRuntimeConfig();
@@ -256,7 +225,7 @@ export class Game {
       buildEnvironment(scene, track);
       await yieldFrame();
       onStage?.('grid');
-      return new Game(renderer, scene, setup, pad, track, netSession, configSnapshot, createModeFrameSystems);
+      return new Game(renderer, scene, setup, pad, track, netSession, configSnapshot, modeUi);
     } catch (error) {
       restoreRuntimeConfig(configSnapshot);
       setTrackMaterialRefs(null);
@@ -285,7 +254,7 @@ export class Game {
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setup: RaceSetup = defaultRaceSetup(),
     padIndex?: number, prepared?: DrivingRoute, netSession?: OnlineSession, preparedConfig?: RuntimeConfigSnapshot,
-    createModeFrameSystems?: ModeFrameSystemsFactory) {
+    modeUi?: ModeGameUiHooks) {
     this.setup = setup;
     this.scene = scene;
     this.netSession = netSession;
@@ -295,8 +264,22 @@ export class Game {
 
     // Sync global RACE.laps with setup.laps so the lil-gui Race -> laps slider reflects the
     // race setup and live mid-race edits continue to work in raceSystem and raceHudSystem.
+    let createdWorld: World<Car> | undefined;
+    let createdFx: ReturnType<typeof createPostFx> | undefined;
+    let createdKb: Keyboard | undefined;
+    let createdInput: PlayerInput | MultiPlayerInput | undefined;
+    let createdSound: ReturnType<typeof audioSystem> | undefined;
+    let createdOverlay: System | undefined;
+    let createdCameraSystems: System[] = [];
+    let createdRumbleSystems: System[] = [];
+    let createdStepSystems: System[] = [];
+    let createdFrameSystems: System[] = [];
+    let createdDetachHost: (() => void) | undefined;
+    let createdOnResize: (() => void) | undefined;
+    let hintEl: HTMLElement | null = null;
+    let savedHint = '';
     try {
-      RACE.laps = setup.laps;
+      if (setup.laps >= 1) RACE.laps = setup.laps;
 
       const trackDef = getTrackDef(setup.trackId);
       if (!prepared) {
@@ -310,7 +293,7 @@ export class Game {
       // --- Physics + cars ------------------------------------------------------
       // Rapier's WASM is already compiled: main.ts awaits initPhysics() first.
       let rivalIndex = 0;
-      const world = this.world = buildRaceWorld(setup, {
+      const world = createdWorld = this.world = buildRaceWorld(setup, {
         track,
         createCar({ entrant, track, physics, role, driver, definition, paint, mods }) {
           if (role === 'rival' && trackDef.crewLiveries) {
@@ -343,49 +326,62 @@ export class Game {
         return { camera: new THREE.PerspectiveCamera(68, vw / vh, 0.5, 4500), rect: r };
       }));
       const camera = (this.camera = viewCameras[0].camera);
-      const fx = (this.fx = createPostFx(renderer, scene, camera, isSplitscreen ? viewCameras : undefined));
+      const fx = (createdFx = this.fx = createPostFx(renderer, scene, camera, isSplitscreen ? viewCameras : undefined));
 
       // --- Input / tools ------------------------------------------------------
-      const kb = new Keyboard();
-      const hint = (this.hint = document.getElementById('hint'));
-      const baseHint = (this.baseHint = hint?.innerHTML ?? '');
-      const overlay = routeOverlaySystem(world, scene);
-      const dev = (this.dev = createDevTools(kb, renderer, scene, fx.bloom, world.player.phys.stats, overlay, world.dda));
-
-      kb.onPress('KeyO', () => {
-        overlay.toggle();
-      });
+      const kb = (createdKb = new Keyboard());
+      const hint = (hintEl = this.hint = document.getElementById('hint'));
+      const baseHint = (savedHint = this.baseHint = hint?.innerHTML ?? '');
+      const { system: overlaySystem, load: loadOverlay } = this.installRouteOverlay(kb);
+      createdOverlay = overlaySystem;
       kb.onPress('KeyF', () => {
         FX.enabled = !FX.enabled; // A/B every phase 1 effect
       });
 
       if (!isSplitscreen) {
         const padHint = '<br />Pad: L-stick steer · RT/LT gas/brake · A nitro · B/RB drift · View reset · Start pause · Y FX';
-        const input = (this.input = new PlayerInput(kb, (connected) => {
+        const input = (createdInput = this.input = new PlayerInput(kb, (connected) => {
           if (hint) hint.innerHTML = connected ? baseHint + padHint : baseHint;
         }, padIndex));
 
         if (netSession?.kind === 'client') {
-          this.stepSystems = [netSession.createStepSystem(world, () => input.read())];
+          const clientRaceOpts = resolveModeRaceOptions({
+            mode: setup.mode,
+            modeConfig: setup.modeConfig,
+            laps: setup.laps,
+          });
+          const clientTotalLaps = clientRaceOpts?.infiniteLaps ? null : (setup.laps >= 1 ? setup.laps : null);
+          createdStepSystems = this.stepSystems = [netSession.createStepSystem(world, () => input.read(), clientTotalLaps)];
         } else if (netSession?.kind === 'host') {
-          this.detachHost = netSession.attach(world, this.bus);
-          this.stepSystems = [
+          createdDetachHost = this.detachHost = netSession.attach(world, this.bus);
+          createdStepSystems = this.stepSystems = [
             ...createStepSystems(
               world,
               this.bus,
               (idx) => (idx === netSession.localPlayerIndex ? input.read() : netSession.readRemoteInput(idx)),
-              { mode: setup.mode, laps: setup.laps, mpCatchup: setup.mpCatchup, takeovers: netSession.takeovers },
+              {
+                mode: setup.mode,
+                modeConfig: setup.modeConfig,
+                laps: setup.laps,
+                mpCatchup: setup.mpCatchup,
+                takeovers: netSession.takeovers,
+              },
             ),
             { step: (dt) => netSession.afterFixedStep(dt) },
           ];
         } else {
-          this.stepSystems = createStepSystems(world, this.bus, () => input.read(), {
+          createdStepSystems = this.stepSystems = createStepSystems(world, this.bus, () => input.read(), {
             mode: setup.mode,
+            modeConfig: setup.modeConfig,
             laps: setup.laps,
           });
         }
         const cam = cameraSystem(world, this.bus, camera);
-        if (!new URLSearchParams(location.search).has('mute')) this.sound = audioSystem(world, this.bus, kb, input, { look: setup.look ?? 'night', seed: setup.seed });
+        createdCameraSystems = [cam.system];
+        if (!new URLSearchParams(location.search).has('mute')) {
+          createdSound = this.sound = audioSystem(world, this.bus, kb, input, { look: setup.look ?? 'night', seed: setup.seed });
+        }
+        createdRumbleSystems = [rumbleSystem(world, this.bus, () => input.getActuator())];
         ({ frameSystems: this.frameSystems, draw: this.draw } = buildFrameSystems({
           setup,
           world,
@@ -393,17 +389,20 @@ export class Game {
           scene,
           fx,
           camera,
-          cameraSystems: [cam.system],
+          cameraSystems: createdCameraSystems,
           sound: this.sound,
-          rumbleSystems: [rumbleSystem(world, this.bus, () => input.getActuator())],
-          dev,
+          rumbleSystems: createdRumbleSystems,
+          dev: this.dev,
           autopilot,
-          createRaceHud: () => raceHudSystem(world, this.bus),
-          overlaySystem: overlay.system,
+          createRaceHud: () => (modeUi?.createHud
+            ? modeUi.createHud({ setup, world, bus: this.bus })
+            : raceHudSystem(world, this.bus)),
+          overlaySystem,
           includeScreenFx: true,
           netSession,
-          createModeFrameSystems,
+          createModeFrameSystems: modeUi?.createFrameSystems,
         }));
+        createdFrameSystems = this.frameSystems;
 
         kb.onPress('KeyR', () => {
           if (world.race?.phase === 'countdown') return; // keep the grid slot until the start
@@ -421,27 +420,25 @@ export class Game {
           cam.chase.snap(world.player);
           this.sound?.resetCar();
         });
+        this.snapCameras = () => {
+          cam.chase.snap(world.player);
+        };
         if (!netSession) {
           const handleRestart = (source: PressSource) => {
             if (source === 'pad') return; // Start belongs to the shell.
             const focused = document.activeElement;
             if (focused && (/^(INPUT|SELECT|TEXTAREA)$/.test(focused.tagName) || focused.closest('.lil-gui'))) return;
-            restartRace(world, { reroll: true });
-            this.acc = 0;
-            for (const car of world.cars) {
-              car.resetVisual();
-              car.syncVisual(1, 0, 0);
-            }
-            cam.chase.snap(world.player);
+            this.restart({ reroll: true });
           };
           kb.onPress('Enter', handleRestart);
           kb.onPress('NumpadEnter', handleRestart);
         }
         for (const car of world.cars) car.syncVisual(1, 0, 0);
-        cam.chase.snap(world.player);
+        this.snapCameras();
       } else {
         const cams = world.players.map((pCar, idx) =>
           cameraSystem(world, this.bus, viewCameras[idx].camera, pCar));
+        createdCameraSystems = cams.map((c) => c.system);
         const resetPlayer = (playerIndex: number) => {
           if (world.race?.phase === 'countdown') return;
           const pCar = world.players[playerIndex];
@@ -455,17 +452,18 @@ export class Game {
           cams[playerIndex]?.chase.snap(pCar);
           if (playerIndex === 0) this.sound?.resetCar();
         };
-        const mpInput = (this.input = new MultiPlayerInput(kb, world.players.length, resetPlayer, setup.localPads ?? [padIndex, 1, 2, 3]));
+        const mpInput = (createdInput = this.input = new MultiPlayerInput(kb, world.players.length, resetPlayer, setup.localPads ?? [padIndex, 1, 2, 3]));
         if (hint) hint.innerHTML = 'P1: WASD + LShift + Space (R reset) · P2: Arrows + RShift + Enter (Bksp reset) · Esc pause';
 
-        this.stepSystems = createStepSystems(world, this.bus, (idx) => mpInput.read(idx), {
+        createdStepSystems = this.stepSystems = createStepSystems(world, this.bus, (idx) => mpInput.read(idx), {
           mode: setup.mode,
+          modeConfig: setup.modeConfig,
           laps: setup.laps,
           mpCatchup: setup.mpCatchup,
         });
         const localCars = new Set(world.players);
         if (!new URLSearchParams(location.search).has('mute')) {
-          this.sound = audioSystem(world, this.bus, kb, undefined, { look: setup.look ?? 'night', seed: setup.seed }, localCars);
+          createdSound = this.sound = audioSystem(world, this.bus, kb, undefined, { look: setup.look ?? 'night', seed: setup.seed }, localCars);
         }
         const hudViewports = world.players.map((pCar, idx) => ({
           car: pCar,
@@ -473,6 +471,7 @@ export class Game {
           label: pCar.label ?? `P${idx + 1}`,
           accent: PLAYER_ACCENTS[idx % PLAYER_ACCENTS.length],
         }));
+        createdRumbleSystems = world.players.map((pCar, idx) => rumbleSystem(world, this.bus, () => mpInput.getActuator(idx), pCar));
         ({ frameSystems: this.frameSystems, draw: this.draw } = buildFrameSystems({
           setup,
           world,
@@ -480,21 +479,27 @@ export class Game {
           scene,
           fx,
           camera,
-          cameraSystems: cams.map((c) => c.system),
+          cameraSystems: createdCameraSystems,
           sound: this.sound,
-          rumbleSystems: world.players.map((pCar, idx) => rumbleSystem(world, this.bus, () => mpInput.getActuator(idx), pCar)),
-          dev,
+          rumbleSystems: createdRumbleSystems,
+          dev: this.dev,
           autopilot,
-          createRaceHud: () => splitRaceHudSystem(world, this.bus, hudViewports),
-          overlaySystem: overlay.system,
+          createRaceHud: () => (modeUi?.createSplitHud
+            ? modeUi.createSplitHud({ setup, world, bus: this.bus, viewports: hudViewports })
+            : splitRaceHudSystem(world, this.bus, hudViewports)),
+          overlaySystem,
           includeScreenFx: false,
-          createModeFrameSystems,
+          createModeFrameSystems: modeUi?.createFrameSystems,
         }));
+        createdFrameSystems = this.frameSystems;
+        this.snapCameras = () => {
+          cams.forEach((c, idx) => c.chase.snap(world.players[idx]));
+        };
         for (const car of world.cars) car.syncVisual(1, 0, 0);
-        cams.forEach((c, idx) => c.chase.snap(world.players[idx]));
+        this.snapCameras();
       }
 
-      this.onResize = () => {
+      createdOnResize = this.onResize = () => {
         const w = window.innerWidth;
         const h = window.innerHeight;
         renderer.setSize(w, h);
@@ -505,7 +510,7 @@ export class Game {
         }
         if (this.rafId === null) this.drawStill(!!camera.view?.enabled);
       };
-      window.addEventListener('resize', this.onResize);
+      window.addEventListener('resize', createdOnResize);
 
       // Expose a handle for debugging in the console.
       (window as unknown as { urr: Record<string, unknown> }).urr = {
@@ -519,10 +524,105 @@ export class Game {
         renderer,
         game: this,
       };
+      if (new URLSearchParams(location.search).has('dev')) {
+        void Promise.all([import('../debug/devTools'), loadOverlay()]).then(([{ createDevTools }, routeOverlay]) => {
+          if (this.disposed) return;
+          Object.assign(this.dev, createDevTools(kb, renderer, scene, fx.bloom, world.player.phys.stats, routeOverlay, world.dda));
+        }).catch(error => console.warn('Could not load developer tools', error));
+      }
     } catch (error) {
+      this.disposed = true;
+      if (createdOnResize) window.removeEventListener('resize', createdOnResize);
+      if (createdInput) createdInput.dispose();
+      else createdKb?.dispose();
+
+      const disposedSystems = new Set<System>();
+      const disposeOnce = (s?: System) => {
+        if (!s || disposedSystems.has(s)) return;
+        disposedSystems.add(s);
+        s.dispose?.();
+      };
+      for (const s of createdFrameSystems) disposeOnce(s);
+      for (const s of createdStepSystems) disposeOnce(s);
+      for (const s of createdCameraSystems) disposeOnce(s);
+      for (const s of createdRumbleSystems) disposeOnce(s);
+      disposeOnce(createdSound);
+      disposeOnce(createdOverlay);
+
+      this.dev.dispose();
+      if (hintEl) hintEl.innerHTML = savedHint;
+
+      if (createdWorld) createdWorld.resetHooks.length = 0;
+      createdDetachHost?.();
+      netSession?.detach();
+      createdWorld?.physics.free();
+
+      createdFx?.dispose();
+      clearCarMaterials();
+      if (!prepared) {
+        disposeEnvironment();
+        disposeCityBuild();
+        setTrackMaterialRefs(null);
+        disposeScene(scene);
+      }
       if (!preparedConfig) restoreRuntimeConfig(this.configSnapshot);
       throw error;
     }
+  }
+
+  private installRouteOverlay(kb: Keyboard) {
+    let overlay: RouteOverlayControl | undefined;
+    let loading: Promise<RouteOverlayControl | undefined> | undefined;
+    let pendingToggle = false;
+    const load = () => (overlay ? Promise.resolve(overlay) : (loading ??= import('../debug/routeOverlay')
+      .then(({ routeOverlaySystem }) => {
+        if (this.disposed) return;
+        overlay = routeOverlaySystem(this.world, this.scene);
+        if (pendingToggle) overlay.toggle();
+        return overlay;
+      })
+      .catch(error => {
+        console.warn('Could not load the route overlay', error);
+        return undefined;
+      })
+      .finally(() => {
+        loading = undefined;
+        pendingToggle = false;
+      })));
+
+    kb.onPress('KeyO', () => {
+      if (overlay) {
+        overlay.toggle();
+      } else {
+        pendingToggle = !pendingToggle;
+        void load();
+      }
+    });
+    const system: System = {
+      frame(dt, alpha, now) {
+        overlay?.system.frame?.(dt, alpha, now);
+      },
+      dispose() {
+        overlay?.system.dispose?.();
+        overlay = undefined;
+        pendingToggle = false;
+      },
+    };
+    return { system, load };
+  }
+
+  /** Resets the race in-world without rebuilding the city/GPU resources, snaps camera(s), and resumes. */
+  restart(opts?: { reroll?: boolean }) {
+    if (this.disposed) return;
+    restartRace(this.world, opts);
+    this.acc = 0;
+    for (const car of this.world.cars) {
+      car.resetVisual();
+      car.syncVisual(1, 0, 0);
+    }
+    this.snapCameras();
+    this.last = performance.now();
+    this.start();
   }
 
   pause() {

@@ -47,6 +47,8 @@ export interface World<C extends CarEntity = CarEntity> {
   drivetrains: Map<CarEntity, DrivetrainState>;
   /** Race phase, progress, laps, standings and results, owned by the race system. */
   race: RaceState | null;
+  /** Mode-owned simulation state published for HUD, results and tests (cleared to `null` on restart). */
+  modeState: unknown;
   /** Read-only telemetry owned by the DDA system. */
   dda: Readonly<DdaDiagnostics>;
   /** Callbacks invoked by `restartRace(world)` after resetting physics and cars, so systems clear closure state. */
@@ -77,6 +79,7 @@ export function createWorld<C extends CarEntity>(
     inputs: new Map(),
     drivetrains: new Map(),
     race: null,
+    modeState: null,
     dda: newDdaDiagnostics(),
     resetHooks: [],
   };

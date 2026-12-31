@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { glow } from '../track/trackMesh';
+import { glow } from './glow';
 import type { DocksArea, WaterfrontArea } from '../track/route';
 import { FLOOR, shopName } from './districts';
 import type { CityBatches } from './cityKit';

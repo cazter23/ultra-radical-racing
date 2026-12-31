@@ -1,5 +1,4 @@
-import { getCircuitUiMeta, type CircuitTitleMark } from './circuitMeta';
-import { landscape } from './landscapes';
+import { getCircuitUiMeta, landscape, type CircuitTitleMark } from './circuitMeta';
 import type { TrackDef } from '../tracks/registry';
 import type { LookPresetId } from '../render/lookPresets';
 import { el } from './widgets';

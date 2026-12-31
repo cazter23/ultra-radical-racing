@@ -55,10 +55,10 @@ export function sampleRacePresentationInto(
   time: number,
   race: PresentationRaceSource | null | undefined,
   trackLength: number,
-  totalLaps: number,
+  totalLaps: number | null,
   out: RacePresentation,
 ): RacePresentation {
-  const safeTotal = Math.max(1, Math.round(totalLaps || 1));
+  const safeTotal = totalLaps === null ? 0 : Math.max(1, Math.round(totalLaps || 1));
   out.time = time;
   out.totalLaps = safeTotal;
   if (!race || race.phase === 'countdown' || !race.standings.length) {

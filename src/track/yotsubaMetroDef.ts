@@ -5,8 +5,9 @@
 // Coordinates: Y up, North = -Z, East = +X. All profiles are one-way (`direction: 1`) with `bank: 0`.
 import type {
   AuthoredLandmark, JunctionDefinition, NetworkEdgeDefinition, NetworkRouteDefinition,
-  PlanSegment, RoadProfile, VerticalSegment, XZ,
+  RoadProfile, VerticalSegment,
 } from './route';
+import { buildTrenchCutout, chainPlan, DEG, verticalDip, type Cursor, type PlanStep } from './routeBuilder';
 
 const barrier = (offset: number) => ({ offset, height: 4, thickness: 3 });
 
@@ -64,133 +65,6 @@ const PROFILES: Record<string, RoadProfile> = {
   },
 };
 
-// ---- Analytical 2D & vertical chain helpers (exact < 1e-12 m loop closure) ----
-
-interface Cursor { x: number; z: number; psi: number }
-type PlanStep = { kind: 'line'; len: number } | { kind: 'arc'; radius: number; dPsi: number };
-
-function addLine(cur: Cursor, len: number): { seg: PlanSegment; end: Cursor } {
-  const nx = cur.x + len * Math.cos(cur.psi);
-  const nz = cur.z + len * Math.sin(cur.psi);
-  return {
-    seg: { kind: 'line', from: [cur.x, cur.z], to: [nx, nz] },
-    end: { x: nx, z: nz, psi: cur.psi },
-  };
-}
-
-/** `dPsi > 0` turns RIGHT (clockwise in heading), `dPsi < 0` turns LEFT. */
-function addArc(cur: Cursor, radius: number, dPsi: number): { seg: PlanSegment; end: Cursor } {
-  const sign = dPsi >= 0 ? 1 : -1;
-  const startAngle = cur.psi - sign * (Math.PI / 2);
-  const cx = cur.x - radius * Math.cos(startAngle);
-  const cz = cur.z - radius * Math.sin(startAngle);
-  const endAngle = startAngle + dPsi;
-  return {
-    seg: { kind: 'arc', center: [cx, cz], radius, startAngle, sweep: dPsi },
-    end: {
-      x: cx + radius * Math.cos(endAngle),
-      z: cz + radius * Math.sin(endAngle),
-      psi: cur.psi + dPsi,
-    },
-  };
-}
-
-function chainPlan(start: Cursor, steps: readonly PlanStep[]) {
-  const plan: PlanSegment[] = [];
-  let cur = start;
-  let planLen = 0;
-  for (const st of steps) {
-    if (st.kind === 'line') {
-      const r = addLine(cur, st.len);
-      plan.push(r.seg);
-      cur = r.end;
-      planLen += st.len;
-    } else {
-      const r = addArc(cur, st.radius, st.dPsi);
-      plan.push(r.seg);
-      cur = r.end;
-      planLen += st.radius * Math.abs(st.dPsi);
-    }
-  }
-  return { plan, end: cur, planLen };
-}
-
-/** Symmetric 0 -> peakY -> 0 vertical dip or rise with zero endpoint grades. */
-function verticalDip(
-  totalLen: number,
-  peakY: number,
-  gradeMag: number,
-  sagR: number,
-  crestR: number,
-  leadFlat = 4,
-): VerticalSegment[] {
-  const sign = peakY >= 0 ? 1 : -1;
-  const g = sign * Math.abs(gradeMag);
-  const r1 = sign > 0 ? sagR : crestR;
-  const r2 = sign > 0 ? crestR : sagR;
-  const l1 = r1 * Math.abs(g);
-  const l2 = r2 * Math.abs(g);
-  const lMid = (peakY - 0.5 * g * (l1 + l2)) / g;
-  const rampLen = l1 + lMid + l2;
-  const midFlat = totalLen - 2 * leadFlat - 2 * rampLen;
-  if (lMid < -1e-6 || midFlat < -1e-6) {
-    throw new Error(`Invalid verticalDip: lMid=${lMid.toFixed(3)}, midFlat=${midFlat.toFixed(3)}`);
-  }
-  const segs: VerticalSegment[] = [];
-  if (leadFlat > 1e-6) segs.push({ kind: 'grade', length: leadFlat, grade: 0 });
-  segs.push({ kind: 'curve', radius: r1, fromGrade: 0, toGrade: g });
-  if (lMid > 1e-6) segs.push({ kind: 'grade', length: lMid, grade: g });
-  segs.push({ kind: 'curve', radius: r2, fromGrade: g, toGrade: 0 });
-  if (midFlat > 1e-6) segs.push({ kind: 'grade', length: midFlat, grade: 0 });
-  segs.push({ kind: 'curve', radius: r2, fromGrade: 0, toGrade: -g });
-  if (lMid > 1e-6) segs.push({ kind: 'grade', length: lMid, grade: -g });
-  segs.push({ kind: 'curve', radius: r1, fromGrade: -g, toGrade: 0 });
-  if (leadFlat > 1e-6) segs.push({ kind: 'grade', length: leadFlat, grade: 0 });
-  return segs;
-}
-
-/** Builds a clean floor-cutout polygon wrapping the sunken road and rail cutting of a plan chain. */
-function buildTrenchCutout(
-  start: Cursor,
-  steps: readonly PlanStep[],
-  trimStart: number,
-  trimEnd: number,
-  leftW: number,
-  rightW = leftW,
-): XZ[] {
-  const left: XZ[] = [];
-  const right: XZ[] = [];
-  let cur = start;
-  let acc = 0;
-  const totalLen = steps.reduce((a, st) => a + (st.kind === 'line' ? st.len : st.radius * Math.abs(st.dPsi)), 0);
-  const uMin = trimStart;
-  const uMax = totalLen - trimEnd;
-  const pushPt = (p: Cursor) => {
-    const rx = -Math.sin(p.psi);
-    const rz = Math.cos(p.psi);
-    left.push([p.x - rx * leftW, p.z - rz * leftW]);
-    right.push([p.x + rx * rightW, p.z + rz * rightW]);
-  };
-  for (const st of steps) {
-    const segLen = st.kind === 'line' ? st.len : st.radius * Math.abs(st.dPsi);
-    const n = Math.max(2, Math.ceil(segLen / 8));
-    for (let k = 0; k <= n; k++) {
-      const u = acc + (segLen * k) / n;
-      if (u < uMin - 1e-6 || u > uMax + 1e-6) continue;
-      const frac = k / n;
-      const sub = st.kind === 'line'
-        ? addLine(cur, st.len * frac).end
-        : addArc(cur, st.radius, st.dPsi * frac).end;
-      pushPt(sub);
-    }
-    cur = st.kind === 'line' ? addLine(cur, st.len).end : addArc(cur, st.radius, st.dPsi).end;
-    acc += segLen;
-  }
-  return [...left, ...right.reverse()];
-}
-
-const DEG = Math.PI / 180;
-
 function buildYotsubaMetroTrack(): NetworkRouteDefinition {
   const edges: NetworkEdgeDefinition[] = [];
 
@@ -206,6 +80,8 @@ function buildYotsubaMetroTrack(): NetworkRouteDefinition {
       { u: s0.planLen, profile: 'plaza17' },
     ],
     district: 'downtown',
+    accentMarking: 'transitStripes',
+    audioEnclosure: { kind: 'concourse', zMin: -166, zMax: -26, zRamp: 16 },
     plan: s0.plan,
     vertical: { startY: 0, segments: [] },
   });
@@ -244,6 +120,7 @@ function buildYotsubaMetroTrack(): NetworkRouteDefinition {
       { u: s1.planLen, profile: 'plaza17' },
     ],
     district: 'commercial',
+    accentMarking: 'transitStripes',
     plan: s1.plan,
     vertical: { startY: 0, segments: [] },
   });
@@ -381,6 +258,7 @@ function buildYotsubaMetroTrack(): NetworkRouteDefinition {
       ],
       slabThickness: 1.0,
       district: 'commercial',
+      audioEnclosure: { kind: 'arcade' },
       plan: arcade.plan,
       vertical: {
         startY: 0,

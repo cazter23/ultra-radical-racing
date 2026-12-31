@@ -242,7 +242,9 @@ body:has(> #shell.solo-options:not([hidden])) > canvas { transform: translateY(-
   font-variant-numeric: tabular-nums;
 }
 
-#shell.solo-options .solo-timing.distance-only { grid-template-columns: 1fr minmax(19vw, 25%) }
+#shell.solo-options .solo-timing.distance-only,
+#shell.solo-options .solo-timing.start-only { grid-template-columns: 1fr minmax(19vw, 25%) }
+#shell.solo-options .solo-timing.start-only .solo-start { grid-column: 2 }
 
 #shell.solo-options .solo-timing-cell {
   display: grid;

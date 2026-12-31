@@ -1,5 +1,6 @@
 import type { RaceDifficulty } from '../ai/aiConfig';
 import { getCar, ROSTER } from '../car/cars';
+import { CUSTOM_SLOTS, TUNE_SLOTS, isTuneSlot } from '../car/customization';
 import type { GameBus } from '../game/events';
 import type { RaceSetup } from '../game/raceSetup';
 import type { RaceResult } from '../game/systems/race';
@@ -30,12 +31,9 @@ export const STARTER_PARTS = [
   'glow:off',
 ] as const;
 
-export const STARTER_TUNES = ['engine:stock', 'turbo:stock', 'tyres:stock', 'drift:stock'] as const;
+export const STARTER_TUNES: readonly string[] = TUNE_SLOTS.map(k => CUSTOM_SLOTS[k].default);
 
-export const TUNE_SLOTS = new Set(['engine', 'turbo', 'tyres', 'drift']);
-export function isTuneSlot(slotKey: string): boolean {
-  return TUNE_SLOTS.has(slotKey);
-}
+export { TUNE_SLOTS, isTuneSlot };
 
 export const CAR_PRICES: Record<string, number> = Object.fromEntries(
   ROSTER.map(id => [id, getCar(id).price]),

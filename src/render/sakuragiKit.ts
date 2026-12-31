@@ -9,9 +9,7 @@ import type { CityBatches } from './cityKit';
 import { rectPoints, TAKEN, type Occupancy } from './cityGrid';
 import { edgeFrame, type NetworkCityPlan, type RoadLookup } from './cityPlanning';
 import { Harbour } from './harbourArt';
-import { RENDER } from './renderConfig';
-import { emitBrakingBoard, emitCornerChevron, emitDoubleCornerChevron } from './streetscape';
-import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
+import { emitElevatedBrakingBoardsAndChevrons, finishHarbourMesh } from './circuitKitHelpers';
 import { acquireSakuragiAtlas, sakuragiAtlasRows } from './districtPasses/sakuragiArt';
 import {
   addSakuragiCanalWaterMesh,
@@ -19,7 +17,6 @@ import {
   emitSakuragiCanalAndLandmarks,
 } from './districtPasses/sakuragiCanal';
 import {
-  headingOf,
   registerSakuragiSurfaces,
   SAKURAGI_DEPOT_POS,
   SAKURAGI_DRAWBRIDGE_TOWER_US,
@@ -35,13 +32,6 @@ import { emitSakuragiForest } from './districtPasses/sakuragiForest';
 import { emitSakuragiStreets } from './districtPasses/sakuragiStreets';
 import { emitSakuragiTerrain } from './districtPasses/sakuragiTerrain';
 
-function edgeCurveSign(e: CompiledEdge, u: number): 1 | -1 | 0 {
-  const f0 = edgeFrame(e, Math.max(0, u - 2.5), 0, 0);
-  const f1 = edgeFrame(e, Math.min(e.length, u + 2.5), 0, 0);
-  const cross = f0.tx * f1.tz - f0.tz * f1.tx;
-  if (Math.abs(cross) < 0.008) return 0;
-  return cross > 0 ? 1 : -1;
-}
 
 function markStrip(grid: Occupancy, x0: number, z0: number, x1: number, z1: number, halfW: number): void {
   const dx = x1 - x0;
@@ -115,48 +105,6 @@ export function reserveSakuragi(route: NetworkRoute, grid: Occupancy, _roads: Ro
  * and backed single-sided directional chevrons across every `R <= 45 m` bend.
  */
 function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, low: boolean): void {
-  const emitBoard = (edge: CompiledEdge, u: number, side: -1 | 1, distance: 150 | 75) => {
-    const cu = Math.max(2, Math.min(edge.length - 2, u));
-    const f = edgeFrame(edge, cu, 0, 0);
-    const elevated = f.y > 0.35;
-    const sunken = f.y < -0.35;
-    const extra = elevated || sunken ? 0.35 : 1.05;
-    const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + extra);
-    emitBrakingBoard(
-      batches,
-      f.x + f.rx * lat,
-      elevated || sunken ? f.y + 1.15 : 0,
-      f.z + f.rz * lat,
-      headingOf(f.tx, f.tz),
-      distance,
-    );
-  };
-
-  // Ahead of J1 (R = 36 m R) on S0 Tram Avenue
-  const s0 = route.edgeById('s0TramAve');
-  if (s0) {
-    emitBoard(s0, s0.length - 145, 1, 150);
-    emitBoard(s0, s0.length - 75, 1, 75);
-  }
-  // Ahead of J2 (R = 34 m L) on S1 Old-Town East
-  const s1 = route.edgeById('s1OldTownEast');
-  if (s1) {
-    emitBoard(s1, s1.length - 70, -1, 75);
-  }
-  // Ahead of S3 Brick Warehouse 172° R hairpin along s3WarehouseIn / j5Thru approach
-  const s3 = route.edgeById('s3WarehouseLink');
-  if (s3) {
-    emitBoard(s3, 8, -1, 75);
-  }
-  // Ahead of S6 Tram Depot Hairpin (R = 30 m L) along S5 Drawbridge landing runout
-  const s5 = route.edgeById('s5DrawbridgeJump');
-  if (s5) {
-    emitBoard(s5, s5.length - 135, 1, 150);
-    emitBoard(s5, s5.length - 65, 1, 75);
-  }
-
-  // Backed single-sided directional chevrons around every R <= 45 m corner
-  const step = low ? 20 : 12;
   const cornerEdges = [
     'marketArcade',
     's3WarehouseLink',
@@ -165,87 +113,53 @@ function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, 
     's6DepotHairpin',
     's6CanalReturn',
   ] as const;
-
-  for (const id of cornerEdges) {
-    const e = route.edgeById(id);
-    if (!e) continue;
-    const doubleCorner = id === 's6DepotHairpin' || id === 's3WarehouseLink';
-    for (let u = 8; u < e.length - 6; u += step) {
-      const sign = edgeCurveSign(e, u);
-      if (sign === 0) continue;
-      // Keep chevrons outside the covered tunnel interval on canalUnderpass
-      if (id === 'canalUnderpass' && u >= 100 && u <= 198) continue;
-      const f = edgeFrame(e, u, 0.25, 0.25);
-      const outside: -1 | 1 = sign > 0 ? -1 : 1;
-      const onDeck = f.y > 0.35 || f.y < -0.35;
-      const lat = outside * ((outside < 0 ? f.leftOuter : f.rightOuter) + (onDeck ? 0.08 : 0.35));
-      const useDouble = doubleCorner && (id === 's6DepotHairpin' || (u >= 50 && u <= 195));
-      const emit = useDouble ? emitDoubleCornerChevron : emitCornerChevron;
-      emit(
-        batches,
-        f.x + f.rx * lat,
-        onDeck ? f.y + 1.15 : 0,
-        f.z + f.rz * lat,
-        headingOf(f.tx, f.tz),
-        sign,
-        sign > 0 ? P.coralSign : P.tealSign,
-      );
-    }
-  }
+  emitElevatedBrakingBoardsAndChevrons(batches, route, low, {
+    clampBoardU: true,
+    boards: [
+      { edgeId: 's0TramAve', u: e => e.length - 145, side: 1, distance: 150 },
+      { edgeId: 's0TramAve', u: e => e.length - 75, side: 1, distance: 75 },
+      { edgeId: 's1OldTownEast', u: e => e.length - 70, side: -1, distance: 75 },
+      { edgeId: 's3WarehouseLink', u: 8, side: -1, distance: 75 },
+      { edgeId: 's5DrawbridgeJump', u: e => e.length - 135, side: 1, distance: 150 },
+      { edgeId: 's5DrawbridgeJump', u: e => e.length - 65, side: 1, distance: 75 },
+    ],
+    boardPlace: f => {
+      const elevated = f.y > 0.35;
+      const sunken = f.y < -0.35;
+      const raised = elevated || sunken;
+      return { extra: raised ? 0.35 : 1.05, y: raised ? f.y + 1.15 : 0 };
+    },
+    chevrons: cornerEdges.map(edgeId => ({
+      edgeId,
+      startU: 8,
+      endU: (e: CompiledEdge) => e.length - 6,
+      skip: (edge: CompiledEdge, u: number) => edge.id === 'canalUnderpass' && u >= 100 && u <= 198,
+      place: (f: ReturnType<typeof edgeFrame>) => {
+        const onDeck = f.y > 0.35 || f.y < -0.35;
+        return { extra: onDeck ? 0.08 : 0.35, y: onDeck ? f.y + 1.15 : 0 };
+      },
+      double: (id: string, u: number) => id === 's6DepotHairpin' || (id === 's3WarehouseLink' && u >= 50 && u <= 195),
+      color: (sign: 1 | -1) => (sign > 0 ? P.coralSign : P.tealSign),
+    })),
+    step: low => (low ? 20 : 12),
+  });
 }
 
 function finishSakuragiMesh(h: Harbour, name: string, low: boolean): THREE.Mesh {
-  const data = h.finish();
-  data.geometry.userData.tiles = data.tiles;
-  const atlas = acquireSakuragiAtlas(data.tiles);
-  const atlasRows = sakuragiAtlasRows(data.tiles.length);
-  if (atlasRows !== 8) {
-    const uv = data.geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - ((1 - uv.getY(i)) * 8) / atlasRows);
-  }
-
-  const sakuragiUniforms = { uNightGlow: { value: RENDER.nightGlow } };
-  const structMat = new THREE.MeshStandardMaterial({
-    ...(atlas ? { map: atlas.map } : {}),
-    vertexColors: true,
-    roughness: 1.0,
-    metalness: 1.0,
-  });
-  if (atlas) structMat.addEventListener('dispose', atlas.release);
-
-  structMat.customProgramCacheKey = () => `sakuragi-struct-v2-${atlasRows}-${low ? 'l' : 'h'}`;
-  structMat.onBeforeCompile = shader => {
-    shader.uniforms.uNightGlow = sakuragiUniforms.uNightGlow;
-    shader.vertexShader =
-      'attribute vec2 pbr;\nvarying vec2 vPbr;\nvarying vec2 vSakUv;\nvarying vec3 vSakWorldPos;\nvarying vec3 vSakWorldNorm;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vPbr = pbr;
-        vSakUv = uv;
-        vSakWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vSakWorldNorm = normalize(mat3(modelMatrix) * objectNormal);`,
-      );
-    shader.fragmentShader =
-      'uniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vSakUv;\nvarying vec3 vSakWorldPos;\nvarying vec3 vSakWorldNorm;\n' +
-      shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
-        .replace(
-          '#include <color_fragment>',
-          '#include <color_fragment>\n' +
-            harbourBlankTileColorChunk({
-              uvVar: 'vSakUv',
-              posVar: 'vSakWorldPos',
-              normVar: 'vSakWorldNorm',
-              blankVMin: 1 - 1 / atlasRows,
-              theme: 'sakuragi',
-              low,
-            }),
-        )
-        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
+  return finishHarbourMesh(h, {
+    name,
+    low,
+    acquireAtlas: acquireSakuragiAtlas,
+    atlasRows: sakuragiAtlasRows,
+    cacheKeyPrefix: 'sakuragi-struct-v2',
+    theme: 'sakuragi',
+    uvVar: 'vSakUv',
+    posVar: 'vSakWorldPos',
+    normVar: 'vSakWorldNorm',
+    roughLine: 'roughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.06, 0.98);',
+    metalLine: 'metalnessFactor = vPbr.y;',
+    castShadow: false,
+    emissive: atlasRows => `#include <emissivemap_fragment>
           {
             bool isBlankTile = vSakUv.x < 0.25 && vSakUv.y > ${(1 - 1 / atlasRows).toFixed(6)};
             if (!isBlankTile) {
@@ -255,18 +169,7 @@ function finishSakuragiMesh(h: Harbour, name: string, low: boolean): THREE.Mesh 
               totalEmissiveRadiance += diffuseColor.rgb * (0.18 + ng * 0.82) * mask;
             }
           }`,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.06, 0.98);',
-        )
-        .replace(
-          '#include <metalnessmap_fragment>',
-          '#include <metalnessmap_fragment>\nmetalnessFactor = vPbr.y;',
-        )
-        .replace(
-          '#include <lights_fragment_end>',
-          `#include <lights_fragment_end>
+    lights: () => `#include <lights_fragment_end>
           {
             float ng = clamp(uNightGlow, 0.0, 1.0);
             if (ng > 0.001) {
@@ -277,18 +180,7 @@ function finishSakuragiMesh(h: Harbour, name: string, low: boolean): THREE.Mesh 
               reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * (nightFill * 0.45 + warmBounce) * ng;
             }
           }`,
-        );
-  };
-
-  const mesh = new THREE.Mesh(data.geometry, structMat);
-  mesh.name = name;
-  mesh.userData.disposeMaterial = true;
-  mesh.castShadow = false;
-  mesh.receiveShadow = true;
-  mesh.onBeforeRender = () => {
-    sakuragiUniforms.uNightGlow.value = RENDER.nightGlow;
-  };
-  return mesh;
+  });
 }
 
 /**

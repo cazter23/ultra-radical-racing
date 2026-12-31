@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CAR_MODELS, getCarModel, type CarModelDef } from '../car/models';
+import { CAR_MODELS, getCarModel, type CarModelDef, type CarModelId } from '../car/models';
 import { gridCrew } from '../car/crews';
 import { PAINTS, type WingStyle } from '../car/customization';
 import type { StartArea } from '../track/route';
@@ -67,7 +67,7 @@ function bake(model: CarModelDef, workshop:boolean, wing?: WingStyle) {
 
 export interface DisplayCar {
   x:number; y:number; z:number; yaw:number; crew:ReturnType<typeof gridCrew>;
-  modelId?: string;
+  modelId?: CarModelId;
   wing?: WingStyle;
   groupKey?: string;
 }

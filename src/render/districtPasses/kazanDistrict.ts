@@ -6,7 +6,7 @@ import type { Harbour } from '../harbourArt';
 import type { CityBatches } from '../cityKit';
 import type { DisplayCar } from '../meetCars';
 import type { KuroganeFigure } from './kuroganePaddock';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import { SceneryLots } from './sceneryLots';
 import { elevations, placePlots } from './districtBuildings';
 import { emitRoadsideStrip, isClearOfRouteEnvelope } from '../roadsideKit';
@@ -794,13 +794,13 @@ function emitKazanRoadsideOverhaul(h: Harbour, b: CityBatches, route: NetworkRou
 export function kazanYardCars(route: NetworkRoute): DisplayCar[] {
   const [apex, redshift, pixel] = CREWS;
   const crews = [redshift, apex, pixel] as const;
-  const models = ['breaker-gt', 'shinkai-rs', 'kanjo-r', 'apex-v8', 'velox-gt', 'solstice-lm'] as const;
+  const models = ['bay-muscle', 'arcade-coupe', 'kanjo-hatch', 'helios-lt', 'sirocco-gt', 'solstice-gt'] as const;
   const spots: DisplayCar[] = [
-    { x: -19.5, y: 0.12, z: -174, yaw: 1.12, crew: redshift, modelId: 'breaker-gt', wing: 'gt', groupKey: 'kazan-yard' },
-    { x: -19.5, y: 0.12, z: -158, yaw: 1.18, crew: apex, modelId: 'shinkai-rs', wing: 'ducktail', groupKey: 'kazan-yard' },
-    { x: -19.5, y: 0.12, z: -142, yaw: 1.22, crew: pixel, modelId: 'kanjo-r', wing: 'gt', groupKey: 'kazan-yard' },
-    { x: -19.5, y: 0.12, z: -126, yaw: 1.15, crew: redshift, modelId: 'apex-v8', wing: 'gt', groupKey: 'kazan-yard' },
-    { x: -19.5, y: 0.12, z: -110, yaw: 1.20, crew: apex, modelId: 'velox-gt', wing: 'ducktail', groupKey: 'kazan-yard' },
+    { x: -19.5, y: 0.12, z: -174, yaw: 1.12, crew: redshift, modelId: 'bay-muscle', wing: 'gt', groupKey: 'kazan-yard' },
+    { x: -19.5, y: 0.12, z: -158, yaw: 1.18, crew: apex, modelId: 'arcade-coupe', wing: 'ducktail', groupKey: 'kazan-yard' },
+    { x: -19.5, y: 0.12, z: -142, yaw: 1.22, crew: pixel, modelId: 'kanjo-hatch', wing: 'gt', groupKey: 'kazan-yard' },
+    { x: -19.5, y: 0.12, z: -126, yaw: 1.15, crew: redshift, modelId: 'helios-lt', wing: 'gt', groupKey: 'kazan-yard' },
+    { x: -19.5, y: 0.12, z: -110, yaw: 1.20, crew: apex, modelId: 'sirocco-gt', wing: 'ducktail', groupKey: 'kazan-yard' },
   ];
   const extraAnchors: readonly [string, number, -1 | 1][] = [
     ['s0FoundryStraight', 80, 1],

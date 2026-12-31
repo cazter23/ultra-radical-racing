@@ -104,23 +104,66 @@ export interface JunctionDefinition {
 }
 export type DistrictPass = 'akiba' | 'boulevard' | 'docks' | 'waterfront' | 'station' | 'skyway';
 export type DistrictPasses = Partial<Record<DistrictPass, true | number>>;
-export type CityDecorator = 'shinkai-bay' | 'kurogane-ridge' | 'minato-interchange' | 'arashi-dam' | 'yotsuba-metro' | 'tatsumi-wangan' | 'sakuragi-canal' | 'kazan-steelworks';
+export const CITY_DECORATORS = [
+  'shinkai-bay',
+  'kurogane-ridge',
+  'minato-interchange',
+  'arashi-dam',
+  'yotsuba-metro',
+  'tatsumi-wangan',
+  'sakuragi-canal',
+  'kazan-steelworks',
+] as const;
+export type CityDecorator = (typeof CITY_DECORATORS)[number];
 export type BarrierTheme = 'cyber' | 'touge' | 'harbour' | 'dam' | 'metro' | 'shuto' | 'heritage' | 'industrial';
 export type TunnelTheme = 'cyber' | 'immersed' | 'masonry';
 export type RoadSurfaceTheme = 'cyber' | 'touge' | 'harbour' | 'dam' | 'metro' | 'wangan' | 'heritage' | 'industrial';
 export type EdgeSurfaceOverlay = 'cobble' | 'tramRails' | 'concreteDeck' | 'steelGrate' | 'freightRails' | 'expansionJoints';
+export type AccentMarkingKind =
+  | 'opticalSlowdown'
+  | 'etcApproach'
+  | 'etcToll'
+  | 'etcBypass'
+  | 'transitStripes'
+  | 'hazardHatches'
+  | 'hazardHatchesStart'
+  | 'hazardHatchesEnd';
+export type AudioEnclosureKind =
+  | 'foundryHall'
+  | 'concourse'
+  | 'arcade'
+  | 'marketAwning'
+  | 'underpass'
+  | 'cliffGallery'
+  | 'waterfallGallery'
+  | 'stackedDeck';
+/** Declarative architectural audio enclosure metadata for non-tunnel overhangs, halls, and sunken passages. */
+export interface EdgeAudioEnclosure {
+  readonly kind: AudioEnclosureKind;
+  /** Optional peak enclosure factor (0..1); defaults from `kind`. */
+  readonly factor?: number;
+  readonly zMin?: number;
+  readonly zMax?: number;
+  readonly zRamp?: number;
+  readonly uMin?: number;
+  readonly uMax?: number;
+  readonly uRamp?: number;
+  readonly yMax?: number;
+}
+
+const DEFAULT_ROAD_THEME: Readonly<Record<CityDecorator, RoadSurfaceTheme>> = {
+  'shinkai-bay': 'cyber',
+  'kurogane-ridge': 'touge',
+  'minato-interchange': 'harbour',
+  'arashi-dam': 'dam',
+  'yotsuba-metro': 'metro',
+  'tatsumi-wangan': 'wangan',
+  'sakuragi-canal': 'heritage',
+  'kazan-steelworks': 'industrial',
+};
 
 export function defaultRoadThemeFor(decorator?: CityDecorator): RoadSurfaceTheme {
-  switch (decorator) {
-    case 'kurogane-ridge': return 'touge';
-    case 'minato-interchange': return 'harbour';
-    case 'arashi-dam': return 'dam';
-    case 'yotsuba-metro': return 'metro';
-    case 'tatsumi-wangan': return 'wangan';
-    case 'sakuragi-canal': return 'heritage';
-    case 'kazan-steelworks': return 'industrial';
-    default: return 'cyber';
-  }
+  return decorator ? DEFAULT_ROAD_THEME[decorator] : 'cyber';
 }
 
 /** Resolves the effective CityDecorator on a NetworkRouteDefinition. */
@@ -130,17 +173,19 @@ export function resolvedCityDecorator(
   return def.cityDecorator;
 }
 
+const DEFAULT_BARRIER_THEME: Readonly<Record<CityDecorator, BarrierTheme>> = {
+  'shinkai-bay': 'cyber',
+  'kurogane-ridge': 'touge',
+  'minato-interchange': 'harbour',
+  'arashi-dam': 'dam',
+  'yotsuba-metro': 'metro',
+  'tatsumi-wangan': 'shuto',
+  'sakuragi-canal': 'heritage',
+  'kazan-steelworks': 'industrial',
+};
+
 export function defaultBarrierThemeFor(decorator?: CityDecorator): BarrierTheme {
-  switch (decorator) {
-    case 'kurogane-ridge': return 'touge';
-    case 'minato-interchange': return 'harbour';
-    case 'arashi-dam': return 'dam';
-    case 'yotsuba-metro': return 'metro';
-    case 'tatsumi-wangan': return 'shuto';
-    case 'sakuragi-canal': return 'heritage';
-    case 'kazan-steelworks': return 'industrial';
-    default: return 'cyber';
-  }
+  return decorator ? DEFAULT_BARRIER_THEME[decorator] : 'cyber';
 }
 
 /** One physical road edge in a multi-edge 3D road network. */
@@ -161,6 +206,10 @@ export interface NetworkEdgeDefinition {
   barrierTheme?: BarrierTheme;
   /** Optional visual road-surface inlay overlay (cobbles, tram rails, concrete deck, steel grate, freight rails). Visual only. */
   surfaceOverlay?: EdgeSurfaceOverlay;
+  /** Optional circuit-signature painted road markings (ETC lanes, slowdown bars, transit stripes, hazard hatches). Visual only. */
+  accentMarking?: AccentMarkingKind;
+  /** Optional architectural audio enclosure bounds beyond authored `tunnels`. Audio only. */
+  audioEnclosure?: EdgeAudioEnclosure;
   /** Optional explicit district override for the 3D city placer. */
   district?: 'downtown' | 'commercial' | 'industrial' | 'waterfront';
   /** Pass opt-ins. A number limits the pass to that many metres back from the edge end. */
@@ -296,6 +345,11 @@ export interface NetworkRouteDefinition {
   paintOneWay?: boolean;
   /** When true, lane turn arrows omit off-route bypass connectors if a legal race connector exists on that lane. */
   strictRaceArrows?: boolean;
+  /**
+   * Generic district zoning rules (suppression rects + sightline height caps + optional skyline band).
+   * Future circuits (C9+) author their zoning here instead of adding a circuit-specific `*Area` field.
+   */
+  areaRules?: CircuitAreaRules;
   /** Optional Kurogane Ridge district zoning, sightline height caps, and paddock/station anchors. */
   kuroganeArea?: KuroganeArea;
   /** Optional Minato Freight & Interchange district zoning, sightline height caps, and skyline anchors. */
@@ -312,25 +366,8 @@ export interface NetworkRouteDefinition {
   kazanArea?: KazanArea;
 }
 
-export interface YotsubaArea {
-  readonly skylineBand: {
-    readonly minX: number;
-    readonly maxX: number;
-    readonly minZ: number;
-    readonly maxZ: number;
-    readonly minH: number;
-    readonly maxH: number;
-  };
-  readonly suppressRects: readonly KuroganeRect[];
-  readonly heightCaps: readonly KuroganeHeightCap[];
-}
-
-export interface ArashiArea {
-  readonly suppressRects: readonly KuroganeRect[];
-  readonly heightCaps: readonly KuroganeHeightCap[];
-}
-
-export interface KuroganeRect {
+/** Axis-aligned plan-view zoning rectangle (metres). */
+export interface AreaRect {
   readonly id: string;
   readonly minX: number;
   readonly maxX: number;
@@ -338,37 +375,47 @@ export interface KuroganeRect {
   readonly maxZ: number;
 }
 
-export interface KuroganeHeightCap extends KuroganeRect {
+/** Axis-aligned zoning rectangle with a maximum building height (metres). */
+export interface AreaHeightCap extends AreaRect {
   readonly maxH: number;
 }
 
-export interface KuroganeArea {
-  readonly downtownCluster: {
-    readonly minX: number;
-    readonly maxX: number;
-    readonly minZ: number;
-    readonly maxZ: number;
-    readonly minH: number;
-    readonly maxH: number;
-  };
-  readonly suppressRects: readonly KuroganeRect[];
-  readonly heightCaps: readonly KuroganeHeightCap[];
+/** Shared rectangular skyline band / composed cluster bounds used by district passes. */
+export interface AreaSkylineBand {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+  readonly minH: number;
+  readonly maxH: number;
+}
+
+/** Shared circuit district-area zoning rules consumed by Node-safe district passes. */
+export interface CircuitAreaRules {
+  readonly suppressRects: readonly AreaRect[];
+  readonly heightCaps: readonly AreaHeightCap[];
+  readonly skylineBand?: AreaSkylineBand;
+}
+
+/** Backwards-compatible aliases for the original Kurogane-prefixed zoning rectangle names. */
+export type KuroganeRect = AreaRect;
+export type KuroganeHeightCap = AreaHeightCap;
+
+export interface YotsubaArea extends CircuitAreaRules {
+  readonly skylineBand: AreaSkylineBand;
+}
+
+export type ArashiArea = CircuitAreaRules;
+
+export interface KuroganeArea extends CircuitAreaRules {
+  readonly downtownCluster: AreaSkylineBand;
   readonly gallery: { readonly edgeId: string; readonly startU: number; readonly endU: number };
   readonly paddock: { readonly minZ: number; readonly maxZ: number; readonly grandstandZ: number; readonly gatewayZ: number };
   readonly station: { readonly x: number; readonly z: number; readonly y: number; readonly length: number };
 }
 
-export interface MinatoArea {
-  readonly portSkyline: {
-    readonly minX: number;
-    readonly maxX: number;
-    readonly minZ: number;
-    readonly maxZ: number;
-    readonly minH: number;
-    readonly maxH: number;
-  };
-  readonly suppressRects: readonly KuroganeRect[];
-  readonly heightCaps: readonly KuroganeHeightCap[];
+export interface MinatoArea extends CircuitAreaRules {
+  readonly portSkyline: AreaSkylineBand;
 }
 /** One periodic physical edge, with explicit tangent-controlled spans and metre-based overrides. */
 export interface FlatRouteDefinition {
@@ -517,33 +564,12 @@ export interface StartArea {
   banners: Partial<Record<number, number>>;
 }
 
-export interface TatsumiArea {
-  readonly skylineBand: {
-    readonly minX: number;
-    readonly maxX: number;
-    readonly minZ: number;
-    readonly maxZ: number;
-    readonly minH: number;
-    readonly maxH: number;
-  };
-  readonly suppressRects: readonly KuroganeRect[];
-  readonly heightCaps: readonly KuroganeHeightCap[];
+export interface TatsumiArea extends CircuitAreaRules {
+  readonly skylineBand: AreaSkylineBand;
 }
 
-export interface SakuragiArea {
-  readonly skylineBand: {
-    readonly minX: number;
-    readonly maxX: number;
-    readonly minZ: number;
-    readonly maxZ: number;
-    readonly minH: number;
-    readonly maxH: number;
-  };
-  readonly suppressRects: readonly KuroganeRect[];
-  readonly heightCaps: readonly KuroganeHeightCap[];
+export interface SakuragiArea extends CircuitAreaRules {
+  readonly skylineBand: AreaSkylineBand;
 }
 
-export interface KazanArea {
-  readonly suppressRects: readonly KuroganeRect[];
-  readonly heightCaps: readonly KuroganeHeightCap[];
-}
+export type KazanArea = CircuitAreaRules;

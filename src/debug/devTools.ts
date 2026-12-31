@@ -17,7 +17,7 @@ import { INPUT } from '../input/inputConfig';
 import { MOTION_BLUR, RENDER, SPEED_LINES } from '../render/renderConfig';
 import { DRIVING_FX } from '../render/fx/drivingFxConfig';
 import { BIOME_THEME_IDS, LOOK_PRESET_IDS, type BiomeThemeId, type LookPresetId } from '../render/lookPresets';
-import { buildShinkaiShowcase } from '../render/shinkaiShowcase';
+import type { buildShinkaiShowcase } from '../render/shinkaiShowcase';
 import { rebuildCity, refreshCityMaterials } from '../render/city';
 import { applyLookPreset, refreshEnvironment } from '../render/environment';
 import { refreshPostFx, setGfxPreset } from '../render/postfx';
@@ -28,6 +28,11 @@ import type { Car } from '../car/Car';
 import type { Keyboard } from '../input/Keyboard';
 import type { RouteOverlayControl } from './routeOverlay';
 
+export interface DevToolsHandle {
+  update(player: Car, dt: number, autopilot: boolean): void;
+  dispose(): void;
+}
+
 export function createDevTools(
   kb: Keyboard,
   renderer: THREE.WebGLRenderer,
@@ -36,7 +41,7 @@ export function createDevTools(
   stats: CarStats,
   routeOverlay?: RouteOverlayControl,
   ddaDiagnostics?: Readonly<DdaDiagnostics>,
-) {
+): DevToolsHandle {
   const hud = document.getElementById('hud')!;
   hud.innerHTML = `<div id="hud-text"></div><div class="bar"><div class="fill" id="hud-fill"></div></div>`;
   const text = document.getElementById('hud-text')!;
@@ -543,25 +548,30 @@ export function createDevTools(
   kb.onPress('Backquote', () => gui.show((guiOn = !guiOn)));
 
   let showcase: ReturnType<typeof buildShinkaiShowcase> | null = null;
+  let showcaseRequest = 0;
+  let disposed = false;
   const disposeShowcase = () => {
+    showcaseRequest++;
     if (!showcase) return;
     scene.remove(showcase.group);
     showcase.dispose();
     showcase = null;
   };
-  const showShinkaiShowcase = (originX = 1400, originZ = 0) => {
+  const showShinkaiShowcase = async (originX = 1400, originZ = 0) => {
+    if (disposed) return;
+    const request = ++showcaseRequest;
+    const { buildShinkaiShowcase } = await import('../render/shinkaiShowcase');
+    if (disposed || request !== showcaseRequest) return;
     disposeShowcase();
     showcase = buildShinkaiShowcase(originX, originZ);
     scene.add(showcase.group);
     return { stats: showcase.stats, shots: showcase.shots };
   };
-  queueMicrotask(() => {
-    const winUrr = (window as unknown as { urr?: Record<string, unknown> }).urr;
-    if (winUrr) {
-      winUrr.showShinkaiShowcase = showShinkaiShowcase;
-      winUrr.hideShinkaiShowcase = disposeShowcase;
-    }
-  });
+  const winUrr = (window as unknown as { urr?: Record<string, unknown> }).urr;
+  if (winUrr) {
+    winUrr.showShinkaiShowcase = showShinkaiShowcase;
+    winUrr.hideShinkaiShowcase = disposeShowcase;
+  }
 
   let fps = 60;
   let acc = 0;
@@ -589,7 +599,12 @@ export function createDevTools(
       text.innerHTML = `${Math.round(p.speed * 3.6)} km/h · ${fps.toFixed(0)} fps · GFX ${RENDER.gfxPreset.toUpperCase()} · FX ${FX.enabled ? 'ON' : 'OFF'} · ENG ${eng}<br>${tags || '&nbsp;'}`;
     },
     dispose() {
+      disposed = true;
       disposeShowcase();
+      if (winUrr) {
+        delete winUrr.showShinkaiShowcase;
+        delete winUrr.hideShinkaiShowcase;
+      }
       gui.destroy();
       hud.innerHTML = '';
       document.body.classList.remove('dev-readout');

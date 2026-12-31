@@ -1,7 +1,7 @@
 import type { BodyKitStyle } from '../customization';
 import { box, profile, type ModelStyle, type Parts } from './kit';
 import { CAR_MODEL_META, hasCarModelMeta, type BodyKitSpec } from './modelMeta';
-import { axleArch, block, neutralUv, planarUv, rail } from './shapes';
+import { axleArch, block, neutralUv, planarUv, rail } from './shapeHelpers';
 
 export function hasBodyKitSpec(modelId: string): boolean {
   return hasCarModelMeta(modelId);

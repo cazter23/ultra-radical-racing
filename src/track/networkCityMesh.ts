@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RENDER } from '../render/renderConfig';
 import type { NetworkRoute } from './NetworkRoute';
+import { getBarrierVisualTheme, getCircuitVisualTheme } from './circuitVisualThemes';
 import {
   createSection,
   defaultBarrierThemeFor,
@@ -18,10 +19,7 @@ import {
   createBarrierThemeMaterials,
   createStreetMaterials,
   createSurfaceOverlayMaterial,
-  REFLECTOR_AMBER,
-  REFLECTOR_WHITE,
   setTrackMaterialRefs,
-  SOUNDWALL_THEME_SPECS,
 } from './streetStyle';
 import { TRACK } from './trackConfig';
 import {
@@ -61,22 +59,6 @@ export interface NetworkCityMeshOptions {
   placeholderViaducts?: boolean;
 }
 
-const DELINEATOR_THEME_SPEC: Readonly<Record<BarrierTheme, {
-  hSize: readonly [number, number, number];
-  rSize: readonly [number, number, number];
-  leftHex: number;
-  rightHex: number;
-}>> = {
-  cyber: { hSize: [0.055, 0.14, 0.42], rSize: [0.03, 0.075, 0.32], leftHex: REFLECTOR_AMBER, rightHex: REFLECTOR_WHITE },
-  touge: { hSize: [0.06, 0.24, 0.18], rSize: [0.034, 0.16, 0.12], leftHex: 0xff3e36, rightHex: REFLECTOR_WHITE },
-  harbour: { hSize: [0.08, 0.18, 0.26], rSize: [0.04, 0.11, 0.20], leftHex: 0xff8c1a, rightHex: 0xffc832 },
-  dam: { hSize: [0.06, 0.16, 0.40], rSize: [0.032, 0.09, 0.30], leftHex: 0xffaa30, rightHex: 0xcceeff },
-  metro: { hSize: [0.05, 0.12, 0.48], rSize: [0.028, 0.07, 0.38], leftHex: 0xf2b824, rightHex: REFLECTOR_WHITE },
-  shuto: { hSize: [0.055, 0.15, 0.46], rSize: [0.03, 0.085, 0.36], leftHex: REFLECTOR_AMBER, rightHex: REFLECTOR_WHITE },
-  heritage: { hSize: [0.045, 0.10, 0.22], rSize: [0.024, 0.055, 0.16], leftHex: 0xe0a64c, rightHex: 0xf0e4cc },
-  industrial: { hSize: [0.08, 0.18, 0.26], rSize: [0.04, 0.11, 0.20], leftHex: 0xff741c, rightHex: 0xffc230 },
-};
-
 /**
  * Builds the full daytime street-road presentation for a 3D `NetworkRoute` (`presentation: 'city'`).
  * Whole street layer (road + kerbs + markings + barriers + accent + reflectors + glass/posts) stays <= 10 draw calls.
@@ -88,9 +70,11 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
   const decorator = resolvedCityDecorator(route.definition);
   const barrierTheme = route.definition.barrierTheme ?? defaultBarrierThemeFor(decorator);
   const surfaceTheme = defaultRoadThemeFor(decorator);
+  const vt = getCircuitVisualTheme(surfaceTheme);
+  const bv = getBarrierVisualTheme(barrierTheme);
   const mats = createStreetMaterials(
     false,
-    decorator === 'kurogane-ridge' ? 'coastal' : 'standard',
+    vt.skyReflectionMode,
     barrierTheme,
     surfaceTheme,
   );
@@ -316,7 +300,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
 
   // 5. Themed reflector delineators (2 InstancedMesh draw calls)
   if (delineators.length > 0) {
-    const dSpec = DELINEATOR_THEME_SPEC[barrierTheme];
+    const dSpec = bv.delineator;
     const housings = new THREE.InstancedMesh(new THREE.BoxGeometry(...dSpec.hSize), mats.housingMat, delineators.length);
     const reflectors = new THREE.InstancedMesh(new THREE.BoxGeometry(...dSpec.rSize), mats.reflectorMat, delineators.length);
     housings.name = 'network-delineator-housings';
@@ -352,7 +336,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
   // 6. Highway sound walls (translucent themed glass panels + steel H-posts) on edges with visualBarrierStyle: 'soundwall'
   const soundwalls = buildSoundwallGeometries(route, H, lanesByEdge);
   if (soundwalls) {
-    const swSpec = SOUNDWALL_THEME_SPECS[barrierTheme];
+    const swSpec = bv.soundwall;
     const glassMat = new THREE.MeshStandardMaterial({
       color: swSpec.glassHex,
       roughness: 0.14,

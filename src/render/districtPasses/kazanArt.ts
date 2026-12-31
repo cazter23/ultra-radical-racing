@@ -1,7 +1,7 @@
 // Procedural canvas atlas for Kazan Steelworks & Quarry (`c8-kazan-steelworks`):
 // 22+ bespoke foundry, molten-slag, rolling-mill, conveyor & open-pit basalt quarry plaques
 // plus shared streetFacades cladding tiles. Node-safe: returns null when `document` is unavailable.
-import * as THREE from 'three';
+import { createAtlasCache } from '../circuitKitHelpers';
 import { paintCircuitPortal } from '../signTypography';
 import { isStreetTile, paintStreetTile } from './streetFacades';
 
@@ -171,45 +171,13 @@ export function kazanAtlasRows(tileCount: number): number {
   return Math.max(8, Math.ceil(tileCount / 4));
 }
 
-const atlasCache = new Map<string, { map: THREE.CanvasTexture; refs: number }>();
-
-export function acquireKazanAtlas(tiles: readonly string[]): { map: THREE.CanvasTexture; release: () => void } | null {
-  if (typeof document === 'undefined') return null;
-  const key = tiles.join('\0');
-  let entry = atlasCache.get(key);
-  if (!entry) {
-    const rows = kazanAtlasRows(tiles.length);
-    const canvas = document.createElement('canvas');
-    canvas.width = 4 * 512;
-    canvas.height = rows * 256;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    tiles.forEach((label, i) => {
-      ctx.save();
-      ctx.translate((i % 4) * 512, Math.floor(i / 4) * 256);
-      drawKazanTile(ctx, label);
-      ctx.restore();
-    });
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 4;
-    map.needsUpdate = true;
-    entry = { map, refs: 0 };
-    atlasCache.set(key, entry);
-  }
-  entry.refs++;
-  let released = false;
-  return {
-    map: entry.map,
-    release: () => {
-      if (released) return;
-      released = true;
-      entry!.refs--;
-      if (entry!.refs <= 0) {
-        entry!.map.dispose();
-        atlasCache.delete(key);
-      }
-    },
-  };
-}
+export const acquireKazanAtlas = createAtlasCache(
+  drawKazanTile,
+  kazanAtlasRows,
+  {
+    keySeparator: '\0',
+    anisotropy: 4,
+    fillBackground: '#ffffff',
+    needsUpdate: true,
+  },
+);

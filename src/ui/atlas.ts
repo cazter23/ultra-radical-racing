@@ -1,4 +1,4 @@
-import { formatTime } from '../game/systems/raceHud';
+import { formatTime } from '../game/systems/raceHudFormat';
 import type { TrackDef } from '../tracks/registry';
 import type { LookPresetId } from '../render/lookPresets';
 import type { Context } from './stack';

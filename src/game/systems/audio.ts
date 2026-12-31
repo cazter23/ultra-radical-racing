@@ -9,7 +9,6 @@ import type { Car } from '../../car/Car';
 import type { Keyboard } from '../../input/Keyboard';
 import { FX } from '../fx';
 import type { GameBus } from '../events';
-import { RACE } from '../raceConfig';
 import type { System } from '../system';
 import type { World } from '../world';
 
@@ -144,8 +143,13 @@ export function audioSystem(
     if (car === world.player && live()) engine!.sfx.landing(impact, airTime);
   });
   bus.on('lapComplete', ({ car, lap }) => {
-    const totalLaps = Math.max(1, Math.round(RACE.laps));
-    if (isLocal(car as Car) && lap < totalLaps && live()) engine!.sfx.lap(lap + 1 === totalLaps);
+    const totalLaps = world.race?.totalLaps ?? null;
+    if (!isLocal(car as Car) || !live()) return;
+    if (totalLaps === null) {
+      engine!.sfx.lap(false);
+    } else if (lap < totalLaps) {
+      engine!.sfx.lap(lap + 1 === totalLaps);
+    }
   });
   bus.on('wrongWay', ({ car, on }) => {
     if (car !== world.player) return;

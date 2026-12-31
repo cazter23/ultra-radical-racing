@@ -13,7 +13,7 @@
 //    weathered timber fishermen's boat sheds (`funaya`), moored coastal fishing boats, and shingle coves.
 // Pure Node-safe geometry batched into the shared Kurogane Harbour mesh + CityBatches.
 import type { NetworkRoute } from '../../track/NetworkRoute';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
 import type { Harbour } from '../harbourArt';

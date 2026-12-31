@@ -3,7 +3,7 @@
 // for Course 8 ("Kazan Steelworks & Quarry", `c8-kazan-steelworks`). Node-safe, zero colliders.
 import * as THREE from 'three';
 import type { CompiledEdge, NetworkRoute } from '../../track/NetworkRoute';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';

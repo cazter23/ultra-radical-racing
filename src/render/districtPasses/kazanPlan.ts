@@ -2,62 +2,20 @@
 // for Course 8 ("Kazan Steelworks & Quarry", `c8-kazan-steelworks`).
 // Strips Shinkai's heavy skyline towers & keeps the open-pit quarry, slag canal, and blast-furnace
 // sightlines clean while holding GPU triangle count well under the <= 950k target.
-import type { KuroganeRect, XZ } from '../../track/route';
 import type { BuildingStyle } from '../buildingMaterials';
 import type { Ctx, PlannedBuilding } from '../cityPlanning';
 import { KAZAN_HARBOUR_WATER_POLY } from './kazanCommon';
+import { footprintTouchesPoly, footprintTouchesRect, pointInPolyXZ } from '../circuitPlanHelpers';
 
-function footprintTouchesRect(b: PlannedBuilding, r: KuroganeRect, pad = 0): boolean {
-  const f = b.footprint;
-  const rx = -f.az;
-  const rz = f.ax;
-  const minX = r.minX - pad;
-  const maxX = r.maxX + pad;
-  const minZ = r.minZ - pad;
-  const maxZ = r.maxZ + pad;
-  const check = (x: number, z: number) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
-  if (check(f.cx, f.cz)) return true;
-  for (const su of [-1, 1]) {
-    for (const sv of [-1, 1]) {
-      const px = f.cx + f.ax * (su * f.hu) + rx * (sv * f.hv);
-      const pz = f.cz + f.az * (su * f.hu) + rz * (sv * f.hv);
-      if (check(px, pz)) return true;
-    }
-  }
-  return false;
-}
 
-function pointInPolyXZ(x: number, z: number, poly: readonly XZ[]): boolean {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const xi = poly[i][0], zi = poly[i][1];
-    const xj = poly[j][0], zj = poly[j][1];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
-  }
-  return inside;
-}
 
-function footprintTouchesPoly(b: PlannedBuilding, poly: readonly XZ[]): boolean {
-  const f = b.footprint;
-  const rx = -f.az;
-  const rz = f.ax;
-  if (pointInPolyXZ(f.cx, f.cz, poly)) return true;
-  for (const su of [-1, 1]) {
-    for (const sv of [-1, 1]) {
-      const px = f.cx + f.ax * (su * f.hu) + rx * (sv * f.hv);
-      const pz = f.cz + f.az * (su * f.hu) + rz * (sv * f.hv);
-      if (pointInPolyXZ(px, pz, poly)) return true;
-    }
-  }
-  return false;
-}
 
 // Heavy industrial steelworks & harbour warehouse facade styles
 const KAZAN_STYLES: readonly BuildingStyle[] = [1, 2, 5, 16, 17] as const;
 
 // Expanded open-pit basalt quarry rim zone covering S4 plunge, S5 hairpin (z -> 495), and S6 climb
 // so zero generic y = 0 buildings or floating rim poles appear around the -8.0 m quarry amphitheatre.
-const KAZAN_QUARRY_RIM_RECT: KuroganeRect = {
+const KAZAN_QUARRY_RIM_RECT = {
   id: 'open-pit-quarry-rim',
   minX: -540,
   maxX: 30,

@@ -7,7 +7,7 @@ import { updateCarVisual } from './models/kit';
 import { isTunerPattern } from './models/tunerLiveries';
 import { resolveLoadout, type CarLoadout, type CarMods } from './customization';
 import { clearCarMaterials } from './carMesh';
-import { disposeScene } from '../game/Game';
+import { disposeScene } from '../render/disposeScene';
 import { applyLookPreset, disposeEnvironment, buildEnvironment, prepareSunMeshes, setEnvironmentSkyVisible, updateSunShadow } from '../render/environment';
 import { LOOK_PRESET_IDS, LOOK_PRESETS, type LookPresetId } from '../render/lookPresets';
 import { RENDER } from '../render/renderConfig';
@@ -15,6 +15,7 @@ import { carMeetOrigin, carMeetYaw, buildCarMeetStage } from '../render/carMeetS
 import { buildGarageBay } from '../render/garageBay';
 import { disposeCityBuild } from '../render/city';
 import { createPostFx } from '../render/postfx';
+import { restoreRuntimeConfig, snapshotRuntimeConfig } from '../game/configGuard';
 
 // Horizontal orbit angle, distance, height above deck, horizontal framing, look-at height,
 // and extra look-at lift per unit of narrowness (meet shots pull back on narrow windows and would show mostly floor).
@@ -39,6 +40,14 @@ const garageShots: Record<GarageFocus, number[]> = {
 
 /** One preview on the app renderer. A URL opens the standalone, centred version. */
 export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | CarLoadout, onIdle?: (idle: boolean) => void) {
+  const configSnapshot = snapshotRuntimeConfig();
+  const prevShadowAutoUpdate = renderer.shadowMap.autoUpdate;
+  let createdScene: THREE.Scene | undefined;
+  let createdStageKit: ReturnType<typeof buildCarMeetStage> | null = null;
+  let createdFx: ReturnType<typeof createPostFx> | undefined;
+  let createdCaption: HTMLDivElement | undefined;
+  let envBuilt = false;
+  try {
   const params = typeof initial === 'string' ? new URLSearchParams(initial) : null;
   const loadout = typeof initial === 'string'
     ? { carId: params!.get('car') ?? 'default', slots: { paint: params!.get('paint') ?? '' } } : initial;
@@ -49,14 +58,15 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     : 'night';
   RENDER.lookPreset = look;
   Object.assign(RENDER, LOOK_PRESETS[look]);
-  const scene = new THREE.Scene();
+  const scene = (createdScene = new THREE.Scene());
   const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 7000);
   buildEnvironment(scene, null, { skipCity: true, skipGround: true });
+  envBuilt = true;
   renderer.shadowMap.autoUpdate = false;
   let shadowDirty = true;
   const origin = params ? new THREE.Vector3(0, .12, 0) : carMeetOrigin;
   const yaw = carMeetYaw;
-  let stageKit = params ? null : buildCarMeetStage(scene, RENDER.gfxPreset === 'low', camera);
+  let stageKit = (createdStageKit = params ? null : buildCarMeetStage(scene, RENDER.gfxPreset === 'low', camera));
   function releaseStage() {
     if (!stageKit) return;
     stageKit.dispose();
@@ -112,9 +122,9 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   const prevCamPos = new THREE.Vector3();
   let prevTargetY = 0;
   let camTracked = false;
-  const fx = createPostFx(renderer, scene, camera);
+  const fx = (createdFx = createPostFx(renderer, scene, camera));
   const glide = params ? null : carTransition(fx.composer);
-  const caption = document.createElement('div');
+  const caption = (createdCaption = document.createElement('div'));
   caption.textContent = `${getCarModel(resolved.car.model).name} · ${resolved.paint.finish}`;
   caption.style.cssText = 'position:fixed;left:32px;top:28px;color:#fff;font:600 22px system-ui;text-shadow:0 1px 5px #234';
   if (params) document.body.append(caption);
@@ -594,5 +604,23 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     }
     glide?.dispose();
     fx.dispose(); disposeEnvironment(); disposeCityBuild(); disposeScene(scene); clearCarMaterials();
+    restoreRuntimeConfig(configSnapshot, { renderOnly: true });
   } };
+  } catch (error) {
+    renderer.shadowMap.autoUpdate = prevShadowAutoUpdate;
+    createdCaption?.remove();
+    if (createdStageKit) {
+      createdStageKit.dispose();
+      disposeScene(createdStageKit.stage);
+    }
+    createdFx?.dispose();
+    if (envBuilt) {
+      disposeEnvironment();
+      disposeCityBuild();
+    }
+    if (createdScene) disposeScene(createdScene);
+    clearCarMaterials();
+    restoreRuntimeConfig(configSnapshot, { renderOnly: true });
+    throw error;
+  }
 }

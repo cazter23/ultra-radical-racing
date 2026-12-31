@@ -126,7 +126,11 @@ export class ClientSession {
   }
 
   /** Replaces `createStepSystems` on Guest PCs: runs local car prediction + input streaming + reconciliation. */
-  createStepSystem(world: World, readLocalInput: () => DriveInput): System {
+  createStepSystem(
+    world: World,
+    readLocalInput: () => DriveInput,
+    totalLaps: number | null = Math.max(1, Math.round(RACE.laps)),
+  ): System {
     const localCar = world.player;
     const singleCarList = [localCar.phys];
 
@@ -152,6 +156,7 @@ export class ClientSession {
       phase: 'countdown',
       countdownLeft: RACE.countdownSeconds,
       elapsed: 0,
+      totalLaps,
       gapAhead: null,
       gapBehind: null,
       wrongWay: false,

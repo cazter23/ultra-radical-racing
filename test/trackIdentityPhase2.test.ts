@@ -54,14 +54,17 @@ describe('Track Identity Phase 2: road paint dialects, cat-eyes, jump chevrons &
   });
 
   it('places split-gore crash attenuators strictly clear of drivable lanes at legal split forks', () => {
-    const splitCircuits = TRACKS.filter(t => t.selectable && t.id !== 'c1-shinkai-bay');
+    const splitCircuits = TRACKS.filter(t => {
+      if (!t.selectable) return false;
+      const route = t.build();
+      return route instanceof NetworkRoute && (route.definition.legalSplits?.length ?? 0) > 0;
+    });
+    expect(splitCircuits.length).toBeGreaterThanOrEqual(7);
     for (const trackDef of splitCircuits) {
       const route = trackDef.build() as NetworkRoute;
       const decor = createNetworkDecor(route, RENDER.citySeed);
       planNetworkCity(route, { seed: RENDER.citySeed, reserve: (g, r) => decor.reserve(g, r) });
       const plan = decor.plan!;
-      const splitCount = route.definition.legalSplits?.length ?? 0;
-      expect(splitCount).toBeGreaterThan(0);
       expect(plan.splitGores.length, `${trackDef.id} should place at least one split gore`).toBeGreaterThan(0);
 
       const drivable = new DrivableLookup(route);

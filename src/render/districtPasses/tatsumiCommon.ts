@@ -2,7 +2,7 @@
 // for Course 6 ("Tatsumi Wangan Loop", `c6-tatsumi-wangan`).
 import type { NetworkRoute } from '../../track/NetworkRoute';
 import { edgeFrame } from '../cityPlanning';
-import { headingOf } from '../circuitClearance';
+import { headingOf, isClearOfRoadBandProjected } from '../circuitClearance';
 import type { Harbour } from '../harbourArt';
 
 /** Golden-hour Tokyo Bay expressway, concrete soundwall, LNG white-steel & early-neon PA palette. */
@@ -145,23 +145,5 @@ export function isClearOfTatsumiRoads(
   z: number,
   margin = 2.0,
 ): boolean {
-  for (const e of route.compiledEdges) {
-    for (let i = 0; i < e.sampleCount - 1; i++) {
-      const ax = e.px[i], az = e.pz[i], bx = e.px[i + 1], bz = e.pz[i + 1];
-      const dx = bx - ax, dz = bz - az;
-      const len = Math.hypot(dx, dz) || 1;
-      const tx = dx / len, tz = dz / len;
-      const px = x - ax, pz = z - az;
-      const along = px * tx + pz * tz;
-      if (along < -margin || along > len + margin) continue;
-      const lat = -px * tz + pz * tx;
-      const lo = Math.abs(e.leftRibbonOffsets[i]) + margin;
-      const ro = Math.abs(e.rightRibbonOffsets[i]) + margin;
-      if (lat > -lo && lat < ro) {
-        const roadY = 0.5 * (e.py[i] + e.py[i + 1]);
-        if (y >= roadY - 1.5 && y <= roadY + 7.5) return false;
-      }
-    }
-  }
-  return true;
+  return isClearOfRoadBandProjected(route, x, y, z, margin, 1.5, 7.5);
 }

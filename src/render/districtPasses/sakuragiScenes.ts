@@ -9,7 +9,7 @@
 //    footbridge framing the moving waterbus, and depot tram sheds + railway signal lamps.
 // Pure Node-safe geometry batched into the shared Harbour mesh + CityBatches.
 import type { NetworkRoute } from '../../track/NetworkRoute';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';

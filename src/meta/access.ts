@@ -1,16 +1,43 @@
-import { carPrice, formatCash, itemPrice, STARTER_CARS, STARTER_PARTS, STARTER_TUNES } from './economy';
+import type { CarClassId } from '../car/cars';
+import type { RaceResult } from '../game/systems/race';
+import { carPrice, formatCash, itemPrice, STARTER_CARS, STARTER_PARTS, STARTER_TUNES, TUNE_SLOTS } from './economy';
 import type { GarageState } from './garage';
 
-export type ContentKind = 'mode' | 'event' | 'track' | 'class' | 'car' | 'paint' | 'part' | 'tune';
+export const CONTENT_KINDS = ['mode', 'event', 'track', 'class', 'car', 'paint', 'part', 'tune'] as const;
+export type ContentKind = (typeof CONTENT_KINDS)[number];
 
-export const RACE_UNLOCKS = [
-  { kind: 'paint', id: 'paint:ice', name: 'Ice paint', condition: 'Finish a race' },
-] as const satisfies readonly { kind: ContentKind; id: string; name: string; condition: string }[];
+export interface UnlockContext {
+  readonly trackId: string;
+  readonly carId: string;
+  readonly carClass: CarClassId;
+  readonly result: Pick<RaceResult, 'lapTimes' | 'finishTime'> & { readonly position?: number };
+  readonly state: GarageState;
+}
+
+export interface UnlockRule {
+  readonly kind: ContentKind;
+  readonly id: string;
+  readonly name: string;
+  readonly condition: string;
+  check(ctx: UnlockContext): boolean;
+}
+
+export const RACE_UNLOCKS: readonly UnlockRule[] = [
+  {
+    kind: 'paint',
+    id: 'paint:ice',
+    name: 'Ice paint',
+    condition: 'Finish a race',
+    check: ({ result }) => typeof result.finishTime === 'number'
+      && Number.isFinite(result.finishTime)
+      && result.finishTime > 0,
+  },
+];
 
 export function priceOf(kind: ContentKind, id: string): number | null {
   if (kind === 'car') return carPrice(id) || null;
   if (kind === 'paint' || kind === 'part') return itemPrice(kind, id) || null;
-  if (kind === 'tune') return itemPrice('engine', id) || null;
+  if (kind === 'tune') return itemPrice(TUNE_SLOTS[0], id) || null;
   return null;
 }
 

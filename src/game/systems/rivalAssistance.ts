@@ -1,5 +1,4 @@
 import { DDA } from '../../ai/aiConfig';
-import { RACE } from '../raceConfig';
 import type { System } from '../system';
 import type { World } from '../world';
 
@@ -39,8 +38,10 @@ export function rivalAssistanceSystem(world: World, laps?: number, mpCatchup = f
         ? player.progress - own.progress : 0;
       car.driver.updateCatchup?.(car.phys, gap > 0 && gap < world.track.length ? gap : 0, dt);
       const active = race?.phase === 'racing' && player?.finishTime === null && own?.finishTime === null;
-      const freeze = Math.abs(gap) < DDA.closeGap ||
-        (player?.progress ?? 0) >= world.track.length * ((laps ?? RACE.laps) - DDA.finishFraction);
+      const totalLaps = race ? race.totalLaps : (laps ?? null);
+      const nearFinish = totalLaps !== null
+        && (player?.progress ?? 0) >= world.track.length * (totalLaps - DDA.finishFraction);
+      const freeze = Math.abs(gap) < DDA.closeGap || nearFinish;
       car.driver.updateDifficulty?.(car.phys, active ? world.dda.requested : 0, dt, freeze, !active || !world.dda.eligible);
     }
   } };

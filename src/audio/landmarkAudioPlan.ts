@@ -3,7 +3,7 @@
 // unit tests can pin spatial attenuation, stereo panning, enclosure crossfades, and per-circuit
 // landmark coverage directly.
 import type { DrivingRoute } from '../track/DrivingRoute';
-import type { CityDecorator } from '../track/route';
+import type { AudioEnclosureKind, CityDecorator } from '../track/route';
 
 export type BedKind = 'rain' | 'crowd' | 'wind' | 'water' | 'machinery' | 'railBed' | 'aircraft';
 
@@ -515,6 +515,18 @@ function band(value: number, a: number, b: number, ramp: number): number {
   return (b + ramp - value) / ramp;
 }
 
+/** Default peak enclosure factor per declarative `EdgeDef.audioEnclosure.kind`. */
+const AUDIO_ENCLOSURE_FACTOR: Readonly<Record<AudioEnclosureKind, number>> = {
+  foundryHall: 0.76,
+  concourse: 0.72,
+  arcade: 0.64,
+  marketAwning: 0.44,
+  underpass: 0.92,
+  cliffGallery: 0.74,
+  waterfallGallery: 0.48,
+  stackedDeck: 0.38,
+};
+
 /**
  * Computes a smooth `0..1` indoor/outdoor enclosure factor for the listener's current position:
  * - `0` = open sky / waterfront / ridge
@@ -523,7 +535,7 @@ function band(value: number, a: number, b: number, ramp: number): number {
  */
 export function computeEnclosure(
   track: DrivingRoute,
-  decorator: CityDecorator | undefined,
+  _decorator: CityDecorator | undefined,
   x: number,
   y: number,
   z: number,
@@ -532,34 +544,31 @@ export function computeEnclosure(
 ): number {
   let enclosure = 0;
 
-  if ('compiledEdges' in track && edgeId !== undefined && u !== undefined) {
+  if ('compiledEdges' in track && edgeId !== undefined) {
     const edge = track.compiledEdges.find(e => e.id === edgeId)?.definition;
-    if (edge?.tunnels) {
+    if (edge?.tunnels && u !== undefined) {
       for (const tun of edge.tunnels) {
         enclosure = Math.max(enclosure, band(u, tun.startU, tun.endU, 18));
       }
+    }
+    const enc = edge?.audioEnclosure;
+    if (enc) {
+      let weight = enc.factor ?? AUDIO_ENCLOSURE_FACTOR[enc.kind];
+      if (enc.zMin !== undefined && enc.zMax !== undefined) {
+        weight *= band(z, enc.zMin, enc.zMax, enc.zRamp ?? 16);
+      }
+      if (enc.uMin !== undefined && enc.uMax !== undefined) {
+        weight *= u !== undefined ? band(u, enc.uMin, enc.uMax, enc.uRamp ?? 14) : 0;
+      }
+      if (enc.yMax !== undefined && y >= enc.yMax) {
+        weight = 0;
+      }
+      enclosure = Math.max(enclosure, weight);
     }
     for (const item of track.definition.overheads ?? []) {
       const d = Math.hypot(x - item.x, z - item.z);
       if (d < 16) enclosure = Math.max(enclosure, 0.35 * (1 - d / 16));
     }
-  }
-
-  // Circuit-specific architectural enclosures beyond authored tunnel spans
-  if (decorator === 'kazan-steelworks' && edgeId === 's0FoundryStraight') {
-    enclosure = Math.max(enclosure, 0.76 * band(z, -204, -126, 16));
-  } else if (decorator === 'yotsuba-metro') {
-    if (edgeId === 's0Concourse') enclosure = Math.max(enclosure, 0.72 * band(z, -166, -26, 16));
-    else if (edgeId === 'arcadeUpper') enclosure = Math.max(enclosure, 0.64);
-  } else if (decorator === 'sakuragi-canal') {
-    if (edgeId === 'marketArcade') enclosure = Math.max(enclosure, 0.44);
-    else if (edgeId === 'canalUnderpass' && y < -1.2) enclosure = Math.max(enclosure, 0.92);
-  } else if (decorator === 'kurogane-ridge' && edgeId === 's2CliffGallery') {
-    enclosure = Math.max(enclosure, 0.74);
-  } else if (decorator === 'arashi-dam' && edgeId === 's1EastClimb' && u !== undefined) {
-    enclosure = Math.max(enclosure, 0.48 * band(u, 195, 275, 14));
-  } else if (decorator === 'minato-interchange' && (edgeId === 's2aInterchangeMid' || edgeId === 's2bHelicalClimb')) {
-    enclosure = Math.max(enclosure, 0.38);
   }
 
   return clamp01(enclosure);

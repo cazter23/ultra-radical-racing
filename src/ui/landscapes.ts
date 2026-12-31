@@ -1,6 +1,5 @@
 import { aqua, at, black, dot, fill, group, inks, ivory, label, line, printFrame, red, row, type Ink } from './printInk';
 import type { LookPresetId } from '../render/lookPresets';
-import { getCircuitUiMeta } from './circuitMeta';
 
 export type LandscapeDraw = (p: Ink) => string;
 
@@ -179,8 +178,4 @@ export function steel(p: Ink) {
 export function renderLandscape(draw: LandscapeDraw, look: LookPresetId): string {
   const p = inks(look);
   return printFrame(p, draw(p), true);
-}
-
-export function landscape(id: string, look: LookPresetId) {
-  return getCircuitUiMeta(id)?.landscapeSvg(look) ?? '';
 }

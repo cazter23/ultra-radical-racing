@@ -6,9 +6,11 @@ import { NetworkRoute } from '../track/NetworkRoute';
 import type { TrackDef } from '../tracks/registry';
 import { CREWS, gridGraphics } from '../car/crews';
 import { DRIVING_STYLES } from '../ai/personality';
+import { resolveModeRaceOptions } from '../game/modeRuntime';
 import { racerIdentity } from '../game/racerIdentity';
 import { getRival } from '../game/rivals';
 import type { LookPresetId } from '../render/lookPresets';
+import { resolveModeLoadingMeta } from './modeUiHooks';
 import { el } from './widgets';
 import type { Screen } from './stack';
 
@@ -262,6 +264,7 @@ export function loading(def: TrackDef, setup: RaceSetup): LoadingScreen {
     host.classList.toggle('ready',fraction===1);
   };
   return {
+    opaque: true,
     setStage(text, progress) {
       label = text;
       fraction = Math.max(0,Math.min(1,progress));
@@ -277,8 +280,16 @@ export function loading(def: TrackDef, setup: RaceSetup): LoadingScreen {
       if (printSvg) body.insertAdjacentHTML('afterbegin', printSvg);
       else artwork(body,def);
       const header=el('header','poster-top');
+      const infiniteLaps = resolveModeRaceOptions({
+        mode: setup.mode,
+        modeConfig: setup.modeConfig,
+        laps: setup.laps,
+      })?.infiniteLaps ?? false;
+      const lapLabel = !infiniteLaps && setup.laps >= 1
+        ? setup.laps + (setup.laps === 1 ? ' lap' : ' laps')
+        : 'Open session';
       header.append(el('span','emblem','URR'),el('span','',def.poster?.subtitle ?? 'Street circuit'),
-        el('b','',LOOK_NAMES[look]+'   /   '+setup.laps+(setup.laps===1?' lap':' laps')+'   /   '+layout(def).km+' km per lap'));
+        el('b','',LOOK_NAMES[look]+'   /   '+lapLabel+'   /   '+layout(def).km+' km per lap'));
       const note=el('section','local-note');
       const tips = TIPS_BY_TRACK[def.id] ?? null;
       if (tips) {
@@ -289,11 +300,13 @@ export function loading(def: TrackDef, setup: RaceSetup): LoadingScreen {
       const stats=el('div','grid-meta');
       status=el('strong');
       status.setAttribute('role','status');
-      const field = setup.entrants.length === 1 ? 'Solo' : setup.entrants.length + ' cars';
-      stats.append(el('span','','Starting grid   /   '+(setup.difficulty ?? 'normal')+'   /   '+field),status);
+      const loadingMeta = resolveModeLoadingMeta(setup);
+      if (loadingMeta.summary) stats.append(el('span','',loadingMeta.summary));
+      stats.append(status);
       const rail=el('div','rev-rail');
       rail.append(el('div'));
-      foot.append(stats,lineup(def,setup),rail);
+      if (loadingMeta.hideLineup) foot.append(stats,rail);
+      else foot.append(stats,lineup(def,setup),rail);
       body.append(header,wordmark(def),circuit(def,true),note,foot,el('div','grid-stamp','Grid ready'));
       root.append(body);
       update();

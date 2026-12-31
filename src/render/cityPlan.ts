@@ -1,4 +1,4 @@
-import { DISTRICTS, DISTRICT_PASSES, edgeHasPass, isShoppingStreet, originalRules, resolveDistrictPasses } from './districts';
+import { DISTRICTS, originalRules, resolveDistrictPasses } from './districts';
 import { RENDER } from './renderConfig';
 import { BIOME_PALETTES } from './lookPresets';
 import { CELL, CLEAR, DECK, Occupancy, ROAD, STEP, TAKEN, rectPoints } from './cityGrid';
@@ -6,13 +6,7 @@ import { createSection, resolvedCityDecorator, type AuthoredLandmark, type Autho
 import type { CompiledJunction, NetworkRoute } from '../track/NetworkRoute';
 import type { DistrictKind } from './buildingPrefabs';
 import type { LandmarkKind } from './landmarks';
-import { akibaPlot, shoppingAt, shopCorners, shoppingStreet, assignBusinesses } from './districtPasses/akiba';
-import { docksPlot, docks, reserveDocks } from './districtPasses/docks';
-import { stationPlot, station } from './districtPasses/station';
-import { skyway } from './districtPasses/skyway';
-import { waterfrontPlot, waterfront } from './districtPasses/waterfront';
-import { rebuiltAt, boulevard, boulevardPlot, reserveBoulevard } from './districtPasses/boulevard';
-import { getCircuitPlanPlugin } from './circuitPlanRegistry';
+import { getCircuitPlanPlugin, getDistrictPassPipeline, type DistrictPassPipeline } from './circuitPlanRegistry';
 import {
   GROUND_MAX_Y, CLEAR_DECK, LAMP_HEIGHT, GANTRY_HEIGHT, SIGNAL_HEIGHT, SHELTER_HEIGHT,
   GUARDRAIL_HEIGHT, CHEVRON_HEIGHT, TUNNEL_APEX, LAMP_COOL, LAMP_WARM, seededRandom,
@@ -131,7 +125,7 @@ function tryBuilding(
 }
 
 /** Street-front (row 0) and back-row (row 1) buildings along one barrier run, open ends respected. */
-function streetRow(ctx: Ctx, run: BarrierRun, row: 0 | 1) {
+function streetRow(ctx: Ctx, run: BarrierRun, row: 0 | 1, districtPasses?: DistrictPassPipeline) {
   const { rnd } = ctx;
   const pts = run.points;
   const n = pts.length;
@@ -172,7 +166,7 @@ function streetRow(ctx: Ctx, run: BarrierRun, row: 0 | 1) {
       const dist = districtAt(ctx, p.x, p.z);
       if (tryBuilding(ctx, ox[i] + p.nx * set, oz[i] + p.nz * set, tx, tz, p.nx, p.nz, ww, dd, h, row, dist)) {
         // Preserve the originating street. A deep plot can be nearer a parallel road.
-        if (row && shoppingAt(ctx, p.x, p.z)) ctx.shoppingBackRows.add(ctx.plan.buildings[ctx.plan.buildings.length - 1]);
+        if (row && districtPasses?.shoppingAt(ctx, p.x, p.z)) ctx.shoppingBackRows.add(ctx.plan.buildings[ctx.plan.buildings.length - 1]);
         placed = ww;
         break;
       }
@@ -549,7 +543,7 @@ function chevrons(ctx: Ctx) {
 }
 
 /** Palms, street trees, signals, shelters and guardrails along every ground-level barrier run. */
-function streetscape(ctx: Ctx, runs: readonly BarrierRun[]) {
+function streetscape(ctx: Ctx, runs: readonly BarrierRun[], districtPasses?: DistrictPassPipeline) {
   const { roads, grid, plan } = ctx;
   const pal = BIOME_PALETTES[RENDER.cityBiome];
   runs.forEach((run, ri) => {
@@ -575,7 +569,7 @@ function streetscape(ctx: Ctx, runs: readonly BarrierRun[]) {
       const yaw = Math.atan2(tx, tz);
       const near = roads.nearest(p.x, p.z, 40);
       const curv = near ? near.curv : 0;
-      if (dist === 'commercial' && shoppingAt(ctx, p.x, p.z)) {
+      if (dist === 'commercial' && districtPasses?.shoppingAt(ctx, p.x, p.z)) {
         slot++;
         continue;
       }
@@ -621,7 +615,7 @@ function streetscape(ctx: Ctx, runs: readonly BarrierRun[]) {
 }
 
 /** Raised sidewalk strips beside ground-level barrier faces only (a raised deck has no sidewalk). */
-function pavement(ctx: Ctx, runs: readonly BarrierRun[]) {
+function pavement(ctx: Ctx, runs: readonly BarrierRun[], districtPasses?: DistrictPassPipeline) {
   for (const run of runs) {
     const pts = run.points;
     const n = pts.length;
@@ -637,7 +631,7 @@ function pavement(ctx: Ctx, runs: readonly BarrierRun[]) {
           const q = pts[idx[k - 1]];
           along += Math.hypot(p.x - q.x, p.z - q.z);
         }
-        const pass = rebuiltAt(ctx, p.x, p.z, 40);
+        const pass = districtPasses?.rebuiltAt(ctx, p.x, p.z, 40);
         const setback = pass === 'boulevard' ? 8.5 : pass === 'akiba' ? DISTRICTS.commercial.setback()
           : originalRules(districtAt(ctx, p.x, p.z)).setback(p.offset);
         const out = p.thickness + setback;
@@ -744,6 +738,7 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   const startFrame = route.sampleAt(route.startS, sec);
   ctx.avoid.push({ x: startFrame.position.x, z: startFrame.position.z, r: Math.max(startFrame.leftWidth, startFrame.rightWidth) + 4 });
   const planPlugin = getCircuitPlanPlugin(resolvedCityDecorator(route.definition));
+  const districtPasses = getDistrictPassPipeline(planPlugin, passes.size > 0);
   const skipGuessed = Boolean(planPlugin?.skipGuessedInfra);
   const archS = [route.wrapS(route.startS)];
   const gantryS = gantries(ctx, archS);
@@ -755,30 +750,10 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   lamps(ctx, runs);
 
   // 4. Buildings, landmarks, skyline.
-  // Preserve both the occupancy decisions and the random stream of every other district.
-  const passBuilders = {
-    akiba: {
-      replace: akibaPlot,
-      fill() {
-        shopCorners(ctx);
-        for (const edge of route.compiledEdges) {
-          if (isShoppingStreet(edge.id, edge.definition.district, ctx.passes)) shoppingStreet(ctx, edge, options.seed ?? RENDER.citySeed);
-        }
-        assignBusinesses(plan.buildings);
-      },
-    },
-    boulevard: { replace: boulevardPlot, fill: () => boulevard(ctx) },
-    docks: { replace: docksPlot, fill: () => docks(ctx) },
-    waterfront: { replace: waterfrontPlot, fill: () => waterfront(ctx) },
-    station: { replace: stationPlot, fill: () => station(ctx) },
-    skyway: { fill: () => skyway(ctx) },
-  };
-  const active = DISTRICT_PASSES.filter(pass =>
-    RENDER.cityDistricts && route.compiledEdges.some(edge => edgeHasPass(edge.id, pass, 0, ctx.passes)));
-  const reserved = active.length ? grid.bits.slice() : null;
+  const applyDistrictPasses = districtPasses?.prepare(ctx, options);
   const layers = Math.round(RENDER.cityLayers);
-  for (const run of runs) streetRow(ctx, run, 0);
-  if (layers >= 2) for (const run of runs) streetRow(ctx, run, 1);
+  for (const run of runs) streetRow(ctx, run, 0, districtPasses);
+  if (layers >= 2) for (const run of runs) streetRow(ctx, run, 1, districtPasses);
   if (layers >= 2 && detail && RENDER.landmarks && !authoredLm.length) guessedLandmarks(ctx);
   if (layers >= 3) skyline(ctx);
   planPlugin?.applyDistrictPass?.(ctx);
@@ -786,40 +761,13 @@ function planCity(route: NetworkRoute, options: NetworkCityPlanOptions): Network
   function dressStreets() {
     if (RENDER.streetscape && detail) {
       chevrons(ctx);
-      streetscape(ctx, runs);
+      streetscape(ctx, runs, districtPasses);
     }
   }
-  if (reserved) {
-    plan.originalPlots = plan.buildings;
-    // Each pass sees all earlier districts at their original placement time.
-    // Restore infrastructure, then re-claim surviving plots before filling vacancies.
-    for (const pass of active) {
-      // The legacy street slot counter spans districts. Finish it on the D1 grid.
-      if (pass === 'boulevard') dressStreets();
-      const entry = passBuilders[pass];
-      // Additive passes keep the preceding pass's occupancy, including non-building lots.
-      if (!('replace' in entry)) {
-        entry.fill();
-        continue;
-      }
-      grid.bits.set(reserved);
-      const { replace, fill } = entry;
-      plan.buildings = plan.buildings.flatMap(b => replace(ctx, b));
-      for (const { footprint: f } of [...plan.buildings, ...plan.landmarks]) {
-        claim(grid, f.cx, f.cz, f.ax, f.az, f.hu, f.hv);
-      }
-      reserveBoulevard(ctx);
-      reserveDocks(ctx);
-      if (plan.promenade) {
-        for (const [x,z,w,d,yaw] of plan.promenade.lots) claim(grid,x,z,Math.cos(yaw),-Math.sin(yaw),w/2,d/2);
-      }
-      fill();
-    }
-  }
-
-  if (!active.includes('boulevard')) dressStreets();
+  if (applyDistrictPasses) applyDistrictPasses(dressStreets);
+  else dressStreets();
   planPlugin?.pruneProps?.(ctx);
-  pavement(ctx, runs);
+  pavement(ctx, runs, districtPasses);
   return plan;
 }
 

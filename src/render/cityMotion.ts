@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { Car } from '../car/Car';
 import { FX } from '../game/fx';
-import { RACE } from '../game/raceConfig';
 import type { GameBus } from '../game/events';
 import type { World } from '../game/world';
 import type { CityDecorator, StartArea } from '../track/route';
@@ -172,7 +171,7 @@ export function cityMotionSystem(world: World<Car>, bus: GameBus, getState: () =
   bus.on('countdown', ({ secondsLeft }) => { tick = secondsLeft; });
   world.resetHooks.push(() => {
     tick = -1;
-    sampleRacePresentationInto(0, null, world.track.length, RACE.laps, presentation);
+    sampleRacePresentationInto(0, null, world.track.length, world.race?.totalLaps ?? null, presentation);
     const state = getState();
     if (state?.lapMode) state.lapMode.value = 0;
   });
@@ -182,7 +181,7 @@ export function cityMotionSystem(world: World<Car>, bus: GameBus, getState: () =
       if (!state) return;
       const { transit, activity, tunnel, tunnelWaves } = state;
       const time = (state.clock.value = world.time);
-      sampleRacePresentationInto(time, world.race, world.track.length, RACE.laps, presentation);
+      sampleRacePresentationInto(time, world.race, world.track.length, world.race?.totalLaps ?? null, presentation);
       if (state.lapMode) state.lapMode.value = presentation.laterLap;
       state.lights.set(gridSignal(world.race, tick));
       const player = world.player.vis.root.position;

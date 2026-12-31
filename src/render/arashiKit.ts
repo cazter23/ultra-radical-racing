@@ -2,22 +2,18 @@
 // Visual only: zero colliders, zero runtime impact on fixed-step physics or parity.
 // Emits <= 4 custom meshes (`arashi-structures`, `arashi-terrain`, `arashi-water`, `arashi-drift-rubber`),
 // all with `userData.disposeMaterial = true` and zero per-frame allocations. Node-safe.
-import * as THREE from 'three';
 import type { CompiledEdge, NetworkRoute } from '../track/NetworkRoute';
 import type { CityBatches } from './cityKit';
 import { rectPoints, TAKEN, type Occupancy } from './cityGrid';
 import { edgeFrame, type NetworkCityPlan, type RoadLookup } from './cityPlanning';
 import { Harbour } from './harbourArt';
-import { RENDER } from './renderConfig';
-import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
-import { emitBrakingBoard, emitCornerChevron, emitDoubleCornerChevron } from './streetscape';
+import { emitElevatedBrakingBoardsAndChevrons, finishHarbourMesh } from './circuitKitHelpers';
 import { acquireArashiAtlas, arashiAtlasRows } from './districtPasses/arashiArt';
 import {
   ARASHI_CABLEWAY_PATH,
   ARASHI_FOOTBRIDGE_U,
   ARASHI_PALETTE as P,
   ARASHI_RELAY_MAST_POS,
-  headingOf,
   registerArashiSurfaces,
 } from './districtPasses/arashiCommon';
 import { emitArashiDamStructures } from './districtPasses/arashiDamStructures';
@@ -26,13 +22,6 @@ import { emitArashiScenes } from './districtPasses/arashiScenes';
 import { emitArashiTerrain, emitArashiWater } from './districtPasses/arashiTerrain';
 import { bakeBoreCoordinates, addArashiDriftRubberMesh, emitArashiTunnelsAndWalls } from './districtPasses/arashiTunnels';
 
-function edgeCurveSign(e: CompiledEdge, u: number): 1 | -1 | 0 {
-  const f0 = edgeFrame(e, Math.max(0, u - 2.5), 0, 0);
-  const f1 = edgeFrame(e, Math.min(e.length, u + 2.5), 0, 0);
-  const cross = f0.tx * f1.tz - f0.tz * f1.tx;
-  if (Math.abs(cross) < 0.008) return 0;
-  return cross > 0 ? 1 : -1;
-}
 
 function markStrip(grid: Occupancy, x0: number, z0: number, x1: number, z1: number, halfW: number): void {
   const dx = x1 - x0;
@@ -101,69 +90,35 @@ export function reserveArashi(route: NetworkRoute, grid: Occupancy, _roads: Road
  * directional corner chevrons (`>>>` / `<<<`, stacked double chevrons on both opposing hairpins).
  */
 function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, low: boolean): void {
-  const emitBoard = (edge: CompiledEdge, u: number, side: -1 | 1, distance: 150 | 75) => {
-    const cu = Math.max(2, Math.min(edge.length - 2, u));
-    const f = edgeFrame(edge, cu, 0, 0);
-    const extra = f.y > 0.3 ? 0.32 : 1.15;
-    const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + extra);
-    emitBrakingBoard(
-      batches,
-      f.x + f.rx * lat,
-      f.y > 0.3 ? f.y + 1.15 : 0,
-      f.z + f.rz * lat,
-      headingOf(f.tx, f.tz),
-      distance,
-    );
-  };
-
-  // Braking boards ahead of S2a Intake Switchback (R = 28 m right hairpin) on S1 straight/exit
-  const s1 = route.edgeById('s1EastClimb');
-  if (s1) {
-    emitBoard(s1, s1.length - 122, -1, 150);
-    emitBoard(s1, s1.length - 48, -1, 75);
-  }
-
-  // Braking boards ahead of S3b West Abutment / J1_TUNNEL_SPLIT on S3 Dam Crest
-  const s3 = route.edgeById('s3DamCrest');
-  if (s3) {
-    emitBoard(s3, s3.length - 148, 1, 150);
-    emitBoard(s3, s3.length - 74, 1, 75);
-  }
-
-  // Braking boards ahead of S6a Lower Gorge Hairpin (R = 26 m left hairpin) on S5 landing runout
-  const s5 = route.edgeById('s5SpillwayJump');
-  if (s5) {
-    emitBoard(s5, s5.length - 128, 1, 150);
-    emitBoard(s5, s5.length - 54, 1, 75);
-  }
-
-  // Backed directional corner chevrons along every sharp canyon turn & opposing drift hairpin
-  const step = low ? 22 : 14;
   const cornerEdges = ['s1EastClimb', 's2aIntakeHairpin', 's3bDamExit', 's4bTunnelExit', 's6aGorgeHairpin', 's6bGorgeReturn'] as const;
-  for (const id of cornerEdges) {
-    const e = route.edgeById(id);
-    if (!e) continue;
-    const isHairpin = id === 's2aIntakeHairpin' || id === 's6aGorgeHairpin';
-    for (let u = 14; u < e.length - 10; u += step) {
-      const sign = edgeCurveSign(e, u);
-      if (sign === 0) continue;
-      const f = edgeFrame(e, u, 0.25, 0.25);
-      // Avoid duplicating ground-level chevrons already emitted by cityPlan on y <= 0.3 m
-      if (f.y <= 0.3 && !isHairpin) continue;
-      const outside: -1 | 1 = sign > 0 ? -1 : 1;
-      const lat = outside * (outside < 0 ? f.leftOuter : f.rightOuter);
-      const emit = isHairpin ? emitDoubleCornerChevron : emitCornerChevron;
-      emit(
-        batches,
-        f.x + f.rx * lat,
-        f.y > 0.3 ? f.y + 1.15 : 0,
-        f.z + f.rz * lat,
-        headingOf(f.tx, f.tz),
-        sign,
-        sign > 0 ? P.sodium : P.cyanHazard,
-      );
-    }
-  }
+  emitElevatedBrakingBoardsAndChevrons(batches, route, low, {
+    clampBoardU: true,
+    boards: [
+      { edgeId: 's1EastClimb', u: e => e.length - 122, side: -1, distance: 150 },
+      { edgeId: 's1EastClimb', u: e => e.length - 48, side: -1, distance: 75 },
+      { edgeId: 's3DamCrest', u: e => e.length - 148, side: 1, distance: 150 },
+      { edgeId: 's3DamCrest', u: e => e.length - 74, side: 1, distance: 75 },
+      { edgeId: 's5SpillwayJump', u: e => e.length - 128, side: 1, distance: 150 },
+      { edgeId: 's5SpillwayJump', u: e => e.length - 54, side: 1, distance: 75 },
+    ],
+    boardPlace: f => {
+      const raised = f.y > 0.3;
+      return { extra: raised ? 0.32 : 1.15, y: raised ? f.y + 1.15 : 0 };
+    },
+    chevrons: cornerEdges.map(edgeId => ({
+      edgeId,
+      startU: 14,
+      endU: (e: CompiledEdge) => e.length - 10,
+      skip: (edge: CompiledEdge, _u: number, f: ReturnType<typeof edgeFrame>) => {
+        const isHairpin = edge.id === 's2aIntakeHairpin' || edge.id === 's6aGorgeHairpin';
+        return f.y <= 0.3 && !isHairpin;
+      },
+      place: (f: ReturnType<typeof edgeFrame>) => ({ extra: 0, y: f.y > 0.3 ? f.y + 1.15 : 0 }),
+      double: (id: string) => id === 's2aIntakeHairpin' || id === 's6aGorgeHairpin',
+      color: (sign: 1 | -1) => (sign > 0 ? P.sodium : P.cyanHazard),
+    })),
+    step: low => (low ? 22 : 14),
+  });
 }
 
 /**
@@ -181,59 +136,24 @@ export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: bo
   // Tone down additive ground lamp pools so dusk road reflections stay crisp without washout.
   for (const pool of batches.pools) pool.color?.multiplyScalar(0.45);
 
-  const data = h.finish({ constantBlankUV: true });
-  data.geometry.userData.tiles = data.tiles;
-  bakeBoreCoordinates(data.geometry, bays);
-  const atlas = acquireArashiAtlas(data.tiles);
-  const atlasRows = arashiAtlasRows(data.tiles.length);
-  if (atlasRows !== 8) {
-    const uv = data.geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - ((1 - uv.getY(i)) * 8) / atlasRows);
-  }
-
-  const arashiUniforms = { uNightGlow: { value: RENDER.nightGlow } };
-  const structMat = new THREE.MeshStandardMaterial({
-    ...(atlas ? { map: atlas.map } : {}),
-    vertexColors: true,
-    roughness: 1.0,
-    metalness: 1.0,
-  });
-  if (atlas) structMat.addEventListener('dispose', atlas.release);
-
-  structMat.customProgramCacheKey = () => `arashi-struct-v2-${atlasRows}-${low ? 'l' : 'h'}`;
-  structMat.onBeforeCompile = shader => {
-    shader.uniforms.uNightGlow = arashiUniforms.uNightGlow;
-    shader.vertexShader =
-      'attribute vec3 bore;\nvarying vec3 vBore;\nattribute vec2 pbr;\nvarying vec2 vPbr;\nvarying vec2 vArashiUv;\nvarying vec3 vArashiWorldPos;\nvarying vec3 vArashiWorldNorm;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vBore = bore;
-        vPbr = pbr;
-        vArashiUv = uv;
-        vArashiWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vArashiWorldNorm = normalize(mat3(modelMatrix) * objectNormal);`,
-      );
-    shader.fragmentShader =
-      'varying vec3 vBore;\nuniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vArashiUv;\nvarying vec3 vArashiWorldPos;\nvarying vec3 vArashiWorldNorm;\n' +
-      shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
-        .replace(
-          '#include <color_fragment>',
-          '#include <color_fragment>\n' +
-            harbourBlankTileColorChunk({
-              uvVar: 'vArashiUv',
-              posVar: 'vArashiWorldPos',
-              normVar: 'vArashiWorldNorm',
-              blankVMin: 1 - 1 / atlasRows,
-              theme: 'arashi',
-              low,
-            }),
-        )
-        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
+  const structMesh = finishHarbourMesh(h, {
+    name: 'arashi-structures',
+    low,
+    finishOptions: { constantBlankUV: true },
+    prepareGeometry: geometry => bakeBoreCoordinates(geometry, bays),
+    acquireAtlas: acquireArashiAtlas,
+    atlasRows: arashiAtlasRows,
+    cacheKeyPrefix: 'arashi-struct-v2',
+    theme: 'arashi',
+    uvVar: 'vArashiUv',
+    posVar: 'vArashiWorldPos',
+    normVar: 'vArashiWorldNorm',
+    extraVertexDecl: 'attribute vec3 bore;\nvarying vec3 vBore;\n',
+    extraVertexAssign: 'vBore = bore;\n        ',
+    extraFragmentDecl: 'varying vec3 vBore;\n',
+    roughLine: 'roughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.06, 0.98);',
+    metalLine: 'metalnessFactor = vPbr.y;',
+    emissive: atlasRows => `#include <emissivemap_fragment>
           {
             bool isBlankTile = vArashiUv.x < 0.25 && vArashiUv.y > ${(1 - 1 / atlasRows).toFixed(6)};
             vec3 surface = diffuseColor.rgb;
@@ -255,18 +175,7 @@ export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: bo
               totalEmissiveRadiance += diffuseColor.rgb * (0.20 + ng * 0.72) * mask;
             }
           }`,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.06, 0.98);',
-        )
-        .replace(
-          '#include <metalnessmap_fragment>',
-          '#include <metalnessmap_fragment>\nmetalnessFactor = vPbr.y;',
-        )
-        .replace(
-          '#include <lights_fragment_end>',
-          `#include <lights_fragment_end>
+    lights: () => `#include <lights_fragment_end>
           {
             float ng = clamp(uNightGlow, 0.0, 1.0);
             if (ng > 0.001) {
@@ -279,18 +188,7 @@ export function emitArashiKit(batches: CityBatches, route: NetworkRoute, low: bo
               reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * (twilightFill * (0.34 + 0.88 * duskKey) + sodiumBounce) * ng;
             }
           }`,
-        );
-  };
-
-  // Custom Mesh #1: Batched Harbour hydro structures
-  const structMesh = new THREE.Mesh(data.geometry, structMat);
-  structMesh.name = 'arashi-structures';
-  structMesh.userData.disposeMaterial = true;
-  structMesh.castShadow = !low;
-  structMesh.receiveShadow = true;
-  structMesh.onBeforeRender = () => {
-    arashiUniforms.uNightGlow.value = RENDER.nightGlow;
-  };
+  });
   batches.customMeshes.push(structMesh);
 
   // Custom Mesh #2: Sculpted alpine granite canyon terrain & mountain massifs (returns surface height sampler)

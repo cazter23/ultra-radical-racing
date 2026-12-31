@@ -720,11 +720,3 @@ export function buildInstancedFoliageMesh(opts: {
   mesh.onBeforeRender = syncUniforms;
   return mesh;
 }
-
-export {
-  createGardenShrubClusterGeometry,
-  createJapaneseMapleGeometry,
-  createSakuraArchTreeGeometry,
-  createSakuraTreeGeometry,
-  createWeepingWillowGeometry,
-} from './instancedTownFoliage';

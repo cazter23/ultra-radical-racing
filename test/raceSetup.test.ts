@@ -19,8 +19,13 @@ import { NetworkRoute } from '../src/track/NetworkRoute';
 import { DEFAULT_TRACK_ID, findTrackDef, getTrackDef, TRACKS } from '../src/tracks/registry';
 
 describe('G1 track registry', () => {
-  it('registers test, elevation, junction, c1-shinkai-bay, c2-kurogane-ridge, c3-minato-interchange, c4-arashi-dam, c5-yotsuba-metro, c6-tatsumi-wangan, c7-sakuragi-canal and c8-kazan-steelworks with expected metadata and route types', () => {
-    expect(TRACKS.map((t) => t.id)).toEqual(['test', 'elevation', 'junction', 'c1-shinkai-bay', 'c2-kurogane-ridge', 'c3-minato-interchange', 'c4-arashi-dam', 'c5-yotsuba-metro', 'c6-tatsumi-wangan', 'c7-sakuragi-canal', 'c8-kazan-steelworks']);
+  it('registers core fixtures and playable circuits with unique IDs and expected route types', () => {
+    const ids = TRACKS.map((t) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const required of ['test', 'elevation', 'junction', 'c1-shinkai-bay', 'c2-kurogane-ridge', 'c3-minato-interchange', 'c4-arashi-dam', 'c5-yotsuba-metro', 'c6-tatsumi-wangan', 'c7-sakuragi-canal', 'c8-kazan-steelworks']) {
+      expect(ids).toContain(required);
+    }
+    expect(TRACKS.filter((t) => t.selectable).length).toBeGreaterThanOrEqual(8);
     expect(DEFAULT_TRACK_ID).toBe('c1-shinkai-bay');
 
     const testTrack = getTrackDef('test');

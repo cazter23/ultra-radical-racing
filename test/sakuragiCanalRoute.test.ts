@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CarPhysics } from '../src/car/CarPhysics';
-import { CARS, DEFAULT_CAR } from '../src/car/cars';
+import { DEFAULT_CAR } from '../src/car/cars';
 import { resetLateral } from '../src/game/resetSpot';
 import { createWorld, type CarEntity } from '../src/game/world';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { createSection } from '../src/track/route';
 import { SAKURAGI_CANAL_TRACK } from '../src/track/sakuragiCanalDef';
-import { getTrackDef } from '../src/tracks/registry';
+import { assertStandardRouteInvariants } from './circuitTestHelpers';
 
 const DT = 1 / 120;
 const route = new NetworkRoute(SAKURAGI_CANAL_TRACK);
@@ -134,26 +134,25 @@ function runHairpin(startS: number, endS: number, startLat: number, useDrift: bo
 
 describe('C7 Milestone 1: Sakuragi Old Town & Canal route, dual splits, blockedArms and physics gate', () => {
   it('validates registry metadata, -4.5..+9 m elevation, 8–9 balanced corners, widePct <= 28%, >= 6 blockedArms, seams, headroom and crests', () => {
-    const def = getTrackDef('c7-sakuragi-canal');
-    expect(def.biome).toBe('neoTokyo');
-    expect(def.defaultLook).toBe('daylight');
-    expect(def.defaultLaps).toBe(3);
-    expect(def.rivalPace).toBe('competitive');
-    expect(def.crewLiveries).toBe(true);
-    expect(SAKURAGI_CANAL_TRACK.guessedGantries).toBe(false);
-
-    for (const p of Object.values(SAKURAGI_CANAL_TRACK.profiles)) {
-      expect(p.bank).toBe(0);
-      expect(p.lanes.every(l => l.direction === 1)).toBe(true);
-    }
-
-    expect(route.length).toBeGreaterThanOrEqual(2510);
-    expect(route.length).toBeLessThanOrEqual(2590);
-    expect(route.validation.maxSeamGap).toBeLessThan(1e-6);
-    expect(route.validation.maxSeamVerticalStep).toBeLessThan(1e-6);
-    expect(route.validation.minSurfaceClearance).toBeGreaterThanOrEqual(5.0);
-    expect(route.validation.minHeadroom).toBeGreaterThanOrEqual(3.0);
-    expect(route.validation.warnings).toHaveLength(0);
+    assertStandardRouteInvariants(route, {
+      trackId: 'c7-sakuragi-canal',
+      biome: 'neoTokyo',
+      defaultLook: 'daylight',
+      defaultLaps: 3,
+      rivalPace: 'competitive',
+      crewLiveries: true,
+      guessedGantries: false,
+      lengthRange: [2510, 2590],
+      maxSeamGap: 1e-6,
+      maxSeamVerticalStep: 1e-6,
+      minSurfaceClearance: 5.0,
+      minHeadroom: 3.0,
+      assertProfilesOneWayLevel: true,
+      junctionViaEdgeCount: 'skip',
+      expectedJumpEdges: ['s5DrawbridgeJump'],
+      minCrestLaunchFloor: 103,
+      minCrestRadius: 550,
+    });
 
     let minY = Infinity, maxY = -Infinity;
     for (const e of route.compiledEdges) {
@@ -207,16 +206,6 @@ describe('C7 Milestone 1: Sakuragi Old Town & Canal route, dual splits, blockedA
     const s5s6 = measureCrossingHeadroom('s6CanalReturn', 's5DrawbridgeJump');
     expect(s5s6.overlapPairs).toBeGreaterThan(20);
     expect(s5s6.minHeadroom).toBeGreaterThanOrEqual(7.0);
-
-    const maxNitro = Math.max(...Object.values(CARS).map(c => c.stats.maxSpeed * c.stats.speedMult));
-    for (const crest of route.validation.crests) {
-      if (crest.flaggedJump) {
-        expect(crest.edgeId).toBe('s5DrawbridgeJump');
-      } else {
-        expect(crest.radius).toBeGreaterThanOrEqual(550);
-        expect(crest.launchSpeed).toBeGreaterThan(Math.max(103, maxNitro));
-      }
-    }
   });
 
   it('disambiguates both marketSplit and 3D canalSplit projection and resets cleanly on all 4 legs', () => {

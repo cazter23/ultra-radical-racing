@@ -6,7 +6,7 @@ import { paintCircuitPortal } from '../signTypography';
 // - Red-Brick Tram Depot fascia (`TRAM_DEPOT`), heritage archway clock dial (`CLOCK_DIAL`)
 // - Sakuragi Drawbridge fascia (`DRAWBRIDGE`), Old-Town market shops & brick warehouse signs
 // Zero Shinkai copy. Node-safe: returns null when `document` is unavailable.
-import * as THREE from 'three';
+import { createAtlasCache } from '../circuitKitHelpers';
 
 type Pen = CanvasRenderingContext2D;
 
@@ -198,50 +198,17 @@ function drawSakuragiTile(c: Pen, label: string): void {
   drawBanner(c, ...spec);
 }
 
-const atlasCache = new Map<string, { map: THREE.CanvasTexture; refs: number }>();
-
 export function sakuragiAtlasRows(tileCount: number): number {
   return Math.max(8, Math.ceil(tileCount / 4));
 }
 
 /** Acquires a reference-counted canvas texture atlas for Sakuragi signage and clock dials. */
-export function acquireSakuragiAtlas(tiles: readonly string[]): { map: THREE.CanvasTexture; release: () => void } | null {
-  if (typeof document === 'undefined') return null;
-  const key = tiles.join('\0');
-  let entry = atlasCache.get(key);
-  if (!entry) {
-    const rows = sakuragiAtlasRows(tiles.length);
-    const canvas = document.createElement('canvas');
-    canvas.width = 2048;
-    canvas.height = rows * 256;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    tiles.forEach((label, i) => {
-      ctx.save();
-      ctx.translate((i % 4) * 512, Math.floor(i / 4) * 256);
-      drawSakuragiTile(ctx, label);
-      ctx.restore();
-    });
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 8;
-    entry = { map, refs: 0 };
-    atlasCache.set(key, entry);
-  }
-  entry.refs++;
-  let released = false;
-  return {
-    map: entry.map,
-    release: () => {
-      if (released) return;
-      released = true;
-      entry!.refs--;
-      if (entry!.refs <= 0) {
-        entry!.map.dispose();
-        atlasCache.delete(key);
-      }
-    },
-  };
-}
+export const acquireSakuragiAtlas = createAtlasCache(
+  drawSakuragiTile,
+  sakuragiAtlasRows,
+  {
+    keySeparator: '\0',
+    anisotropy: 8,
+    fillBackground: '#ffffff',
+  },
+);

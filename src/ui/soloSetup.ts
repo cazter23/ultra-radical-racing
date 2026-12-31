@@ -1,6 +1,7 @@
 // Solo race setup flow: circuit atlas, car picker step, race rules/payout-risk preview, and launch.
-import { CUSTOM_SLOTS, resolveLoadout } from '../car/customization';
-import { formatTime } from '../game/systems/raceHud';
+import type { RaceDifficulty } from '../ai/aiConfig';
+import { CUSTOM_SLOTS, resolveLoadout, TUNE_SLOTS } from '../car/customization';
+import { formatTime } from '../game/systems/raceHudFormat';
 import { isUnlocked } from '../meta/access';
 import { classesFor, MODES, type Mode, type Options } from '../meta/catalog';
 import {
@@ -27,7 +28,7 @@ const LOOK_LABELS: Record<LookPresetId, string> = {
   night: 'Night',
 };
 
-const OPTION_HELP: Record<keyof Options | 'start', string> = {
+const OPTION_HELP: Record<string, string> = {
   laps: 'Race distance. More laps increase base purse and podium rewards.',
   difficulty: 'AI pace & tune scaling. Hard upgrades rivals and pays +50%.',
   rivals: 'Number of AI opponents (0 for Solo Run). 5+ rivals add +10%.',
@@ -38,7 +39,7 @@ const OPTION_HELP: Record<keyof Options | 'start', string> = {
 function track(next: () => void) {
   return screen('destination', 'Circuit select', (body, ctx) => {
     atlas(body, TRACKS.filter(t => t.selectable || ctx.dev), ctx, next);
-  });
+  }, undefined, { opaque: true });
 }
 
 const HORIZON_GLYPHS: Record<LookPresetId, string> = {
@@ -82,7 +83,7 @@ export function payoutDelta(previous: number | undefined, current: number) {
 function eventHeader(route: ReturnType<typeof getTrackDef>, km: string, ctx: Context, resolved: ReturnType<typeof resolveLoadout>) {
   const { car, slots } = resolved;
   const className = classesFor().find(c => c.id === car.class)?.name ?? car.class;
-  const tuned = ['engine', 'turbo', 'tyres', 'drift'].some(key => slots[key] !== CUSTOM_SLOTS[key].default);
+  const tuned = TUNE_SLOTS.some(key => slots[key] !== CUSTOM_SLOTS[key].default);
   const bestLap = ctx.garage.bestTimes[route.id]?.[car.id]?.lap;
   const header = el('header', 'solo-event');
   const identity = el('div', 'solo-identity');
@@ -99,9 +100,10 @@ function eventHeader(route: ReturnType<typeof getTrackDef>, km: string, ctx: Con
   return header;
 }
 
-function timingBar(showRisk: boolean, next: () => void) {
+function timingBar(showDistance: boolean, showRisk: boolean, next: () => void) {
   const bar = el('section', 'solo-timing');
-  bar.classList.toggle('distance-only', !showRisk);
+  bar.classList.toggle('distance-only', showDistance && !showRisk);
+  bar.classList.toggle('start-only', !showDistance);
   const cell = (label: string, cls = '') => {
     const column = el('div', `solo-timing-cell ${cls}`);
     const heading = el('h2', '', label);
@@ -109,17 +111,25 @@ function timingBar(showRisk: boolean, next: () => void) {
     bar.append(column);
     return { column, heading };
   };
-  const distance = cell('Distance');
-  const laps = el('strong', 'solo-timing-value');
-  const duration = el('span');
-  const base = el('span');
-  const distanceDetails = el('div', 'solo-distance-detail');
-  distanceDetails.append(duration, el('span', '', '·'), base);
-  distance.column.append(laps, distanceDetails);
+  let updateDistance: ((state: ReturnType<typeof timingDisplay>, write: (node: HTMLElement, value: string) => void) => void) | undefined;
+  if (showDistance) {
+    const distance = cell('Distance');
+    const laps = el('strong', 'solo-timing-value');
+    const duration = el('span');
+    const base = el('span');
+    const distanceDetails = el('div', 'solo-distance-detail');
+    distanceDetails.append(duration, el('span', '', '·'), base);
+    distance.column.append(laps, distanceDetails);
+    updateDistance = (state, write) => {
+      write(laps, state.laps);
+      write(duration, state.duration);
+      write(base, state.base);
+    };
+  }
 
   let updateRisk: ((state: ReturnType<typeof timingDisplay>, write: (node: HTMLElement, value: string) => void) => void) | undefined;
   let dispose = () => {};
-  if (showRisk) {
+  if (showDistance && showRisk) {
     const risk = cell('Risk');
     const multiplier = el('strong', 'solo-timing-value');
     const tags = el('div', 'solo-risk-tags');
@@ -202,9 +212,7 @@ function timingBar(showRisk: boolean, next: () => void) {
       node.textContent = text;
       if (initialized && !node.hidden) changed.push(node);
     };
-    write(laps, state.laps);
-    write(duration, state.duration);
-    write(base, state.base);
+    updateDistance?.(state, write);
     updateRisk?.(state, write);
     if (changed.length) {
       for (const node of changed) node.classList.remove('solo-pulse');
@@ -302,17 +310,37 @@ function options(mode: Mode, next: () => void) {
       return merged;
     };
     ctx.preview(leadLoadout, 'home');
-    ctx.setLook?.(selected().look);
+    const lookValue = selected().look;
+    if (typeof lookValue === 'string' && LOOK_PRESET_IDS.includes(lookValue as LookPresetId)) {
+      ctx.setLook?.(lookValue as LookPresetId);
+    } else if (route.defaultLook) {
+      ctx.setLook?.(route.defaultLook);
+    }
 
-    const showRisk = mode.showRiskCard !== false;
-    const timing = timingBar(showRisk, () => {
+    const hasLaps = available.some(o => o.key === 'laps');
+    const showDistance = hasLaps;
+    const showRisk = mode.showRiskCard !== false && hasLaps;
+    const timing = timingBar(showDistance, showRisk, () => {
       if (hasDifficulty && ctx.options.difficulty === undefined) {
         ctx.options = { ...ctx.options, difficulty: defaults.difficulty };
       }
       next();
     });
     cleanupTiming = timing.dispose;
-    const refresh = () => timing.update(timingDisplay(selected(), map.length, resolved.stats.maxSpeed));
+    const refresh = () => {
+      if (!showDistance) return;
+      const opts = selected();
+      if (typeof opts.laps !== 'number') return;
+      const normalized: Options = {
+        laps: opts.laps,
+        difficulty: opts.difficulty === 'easy' || opts.difficulty === 'hard' ? opts.difficulty : 'normal',
+        rivals: typeof opts.rivals === 'number' ? opts.rivals : 0,
+        look: typeof opts.look === 'string' && LOOK_PRESET_IDS.includes(opts.look as LookPresetId)
+          ? (opts.look as LookPresetId)
+          : (route.defaultLook ?? 'night'),
+      };
+      timing.update(timingDisplay(normalized, map.length, resolved.stats.maxSpeed));
+    };
     const help = el('p', 'option-help', OPTION_HELP.start);
     const controls = el('section', 'solo-conditions');
     const rows = el('div', 'solo-condition-rows');
@@ -320,22 +348,26 @@ function options(mode: Mode, next: () => void) {
 
     for (const o of mode.options) {
       if (o.key === 'look') continue;
-      const values: readonly Options[keyof Options][] = o.values;
+      const values: readonly unknown[] = o.values;
       const fallback = defaults[o.key];
       const choices = values.includes(fallback) ? values : [...values, fallback];
-      const initial = ctx.options[o.key] ?? fallback;
+      const rawInitial = ctx.options[o.key];
+      const initial = rawInitial !== undefined && choices.includes(rawInitial) ? rawInitial : fallback;
       const delta = deltaBadge();
       const key = o.key;
-      const syncBadge = (value: Options[keyof Options]) => {
-        if (showRisk && (key === 'difficulty' || key === 'rivals')) delta.sync(riskDeltaForOption(key, value));
+      const syncBadge = (value: unknown) => {
+        if (showRisk && (key === 'difficulty' || key === 'rivals')) {
+          delta.sync(riskDeltaForOption(key, value as RaceDifficulty | number));
+        }
       };
-      const row = option(o.name, choices, initial, value => {
+      const format = o.format ? (v: string | number | boolean) => o.format!(v) : undefined;
+      const row = option(o.name, choices as readonly (string | number | boolean)[], initial as string | number | boolean, value => {
         ctx.options = { ...ctx.options, [key]: value };
         syncBadge(value);
         ctx.playUiSfx?.('step', choices.length > 1 ? choices.indexOf(value) / (choices.length - 1) : 0.5);
         refresh();
-      });
-      row.onfocus = () => { help.textContent = OPTION_HELP[key]; };
+      }, format);
+      row.onfocus = () => { help.textContent = o.help ?? OPTION_HELP[key] ?? ''; };
       if (!available.includes(o)) {
         row.disabled = true;
         row.querySelector('strong')!.textContent = 'Unavailable';
@@ -346,15 +378,22 @@ function options(mode: Mode, next: () => void) {
       rows.append(row);
     }
     const look = available.find(o => o.key === 'look');
-    if (look?.key === 'look') {
-      const choices = LOOK_PRESET_IDS.filter(preset => look.values.includes(preset) || preset === defaults.look);
-      const row = horizon(choices, selected().look, value => {
+    if (look) {
+      const defaultLook = typeof defaults.look === 'string' && LOOK_PRESET_IDS.includes(defaults.look as LookPresetId)
+        ? (defaults.look as LookPresetId)
+        : (route.defaultLook ?? 'night');
+      const choices = LOOK_PRESET_IDS.filter(preset => look.values.includes(preset) || preset === defaultLook);
+      const currentLook = selected().look;
+      const initialLook = typeof currentLook === 'string' && LOOK_PRESET_IDS.includes(currentLook as LookPresetId)
+        ? (currentLook as LookPresetId)
+        : defaultLook;
+      const row = horizon(choices, initialLook, value => {
         ctx.options = { ...ctx.options, look: value };
         ctx.setLook?.(value);
         ctx.playUiSfx?.('step', choices.length > 1 ? choices.indexOf(value) / (choices.length - 1) : 0.5);
         refresh();
       }, showRisk);
-      row.onfocus = () => { help.textContent = OPTION_HELP.look; };
+      row.onfocus = () => { help.textContent = look.help ?? OPTION_HELP.look; };
       controls.append(row);
     }
     controls.append(help);

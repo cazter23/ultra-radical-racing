@@ -4,7 +4,7 @@
 // Visual only, Node-safe, baked into the shared Kurogane Harbour mesh + CityBatches.
 import * as THREE from 'three';
 import type { NetworkRoute } from '../../track/NetworkRoute';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';

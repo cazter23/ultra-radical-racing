@@ -2,17 +2,18 @@
 // Visual only: zero colliders, zero runtime impact on fixed-step physics or parity.
 // Builds cleanly in Node tests too (zero DOM canvas usage inside meshes).
 import * as THREE from 'three';
-import { glow } from '../track/trackMesh';
+import { glow } from './glow';
 import type { CompiledEdge, NetworkRoute } from '../track/NetworkRoute';
 import { RENDER } from './renderConfig';
+import { headingOf } from './circuitClearance';
 import { cityAccent } from './buildingMaterials';
 import { rectPoints, TAKEN, type Occupancy } from './cityGrid';
 import { edgeFrame, type RoadLookup } from './cityPlanning';
 import type { CityBatches } from './cityKit';
 import type { NetworkCityPlan } from './cityPlanning';
 import { Harbour } from './harbourArt';
-import { emitBrakingBoard, emitCornerChevron, emitDoubleCornerChevron, emitForkOverheadGantry, emitPalmTree } from './streetscape';
-import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
+import { emitForkOverheadGantry, emitPalmTree } from './streetscape';
+import { emitElevatedBrakingBoardsAndChevrons, finishHarbourMesh } from './circuitKitHelpers';
 import { emitKuroganeCoast } from './districtPasses/kuroganeCoast';
 import { emitKuroganeForest } from './districtPasses/kuroganeForest';
 import { emitKuroganePaddock } from './districtPasses/kuroganePaddock';
@@ -58,17 +59,6 @@ const CABLE_STEEL = KP.cableSteel;
 const SPIRE_DARK = KP.spireDark;
 const SPIRE_SILVER = KP.spireSilver;
 
-function headingOf(tx: number, tz: number) {
-  return Math.atan2(tx, tz);
-}
-
-function edgeCurveSign(e: CompiledEdge, u: number): 1 | -1 | 0 {
-  const f0 = edgeFrame(e, Math.max(0, u - 2), 0, 0);
-  const f1 = edgeFrame(e, Math.min(e.length, u + 2), 0, 0);
-  const cross = f0.tx * f1.tz - f0.tz * f1.tx;
-  if (Math.abs(cross) < 0.008) return 0;
-  return cross > 0 ? 1 : -1;
-}
 
 function markStrip(grid: Occupancy, x0: number, z0: number, x1: number, z1: number, halfW: number) {
   const dx = x1 - x0;
@@ -563,54 +553,32 @@ function addHillsideTransitViaduct(h: Harbour, batches: CityBatches, low: boolea
 }
 
 function addElevatedBrakingAndChevrons(batches: CityBatches, route: NetworkRoute, low: boolean) {
-  const emitBoard = (edge: CompiledEdge, u: number, side: -1 | 1, distance: 150 | 75) => {
-    const f = edgeFrame(edge, u, 0, 0);
-    const extra = f.y > 0.3 ? 0.28 : 1.15;
-    const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + extra);
-    emitBrakingBoard(batches, f.x + f.rx * lat, f.y > 0.3 ? f.y + 1.15 : 0, f.z + f.rz * lat, headingOf(f.tx, f.tz), distance);
-  };
-
-  // Braking boards ahead of S2 chicane, S4a Switchback 1, S4c Switchback 2, and S5b Coastal Turn.
-  const s3b = route.edgeById('s3bSplitExit');
-  if (s3b) emitBoard(s3b, 10, 1, 75);
-  const jrm = route.edgeById('jRejoinMain');
-  if (jrm) emitBoard(jrm, 6, 1, 150);
-  const jrb = route.edgeById('jRejoinBranch');
-  if (jrb) emitBoard(jrb, 6, 1, 150);
-
-  const s4b = route.edgeById('s4bChute');
-  if (s4b) {
-    emitBoard(s4b, 22, -1, 150);
-    emitBoard(s4b, 98, -1, 75);
-  }
-  const s5 = route.edgeById('s5BridgeJump');
-  if (s5) emitBoard(s5, 295, 1, 150);
-
-  // Elevated corner directional chevrons mounted on the outer parapet top (stacked double chevrons on S4 hairpins)
-  const step = low ? 22 : 14;
-  for (const id of ['s2CliffGallery', 's4aSwitchback1', 's4cSwitchback2']) {
-    const e = route.edgeById(id);
-    if (!e) continue;
-    const isHairpin = id === 's4aSwitchback1' || id === 's4cSwitchback2';
-    for (let u = 18; u < e.length - 12; u += step) {
-      const sign = edgeCurveSign(e, u);
-      if (sign === 0) continue;
-      const f = edgeFrame(e, u, 0.25, 0.25);
-      if (f.y <= 0.3) continue;
-      const outside: -1 | 1 = sign > 0 ? -1 : 1;
-      const lat = outside * (outside < 0 ? f.leftOuter : f.rightOuter);
-      const emit = isHairpin ? emitDoubleCornerChevron : emitCornerChevron;
-      emit(
-        batches,
-        f.x + f.rx * lat,
-        f.y + 1.15,
-        f.z + f.rz * lat,
-        headingOf(f.tx, f.tz),
-        sign,
-        sign > 0 ? 0xff9a28 : 0x00e8ff,
-      );
-    }
-  }
+  emitElevatedBrakingBoardsAndChevrons(batches, route, low, {
+    boards: [
+      { edgeId: 's3bSplitExit', u: 10, side: 1, distance: 75 },
+      { edgeId: 'jRejoinMain', u: 6, side: 1, distance: 150 },
+      { edgeId: 'jRejoinBranch', u: 6, side: 1, distance: 150 },
+      { edgeId: 's4bChute', u: 22, side: -1, distance: 150 },
+      { edgeId: 's4bChute', u: 98, side: -1, distance: 75 },
+      { edgeId: 's5BridgeJump', u: 295, side: 1, distance: 150 },
+    ],
+    boardPlace: f => {
+      const raised = f.y > 0.3;
+      return { extra: raised ? 0.28 : 1.15, y: raised ? f.y + 1.15 : 0 };
+    },
+    chevrons: ['s2CliffGallery', 's4aSwitchback1', 's4cSwitchback2'].map(edgeId => ({
+      edgeId,
+      startU: 18,
+      endU: (e: CompiledEdge) => e.length - 12,
+      skip: (_e: CompiledEdge, _u: number, f: ReturnType<typeof edgeFrame>) => f.y <= 0.3,
+      place: (f: ReturnType<typeof edgeFrame>) => ({ extra: 0, y: f.y + 1.15 }),
+      double: (id: string) => id === 's4aSwitchback1' || id === 's4cSwitchback2',
+      color: (sign: 1 | -1) => (sign > 0 ? 0xff9a28 : 0x00e8ff),
+    })),
+    step: low => (low ? 22 : 14),
+    edgeHalfSpan: 2,
+    edgeCrossThreshold: 0.008,
+  });
 }
 
 /**
@@ -639,59 +607,20 @@ export function emitKuroganeKit(batches: CityBatches, route: NetworkRoute, low: 
   // This batch belongs to this city build, so the reduction cannot leak to Shinkai.
   for (const pool of batches.pools) pool.color?.multiplyScalar(0.38);
 
-  const data = h.finish();
-  const atlas = acquireKuroganeAtlas(data.tiles);
-  const atlasRows = kuroganeAtlasRows(data.tiles.length);
-  if (atlasRows !== 8) {
-    const uv = data.geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - ((1 - uv.getY(i)) * 8) / atlasRows);
-  }
-  const kuroUniforms = { uNightGlow: { value: RENDER.nightGlow } };
-  const structMat = new THREE.MeshStandardMaterial({
-    ...(atlas ? { map: atlas.map } : {}),
-    vertexColors: true,
-    roughness: 1.0,
-    metalness: 1.0,
-  });
-  if (atlas) structMat.addEventListener('dispose', atlas.release);
-  // Honor Harbour's per-vertex `pbr` (roughness, metalness), apply Kurogane's bespoke procedural
-  // architectural surface shading (roof tiles, cedar clapboard, corrugated shutters, glass curtains,
-  // concrete formwork joints, volcanic strata), illuminate painted canvas atlas panels at night,
-  // and provide subtle look-responsive coastal moonlight fill without affecting Shinkai or global presets.
-  // The row count is baked into the shader text, which three's default cache key cannot see.
-  structMat.customProgramCacheKey = () => `kurogane-struct-v2-${atlasRows}-${low ? 'l' : 'h'}`;
-  structMat.onBeforeCompile = shader => {
-    shader.uniforms.uNightGlow = kuroUniforms.uNightGlow;
-    shader.vertexShader =
-      'attribute vec2 pbr;\nvarying vec2 vPbr;\nvarying vec2 vKuroUv;\nvarying vec3 vKuroWorldPos;\nvarying vec3 vKuroWorldNorm;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vPbr = pbr;
-        vKuroUv = uv;
-        vKuroWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vKuroWorldNorm = normalize(mat3(modelMatrix) * objectNormal);`,
-      );
-    shader.fragmentShader =
-      'uniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vKuroUv;\nvarying vec3 vKuroWorldPos;\nvarying vec3 vKuroWorldNorm;\n' +
-      shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
-        .replace(
-          '#include <color_fragment>',
-          '#include <color_fragment>\n' +
-            harbourBlankTileColorChunk({
-              uvVar: 'vKuroUv',
-              posVar: 'vKuroWorldPos',
-              normVar: 'vKuroWorldNorm',
-              blankVMin: 1 - 1 / atlasRows,
-              theme: 'kurogane',
-              low,
-            }),
-        )
-        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
+  const structMesh = finishHarbourMesh(h, {
+    name: 'kurogane-structures',
+    low,
+    acquireAtlas: acquireKuroganeAtlas,
+    atlasRows: kuroganeAtlasRows,
+    cacheKeyPrefix: 'kurogane-struct-v2',
+    theme: 'kurogane',
+    uvVar: 'vKuroUv',
+    posVar: 'vKuroWorldPos',
+    normVar: 'vKuroWorldNorm',
+    storeTiles: false,
+    roughLine: 'roughnessFactor = vPbr.x;',
+    metalLine: 'metalnessFactor = vPbr.y;',
+    emissive: atlasRows => `#include <emissivemap_fragment>
           {
             bool isBlankTile = vKuroUv.x < 0.25 && vKuroUv.y > ${(1 - 1 / atlasRows).toFixed(6)};
             if (!isBlankTile) {
@@ -701,18 +630,7 @@ export function emitKuroganeKit(batches: CityBatches, route: NetworkRoute, low: 
               totalEmissiveRadiance += diffuseColor.rgb * (0.18 + ng * 0.72) * mask;
             }
           }`,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = vPbr.x;',
-        )
-        .replace(
-          '#include <metalnessmap_fragment>',
-          '#include <metalnessmap_fragment>\nmetalnessFactor = vPbr.y;',
-        )
-        .replace(
-          '#include <lights_fragment_end>',
-          `#include <lights_fragment_end>
+    lights: () => `#include <lights_fragment_end>
           {
             float ng = clamp(uNightGlow, 0.0, 1.0);
             if (ng > 0.001) {
@@ -728,16 +646,7 @@ export function emitKuroganeKit(batches: CityBatches, route: NetworkRoute, low: 
               reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * kuroFill;
             }
           }`,
-        );
-  };
-  const structMesh = new THREE.Mesh(data.geometry, structMat);
-  structMesh.name = 'kurogane-structures';
-  structMesh.userData.disposeMaterial = true;
-  structMesh.castShadow = !low;
-  structMesh.receiveShadow = true;
-  structMesh.onBeforeRender = () => {
-    kuroUniforms.uNightGlow.value = RENDER.nightGlow;
-  };
+  });
   batches.customMeshes.push(structMesh);
 
   const terrainSurface = emitKuroganeTerrain(batches, route, low, plan);

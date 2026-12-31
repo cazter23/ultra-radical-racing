@@ -7,7 +7,7 @@ import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { KUROGANE_RIDGE_TRACK } from '../src/track/kuroganeRidgeDef';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { createSection } from '../src/track/route';
-import { getTrackDef } from '../src/tracks/registry';
+import { assertStandardRouteInvariants } from './circuitTestHelpers';
 
 const DT = 1 / 120;
 const route = new NetworkRoute(KUROGANE_RIDGE_TRACK);
@@ -18,24 +18,19 @@ afterEach(() => {
 
 describe('C2 Milestone 1: Kurogane Ridge route, geometry, split and physics gate', () => {
   it('validates route metrics, seams, clearances, crests and junctions', () => {
-    const def = getTrackDef('c2-kurogane-ridge');
-    expect(def.selectable).toBe(true);
-    expect(def.biome).toBe('coastal');
-    expect(def.defaultLook).toBe('night');
-    expect(route.length).toBeGreaterThanOrEqual(2780);
-    expect(route.length).toBeLessThanOrEqual(2860);
-    expect(route.validation.maxSeamGap).toBeLessThanOrEqual(0.001);
-    expect(route.validation.maxSeamVerticalStep).toBeLessThanOrEqual(0.001);
-    expect(route.validation.warnings).toHaveLength(0);
-
-    for (const j of route.junctions) {
-      expect(j.internalViaEdgeIds).toHaveLength(2);
-    }
-    const maxNitro = Math.max(...Object.values(CARS).map(c => c.stats.maxSpeed * c.stats.speedMult));
-    for (const crest of route.validation.crests) {
-      if (crest.flaggedJump) expect(crest.edgeId).toBe('s5BridgeJump');
-      else expect(crest.launchSpeed).toBeGreaterThan(maxNitro);
-    }
+    assertStandardRouteInvariants(route, {
+      trackId: 'c2-kurogane-ridge',
+      selectable: true,
+      biome: 'coastal',
+      defaultLook: 'night',
+      lengthRange: [2780, 2860],
+      maxSeamGap: 0.001,
+      maxSeamVerticalStep: 0.001,
+      minSurfaceClearance: 5,
+      minHeadroom: 3,
+      assertProfilesOneWayLevel: true,
+      expectedJumpEdges: ['s5BridgeJump'],
+    });
   });
 
   it('rewards handbrake drift over full grip through the S4 terraced switchbacks', () => {

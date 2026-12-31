@@ -108,8 +108,9 @@ function runRoster(seed: number, radical: boolean, carIds: readonly string[]): R
 describe('all-roster races on Shinkai Bay', () => {
   // Wall touches are logged, not asserted: competitive AI plans corners for the reference grip
   // (AI.lateralGrip), so low-grip cars such as Breaker GT clip walls here on main too.
-  it.each([[1234, false], [42, true]] as const)('seed %i, radical %s: all 15 cars finish across 3 class heats with clean crests and landings', (seed, radical) => {
-    const heats = [ROSTER.slice(0, 5), ROSTER.slice(5, 10), ROSTER.slice(10, 15)];
+  it.each([[1234, false], [42, true]] as const)('seed %i, radical %s: all roster cars finish across heats of 5 with clean crests and landings', (seed, radical) => {
+    const heats: string[][] = [];
+    for (let i = 0; i < ROSTER.length; i += 5) heats.push(ROSTER.slice(i, i + 5));
     const runs = heats.flatMap((heat, h) => runRoster(seed + h, radical, heat));
     console.log(`Shinkai roster seed ${seed} radical ${radical}`, JSON.stringify(runs.map(r => ({ ...r, peak: +r.peak.toFixed(1), cap: +r.cap.toFixed(1) }))));
     expect(runs).toHaveLength(ROSTER.length);

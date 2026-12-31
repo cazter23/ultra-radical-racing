@@ -1,6 +1,7 @@
 import { emitYotsubaBlocks } from '../src/render/districtPasses/yotsubaHorizon';
 import { checkSceneryCoverage } from './sceneryCoverage';
 import { afterEach, describe, expect, it } from 'vitest';
+import { checkGeometryRoadClearance } from './circuitTestHelpers';
 import * as THREE from 'three';
 import { tenants } from '../src/render/districtPasses/yotsubaShops';
 import { Harbour } from '../src/render/harbourArt';
@@ -13,71 +14,6 @@ import { createYotsubaMotionRig } from '../src/render/yotsubaMotion';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { YOTSUBA_METRO_TRACK } from '../src/track/yotsubaMetroDef';
 import { getTrackDef } from '../src/tracks/registry';
-
-/**
- * Full-vertex road & 3D-stacked split headroom clearance check across every compiled edge
- * of Yotsuba Metro Circuit. Enforces >= 7.5 m over sunken `trenchLower`, >= 10.0 m over the S4
- * jump crest, >= 8.0 m on S4 overpass, and >= 6.0 m across all other edges including `arcadeUpper`.
- */
-function checkGeometryRoadClearance(
-  route: NetworkRoute,
-  geo: THREE.BufferGeometry,
-  label: string,
-) {
-  const pos = geo.attributes.position;
-  if (!pos || pos.count === 0) return;
-  const bad = new Set<string>();
-  const p = new THREE.Vector3();
-
-  const edgeBounds = route.compiledEdges.map(e => {
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxOff = 0;
-    for (let i = 0; i < e.sampleCount; i++) {
-      const x = e.px[i], z = e.pz[i];
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (z < minZ) minZ = z;
-      if (z > maxZ) maxZ = z;
-      const off = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
-      if (off > maxOff) maxOff = off;
-    }
-    const pad = maxOff + 2.0;
-    return { e, minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
-  });
-
-  for (let vi = 0; vi < pos.count; vi++) {
-    p.fromBufferAttribute(pos, vi);
-    const x = p.x, y = p.y, z = p.z;
-    for (const eb of edgeBounds) {
-      if (x < eb.minX || x > eb.maxX || z < eb.minZ || z > eb.maxZ) continue;
-      const e = eb.e;
-      for (let i = 0; i < e.sampleCount - 1; i++) {
-        const ax = e.px[i], az = e.pz[i], bx = e.px[i + 1], bz = e.pz[i + 1];
-        const dx = bx - ax, dz = bz - az;
-        const len = Math.hypot(dx, dz) || 1;
-        const tx = dx / len, tz = dz / len;
-        const px = x - ax, pz = z - az;
-        const along = px * tx + pz * tz;
-        if (along < -0.5 || along > len + 0.5) continue;
-        const lat = -px * tz + pz * tx;
-        const lo = Math.abs(e.leftRibbonOffsets[i]);
-        const ro = Math.abs(e.rightRibbonOffsets[i]);
-        const roadY = Math.max(e.py[i], e.py[i + 1]);
-        const minHeadroom =
-          e.id === 's4OverpassJump'
-            ? e.sampleU[i] >= 285 && e.sampleU[i] <= 340
-              ? roadY + 10.0
-              : roadY + 8.0
-            : e.id === 'trenchLower'
-              ? roadY + 7.5
-              : roadY + 6.0;
-        if (lat > -lo + 0.05 && lat < ro - 0.05 && y >= roadY - 0.25 && y < minHeadroom) {
-          bad.add(`${label}@${e.id}(${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)})`);
-        }
-      }
-    }
-  }
-  expect([...bad].slice(0, 8)).toEqual([]);
-}
 
 describe('C5 Milestone 2: Yotsuba Metro golden-hour art kit, stacked split clearances & motion rig', () => {
   const disposables: { dispose(): void }[] = [];
@@ -215,10 +151,30 @@ describe('C5 Milestone 2: Yotsuba Metro golden-hour art kit, stacked split clear
           for (let i = 0; i < uv.count; i++) {
             if (uv.getY(i) < 0 || uv.getY(i) > 1) throw new Error('atlas V out of range');
           }
-          checkGeometryRoadClearance(route, m.geometry, m.name);
+          checkGeometryRoadClearance(route, m.geometry, m.name, {
+            minHeadroom: (e, i, roadY) => (
+              e.id === 's4OverpassJump'
+                ? e.sampleU[i] >= 285 && e.sampleU[i] <= 340
+                  ? roadY + 10.0
+                  : roadY + 8.0
+                : e.id === 'trenchLower'
+                  ? roadY + 7.5
+                  : roadY + 6.0
+            ),
+          });
         }
         if (m.name === 'yotsuba-grounds') {
-          checkGeometryRoadClearance(route, m.geometry, m.name);
+          checkGeometryRoadClearance(route, m.geometry, m.name, {
+            minHeadroom: (e, i, roadY) => (
+              e.id === 's4OverpassJump'
+                ? e.sampleU[i] >= 285 && e.sampleU[i] <= 340
+                  ? roadY + 10.0
+                  : roadY + 8.0
+                : e.id === 'trenchLower'
+                  ? roadY + 7.5
+                  : roadY + 6.0
+            ),
+          });
         }
         disposables.push(m.geometry);
         if (m.material instanceof THREE.Material) disposables.push(m.material);

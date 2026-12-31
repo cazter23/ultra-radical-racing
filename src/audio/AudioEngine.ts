@@ -367,6 +367,7 @@ export class AudioEngine {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    ENGINE_SAMPLE_STATE.status = 'idle';
     this.music.dispose();
     this.stage.dispose();
     try {
@@ -381,12 +382,15 @@ export class AudioEngine {
 
   /** Fetch and decode every loop, then start them all. On any failure, stay on the synth. */
   private async loadSamples() {
+    if (this.disposed) return;
     ENGINE_SAMPLE_STATE.status = 'loading';
     const decode = async (s: EngineSample) => {
       const url = new URL(ENGINE_SAMPLE_DIR + s.file, document.baseURI);
       const res = await fetch(url);
       if (!res.ok) throw new Error(`${url.pathname}: HTTP ${res.status}`);
-      return this.ctx.decodeAudioData(await res.arrayBuffer());
+      const buf = await res.arrayBuffer();
+      if (this.disposed) return null;
+      return this.ctx.decodeAudioData(buf);
     };
     try {
       const [on, off] = await Promise.all([
@@ -394,9 +398,11 @@ export class AudioEngine {
         Promise.all(ENGINE_SAMPLES_OFF.map(decode)),
       ]);
       if (this.disposed) return;
-      this.stage.setExhaust(on[0]);
-      this.onSet = this.buildSet(ENGINE_SAMPLES_ON, on);
-      this.offSet = this.buildSet(ENGINE_SAMPLES_OFF, off);
+      const onBufs = on as AudioBuffer[];
+      const offBufs = off as AudioBuffer[];
+      this.stage.setExhaust(onBufs[0]);
+      this.onSet = this.buildSet(ENGINE_SAMPLES_ON, onBufs);
+      this.offSet = this.buildSet(ENGINE_SAMPLES_OFF, offBufs);
       ENGINE_SAMPLE_STATE.status = 'ready';
     } catch (err) {
       if (this.disposed) return;

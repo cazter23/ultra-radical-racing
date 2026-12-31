@@ -6,7 +6,7 @@
 // Pure Node-safe geometry batched into the shared Harbour mesh + CityBatches.
 import { CREWS } from '../../car/crews';
 import type { NetworkRoute } from '../../track/NetworkRoute';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
@@ -915,14 +915,14 @@ export function emitArashiDamStructures(h: Harbour, batches: CityBatches, route:
 export function arashiYardCars(route: NetworkRoute): DisplayCar[] {
   const [apex, redshift, pixel] = CREWS;
   const crews = [apex, redshift, pixel] as const;
-  const models = ['shinkai-rs', 'breaker-gt', 'kanjo-r', 'velox-gt', 'apex-v8', 'solstice-lm'] as const;
+  const models = ['arcade-coupe', 'bay-muscle', 'kanjo-hatch', 'sirocco-gt', 'helios-lt', 'solstice-gt'] as const;
   const spots: DisplayCar[] = [
     // S0 Powerhouse apron (5 cars)
-    { x: -17.5, y: 0.12, z: -160, yaw: 0.96, crew: apex, modelId: 'shinkai-rs', wing: 'gt', groupKey: 'arashi-yard' },
-    { x: -17.8, y: 0.12, z: -144, yaw: 1.04, crew: redshift, modelId: 'breaker-gt', wing: 'ducktail', groupKey: 'arashi-yard' },
-    { x: -17.5, y: 0.12, z: -128, yaw: 0.92, crew: pixel, modelId: 'kanjo-r', wing: 'gt', groupKey: 'arashi-yard' },
-    { x: -17.8, y: 0.12, z: -112, yaw: 1.02, crew: apex, modelId: 'velox-gt', wing: 'gt', groupKey: 'arashi-yard' },
-    { x: -17.5, y: 0.12, z: -96, yaw: 0.98, crew: redshift, modelId: 'apex-v8', wing: 'ducktail', groupKey: 'arashi-yard' },
+    { x: -17.5, y: 0.12, z: -160, yaw: 0.96, crew: apex, modelId: 'arcade-coupe', wing: 'gt', groupKey: 'arashi-yard' },
+    { x: -17.8, y: 0.12, z: -144, yaw: 1.04, crew: redshift, modelId: 'bay-muscle', wing: 'ducktail', groupKey: 'arashi-yard' },
+    { x: -17.5, y: 0.12, z: -128, yaw: 0.92, crew: pixel, modelId: 'kanjo-hatch', wing: 'gt', groupKey: 'arashi-yard' },
+    { x: -17.8, y: 0.12, z: -112, yaw: 1.02, crew: apex, modelId: 'sirocco-gt', wing: 'gt', groupKey: 'arashi-yard' },
+    { x: -17.5, y: 0.12, z: -96, yaw: 0.98, crew: redshift, modelId: 'helios-lt', wing: 'ducktail', groupKey: 'arashi-yard' },
     // S0 East Tailrace deck & S6b return service apron (7 more candidates along clear road flanks)
   ];
   const extraAnchors: readonly [string, number, -1 | 1][] = [

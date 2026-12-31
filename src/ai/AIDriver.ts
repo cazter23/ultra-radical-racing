@@ -115,6 +115,7 @@ export class AIDriver {
   get catchupPressure() { return this.catchup; }
   clearCatchup() {
     this.catchup = 0;
+    this.catchupRevision = -1;
     this.modifiers.speed = this.modifiers.acceleration = 1;
   }
   updateCatchup(car: CarPhysics, gap: number, dt: number) {
@@ -130,7 +131,7 @@ export class AIDriver {
     this.catchup = Math.min(raw, this.catchup + Math.max(-step, Math.min(step, raw - this.catchup)));
   }
   driveModifiers(car: CarPhysics): Readonly<DriveModifiers> {
-    if (this.catchupRevision !== car.placementRevision) this.clearCatchup();
+    if (this.catchupRevision !== -1 && this.catchupRevision !== car.placementRevision) this.clearCatchup();
     if (this.difficultyRevision !== -1 && this.difficultyRevision !== car.placementRevision) { this.clearDifficulty(); this.modifiers.speed = this.modifiers.acceleration = 1; }
     return this.modifiers;
   }

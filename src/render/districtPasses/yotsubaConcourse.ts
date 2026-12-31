@@ -315,18 +315,18 @@ export function emitYotsubaConcourseAndPlaza(
 export function yotsubaPlazaCars(route: NetworkRoute): DisplayCar[] {
   const [apex, redshift, pixel] = CREWS;
   const crews = [apex, pixel, redshift] as const;
-  const models = ['shinkai-rs', 'kanjo-r', 'strada-evo', 'solstice-lm', 'vector-s', 'breaker-gt'] as const;
+  const models = ['arcade-coupe', 'kanjo-hatch', 'rally-sedan', 'solstice-gt', 'vector-wedge', 'bay-muscle'] as const;
   const spots: DisplayCar[] = [
-    { x: 146, y: 0.14, z: 76, yaw: -0.55, crew: apex, modelId: 'shinkai-rs', wing: 'gt', groupKey: 'y-plaza' },
-    { x: 158, y: 0.14, z: 86, yaw: -0.48, crew: pixel, modelId: 'kanjo-r', wing: 'ducktail', groupKey: 'y-plaza' },
-    { x: 108, y: 0.14, z: 116, yaw: 0.65, crew: redshift, modelId: 'strada-evo', wing: 'gt', groupKey: 'y-plaza' },
-    { x: 116, y: 0.14, z: 126, yaw: 0.58, crew: apex, modelId: 'solstice-lm', wing: 'gt', groupKey: 'y-plaza' },
-    { x: 142, y: 0.14, z: 154, yaw: 2.35, crew: pixel, modelId: 'vector-s', wing: 'gt', groupKey: 'y-plaza' },
-    { x: 154, y: 0.14, z: 162, yaw: 2.42, crew: redshift, modelId: 'breaker-gt', wing: 'ducktail', groupKey: 'y-plaza' },
-    { x: 96, y: 0.14, z: 92, yaw: 0.42, crew: apex, modelId: 'velox-gt', wing: 'gt', groupKey: 'y-plaza-2' },
-    { x: 104, y: 0.14, z: 102, yaw: 0.48, crew: pixel, modelId: 'apex-v8', wing: 'ducktail', groupKey: 'y-plaza-2' },
-    { x: 124, y: 0.14, z: 86, yaw: -0.35, crew: redshift, modelId: 'shinkai-rs', wing: 'gt', groupKey: 'y-plaza-2' },
-    { x: 134, y: 0.14, z: 138, yaw: 1.95, crew: apex, modelId: 'kanjo-r', wing: 'ducktail', groupKey: 'y-plaza-2' },
+    { x: 146, y: 0.14, z: 76, yaw: -0.55, crew: apex, modelId: 'arcade-coupe', wing: 'gt', groupKey: 'y-plaza' },
+    { x: 158, y: 0.14, z: 86, yaw: -0.48, crew: pixel, modelId: 'kanjo-hatch', wing: 'ducktail', groupKey: 'y-plaza' },
+    { x: 108, y: 0.14, z: 116, yaw: 0.65, crew: redshift, modelId: 'rally-sedan', wing: 'gt', groupKey: 'y-plaza' },
+    { x: 116, y: 0.14, z: 126, yaw: 0.58, crew: apex, modelId: 'solstice-gt', wing: 'gt', groupKey: 'y-plaza' },
+    { x: 142, y: 0.14, z: 154, yaw: 2.35, crew: pixel, modelId: 'vector-wedge', wing: 'gt', groupKey: 'y-plaza' },
+    { x: 154, y: 0.14, z: 162, yaw: 2.42, crew: redshift, modelId: 'bay-muscle', wing: 'ducktail', groupKey: 'y-plaza' },
+    { x: 96, y: 0.14, z: 92, yaw: 0.42, crew: apex, modelId: 'sirocco-gt', wing: 'gt', groupKey: 'y-plaza-2' },
+    { x: 104, y: 0.14, z: 102, yaw: 0.48, crew: pixel, modelId: 'helios-lt', wing: 'ducktail', groupKey: 'y-plaza-2' },
+    { x: 124, y: 0.14, z: 86, yaw: -0.35, crew: redshift, modelId: 'arcade-coupe', wing: 'gt', groupKey: 'y-plaza-2' },
+    { x: 134, y: 0.14, z: 138, yaw: 1.95, crew: apex, modelId: 'kanjo-hatch', wing: 'ducktail', groupKey: 'y-plaza-2' },
   ];
   const streetAnchors: readonly [string, number, -1 | 1][] = [
     ['s6TwilightReturn', 48, -1],

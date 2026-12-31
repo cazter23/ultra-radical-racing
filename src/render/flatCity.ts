@@ -2,7 +2,7 @@
 // Builds a single THREE.Group for a flat Track using the shared CityKit resource pack.
 import * as THREE from 'three';
 import { RENDER } from './renderConfig';
-import { glow } from '../track/trackMesh';
+import { glow } from './glow';
 import type { Track } from '../track/Track';
 import type { BarrierRun } from '../track/route';
 import { cityAccent, seeded } from './buildingMaterials';

@@ -5,7 +5,7 @@
 // Visual only, Node-safe, baked into shared Minato Harbour mesh + CityBatches.
 import type { CompiledEdge, NetworkRoute } from '../../track/NetworkRoute';
 import { CREWS } from '../../car/crews';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame } from '../cityPlanning';
 import type { Harbour } from '../harbourArt';
@@ -587,13 +587,13 @@ export function emitMinatoInterchange(h: Harbour, batches: CityBatches, route: N
 export function minatoCustomsCars(route: NetworkRoute): DisplayCar[] {
   const [apex, redshift, pixel] = CREWS;
   const crews = [apex, redshift, pixel] as const;
-  const models = ['shinkai-rs', 'breaker-gt', 'kanjo-r', 'solstice-lm', 'velox-gt', 'apex-v8'] as const;
+  const models = ['arcade-coupe', 'bay-muscle', 'kanjo-hatch', 'solstice-gt', 'sirocco-gt', 'helios-lt'] as const;
   const spots: DisplayCar[] = [
-    { x: -19.2, y: 0.27, z: -52, yaw: 1.24, crew: apex, modelId: 'shinkai-rs', wing: 'gt', groupKey: 'm-customs' },
-    { x: -19.4, y: 0.27, z: -40, yaw: 1.32, crew: redshift, modelId: 'breaker-gt', wing: 'ducktail', groupKey: 'm-customs' },
-    { x: -19.2, y: 0.27, z: -28, yaw: 1.28, crew: pixel, modelId: 'kanjo-r', wing: 'gt', groupKey: 'm-customs' },
-    { x: -19.4, y: 0.27, z: -16, yaw: 1.36, crew: apex, modelId: 'solstice-lm', wing: 'gt', groupKey: 'm-customs' },
-    { x: -19.2, y: 0.27, z: -4, yaw: 1.22, crew: redshift, modelId: 'velox-gt', wing: 'ducktail', groupKey: 'm-customs' },
+    { x: -19.2, y: 0.27, z: -52, yaw: 1.24, crew: apex, modelId: 'arcade-coupe', wing: 'gt', groupKey: 'm-customs' },
+    { x: -19.4, y: 0.27, z: -40, yaw: 1.32, crew: redshift, modelId: 'bay-muscle', wing: 'ducktail', groupKey: 'm-customs' },
+    { x: -19.2, y: 0.27, z: -28, yaw: 1.28, crew: pixel, modelId: 'kanjo-hatch', wing: 'gt', groupKey: 'm-customs' },
+    { x: -19.4, y: 0.27, z: -16, yaw: 1.36, crew: apex, modelId: 'solstice-gt', wing: 'gt', groupKey: 'm-customs' },
+    { x: -19.2, y: 0.27, z: -4, yaw: 1.22, crew: redshift, modelId: 'sirocco-gt', wing: 'ducktail', groupKey: 'm-customs' },
   ];
   const extraAnchors: readonly [string, number, -1 | 1][] = [
     ['s0CustomsStraight', 42, 1],

@@ -15,7 +15,7 @@ import {
   roundLamp,
   shell,
   type Cabin,
-} from './shapes';
+} from './shapeHelpers';
 import { box, profile, type Anchor, type ModelStyle, type Parts } from './kit';
 
 /** Compact 90s JDM hot-hatch: upright rear glass, roof lip wing, boxy grille, N1 cannon exhaust. */

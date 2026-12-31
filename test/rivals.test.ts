@@ -132,4 +132,43 @@ describe('AI driving personalities', () => {
     // Distinct styles produce meaningfully different trajectories/runs.
     expect(charger1.s).not.toBe(surgeon.s);
   });
+
+  it('resets catchupRevision to -1 in clearCatchup() and across driver.reset()', () => {
+    const world = buildRaceWorld({
+      trackId: 'c1-shinkai-bay',
+      mode: 'race',
+      difficulty: 'normal',
+      laps: 1,
+      seed: 42,
+      entrants: [
+        { driver: { ai: { skill: 0.94, style: 'charger' } }, rivalId: 'test-rival', label: 'TEST', carId: 'shinkai-rs' },
+        { driver: 'player', playerIndex: 0, carId: 'shinkai-rs' },
+      ],
+    });
+    try {
+      const rival = world.cars[0];
+      const driver = rival.driver!;
+      const revOf = () => (driver as unknown as { catchupRevision: number }).catchupRevision;
+      expect(revOf()).toBe(-1);
+
+      // Update catchup on the current placement revision so catchup pressure and revision are active.
+      driver.updateCatchup(rival.phys, 250, 1);
+      expect(driver.catchupPressure).toBeGreaterThan(0);
+      expect(revOf()).toBe(rival.phys.placementRevision);
+
+      // clearCatchup() must reset both pressure and catchupRevision back to -1 (matching clearDifficulty()).
+      driver.clearCatchup();
+      expect(driver.catchupPressure).toBe(0);
+      expect(revOf()).toBe(-1);
+
+      // Re-arm and verify reset() also clears catchupRevision cleanly across restarts.
+      driver.updateCatchup(rival.phys, 250, 1);
+      expect(revOf()).toBe(rival.phys.placementRevision);
+      driver.reset();
+      expect(driver.catchupPressure).toBe(0);
+      expect(revOf()).toBe(-1);
+    } finally {
+      world.physics.free();
+    }
+  });
 });

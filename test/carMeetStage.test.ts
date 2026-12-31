@@ -1,14 +1,47 @@
 import * as T from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { resolveLoadout } from '../src/car/customization';
-import { disposeScene } from '../src/game/Game';
+import { disposeScene } from '../src/render/disposeScene';
 import { buildCarMeetStage } from '../src/render/carMeetStage';
 import { buildGarageBay } from '../src/render/garageBay';
 import { RENDER } from '../src/render/renderConfig';
+import { profile, silhouetteFor } from '../src/render/garageDisplays';
 import { attendance } from '../src/render/meetGuests';
 import { lineup } from '../src/render/meetLineup';
+import { ROSTER } from '../src/car/cars';
 
 afterEach(()=>vi.unstubAllGlobals());
+
+it('draws finite Bay 07 silhouette profiles for every roster car', () => {
+  for (const id of ROSTER) {
+    const calls: [string, ...unknown[]][] = [];
+    const context = new Proxy({}, {
+      get: (_target, key: string) => (...args: unknown[]) => { calls.push([key, ...args]); },
+      set: () => true,
+    }) as unknown as CanvasRenderingContext2D;
+    profile(context, id, 12, 34, 180, '#ffffff');
+    expect(calls.length).toBeGreaterThan(0);
+    for (const [method, ...args] of calls) {
+      for (const value of args) {
+        if (typeof value === 'number') {
+          expect(Number.isFinite(value), `${id} ${method} ${value}`).toBe(true);
+        } else {
+          expect(String(value), `${id} ${method}`).not.toMatch(/NaN|undefined/);
+        }
+      }
+    }
+    const dims = silhouetteFor(id);
+    expect(Number.isFinite(dims.roof), `${id} roof`).toBe(true);
+    expect(Number.isFinite(dims.h), `${id} height`).toBe(true);
+    expect(dims.h).toBeGreaterThan(0);
+  }
+  // Bespoke silhouettes are keyed by car ID (not class-sorted ROSTER index) and unknown IDs fall back cleanly.
+  expect(silhouetteFor('kanjo-r')).toEqual({ roof: 11, h: 36 });
+  expect(silhouetteFor('strada-evo')).toEqual({ roof: 17, h: 33 });
+  expect(silhouetteFor('solstice-lm')).toEqual({ roof: 35, h: 25 });
+  expect(silhouetteFor('sora-spyder')).toEqual({ roof: 19, h: 29 });
+  expect(silhouetteFor('missing')).toEqual({ roof: 19, h: 29 });
+});
 
 it.each([false,true])('keeps the hero clear and guests outside parked cars (low=%s)',low=>{
   const cars=lineup(low), people=attendance(low);

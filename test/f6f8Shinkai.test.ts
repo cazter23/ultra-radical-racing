@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BufferGeometry, Matrix4, Vector3 } from 'three';
+import { checkGeometryRoadClearance } from './circuitTestHelpers';
+import { Matrix4, Vector3 } from 'three';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { SHINKAI_BAY_TRACK } from '../src/track/shinkaiBayDef';
 import { ELEVATION_TRACK } from '../src/track/elevationTrackDef';
@@ -33,65 +34,15 @@ function buildShinkaiPlan() {
   return { route, plan, decor: decor! };
 }
 
-function checkGeometryRoadClearance(
-  route: NetworkRoute,
-  geo: BufferGeometry,
-  label: string,
-  opts: { allowGroundEdgeLight?: boolean } = {},
-) {
-  const pos = geo.attributes.position;
-  if (!pos || pos.count === 0) return;
-  const index = geo.index;
-  const a = new Vector3();
-  const b = new Vector3();
-  const p = new Vector3();
-  const bad = new Set<string>();
-
-  const testPoint = (x: number, y: number, z: number) => {
-    for (const e of route.compiledEdges) {
-      for (let i = 0; i < e.sampleCount - 1; i++) {
-        const ax = e.px[i], az = e.pz[i], bx = e.px[i + 1], bz = e.pz[i + 1];
-        const dx = bx - ax, dz = bz - az;
-        const len = Math.hypot(dx, dz) || 1;
-        const tx = dx / len, tz = dz / len;
-        const px = x - ax, pz = z - az;
-        const along = px * tx + pz * tz;
-        if (along < -0.5 || along > len + 0.5) continue;
-        const lat = -px * tz + pz * tx;
-        const lo = Math.abs(e.leftRibbonOffsets[i]);
-        const ro = Math.abs(e.rightRibbonOffsets[i]);
-        const roadY = Math.max(e.py[i], e.py[i + 1]);
-        const isJump = e.id === 'harbourJump';
-        // Never intrude inside the drivable road ribbon [-(lo), +(ro)] below 6 m headroom (or 18.52 m on jump).
-        const minHeadroom = isJump ? Math.max(18.52, roadY + 6.0) : roadY + 6.0;
-        if (lat > -lo + 0.05 && lat < ro - 0.05 && y >= roadY - 0.25 && y < minHeadroom) {
-          bad.add(`${label}@${e.id}(${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)})`);
-        }
-        // Check kerb-mounted recessed lights stay off the asphalt ribbon
-        if (!opts.allowGroundEdgeLight && lat > -lo - 0.15 && lat < ro + 0.15 && y >= roadY && y < roadY + 0.5) {
-          bad.add(`${label}-kerb@${e.id}(${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)})`);
-        }
-      }
-    }
-  };
-
-  if (index) {
-    for (let i = 0; i < index.count; i++) {
-      a.fromBufferAttribute(pos, index.getX(i));
-      b.fromBufferAttribute(pos, index.getX(i % 3 === 2 ? i - 2 : i + 1));
-      const steps = Math.max(1, Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) / 2));
-      for (let j = 0; j < steps; j++) {
-        p.lerpVectors(a, b, j / steps);
-        testPoint(p.x, p.y, p.z);
-      }
-    }
-  } else {
-    for (let i = 0; i < pos.count; i++) {
-      testPoint(pos.getX(i), pos.getY(i), pos.getZ(i));
-    }
-  }
-  expect([...bad].slice(0, 10)).toEqual([]);
-}
+const SHINKAI_CLEARANCE_OPTS = {
+  indexedEdgeSamples: true,
+  checkKerbLight: true,
+  maxReported: 10,
+  minHeadroom: (e: import('../src/track/NetworkRoute').CompiledEdge, _i: number, roadY: number) => {
+    const isJump = e.id === 'harbourJump';
+    return isJump ? Math.max(18.52, roadY + 6.0) : roadY + 6.0;
+  },
+};
 
 describe('Shinkai 2045 F6 workshops & F8 intelligent infrastructure', () => {
   it('selects distinctive non-overlapping plots for Pixel Riot, Kuroshio and APEX//01 only on Shinkai', () => {
@@ -172,10 +123,10 @@ describe('Shinkai 2045 F6 workshops & F8 intelligent infrastructure', () => {
     for (const low of [false, true]) {
       const garages = buildTuningGaragesData(plan, route, low);
       expect(garages.staticAtlas.tiles.length).toBeLessThanOrEqual(32);
-      checkGeometryRoadClearance(route, garages.staticAtlas.geometry, `garages-static-${low}`);
-      checkGeometryRoadClearance(route, garages.glassGeo, `garages-glass-${low}`);
-      checkGeometryRoadClearance(route, garages.shutterGeo, `garages-shutter-${low}`);
-      checkGeometryRoadClearance(route, garages.signGeo, `garages-sign-${low}`);
+      checkGeometryRoadClearance(route, garages.staticAtlas.geometry, `garages-static-${low}`, SHINKAI_CLEARANCE_OPTS);
+      checkGeometryRoadClearance(route, garages.glassGeo, `garages-glass-${low}`, SHINKAI_CLEARANCE_OPTS);
+      checkGeometryRoadClearance(route, garages.shutterGeo, `garages-shutter-${low}`, SHINKAI_CLEARANCE_OPTS);
+      checkGeometryRoadClearance(route, garages.signGeo, `garages-sign-${low}`, SHINKAI_CLEARANCE_OPTS);
       garages.staticAtlas.geometry.dispose();
       garages.glassGeo.dispose();
       garages.shutterGeo.dispose();
@@ -184,18 +135,18 @@ describe('Shinkai 2045 F6 workshops & F8 intelligent infrastructure', () => {
 
       const infra = buildSmartInfrastructureData(plan, route, filteredDecor, upgraded, low);
       expect(infra.atlas.tiles.length).toBeLessThanOrEqual(32);
-      checkGeometryRoadClearance(route, infra.atlas.geometry, `infra-static-${low}`);
-      checkGeometryRoadClearance(route, infra.glassGeo, `infra-glass-${low}`);
-      checkGeometryRoadClearance(route, infra.ledGeo, `infra-led-${low}`, { allowGroundEdgeLight: true });
+      checkGeometryRoadClearance(route, infra.atlas.geometry, `infra-static-${low}`, SHINKAI_CLEARANCE_OPTS);
+      checkGeometryRoadClearance(route, infra.glassGeo, `infra-glass-${low}`, SHINKAI_CLEARANCE_OPTS);
+      checkGeometryRoadClearance(route, infra.ledGeo, `infra-led-${low}`, { ...SHINKAI_CLEARANCE_OPTS, allowGroundEdgeLight: true });
       infra.atlas.geometry.dispose();
       infra.glassGeo.dispose();
       infra.ledGeo.dispose();
 
       const frames = plan.tunnels.find(t => t.edgeId === 'bayTunnel')!.frames;
       const tunnel = buildExpresswayData(frames, low);
-      checkGeometryRoadClearance(route, tunnel.structGeo, `tunnel-struct-${low}`);
-      checkGeometryRoadClearance(route, tunnel.fanRotorGeo, `tunnel-rotor-${low}`);
-      checkGeometryRoadClearance(route, tunnel.ledGeo, `tunnel-led-${low}`);
+      checkGeometryRoadClearance(route, tunnel.structGeo, `tunnel-struct-${low}`, SHINKAI_CLEARANCE_OPTS);
+      checkGeometryRoadClearance(route, tunnel.fanRotorGeo, `tunnel-rotor-${low}`, SHINKAI_CLEARANCE_OPTS);
+      checkGeometryRoadClearance(route, tunnel.ledGeo, `tunnel-led-${low}`, SHINKAI_CLEARANCE_OPTS);
 
       tunnel.fanRotorGeo.computeBoundingBox();
       expect(tunnel.fanRotorGeo.boundingBox!.min.y).toBeGreaterThanOrEqual(9 + 6.0);

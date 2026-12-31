@@ -6,7 +6,7 @@ import type { CityBatches } from '../cityKit';
 import type { DisplayCar } from '../meetCars';
 import type { KuroganeFigure } from './kuroganePaddock';
 import { edgeFrame } from '../cityPlanning';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import { emitRoadsideStrip, isClearOfRouteEnvelope } from '../roadsideKit';
 import { BrandAllocator } from './brandRoster';
 import { SceneryLots } from './sceneryLots';
@@ -433,7 +433,7 @@ export function emitTatsumiDistrict(
 export function tatsumiPaCars(route: NetworkRoute): DisplayCar[] {
   const pa = tatsumiPaDeckAnchor(route);
   const [apex, redshift, pixel] = CREWS;
-  const models = ['shinkai-rs', 'breaker-gt', 'kanjo-r', 'solstice-lm', 'velox-gt', 'apex-v8'] as const;
+  const models = ['arcade-coupe', 'bay-muscle', 'kanjo-hatch', 'solstice-gt', 'sirocco-gt', 'helios-lt'] as const;
   const crews = [apex, redshift, pixel] as const;
   const cars: DisplayCar[] = [];
   const cs = Math.cos(pa.yaw);

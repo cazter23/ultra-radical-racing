@@ -21,20 +21,22 @@ describe('Track Identity Phase 3: 8 unique barrier themes & per-edge mid-lap bor
     vi.unstubAllGlobals();
   });
 
-  it('assigns 8 distinct default BarrierTheme values across the 8 playable circuits', () => {
+  it('assigns valid default BarrierTheme values to every playable circuit with distinct themes across C1–C8', () => {
     const playable = TRACKS.filter(t => t.selectable);
-    expect(playable.length).toBe(8);
-    const themes = playable.map(t => defaultBarrierThemeFor(t.cityDecorator));
-    expect(new Set(themes).size).toBe(8);
+    expect(playable.length).toBeGreaterThanOrEqual(8);
+    const core = playable.filter(t => /^c[1-8]-/.test(t.id));
+    expect(core.length).toBe(8);
+    const coreThemes = core.map(t => defaultBarrierThemeFor(t.cityDecorator));
+    expect(new Set(coreThemes).size).toBe(8);
 
     const baseFills = new Set<string>();
-    for (const th of themes as BarrierTheme[]) {
+    for (const th of new Set(playable.map(t => defaultBarrierThemeFor(t.cityDecorator))) as Set<BarrierTheme>) {
       const i0 = fills.length;
       const tex = createBarrierTexture(th);
       baseFills.add(fills[i0]);
       tex.dispose();
     }
-    expect(baseFills.size).toBe(8);
+    expect(baseFills.size).toBeGreaterThanOrEqual(8);
   });
 
   it('splits per-edge barrierTheme overrides into themed meshes cleanly while keeping draw calls compact', () => {
@@ -53,7 +55,7 @@ describe('Track Identity Phase 3: 8 unique barrier themes & per-edge mid-lap bor
       const route = trackDef.build() as NetworkRoute;
       const group = buildNetworkCityMesh(route, { placeholderBarricades: false, placeholderViaducts: false });
 
-      for (const name of expectedOverrideMeshes[trackDef.id]) {
+      for (const name of expectedOverrideMeshes[trackDef.id] ?? []) {
         const mesh = group.getObjectByName(name) as THREE.Mesh | undefined;
         expect(mesh, `${trackDef.id} should contain ${name}`).toBeDefined();
         expect(mesh!.geometry.getAttribute('position').count).toBeGreaterThan(0);
@@ -62,7 +64,7 @@ describe('Track Identity Phase 3: 8 unique barrier themes & per-edge mid-lap bor
       // Live barrierBrightness sync updates both primary and override barrier materials
       RENDER.barrierBrightness = 0.72;
       refreshTrackMaterials();
-      for (const name of expectedOverrideMeshes[trackDef.id]) {
+      for (const name of expectedOverrideMeshes[trackDef.id] ?? []) {
         const mesh = group.getObjectByName(name) as THREE.Mesh;
         expect((mesh.material as THREE.MeshStandardMaterial).color.r).toBeCloseTo(0.72, 2);
       }

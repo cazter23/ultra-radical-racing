@@ -3,7 +3,7 @@
 // illuminated blade signs, vending machines, boutique promenade hotel lobbies & signage,
 // marina clubhouse, overlook PA, and Ridge Express station departure boards.
 // Safe to import in Node tests: returns null when `document` is unavailable.
-import * as THREE from 'three';
+import { createAtlasCache } from '../circuitKitHelpers';
 
 type Pen = CanvasRenderingContext2D;
 
@@ -456,60 +456,20 @@ function drawKuroganeTile(c: Pen, label: string): void {
   if (drawSignageTile(c, label)) return;
 }
 
-interface CachedAtlas {
-  map: THREE.CanvasTexture;
-  users: number;
-}
-const atlasCache = new Map<string, CachedAtlas>();
-
-/** Atlas rows for a tile list. `Harbour` writes V for 8 rows; beyond that the caller rescales V by `8 / rows`. */
 export function kuroganeAtlasRows(tileCount: number): number {
   return Math.max(8, Math.ceil(tileCount / 4));
 }
 
-/**
- * Builds or shares a reference-counted 2048 px wide, 4-column CanvasTexture (256 px per row).
- * Returns `null` in headless Node environments so tests stay DOM-free.
- */
-export function acquireKuroganeAtlas(tiles: readonly string[]): { map: THREE.CanvasTexture; release: () => void } | null {
-  if (typeof document === 'undefined') return null;
-  if (tiles.length > 36) {
-    throw new Error(`Kurogane art atlas exceeded 36 tiles (${tiles.length})`);
-  }
-  const key = tiles.join('\u0001');
-  const existing = atlasCache.get(key);
-  if (existing) {
-    existing.users++;
-    return { map: existing.map, release: makeRelease(key) };
-  }
-
-  const canvas = document.createElement('canvas');
-  canvas.width = 2048;
-  canvas.height = kuroganeAtlasRows(tiles.length) * 256;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  tiles.forEach((label, i) => {
-    ctx.setTransform(1, 0, 0, 1, (i % 4) * 512, Math.floor(i / 4) * 256);
-    drawKuroganeTile(ctx, label);
-  });
-
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  atlasCache.set(key, { map, users: 1 });
-  return { map, release: makeRelease(key) };
-}
-
-function makeRelease(key: string): () => void {
-  let done = false;
-  return () => {
-    if (done) return;
-    done = true;
-    const entry = atlasCache.get(key);
-    if (!entry) return;
-    if (--entry.users > 0) return;
-    entry.map.dispose();
-    atlasCache.delete(key);
-  };
-}
+/** Builds or shares a reference-counted 2048 px wide, 4-column CanvasTexture (256 px per row).
+ *  Returns `null` in headless Node environments so tests stay DOM-free. */
+export const acquireKuroganeAtlas = createAtlasCache(
+  drawKuroganeTile,
+  kuroganeAtlasRows,
+  {
+    keySeparator: '\u0001',
+    maxTiles: 36,
+    maxTilesLabel: 'Kurogane',
+    anisotropy: 4,
+    useSetTransform: true,
+  },
+);

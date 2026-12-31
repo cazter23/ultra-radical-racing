@@ -9,12 +9,9 @@ import type { CityBatches } from './cityKit';
 import { rectPoints, TAKEN, type Occupancy } from './cityGrid';
 import { edgeFrame, type NetworkCityPlan, type RoadLookup } from './cityPlanning';
 import { Harbour } from './harbourArt';
-import { RENDER } from './renderConfig';
-import { emitBrakingBoard, emitCornerChevron, emitDoubleCornerChevron } from './streetscape';
-import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
+import { emitElevatedBrakingBoardsAndChevrons, finishHarbourMesh } from './circuitKitHelpers';
 import { acquireYotsubaAtlas, yotsubaAtlasRows } from './districtPasses/yotsubaArt';
 import {
-  headingOf,
   registerYotsubaSurfaces,
   YOTSUBA_CLOCK_TOWER_POS,
   YOTSUBA_PALETTE as P,
@@ -25,13 +22,6 @@ import { emitYotsubaAutumnFoliage } from './districtPasses/yotsubaFoliage';
 import { emitYotsubaGroundContinuity, emitYotsubaScenes } from './districtPasses/yotsubaScenes';
 import { addYotsubaDriftRubberMesh, emitYotsubaTransitAndLandmarks } from './districtPasses/yotsubaTransit';
 
-function edgeCurveSign(e: CompiledEdge, u: number): 1 | -1 | 0 {
-  const f0 = edgeFrame(e, Math.max(0, u - 2.5), 0, 0);
-  const f1 = edgeFrame(e, Math.min(e.length, u + 2.5), 0, 0);
-  const cross = f0.tx * f1.tz - f0.tz * f1.tx;
-  if (Math.abs(cross) < 0.008) return 0;
-  return cross > 0 ? 1 : -1;
-}
 
 function markStrip(grid: Occupancy, x0: number, z0: number, x1: number, z1: number, halfW: number): void {
   const dx = x1 - x0;
@@ -115,41 +105,6 @@ export function reserveYotsuba(route: NetworkRoute, grid: Occupancy, _roads: Roa
  * hairpin runouts) and backed single-sided directional chevrons across every `R <= 45 m` turn.
  */
 function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, low: boolean): void {
-  const emitBoard = (edge: CompiledEdge, u: number, side: -1 | 1, distance: 150 | 75) => {
-    const cu = Math.max(2, Math.min(edge.length - 2, u));
-    const f = edgeFrame(edge, cu, 0, 0);
-    const elevated = f.y > 0.35;
-    const sunken = f.y < -0.35;
-    const extra = elevated ? 0.32 : sunken ? 0.32 : 1.1;
-    const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + extra);
-    emitBrakingBoard(
-      batches,
-      f.x + f.rx * lat,
-      elevated || sunken ? f.y + 1.15 : 0,
-      f.z + f.rz * lat,
-      headingOf(f.tx, f.tz),
-      distance,
-    );
-  };
-
-  // Ahead of `arcadeUpper` curves (+4.5 m elevated sky-deck, where ground-only networkDecor skips boards)
-  const au = route.edgeById('arcadeUpper');
-  if (au) {
-    emitBoard(au, 28, -1, 75);
-    // Ahead of S3 Central Station Hairpin (R = 26 m left) from upper split leg
-    emitBoard(au, au.length - 44, 1, 150);
-    emitBoard(au, au.length - 12, 1, 75);
-  }
-
-  // Ahead of S5 Plaza Double-Apex Chicane (R = 32 R) along S4 Overpass landing runout
-  const s4 = route.edgeById('s4OverpassJump');
-  if (s4) {
-    emitBoard(s4, s4.length - 122, -1, 150);
-    emitBoard(s4, s4.length - 52, -1, 75);
-  }
-
-  // Backed single-sided directional chevrons around every R <= 45 m corner (S1, S2 upper, S3, S5, S6)
-  const step = low ? 20 : 12;
   const cornerEdges = [
     's1ArcadeEsses',
     'arcadeUpper',
@@ -157,85 +112,50 @@ function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, 
     's5PlazaChicane',
     's6TwilightReturn',
   ] as const;
-
-  for (const id of cornerEdges) {
-    const e = route.edgeById(id);
-    if (!e) continue;
-    const doubleCorner = id === 's3StationHairpin';
-    for (let u = 8; u < e.length - 6; u += step) {
-      const sign = edgeCurveSign(e, u);
-      if (sign === 0) continue;
-      const f = edgeFrame(e, u, 0.25, 0.25);
-      const outside: -1 | 1 = sign > 0 ? -1 : 1;
-      const onDeck = f.y > 0.35;
-      const lat = outside * ((outside < 0 ? f.leftOuter : f.rightOuter) + (onDeck ? 0.05 : 0.35));
-      const useDouble = doubleCorner || (id === 's5PlazaChicane' && u >= 120 && u <= 220);
-      const emit = useDouble ? emitDoubleCornerChevron : emitCornerChevron;
-      emit(
-        batches,
-        f.x + f.rx * lat,
-        onDeck ? f.y + 1.15 : 0,
-        f.z + f.rz * lat,
-        headingOf(f.tx, f.tz),
-        sign,
-        sign > 0 ? P.amberGlow : P.tealAccent,
-      );
-    }
-  }
+  emitElevatedBrakingBoardsAndChevrons(batches, route, low, {
+    clampBoardU: true,
+    boards: [
+      { edgeId: 'arcadeUpper', u: 28, side: -1, distance: 75 },
+      { edgeId: 'arcadeUpper', u: e => e.length - 44, side: 1, distance: 150 },
+      { edgeId: 'arcadeUpper', u: e => e.length - 12, side: 1, distance: 75 },
+      { edgeId: 's4OverpassJump', u: e => e.length - 122, side: -1, distance: 150 },
+      { edgeId: 's4OverpassJump', u: e => e.length - 52, side: -1, distance: 75 },
+    ],
+    boardPlace: f => {
+      const elevated = f.y > 0.35;
+      const sunken = f.y < -0.35;
+      const raised = elevated || sunken;
+      return { extra: raised ? 0.32 : 1.1, y: raised ? f.y + 1.15 : 0 };
+    },
+    chevrons: cornerEdges.map(edgeId => ({
+      edgeId,
+      startU: 8,
+      endU: (e: CompiledEdge) => e.length - 6,
+      place: (f: ReturnType<typeof edgeFrame>) => {
+        const onDeck = f.y > 0.35;
+        return { extra: onDeck ? 0.05 : 0.35, y: onDeck ? f.y + 1.15 : 0 };
+      },
+      double: (id: string, u: number) => id === 's3StationHairpin' || (id === 's5PlazaChicane' && u >= 120 && u <= 220),
+      color: (sign: 1 | -1) => (sign > 0 ? P.amberGlow : P.tealAccent),
+    })),
+    step: low => (low ? 20 : 12),
+  });
 }
 
 function finishYotsubaMesh(h: Harbour, name: string, low: boolean): THREE.Mesh {
-  const data = h.finish();
-  data.geometry.userData.tiles = data.tiles;
-  const atlas = acquireYotsubaAtlas(data.tiles);
-  const atlasRows = yotsubaAtlasRows(data.tiles.length);
-  if (atlasRows !== 8) {
-    const uv = data.geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - ((1 - uv.getY(i)) * 8) / atlasRows);
-  }
-
-  const yotsubaUniforms = { uNightGlow: { value: RENDER.nightGlow } };
-  const structMat = new THREE.MeshStandardMaterial({
-    ...(atlas ? { map: atlas.map } : {}),
-    vertexColors: true,
-    roughness: 1.0,
-    metalness: 1.0,
-  });
-  if (atlas) structMat.addEventListener('dispose', atlas.release);
-
-  structMat.customProgramCacheKey = () => `yotsuba-struct-v2-${atlasRows}-${low ? 'l' : 'h'}`;
-  structMat.onBeforeCompile = shader => {
-    shader.uniforms.uNightGlow = yotsubaUniforms.uNightGlow;
-    shader.vertexShader =
-      'attribute vec2 pbr;\nvarying vec2 vPbr;\nvarying vec2 vYotUv;\nvarying vec3 vYotWorldPos;\nvarying vec3 vYotWorldNorm;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vPbr = pbr;
-        vYotUv = uv;
-        vYotWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vYotWorldNorm = normalize(mat3(modelMatrix) * objectNormal);`,
-      );
-    shader.fragmentShader =
-      'uniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vYotUv;\nvarying vec3 vYotWorldPos;\nvarying vec3 vYotWorldNorm;\n' +
-      shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
-        .replace(
-          '#include <color_fragment>',
-          '#include <color_fragment>\n' +
-            harbourBlankTileColorChunk({
-              uvVar: 'vYotUv',
-              posVar: 'vYotWorldPos',
-              normVar: 'vYotWorldNorm',
-              blankVMin: 1 - 1 / atlasRows,
-              theme: 'yotsuba',
-              low,
-            }),
-        )
-        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
+  return finishHarbourMesh(h, {
+    name,
+    low,
+    acquireAtlas: acquireYotsubaAtlas,
+    atlasRows: yotsubaAtlasRows,
+    cacheKeyPrefix: 'yotsuba-struct-v2',
+    theme: 'yotsuba',
+    uvVar: 'vYotUv',
+    posVar: 'vYotWorldPos',
+    normVar: 'vYotWorldNorm',
+    roughLine: 'roughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.06, 0.98);',
+    metalLine: 'metalnessFactor = vPbr.y;',
+    emissive: atlasRows => `#include <emissivemap_fragment>
           {
             bool isBlankTile = vYotUv.x < 0.25 && vYotUv.y > ${(1 - 1 / atlasRows).toFixed(6)};
             if (!isBlankTile) {
@@ -245,18 +165,7 @@ function finishYotsubaMesh(h: Harbour, name: string, low: boolean): THREE.Mesh {
               totalEmissiveRadiance += diffuseColor.rgb * (0.24 + ng * 0.78) * mask;
             }
           }`,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vPbr.x + urrRoughDelta, 0.06, 0.98);',
-        )
-        .replace(
-          '#include <metalnessmap_fragment>',
-          '#include <metalnessmap_fragment>\nmetalnessFactor = vPbr.y;',
-        )
-        .replace(
-          '#include <lights_fragment_end>',
-          `#include <lights_fragment_end>
+    lights: () => `#include <lights_fragment_end>
           {
             float ng = clamp(uNightGlow, 0.0, 1.0);
             if (ng > 0.001) {
@@ -267,18 +176,7 @@ function finishYotsubaMesh(h: Harbour, name: string, low: boolean): THREE.Mesh {
               reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * (eveningFill * 0.45 + goldBounce) * ng;
             }
           }`,
-        );
-  };
-
-  const mesh = new THREE.Mesh(data.geometry, structMat);
-  mesh.name = name;
-  mesh.userData.disposeMaterial = true;
-  mesh.castShadow = !low;
-  mesh.receiveShadow = true;
-  mesh.onBeforeRender = () => {
-    yotsubaUniforms.uNightGlow.value = RENDER.nightGlow;
-  };
-  return mesh;
+  });
 }
 
 /**

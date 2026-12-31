@@ -6,7 +6,7 @@ import type { RaceSetup } from '../game/raceSetup';
 import type { ClientSession } from '../net/ClientSession';
 import type { HostSession } from '../net/HostSession';
 import type { Action, Device } from '../input/menu';
-import type { Mode, Options } from '../meta/catalog';
+import type { Mode, ModeOptionValues } from '../meta/catalog';
 import type { GarageState } from '../meta/garage';
 import type { Settings } from '../meta/settings';
 import type { LookPresetId } from '../render/lookPresets';
@@ -18,7 +18,7 @@ export interface Context {
   device: Device;
   mode: Mode;
   trackId: string;
-  options: Partial<Options>;
+  options: Partial<ModeOptionValues>;
   dev: boolean;
   freeAll: boolean;
   settings: Settings;
@@ -38,18 +38,24 @@ export interface Context {
   retry(): void;
 }
 export interface Screen {
+  readonly opaque?: boolean;
   mount(root: HTMLElement, ctx: Context): void;
   unmount(): void;
   onInput(action: Action): void;
   onSeatKey?(code: string, repeat: boolean): boolean;
+  onStart?(ctx: Context): boolean | void;
 }
 
 export class ScreenStack {
   private screens: Screen[] = [];
   private root = document.createElement('main');
-  constructor(private context: () => Context, private onScreenChange?: (style: string) => void) {
+  constructor(
+    private context: () => Context,
+    private onScreenChange?: (style: string, screen?: Screen) => void,
+    container: HTMLElement = document.body,
+  ) {
     this.root.id = 'shell';
-    document.body.append(this.root);
+    container.append(this.root);
     this.root.hidden = true;
   }
   get top() { return this.screens.at(-1); }
@@ -65,7 +71,7 @@ export class ScreenStack {
       delete this.root.dataset.screen;
     }
     this.top?.mount(this.root, this.context());
-    this.onScreenChange?.(this.root.hidden ? '' : this.root.className);
+    this.onScreenChange?.(this.root.hidden ? '' : this.root.className, this.top);
   }
   push(screen: Screen) { this.change(0, screen); }
   pop() { if (this.screens.length > 1) this.change(1); }

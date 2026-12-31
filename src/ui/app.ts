@@ -5,6 +5,7 @@ import type { CarLoadout } from '../car/customization';
 import { createShowroom, type GarageFocus, type Shot } from '../car/showroom';
 import { Game, type OnlineSession } from '../game/Game';
 import { stopRumble } from '../game/systems/rumble';
+import { resolveRaceMode } from '../game/modeRuntime';
 import { raceSetupFromSearch, type RaceSetup } from '../game/raceSetup';
 import { menuInput } from '../input/menu';
 import { findStandardGamepad, getRumbleActuator } from '../input/PlayerInput';
@@ -20,7 +21,13 @@ import { refreshPostFx, setGfxPreset } from '../render/postfx';
 import { RENDER } from '../render/renderConfig';
 import { getTrackDef, TRACKS } from '../tracks/registry';
 import { loading } from './circuit';
-import { createModeFrameSystems, handleModeRaceFinish } from './modeUi';
+import {
+  createModeFrameSystems,
+  createModeHud,
+  createModeSplitHud,
+  getModeUiPlugin,
+  handleModeRaceFinish,
+} from './modeUi';
 import { mainMenu, pause, title } from './screens';
 import { closeActiveRelay, onlineRoomScreen, roomCodeFromSearch } from './screens/mpLobby';
 import { mpMenu } from './screens/mpMenu';
@@ -45,11 +52,6 @@ export function persistedSettings(settings: Settings, savedGfx?: GfxPreset): Set
   return savedGfx === undefined ? { ...settings } : { ...settings, gfx: savedGfx };
 }
 
-/** Screens whose opaque 2D layout completely covers the WebGL canvas, so the 3D showroom can pause. */
-export function isOpaqueMenuScreen(className: string): boolean {
-  return /\b(destination|battle|poster)\b/.test(className);
-}
-
 export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, overrideGfx: boolean) {
   const debug = window as unknown as { urr: Record<string, unknown> };
   const settings = loadSettings(RENDER.gfxPreset);
@@ -64,8 +66,13 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   let shown = '';
   let pending: AbortController | undefined;
   let pageClosed = false;
-  const nav: ScreenStack = new ScreenStack(() => ctx, style => {
-    if (state?.kind === 'menu') state.showroom.setPaused(isOpaqueMenuScreen(style));
+  const modeUiHooks = {
+    createHud: createModeHud,
+    createSplitHud: createModeSplitHud,
+    createFrameSystems: createModeFrameSystems,
+  };
+  const nav: ScreenStack = new ScreenStack(() => ctx, (_style, screen) => {
+    if (state?.kind === 'menu') state.showroom.setPaused(Boolean(screen?.opaque));
   });
   const freeAll = params.has('dev') || params.has('unlockAll');
   const ctx: Context = {
@@ -86,7 +93,21 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       if (state?.kind === 'menu') preview(ctx.players[0].loadout);
     },
     applySettings() { apply(); saveSettings(persistedSettings(settings, savedGfx)); },
-    retry() { start(last); },
+    retry() {
+      if (
+        !pending
+        && state?.kind === 'race'
+        && !state.game.isOnline
+        && state.game.setup === last
+        && getModeUiPlugin(resolveRaceMode(last)).fastRestart !== false
+      ) {
+        nav.clear();
+        // `createRaceTelemetry` resets via `world.resetHooks` inside `restartRace`.
+        state.game.restart({ reroll: last.seed === undefined });
+        return;
+      }
+      start(last);
+    },
     resume() {
       if (state?.kind !== 'race') return;
       uiSfx?.play('resume');
@@ -165,14 +186,20 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     if (state?.kind !== 'race' || nav.top || pending) return;
     if (!state.game.isOnline) suspend(state.game);
     uiSfx?.play('pause');
-    nav.push(pause(state.game.isOnline, state.game.world));
+    nav.push(pause(state.game.isOnline, state.game.world, state.game.setup.mode));
   }
   function release() {
     ambience?.dispose();
     ambience = undefined;
     inWorkshop = false;
-    if (state?.kind === 'race') state.game.dispose();
-    else state?.showroom.dispose();
+    if (state?.kind === 'race') {
+      state.game.dispose();
+      // Re-apply persisted user settings after configGuard restores live F/E race toggles,
+      // so Pause -> Settings edits to speedFx or engineVoice survive race teardown.
+      applySettingsConfig(settings, params.has('mute'));
+    } else {
+      state?.showroom.dispose();
+    }
     state = undefined;
     debug.urr = { renderer, addCash };
     renderer.setSize(innerWidth, innerHeight);
@@ -217,7 +244,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   }
   function direct(config: RaceSetup): Game {
     leave();
-    const game = new Game(renderer, new THREE.Scene(), config, pad(), undefined, undefined, undefined, createModeFrameSystems);
+    const game = new Game(renderer, new THREE.Scene(), config, pad(), undefined, undefined, undefined, modeUiHooks);
     attach(config, game);
     game.start();
     return game;
@@ -278,7 +305,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
         const [label, progress] = stageLabels[stage];
         loader.setStage(label, progress);
         uiSfx?.play('loadStage', progress);
-      }, netSession, createModeFrameSystems);
+      }, netSession, modeUiHooks);
       attach(config, game);
       await frame();
       game.drawStill();
@@ -328,8 +355,8 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     document.body.classList.toggle('using-pad', device !== 'keyboard');
     document.body.classList.toggle('kbd-nav', kbdNav.onNavInput());
     if (nav.top) {
-      if (action === 'start' && document.getElementById('shell')?.classList.contains('pause')) ctx.resume();
-      else nav.top.onInput(action);
+      if (action === 'start' && nav.top.onStart?.(ctx)) return;
+      nav.top.onInput(action);
     } else pauseRace();
   }, (code, repeat) => {
     const handled = nav.top?.onSeatKey?.(code, repeat) ?? false;

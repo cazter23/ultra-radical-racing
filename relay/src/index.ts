@@ -49,6 +49,7 @@ export class RoomDurableObject implements DurableObject {
     look: 'night',
     aiCount: 2,
     mpCatchup: false,
+    stockFairPlay: true,
   };
   private peers = new Map<number, PeerRecord>();
 

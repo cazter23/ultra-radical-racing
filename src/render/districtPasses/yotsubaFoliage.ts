@@ -9,12 +9,8 @@ import {
   collectRouteExclusions,
   pointInPolygon2D,
 } from '../groundContinuityPlan';
-import {
-  buildInstancedFoliageMesh,
-  createGardenShrubClusterGeometry,
-  createJapaneseMapleGeometry,
-  type FoliageInstance,
-} from '../instancedFoliage';
+import { buildInstancedFoliageMesh, type FoliageInstance } from '../instancedFoliage';
+import { createGardenShrubClusterGeometry, createJapaneseMapleGeometry } from '../instancedTownFoliage';
 import {
   isClearOfYotsubaRoads,
   YOTSUBA_CLOCK_TOWER_POS,

@@ -22,13 +22,14 @@ describe('Track Identity Phase 1: per-circuit road surfaces, wet palettes, kerbs
     vi.unstubAllGlobals();
   });
 
-  it('maps all 8 playable circuits to 8 unique RoadSurfaceTheme values', () => {
+  it('maps every playable circuit to a valid RoadSurfaceTheme with distinct themes across C1–C8', () => {
     const playable = TRACKS.filter(t => t.selectable);
-    expect(playable.length).toBe(8);
-    const themes = playable.map(t => defaultRoadThemeFor(t.cityDecorator));
-    expect(new Set(themes).size).toBe(8);
-    for (const th of themes) {
-      expect(WET_SURFACE_SPECS[th]).toBeDefined();
+    expect(playable.length).toBeGreaterThanOrEqual(8);
+    const core = playable.filter(t => /^c[1-8]-/.test(t.id));
+    expect(core.length).toBe(8);
+    expect(new Set(core.map(t => defaultRoadThemeFor(t.cityDecorator))).size).toBe(8);
+    for (const t of playable) {
+      expect(WET_SURFACE_SPECS[defaultRoadThemeFor(t.cityDecorator)]).toBeDefined();
     }
   });
 
@@ -77,7 +78,7 @@ describe('Track Identity Phase 1: per-circuit road surfaces, wet palettes, kerbs
       const route = trackDef.build() as NetworkRoute;
       const group = buildNetworkCityMesh(route, { placeholderBarricades: false, placeholderViaducts: false });
 
-      for (const meshName of expectedOverlays[trackDef.id]) {
+      for (const meshName of expectedOverlays[trackDef.id] ?? []) {
         const mesh = group.getObjectByName(meshName) as THREE.Mesh | undefined;
         expect(mesh, `${trackDef.id} should contain ${meshName}`).toBeDefined();
         expect(mesh!.geometry.getAttribute('position').count).toBeGreaterThan(0);

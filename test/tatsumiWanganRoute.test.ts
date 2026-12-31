@@ -7,7 +7,7 @@ import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { createSection } from '../src/track/route';
 import { TATSUMI_WANGAN_TRACK } from '../src/track/tatsumiWanganDef';
-import { getTrackDef } from '../src/tracks/registry';
+import { assertStandardRouteInvariants } from './circuitTestHelpers';
 
 const DT = 1 / 120;
 const route = new NetworkRoute(TATSUMI_WANGAN_TRACK);
@@ -18,27 +18,26 @@ afterEach(() => {
 
 describe('C6 Milestone 1: Tatsumi Wangan Loop route, immersed tube, hop and late-lap split gate', () => {
   it('validates registry metadata, -7..+14 m elevation, zero sub-50 m hairpins, balanced corners, widths, seams, clearances and crests', () => {
-    const def = getTrackDef('c6-tatsumi-wangan');
-    expect(def.biome).toBe('coastal');
-    expect(def.defaultLook).toBe('goldenHour');
-    expect(def.defaultLaps).toBe(3);
-    expect(def.rivalPace).toBe('competitive');
-    expect(def.crewLiveries).toBe(true);
-    expect(TATSUMI_WANGAN_TRACK.guessedGantries).toBe(false);
+    assertStandardRouteInvariants(route, {
+      trackId: 'c6-tatsumi-wangan',
+      biome: 'coastal',
+      defaultLook: 'goldenHour',
+      defaultLaps: 3,
+      rivalPace: 'competitive',
+      crewLiveries: true,
+      guessedGantries: false,
+      lengthRange: [3100, 3200],
+      maxSeamGap: 1e-6,
+      maxSeamVerticalStep: 1e-6,
+      minSurfaceClearance: 5.0,
+      minHeadroom: 7.0,
+      assertProfilesOneWayLevel: true,
+      legalSplitCount: 1,
+      expectedJumpEdges: ['s2BayHop'],
+      minCrestLaunchFloor: 103,
+      minCrestRadius: 550,
+    });
     expect((TATSUMI_WANGAN_TRACK.landmarks ?? []).every(l => l.kind !== 'broadcastSpire')).toBe(true);
-
-    for (const p of Object.values(TATSUMI_WANGAN_TRACK.profiles)) {
-      expect(p.bank).toBe(0);
-      expect(p.lanes.every(l => l.direction === 1)).toBe(true);
-    }
-
-    expect(route.length).toBeGreaterThanOrEqual(3100);
-    expect(route.length).toBeLessThanOrEqual(3200);
-    expect(route.validation.maxSeamGap).toBeLessThan(1e-6);
-    expect(route.validation.maxSeamVerticalStep).toBeLessThan(1e-6);
-    expect(route.validation.minSurfaceClearance).toBeGreaterThanOrEqual(5.0);
-    expect(route.validation.minHeadroom).toBeGreaterThanOrEqual(7.0);
-    expect(route.validation.warnings).toHaveLength(0);
 
     let minY = Infinity, maxY = -Infinity;
     for (const e of route.compiledEdges) {
@@ -98,24 +97,10 @@ describe('C6 Milestone 1: Tatsumi Wangan Loop route, immersed tube, hop and late
     expect(crossPairs).toBeGreaterThan(20);
     expect(minCrossHeadroom).toBeGreaterThanOrEqual(7.0);
 
-    for (const j of route.junctions) {
-      expect(j.internalViaEdgeIds).toHaveLength(2);
-    }
-    expect(route.legalSplits).toHaveLength(1);
     const split = route.legalSplits[0];
     expect(split.id).toBe('wanganFinalSplit');
     expect(split.mainStartS / route.length).toBeGreaterThanOrEqual(0.68);
     expect(route.startS < split.mainStartS || route.startS > split.mainEndS).toBe(true);
-
-    const maxNitro = Math.max(...Object.values(CARS).map(c => c.stats.maxSpeed * c.stats.speedMult));
-    for (const crest of route.validation.crests) {
-      if (crest.flaggedJump) {
-        expect(crest.edgeId).toBe('s2BayHop');
-      } else {
-        expect(crest.radius).toBeGreaterThanOrEqual(550);
-        expect(crest.launchSpeed).toBeGreaterThan(Math.max(103, maxNitro));
-      }
-    }
   });
 
   it('projects both late-lap split legs cleanly and keeps mid-split resets on the active leg', () => {

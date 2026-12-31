@@ -14,7 +14,7 @@ import {
   rearAnchors,
   shell,
   type Cabin,
-} from './shapes';
+} from './shapeHelpers';
 import { box, profile, type Anchor, type ModelStyle, type Parts } from './kit';
 
 export const SUPER_MODEL_STYLES: Record<string, { name: string; style: ModelStyle }> = {

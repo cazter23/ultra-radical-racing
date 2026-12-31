@@ -1,6 +1,7 @@
 // Node-safe content registry. Definitions are templates; CarPhysics copies stats once at setup.
 import { CAR_COLORS } from './carConfig';
 import type { CarStats } from './carStats';
+import type { CarModelId } from './models/modelMeta';
 
 export interface EngineVoiceSpec {
   readonly pitch: number;
@@ -9,7 +10,14 @@ export interface EngineVoiceSpec {
   readonly turbo: number;
   readonly hybrid: number;
   readonly harmonics: readonly number[];
+  /** Add an exhaust crackle on upshifts instead of only on downshifts. */
+  readonly upshiftCrackle?: boolean;
+  /** RPM where the induction tone opens up for a cam crossover. */
+  readonly camCrossoverRpm?: number;
 }
+
+export const CAR_CLASS_IDS = ['street', 'tuner', 'super'] as const;
+export type CarClassId = (typeof CAR_CLASS_IDS)[number];
 
 export interface CarMarque {
   readonly name: string;
@@ -39,9 +47,9 @@ export interface CarDef {
   id: string;
   name: string;
   tagline: string;
-  class: string;
+  class: CarClassId;
   stats: CarStats;
-  model: string;
+  model: CarModelId;
   paints: number[];
   readonly price: number;
   readonly marque: CarMarque;
@@ -165,7 +173,7 @@ const KANJO_R: CarDef & { id: 'kanjo-r' } = {
   paints: [...CAR_COLORS],
   price: 9000,
   marque: MARQUE_KUROI,
-  voice: { pitch: 1.14, cylinders: 4, cutoff: 5400, turbo: 0, hybrid: 0, harmonics: [0.7, 1, 0.58, 0.24, 0.4, 0.34, 0.2] },
+  voice: { pitch: 1.14, cylinders: 4, cutoff: 5400, turbo: 0, hybrid: 0, harmonics: [0.7, 1, 0.58, 0.24, 0.4, 0.34, 0.2], camCrossoverRpm: 5300 },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 66,
@@ -196,7 +204,7 @@ const STRADA_EVO: CarDef & { id: 'strada-evo' } = {
   paints: [...CAR_COLORS],
   price: 28000,
   marque: MARQUE_KAZAN,
-  voice: { pitch: 0.93, cylinders: 4, cutoff: 4300, turbo: 0.95, hybrid: 0, harmonics: [0.85, 0.23, 0.72, 0.18, 0.29, 0.24, 0.17, 0.1] },
+  voice: { pitch: 0.93, cylinders: 4, cutoff: 4300, turbo: 0.95, hybrid: 0, harmonics: [0.85, 0.23, 0.72, 0.18, 0.29, 0.24, 0.17, 0.1], upshiftCrackle: true },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 74,
@@ -358,7 +366,7 @@ const RONIN_RX: CarDef & { id: 'ronin-rx' } = {
   paints: [...CAR_COLORS],
   price: 24000,
   marque: MARQUE_KORU,
-  voice: { pitch: 1.24, cylinders: 6, cutoff: 5800, turbo: 0.7, hybrid: 0, harmonics: [0.35, 0.52, 1, 0.68, 0.55, 0.48, 0.36, 0.28] },
+  voice: { pitch: 1.24, cylinders: 6, cutoff: 5800, turbo: 0.7, hybrid: 0, harmonics: [0.35, 0.52, 1, 0.68, 0.55, 0.48, 0.36, 0.28], camCrossoverRpm: 5300 },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 73.2,
@@ -424,7 +432,7 @@ const KORU_SPEC_V: CarDef & { id: 'koru-spec-v' } = {
   paints: [...CAR_COLORS],
   price: 36000,
   marque: MARQUE_KORU,
-  voice: { pitch: 1.03, cylinders: 6, cutoff: 4600, turbo: 1, hybrid: 0, harmonics: [0.92, 0.36, 0.82, 0.28, 0.34, 0.24, 0.12] },
+  voice: { pitch: 1.03, cylinders: 6, cutoff: 4600, turbo: 1, hybrid: 0, harmonics: [0.92, 0.36, 0.82, 0.28, 0.34, 0.24, 0.12], upshiftCrackle: true },
   stats: {
     ...DEFAULT_CAR.stats,
     maxSpeed: 75.2,

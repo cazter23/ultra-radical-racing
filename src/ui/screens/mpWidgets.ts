@@ -1,6 +1,6 @@
 import { panorama } from '../courseArt';
 import { carRatings, getCar } from '../../car/cars';
-import { CUSTOM_SLOTS, PAINTS, resolveLoadout, type CarLoadout } from '../../car/customization';
+import { CUSTOM_SLOTS, PAINTS, resolveLoadout, TUNE_SLOTS, type CarLoadout } from '../../car/customization';
 import { classesFor } from '../../meta/catalog';
 import type { LookPresetId } from '../../render/lookPresets';
 import { getTrackDef } from '../../tracks/registry';
@@ -37,8 +37,6 @@ export function attachPaintSwatch(optEl: HTMLButtonElement, paintId: string): (n
   return update;
 }
 
-const TUNE_KEYS = ['engine', 'turbo', 'tyres', 'drift'] as const;
-
 /**
  * Applies multiplayer car balance rules to a loadout:
  * - `stockFairPlay = true`: keeps all visual cosmetics while equalizing performance tunes to stock.
@@ -47,7 +45,7 @@ const TUNE_KEYS = ['engine', 'turbo', 'tyres', 'drift'] as const;
 export function applyFairPlayLoadout(loadout: CarLoadout, stockFairPlay: boolean): CarLoadout {
   const slots = { ...loadout.slots };
   if (stockFairPlay) {
-    for (const key of TUNE_KEYS) slots[key] = CUSTOM_SLOTS[key].default;
+    for (const key of TUNE_SLOTS) slots[key] = CUSTOM_SLOTS[key].default;
   }
   return { carId: loadout.carId, slots };
 }
@@ -65,7 +63,7 @@ export function carSpecSummary(loadout: CarLoadout, stockFairPlay: boolean): Car
   const car = getCar(effective.carId);
   const resolved = resolveLoadout(effective);
   const className = classesFor().find((c) => c.id === car.class)?.name ?? car.class;
-  const tuned = TUNE_KEYS.some((k) => resolved.slots[k] !== CUSTOM_SLOTS[k].default);
+  const tuned = TUNE_SLOTS.some((k) => resolved.slots[k] !== CUSTOM_SLOTS[k].default);
   const ratings = carRatings({ ...car, stats: resolved.stats });
   return {
     className,

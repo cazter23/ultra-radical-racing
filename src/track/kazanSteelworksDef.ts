@@ -5,8 +5,9 @@
 // Coordinates: Y up, North = -Z, East = +X. All profiles are one-way (`direction: 1`) with `bank: 0`.
 import type {
   JunctionDefinition, NetworkEdgeDefinition, NetworkRouteDefinition,
-  PlanSegment, RoadProfile, VerticalSegment, XZ,
+  RoadProfile, XZ,
 } from './route';
+import { chainPlan, DEG, evalVerticalY, offsetXZ, sampleChainSlice, verticalTransition, type Cursor, type PlanStep } from './routeBuilder';
 
 const barrier = (offset: number) => ({ offset, height: 4, thickness: 3 });
 
@@ -74,149 +75,6 @@ const PROFILES: Record<string, RoadProfile> = {
   },
 };
 
-// ---- Analytical 2D & vertical chain helpers (exact < 1e-12 m loop closure) ----
-
-interface Cursor { x: number; z: number; psi: number }
-type PlanStep = { kind: 'line'; len: number } | { kind: 'arc'; radius: number; dPsi: number };
-
-function addLine(cur: Cursor, len: number): { seg: PlanSegment; end: Cursor } {
-  const nx = cur.x + len * Math.cos(cur.psi);
-  const nz = cur.z + len * Math.sin(cur.psi);
-  return {
-    seg: { kind: 'line', from: [cur.x, cur.z], to: [nx, nz] },
-    end: { x: nx, z: nz, psi: cur.psi },
-  };
-}
-
-/** `dPsi > 0` turns RIGHT (clockwise in heading), `dPsi < 0` turns LEFT. */
-function addArc(cur: Cursor, radius: number, dPsi: number): { seg: PlanSegment; end: Cursor } {
-  const sign = dPsi >= 0 ? 1 : -1;
-  const startAngle = cur.psi - sign * (Math.PI / 2);
-  const cx = cur.x - radius * Math.cos(startAngle);
-  const cz = cur.z - radius * Math.sin(startAngle);
-  const endAngle = startAngle + dPsi;
-  return {
-    seg: { kind: 'arc', center: [cx, cz], radius, startAngle, sweep: dPsi },
-    end: {
-      x: cx + radius * Math.cos(endAngle),
-      z: cz + radius * Math.sin(endAngle),
-      psi: cur.psi + dPsi,
-    },
-  };
-}
-
-function chainPlan(start: Cursor, steps: readonly PlanStep[]) {
-  const plan: PlanSegment[] = [];
-  let cur = start;
-  let planLen = 0;
-  for (const st of steps) {
-    if (st.kind === 'line') {
-      const r = addLine(cur, st.len);
-      plan.push(r.seg);
-      cur = r.end;
-      planLen += st.len;
-    } else {
-      const r = addArc(cur, st.radius, st.dPsi);
-      plan.push(r.seg);
-      cur = r.end;
-      planLen += st.radius * Math.abs(st.dPsi);
-    }
-  }
-  return { plan, end: cur, planLen };
-}
-
-/** Computes a smooth S-grade transition between two level elevations at zero endpoint grades. */
-function verticalTransition(
-  len: number,
-  dy: number,
-  gradeMag: number,
-  sagR: number,
-  crestR: number,
-  leadFlat = 0,
-): VerticalSegment[] {
-  const sign = dy >= 0 ? 1 : -1;
-  const g = sign * Math.abs(gradeMag);
-  const rFirst = sign > 0 ? sagR : crestR;
-  const rSecond = sign > 0 ? crestR : sagR;
-  const lFirst = rFirst * Math.abs(g);
-  const lSecond = rSecond * Math.abs(g);
-  const dyCurves = 0.5 * g * (lFirst + lSecond);
-  const lMid = (dy - dyCurves) / g;
-  const trailFlat = len - leadFlat - lFirst - lMid - lSecond;
-  if (lMid < -1e-6 || trailFlat < -1e-6) {
-    throw new Error(`Invalid vertical transition: lMid=${lMid.toFixed(3)}, trailFlat=${trailFlat.toFixed(3)}`);
-  }
-  const segs: VerticalSegment[] = [];
-  if (leadFlat > 1e-6) segs.push({ kind: 'grade', length: leadFlat, grade: 0 });
-  segs.push({ kind: 'curve', radius: rFirst, fromGrade: 0, toGrade: g });
-  if (lMid > 1e-6) segs.push({ kind: 'grade', length: lMid, grade: g });
-  segs.push({ kind: 'curve', radius: rSecond, fromGrade: g, toGrade: 0 });
-  if (trailFlat > 1e-6) segs.push({ kind: 'grade', length: trailFlat, grade: 0 });
-  return segs;
-}
-
-/** Evaluates elevation y along a VerticalSegment sequence at plan distance d. */
-function evalVerticalY(startY: number, segs: readonly VerticalSegment[], dTarget: number): number {
-  let y = startY;
-  let d = 0;
-  for (const seg of segs) {
-    const segLen = seg.kind === 'grade' ? seg.length : seg.radius * Math.abs(seg.toGrade - seg.fromGrade);
-    if (dTarget <= d + segLen + 1e-9) {
-      const local = Math.max(0, Math.min(segLen, dTarget - d));
-      if (seg.kind === 'grade') return y + seg.grade * local;
-      const gAt = seg.fromGrade + (seg.toGrade - seg.fromGrade) * (local / segLen);
-      return y + 0.5 * (seg.fromGrade + gAt) * local;
-    }
-    if (seg.kind === 'grade') y += seg.grade * segLen;
-    else y += 0.5 * (seg.fromGrade + seg.toGrade) * segLen;
-    d += segLen;
-  }
-  return y;
-}
-
-/** Samples cursor poses along a plan chain between [dStart, dEnd] at spacing stepM. */
-function sampleChainSlice(
-  start: Cursor,
-  steps: readonly PlanStep[],
-  dStart: number,
-  dEnd: number,
-  stepM = 8,
-): Cursor[] {
-  const out: Cursor[] = [];
-  let cur = start;
-  let acc = 0;
-  for (const st of steps) {
-    const segLen = st.kind === 'line' ? st.len : st.radius * Math.abs(st.dPsi);
-    const a = Math.max(0, dStart - acc);
-    const b = Math.min(segLen, dEnd - acc);
-    if (b >= a - 1e-9) {
-      const span = Math.max(0, b - a);
-      const n = Math.max(1, Math.ceil(span / stepM));
-      for (let k = 0; k <= n; k++) {
-        const local = a + (span * k) / n;
-        const p = st.kind === 'line'
-          ? addLine(cur, local).end
-          : addArc(cur, st.radius, st.dPsi * (local / segLen)).end;
-        if (out.length === 0 || Math.hypot(p.x - out[out.length - 1].x, p.z - out[out.length - 1].z) > 0.25) {
-          out.push(p);
-        }
-      }
-    }
-    cur = st.kind === 'line' ? addLine(cur, st.len).end : addArc(cur, st.radius, st.dPsi).end;
-    acc += segLen;
-  }
-  return out;
-}
-
-/** Offsets a cursor laterally (`+offset` = right of travel, `-offset` = left of travel). */
-function offsetXZ(p: Cursor, lat: number): XZ {
-  const rx = -Math.sin(p.psi);
-  const rz = Math.cos(p.psi);
-  return [p.x + rx * lat, p.z + rz * lat];
-}
-
-const DEG = Math.PI / 180;
-
 function buildKazanSteelworksTrack(): NetworkRouteDefinition {
   const edges: NetworkEdgeDefinition[] = [];
 
@@ -229,6 +87,7 @@ function buildKazanSteelworksTrack(): NetworkRouteDefinition {
     profile: 'foundryGrid4',
     district: 'industrial',
     surfaceOverlay: 'freightRails',
+    audioEnclosure: { kind: 'foundryHall', zMin: -204, zMax: -126, zRamp: 16 },
     plan: s0.plan,
     vertical: { startY: 0, segments: [] },
   });
@@ -300,6 +159,7 @@ function buildKazanSteelworksTrack(): NetworkRouteDefinition {
     ],
     slabThickness: 1.0,
     district: 'industrial',
+    accentMarking: 'hazardHatchesEnd',
     plan: s2b.plan,
     vertical: {
       startY: 12.0,
@@ -479,6 +339,7 @@ function buildKazanSteelworksTrack(): NetworkRouteDefinition {
       slabThickness: 1.0,
       visualBarrierStyle: 'tunnel',
       district: 'industrial',
+      accentMarking: 'hazardHatchesStart',
       plan: slagTunnel.plan,
       vertical: {
         startY: 20.0,

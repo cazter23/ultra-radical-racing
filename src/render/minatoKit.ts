@@ -4,18 +4,14 @@
 // both with `userData.disposeMaterial = true` and zero per-frame allocations.
 // Node-safe: builds cleanly in Vitest without DOM canvas.
 import { emitMinatoTerminals } from './districtPasses/minatoTerminals';
-import * as THREE from 'three';
 import type { CompiledEdge, NetworkRoute } from '../track/NetworkRoute';
-import { RENDER } from './renderConfig';
 import { rectPoints, TAKEN, type Occupancy } from './cityGrid';
 import { edgeFrame, type NetworkCityPlan, type RoadLookup } from './cityPlanning';
 import type { CityBatches } from './cityKit';
 import { Harbour } from './harbourArt';
-import { emitBrakingBoard, emitCornerChevron, emitDoubleCornerChevron } from './streetscape';
-import { harbourBlankTileColorChunk, URR_NORMAL_BUMP_CHUNK, URR_SURFACE_GLSL_COMMON } from './surfaceShader';
+import { emitElevatedBrakingBoardsAndChevrons, finishHarbourMesh } from './circuitKitHelpers';
 import { acquireMinatoAtlas, minatoAtlasRows } from './districtPasses/minatoArt';
 import {
-  headingOf,
   MINATO_CRANES,
   MINATO_HUB_Z,
   MINATO_RAIL_SIDING_PATH,
@@ -28,13 +24,6 @@ import { emitMinatoHarbour } from './districtPasses/minatoHarbour';
 import { emitMinatoInterchange } from './districtPasses/minatoInterchange';
 import { emitMinatoScenes } from './districtPasses/minatoScenes';
 
-function edgeCurveSign(e: CompiledEdge, u: number): 1 | -1 | 0 {
-  const f0 = edgeFrame(e, Math.max(0, u - 2), 0, 0);
-  const f1 = edgeFrame(e, Math.min(e.length, u + 2), 0, 0);
-  const cross = f0.tx * f1.tz - f0.tz * f1.tx;
-  if (Math.abs(cross) < 0.009) return 0;
-  return cross > 0 ? 1 : -1;
-}
 
 function markStrip(grid: Occupancy, x0: number, z0: number, x1: number, z1: number, halfW: number) {
   const dx = x1 - x0;
@@ -92,61 +81,6 @@ export function reserveMinato(route: NetworkRoute, grid: Occupancy, _roads: Road
  * ground-level) plus backed single-sided directional chevrons along outer corner parapets.
  */
 function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, low: boolean): void {
-  const emitBoard = (edge: CompiledEdge, u: number, side: -1 | 1, distance: 150 | 75) => {
-    const cu = Math.max(2, Math.min(edge.length - 2, u));
-    const f = edgeFrame(edge, cu, 0, 0);
-    const elevated = f.y > 0.35;
-    const extra = elevated ? 0.32 : 1.1;
-    const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + extra);
-    emitBrakingBoard(batches, f.x + f.rx * lat, elevated ? f.y + 1.15 : 0, f.z + f.rz * lat, headingOf(f.tx, f.tz), distance);
-  };
-
-  // 1. S1 Turn 2 (R = 42 m, right turn at s1 u = 153 m) -> boards on outer left (-1)
-  const s1 = route.edgeById('s1EastBerthRamp');
-  if (s1) {
-    emitBoard(s1, 6, -1, 150);
-    emitBoard(s1, 78, -1, 75);
-  }
-
-  // 2. S2b Helical Climb (R = 42 m, left turn at s2b u = 109 m) -> boards on outer right (+1)
-  const s2a = route.edgeById('s2aInterchangeMid');
-  const s2b = route.edgeById('s2bHelicalClimb');
-  if (s2a) emitBoard(s2a, 88, 1, 150);
-  if (s2b) {
-    emitBoard(s2b, 34, 1, 75);
-    // 3. S2c Upper Collector (R = 40 m, right turn at s2c u = 8 m) -> boards on outer left (-1) along s2b exit straight
-    emitBoard(s2b, 276, -1, 150);
-    emitBoard(s2b, 315, -1, 75);
-  }
-
-  // 4. S4a Drydock Descent Turn 1 (R = 38 m, right turn right out of J2_PORT_REJOIN) -> boards on BOTH split legs!
-  const pf = route.edgeById('portFlyover');
-  if (pf) {
-    emitBoard(pf, 220, -1, 150);
-    emitBoard(pf, 294, -1, 75);
-  }
-  const pr = route.edgeById('portRailYard');
-  if (pr) {
-    emitBoard(pr, 228, -1, 150);
-    emitBoard(pr, 302, -1, 75);
-  }
-
-  // 5. S4b Drydock S-Chicane (R = 36 m, left turn at s4b u = 0) -> boards on outer right (+1) along s4a straight descent
-  const s4a = route.edgeById('s4aDrydockDescent');
-  if (s4a) {
-    emitBoard(s4a, 54, 1, 150);
-    emitBoard(s4a, 103, 1, 75);
-  }
-
-  // 6. S6a Terminal Hairpin (R = 34 m, left turn after S5 jump landing) -> crisp boards on left shoulder (-1)
-  // complementing networkDecor's right-shoulder countdown boards so landing sightlines pop cleanly!
-  const s5 = route.edgeById('s5QuayJump');
-  if (s5) {
-    emitBoard(s5, 294, -1, 150);
-    emitBoard(s5, 369, -1, 75);
-  }
-
-  // Backed single-sided directional chevrons around every R <= 45 m corner (elevated and ground-level)
   const chevronSpecs: readonly { id: string; startU: number; endPad: number; double: boolean }[] = [
     { id: 's1EastBerthRamp', startU: 155, endPad: 10, double: false },
     { id: 's2bHelicalClimb', startU: 112, endPad: 106, double: true },
@@ -155,30 +89,45 @@ function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, 
     { id: 's4bDrydockChicane', startU: 8, endPad: 28, double: true },
     { id: 's6aTerminalHairpin', startU: 18, endPad: 14, double: true },
   ];
-  const step = low ? 22 : 14;
-  for (const spec of chevronSpecs) {
-    const e = route.edgeById(spec.id);
-    if (!e) continue;
-    const endU = Math.max(spec.startU, e.length - spec.endPad);
-    for (let u = spec.startU; u <= endU; u += step) {
-      const sign = edgeCurveSign(e, u);
-      if (sign === 0) continue;
-      const f = edgeFrame(e, u, 0.28, 0.28);
-      const outside: -1 | 1 = sign > 0 ? -1 : 1;
+  emitElevatedBrakingBoardsAndChevrons(batches, route, low, {
+    clampBoardU: true,
+    boards: [
+      { edgeId: 's1EastBerthRamp', u: 6, side: -1, distance: 150 },
+      { edgeId: 's1EastBerthRamp', u: 78, side: -1, distance: 75 },
+      { edgeId: 's2aInterchangeMid', u: 88, side: 1, distance: 150 },
+      { edgeId: 's2bHelicalClimb', u: 34, side: 1, distance: 75 },
+      { edgeId: 's2bHelicalClimb', u: 276, side: -1, distance: 150 },
+      { edgeId: 's2bHelicalClimb', u: 315, side: -1, distance: 75 },
+      { edgeId: 'portFlyover', u: 220, side: -1, distance: 150 },
+      { edgeId: 'portFlyover', u: 294, side: -1, distance: 75 },
+      { edgeId: 'portRailYard', u: 228, side: -1, distance: 150 },
+      { edgeId: 'portRailYard', u: 302, side: -1, distance: 75 },
+      { edgeId: 's4aDrydockDescent', u: 54, side: 1, distance: 150 },
+      { edgeId: 's4aDrydockDescent', u: 103, side: 1, distance: 75 },
+      { edgeId: 's5QuayJump', u: 294, side: -1, distance: 150 },
+      { edgeId: 's5QuayJump', u: 369, side: -1, distance: 75 },
+    ],
+    boardPlace: f => {
       const elevated = f.y > 0.35;
-      const lat = outside * ((outside < 0 ? f.leftOuter : f.rightOuter) + (elevated ? 0.05 : 0.35));
-      const emit = spec.double ? emitDoubleCornerChevron : emitCornerChevron;
-      emit(
-        batches,
-        f.x + f.rx * lat,
-        elevated ? f.y + 1.15 : 0,
-        f.z + f.rz * lat,
-        headingOf(f.tx, f.tz),
-        sign,
-        sign > 0 ? 0xffa428 : 0x18e0ff,
-      );
-    }
-  }
+      return { extra: elevated ? 0.32 : 1.1, y: elevated ? f.y + 1.15 : 0 };
+    },
+    chevrons: chevronSpecs.map(spec => ({
+      edgeId: spec.id,
+      startU: spec.startU,
+      endU: (e: CompiledEdge) => Math.max(spec.startU, e.length - spec.endPad),
+      includeEnd: true,
+      framePad: 0.28,
+      place: (f: ReturnType<typeof edgeFrame>) => {
+        const elevated = f.y > 0.35;
+        return { extra: elevated ? 0.05 : 0.35, y: elevated ? f.y + 1.15 : 0 };
+      },
+      double: () => spec.double,
+      color: (sign: 1 | -1) => (sign > 0 ? 0xffa428 : 0x18e0ff),
+    })),
+    step: low => (low ? 22 : 14),
+    edgeHalfSpan: 2,
+    edgeCrossThreshold: 0.009,
+  });
 }
 
 /**
@@ -200,59 +149,20 @@ export function emitMinatoKit(batches: CityBatches, route: NetworkRoute, low: bo
   // Restrain additive lamp pools so sunlit concrete never washes out and night tarmac stays crisp
   for (const pool of batches.pools) pool.color?.multiplyScalar(0.32);
 
-  const data = h.finish({ constantBlankUV: true });
-  data.geometry.userData.tiles = data.tiles;
-  const atlas = acquireMinatoAtlas(data.tiles);
-  const atlasRows = minatoAtlasRows(data.tiles.length);
-  if (atlasRows !== 8) {
-    const uv = data.geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - ((1 - uv.getY(i)) * 8) / atlasRows);
-  }
-
-  const minatoUniforms = { uNightGlow: { value: RENDER.nightGlow } };
-  const structMat = new THREE.MeshStandardMaterial({
-    ...(atlas ? { map: atlas.map } : {}),
-    vertexColors: true,
-    roughness: 1.0,
-    metalness: 1.0,
-  });
-  if (atlas) structMat.addEventListener('dispose', atlas.release);
-
-  // Procedural harbour PBR surface shading: concrete formwork joints, corrugated steel shipping
-  // containers & shutters, VTS sky-sheen glazing, and look-responsive signage/night harbour fill.
-  structMat.customProgramCacheKey = () => `minato-struct-v2-${atlasRows}-${low ? 'l' : 'h'}`;
-  structMat.onBeforeCompile = shader => {
-    shader.uniforms.uNightGlow = minatoUniforms.uNightGlow;
-    shader.vertexShader =
-      'attribute vec2 pbr;\nvarying vec2 vPbr;\nvarying vec2 vMinUv;\nvarying vec3 vMinWorldPos;\nvarying vec3 vMinWorldNorm;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vPbr = pbr;
-        vMinUv = uv;
-        vMinWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vMinWorldNorm = normalize(mat3(modelMatrix) * objectNormal);`,
-      );
-    shader.fragmentShader =
-      'uniform float uNightGlow;\nvarying vec2 vPbr;\nvarying vec2 vMinUv;\nvarying vec3 vMinWorldPos;\nvarying vec3 vMinWorldNorm;\n' +
-      shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
-        .replace(
-          '#include <color_fragment>',
-          '#include <color_fragment>\n' +
-            harbourBlankTileColorChunk({
-              uvVar: 'vMinUv',
-              posVar: 'vMinWorldPos',
-              normVar: 'vMinWorldNorm',
-              blankVMin: 1 - 1 / atlasRows,
-              theme: 'minato',
-              low,
-            }),
-        )
-        .replace('#include <normal_fragment_maps>', URR_NORMAL_BUMP_CHUNK)
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
+  const structMesh = finishHarbourMesh(h, {
+    name: 'minato-structures',
+    low,
+    finishOptions: { constantBlankUV: true },
+    acquireAtlas: acquireMinatoAtlas,
+    atlasRows: minatoAtlasRows,
+    cacheKeyPrefix: 'minato-struct-v2',
+    theme: 'minato',
+    uvVar: 'vMinUv',
+    posVar: 'vMinWorldPos',
+    normVar: 'vMinWorldNorm',
+    roughLine: 'roughnessFactor = vPbr.x;',
+    metalLine: 'metalnessFactor = vPbr.y;',
+    emissive: atlasRows => `#include <emissivemap_fragment>
           {
             bool isBlankTile = vMinUv.x < 0.25 && vMinUv.y > ${(1 - 1 / atlasRows).toFixed(6)};
             if (!isBlankTile) {
@@ -262,18 +172,7 @@ export function emitMinatoKit(batches: CityBatches, route: NetworkRoute, low: bo
               totalEmissiveRadiance += diffuseColor.rgb * (0.08 + ng * 0.68) * mask;
             }
           }`,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = vPbr.x;',
-        )
-        .replace(
-          '#include <metalnessmap_fragment>',
-          '#include <metalnessmap_fragment>\nmetalnessFactor = vPbr.y;',
-        )
-        .replace(
-          '#include <lights_fragment_end>',
-          `#include <lights_fragment_end>
+    lights: () => `#include <lights_fragment_end>
           {
             float ng = clamp(uNightGlow, 0.0, 1.0);
             if (ng > 0.001) {
@@ -285,17 +184,7 @@ export function emitMinatoKit(batches: CityBatches, route: NetworkRoute, low: bo
               reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * (nightSky * 0.55 + sodiumBounce) * ng;
             }
           }`,
-        );
-  };
-
-  const structMesh = new THREE.Mesh(data.geometry, structMat);
-  structMesh.name = 'minato-structures';
-  structMesh.userData.disposeMaterial = true;
-  structMesh.castShadow = !low;
-  structMesh.receiveShadow = true;
-  structMesh.onBeforeRender = () => {
-    minatoUniforms.uNightGlow.value = RENDER.nightGlow;
-  };
+  });
   batches.customMeshes.push(structMesh);
 
   addBrakingBoardsAndChevrons(batches, route, low);

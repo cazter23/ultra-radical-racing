@@ -2,7 +2,7 @@
 // hydrangeas & ferns, pampas grass, volcanic basalt outcrops, and concrete seawall tetrapods for
 // Kurogane Ridge (`c2-kurogane-ridge`). Visual only, Node-safe, deterministic, and strictly clear
 // of all 3D road envelopes, authored buildings, sea vistas, and the S4c bridge reveal cone.
-import type { CompiledEdge, NetworkRoute } from '../../track/NetworkRoute';
+import type { NetworkRoute } from '../../track/NetworkRoute';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame, type NetworkCityPlan } from '../cityPlanning';
 import {
@@ -16,6 +16,7 @@ import {
   createWindsweptPineGeometry,
   type FoliageInstance,
 } from '../instancedFoliage';
+import { buildRoadClearanceBoxes, isClearOfRoadCylinder, type RoadClearanceBox } from '../circuitClearance';
 import { kuroganeHash, kuroganeWaterClearance } from './kuroganeCommon';
 import type { KuroganeTerrainSurface } from './kuroganeTerrain';
 
@@ -31,14 +32,6 @@ const BAMBOO_TINTS = [0xdce8c8, 0xeef2d4, 0xc8debe, 0xf2f4dc] as const;
 const PAMPAS_TINTS = [0xffffff, 0xf4efe0, 0xe8efe4, 0xfaf2d8] as const;
 const BASALT_TINTS = [0xe8eef4, 0xd4dce4, 0xf0ece6, 0xc8d2dc] as const;
 const TETRAPOD_TINTS = [0xf2f4f6, 0xe0e5ea, 0xd2d8de, 0xeae8e2] as const;
-
-interface EdgeBox {
-  e: CompiledEdge;
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
 
 interface BuildingBox {
   minX: number;
@@ -88,7 +81,7 @@ export const S6_TERRACED_VILLAGE_LOTS: readonly { x: number; z: number; yaw: num
 ];
 
 class ClearanceOracle {
-  private readonly edgeBoxes: EdgeBox[];
+  private readonly edgeBoxes: RoadClearanceBox[];
   private readonly bldgBoxes: BuildingBox[];
   private readonly route: NetworkRoute;
   private readonly waterPoly: readonly (readonly [number, number])[] | undefined;
@@ -104,20 +97,7 @@ class ClearanceOracle {
     } else {
       this.toriiPos = null;
     }
-    this.edgeBoxes = route.compiledEdges.map(e => {
-      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxOff = 0;
-      for (let i = 0; i < e.sampleCount; i++) {
-        const x = e.px[i], z = e.pz[i];
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (z < minZ) minZ = z;
-        if (z > maxZ) maxZ = z;
-        const off = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i]));
-        if (off > maxOff) maxOff = off;
-      }
-      const pad = maxOff + 14.0;
-      return { e, minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
-    });
+    this.edgeBoxes = buildRoadClearanceBoxes(route);
 
     this.bldgBoxes = [];
     for (const b of plan?.buildings ?? []) {
@@ -137,31 +117,17 @@ class ClearanceOracle {
   /** Strict 3D clearance against all road ribbons, overhead bridge headroom, and road decks. */
   isClearOfRoads3D(x: number, yBase: number, z: number, radius: number, height: number): boolean {
     const yTop = yBase + height;
-    for (let b = 0; b < this.edgeBoxes.length; b++) {
-      const eb = this.edgeBoxes[b];
-      if (x < eb.minX - radius || x > eb.maxX + radius || z < eb.minZ - radius || z > eb.maxZ + radius) continue;
-      const e = eb.e;
-      for (let i = 0; i < e.sampleCount - 1; i++) {
-        const ax = e.px[i], az = e.pz[i];
-        const bx = e.px[i + 1], bz = e.pz[i + 1];
-        const dx = bx - ax, dz = bz - az;
-        const len = Math.hypot(dx, dz) || 1;
-        const tx = dx / len, tz = dz / len;
-        const px = x - ax, pz = z - az;
-        const along = px * tx + pz * tz;
-        if (along < -(radius + 1.0) || along > len + radius + 1.0) continue;
-        const lat = -px * tz + pz * tx;
-        const lo = Math.abs(e.leftRibbonOffsets[i]) + radius + 0.65;
-        const ro = Math.abs(e.rightRibbonOffsets[i]) + radius + 0.65;
-        if (lat > -lo && lat < ro) {
-          const roadY = Math.max(e.py[i], e.py[i + 1]);
-          const minHeadroom = e.id === 's5BridgeJump' ? Math.max(19.5, roadY + 13.0) : roadY + 6.6;
-          // Reject if vertical span [yBase, yTop] overlaps [roadY - 1.2, minHeadroom]
-          if (yTop >= roadY - 1.2 && yBase <= minHeadroom) return false;
-        }
-      }
-    }
-    return true;
+    return isClearOfRoadCylinder(this.edgeBoxes, {
+      x, z, radius,
+      alongPad: 1.0,
+      lateralExtra: 0.65,
+      boxPadMode: 'subtract',
+      overlaps: (e, _i, _minRoadY, roadY) => {
+        const minHeadroom = e.id === 's5BridgeJump' ? Math.max(19.5, roadY + 13.0) : roadY + 6.6;
+        // Reject if vertical span [yBase, yTop] overlaps [roadY - 1.2, minHeadroom]
+        return yTop >= roadY - 1.2 && yBase <= minHeadroom;
+      },
+    });
   }
 
   /** Strict 2D footprint check against all buildings, authored plazas, spire, Torii shrine, and S4c reveal cone. */

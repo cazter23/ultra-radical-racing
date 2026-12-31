@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CarPhysics } from '../src/car/CarPhysics';
-import { CARS, DEFAULT_CAR } from '../src/car/cars';
+import { DEFAULT_CAR } from '../src/car/cars';
 import { resetLateral } from '../src/game/resetSpot';
 import { createWorld, type CarEntity } from '../src/game/world';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { KAZAN_STEELWORKS_TRACK } from '../src/track/kazanSteelworksDef';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { createSection } from '../src/track/route';
-import { getTrackDef } from '../src/tracks/registry';
+import { assertStandardRouteInvariants } from './circuitTestHelpers';
 
 const DT = 1 / 120;
 const route = new NetworkRoute(KAZAN_STEELWORKS_TRACK);
@@ -63,28 +63,26 @@ function runHairpin(startS: number, endS: number, startLat: number, useDrift: bo
 
 describe('C8 Milestone 1: Kazan Steelworks & Quarry route, elevation, quarry cutouts, jump-vs-tunnel split and physics gate', () => {
   it('validates registry metadata, 28 m elevation, 8 balanced corners, widePct <= 32%, seams, clearances, crests and tunnels', () => {
-    const def = getTrackDef('c8-kazan-steelworks');
-    expect(def.id).toBe('c8-kazan-steelworks');
-    expect(def.biome).toBe('harbour');
-    expect(def.defaultLook).toBe('dusk');
-    expect(def.defaultLaps).toBe(3);
-    expect(def.rivalPace).toBe('competitive');
-    expect(def.crewLiveries).toBe(true);
-    expect(KAZAN_STEELWORKS_TRACK.guessedGantries).toBe(false);
+    assertStandardRouteInvariants(route, {
+      trackId: 'c8-kazan-steelworks',
+      biome: 'harbour',
+      defaultLook: 'dusk',
+      defaultLaps: 3,
+      rivalPace: 'competitive',
+      crewLiveries: true,
+      guessedGantries: false,
+      lengthRange: [2755, 2845],
+      maxSeamGap: 0.001,
+      maxSeamVerticalStep: 0.001,
+      minSurfaceClearance: 9.0,
+      minHeadroom: 8.0,
+      assertProfilesOneWayLevel: true,
+      legalSplitCount: 1,
+      expectedJumpEdges: ['conveyorJump'],
+      minCrestLaunchFloor: 103,
+      minCrestRadius: 550,
+    });
     expect((KAZAN_STEELWORKS_TRACK.landmarks ?? []).some(lm => lm.kind === 'broadcastSpire')).toBe(false);
-
-    for (const p of Object.values(KAZAN_STEELWORKS_TRACK.profiles)) {
-      expect(p.bank).toBe(0);
-      expect(p.lanes.every(l => l.direction === 1)).toBe(true);
-    }
-
-    expect(route.length).toBeGreaterThanOrEqual(2755);
-    expect(route.length).toBeLessThanOrEqual(2845);
-    expect(route.validation.maxSeamGap).toBeLessThanOrEqual(0.001);
-    expect(route.validation.maxSeamVerticalStep).toBeLessThanOrEqual(0.001);
-    expect(route.validation.minSurfaceClearance).toBeGreaterThanOrEqual(9.0);
-    expect(route.validation.minHeadroom).toBeGreaterThanOrEqual(8.0);
-    expect(route.validation.warnings).toHaveLength(0);
 
     let minY = Infinity, maxY = -Infinity;
     for (const e of route.compiledEdges) {
@@ -130,24 +128,10 @@ describe('C8 Milestone 1: Kazan Steelworks & Quarry route, elevation, quarry cut
     const widePct = (100 * wideLen) / route.length;
     expect(widePct).toBeLessThanOrEqual(32);
 
-    for (const j of route.junctions) {
-      expect(j.internalViaEdgeIds).toHaveLength(2);
-    }
-    expect(route.legalSplits).toHaveLength(1);
     expect(route.legalSplits[0].id).toBe('furnaceSplit');
     expect(route.edgeById('slagTunnel')!.definition.tunnels?.length).toBeGreaterThan(0);
     expect(route.edgeById('conveyorJump')!.definition.tunnels?.length ?? 0).toBe(0);
     expect(route.edgeById('conveyorJump')!.definition.jumps?.length).toBe(1);
-
-    const maxNitro = Math.max(...Object.values(CARS).map(c => c.stats.maxSpeed * c.stats.speedMult));
-    for (const crest of route.validation.crests) {
-      if (crest.flaggedJump) {
-        expect(crest.edgeId).toBe('conveyorJump');
-      } else {
-        expect(crest.radius).toBeGreaterThanOrEqual(550);
-        expect(crest.launchSpeed).toBeGreaterThan(Math.max(103, maxNitro));
-      }
-    }
   });
 
   it('rewards handbrake drift over full grip on both opposing R=28 m hairpins (S2 right / S5 left)', () => {

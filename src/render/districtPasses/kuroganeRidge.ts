@@ -4,7 +4,7 @@
 // All geometry is Node-safe and baked into the shared Kurogane Harbour mesh + CityBatches.
 import { Color } from 'three';
 import type { NetworkRoute } from '../../track/NetworkRoute';
-import { glow } from '../../track/trackMesh';
+import { glow } from '../glow';
 import { cityAccent } from '../buildingMaterials';
 import type { CityBatches } from '../cityKit';
 import { edgeFrame, type NetworkCityPlan, type PlanFrame } from '../cityPlanning';
@@ -56,11 +56,11 @@ export function kuroganeOverlookCars(route: NetworkRoute): DisplayCar[] {
   if (!pose) return [];
   const [apex, redshift, pixel] = CREWS;
   const slots = [
-    { du: -10.5, dLat: -3.6, yawOff: Math.PI * 0.42, crew: apex, modelId: 'shinkai-rs', wing: 'gt' as const },
-    { du: -3.4, dLat: -4.4, yawOff: Math.PI * 0.62, crew: redshift, modelId: 'kanjo-r', wing: 'ducktail' as const },
-    { du: 2.6, dLat: -4.2, yawOff: Math.PI * 0.84, crew: pixel, modelId: 'strada-evo', wing: 'gt' as const },
-    { du: 9.2, dLat: -3.4, yawOff: Math.PI * 1.04, crew: apex, modelId: 'breaker-gt', wing: 'ducktail' as const },
-  ];
+    { du: -10.5, dLat: -3.6, yawOff: Math.PI * 0.42, crew: apex, modelId: 'arcade-coupe', wing: 'gt' as const },
+    { du: -3.4, dLat: -4.4, yawOff: Math.PI * 0.62, crew: redshift, modelId: 'kanjo-hatch', wing: 'ducktail' as const },
+    { du: 2.6, dLat: -4.2, yawOff: Math.PI * 0.84, crew: pixel, modelId: 'rally-sedan', wing: 'gt' as const },
+    { du: 9.2, dLat: -3.4, yawOff: Math.PI * 1.04, crew: apex, modelId: 'bay-muscle', wing: 'ducktail' as const },
+  ] as const;
   return slots.map(s => ({
     x: pose.cx + pose.tx * s.du + pose.rx * s.dLat,
     y: pose.y + 0.12,
@@ -77,7 +77,7 @@ export function kuroganeOverlookCars(route: NetworkRoute): DisplayCar[] {
 export function kuroganePromenadeCars(route: NetworkRoute): DisplayCar[] {
   const [apex, redshift, pixel] = CREWS;
   const crews = [apex, redshift, pixel] as const;
-  const models = ['shinkai-rs', 'kanjo-r', 'strada-evo', 'breaker-gt', 'velox-gt', 'solstice-lm'] as const;
+  const models = ['arcade-coupe', 'kanjo-hatch', 'rally-sedan', 'bay-muscle', 'sirocco-gt', 'solstice-gt'] as const;
   const s6 = route.edgeById('s6Promenade');
   if (!s6) return [];
   const cars: DisplayCar[] = [];

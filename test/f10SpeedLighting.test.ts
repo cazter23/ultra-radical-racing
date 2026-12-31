@@ -185,7 +185,7 @@ describe('F10 speed, lighting and finishing pass', () => {
     try {
       // Equip REDSHIFT livery on Solstice LM to verify boost accent stays model-specific (0x38ffe0).
       const { paint, mods } = resolveLoadout({ carId: 'solstice-gt', slots: { livery: 'livery:redshift' } });
-      const solsticeDef = { ...DEFAULT_CAR, model: 'solstice-gt' };
+      const solsticeDef = { ...DEFAULT_CAR, model: 'solstice-gt' as const };
       const player = new Car(track, physics, paint.base, 'player', null, solsticeDef, paint, mods);
       player.phys.placeAt(10, 0);
       player.phys.fwdSpeed = 70;

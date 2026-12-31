@@ -1,3 +1,4 @@
+import { isTuneSlot } from '../car/customization';
 import { AUDIO } from './audioConfig';
 import { voiceFor } from './roadSounds';
 
@@ -21,7 +22,7 @@ export function garageCueForSlot(slotKey: string): 'paint' | 'wrench' | 'neon' |
   if (slotKey === 'headlights' || slotKey === 'underglow') {
     return 'neon';
   }
-  if (slotKey === 'engine' || slotKey === 'turbo' || slotKey === 'tyres' || slotKey === 'drift') {
+  if (isTuneSlot(slotKey)) {
     return 'tune';
   }
   return 'wrench';

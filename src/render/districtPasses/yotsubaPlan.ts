@@ -1,37 +1,11 @@
 // Node-safe district zoning, whole-footprint suppression, height caps, and distance-capped
 // golden-hour outer skyline for Course 5 ("Yotsuba Metro Circuit", `c5-yotsuba-metro`).
 // Keeps GPU tri count well under the <= 1.4M budget (avoids Shinkai's 204+ procedural towers).
-import { rectPoints } from '../cityGrid';
 import type { BuildingStyle } from '../buildingMaterials';
 import type { BuildingArchetype } from '../buildingPrefabs';
-import type { KuroganeRect } from '../../track/route';
-import {
-  BUILD_MASK,
-  claim,
-  seededRandom,
-  type Ctx,
-  type PlannedBuilding,
-} from '../cityPlanning';
+import { footprintTouchesRect, scatterSkylineBuildings } from '../circuitPlanHelpers';
+import type { Ctx, PlannedBuilding } from '../cityPlanning';
 
-function footprintTouchesRect(b: PlannedBuilding, r: KuroganeRect, pad = 0): boolean {
-  const f = b.footprint;
-  const rx = -f.az;
-  const rz = f.ax;
-  const minX = r.minX - pad;
-  const maxX = r.maxX + pad;
-  const minZ = r.minZ - pad;
-  const maxZ = r.maxZ + pad;
-  const check = (x: number, z: number) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
-  if (check(f.cx, f.cz)) return true;
-  for (const su of [-1, 1]) {
-    for (const sv of [-1, 1]) {
-      const px = f.cx + f.ax * (su * f.hu) + rx * (sv * f.hv);
-      const pz = f.cz + f.az * (su * f.hu) + rz * (sv * f.hv);
-      if (check(px, pz)) return true;
-    }
-  }
-  return false;
-}
 
 // Warm golden-hour stone, terracotta, slate-blue masonry & early-evening urban glass styles.
 const YOTSUBA_STYLES: readonly BuildingStyle[] = [1, 2, 5, 16, 17, 19, 0, 15] as const;
@@ -58,7 +32,7 @@ export function applyYotsubaDistrictPass(ctx: Ctx): void {
   const area = ctx.route.definition.yotsubaArea;
   if (!area) return;
 
-  const { plan, grid, roads, route } = ctx;
+  const { plan, route } = ctx;
   const trench = route.edgeById('trenchLower');
 
   const nearTrench = (x: number, z: number) => {
@@ -100,53 +74,34 @@ export function applyYotsubaDistrictPass(ctx: Ctx): void {
 
   // Compose a crisp, distance-capped outer golden-hour skyline (<= 20 towers >= 38 m off-road)
   const band = area.skylineBand;
-  const rng = seededRandom(0x594f5453);
-  let added = 0;
-  for (let tries = 0; tries < 380 && added < 20; tries++) {
-    const x = band.minX + 18 + rng() * (band.maxX - band.minX - 36);
-    const z = band.minZ + 18 + rng() * (band.maxZ - band.minZ - 36);
-    // Keep away from core inner loop center and keep S4 -> Clock Tower landing vista open
-    if (x > 40 && x < 380 && z > -360 && z < 40) continue;
-    if (x > 140 && x < 265 && z > 50 && z < 235) continue;
-    if (roads.clearance(x, z, 42) < 38) continue;
-
-    const w = 18 + rng() * 14;
-    const d = 18 + rng() * 14;
-    const yaw = rng() < 0.5 ? 0 : Math.PI * 0.5;
-    const ax = Math.sin(yaw);
-    const az = Math.cos(yaw);
-    const h = band.minH + rng() * (band.maxH - band.minH);
-
-    const candidate: PlannedBuilding = {
-      kind: 'building',
-      cx: x,
-      cz: z,
-      y0: 0,
-      yaw,
-      tx: ax,
-      tz: az,
-      nx: -az,
-      nz: ax,
-      w,
-      d,
-      h,
-      row: 2,
-      district: 'downtown',
-      seed: rng(),
-      footprint: { cx: x, cz: z, ax, az, hu: w / 2, hv: d / 2 },
-    };
-    if (area.suppressRects.some(r => footprintTouchesRect(candidate, r, 4))) continue;
-    if (!rectPoints(x, z, ax, az, w / 2 + 5, d / 2 + 5, (px, pz) => !grid.has(px, pz, BUILD_MASK))) continue;
-
-    claim(grid, x, z, ax, az, w / 2 + 3, d / 2 + 3);
-    const styled = styleYotsubaBuilding(h, styleIdx++);
-    plan.buildings.push({
-      ...candidate,
-      archetype: styled.archetype,
-      style: styled.style,
-    });
-    added++;
-  }
+  const styleIndex = { value: styleIdx };
+  scatterSkylineBuildings({
+    ctx,
+    area,
+    band,
+    seed: 0x594f5453,
+    maxTries: 380,
+    maxAdded: 20,
+    marginX: 18,
+    marginZ: 18,
+    acceptSite: (x, z) => {
+      // Keep away from core inner loop center and keep S4 -> Clock Tower landing vista open
+      if (x > 40 && x < 380 && z > -360 && z < 40) return false;
+      if (x > 140 && x < 265 && z > 50 && z < 235) return false;
+      return true;
+    },
+    roadPad: 42,
+    widthMin: 18,
+    widthMax: 32,
+    depthMin: 18,
+    depthMax: 32,
+    height: (r, b) => b.minH + r * (b.maxH - b.minH),
+    suppressPad: 4,
+    gridPad: 5,
+    claimPad: 3,
+    styleIndex,
+    style: styleYotsubaBuilding,
+  });
 }
 
 /**

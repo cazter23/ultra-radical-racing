@@ -12,29 +12,7 @@ import {
 } from '../cityPlanning';
 import type { BuildingArchetype } from '../buildingPrefabs';
 import type { BuildingStyle } from '../buildingMaterials';
-import type { KuroganeRect } from '../../track/route';
-
-/** Tests center + all four footprint corners against `r` (with optional outward pad) so oversized
- *  buildings cannot bleed across suppression or sightline boundaries. */
-function footprintTouchesRect(b: PlannedBuilding, r: KuroganeRect, pad = 0): boolean {
-  const f = b.footprint;
-  const rx = -f.az;
-  const rz = f.ax;
-  const minX = r.minX - pad;
-  const maxX = r.maxX + pad;
-  const minZ = r.minZ - pad;
-  const maxZ = r.maxZ + pad;
-  const check = (x: number, z: number) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
-  if (check(f.cx, f.cz)) return true;
-  for (const su of [-1, 1]) {
-    for (const sv of [-1, 1]) {
-      const px = f.cx + f.ax * (su * f.hu) + rx * (sv * f.hv);
-      const pz = f.cz + f.az * (su * f.hu) + rz * (sv * f.hv);
-      if (check(px, pz)) return true;
-    }
-  }
-  return false;
-}
+import { footprintTouchesRect } from '../circuitPlanHelpers';
 
 /** Returns true if a procedural building sits in Kurogane's mountain/sea/ridge rim where tall
  *  procedural skyscrapers must never intrude. */

@@ -2,7 +2,7 @@
 // for Course 8 ("Kazan Steelworks & Quarry", `c8-kazan-steelworks`).
 import type { NetworkRoute } from '../../track/NetworkRoute';
 import { edgeFrame, type PlanFrame } from '../cityPlanning';
-import { headingOf } from '../circuitClearance';
+import { headingOf, isClearOfAllEdgesSampled } from '../circuitClearance';
 import type { Harbour } from '../harbourArt';
 
 /** Dusk heavy-industrial steelworks, dark volcanic basalt quarry, molten amber & cyan telemetry palette. */
@@ -161,13 +161,7 @@ export function kazanHash(a: number, b: number, c = 0): number {
 
 /** Checks that world XZ point `(x, z)` stays >= `margin` outside every compiled road edge ribbon. */
 export function isClearOfAllEdges(route: NetworkRoute, x: number, z: number, margin: number): boolean {
-  for (const e of route.compiledEdges) {
-    for (let i = 0; i < e.sampleCount; i += 2) {
-      const half = Math.max(Math.abs(e.leftRibbonOffsets[i]), Math.abs(e.rightRibbonOffsets[i])) + margin;
-      if (Math.hypot(e.px[i] - x, e.pz[i] - z) < half) return false;
-    }
-  }
-  return true;
+  return isClearOfAllEdgesSampled(route, x, z, margin, 2);
 }
 
 /** Dense 3D frames along `slagTunnel` authored tunnel interval (`u = 107..297 m`) for lighting verification. */

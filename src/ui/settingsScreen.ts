@@ -9,7 +9,7 @@ import {
 import { formatKeyCode } from '../input/Keyboard';
 import { setMenuInputPaused } from '../input/menu';
 import { PLAYER_ACCENTS, SPLIT_PLAYER_PRESETS } from '../input/splitBindings';
-import { exportGarage, importGarage, resetGarageState } from '../meta/garage';
+import { exportGarage, importGarage, replaceGarageState, resetGarageState } from '../meta/garage';
 import {
   cameraShakeLevels,
   defaultSettings,
@@ -28,8 +28,8 @@ import {
   triggerDeadzones,
   type Settings,
 } from '../meta/settings';
-import type { Context } from './stack';
-import { button, el, list, option, screen, tabs } from './widgets';
+import type { Context, Screen } from './stack';
+import { button, el, list, option, screen, tabs, wrap } from './widgets';
 
 export type SettingsTabId = 'graphics' | 'audio' | 'camera' | 'controls' | 'gameplay';
 type KeyPreset = 'wasd' | 'arrows' | 'custom';
@@ -136,7 +136,7 @@ function instrument(tab: SettingsTabId) {
   return `<svg viewBox="0 0 300 100" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">${drawings[tab]}</svg>`;
 }
 
-export function settings() {
+export function settings(): Screen {
   let activeTab: SettingsTabId = 'graphics';
   let cancelListen: (() => void) | null = null;
   let unsubFs: (() => void) | null = null;
@@ -428,7 +428,7 @@ export function settings() {
           setDetail('Import failed', 'The pasted text is not a valid URR garage save.', 'No existing progress was changed.');
           return;
         }
-        Object.assign(ctx.garage, parsed);
+        replaceGarageState(ctx.garage, parsed);
         ctx.reloadGarage?.();
         setDetail('Save imported', 'Garage progress restored successfully.', `Cash: $${ctx.garage.cash.toLocaleString()}`);
       }, 'action-row');
@@ -541,6 +541,58 @@ export function settings() {
     layout.append(leftCol, detail);
     body.append(tabBar, layout);
     renderTab();
+  }, undefined, {
+    onNavigate(action, { all, active, cycle }) {
+      if (action === 'tabPrev' || action === 'tabNext') return false;
+      const tabButtons = all.filter(b => b.closest('.tabs'));
+      const panelBtns = all.filter(b => b.closest('.settings-panel'));
+      const actionBtns = all.filter(b => b.closest('.settings-actions'));
+      if (tabButtons.includes(active)) {
+        if (action === 'left' || action === 'right') {
+          const nextTab = tabButtons[wrap(tabButtons.indexOf(active) + (action === 'left' ? -1 : 1), tabButtons.length)];
+          nextTab.click();
+          nextTab.focus();
+          return true;
+        }
+        if (action === 'down') {
+          (panelBtns[0] ?? actionBtns[0])?.focus();
+          return true;
+        }
+        if (action === 'up') {
+          (actionBtns[0] ?? panelBtns.at(-1))?.focus();
+          return true;
+        }
+      }
+      if (panelBtns.includes(active)) {
+        if ((action === 'left' || action === 'right') && cycle(active, action === 'left' ? -1 : 1)) {
+          return true;
+        }
+        const idx = panelBtns.indexOf(active);
+        if (action === 'up') {
+          (panelBtns[idx - 1] ?? tabButtons.find(b => b.classList.contains('active')) ?? tabButtons[0])?.focus();
+          return true;
+        }
+        if (action === 'down') {
+          (panelBtns[idx + 1] ?? actionBtns[0])?.focus();
+          return true;
+        }
+      }
+      if (actionBtns.includes(active)) {
+        if (action === 'left' || action === 'right') {
+          actionBtns[wrap(actionBtns.indexOf(active) + (action === 'left' ? -1 : 1), actionBtns.length)].focus();
+          return true;
+        }
+        if (action === 'up') {
+          (panelBtns.at(-1) ?? tabButtons.find(b => b.classList.contains('active')))?.focus();
+          return true;
+        }
+        if (action === 'down') {
+          (tabButtons.find(b => b.classList.contains('active')) ?? tabButtons[0])?.focus();
+          return true;
+        }
+      }
+      return false;
+    },
   });
 
   return {

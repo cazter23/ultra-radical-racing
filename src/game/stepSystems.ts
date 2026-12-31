@@ -8,7 +8,7 @@ import { gearSystem } from './systems/gears';
 import { nitroSystem } from './systems/nitro';
 import { physicsSystem } from './systems/physics';
 import { raceSystem, type RaceOptions } from './systems/race';
-import { createModeStepSystems, resolveModeRaceOptions } from './modeRuntime';
+import { createModeStepSystems, resolveModeRaceOptions, type ModeSimPlugin } from './modeRuntime';
 import type { RaceMode } from './raceSetup';
 import type { System } from './system';
 import type { CarEntity, World } from './world';
@@ -16,6 +16,10 @@ import type { CarEntity, World } from './world';
 export interface StepRaceOptions extends RaceOptions {
   /** Game mode id; defaults to `'race'`. */
   mode?: RaceMode;
+  /** Mode-specific configuration forwarded from `RaceSetup.modeConfig`. */
+  modeConfig?: Readonly<Record<string, unknown>>;
+  /** Optional explicit mode plugin override (useful for headless tests without mutating the registry). */
+  modePlugin?: ModeSimPlugin;
   /** Allow AI catch-up against the lead human in multiplayer (defaults to false). */
   mpCatchup?: boolean;
   /** Disconnected remote human cars temporarily steered by AI. */
@@ -35,16 +39,21 @@ export function createStepSystems(
   readPlayerInput: PlayerInputReader,
   raceOpts?: StepRaceOptions,
 ): System[] {
+  const resolvedRaceOpts = resolveModeRaceOptions(raceOpts);
+  const disableRivalAssistance = Boolean(resolvedRaceOpts?.disableRivalAssistance);
+  const effectiveLaps = resolvedRaceOpts?.infiniteLaps ? undefined : resolvedRaceOpts?.laps;
   return [
-    rivalAssistanceSystem(world, raceOpts?.laps, raceOpts?.mpCatchup ?? false),
+    ...(disableRivalAssistance
+      ? []
+      : [rivalAssistanceSystem(world, effectiveLaps, raceOpts?.mpCatchup ?? false)]),
     drivingSystem(world, readPlayerInput, { takeovers: raceOpts?.takeovers }),
     physicsSystem(world),
     nitroSystem(world),
     eventDetectionSystem(world, bus),
     gearSystem(world, bus),
-    raceSystem(world, bus, resolveModeRaceOptions(raceOpts)),
+    raceSystem(world, bus, resolvedRaceOpts),
     ...createModeStepSystems(world, bus, raceOpts),
-    ddaSystem(world, bus),
+    ...(disableRivalAssistance ? [] : [ddaSystem(world, bus)]),
   ];
 }
 

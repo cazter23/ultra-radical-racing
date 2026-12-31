@@ -241,6 +241,7 @@ export function startRelayServer(port = Number(process.env.PORT ?? 8787)) {
             look: 'night',
             aiCount: 2,
             mpCatchup: false,
+            stockFairPlay: true,
             ...(msg.config ?? {}),
           },
           peers: new Map(),
