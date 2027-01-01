@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubCanvas } from './canvasStub';
+import { gridSlot } from '../src/game/grid';
 import { RENDER } from '../src/render/renderConfig';
 import { TRACKS } from '../src/tracks/registry';
 import { NetworkRoute } from '../src/track/NetworkRoute';
@@ -149,6 +150,32 @@ describe('Track Identity Phase 1: per-circuit road surfaces, wet palettes, kerbs
       RENDER.roadBrightness = 0.85;
       refreshTrackMaterials();
       const road = group.getObjectByName('network-road') as THREE.Mesh;
+      const mask = road.geometry.getAttribute('roadWear');
+      const section = road.geometry.getAttribute('roadSection');
+      const uv = road.geometry.getAttribute('uv1');
+      const launches = new Set<number>();
+      let maxBrake = 0, maxJoint = 0, inside = 0;
+      for (let v = 0; v < mask.count; v++) {
+        const s = uv.getY(v) * 48;
+        maxJoint = Math.max(maxJoint, section.getW(v));
+        if (mask.getW(v) > 0.9) {
+          maxBrake = Math.max(maxBrake, mask.getY(v));
+          if (Math.sign(mask.getX(v)) === Math.sign(route.curvatureAt(s))) {
+            inside = Math.max(inside, Math.abs(mask.getX(v)));
+          }
+        }
+        const launch = section.getZ(v);
+        if (Math.abs(launch) > 0.6) {
+          for (let k = 0; k < 6; k++) {
+            const slot = gridSlot(k, 6, route.startS);
+            if (slot.lane * launch > 0 && Math.abs(route.wrapS(s - slot.s + 5) - 5) < 3) launches.add(k);
+          }
+        }
+      }
+      expect(launches.size, trackDef.id).toBe(6);
+      expect(maxBrake, trackDef.id).toBeGreaterThan(0.1);
+      expect(inside, trackDef.id).toBeGreaterThan(0.1);
+      expect(maxJoint > 0).toBe(Boolean(group.getObjectByName('network-surface-overlay-expansionJoints')));
       const wear = (road.material as THREE.MeshStandardMaterial).aoMap!;
       expect(wear.channel).toBe(1);
       const metro = trackDef.id === 'c5-yotsuba-metro';

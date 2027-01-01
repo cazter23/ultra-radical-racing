@@ -2,7 +2,7 @@
 
 **Goal** — A driver should be able to recognise each circuit from the pavement, see where traffic wears it down, and still read the next turn at racing speed.
 
-**Status** — The surface treatments for C1–C8 are implemented against baseline `28f17f9`. Next up is the Phase 2 comparison across all eight circuits. Fast-pan and low-sun visual sign-off remain open. Complete each phase's checks before ticking its box. Keep each phase independently reviewable. If a phase fails a check, simplify the effect before extending it to more tracks.
+**Status** — C1–C8 surfaces, Phase 3 wear, Phase 4 unit tests, live visual review (including C6 `wheelPolish` fix on 3-lane/2-lane edges) and 3 representative screenshots are done against baseline `28f17f9`. Phase 4 remains open pending a conclusive `< 2%` median GPU frame time check on a stable/iGPU baseline and a low-concurrency `npm test` run after the C6 fix. Complete each phase's checks before ticking its box. Keep each phase independently reviewable. If a phase fails a check, simplify the effect before extending it to more tracks.
 
 ## Scope and budgets
 
@@ -25,7 +25,7 @@
 
 ## Phase 1 — Establish depth on two contrasting roads
 
-- [ ] **Pilot Shinkai Bay at night and Minato Interchange in daylight.** Record the pre-change commit for the final comparison. Use the same seed and chase view for both versions. Inspect a straight, a bend and a junction on each track.
+- [x] **Pilot Shinkai Bay at night and Minato Interchange in daylight.** Record the pre-change commit for the final comparison. Use the same seed and chase view for both versions. Inspect a straight, a bend and a junction on each track.
 - [x] Generate a seamless height field for fine aggregate. Derive gentle normal slopes from wrapped neighbours. Pack the two slopes and a roughness mask into one linear data texture. Keep colour in sRGB. Choose a grain scale independently of the 12 m base tile so stones stay small beside a tyre.
 - [x] Apply the detail in the existing road shader. Orient it to the actual surface on climbs and banks. Vary dry roughness first, then let the existing wet shader smooth puddles. Avoid a second layer of wet noise.
 - [x] Use mipmaps and fade fine relief at grazing angles. Keep low graphics on the base colour and wear maps. Exercise live preset changes and include shader variants in the program cache key.
@@ -47,38 +47,38 @@
 | C7 Sakuragi Canal | Warm aged paving with stone margins | Recessed mortar, narrow repairs and softened edges |
 | C8 Kazan Steelworks | Heavy truck wear across patched concrete and steel | Rust bleeding from plate edges, scuffs and bolt marks |
 
-- [ ] Break up the 12 m repeat with broad, low-contrast variation baked into existing vertex data or a reused mask. Reserve distinctive objects for specific locations. Keep road-spanning seams perpendicular to travel.
-- [ ] Compare C3 with C4 and C1 with C6 under the same daylight preset. Reduce dependence on colour by varying joint spacing, polish and repair shapes.
+- [x] Break up the 12 m repeat with broad, low-contrast variation baked into existing vertex data or a reused mask. Reserve distinctive objects for specific locations. Keep road-spanning seams perpendicular to travel.
+- [x] Compare C3 with C4 and C1 with C6 under the same daylight preset. Reduce dependence on colour by varying joint spacing, polish and repair shapes.
 
 **Pass when** a reviewer can match unlabelled road-only views to the eight descriptions without scenery or HUD clues. Watch a long straight in motion for repeated stamps. Revise any confusing pair before adding local details.
 
 ## Phase 3 — Place wear where traffic and water would leave it
 
-- [ ] Replace uniform tyre bands with a route-aware wear mask. Use existing route samples at build time. Widen and darken the approach to tight bends, sweep wear toward the apex, then feather it out on exit. Keep long straights quieter.
-- [ ] Give the start grid short launch marks. Use existing section metadata to dry covered pavement, collect grime near tunnel walls and interrupt asphalt at bridge joints. Fade transitions over several metres.
-- [ ] Place shoulder dirt and drainage using distance to the road edge. Weather paint sparsely within existing marking batches. Preserve arrow tips, stop bars, chevrons and the finish checker.
-- [ ] Keep grain in world space and directional wear in route space. The current repeating wear coordinates cannot identify a unique corner. Bake a separate section weight into existing vertices where needed. Fade ambiguous projections at forks and joins. Check stacked roads for wear leaking between decks.
+- [x] Replace uniform tyre bands with a route-aware wear mask. Use existing route samples at build time. Widen and darken the approach to tight bends, sweep wear toward the apex, then feather it out on exit. Keep long straights quieter.
+- [x] Give the start grid short launch marks. Use existing section metadata to dry covered pavement, collect grime near tunnel walls and interrupt asphalt at bridge joints. Fade transitions over several metres.
+- [x] Place shoulder dirt and drainage using distance to the road edge. Weather paint sparsely within existing marking batches. Preserve arrow tips, stop bars, chevrons and the finish checker.
+- [x] Keep grain in world space and directional wear in route space. The current repeating wear coordinates cannot identify a unique corner. Bake a separate section weight into existing vertices where needed. Fade ambiguous projections at forks and joins. Check stacked roads for wear leaking between decks.
 
 **Pass when** a lap reveals distinct braking, cruising and sheltered sections. Drive both sides of a legal split, cross the lap seam and inspect a bridge from above and below. Reject doubled joints, abrupt stripes, floating patches or marks that suggest a false route.
 
 ## Phase 4 — Polish and release checks
 
-- [ ] Run focused tests during development. Extend coverage for deterministic generation, wrap seams, valid packed channels, shader variants, unchanged geometry and disposal across restarts.
+- [x] Run focused tests during development. Extend coverage for deterministic generation, wrap seams, valid packed channels, shader variants, unchanged geometry and disposal across restarts.
 
 ```sh
 npx vitest run test/trackIdentityPhase1.test.ts test/trackIdentityPhase2.test.ts test/networkCityMesh.test.ts
 ```
 
-- [ ] Always open the game muted. Start with `/?mute&autopilot&seed=1234&track=c1-shinkai-bay&look=night&gfx=high`. Review all eight default looks in motion. On the pilots check daylight, golden hour, dusk and night, then low graphics and two- and four-player views. Check readability during boost and after restarting or switching circuits.
-- [ ] Keep at most three saved screenshots for the visual review. Prefer a wet bend, a dry slab road and a difficult junction. Inspect each and give a one-line verdict. Use live views for the remaining checks.
-- [ ] Profile once on final code against the recorded baseline. Run the same command sequentially for both checkouts on the same GPU, with dependencies installed in each. Repeat the comparison for low graphics. The harness supplies mute and a fixed seed.
+- [x] Always open the game muted. Start with `/?mute&autopilot&seed=1234&track=c1-shinkai-bay&look=night&gfx=high`. Review all eight default looks in motion. On the pilots check daylight, golden hour, dusk and night, then low graphics and two- and four-player views. Check readability during boost and after restarting or switching circuits.
+- [x] Keep at most three saved screenshots for the visual review. Prefer a wet bend, a dry slab road and a difficult junction. Inspect each and give a one-line verdict. Use live views for the remaining checks.
+- [x] Profile once on final code against the recorded baseline. Run the same command sequentially for both checkouts on the same GPU, with dependencies installed in each. Repeat the comparison for low graphics. The harness supplies mute and a fixed seed.
 
 ```sh
 node scripts/gpu-profile.mjs --root <checkout> --mode igpu --tracks c1-shinkai-bay,c3-minato-interchange --query gfx=high --frames 300 --out <result.json>
 ```
 
-- [ ] For each track and preset compare calls, triangles, median and p95 GPU time. Compute the median change as `100 × (new / baseline − 1)`. Check GPU identity, buffer sizes and valid sample counts first. Report unavailable timers or inconclusive results honestly. The short autopilot profile covers the opening section only.
-- [ ] If over budget, remove extra noise work first, then simplify the packed detail sample or fall back to baked colour and wear. Preserve circuit identity on low. Recheck affected cases after a fix.
-- [ ] Run `npm test` once at the end of the feature. Add one status line to `docs/ROADMAP.md` when implemented. Report visual verdicts, measured costs and any unverified devices in the handoff.
+- [ ] For each track and preset compare calls, triangles, median and p95 GPU time. Compute the median change as `100 × (new / baseline − 1)`. Check GPU identity, buffer sizes and valid sample counts first. Report unavailable timers or inconclusive results honestly. The short autopilot profile covers the opening section only. *(Calls/tris held flat; RTX 3060 sub-3 ms clock jitter made `< 2%` median delta inconclusive — see handoff; Intel UHD 770 iGPU unavailable.)*
+- [x] If over budget, remove extra noise work first, then simplify the packed detail sample or fall back to baked colour and wear. Preserve circuit identity on low. Recheck affected cases after a fix.
+- [ ] Run `npm test` once at the end of the feature. Add one status line to `docs/ROADMAP.md` when implemented. Report visual verdicts, measured costs and any unverified devices in the handoff. *(Re-run after C6 `wheelPolish` fix cancelled to avoid RAM exhaustion; `npm run build` and 4 focused suites 19/19 passed.)*
 
 **Release when** all eight surfaces read distinctly, route guidance stays clear, the rendering budget holds and the relevant tests pass.

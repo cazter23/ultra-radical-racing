@@ -59,7 +59,7 @@ export interface BarrierVisualTheme {
   readonly trimMaterial: BarrierTrimMaterialSpec;
   readonly soundwall: SoundwallThemeSpec;
   readonly delineator: DelineatorThemeSpec;
-  /** Null omits the glowing barrier-top accent strip (heritage Old Town). */
+  /** Only urban walls with built-in lighting use a continuous luminous strip. */
   readonly accent: BarrierAccentSpec | null;
 }
 
@@ -75,7 +75,7 @@ export const BARRIER_VISUAL_THEMES: Readonly<Record<BarrierTheme, BarrierVisualT
     profileKind: 'solid',
     guardrail: null,
     solid: { topW: null, baseW: null, trimStyle: 'cyber' },
-    trimMaterial: { color: 0x455060, metalness: 0.62, roughness: 0.34 },
+    trimMaterial: { color: 0xcedbef, metalness: 0.62, roughness: 0.34 },
     soundwall: { glassHex: 0x7ec4ea, glassOpacity: 0.34, postHex: 0x9aa8bc },
     delineator: { hSize: [0.055, 0.14, 0.42], rSize: [0.03, 0.075, 0.32], leftHex: REFLECTOR_AMBER, rightHex: REFLECTOR_WHITE, spacing: 10 },
     accent: { leftHex: 0x00e8ff, rightHex: 0xff36c6, stripOffset: 0.16, stripH: 0.05 },
@@ -88,23 +88,23 @@ export const BARRIER_VISUAL_THEMES: Readonly<Record<BarrierTheme, BarrierVisualT
     profileKind: 'guardrail',
     guardrail: { curbH: 0.24, beamBot: 0.44, beamTop: 0.88, beamThick: 0.16, uBot: 0.32, uTop: 0.96, postHex: 0xc2ccd8, topFlangeHex: null },
     solid: null,
-    trimMaterial: { color: 0x9aa4b2, metalness: 0.68, roughness: 0.32 },
+    trimMaterial: { color: 0xffffff, metalness: 0.68, roughness: 0.32 },
     soundwall: { glassHex: 0x8aa8bc, glassOpacity: 0.30, postHex: 0x9ca6b4 },
     delineator: { hSize: [0.06, 0.24, 0.18], rSize: [0.034, 0.16, 0.12], leftHex: 0xff3e36, rightHex: REFLECTOR_WHITE, spacing: 8 },
-    accent: { leftHex: 0xff4c3b, rightHex: 0xf4f7fb, stripOffset: 0.12, stripH: 0.05 },
+    accent: null,
   },
   harbour: {
     id: 'harbour',
-    wallHeight: 1.02,
+    wallHeight: 0.58,
     wallRoughness: 0.86,
     wallMetalness: 0.14,
     profileKind: 'solid',
     guardrail: null,
     solid: { topW: null, baseW: null, trimStyle: 'harbour' },
-    trimMaterial: { color: 0x8d9aa8, metalness: 0.60, roughness: 0.38 },
+    trimMaterial: { color: 0xffffff, metalness: 0.60, roughness: 0.38 },
     soundwall: { glassHex: 0x627484, glassOpacity: 0.40, postHex: 0x7c8896 },
     delineator: { hSize: [0.08, 0.18, 0.26], rSize: [0.04, 0.11, 0.20], leftHex: 0xff8c1a, rightHex: 0xffc832, spacing: 10 },
-    accent: { leftHex: 0xf5a623, rightHex: 0x46b8d4, stripOffset: 0.16, stripH: 0.05 },
+    accent: null,
   },
   shuto: {
     id: 'shuto',
@@ -121,33 +121,33 @@ export const BARRIER_VISUAL_THEMES: Readonly<Record<BarrierTheme, BarrierVisualT
   },
   metro: {
     id: 'metro',
-    wallHeight: 0.98,
+    wallHeight: 0.68,
     wallRoughness: 0.62,
     wallMetalness: 0.32,
     profileKind: 'solid',
     guardrail: null,
     solid: { topW: null, baseW: null, trimStyle: 'metro' },
-    trimMaterial: { color: 0x3b434f, metalness: 0.58, roughness: 0.36 },
+    trimMaterial: { color: 0xffffff, metalness: 0.58, roughness: 0.36 },
     soundwall: { glassHex: 0xb89668, glassOpacity: 0.34, postHex: 0x3e4652 },
     delineator: { hSize: [0.05, 0.12, 0.48], rSize: [0.028, 0.07, 0.38], leftHex: 0xf2b824, rightHex: REFLECTOR_WHITE, spacing: 10 },
     accent: { leftHex: 0xf2b824, rightHex: 0xeaf4ff, stripOffset: 0.16, stripH: 0.05 },
   },
   dam: {
     id: 'dam',
-    wallHeight: 1.04,
+    wallHeight: 1.18,
     wallRoughness: 0.86,
     wallMetalness: 0.04,
     profileKind: 'solid',
     guardrail: null,
     solid: { topW: null, baseW: null, trimStyle: 'dam' },
-    trimMaterial: { color: 0x3b4450, metalness: 0.54, roughness: 0.44 },
+    trimMaterial: { color: 0xe5edf3, metalness: 0.54, roughness: 0.44 },
     soundwall: { glassHex: 0x7c8e9e, glassOpacity: 0.34, postHex: 0x606b78 },
     delineator: { hSize: [0.06, 0.16, 0.40], rSize: [0.032, 0.09, 0.30], leftHex: 0xffaa30, rightHex: 0xcceeff, spacing: 10 },
-    accent: { leftHex: 0xffa638, rightHex: 0x70d8ec, stripOffset: 0.16, stripH: 0.05 },
+    accent: null,
   },
   heritage: {
     id: 'heritage',
-    wallHeight: 0.90,
+    wallHeight: 0.42,
     wallRoughness: 0.90,
     wallMetalness: 0.04,
     profileKind: 'solid',
@@ -166,10 +166,10 @@ export const BARRIER_VISUAL_THEMES: Readonly<Record<BarrierTheme, BarrierVisualT
     profileKind: 'guardrail',
     guardrail: { curbH: 0.34, beamBot: 0.52, beamTop: 1.02, beamThick: 0.24, uBot: 0.26, uTop: 0.98, postHex: 0x8c644e, topFlangeHex: 0x9a8c7e },
     solid: null,
-    trimMaterial: { color: 0x5c3e32, metalness: 0.52, roughness: 0.50 },
+    trimMaterial: { color: 0xf2dfd0, metalness: 0.52, roughness: 0.50 },
     soundwall: { glassHex: 0x5c6874, glassOpacity: 0.42, postHex: 0x685046 },
     delineator: { hSize: [0.08, 0.18, 0.26], rSize: [0.04, 0.11, 0.20], leftHex: 0xff741c, rightHex: 0xffc230, spacing: 10 },
-    accent: { leftHex: 0xff6e1f, rightHex: 0xffbe2e, stripOffset: 0.14, stripH: 0.065 },
+    accent: null,
   },
 };
 

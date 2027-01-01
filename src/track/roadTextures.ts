@@ -56,7 +56,7 @@ function drawMetroRepairs(g: CanvasRenderingContext2D, rnd: () => number) {
 }
 
 /** Route wear uses the existing indirect-light map. Its default span is 12 m × 48 m. */
-export function createRoadWearTexture(theme: RoadSurfaceTheme = 'cyber') {
+export function createRoadWearTexture(theme: RoadSurfaceTheme = 'cyber', routeWear = false) {
   const c = document.createElement('canvas');
   const metro = theme === 'metro';
   const wangan = theme === 'wangan';
@@ -89,8 +89,9 @@ export function createRoadWearTexture(theme: RoadSurfaceTheme = 'cyber') {
       g.fillRect(x + 3, y + 3, w - 6, 2);
     }
   }
+  // Only the freight finish retains faint background traffic; wangan aligns wheelPolish to lane widths in the shader.
   const lanePaths = [110, 146, 195, 231, 281, 317, 366, 402];
-  const paths = wangan ? [74, 182] : wide ? lanePaths : [30, 66, 158, 194];
+  const paths = !routeWear ? [30, 66, 158, 194] : freight ? lanePaths : [];
   for (const x of paths) {
     if (freight) {
       g.fillStyle = 'rgba(0,0,0,0.14)';
@@ -100,7 +101,7 @@ export function createRoadWearTexture(theme: RoadSurfaceTheme = 'cyber') {
     const radius = wangan ? 52 : freight ? 24 : 16;
     for (let step = 8; step > 0; step--) {
       const width = radius * step / 8;
-      g.fillStyle = wangan ? 'rgba(0,0,0,0.065)' : 'rgba(0,0,0,0.042)';
+      g.fillStyle = !routeWear ? 'rgba(0,0,0,0.042)' : wangan ? 'rgba(0,0,0,0.032)' : 'rgba(0,0,0,0.021)';
       g.fillRect(x - width / 2, 0, width, c.height);
     }
   }
@@ -118,9 +119,9 @@ export function createRoadWearTexture(theme: RoadSurfaceTheme = 'cyber') {
       }
       g.fillStyle = 'rgba(0,0,0,0.12)';
       g.fillRect(0, y - 3, c.width, 8);
-      g.fillStyle = '#282828';
+      g.fillStyle = '#484848';
       g.fillRect(0, y, c.width, 2);
-      g.fillStyle = '#ffffff';
+      g.fillStyle = '#e8e8e8';
       g.fillRect(0, y + 2, c.width, 1);
     }
   }
@@ -161,6 +162,7 @@ export function createStripeFinish(theme: 'metro' | 'wangan') {
   t.wrapT = THREE.RepeatWrapping;
   t.repeat.y = 0.25;
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
   return t;
 }
 

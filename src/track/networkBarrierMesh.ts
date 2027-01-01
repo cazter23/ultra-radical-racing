@@ -187,12 +187,14 @@ export function appendBarrierRunVisuals(
     outFar: number,
     color: THREE.Color,
   ) => {
+    // Keep the cap seated where the glass crossing replaces the full-height wall.
+    const baseY = (p: BarrierRun['points'][number]) => p.y + hAt(p) - wallH;
     // Inner face (toward road)
     emitStrip(trimBuilder, (k) => {
       const p = pts[k % nPts];
       return {
-        ax: p.x + p.nx * outNear, ay: p.y + yBot, az: p.z + p.nz * outNear,
-        bx: p.x + p.nx * outNear, by: p.y + yTop, bz: p.z + p.nz * outNear,
+        ax: p.x + p.nx * outNear, ay: baseY(p) + yBot, az: p.z + p.nz * outNear,
+        bx: p.x + p.nx * outNear, by: baseY(p) + yTop, bz: p.z + p.nz * outNear,
         nx: -p.nx, ny: 0, nz: -p.nz, uA: 0, uB: 1, v: sRun[k] / 4,
       };
     }, color);
@@ -200,8 +202,8 @@ export function appendBarrierRunVisuals(
     emitStrip(trimBuilder, (k) => {
       const p = pts[k % nPts];
       return {
-        ax: p.x + p.nx * outNear, ay: p.y + yTop, az: p.z + p.nz * outNear,
-        bx: p.x + p.nx * outFar, by: p.y + yTop, bz: p.z + p.nz * outFar,
+        ax: p.x + p.nx * outNear, ay: baseY(p) + yTop, az: p.z + p.nz * outNear,
+        bx: p.x + p.nx * outFar, by: baseY(p) + yTop, bz: p.z + p.nz * outFar,
         nx: 0, ny: 1, nz: 0, uA: 0, uB: 1, v: sRun[k] / 4,
       };
     }, color);
@@ -209,8 +211,8 @@ export function appendBarrierRunVisuals(
     emitStrip(trimBuilder, (k) => {
       const p = pts[k % nPts];
       return {
-        ax: p.x + p.nx * outFar, ay: p.y + yTop, az: p.z + p.nz * outFar,
-        bx: p.x + p.nx * outFar, by: p.y + yBot, bz: p.z + p.nz * outFar,
+        ax: p.x + p.nx * outFar, ay: baseY(p) + yTop, az: p.z + p.nz * outFar,
+        bx: p.x + p.nx * outFar, by: baseY(p) + yBot, bz: p.z + p.nz * outFar,
         nx: p.nx, ny: 0, nz: p.nz, uA: 0, uB: 1, v: sRun[k] / 4,
       };
     }, color);
@@ -218,8 +220,8 @@ export function appendBarrierRunVisuals(
     emitStrip(trimBuilder, (k) => {
       const p = pts[k % nPts];
       return {
-        ax: p.x + p.nx * outFar, ay: p.y + yBot, az: p.z + p.nz * outFar,
-        bx: p.x + p.nx * outNear, by: p.y + yBot, bz: p.z + p.nz * outNear,
+        ax: p.x + p.nx * outFar, ay: baseY(p) + yBot, az: p.z + p.nz * outFar,
+        bx: p.x + p.nx * outNear, by: baseY(p) + yBot, bz: p.z + p.nz * outNear,
         nx: 0, ny: -1, nz: 0, uA: 0, uB: 1, v: sRun[k] / 4,
       };
     }, color);
@@ -356,8 +358,15 @@ export function appendBarrierRunVisuals(
 
     // Vertical galvanized / bolted industrial I-beam stanchion posts supporting the guardrail every 4 m
     emitPostsAlongRun(4.0, 0.05, beamTop + 0.08, beamThick + 0.11, 0.09, 0.09, new THREE.Color(postHex));
-    if (topFlangeHex !== null) {
-      // Secondary dark-steel top flange rail tying heavy foundry posts together
+    if (theme === 'touge' && totalLen >= 4) {
+      // Snow-depth poles fastened to every fourth mountain guardrail post.
+      emitPostsAlongRun(16, beamTop, 1.70, beamThick + 0.11, 0.052, 0.052, new THREE.Color(0xf4f1e7));
+      emitPostsAlongRun(16, 1.70, 2.12, beamThick + 0.11, 0.055, 0.055, new THREE.Color(0xe33722));
+    }
+    if (topFlangeHex !== null && totalLen >= 4) {
+      // Rusted service line on raised saddles above the foundry crash beam.
+      emitPostsAlongRun(8, beamTop, 1.58, 0.30, 0.10, 0.12, new THREE.Color(0x493c37));
+      emitRailBand(1.36, 1.56, 0.045, 0.235, new THREE.Color(0xc45629));
       emitRailBand(beamTop + 0.04, beamTop + 0.12, 0.02, beamThick + 0.18, new THREE.Color(topFlangeHex));
     }
   } else {
@@ -422,55 +431,59 @@ export function appendBarrierRunVisuals(
       }
     }
 
-    // Theme-specific 3D top rails, coping slabs, catch-fencing, and heritage bollards
+    // Keep freestanding fixtures off short junction fillets. Each assembly shares
+    // one spacing so its base, post and cap stay together on slopes and bends.
+    const fixtures = totalLen >= 4;
     switch (solid.trimStyle) {
       case 'shuto': {
-        const silver = new THREE.Color(0xd8e2ec);
-        emitRailBand(wallH + 0.14, wallH + 0.22, 0.08, 0.18, silver);
-        emitRailBand(wallH + 0.34, wallH + 0.42, 0.08, 0.18, silver);
-        emitPostsAlongRun(4.0, wallH - 0.02, wallH + 0.44, 0.14, 0.055, 0.055, new THREE.Color(0x9aa6b4));
+        // A clean horizontal skyline on the expressway, with sparse marker paddles.
+        if (!fixtures) break;
+        emitRailBand(wallH + 0.17, wallH + 0.32, 0.06, 0.23, new THREE.Color(0xe1ebf5));
+        emitPostsAlongRun(4, wallH - 0.04, wallH + 0.19, 0.14, 0.055, 0.055, new THREE.Color(0x929fab));
+        emitPostsAlongRun(32, wallH + 0.30, wallH + 0.85, 0.14, 0.07, 0.15, new THREE.Color(0x167960));
+        emitPostsAlongRun(32, wallH + 0.85, wallH + 0.94, 0.14, 0.07, 0.15, new THREE.Color(0xf6fbff));
         break;
       }
       case 'harbour': {
-        // Heavy marine galvanized twin-pipe dock guardrail + chunky bolted stanchions + rubber coping lip
-        const galv = new THREE.Color(0xcad4de);
-        emitRailBand(wallH, wallH + 0.08, -0.02, topW + 0.05, new THREE.Color(0x3a424c));
-        emitRailBand(wallH + 0.18, wallH + 0.26, 0.08, 0.20, galv);
-        emitRailBand(wallH + 0.40, wallH + 0.48, 0.08, 0.20, galv);
-        emitPostsAlongRun(3.5, wallH - 0.02, wallH + 0.52, 0.14, 0.075, 0.075, new THREE.Color(0x8894a2));
+        // Low rubber quay fender with cast mooring bitts. Leave the yards visible.
+        emitRailBand(wallH, wallH + 0.12, 0, topW + 0.05, new THREE.Color(0x25292d));
+        if (!fixtures) break;
+        emitPostsAlongRun(7, wallH + 0.09, wallH + 0.63, 0.21, 0.14, 0.16, new THREE.Color(0xf6a514));
+        emitPostsAlongRun(7, wallH + 0.63, wallH + 0.76, 0.21, 0.19, 0.32, new THREE.Color(0x353d45));
         break;
       }
       case 'metro': {
-        // Dark-slate transit top rail + golden trim; adds open steel rail-trench / viaduct catch-fence on elevated or sunken runs
-        emitRailBand(wallH, wallH + 0.08, 0.02, topW - 0.02, new THREE.Color(0xeab308));
-        const isTrenchOrDeck = pts.some(p => p.y < -0.5 || p.y > 2.0);
-        if (isTrenchOrDeck) {
-          const fenceCol = new THREE.Color(0x8c98a8);
-          emitPostsAlongRun(4.0, wallH + 0.06, wallH + 1.12, topW * 0.52, 0.055, 0.055, new THREE.Color(0x4c5664));
-          emitRailBand(wallH + 0.42, wallH + 0.48, topW * 0.42, topW * 0.60, fenceCol);
-          emitRailBand(wallH + 0.76, wallH + 0.82, topW * 0.42, topW * 0.60, fenceCol);
-          emitRailBand(wallH + 1.06, wallH + 1.14, topW * 0.40, topW * 0.62, new THREE.Color(0xb8c4d2));
-        } else {
-          emitPostsAlongRun(6.0, wallH + 0.06, wallH + 0.30, topW * 0.5, 0.06, 0.06, new THREE.Color(0x646e7c));
-        }
+        // Platform screens in bays, with a gold handrail across the open spaces.
+        if (!fixtures) break;
+        emitRailBand(wallH + 0.53, wallH + 0.62, 0.07, 0.28, new THREE.Color(0xf3b31b));
+        emitPostsAlongRun(4, wallH - 0.06, wallH + 0.56, 0.17, 0.08, 0.09, new THREE.Color(0x343c49));
+        emitPostsAlongRun(12, wallH - 0.09, wallH + 1.29, 0.18, 0.13, 0.80, new THREE.Color(0x394859));
+        emitPostsAlongRun(12, wallH + 1.29, wallH + 1.43, 0.18, 0.14, 0.80, new THREE.Color(0xffbf24));
         break;
       }
       case 'dam': {
-        const darkSteel = new THREE.Color(0x8894a4);
-        emitRailBand(wallH + 0.16, wallH + 0.26, 0.06, 0.20, darkSteel);
-        emitPostsAlongRun(4.5, wallH - 0.02, wallH + 0.28, 0.14, 0.075, 0.075, new THREE.Color(0x6e7886));
+        // Deep parapet piers and pale concrete coping echo the spillway gates.
+        emitRailBand(wallH, wallH + 0.14, 0, topW + 0.1, new THREE.Color(0xbcc5c5));
+        if (!fixtures) break;
+        emitPostsAlongRun(9, wallH + 0.08, wallH + 0.69, 0.23, 0.21, 0.46, new THREE.Color(0x818d94));
+        emitPostsAlongRun(9, wallH + 0.69, wallH + 0.80, 0.23, 0.23, 0.5, new THREE.Color(0xcbd2ce));
         break;
       }
       case 'heritage': {
-        // Overhanging dressed-granite coping slab + dark cast-iron heritage bollards every 6 m
-        emitRailBand(wallH, wallH + 0.09, -0.04, topW + 0.04, new THREE.Color(0xd8d1c4));
-        emitPostsAlongRun(6.0, wallH + 0.09, wallH + 0.44, topW * 0.5, 0.085, 0.085, new THREE.Color(0x2c3238));
-        emitPostsAlongRun(6.0, wallH + 0.44, wallH + 0.50, topW * 0.5, 0.065, 0.065, new THREE.Color(0xcfa14e));
+        // A knee-high stone plinth opens the view to the shops through vermilion rails.
+        if (!fixtures) break;
+        emitRailBand(wallH + 0.53, wallH + 0.65, 0.12, 0.32, new THREE.Color(0xa53421));
+        emitPostsAlongRun(3, wallH - 0.04, wallH + 0.76, 0.22, 0.105, 0.105, new THREE.Color(0x60322a));
+        emitPostsAlongRun(3, wallH + 0.76, wallH + 0.85, 0.22, 0.12, 0.12, new THREE.Color(0xd2a65c));
         break;
       }
       case 'cyber': {
-        // Sleek dark brushed-steel cap rail along top edge
-        emitRailBand(wallH, wallH + 0.07, 0.04, topW - 0.04, new THREE.Color(0xa6b2c2));
+        // Backlit fins punctuate the continuous light line on the bay boulevard.
+        emitRailBand(wallH, wallH + 0.07, 0.04, topW - 0.04, new THREE.Color(0x394b64));
+        if (!fixtures) break;
+        emitPostsAlongRun(14, wallH + 0.04, wallH + 0.94, 0.18, 0.12, 0.32, new THREE.Color(0x21314b));
+        emitPostsAlongRun(14, wallH + 0.94, wallH + 1.08, 0.18, 0.12, 0.32,
+          new THREE.Color(run.side === -1 ? 0x34efff : 0xff55bb));
         break;
       }
     }
@@ -514,7 +527,7 @@ export function appendBarrierRunVisuals(
       const dx = a.x + (b.x - a.x) * f;
       const dy = a.y + (b.y - a.y) * f;
       const dz = a.z + (b.z - a.z) * f;
-      const dh = barrierHeightAt(dx, dy, dz, H, crossing);
+      const dh = Math.min(wallH, barrierHeightAt(dx, dy, dz, H, crossing));
       delineators.push({
         x: dx,
         y: dy,

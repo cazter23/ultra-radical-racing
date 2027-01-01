@@ -2,12 +2,11 @@
 import * as THREE from 'three';
 import type { CompiledEdge, NetworkRoute } from './NetworkRoute';
 import { getCircuitVisualTheme } from './circuitVisualThemes';
+import { createRoadWear } from './roadWear';
 import { buildRouteGroundMesh } from './routeGround';
 import {
-  createProjection,
   resolvedCityDecorator,
   type EdgeSurfaceOverlay,
-  type Hint,
   type Lane,
   type RoadSurfaceTheme,
 } from './route';
@@ -195,8 +194,9 @@ export class GeoBuilder {
 }
 
 /** Builds world-space UV asphalt across all physical edges, junction patches, blocked aprons and visual stubs (1 draw call). */
-export function buildAsphaltGeometry(route: NetworkRoute): THREE.BufferGeometry {
-  const ground = buildRouteGroundMesh(route);
+export function buildAsphaltGeometry(route: NetworkRoute, joints = new Map<string, number[]>()): THREE.BufferGeometry {
+  const wear = createRoadWear(route, joints);
+  const ground = buildRouteGroundMesh(route, wear.visitRow);
   const stubPos: number[] = [];
   const stubIdx: number[] = [];
   const baseVertCount = ground.vertices.length / 3;
@@ -238,31 +238,15 @@ export function buildAsphaltGeometry(route: NetworkRoute): THREE.BufferGeometry 
   // World-space XZ UVs tiled at 12 m (matching roadTexture()) so seams across edges & junction patches never jump.
   const vertCount = totalVertFloats / 3;
   const uvs = new Float32Array(vertCount * 2);
-  const wearUvs = new Float32Array(vertCount * 2);
-  const proj = createProjection();
-  let hint: Hint | undefined;
-  let prevX = Infinity, prevY = Infinity, prevZ = Infinity;
   for (let i = 0; i < vertCount; i++) {
-    const vx = vertices[i * 3];
-    const vy = vertices[i * 3 + 1];
-    const vz = vertices[i * 3 + 2];
-    if (hint && (Math.abs(vx - prevX) > 12 || Math.abs(vz - prevZ) > 12 || Math.abs(vy - prevY) > 1)) {
-      hint = undefined;
-    }
-    // Project only at build time; geometry and collision vertices stay unchanged.
-    const p = route.project(vx, vy, vz, hint, proj);
-    hint = p?.hint;
-    prevX = vx; prevY = vy; prevZ = vz;
-    wearUvs[i * 2] = (p?.lateral ?? 0) / 12;
-    wearUvs[i * 2 + 1] = (p?.s ?? 0) / 48;
-    uvs[i * 2] = vx / 12;
-    uvs[i * 2 + 1] = vz / 12;
+    uvs[i * 2] = vertices[i * 3] / 12;
+    uvs[i * 2 + 1] = vertices[i * 3 + 2] / 12;
   }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  geo.setAttribute('uv1', new THREE.BufferAttribute(wearUvs, 2));
+  wear.attach(geo, vertCount);
   geo.setIndex(new THREE.BufferAttribute(indices, 1));
   geo.computeVertexNormals();
   return geo;
@@ -385,8 +369,8 @@ export function buildElevatedStructuresGeometry(route: NetworkRoute): THREE.Buff
 }
 
 /** Emits a textured visual road-surface overlay ribbon along an edge with metric UVs. */
-export function appendOverlayRibbon(
-  builder: GeoBuilder,
+function appendOverlayRibbon(
+  builder: GeoBuilder & { wear?: ReturnType<typeof createRoadWear> },
   edge: CompiledEdge,
   sampleLanes: readonly (readonly Lane[])[],
   u0: number,
@@ -407,6 +391,7 @@ export function appendOverlayRibbon(
 
   const rowA: number[] = [];
   const rowB: number[] = [];
+  let sample = 0;
   const span = Math.max(1e-6, u1 - u0);
   for (let k = 0; k < us.length; k++) {
     const s = sampleCompiledEdge(edge, us[k], sampleLanes);
@@ -418,6 +403,10 @@ export function appendOverlayRibbon(
     const vCoord = vFixed01 ? (us[k] - u0) / span : us[k] / vTile;
     rowA.push(builder.addVert(s.x + rx * la, s.y + yLift, s.z + rz * la, 0, 1, 0, 0, vCoord));
     rowB.push(builder.addVert(s.x + rx * lb, s.y + yLift, s.z + rz * lb, 0, 1, 0, uEnd, vCoord));
+    if (builder.wear) {
+      while (sample + 1 < edge.sampleCount && edge.sampleU[sample + 1] <= us[k] + 1e-5) sample++;
+      builder.wear.visitRow(edge, sample, [rowA[k], rowB[k]], la, lb);
+    }
   }
   for (let k = 0; k < us.length - 1; k++) {
     builder.pushQuadIndices(rowA[k], rowB[k], rowB[k + 1], rowA[k + 1], 0, 1, 0);
@@ -429,6 +418,7 @@ export function buildEdgeSurfaceOverlays(
   route: NetworkRoute,
   lanesByEdge: ReadonlyMap<string, readonly (readonly Lane[])[]>,
   surfaceTheme: RoadSurfaceTheme,
+  joints = new Map<string, number[]>(),
 ): { kind: EdgeSurfaceOverlay; geometry: THREE.BufferGeometry }[] {
   const internalVia = new Set(route.junctions.flatMap(j => j.internalViaEdgeIds));
   const startMouthSetback = new Map<string, number>();
@@ -444,10 +434,14 @@ export function buildEdgeSurfaceOverlays(
     }
   }
 
-  const builders = new Map<EdgeSurfaceOverlay, GeoBuilder>();
+  const builders = new Map<EdgeSurfaceOverlay, GeoBuilder & { wear?: ReturnType<typeof createRoadWear> }>();
   const getBuilder = (kind: EdgeSurfaceOverlay) => {
     let b = builders.get(kind);
-    if (!b) builders.set(kind, (b = new GeoBuilder(false)));
+    if (!b) {
+      b = new GeoBuilder(false);
+      if (kind !== 'expansionJoints') b.wear = createRoadWear(route, joints);
+      builders.set(kind, b);
+    }
     return b;
   };
   const emitJoints = Boolean(resolvedCityDecorator(route.definition)) && getCircuitVisualTheme(surfaceTheme).hasExpansionJoints;
@@ -509,6 +503,8 @@ export function buildEdgeSurfaceOverlays(
       for (let u = uStart + 14; u <= uEnd - 14; u += 26) {
         const s = sampleCompiledEdge(edge, u, sampleLanes);
         if (s.y <= 1.5) continue;
+        if (!joints.has(edge.id)) joints.set(edge.id, []);
+        joints.get(edge.id)!.push(u);
         appendOverlayRibbon(
           jb, edge, sampleLanes, u - 0.36, u + 0.36,
           ss => [-ss.lw + 0.18, ss.rw - 0.18],
@@ -520,7 +516,10 @@ export function buildEdgeSurfaceOverlays(
 
   const out: { kind: EdgeSurfaceOverlay; geometry: THREE.BufferGeometry }[] = [];
   for (const [kind, b] of builders) {
-    if (!b.empty) out.push({ kind, geometry: b.build() });
+    if (b.empty) continue;
+    const geometry = b.build();
+    b.wear?.attach(geometry, geometry.getAttribute('position').count);
+    out.push({ kind, geometry });
   }
   return out;
 }

@@ -6,6 +6,7 @@
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export const IGPU_LUID = process.env.URR_IGPU_LUID ?? '0,73834';
@@ -20,17 +21,24 @@ export async function withGame({ root, port, mode = 'igpu' }, body) {
   const { createServer } = await import(pathToFileURL(join(root, 'node_modules/vite/dist/node/index.js')).href);
   const server = await createServer({ root, server: { port, strictPort: true, hmr: false }, logLevel: 'error', clearScreen: false });
   await server.listen();
-  const profile = join(process.env.TEMP ?? root, `urr-chrome-${port}-${mode}`);
+  const isWin = process.platform === 'win32';
+  const profile = join(process.env.TEMP ?? process.env.TMPDIR ?? tmpdir(), `urr-chrome-${port}-${mode}`);
   rmSync(profile, { recursive: true, force: true });
   const flags = [
     '--headless=new', `--remote-debugging-port=${dbg}`, `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', `--window-size=${W},${H}`,
     '--force-device-scale-factor=1', '--mute-audio', '--autoplay-policy=user-gesture-required',
-    '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl-draft-extensions', '--enable-privileged-webgl-extensions',
+    '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl-draft-extensions', '--enable-privileged-webgl-extensions',
   ];
-  if (mode === 'igpu') flags.push(`--use-adapter-luid=${IGPU_LUID}`);
-  const chrome = spawn(process.env.CHROME_BIN ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', [...flags, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
+  if (isWin) {
+    flags.push('--use-angle=d3d11');
+    if (mode === 'igpu') flags.push(`--use-adapter-luid=${IGPU_LUID}`);
+  } else {
+    flags.push('--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface');
+  }
+  const chromeBin = process.env.CHROME_BIN ?? (isWin ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : 'google-chrome');
+  const chrome = spawn(chromeBin, [...flags, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
   let ws;
   const errors = [];
   try {

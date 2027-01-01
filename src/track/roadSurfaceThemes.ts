@@ -143,11 +143,7 @@ export function createThemedRoadTexture(theme: RoadSurfaceTheme = 'cyber'): THRE
     }
     g.fillStyle = 'rgba(42, 46, 52, 0.24)';
     g.fillRect(254, 0, 3, 512);
-    // Warm salt-haze & dark rubber wear near shoulders
-    for (const edgeX of [0, 488]) {
-      g.fillStyle = 'rgba(44, 46, 50, 0.16)';
-      g.fillRect(edgeX, 0, 24, 512);
-    }
+    // Warm salt-haze stays subtle and route-aligned via roadWear; avoid world-space edge stripes that cross lanes.
     return makeRepeatTexture(c);
   }
 
@@ -233,23 +229,21 @@ export function createThemedRoadTexture(theme: RoadSurfaceTheme = 'cyber'): THRE
       }
     }
   }
+  // Contained fine hairline cracks so world-space tile borders never show hard cut seams.
   g.strokeStyle = 'rgba(22, 24, 30, 0.22)';
   g.lineWidth = 2;
   for (let i = 0; i < 6; i++) {
-    let cx = 40 + rnd() * 432;
-    let cy = 0;
+    let cx = 56 + rnd() * 400;
+    let cy = 24 + rnd() * 200;
+    const len = 140 + rnd() * 140;
     g.beginPath();
     g.moveTo(cx, cy);
-    for (let s = 1; s <= 8; s++) {
-      cy = (s * 512) / 8;
-      cx += (rnd() - 0.5) * 18;
-      g.lineTo(cx, cy);
+    for (let s = 1; s <= 7; s++) {
+      cy += len / 7;
+      cx = THREE.MathUtils.clamp(cx + (rnd() - 0.5) * 18, 16, 496);
+      g.lineTo(cx, Math.min(496, cy));
     }
     g.stroke();
-  }
-  for (const edgeX of [0, 494]) {
-    g.fillStyle = 'rgba(28, 30, 36, 0.14)';
-    g.fillRect(edgeX, 0, 18, 512);
   }
   return makeRepeatTexture(c);
 }

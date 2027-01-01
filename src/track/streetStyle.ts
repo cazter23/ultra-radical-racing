@@ -1,6 +1,7 @@
 // Shared daytime street-road textures, materials, Start/Finish gantry, and live slider hooks.
 // Browser-only (uses DOM canvas textures and Three.js). Consumed by trackMesh.ts and networkMesh.ts.
 import * as THREE from 'three';
+import { applyRoadWear } from './roadWear';
 import { glow } from '../render/glow';
 import { RENDER } from '../render/renderConfig';
 import type { BarrierTheme, EdgeSurfaceOverlay, RoadSurfaceTheme, Section } from './route';
@@ -201,6 +202,9 @@ export function createSurfaceOverlayMaterial(kind: EdgeSurfaceOverlay, theme?: R
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
+  if (kind !== 'expansionJoints') {
+    mat.onBeforeCompile = shader => applyRoadWear(shader, true);
+  }
   mat.onBeforeRender = bindStreetSky;
   return mat;
 }
@@ -253,7 +257,7 @@ function applyRoadDetail(
       vec3 roadView = normalize(vViewPosition);
       float reliefFade = smoothstep(0.06, 0.38, abs(dot(normalize(vNormal), roadView)));
       float grit = (grain.b * 2.0 - 1.0) * reliefFade;
-      diffuseColor.rgb *= 1.0 + grit * 0.26 * (1.0 - wetPuddle);
+      diffuseColor.rgb *= 1.0 + grit * 0.18 * (1.0 - wetPuddle);
       roughnessFactor = clamp(roughnessFactor + grit * ${detail.roughness.toFixed(3)}, 0.04, 1.0);`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       // Project world XZ slopes onto the road tangent plane in view space, including banks.
@@ -261,14 +265,20 @@ function applyRoadDetail(
       vec3 gradient = mat3(viewMatrix) * vec3(slopes.x, 0.0, slopes.y);
       gradient -= normal * dot(normal, gradient);
       normal = normalize(normal + gradient * (${detail.relief.toFixed(3)} * reliefFade * (1.0 - wetPuddle)));`)
-    .replace('float mask =', `ripple *= 1.0 + grit * 0.85 * (1.0 - wetPuddle);
+    .replace('float mask =', `ripple *= 1.0 + grit * 0.55 * (1.0 - wetPuddle);
           float mask =`);
 
   if (detail.wheelPolish) {
-    // The 4 m wear tile places wheel paths 0.84 m either side of lane centre.
+    // Align polished wheel paths to 2-, 3-, and 4-lane centres (11.5–12 m, 13.5–14 m, 16–17.5 m)
+    // and blend smoothly across width tapers so polish never straddles dashed lane dividers.
     shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-      float pathDistance = abs(abs(fract(vAoMapUv.x) - 0.5) * 4.0 - 0.84);
-      roughnessFactor -= (1.0 - smoothstep(0.04, 0.44, pathDistance)) * ${detail.wheelPolish.toFixed(3)};`);
+      float roadW = vSection.x + vSection.y;
+      float absLat = abs(vLateral);
+      float p2 = 1.0 - smoothstep(0.04, 0.44, abs(abs(absLat - roadW * 0.25) - 0.84));
+      float p3 = 1.0 - smoothstep(0.04, 0.44, abs(min(absLat, abs(absLat - roadW * 0.315)) - 0.84));
+      float p4 = 1.0 - smoothstep(0.04, 0.44, abs(min(abs(absLat - 2.0), abs(absLat - 6.0)) - 0.84));
+      float polish = mix(mix(p2, p3, smoothstep(12.2, 13.2, roadW)), p4, smoothstep(14.6, 15.6, roadW));
+      roughnessFactor -= polish * vWear.w * ${detail.wheelPolish.toFixed(3)};`);
   }
   if (detail.nightFill) {
     // Cool light bounced from the city reveals the aggregate between street lamps.
@@ -303,7 +313,7 @@ export function createStreetMaterials(
 
   const roadMat = new THREE.MeshStandardMaterial({
     map: createRoadTexture(surfaceTheme),
-    aoMap: createRoadWearTexture(surfaceTheme),
+    aoMap: createRoadWearTexture(surfaceTheme, !!detail),
     aoMapIntensity: 0.7,
     color: asphaltColor(),
     roughness: RENDER.roadRoughness,
@@ -315,7 +325,7 @@ export function createStreetMaterials(
     grain?.dispose();
     grain = undefined;
   });
-  roadMat.customProgramCacheKey = () => `urr-wet-road-${finish}-${surfaceTheme}-${detailed ? 'grain' : 'base'}`;
+  roadMat.customProgramCacheKey = () => `urr-wet-road-${finish}-${surfaceTheme}-${detail ? 'wear' : 'plain'}-${detailed ? 'grain' : 'base'}`;
   roadMat.onBeforeCompile = shader => {
     shader.uniforms.uRoadWetness = roadWetUniforms.uRoadWetness;
     shader.uniforms.uWetNeon = roadWetUniforms.uWetNeon;
@@ -366,30 +376,31 @@ export function createStreetMaterials(
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        ${detail ? '' : 'float localWetness = uRoadWetness;'}
         float wetDamp = 0.0;
         float wetPuddle = 0.0;
         float wetGrain = 0.0;
-        if (uRoadWetness > 0.001) {
+        if (localWetness > 0.001) {
           float nLarge = wetFbm(vWetWorldPos.xz * 0.045);
           float nMed = wetFbm(vWetWorldPos.xz * 0.16 + vec2(11.3, -7.1));
           wetGrain = wetNoise(vWetWorldPos.xz * 1.4);
           float wetField = nLarge * 0.65 + nMed * 0.35;
-          wetDamp = clamp((0.35 + 0.65 * wetField) * uRoadWetness, 0.0, 1.0);
-          wetPuddle = smoothstep(0.47, 0.72, wetField) * uRoadWetness;
+          wetDamp = clamp((0.35 + 0.65 * wetField) * localWetness, 0.0, 1.0);
+          wetPuddle = smoothstep(0.47, 0.72, wetField) * localWetness;
           diffuseColor.rgb *= mix(1.0, ${wetSpec.dampDarken.toFixed(2)}, wetDamp * 0.8 + wetPuddle * 0.2);
         }`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        if (uRoadWetness > 0.001) {
+        if (localWetness > 0.001) {
           float dampRough = mix(roughnessFactor, 0.24 + wetGrain * 0.06, wetDamp);
           roughnessFactor = mix(dampRough, ${puddleRough.toFixed(2)}, wetPuddle);
         }`,
       )
       .replace(
         '#include <fog_fragment>',
-        `if (uRoadWetness > 0.001 && uWetNeon > 0.001) {
+        `if (localWetness > 0.001 && uWetNeon > 0.001) {
           vec3 wView = normalize(cameraPosition - vWetWorldPos);
           float ndv = clamp(wView.y, 0.0, 1.0);
           float fres = pow(1.0 - ndv, 2.6);
@@ -408,6 +419,7 @@ export function createStreetMaterials(
         #include <fog_fragment>`,
       );
     if (detail) {
+      applyRoadWear(shader);
       if (detailed) {
         grain ??= createRoadDetailTexture(vt.roadTexSeed, detail.brush);
         applyRoadDetail(shader, detail);

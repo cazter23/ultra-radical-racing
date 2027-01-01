@@ -25,6 +25,7 @@ export function appendEdgeStripe(
   latRange: (s: EdgeSample) => readonly [number, number] | null,
   yLift = 0.018,
   color?: THREE.Color,
+  weather = false,
 ): void {
   if (u1 - u0 < 0.04) return;
   const us: number[] = [u0];
@@ -45,8 +46,11 @@ export function appendEdgeStripe(
     if (!range) return;
     const [la, lb] = range;
     const rx = -s.tz, rz = s.tx;
-    rowA.push(builder.addVert(s.x + rx * la, s.y + yLift, s.z + rz * la, 0, 1, 0, 0, us[k], cr, cg, cb));
-    rowB.push(builder.addVert(s.x + rx * lb, s.y + yLift, s.z + rz * lb, 0, 1, 0, 1, us[k], cr, cg, cb));
+    // Only edge lines and lane dashes fade. Leave all instruction paint at full contrast.
+    const patch = weather ? Math.sin(us[k] * 0.37 + la) * Math.sin(us[k] * 0.19 + edge.length) : 0;
+    const fade = 1 - 0.29 * THREE.MathUtils.smoothstep(patch, 0.57, 0.96);
+    rowA.push(builder.addVert(s.x + rx * la, s.y + yLift, s.z + rz * la, 0, 1, 0, 0, us[k], cr * fade, cg * fade, cb * fade));
+    rowB.push(builder.addVert(s.x + rx * lb, s.y + yLift, s.z + rz * lb, 0, 1, 0, 1, us[k], cr * fade, cg * fade, cb * fade));
   }
   for (let k = 0; k < us.length - 1; k++) {
     builder.pushQuadIndices(rowA[k], rowB[k], rowB[k + 1], rowA[k + 1], 0, 1, 0);
@@ -185,7 +189,7 @@ export function appendAllMarkings(
         ? (s: EdgeSample): readonly [number, number] => [-s.lw + 0.3, -s.lw + 0.56]
         : (s: EdgeSample): readonly [number, number] => [s.rw - 0.56, s.rw - 0.3];
       for (const [a, b] of intervals) {
-        appendEdgeStripe(target, edge, sampleLanes, a, b, latRange, 0.018);
+        appendEdgeStripe(target, edge, sampleLanes, a, b, latRange, 0.018, undefined, true);
       }
     }
 
@@ -298,7 +302,7 @@ export function appendAllMarkings(
                   const p = pairInfo(s.lanes);
                   return p ? [p.centre - 0.11, p.centre + 0.11] : null;
                 },
-                0.018,
+                0.018, undefined, true,
               );
             }
           }

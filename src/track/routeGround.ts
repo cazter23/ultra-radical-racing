@@ -1,5 +1,5 @@
 // Builds 3D road-surface triangles from a NetworkRoute's ribbons, junction patches, and blocked-arm aprons. Node-safe.
-import type { NetworkRoute } from './NetworkRoute';
+import type { CompiledEdge, NetworkRoute } from './NetworkRoute';
 
 const BLOCKED_APRON_EXTRA = 2.0; // m ground apron past barricadeSetback (C1A-DESIGN §1.3)
 const TWIST_SUBDIVIDE_TRIGGER = 0.01; // subdivide curved sloped edges when quad slope twist > 1.0%
@@ -19,7 +19,11 @@ export interface GroundTriangles {
  * Consecutive edges, junction mouths, and blocked-street aprons share exact seam vertex indices
  * with zero T-junctions, leaving 0.000 mm gaps and 0.000 mm vertical steps.
  */
-export function buildRouteGroundMesh(route: NetworkRoute): GroundTriangles {
+export function buildRouteGroundMesh(
+  route: NetworkRoute,
+  // Optional render metadata. Report the source row before its edge identity is lost at welded seams.
+  visitRow?: (edge: CompiledEdge, sample: number, indices: Uint32Array) => void,
+): GroundTriangles {
   const uniqueRouteEdges = new Set(route.occurrences.map(o => o.edgeId));
   const isSimpleRouteOnly = route.junctions.length === 0 && route.compiledEdges.length === uniqueRouteEdges.size;
 
@@ -46,6 +50,14 @@ export function buildRouteGroundMesh(route: NetworkRoute): GroundTriangles {
     const emittedEdges = new Set<string>();
     const indexList: number[] = [];
     for (const occ of route.occurrences) {
+      if (visitRow) {
+        const edge = route.edgeById(occ.edgeId)!;
+        for (let k = 0; k < occ.segmentCount; k++) {
+          const a = (occ.firstSegment + k) * 2;
+          if (occ.direction === 1) visitRow(edge, k, new Uint32Array([a, a + 1]));
+          else visitRow(edge, occ.segmentCount - k, new Uint32Array([a + 1, a]));
+        }
+      }
       if (emittedEdges.has(occ.edgeId)) continue;
       emittedEdges.add(occ.edgeId);
       for (let k = 0; k < occ.segmentCount; k++) {
@@ -166,6 +178,7 @@ export function buildRouteGroundMesh(route: NetworkRoute): GroundTriangles {
         }
         rows[i] = row;
       }
+      visitRow?.(edge, i, rows[i]);
     }
 
     for (let i = 0; i < m - 1; i++) {

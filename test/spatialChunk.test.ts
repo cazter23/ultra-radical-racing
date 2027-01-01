@@ -13,6 +13,7 @@ import { spatialChunkInstanced, spatialChunkMesh } from '../src/render/spatialCh
 import { RoadLookup } from '../src/render/cityPlanning';
 import { KUROGANE_RIDGE_TRACK } from '../src/track/kuroganeRidgeDef';
 import { buildNetworkCityMesh } from '../src/track/networkCityMesh';
+import { buildRouteGroundMesh } from '../src/track/routeGround';
 import { NetworkRoute } from '../src/track/NetworkRoute';
 import { SAKURAGI_CANAL_TRACK } from '../src/track/sakuragiCanalDef';
 import { SHINKAI_BAY_TRACK } from '../src/track/shinkaiBayDef';
@@ -249,21 +250,37 @@ describe('load-time exact equivalence', () => {
     }
   });
 
-  it('hinted buildAsphaltGeometry produces matching uv1 wear coordinates on multi-split circuits', () => {
+  it('keeps wear coordinates on the actual ribbon through splits and stacked decks', () => {
     const route = new NetworkRoute(SAKURAGI_CANAL_TRACK);
     const group = buildNetworkCityMesh(route, { placeholderBarricades: false, placeholderViaducts: false });
-    const road = group.getObjectByName('network-road') as THREE.Mesh;
-    const pos = road.geometry.getAttribute('position');
-    const uv1 = road.geometry.getAttribute('uv1');
-    // Spot-check vertices across edges, junctions, branches, and blocked stubs against unhinted projection.
-    // On grade-separated bridge overpasses where unhinted projection drops to the lower deck (|surfaceY - vy| > 1 m),
-    // hinted projection accurately stays on the bridge deck.
-    for (let i = 0; i < pos.count; i += 17) {
-      const vy = pos.getY(i);
-      const ref = route.project(pos.getX(i), vy, pos.getZ(i));
-      if (!ref || Math.abs(ref.surfaceY - vy) > 1.0) continue;
-      expect(uv1.getX(i)).toBeCloseTo(ref.lateral / 12, 4);
-      expect(uv1.getY(i)).toBeCloseTo(ref.s / 48, 3);
-    }
+    const geo = (group.getObjectByName('network-road') as THREE.Mesh).geometry;
+    const uv = geo.getAttribute('uv1');
+    const wear = geo.getAttribute('roadWear');
+    const section = geo.getAttribute('roadSection');
+    const decks = new Set<string>();
+    // The source row is authoritative even when the nearest main-route projection is on another deck.
+    const ground = buildRouteGroundMesh(route, (edge, i, row) => {
+      if (!i || i === edge.sampleCount - 1) return;
+      const u = edge.sampleU[i];
+      const occ = route.occurrences.find(o => o.edgeId === edge.id);
+      const split = route.legalSplits.find(b => b.branchEdgeIds.includes(edge.id));
+      const prior = split?.branchEdgeIds.slice(0, split.branchEdgeIds.indexOf(edge.id)) ?? [];
+      const s = (occ?.startS ?? prior.reduce((sum, id) => sum + route.edgeById(id)!.length, 0)) + u;
+      expect(uv.getX(row[0])).toBeCloseTo(edge.leftRibbonOffsets[i] / 12, 6);
+      expect(uv.getX(row[row.length - 1])).toBeCloseTo(edge.rightRibbonOffsets[i] / 12, 6);
+      expect(uv.getY(row[0])).toBeCloseTo(s / 48, 4);
+      expect(section.getX(row[0])).toBe(0);
+      expect(section.getY(row[row.length - 1])).toBe(0);
+      if (u > 120 && u < 170 && ['canalUnderpass', 'canalOverpass'].includes(edge.id)) {
+        decks.add(edge.id);
+        expect(wear.getZ(row[0])).toBe(edge.id === 'canalUnderpass' ? 1 : 0);
+      }
+    });
+    expect(decks.size).toBe(2);
+    expect(geo.getAttribute('position').array.slice(0, ground.vertices.length)).toEqual(ground.vertices);
+    expect(geo.index!.array.slice(0, ground.indices.length)).toEqual(ground.indices);
+    for (let i = ground.vertices.length / 3; i < wear.count; i++) expect(wear.getW(i)).toBe(0);
+    const paving = (group.getObjectByName('network-surface-overlay-cobble') as THREE.Mesh).geometry;
+    expect(paving.getAttribute('roadWear').count).toBe(paving.getAttribute('position').count);
   });
 });

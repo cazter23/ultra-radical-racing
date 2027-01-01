@@ -94,14 +94,16 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
   }
 
   // 1. Road asphalt: exact routeGround vertices + blocked stubs, world-space UVs (1 draw call)
-  const roadMesh = new THREE.Mesh(buildAsphaltGeometry(route), mats.roadMat);
+  const joints = new Map<string, number[]>();
+  const overlays = buildEdgeSurfaceOverlays(route, lanesByEdge, surfaceTheme, joints);
+  const roadMesh = new THREE.Mesh(buildAsphaltGeometry(route, joints), mats.roadMat);
   roadMesh.name = 'network-road';
   roadMesh.userData.noShadowCast = true;
   group.add(roadMesh);
 
   // 1b. Optional per-edge visual road surface inlays & bridge expansion-joint plates
   const overlayMats: THREE.MeshStandardMaterial[] = [];
-  for (const ov of buildEdgeSurfaceOverlays(route, lanesByEdge, surfaceTheme)) {
+  for (const ov of overlays) {
     const ovMat = createSurfaceOverlayMaterial(ov.kind, surfaceTheme);
     overlayMats.push(ovMat);
     const ovMesh = new THREE.Mesh(ov.geometry, ovMat);
@@ -167,9 +169,10 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
   }
 
   // 3. Markings: yellow left edge + double-yellow opposing dividers; white right edge + dashes + stop bars; circuit accents
-  const yellowBuilder = new GeoBuilder(false);
-  const whiteBuilder = new GeoBuilder(false);
+  const yellowBuilder = new GeoBuilder(true);
+  const whiteBuilder = new GeoBuilder(true);
   const accentMarkBuilder = new GeoBuilder(true);
+  mats.yellowMarkMat.vertexColors = mats.whiteMarkMat.vertexColors = true;
   appendAllMarkings(
     route,
     yellowBuilder,
