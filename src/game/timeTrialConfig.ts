@@ -12,4 +12,6 @@ export const TIME_TRIAL = {
   sectorCount: 3,
   /** Ghost sample recording frequency (Hz) used in Phase 2+. */
   ghostSampleHz: 20,
+  /** Show Personal Best / session-best ghost during Time Trial. */
+  ghostEnabled: true,
 };

@@ -3,6 +3,7 @@ import { UiSfx } from '../audio/uiSfx';
 import * as THREE from 'three';
 import type { CarLoadout } from '../car/customization';
 import { createShowroom, type GarageFocus, type Shot } from '../car/showroom';
+import { createDevConsole } from '../debug/devConsole';
 import { Game, type OnlineSession } from '../game/Game';
 import { stopRumble } from '../game/systems/rumble';
 import { resolveRaceMode } from '../game/modeRuntime';
@@ -33,6 +34,7 @@ import { closeActiveRelay, onlineRoomScreen, roomCodeFromSearch } from './screen
 import { mpMenu } from './screens/mpMenu';
 import { splitSetup } from './screens/splitSetup';
 import { picker, setup } from './setup';
+import { createAppConsoleBridge } from './appConsoleBridge';
 import { ScreenStack, type Context } from './stack';
 
 type Showroom = ReturnType<typeof createShowroom>;
@@ -249,6 +251,17 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     game.start();
     return game;
   }
+  let launchSeq = 0;
+  async function launchDirect(config: RaceSetup): Promise<void> {
+    const seq = ++launchSeq;
+    const decorator = getTrackDef(config.trackId).cityDecorator;
+    if (decorator && !getLoadedCircuitArtPlugin(decorator)) {
+      await loadCircuitArtPlugin(decorator).catch((err) => {
+        console.warn(`Failed to preload circuit art plugin "${decorator}"`, err);
+      });
+    }
+    if (!pageClosed && seq === launchSeq) direct(config);
+  }
   function attach(config: RaceSetup, game: Game) {
     last = config;
     state = { kind: 'race', game };
@@ -344,6 +357,21 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     }
   }
 
+  const devConsole = createDevConsole(createAppConsoleBridge({
+    renderer,
+    ctx,
+    settings,
+    garage,
+    getGame: () => (state?.kind === 'race' ? state.game : undefined),
+    getLastSetup: () => last,
+    isInMenu: () => state?.kind === 'menu',
+    launchDirect,
+    home: () => home(),
+    apply,
+    syncFpsCounter,
+    mixMenuAudio: () => { ambience?.mix(); uiSfx?.mix(); },
+  }));
+
   const kbdNav = createKbdNavTracker();
   const wake = () => {
     uiSfx?.wake();
@@ -378,6 +406,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   window.addEventListener('pagehide', e => {
     if (e.persisted) return;
     pageClosed = true;
+    devConsole.dispose();
     pending?.abort();
     closeActiveRelay();
     stop();

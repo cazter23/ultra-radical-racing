@@ -111,6 +111,9 @@ interface CarTracker {
 interface RaceSyncHandle {
   syncTrackers(): void;
   setLapStartTime(car: CarEntity, time: number): void;
+  syncCarPosition(car: CarEntity): void;
+  advanceLap(car: CarEntity): { lap: number; completedLaps: number; totalLaps: number | null; finished: boolean } | null;
+  forceFinish(): boolean;
 }
 
 const raceSyncByWorld = new WeakMap<World, RaceSyncHandle>();
@@ -123,6 +126,24 @@ export function syncRaceTrackers(world: World): void {
 /** Updates a car's active lap start time in `raceSystem` (e.g. Time Trial flying start crossing). */
 export function setRaceLapStartTime(world: World, car: CarEntity, time: number): void {
   raceSyncByWorld.get(world)?.setLapStartTime(car, time);
+}
+
+/** Dev console shortcut: re-syncs a teleported car's progress/checkpoints and clears wrong-way state. */
+export function syncCarTrackPosition(world: World, car: CarEntity): void {
+  raceSyncByWorld.get(world)?.syncCarPosition(car);
+}
+
+/** Dev console shortcut: completes the car's current lap cleanly without altering normal race stepping. */
+export function advanceCarLap(
+  world: World,
+  car: CarEntity,
+): { lap: number; completedLaps: number; totalLaps: number | null; finished: boolean } | null {
+  return raceSyncByWorld.get(world)?.advanceLap(car) ?? null;
+}
+
+/** Dev console shortcut: transitions the race to `finished` and emits `raceFinish` immediately. */
+export function forceFinishRace(world: World): boolean {
+  return raceSyncByWorld.get(world)?.forceFinish() ?? false;
 }
 
 /** Signed shortest wrapped delta from `fromS` to `toS` on a closed loop of length `length`. */
@@ -363,6 +384,93 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
     setLapStartTime(car, time) {
       const tracker = trackerByCar.get(car);
       if (tracker) tracker.lapStartTime = time;
+    },
+    syncCarPosition(car) {
+      const t = trackerByCar.get(car);
+      if (!t) return;
+      const curS = car.phys.s;
+      t.prevS = curS;
+      const sFromStart = ((curS - world.track.startS) % L + L) % L;
+      t.state.progress = t.completedLaps * L + sFromStart;
+      t.nextCheckpoint = checkpointAfter(t.state.progress);
+      const pt = playerTrack.get(car);
+      if (pt) {
+        pt.backwardsFor = pt.forwardsFor = pt.heldFor = 0;
+        setWrongWay(car, pt, false);
+        const primary = playerTrack.get(world.player)?.meta;
+        if (primary) race.wrongWay = primary.wrongWay;
+      }
+      updateStandings(false);
+      updateGaps();
+    },
+    advanceLap(car) {
+      if (race.phase === 'finished') return null;
+      const t = trackerByCar.get(car);
+      if (!t) return null;
+      if (race.phase === 'countdown') {
+        race.countdownLeft = 0;
+        race.phase = 'racing';
+        raceStartTime = world.time;
+        bus.emit('raceStart');
+      }
+      const totalLaps = activeTotalLaps();
+      race.totalLaps = totalLaps;
+      if (t.state.finishTime !== null) {
+        return { lap: t.state.lap, completedLaps: t.completedLaps, totalLaps, finished: true };
+      }
+      const target = (t.completedLaps + 1) * L;
+      t.state.progress = Math.max(t.state.progress, target);
+      t.nextCheckpoint = checkpointAfter(t.state.progress);
+      t.completedLaps++;
+      const crossTime = Math.max(race.elapsed, t.lapStartTime + 0.01);
+      const lapTime = crossTime - t.lapStartTime;
+      t.lapStartTime = crossTime;
+      t.state.lapTimes.push(lapTime);
+      bus.emit('lapComplete', { car: t.state.car, lap: t.completedLaps, lapTime });
+      if (totalLaps !== null && t.completedLaps >= totalLaps) {
+        t.state.finishTime = crossTime;
+        t.state.lap = totalLaps;
+        updateStandings(false);
+        updateGaps();
+        bus.emit('carFinished', { car: t.state.car, position: t.state.position, time: crossTime });
+        return { lap: t.state.lap, completedLaps: t.completedLaps, totalLaps, finished: true };
+      }
+      t.state.lap = totalLaps === null
+        ? t.completedLaps + 1
+        : Math.min(totalLaps, t.completedLaps + 1);
+      updateStandings(false);
+      updateGaps();
+      return { lap: t.state.lap, completedLaps: t.completedLaps, totalLaps, finished: false };
+    },
+    forceFinish() {
+      if (race.phase === 'finished') return false;
+      if (race.phase === 'countdown') {
+        race.countdownLeft = 0;
+        race.phase = 'racing';
+        raceStartTime = world.time;
+      }
+      const totalLaps = activeTotalLaps();
+      race.totalLaps = totalLaps;
+      if (totalLaps !== null) {
+        const playerState = carsMap.get(world.player);
+        if (playerState && playerState.finishTime === null) {
+          playerState.finishTime = Math.max(0.01, race.elapsed);
+          playerState.lap = totalLaps;
+        }
+      }
+      updateStandings(true);
+      updateGaps();
+      race.phase = 'finished';
+      const results: RaceResult[] = race.standings.map((st) => ({
+        car: st.car,
+        position: st.position,
+        finishTime: st.finishTime,
+        progress: st.progress,
+        lapTimes: [...st.lapTimes],
+      }));
+      race.results = results;
+      bus.emit('raceFinish', { results });
+      return true;
     },
   });
 

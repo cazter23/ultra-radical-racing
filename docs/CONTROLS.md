@@ -42,7 +42,8 @@ Race flags `track`, `car`, `paint`, `laps`, `seed`, `autopilot`, `difficulty`, `
 | Enter | Pause race; confirm in menus |
 | Escape | Pause race; back out of menus/screens |
 | H | Readout |
-| `` ` `` | Tuning panel |
+| `` ` `` | Developer console (Override Deck; available everywhere, race stays live) |
+| F2 | Tuning panel (`lil-gui`; also available via `gui` console command) |
 | O | Route authoring overlay (off by default; synced with Debug → Route overlay) |
 | M | Toggle mute when race audio is enabled (not available with `?mute`) |
 | F | Speed effects on/off; HUD shows FX ON/OFF |
@@ -65,6 +66,7 @@ Standard W3C layout (Xbox / PlayStation).
 
 ## Dev console
 
+- **In-game Override Deck (`` ` ``):** Drop-down command console available across Title, Menus, Garage, Solo Race, Time Trial, and Pause without pausing active races (`Escape` or `` ` `` closes; `Tab` completes; `↑`/`↓` navigates session history). Run `help` or `help <command>` for scene switching (`track`, `car`, `paint`, `look`, `mode`, `difficulty`, `rivals`, `laps`, `restart`, `menu`), spatial/driving shortcuts (`tp`, `speed`, `nitro`, `autopilot`, `lap`, `finish`, `timescale`), garage/trial tools (`cash`, `unlock all`, `ghost`, `reset save confirm`), and live config/visual toggles (`gfx`, `fps`, `overlay`, `fx`, `gui`, `mute`, `get`/`set`, `clear`).
 - **During Title/Menu:** `window.urr` is `{ renderer, showroom, addCash }` while the showroom is active; after leaving it, `{ renderer, addCash }`.
 - **During a race:** `window.urr` exposes `{ setup, cars, track, player, scene, camera, physics, renderer, game }`; `newRace(setupOverrides?)` is also attached by the app shell and starts a new race on the shared renderer. `addCash(amount)` edits the garage balance.
 - **Stepping by hand:** `game.stepSystems` and `game.frameSystems` can be stepped by hand when the Browser pane is hidden. Call frame systems as `frame(dt, alpha, time)`; alpha is required.

@@ -4,6 +4,9 @@ Status: ⬜ not started, 🟨 in progress, ✅ done, ❌ retired. Keep this file
 
 ## ✅ Completed Milestones
 
+- **In-game Developer Console (Lane 2):** Stylized drop-down Override Deck (`` ` ``) across menus and live races with keyboard/menu isolation, lazy `F2`/`gui` tuning panel, scene/spatial/garage/config commands, autocomplete, and session history.
+- **Car Meet crew identities** — Six crew wordmarks, three outdoor stands and three workshop fronts share the existing sign atlas. The workshop, night shop, ramen cart and waterfront skyline are in place. Rotating lineups remain optional.
+
 - **Loading posters** — Eight distinct SVG camera compositions across four lighting presets. Next up is a device check of portrait crops.
 
 - **Core engine & Rapier physics (Phases 0–2):** 120 Hz fixed-step `Game` + event bus, Rapier dynamic car bodies with arcade grip/drift/nitro ([0009](decisions/0009-rapier-car-bodies.md)), f64 `GroundIndex` + 3D elevation/air rules ([0011](decisions/0011-elevation-and-ground-contact.md), [0014](decisions/0014-airborne-checkpoints-and-air-nitro.md)), and bit-exact flat-route parity gate.
@@ -23,6 +26,7 @@ Status: ⬜ not started, 🟨 in progress, ✅ done, ❌ retired. Keep this file
 
 ## ⬜ Next / Backlog
 
+- **[Roadside identity](ROADSIDE_IDENTITY.md)** — Audited C1–C8. C2 has autumn groves and coastal windsocks, C7 has festival lanterns and canal lights, and Pass A adds Shinkai’s planted waterfront and Tatsumi’s exposed expressway. Pass B adds Minato’s working freight courts and Kazan’s furnace-to-quarry transition. Pass C ties Arashi’s crest and canyon works to the dam and carries Yotsuba’s station frontage through both metro routes. Owner review before the final circuit comparison.
 - **[Road surfaces](ROAD_SURFACE_OVERHAUL.md)** — Live visual review across C1–C8, 4-look/gfx/splitscreen pilot checks, 3 screenshots and C6 `wheelPolish` 3-lane/2-lane fix are done (`npm run build` + 4 focused suites 19/19 passed); Phase 4 remains open for a conclusive `< 2%` GPU delta (RTX 3060 clock jitter inconclusive; no Intel UHD 770) and a capped `npm test -- --maxWorkers=2` run after the C6 fix.
 
 - **Competitive AI pace (Lane 3):** Three-tier braking, apex lines, corner-entry drifts and exit boost are in place. Human pace and fairness playtesting is next.

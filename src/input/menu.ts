@@ -1,3 +1,5 @@
+import { isKeyboardCaptured } from './Keyboard';
+
 export type Device = 'keyboard' | number;
 export type Action = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'start' | 'tabPrev' | 'tabNext';
 const keys: Record<string, Action> = {
@@ -19,8 +21,9 @@ export function setMenuInputPaused(paused: boolean) {
 export function menuInput(active: () => boolean, send: (action: Action, device: Device) => void,
   seatKey?: (code: string, repeat: boolean) => boolean) {
   const key = (e: KeyboardEvent) => {
-    if (menuPaused) return;
+    if (menuPaused || isKeyboardCaptured()) return;
     const target = e.target as Element | null;
+    if (target?.closest?.('#urr-console')) return;
     if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || (target as HTMLElement).isContentEditable)) {
       if (e.code === 'Escape') {
         e.preventDefault();
@@ -42,7 +45,7 @@ export function menuInput(active: () => boolean, send: (action: Action, device: 
   const held = new Map<number, number>();
   let raf = 0;
   const poll = () => {
-    if (menuPaused) {
+    if (menuPaused || isKeyboardCaptured()) {
       raf = requestAnimationFrame(poll);
       return;
     }

@@ -10,7 +10,7 @@ import { gridSlot } from '../src/game/grid';
 import { RACE } from '../src/game/raceConfig';
 import { restartRace } from '../src/game/restart';
 import { createStepSystems, stepWorld } from '../src/game/stepSystems';
-import type { RaceOptions } from '../src/game/systems/race';
+import { advanceCarLap, forceFinishRace, syncCarTrackPosition, type RaceOptions } from '../src/game/systems/race';
 import { createWorld, type CarEntity, type World } from '../src/game/world';
 import { emptyInput, type DriveInput } from '../src/input/Keyboard';
 import { DT, getTrack, newPhysics, seededRandom } from './harness';
@@ -777,5 +777,59 @@ describe('live lap-count edits', () => {
       stepWorld(world, systems, DT);
     }
     expect(world.race!.phase).toBe('finished');
+  });
+});
+
+describe('dev console race shortcuts', () => {
+  it('syncCarTrackPosition updates progress past checkpoints without triggering wrongWay', () => {
+    const track = getTrack();
+    const physics = newPhysics(track);
+    const phys = new CarPhysics(track, physics);
+    phys.placeAt(track.wrapS(track.startS + 50), 0);
+    const car: CarEntity = { phys, role: 'player', driver: null };
+    const world = createWorld(track, [car]);
+    const bus = new EventBus<GameEvents>();
+    const input: DriveInput = { ...emptyInput(), throttle: 1 };
+    const systems = createStepSystems(world, bus, () => input, { countdown: false });
+
+    // Teleport far forward (past multiple checkpoints) and sync tracker
+    const targetS = track.wrapS(track.startS + 1400);
+    phys.placeAt(targetS, 0);
+    syncCarTrackPosition(world, car);
+
+    const st = world.race!.cars.get(car)!;
+    expect(st.progress).toBeCloseTo(1400, 1);
+
+    // Driving forward for 2.5s must advance progress cleanly and never trigger wrongWay
+    for (let i = 0; i < seconds(2.5); i++) stepWorld(world, systems, DT);
+    expect(st.progress).toBeGreaterThan(1450);
+    expect(world.race!.wrongWay).toBe(false);
+  });
+
+  it('advanceCarLap and forceFinishRace emit lapComplete and raceFinish cleanly', () => {
+    RACE.laps = 2;
+    const track = getTrack();
+    const physics = newPhysics(track);
+    const phys = new CarPhysics(track, physics);
+    phys.placeAt(track.startS, 0);
+    const car: CarEntity = { phys, role: 'player', driver: null };
+    const world = createWorld(track, [car]);
+    const bus = new EventBus<GameEvents>();
+    const systems = createStepSystems(world, bus, () => emptyInput(), { countdown: false });
+
+    const laps: number[] = [];
+    const finishes: number[] = [];
+    bus.on('lapComplete', (e) => laps.push(e.lap));
+    bus.on('raceFinish', (e) => finishes.push(e.results.length));
+
+    stepWorld(world, systems, DT);
+    const lap1 = advanceCarLap(world, car);
+    expect(lap1).toEqual({ lap: 2, completedLaps: 1, totalLaps: 2, finished: false });
+    expect(laps).toEqual([1]);
+
+    expect(forceFinishRace(world)).toBe(true);
+    expect(forceFinishRace(world)).toBe(false); // idempotent once finished
+    expect(world.race!.phase).toBe('finished');
+    expect(finishes).toEqual([1]);
   });
 });

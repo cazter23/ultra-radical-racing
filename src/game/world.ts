@@ -17,7 +17,7 @@ export interface CarEntity {
   readonly phys: CarPhysics;
   readonly role: CarRole;
   /** AI driver, or null when a human player drives it. */
-  readonly driver: AIDriver | null;
+  driver: AIDriver | null;
   /** 0-based human player index when `role === 'player'`. */
   playerIndex?: number;
   /** Display label for grids/HUD (e.g. `P1`, `P2`, peer name, or rival callsign). */

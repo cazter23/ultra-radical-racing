@@ -75,7 +75,7 @@ export class Car implements CarEntity {
     physics: PhysicsWorld,
     hex: number,
     readonly role: CarRole = 'rival',
-    readonly driver: AIDriver | null = null,
+    public driver: AIDriver | null = null,
     readonly definition: CarDef = DEFAULT_CAR,
     paint: PaintSpec = { base: hex, finish: 'gloss' },
     mods?: CarMods,

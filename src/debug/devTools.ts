@@ -30,6 +30,8 @@ import type { RouteOverlayControl } from './routeOverlay';
 
 export interface DevToolsHandle {
   update(player: Car, dt: number, autopilot: boolean): void;
+  setGuiVisible?(visible: boolean): boolean;
+  isGuiVisible?(): boolean;
   dispose(): void;
 }
 
@@ -55,7 +57,7 @@ export function createDevTools(
     showReadout();
   });
 
-  const gui = new GUI({ title: 'Tuning (` to hide)' });
+  const gui = new GUI({ title: 'Tuning (F2 to hide)' });
   const car = gui.addFolder('Car');
   car.add(stats, 'maxSpeed', 30, 120);
   car.add(stats, 'accel', 10, 80);
@@ -548,7 +550,14 @@ export function createDevTools(
   gui.folders.forEach((f) => f.close());
   gui.hide();
   let guiOn = false;
-  kb.onPress('Backquote', () => gui.show((guiOn = !guiOn)));
+  const setGuiVisible = (visible: boolean): boolean => {
+    guiOn = visible;
+    gui.show(guiOn);
+    return guiOn;
+  };
+  kb.onPress('F2', () => {
+    setGuiVisible(!guiOn);
+  });
 
   let showcase: ReturnType<typeof buildShinkaiShowcase> | null = null;
   let showcaseRequest = 0;
@@ -579,6 +588,8 @@ export function createDevTools(
   let fps = 60;
   let acc = 0;
   return {
+    setGuiVisible,
+    isGuiVisible: () => guiOn,
     update(player: Car, dt: number, autopilot: boolean) {
       fps += (1 / Math.max(dt, 1e-4) - fps) * 0.05;
       if (!hudOn) return;

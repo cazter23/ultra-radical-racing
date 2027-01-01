@@ -1,4 +1,5 @@
 @import '../game/systems/raceHud.css';
+@import '../debug/devConsole.css';
 @import './shellBase.css';
 @import './garage.css';
 @import './garageWorkshop.css';

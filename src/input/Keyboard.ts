@@ -89,6 +89,34 @@ export function readKeyboardDrive(
 /** What fired a press handler: a real key, or a gamepad action button routed through `triggerPress`. */
 export type PressSource = 'key' | 'pad';
 
+let keyboardCaptured = false;
+const activeKeyboards = new Set<Keyboard>();
+
+/**
+ * Captures keyboard input for modal overlays such as the developer console.
+ * Enabling capture immediately clears held driving keys on every live `Keyboard` instance so
+ * the car never gets stuck turning or accelerating while the user types.
+ */
+export function setKeyboardCaptured(captured: boolean): void {
+  keyboardCaptured = captured;
+  if (captured) {
+    for (const kb of activeKeyboards) kb.clearHeld();
+  }
+}
+
+/** True while an overlay (e.g. developer console) owns keyboard focus. */
+export function isKeyboardCaptured(): boolean {
+  return keyboardCaptured;
+}
+
+function isBlockedKeyboardTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName ?? '')) return true;
+  return Boolean(el.closest?.('#urr-console, #shell'));
+}
+
 export class Keyboard {
   private down = new Set<string>();
   private pressHandlers = new Map<string, (source: PressSource) => void>();
@@ -96,15 +124,17 @@ export class Keyboard {
   private out = emptyInput();
 
   private readonly onKeyDown = (e: KeyboardEvent) => {
-    const t = e.target as Element | null;
-    const inUi = Boolean(t?.closest?.('#shell, input, select, textarea, .lil-gui'));
-    if (BLOCK.has(e.code) && !inUi) e.preventDefault();
+    if (keyboardCaptured || isBlockedKeyboardTarget(e.target)) return;
+    const inLilGui = Boolean((e.target as Element | null)?.closest?.('.lil-gui'));
+    if (inLilGui) {
+      if (!e.repeat && e.code === 'F2') this.pressHandlers.get('F2')?.('key');
+      return;
+    }
+    if (BLOCK.has(e.code)) e.preventDefault();
     if (!e.repeat) {
       const mapped = resolvePressCode(e.code, INPUT.keyBindings);
       if (mapped) this.pressHandlers.get(mapped)?.('key');
-      if (!inUi) {
-        for (const fn of this.rawPressHandlers) fn(e.code);
-      }
+      for (const fn of this.rawPressHandlers) fn(e.code);
     }
     this.down.add(e.code);
   };
@@ -118,6 +148,7 @@ export class Keyboard {
   };
 
   constructor() {
+    activeKeyboards.add(this);
     window.addEventListener('keydown', this.onKeyDown);
     // Releases are caught in the capture phase: lil-gui stops key events from its controls, so a key
     // held before clicking into a tuning field and released there would otherwise stay down forever.
@@ -127,12 +158,18 @@ export class Keyboard {
   }
 
   dispose() {
+    activeKeyboards.delete(this);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp, true);
     window.removeEventListener('blur', this.onBlur);
     this.down.clear();
     this.pressHandlers.clear();
     this.rawPressHandlers.clear();
+  }
+
+  /** Releases all currently held driving keys immediately. */
+  clearHeld() {
+    this.down.clear();
   }
 
   onPress(code: string, fn: (source: PressSource) => void) {

@@ -4,6 +4,7 @@ import { crowdSystem } from '../render/meetPeople';
 // Not Node-safe (Three.js scene, DOM, requestAnimationFrame); tests use `stepSystems.ts`,
 // `raceSetup.ts` and `world.ts` instead.
 import * as THREE from 'three';
+import { AIDriver } from '../ai/AIDriver';
 import { Car } from '../car/Car';
 import { rememberLivery } from './racerIdentity';
 import { gridGraphics } from '../car/crews';
@@ -20,8 +21,8 @@ import { cityMotionSystem } from '../render/cityMotion';
 import { getLoadedCircuitArtPlugin, loadCircuitArtPlugin } from '../render/circuitArtRegistry';
 import { cityMotionState, cityCrowdState, disposeCityBuild } from '../render/city';
 import { disposeScene } from '../render/disposeScene';
-import { buildEnvironment, disposeEnvironment } from '../render/environment';
-import { resolveTrackLookPreset } from '../render/lookPresets';
+import { applyLookPreset, buildEnvironment, disposeEnvironment } from '../render/environment';
+import { resolveTrackLookPreset, type LookPresetId } from '../render/lookPresets';
 import { createPostFx } from '../render/postfx';
 import { RENDER } from '../render/renderConfig';
 import { spatialChunkRoadGroup } from '../render/spatialChunk';
@@ -50,6 +51,7 @@ import { hudSystem } from './systems/hud';
 import { nitroFxSystem } from './systems/nitroFx';
 import { windFxSystem } from './systems/windFx';
 import { raceHudSystem } from './systems/raceHud';
+import { syncCarTrackPosition } from './systems/race';
 import { renderSystem } from './systems/render';
 import { rumbleSystem } from './systems/rumble';
 import { screenFxSystem } from './systems/screenFx';
@@ -107,7 +109,7 @@ interface FrameSystemsArgs {
   sound?: System;
   rumbleSystems: System[];
   dev: DevToolsHandle;
-  autopilot: boolean;
+  autopilot: () => boolean;
   createRaceHud: () => System;
   overlaySystem: System;
   includeScreenFx: boolean;
@@ -177,6 +179,9 @@ export class Game {
 
   private readonly sound?: ReturnType<typeof audioSystem>;
   private acc = 0;
+  private timeScale = 1;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly kb: Keyboard;
   private readonly input: PlayerInput | MultiPlayerInput;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
@@ -184,6 +189,14 @@ export class Game {
   private readonly draw: System;
   private readonly fx: ReturnType<typeof createPostFx>;
   private readonly dev: DevToolsHandle = { update() {}, dispose() {} };
+  private readonly routeOverlayCtl: {
+    load: () => Promise<RouteOverlayControl | undefined>;
+    toggle: () => Promise<boolean>;
+    setEnabled: (on: boolean) => Promise<boolean>;
+    isEnabled: () => boolean;
+  };
+  private devToolsLoaded = false;
+  private devToolsLoading?: Promise<boolean>;
   private readonly onResize: () => void;
   private readonly hint: HTMLElement | null;
   private readonly baseHint: string;
@@ -256,11 +269,11 @@ export class Game {
     padIndex?: number, prepared?: DrivingRoute, netSession?: OnlineSession, preparedConfig?: RuntimeConfigSnapshot,
     modeUi?: ModeGameUiHooks) {
     this.setup = setup;
+    this.renderer = renderer;
     this.scene = scene;
     this.netSession = netSession;
     this.isOnline = Boolean(netSession);
     this.configSnapshot = preparedConfig ?? snapshotRuntimeConfig();
-    const autopilot = setup.autopilot ?? false;
 
     // Sync global RACE.laps with setup.laps so the lil-gui Race -> laps slider reflects the
     // race setup and live mid-race edits continue to work in raceSystem and raceHudSystem.
@@ -329,13 +342,18 @@ export class Game {
       const fx = (createdFx = this.fx = createPostFx(renderer, scene, camera, isSplitscreen ? viewCameras : undefined));
 
       // --- Input / tools ------------------------------------------------------
-      const kb = (createdKb = new Keyboard());
+      const kb = (createdKb = this.kb = new Keyboard());
       const hint = (hintEl = this.hint = document.getElementById('hint'));
       const baseHint = (savedHint = this.baseHint = hint?.innerHTML ?? '');
-      const { system: overlaySystem, load: loadOverlay } = this.installRouteOverlay(kb);
+      const overlayCtl = this.installRouteOverlay(kb);
+      this.routeOverlayCtl = overlayCtl;
+      const overlaySystem = overlayCtl.system;
       createdOverlay = overlaySystem;
       kb.onPress('KeyF', () => {
         FX.enabled = !FX.enabled; // A/B every phase 1 effect
+      });
+      kb.onPress('F2', () => {
+        void this.toggleDevGui();
       });
 
       if (!isSplitscreen) {
@@ -393,7 +411,7 @@ export class Game {
           sound: this.sound,
           rumbleSystems: createdRumbleSystems,
           dev: this.dev,
-          autopilot,
+          autopilot: () => this.isAutopilotEnabled(),
           createRaceHud: () => (modeUi?.createHud
             ? modeUi.createHud({ setup, world, bus: this.bus })
             : raceHudSystem(world, this.bus)),
@@ -485,7 +503,7 @@ export class Game {
           sound: this.sound,
           rumbleSystems: createdRumbleSystems,
           dev: this.dev,
-          autopilot,
+          autopilot: () => this.isAutopilotEnabled(),
           createRaceHud: () => (modeUi?.createSplitHud
             ? modeUi.createSplitHud({ setup, world, bus: this.bus, viewports: hudViewports })
             : splitRaceHudSystem(world, this.bus, hudViewports)),
@@ -527,10 +545,7 @@ export class Game {
         game: this,
       };
       if (new URLSearchParams(location.search).has('dev')) {
-        void Promise.all([import('../debug/devTools'), loadOverlay()]).then(([{ createDevTools }, routeOverlay]) => {
-          if (this.disposed) return;
-          Object.assign(this.dev, createDevTools(kb, renderer, scene, fx.bloom, world.player.phys.stats, routeOverlay, world.dda));
-        }).catch(error => console.warn('Could not load developer tools', error));
+        void this.ensureDevTools();
       }
     } catch (error) {
       this.disposed = true;
@@ -575,12 +590,12 @@ export class Game {
   private installRouteOverlay(kb: Keyboard) {
     let overlay: RouteOverlayControl | undefined;
     let loading: Promise<RouteOverlayControl | undefined> | undefined;
-    let pendingToggle = false;
+    let pendingState: boolean | null = null;
     const load = () => (overlay ? Promise.resolve(overlay) : (loading ??= import('../debug/routeOverlay')
       .then(({ routeOverlaySystem }) => {
         if (this.disposed) return;
         overlay = routeOverlaySystem(this.world, this.scene);
-        if (pendingToggle) overlay.toggle();
+        if (pendingState !== null) overlay.setEnabled(pendingState);
         return overlay;
       })
       .catch(error => {
@@ -589,16 +604,28 @@ export class Game {
       })
       .finally(() => {
         loading = undefined;
-        pendingToggle = false;
+        pendingState = null;
       })));
 
-    kb.onPress('KeyO', () => {
+    const setEnabled = async (on: boolean): Promise<boolean> => {
       if (overlay) {
-        overlay.toggle();
-      } else {
-        pendingToggle = !pendingToggle;
-        void load();
+        overlay.setEnabled(on);
+        return overlay.enabled;
       }
+      pendingState = on;
+      const loaded = await load();
+      if (!loaded) return false;
+      loaded.setEnabled(on);
+      return loaded.enabled;
+    };
+
+    const toggle = async (): Promise<boolean> => {
+      const next = overlay ? !overlay.enabled : !(pendingState ?? false);
+      return setEnabled(next);
+    };
+
+    kb.onPress('KeyO', () => {
+      void toggle();
     });
     const system: System = {
       frame(dt, alpha, now) {
@@ -607,10 +634,145 @@ export class Game {
       dispose() {
         overlay?.system.dispose?.();
         overlay = undefined;
-        pendingToggle = false;
+        pendingState = null;
       },
     };
-    return { system, load };
+    return {
+      system,
+      load,
+      toggle,
+      setEnabled,
+      isEnabled: () => overlay?.enabled ?? pendingState ?? false,
+    };
+  }
+
+  private ensureDevTools(): Promise<boolean> {
+    if (this.devToolsLoaded) return Promise.resolve(true);
+    if (this.devToolsLoading) return this.devToolsLoading;
+    this.devToolsLoading = Promise.all([import('../debug/devTools'), this.routeOverlayCtl.load()])
+      .then(([{ createDevTools }, routeOverlay]) => {
+        if (this.disposed) return false;
+        Object.assign(
+          this.dev,
+          createDevTools(
+            this.kb,
+            this.renderer,
+            this.scene,
+            this.fx.bloom,
+            this.world.player.phys.stats,
+            routeOverlay,
+            this.world.dda,
+          ),
+        );
+        this.devToolsLoaded = true;
+        return true;
+      })
+      .catch((error) => {
+        console.warn('Could not load developer tools', error);
+        return false;
+      })
+      .finally(() => {
+        this.devToolsLoading = undefined;
+      });
+    return this.devToolsLoading;
+  }
+
+  /** Simulation playback multiplier (`0.1..2.0`, default `1`); applied before fixed-step accumulation. */
+  getTimeScale(): number {
+    return this.timeScale;
+  }
+
+  setTimeScale(scale: number): number {
+    if (!Number.isFinite(scale)) return this.timeScale;
+    this.timeScale = Math.min(2, Math.max(0.1, scale));
+    return this.timeScale;
+  }
+
+  /** Live-updates lighting and atmosphere for the active race without restarting. */
+  setLook(preset: LookPresetId): void {
+    applyLookPreset(preset, this.renderer, this.fx.bloom);
+    this.setup.look = preset;
+    if (this.rafId === null) this.drawStill(false);
+  }
+
+  /** Pushes live RENDER bloom edits onto the active composer pass. */
+  syncRenderConfig(): void {
+    this.fx.bloom.strength = RENDER.bloomStrength;
+    this.fx.bloom.radius = RENDER.bloomRadius;
+    this.fx.bloom.threshold = RENDER.bloomThreshold;
+    if (this.rafId === null) this.drawStill(false);
+  }
+
+  /** Teleports the primary player car along the route, syncs visuals/trackers, and snaps chase cameras. */
+  teleportPlayer(s: number, lateral = 0): { s: number; lateral: number } {
+    const wrappedS = this.world.track.wrapS(s);
+    const p = this.world.player.phys;
+    p.placeAt(wrappedS, lateral);
+    syncCarTrackPosition(this.world, this.world.player);
+    this.bus.emit('carReset', { car: this.world.player });
+    this.world.player.syncVisual(1, 0, 0);
+    this.snapCameras();
+    if (this.rafId === null) this.drawStill(false);
+    return { s: wrappedS, lateral };
+  }
+
+  /** Sets the player car's forward velocity (km/h) aligned with its current heading. */
+  setPlayerSpeed(kmh: number): number {
+    const clampedKmh = Math.max(0, Math.min(600, kmh));
+    const mps = clampedKmh / 3.6;
+    const p = this.world.player.phys;
+    p.vx = Math.sin(p.heading) * mps;
+    p.vz = Math.cos(p.heading) * mps;
+    p.fwdSpeed = mps;
+    p.latSpeed = 0;
+    p.body.setLinvel({ x: p.vx, y: p.vy, z: p.vz }, true);
+    return clampedKmh;
+  }
+
+  isAutopilotEnabled(): boolean {
+    return Boolean(this.world.player.driver);
+  }
+
+  setAutopilot(enabled?: boolean): boolean {
+    const next = enabled ?? !this.world.player.driver;
+    if (next && !this.world.player.driver) {
+      const p = this.world.player.phys;
+      const trackDef = getTrackDef(this.setup.trackId);
+      const ai = new AIDriver(
+        this.world.track,
+        p.proj.lateral,
+        1,
+        0,
+        undefined,
+        trackDef.rivalPace === 'competitive',
+        this.setup.difficulty,
+      );
+      ai.snapLane(p.proj.lateral, p.s);
+      this.world.player.driver = ai;
+    } else if (!next) {
+      this.world.player.driver = null;
+    }
+    this.setup.autopilot = next;
+    return next;
+  }
+
+  isRouteOverlayEnabled(): boolean {
+    return this.routeOverlayCtl.isEnabled();
+  }
+
+  setRouteOverlay(enabled?: boolean): Promise<boolean> {
+    return enabled === undefined ? this.routeOverlayCtl.toggle() : this.routeOverlayCtl.setEnabled(enabled);
+  }
+
+  isDevGuiVisible(): boolean {
+    return this.dev.isGuiVisible?.() ?? false;
+  }
+
+  async toggleDevGui(force?: boolean): Promise<boolean> {
+    const ok = await this.ensureDevTools();
+    if (!ok || this.disposed) return false;
+    const next = force ?? !this.isDevGuiVisible();
+    return this.dev.setGuiVisible?.(next) ?? false;
   }
 
   /** Resets the race in-world without rebuilding the city/GPU resources, snaps camera(s), and resumes. */
@@ -644,6 +806,7 @@ export class Game {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.timeScale = 1;
 
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
@@ -674,8 +837,9 @@ export class Game {
 
   private frame = (now: number) => {
     if (this.disposed) return;
-    const dt = Math.min(0.1, (now - this.last) / 1000);
+    const rawDt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
+    const dt = rawDt * this.timeScale;
     this.acc += dt;
     this.input.pollActions(); // pad restart/reset/FX between steps, like a key press
 
