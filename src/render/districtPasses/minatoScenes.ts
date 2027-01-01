@@ -482,10 +482,6 @@ function addUnderInterchangeAndHairpinHardware(h: Harbour, batches: CityBatches,
     { x: 46, z: -210, yaw: Math.PI * 0.5, kind: 'chassis' },
     { x: -58, z: -136, yaw: 0, kind: 'stacks' },
     { x: 56, z: -116, yaw: 0, kind: 'chassis' },
-    // S6a Terminal Hairpin interior logistics apron (eliminates bare open slab inside the hairpin!)
-    { x: 244, z: 336, yaw: 0.25, kind: 'chassis' },
-    { x: 264, z: 320, yaw: 0.15, kind: 'substation' },
-    { x: 220, z: 318, yaw: 0.12, kind: 'stacks' },
     // S4a/S4b shipyard plate storage yard
     { x: -102, z: 326, yaw: Math.PI * 0.5, kind: 'chassis' },
     { x: -186, z: 322, yaw: 0, kind: 'substation' },

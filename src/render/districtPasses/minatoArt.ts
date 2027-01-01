@@ -81,6 +81,8 @@ function drawHarbourBuildingTile(c: Pen, label: string): boolean {
   if (label === 'BERTH_DISPATCH') { banner('#143c44', '#38d6c8', 'BERTH DISPATCH', 'TERMINAL GATE  //  CUSTOMS CLEAR'); return true; }
   if (label === 'MARITIME_SUPPLY') { banner('#1c3048', '#f0a832', 'MARITIME SUPPLY', 'SHIPS CHANDLERY  //  MARINE PARTS'); return true; }
   if (label === 'TRUCK_MARSHALLING') { banner('#22262e', '#f2bd38', 'TRUCK MARSHALLING', 'FREIGHT STAGING  //  LANES 01–12'); return true; }
+  if (label === 'TERMINAL_06') { banner('#1c3450', '#42b8cc', '荷役待機場', 'TRAILER STAGING  /  TERMINAL 06'); return true; }
+  if (label === 'RAIL_SWITCH_03') { banner('#183d36', '#e8b42c', '貨物側線', 'FREIGHT SIDING  /  SWITCH 03'); return true; }
   if (label === 'CRANE_OPS_CTRL') { banner('#182a3c', '#e85a32', 'CRANE OPS CONTROL', 'STS GANTRY SECTOR  //  NORTH QUAY'); return true; }
   if (label === 'PORT_CANTEEN') { banner('#2c1c18', '#e88238', 'DOCKSIDE CANTEEN', '埠頭食堂  //  OPEN 05:00 – 23:00'); return true; }
   if (label === 'HARBOR_DIESEL') { banner('#1e242c', '#f0a42c', 'HARBOR DIESEL WORKS', '港湾ディーゼル  //  HEAVY SERVICE'); return true; }

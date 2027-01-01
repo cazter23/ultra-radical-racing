@@ -28,6 +28,7 @@ export const TATSUMI_PALETTE = {
   paCanopy: 0x283444,
   paFascia: 0x182534,
   amberGold: 0xffbe46,
+  serviceAmber: 0xffad56,
   sodiumWarm: 0xffcf74,
   tealCyan: 0x32e8f4,
   etcPurple: 0x7858ff,
@@ -66,6 +67,7 @@ export function registerTatsumiSurfaces(h: Harbour): void {
   h.surface(P.paAsphalt, 0.82, 0.05);
   h.surface(P.paCanopy, 0.42, 0.58);
   h.surface(P.amberGold, 0.22, 0.30);
+  h.surface(P.serviceAmber, 0.12, 0.10);
   h.surface(P.sodiumWarm, 0.20, 0.25);
   h.surface(P.tealCyan, 0.20, 0.35);
   h.surface(P.etcPurple, 0.25, 0.35);

@@ -5,7 +5,9 @@ import { checkGeometryRoadClearance } from './circuitTestHelpers';
 import * as THREE from 'three';
 import { Harbour } from '../src/render/harbourArt';
 import { emitMinatoLogistics } from '../src/render/districtPasses/minatoLogistics';
+import { emitDrydockAccess, emitMinatoLoadingCourts } from '../src/render/districtPasses/minatoRoadside';
 import { createCityBatches } from '../src/render/cityKit';
+import { edgeFrame } from '../src/render/cityPlanning';
 import { planNetworkCity, polygonSignedDistance } from '../src/render/cityPlan';
 import { emitMinatoKit, reserveMinato } from '../src/render/minatoKit';
 import { minatoCustomsCars, minatoSpectators } from '../src/render/districtPasses/minatoInterchange';
@@ -65,6 +67,29 @@ describe('C3 Milestone 2: Minato Freight & Interchange daylight harbour art kit 
     }
   });
 
+  it('keeps the loading courts and shipyard access present and clear at low detail', () => {
+    const route = new NetworkRoute(MINATO_INTERCHANGE_TRACK);
+    const h = new Harbour();
+    const batches = createCityBatches();
+    emitMinatoLoadingCourts(h, batches, route, true);
+    emitDrydockAccess(h, route);
+    const { geometry, tiles } = h.finish();
+    disposables.push(geometry);
+    checkGeometryRoadClearance(route, geometry, 'freight courts and drydock access', { indexedEdgeSamples: true });
+    const terminal = edgeFrame(route.edgeById('s6aTerminalHairpin')!, 25, 0, 0);
+    expect(tiles).toContain('TERMINAL_06');
+    expect(batches.glow.some(light => Math.hypot(light.x - terminal.x, light.z - terminal.z) < 18)).toBe(true);
+    const p = geometry.attributes.position;
+    const drydock = edgeFrame(route.edgeById('s4bDrydockChicane')!, 58, 0, 0);
+    let accessVertices = 0;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i);
+      expect(pointInPolygon(route.definition.waterfront!.water, x, z)).toBe(false);
+      if (Math.hypot(x - drydock.x, z - drydock.z) < 17 && p.getY(i) > 1.5) accessVertices++;
+    }
+    expect(accessVertices).toBeGreaterThan(24);
+  });
+
   it('registers minato-interchange decorator, minatoArea, waterfront, guessedGantries=false, and 1080p poster', () => {
     expect(MINATO_INTERCHANGE_TRACK.cityDecorator).toBe('minato-interchange');
     expect(MINATO_INTERCHANGE_TRACK.minatoArea).toBeDefined();
@@ -118,6 +143,7 @@ describe('C3 Milestone 2: Minato Freight & Interchange daylight harbour art kit 
     });
 
     expect(plan.warnings).toHaveLength(0);
+    expect(plan.props.some(p => p.kind === 'chevron')).toBe(false);
     expect(plan.tunnels).toHaveLength(0);
     expect(plan.gantries).toHaveLength(0);
     expect(decor.plan?.waterfront).not.toBeNull();

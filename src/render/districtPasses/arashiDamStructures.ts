@@ -23,10 +23,12 @@ import {
   ARASHI_PALETTE as P,
   ARASHI_RELAY_MAST_POS,
   ARASHI_SPILLWAY_US,
+  arashiHash,
   headingOf,
   isClearOfAllEdges,
   polyClearance,
 } from './arashiCommon';
+import { emitCrestInspectionWorks, emitIntakeTower, emitRimDrain, emitSpillwayHoist } from './arashiRoadside';
 
 /**
  * A0: Powerhouse Turbine Hall flanking West of S0, Tailrace Discharge Walkway East of S0,
@@ -305,19 +307,13 @@ function addArashiArchDam(h: Harbour, batches: CityBatches, route: NetworkRoute,
     h.box(2.8, 8.8, 0, 19.6, 9.6, len, P.damConcreteMid);
     //   Lift 3 (massive base toe grounded below water at y = -3.0..4.5 m)
     h.box(4.6, 0.8, 0, 23.6, 7.6, len, P.damConcreteDark);
-    // Downstream concrete parapet coping & upstream crest rail strictly outside barriers (±6.7 m)
-    h.box(7.35, 24.45, 0, 0.9, 0.9, len, P.damConcrete);
-    h.box(-7.35, 24.45, 0, 0.9, 0.9, len, P.damConcrete);
+    // Mid-height inspection walk, visible down through the open crest railing.
     h.box(13.42, 12.86, 0, 2.17, 0.48, len, P.damStain);
     h.box(14.36, 14.14, 0, 0.15, 0.15, len, P.mastSteel);
     for (const z of [-0.3, 0.3]) h.box(14.36, 13.61, len * z, 0.17, 1.19, 0.17, P.steelDark);
-    h.box(-7.34, 25.78, 0, 0.12, 0.16, len, P.mastSteel);
-    for (const z of [-0.34, 0, 0.34]) h.box(-7.34, 25.34, len * z, 0.12, 1, 0.12, P.steelDark);
-    // Vertical arch monolith joint buttresses on downstream face (reads as monumental hydro dam from S0!)
-    if (!low) {
-      h.box(9.8, 11.2, -len * 0.45, 1.8, 23.6, 1.2, P.damConcreteMid);
-    }
   }
+
+  emitCrestInspectionWorks(h, s3, low);
 
   // 2. Four Illuminated Spillway Bays staring directly down S0 Powerhouse straight (u = 92, 128, 164, 200)
   ARASHI_SPILLWAY_US.forEach((u, idx) => {
@@ -329,6 +325,13 @@ function addArashiArchDam(h: Harbour, batches: CityBatches, route: NetworkRoute,
     for (const dz of [-10.5, 10.5]) {
       h.box(11.8, 11.0, dz, 10.4, 26.8, 3.6, P.damConcrete);
       h.box(16.6, 4.0, dz, 4.6, 13.5, 4.2, P.damConcreteDark);
+      // Pale calcite runs down from the pier caps between darker wet formwork joints.
+      for (const streak of [-1.06, -0.47, 0.62]) {
+        const bottom = 8.9 + arashiHash(u, streak, dz) * 8.0;
+        const z = dz + streak;
+        h.quad([17.015, 24.36, z], [17.015, 24.36, z + 0.46],
+          [17.015, bottom, z + 0.27], [17.015, bottom + 2.2, z + 0.12], 0xb9c3c2);
+      }
       // Warm sodium spillway pier floodlight wash illuminating the concrete dam face from S0!
       const lx = f.x - f.rx * 16.2 + f.tx * dz;
       const lz = f.z - f.rz * 16.2 + f.tz * dz;
@@ -345,7 +348,7 @@ function addArashiArchDam(h: Harbour, batches: CityBatches, route: NetworkRoute,
       h.box(13.45, 23.27, s * 7.86, 0.24, 8.34, 0.3, P.cableSteel);
       h.beam([11.48, 16.9, s * 7.86], [13.45, 19.25, s * 7.86], 0.54, P.steelMid);
     }
-    h.box(13.45, 27.51, 0, 1.9, 0.85, 20.7, P.hazardYellow);
+    emitSpillwayHoist(h, idx === 1 || idx === 2);
     for (let j = -8; j <= 8; j += 2) h.box(11.62, 17.61, j, 0.38, 5.88, 0.22, P.cableSteel);
     // Recessed weathered steel radial Tainter spillway gate + concrete lip & ski-jump chute
     h.box(9.6, 17.6, 0, 3.2, 6.2, 17.6, P.spillwaySteel);
@@ -386,49 +389,29 @@ function addArashiArchDam(h: Harbour, batches: CityBatches, route: NetworkRoute,
     h.at(f.x, f.z, yaw);
 
     const tx = -(f.rightOuter + 4.4); // ~-11.1 m in local X (strictly clear of 6.7 m road barrier!)
-    // Submerged reservoir concrete intake shaft rising from y = 14 m to y = 32.5 m (+8.5 m above crest!)
-    h.cylinder(tx, 23.0, 0, 6.2, 18.0, P.damConcrete);
-    h.box(tx, 32.6, 0, 6.8, 3.2, 6.8, P.turbineWall);
-    h.box(tx, 34.5, 0, 7.4, 0.7, 7.4, P.steelDark);
-    // Steel hoist bridge tying intake tower cleanly to the outer crest parapet (clear of road!)
-    h.box(tx + 2.4, 24.1, 0, 2.2, 0.6, 3.2, P.steelMid);
-    // Glazed control slot facing the road
-    h.box(tx + 3.45, 32.5, 0, 0.16, 1.2, 4.4, P.warmWindow);
-    for (const s of [-1, 1]) {
-      h.box(tx + 3.56, 32.5, s * 1.13, 0.19, 1.36, 0.13, P.turbineTrim);
-      h.box(tx, 32.5, s * 3.44, 4.64, 1.33, 0.17, P.smokedGlass);
-    }
-    h.cylinder(tx, 30.84, 0, 7.52, 0.46, P.damConcreteMid);
-    if (!low) for (let i = 0; i < 11; i++) h.box(tx, 24.5 + i * 0.57, -3.19, 1.36, 0.1, 0.22, P.mastSteel);
-    // Warm sodium winch-house uplight
-    const wx = f.x - f.rx * tx;
-    const wz = f.z - f.rz * tx;
+    emitIntakeTower(h, tx, idx, low);
+    const lightX = f.x - f.rx * tx - f.tx * 3.54;
+    const lightZ = f.z - f.rz * tx - f.tz * 3.54;
     batches.glow.push({
-      x: wx, y: 31.2, z: wz, yaw, sx: 0.28, sy: 0.35, sz: 4.6,
-      color: glow(idx % 2 === 0 ? P.sodium : P.cyanHazard, RENDER.neonBrightness * 1.2),
+      x: lightX, y: 33.91, z: lightZ, yaw, sx: 3.92, sy: 0.13, sz: 0.15,
+      color: glow(P.sodiumWarm, RENDER.neonBrightness * 1.1),
     });
   });
 
-  // 4. Rhythmic Dusk Sodium Streetlamps strobing along both flanks of S3's narrow 11.5 m dam crest
-  const lampStep = low ? 34 : 22;
-  for (let u = 18; u <= s3.length - 16; u += lampStep) {
-    const f = edgeFrame(s3, u, 0.56, 0.56);
+  // Light the downstream inspection entrances and leave the open reservoir side dark.
+  for (const u of ARASHI_SPILLWAY_US) {
+    const f = edgeFrame(s3, u - 10.5, 0.56, 0.56);
     const yaw = headingOf(f.tx, f.tz);
-    for (const side of [-1, 1] as const) {
-      const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 0.75);
-      const lx = f.x + f.rx * lat;
-      const lz = f.z + f.rz * lat;
-      batches.dark.push({ x: lx, y: f.y + 3.8, z: lz, yaw, sx: 0.2, sy: 7.6, sz: 0.2 });
-      const armX = lx - f.rx * side * 0.9;
-      const armZ = lz - f.rz * side * 0.9;
-      batches.dark.push({ x: armX, y: f.y + 7.55, z: armZ, yaw, sx: 1.9, sy: 0.14, sz: 0.14 });
-      const hx = lx - f.rx * side * 1.65;
-      const hz = lz - f.rz * side * 1.65;
-      batches.glow.push({
-        x: hx, y: f.y + 7.36, z: hz, yaw, sx: 0.85, sy: 0.14, sz: 0.42,
-        color: glow(P.sodiumWarm, RENDER.lampBrightness * 1.15),
-      });
-    }
+    const lat = f.leftOuter + 3.75;
+    h.at(f.x, f.z, yaw, f.y);
+    h.box(lat, 2.65, 1.35, 0.19, 4.3, 0.19, P.steelDark);
+    h.box(lat - 0.32, 4.78, 1.35, 0.82, 0.24, 0.35, P.steelMid);
+    batches.glow.push({
+      x: f.x - f.rx * (lat - 0.32) + f.tx * 1.35, y: f.y + 4.65,
+      z: f.z - f.rz * (lat - 0.32) + f.tz * 1.35, yaw,
+      sx: 0.62, sy: 0.11, sz: 0.29,
+      color: glow(P.sodiumWarm, RENDER.lampBrightness * 1.15),
+    });
   }
 }
 
@@ -828,9 +811,9 @@ function addArashiCanyonOverhaul(h: Harbour, batches: CityBatches, route: Networ
     });
     placeFacility('s2bRimClimb', 34, -1, 2.4, 9.0, 14.0, 7.2, 'AVALANCHE_ZONE', 'HYDRO_WALL_CONCRETE', P.sodium);
   }
+  emitRimDrain(h, route);
   const s2a = route.edgeById('s2aIntakeHairpin');
   if (s2a) {
-    emitRoadsideStrip(h, batches, { route, edge: s2a, fromU: 10, toU: s2a.length - 10, side: 1, theme: 'canyon', low, spacing: 20, skipTrees: true, seed: 43 });
     placeFacility('s2aIntakeHairpin', 58, 1, 2.8, 10.0, 14.0, 7.4, 'OVERLOOK_PA', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
   }
 
@@ -863,7 +846,7 @@ function addArashiCanyonOverhaul(h: Harbour, batches: CityBatches, route: Networ
       route,
       edge: s5,
       fromU: 14,
-      toU: s5.length - 14,
+      toU: 124,
       side: -1,
       theme: 'canyon',
       low,
@@ -875,17 +858,20 @@ function addArashiCanyonOverhaul(h: Harbour, batches: CityBatches, route: Networ
       route,
       edge: s5,
       fromU: 14,
-      toU: s5.length - 14,
+      toU: 124,
       side: 1,
       theme: 'industrial',
       low,
       spacing: low ? 28 : 18,
-      overheadPipes: true,
       skipTrees: true,
       seed: 49,
     });
     // Keep the S5 jump drop-off & canyon vista open: compact hydro monitoring & gauge cabins on setbacks
     placeFacility('s5SpillwayJump', 68, 1, 4.2, 8.5, 13.0, 6.2, 'SPILLWAY_MONITOR', 'HYDRO_WALL_CONCRETE', P.sodium);
+    emitRoadsideStrip(h, batches, {
+      route, edge: s5, fromU: 256, toU: s5.length - 14, side: 1,
+      theme: 'industrial', low, spacing: 25, skipTrees: true, seed: 49,
+    });
     placeFacility('s5SpillwayJump', 248, 1, 4.2, 8.5, 13.0, 6.2, 'FLOW_GAUGE', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
     placeFacility('s5SpillwayJump', 328, -1, 4.0, 9.0, 14.0, 6.6, 'DAM_DISPATCH', 'HYDRO_WALL_CONCRETE', P.cyanHazard);
   }

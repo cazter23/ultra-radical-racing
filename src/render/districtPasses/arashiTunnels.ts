@@ -13,6 +13,7 @@ import { edgeFrame } from '../cityPlanning';
 import type { Harbour } from '../harbourArt';
 import { RENDER } from '../renderConfig';
 import { emitForkOverheadGantry } from '../streetscape';
+import { emitPenstock, emitSlateCut } from './arashiRoadside';
 import {
   ARASHI_PALETTE as P,
   ARASHI_TUNNEL_FAN_US,
@@ -94,7 +95,12 @@ function addWestBoreTunnel(h: Harbour, batches: CityBatches, route: NetworkRoute
       h.box(wx, f.y + 3.2, 0, 2.0, 8.6, segLen, P.basaltFace);
       const face = side * (halfSpan - 0.12);
       h.box(face, f.y + 1.06, 0, 0.22, 2.26, segLen, P.damConcreteMid);
-      h.box(face, f.y + 2.15, 0, 0.27, 0.22, segLen, P.hazardYellow);
+      h.box(face - side * 0.35, f.y + 0.13, 0, 0.60, 0.27, segLen, P.damConcreteDark);
+      h.box(face - side * 0.35, f.y + 0.31, 0, 0.66, 0.12, segLen, P.steelMid);
+      for (const z of low ? [0] : [-segLen * 0.3, 0, segLen * 0.3]) {
+        h.box(face - side * 0.61, f.y + 0.386, z, 0.11, 0.033, 0.19, P.mastSteel);
+      }
+      h.box(face, f.y + 2.15, ringZ, 0.27, 0.18, 0.52, P.hazardYellow);
       h.box(face, f.y + 5.82, 0, 0.44, 0.22, segLen, P.steelMid);
       h.box(side * (halfSpan - 1.35), f.y + clearH - 1.27, ringZ, 1.84, 0.29, 0.52, P.steelDark);
       h.beam([side * (halfSpan + 0.1), f.y + 6.28, ringZ],
@@ -213,9 +219,10 @@ function addEastOpenArchGallery(h: Harbour, batches: CityBatches, route: Network
     const midX = (lOff - rOff) * 0.5;
     h.at(f.x, f.z, yaw);
 
-    // Solid battered NW mountain retaining wall on right (+right -> local -X)
-    h.box(-rOff - 1.1, f.y + clearH * 0.5 - 0.4, 0, 2.4, clearH + 2.4, segLen, P.damConcreteDark);
-    h.box(-rOff - 0.15, f.y + clearH * 0.5, -segLen * 0.44, 0.9, clearH + 0.8, 1.2, P.damConcrete);
+    // Set the structural backing behind the exposed slate and collect seepage at the toe.
+    h.box(-rOff - 2.22, f.y + clearH * 0.5 - 0.4, 0, 2.8, clearH + 2.4, segLen, P.basaltShadow);
+    emitSlateCut(h, -rOff - 0.1, f.y, segLen, clearH + 0.5, u);
+    h.box(-rOff - 0.32, f.y + clearH * 0.5, -segLen * 0.44, 0.89, clearH + 0.8, 0.85, P.damConcreteDark);
 
     // Heavy cantilevered rock-cut gallery roof canopy (bottom at f.y + clearH = f.y + 8.2 m)
     h.box(midX - 0.4, f.y + clearH + 0.95, 0, span + 1.8, 1.9, segLen, P.damConcreteMid);
@@ -231,8 +238,8 @@ function addEastOpenArchGallery(h: Harbour, batches: CityBatches, route: Network
     // Low outer canyon parapet beam leaving the full vista open above eye level
     h.box(colX, f.y + 0.45, 0, 1.15, 0.9, segLen, P.damConcreteMid);
 
-    h.box(-rOff + 0.16, f.y + 2.1, 0, 0.24, 0.36, segLen, P.hazardYellow);
-    h.box(-rOff + 0.19, f.y + 5.25, 0, 0.34, 0.22, segLen, P.cableSteel);
+    h.box(-rOff + 0.19, f.y + 0.17, 0, 0.47, 0.28, segLen, P.damStain);
+    h.box(-rOff + 0.37, f.y + 0.34, 0, 0.10, 0.13, segLen, P.damConcreteDark);
     h.box(colX, f.y + 1.72, 0, 0.18, 0.16, segLen, P.mastSteel);
     if (!low) for (const k of [-0.27, 0, 0.27]) {
       h.box(colX, f.y + 1.31, segLen * k, 0.13, 0.88, 0.13, P.steelMid);
@@ -340,8 +347,10 @@ function addRockBoltRetainingWalls(h: Harbour, route: NetworkRoute, low: boolean
   for (const spec of cutSpecs) {
     const e = route.edgeById(spec.id);
     if (!e) continue;
-    for (let u = spec.u0; u < spec.u1; u += step) {
-      const segLen = Math.min(step + 1.2, spec.u1 - u + 1.0);
+    const intake = spec.id === 's2aIntakeHairpin';
+    const cutStep = intake ? 16 : step;
+    for (let u = spec.u0; u < spec.u1; u += cutStep) {
+      const segLen = Math.min(cutStep + 1.2, spec.u1 - u + 1.0);
       const f = edgeFrame(e, Math.min(e.length, u + segLen * 0.5), 0.56, 0.56);
       const lat = spec.side * ((spec.side < 0 ? f.leftOuter : f.rightOuter) + 3.2);
       const cx = f.x + f.rx * lat;
@@ -357,6 +366,17 @@ function addRockBoltRetainingWalls(h: Harbour, route: NetworkRoute, low: boolean
       h.box(0, wallTop + 0.28, 0, 3.0, 0.55, segLen, P.damConcreteMid);
       // Drainage piers and a cable rockfall fence follow each terrace.
       const face = spec.side * 1.52;
+      if (intake && u === spec.u0 + cutStep) {
+        for (const z of [-2.0, 2.0]) {
+          const x = face - 1.13;
+          h.box(x + 0.71, f.y + 3.0, z, 1.42, 1.55, 2.34, P.damConcrete);
+          h.box(x + 0.71, f.y + 6.0, z, 1.42, 1.55, 2.34, P.damConcreteMid);
+          emitPenstock(h, [x, f.y - 1.25, z], [x, f.y + 7.1, z], 0.81, low);
+          emitPenstock(h, [x, f.y + 7.1, z], [face + 2.6, f.y + 9.5, z], 0.81, low);
+          h.box(face + 2.44, f.y + 8.30, z, 2.2, 2.8, 2.28, P.damConcreteDark);
+        }
+        continue;
+      }
       h.box(face,f.y+spec.rise/2,0,0.55,spec.rise,0.86,P.damConcrete);
       h.box(face,f.y+0.92,0,0.42,0.58,segLen,P.damStain);
       h.box(0,wallTop+1.8,0,0.26,2.6,0.26,P.steelMid);

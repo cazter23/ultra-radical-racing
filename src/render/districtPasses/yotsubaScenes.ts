@@ -52,20 +52,7 @@ export function computeCathedralBridgeSpec(route: NetworkRoute): YotsubaCathedra
 }
 
 /** Hero Scene 1: Analogue station clocks, tactile platform safety edges & sunlit bands on S0 Concourse. */
-function addCentralStationDetails(h: Harbour, batches: CityBatches, low: boolean): void {
-  // Tactile yellow platform edge strips + warm alternating sunlit stone bands along S0 platforms
-  h.at(0, -96, 0);
-  for (const side of [-1, 1]) {
-    const edgeX = side * 13.7;
-    h.box(edgeX, 0.80, 0, 0.34, 0.04, 150, P.clockGold);
-    if (!low) {
-      // Alternating sunlit golden stone strips cast through the glass concourse roof bays
-      for (let z = -66; z <= 66; z += 18) {
-        h.box(side * 15.8, 0.80, z, 3.8, 0.03, 7.5, P.limestoneLight);
-      }
-    }
-  }
-
+function addCentralStationDetails(h: Harbour, batches: CityBatches): void {
   // Hanging double-sided brass-rimmed analogue station clocks & platform number signs beneath S0 arches
   for (const [cz, platIdx] of [[-148, 1], [-108, 2], [-44, 3]] as const) {
     h.at(0, cz, 0);
@@ -385,7 +372,7 @@ export function emitYotsubaScenes(
   route: NetworkRoute,
   low: boolean,
 ): void {
-  addCentralStationDetails(h, batches, low);
+  addCentralStationDetails(h, batches);
   addTrenchYardsAndSkyArcade(h, batches, route, low);
   addRailwayCathedralSpans(h, batches, route, low);
 }

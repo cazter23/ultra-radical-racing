@@ -207,38 +207,26 @@ function emitViaductWindScreenFrames(
 ): void {
   const s1 = route.edgeById('s1RainbowViaduct');
   if (!s1) return;
+  // Screens shield the first exposed bend, then end at the pylon approach.
+  // Leave the water side open between the towers and along the climb.
   const step = low ? 12 : 8;
-  // Spaced bays: 24 m screen followed by 24 m open ocean view along the elevated viaduct climb & curve
-  for (let u = 180; u <= s1.length - 86; u += step) {
-    const cycle = (u - 180) % 48;
-    if (cycle >= 24) continue;
-    const f = edgeFrame(s1, u + step * 0.5, 0.56, 0.56);
-    const yaw = headingOf(f.tx, f.tz);
-    const side = -1; // outer north/west edge toward the bay loop
-    const lat = side * (f.leftOuter + 0.92);
-    const wx = f.x + f.rx * lat;
-    const wz = f.z + f.rz * lat;
-    if (!isClearOfTatsumiRoads(route, wx, f.y + 1.5, wz, 0.55)) continue;
-
-    h.at(wx, wz, yaw, f.y);
-    // Crisp brushed-steel wind-screen posts & top rail (no opaque blue slab!)
-    h.box(0, 0.45, 0, 0.34, 0.9, step + 0.1, P.concreteLight);
-    h.box(0, 1.9, -step * 0.5, 0.24, 3.0, 0.24, P.steelSilver);
-    h.box(0, 1.9, step * 0.5, 0.24, 3.0, 0.24, P.steelSilver);
-    h.box(0, 3.38, 0, 0.22, 0.16, step + 0.12, P.steelWhite);
-
-    // Emit translucent wind-screen glass quad (double-sided triangles)
-    const half = step * 0.48;
-    const x0 = wx - f.tx * half;
-    const z0 = wz - f.tz * half;
-    const x1 = wx + f.tx * half;
-    const z1 = wz + f.tz * half;
-    const yBot = f.y + 0.92;
-    const yTop = f.y + 3.30;
-    glassQuads.push(
-      x0, yBot, z0, x1, yBot, z1, x1, yTop, z1,
-      x0, yBot, z0, x1, yTop, z1, x0, yTop, z0,
-    );
+  for (const [start, end] of [[196, 220], [251, 275], [303, 327], [369, 393]]) {
+    for (let u = start; u < end; u += step) {
+      const f = edgeFrame(s1, u + step * 0.5, 0, 0);
+      const lat = f.leftOuter + 0.68;
+      const wx = f.x - f.rx * lat;
+      const wz = f.z - f.rz * lat;
+      h.at(wx, wz, headingOf(f.tx, f.tz), f.y);
+      h.box(0, 1.35, -step * 0.5, 0.17, 2.65, 0.17, P.steelSlate);
+      if (u + step >= end) h.box(0, 1.35, step * 0.5, 0.17, 2.65, 0.17, P.steelSlate);
+      h.box(0, 2.59, 0, 0.15, 0.12, step, P.steelSilver);
+      const x0 = wx - f.tx * step * 0.5, z0 = wz - f.tz * step * 0.5;
+      const x1 = wx + f.tx * step * 0.5, z1 = wz + f.tz * step * 0.5;
+      glassQuads.push(
+        x0, f.y + 0.52, z0, x1, f.y + 0.52, z1, x1, f.y + 2.55, z1,
+        x0, f.y + 0.52, z0, x1, f.y + 2.55, z1, x0, f.y + 2.55, z0,
+      );
+    }
   }
 }
 
@@ -282,10 +270,9 @@ function emitImmersedTubeUpgrade(
         h.box(fx, 7.56, 0, 0.76, 0.16, 2.46, P.tealCyan);
       }
     }
-    // Cool underwater blue-cyan longitudinal service strip & subtle vertical condensation streak
+    // Condensation on the precast ribs, above the amber service conduit
     for (const side of [-1, 1] as const) {
       const px = side > 0 ? lOff + 0.14 : -(rOff + 0.14);
-      h.box(px, 4.9, 0, 0.16, 0.24, hoopStep + 0.5, P.tealCyan);
       if (!low) {
         // Subtle damp vertical mineral/condensation streak down the tiled lining
         h.box(px + side * 0.04, 3.2, 3.6, 0.08, 3.8, 0.65, P.steelSlate);
@@ -605,35 +592,37 @@ function emitSplitDifferentiation(h: Harbour, batches: CityBatches, route: Netwo
     }
   }
 
-  // 2. `paBypass`: Warm timber lookout deck, café pergola & bayside balustrade flanking Tatsumi PA
+  // 2. `paBypass`: Locked maintenance court with a rain cover over the vending bank
   const pa = tatsumiPaDeckAnchor(route);
   h.at(pa.x, pa.z, pa.yaw);
-  // Warm cedar-timber elevated lookout deck along the south-east / north terrace edge (`x = +9.5..+14.5`)
-  h.box(11.4, 0.45, 0, 5.4, 1.1, 46.0, 0x8b6240);
-  h.box(14.0, 1.45, 0, 0.25, 1.05, 46.0, P.steelSlate); // lookout balustrade
-  h.box(14.0, 1.98, 0, 0.34, 0.14, 46.0, 0xb88656); // timber handrail
-  // Warm slatted timber pergola & terrace cafe lantern string along the PA promenade
-  for (let lz = -16; lz <= 16; lz += 8) {
-    h.box(10.2, 2.6, lz, 0.28, 3.8, 0.28, P.steelSlate);
-    h.box(13.6, 2.6, lz, 0.28, 3.8, 0.28, P.steelSlate);
-    h.box(11.9, 4.45, lz, 3.8, 0.24, 0.34, 0x7d5636);
+  const fenceX = -11.65;
+  const length = 48;
+  h.box(-10.2, -0.30, 0, 3.03, 0.72, length + 4, P.paAsphalt);
+  h.box(fenceX, 0.16, 0, 0.33, 0.39, length, P.concreteMid);
+  for (const y of [0.38, 1.85]) h.box(fenceX, y, 0, 0.13, 0.11, length, P.steelSilver);
+  for (let z = -24; z <= 24; z += 4) {
+    h.box(fenceX, 1.07, z, 0.17, 1.71, 0.18, P.steelSlate);
   }
-  h.box(11.9, 4.68, 0, 4.1, 0.18, 34.0, 0x6f4a2d);
-  // Stone-curbed coastal pine planter boxes framing both ends of the PA car-meet apron
-  for (const pz of [-26.2, 26.2]) {
-    h.box(-1.0, 0.42, pz, 14.5, 0.85, 3.4, P.seawallStone);
-    h.box(-1.0, 0.88, pz, 14.8, 0.14, 3.6, P.concreteLight);
+  // Welded security mesh set into the posts. Wide cells hold at racing distance.
+  for (let z = -23.75; z < 24; z += 0.48) {
+    h.box(fenceX, 1.11, z, 0.034, 1.44, 0.035, P.steelSlate);
   }
-  batches.glow.push({
-    x: pa.x - pa.rx * 11.9,
-    y: 4.25,
-    z: pa.z - pa.rz * 11.9,
-    yaw: pa.yaw,
-    sx: 0.35,
-    sy: 0.18,
-    sz: 32.0,
-    color: cityAccent(P.sodiumWarm, RENDER.neonBrightness * 1.25, pa.x, pa.z),
-  });
+  for (const y of [0.73, 1.10, 1.47]) h.box(fenceX, y, 0, 0.041, 0.041, length, P.steelSlate);
+  for (const z of [-24, 24]) {
+    h.box(-10.04, 1.04, z, 3.28, 1.58, 0.115, P.steelSlate);
+    h.box(-10.04, 1.87, z, 3.37, 0.10, 0.16, P.steelSilver);
+  }
+  // Tuck the vending lights behind the locked fence and beneath a steel canopy.
+  h.box(-7.6, 2.56, 22.3, 2.3, 0.18, 4.7, P.steelDeep);
+  for (const [i, z] of [21.1, 22.3, 23.5].entries()) {
+    h.box(-7.65, 1.08, z, 0.86, 2.06, 1.08, [0x5f7b86, 0x38698b, 0xc6d4d6][i]);
+    h.box(-8.092, 0.66, z, 0.079, 0.26, 0.77, P.steelDark);
+    batches.glow.push({
+      x: pa.x + pa.rx * 8.105 + pa.tx * z, y: 1.48,
+      z: pa.z + pa.rz * 8.105 + pa.tz * z, yaw: pa.yaw, sx: 0.1, sy: 0.78, sz: 0.87,
+      color: cityAccent(0x91dcff, RENDER.neonBrightness * 1.21, pa.x, pa.z),
+    });
+  }
 }
 
 // ============================================================================
@@ -1004,15 +993,11 @@ export function addTatsumiCoastalInstancedMeshes(
 
   // Coastal windbreak pine clusters along S3 portal berms, S4 island shoulders, S5 split gore & S0/S6
   const pineZones: readonly { id: string; side: -1 | 1; fromU: number; toU: number; step: number; offMin: number; offMax: number }[] = [
-    { id: 's0BayStraight', side: -1, fromU: 20, toU: 270, step: 24, offMin: 6.5, offMax: 15.0 },
     { id: 's2BayHop', side: -1, fromU: 245, toU: 390, step: 22, offMin: 8.0, offMax: 18.0 },
     { id: 's2BayHop', side: 1, fromU: 245, toU: 390, step: 22, offMin: 8.0, offMax: 18.0 },
     { id: 's4IslandSBends', side: -1, fromU: 16, toU: 344, step: 18, offMin: 7.5, offMax: 22.0 },
-    { id: 's4IslandSBends', side: 1, fromU: 16, toU: 344, step: 18, offMin: 7.5, offMax: 22.0 },
     { id: 'tollExpress', side: -1, fromU: 22, toU: 240, step: 22, offMin: 7.5, offMax: 18.0 },
     { id: 'paBypass', side: 1, fromU: 24, toU: 248, step: 22, offMin: 7.5, offMax: 18.0 },
-    { id: 's6WanganReturn', side: -1, fromU: 24, toU: 375, step: 24, offMin: 7.0, offMax: 16.0 },
-    { id: 's6WanganReturn', side: 1, fromU: 20, toU: 150, step: 20, offMin: 7.5, offMax: 18.0 },
   ];
   for (const z of pineZones) {
     const e = route.edgeById(z.id);

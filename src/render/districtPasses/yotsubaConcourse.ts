@@ -6,6 +6,7 @@
 // - Y5: S5–S6 Civic Plaza curbing, olive-foliage planters, glazed plaza transit kiosks & bollards
 // Pure Node-safe geometry batched into the shared Harbour mesh + CityBatches.
 import { emitMarketShop, tenants } from './yotsubaShops';
+import { concourseApproachY, emitConcourseFrontage, emitShopThreshold, emitTwilightStops } from './yotsubaRoadside';
 import type { NetworkRoute } from '../../track/NetworkRoute';
 import { CREWS } from '../../car/crews';
 import { cityAccent } from '../buildingMaterials';
@@ -44,38 +45,23 @@ function addGlassConcourse(h: Harbour, batches: CityBatches, low: boolean): void
     h.box(px - side * 2.2, colTopY + 0.15, 0, 1.1, 0.52, spanLen + 6, P.steelBrushed);
     for (let z = -70; z <= 70; z += 5) {
       h.box(side * 17.58, 3.8, z, 0.26, 6.1, 0.24, P.steelDark);
-      if (z % 20 === 0) {
-        h.box(side * 17.34, 2.42, z - 2.5, 0.48, 3.28, 4.76, P.slateDeep);
-        for (const s of [-1, 1]) h.box(side * 17.05, 2.3, z - 2.5 + s, 0.14, 2.82, 1.9, P.warmWindow);
-        h.box(side * 16.22, 4.26, z - 2.5, 3.18, 0.34, 5.1, P.brassTrim);
-        if (!low) for (let j = -1; j <= 1; j++) {
-          h.box(side * 15.55, 1.33, z - 2.5 + j * 1.48, 1.68, 1.12, 0.4, P.steelBrushed);
-          h.box(side * 15.55, 1.91, z - 2.5 + j * 1.48, 1.7, 0.12, 0.44, P.emeraldShop);
-        }
-      }
     }
-    // Warm golden side platform dado walls & glazed arcade screens
-    h.box(px + side * 2.1, 3.6, 0, 0.85, 6.2, spanLen + 4, P.slateShadow);
-    h.box(px + side * 1.55, 4.4, 0, 0.16, 3.6, spanLen, P.concourseGlass);
+    h.box(px + side * 2.1, 3.6, 0, 0.85, 6.2, spanLen + 4, side < 0 ? P.limestoneMid : P.concourseTile);
+    h.box(px + side * 1.55, 5.38, 0, 0.16, 1.82, spanLen, side < 0 ? P.canopyGlazing : P.concourseGlass);
+    if (side > 0) {
+      h.box(17.76, 1.19, 0, 0.38, 0.79, spanLen, P.slateShadow);
+      h.box(17.72, 1.60, 0, 0.43, 0.12, spanLen, P.copingStone);
+    }
   }
 
-  // Stepped longitudinal translucent glazed roof panels & steel ridge purlins clear above Start portal (y >= 11.4 m)
-  const purlinXs = [-10.8, -6.4, 0, 6.4, 10.8] as const;
-  const purlinYs = [11.3, 13.35, crownY, 13.35, 11.3] as const;
-  for (let i = 0; i < purlinXs.length; i++) {
-    h.box(purlinXs[i], purlinYs[i], 0, 0.36, 0.42, spanLen + 4, P.steelDark);
-    if (i < purlinXs.length - 1) {
-      const mx = (purlinXs[i] + purlinXs[i + 1]) * 0.5;
-      const my = (purlinYs[i] + purlinYs[i + 1]) * 0.5;
-      h.beam(
-        [purlinXs[i], purlinYs[i] + 0.2, 0],
-        [purlinXs[i + 1], purlinYs[i + 1] + 0.2, 0],
-        0.14,
-        P.concourseGlass,
-        spanLen + 2,
-      );
-      void mx;
-      void my;
+  // Leave the ridge open between the steel arches so the dusk sky breaks up the soffit.
+  for (const side of [-1, 1]) {
+    const purlins = [[10.8, 11.3], [6.4, 13.35], [2.32, 14.02]] as const;
+    for (const [x, y] of purlins) h.box(side * x, y, 0, 0.24, 0.34, spanLen + 4, P.steelBrushed);
+    for (let i = 1; i < purlins.length; i++) {
+      const [x0, y0] = purlins[i - 1];
+      const [x1, y1] = purlins[i];
+      h.beam([side * x0, y0 + 0.22, 0], [side * x1, y1 + 0.22, 0], 0.09, P.canopyGlazing, spanLen + 2);
     }
   }
 
@@ -88,9 +74,10 @@ function addGlassConcourse(h: Harbour, batches: CityBatches, low: boolean): void
       h.box(cx, colTopY * 0.5 + 0.6, 0, 0.88, colTopY + 0.4, 1.05, P.steelBrushed);
       h.box(cx - side * 0.7, colTopY, 0, 1.6, 0.55, 0.9, P.brassTrim);
       h.beam([cx, 6.3, 0], [side * 6.4, 13.3, 0], 0.22, P.steelDark);
-      if (!low) for (let j = 1; j <= 4; j++) {
-        const x = colX - j * 1.4;
-        h.box(side * x, 7.4 + j * 1.25, 0, 0.12, 1.78, 0.16, P.steelLight);
+      if (!low) for (const x of [12.3, 10.6, 8.6]) {
+        const tie = 6.3 + (colX - x) * (7.0 / 7.4);
+        const arch = x >= 10.8 ? colTopY + (colX - x) * (2.9 / 3.0) : 11.3 + (10.8 - x) * (2.05 / 4.4);
+        h.box(side * x, (tie + arch) / 2, 0, 0.12, arch - tie, 0.16, P.steelLight);
       }
       // 3-segment vaulted arch haunch -> shoulder -> crown
       h.beam([cx, colTopY, 0], [side * 10.8, 11.3, 0], 0.58, P.steelBrushed, 0.68);
@@ -103,7 +90,7 @@ function addGlassConcourse(h: Harbour, batches: CityBatches, low: boolean): void
       y: crownY - 0.55,
       z: cz,
       yaw: 0,
-      sx: 7.2,
+      sx: 4.4,
       sy: 0.16,
       sz: 0.28,
       color: cityAccent(P.amberGlow, RENDER.neonBrightness * 1.15, 0, cz),
@@ -154,6 +141,7 @@ function addArcadeGridStorefronts(h: Harbour, batches: CityBatches, route: Netwo
         if (!isClearOfYotsubaRoads(route, cx, 2.0, cz, depth * 0.5 + 1.2, 6.0)) continue;
         if (!isClearOfYotsubaRoads(route, canX, 2.0, canZ, 1.35, 6.0)) continue;
 
+        emitShopThreshold(h, route, s1, u, side, width + 0.55, low);
         h.at(f.x + f.rx * side * facadeLat, f.z + f.rz * side * facadeLat, yaw + (side < 0 ? Math.PI : 0));
         emitMarketShop(h, idx, width, low);
         const [kind] = tenants[idx];
@@ -265,36 +253,35 @@ function addPlazaChicaneDressing(h: Harbour, batches: CityBatches, route: Networ
 
   const s5 = route.edgeById('s5PlazaChicane');
   if (s5) {
-    const step = low ? 26 : 16;
+    const step = 26;
     for (let u = 20; u < s5.length - 16; u += step) {
       const f = edgeFrame(s5, u, 0.56, 0.56);
       const yaw = headingOf(f.tx, f.tz);
-      for (const side of [-1, 1] as const) {
-        const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 2.4);
-        const px = f.x + f.rx * lat;
-        const pz = f.z + f.rz * lat;
-        if (!isClearOfYotsubaRoads(route, px, 0.5, pz, 2.2, 6.0)) continue;
-        h.at(px, pz, yaw);
-        // Stepped warm limestone civic planter bed + coping frame (trees emitted via GPU-instanced `yotsubaFoliage.ts`)
-        h.box(0, 0.32, 0, 2.2, 0.85, 6.2, P.limestoneWarm);
-        h.box(0, 0.78, 0, 2.4, 0.16, 6.4, P.copingStone);
-        h.box(-side * 1.38, 0.46, 0, 0.25, 1.02, 0.25, P.steelDark);
-        if (!low) {
-          h.box(-side * 1.39, 0.51, 1.95, 0.56, 0.14, 2.05, P.sleeperWood);
-          for (const dz of [1.15, 2.75]) h.box(-side * 1.39, 0.19, dz, 0.34, 0.56, 0.15, P.steelDark);
-        }
-        // Warm illuminated low civic plaza bollard lamp
-        batches.glow.push({
-          x: px - f.rx * side * 1.38,
-          y: 1.05,
-          z: pz - f.rz * side * 1.38,
-          yaw,
-          sx: 0.22,
-          sy: 0.28,
-          sz: 0.22,
-          color: cityAccent(P.amberGlow, RENDER.neonBrightness * 1.15, px, pz),
-        });
+      const side = Math.floor((u - 20) / step) % 2 === 0 ? -1 : 1;
+      const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 2.85);
+      const px = f.x + f.rx * lat;
+      const pz = f.z + f.rz * lat;
+      if (!isClearOfYotsubaRoads(route, px, 0.5, pz, 2.2, 6.0)) continue;
+      h.at(px, pz, yaw);
+      // Stepped warm limestone civic planter bed + coping frame (trees emitted via GPU-instanced `yotsubaFoliage.ts`)
+      h.box(0, 0.32, 0, 2.2, 0.85, 6.2, P.limestoneWarm);
+      h.box(0, 0.78, 0, 2.4, 0.16, 6.4, P.copingStone);
+      h.box(-side * 1.38, 0.46, 0, 0.25, 1.02, 0.25, P.steelDark);
+      if (!low) {
+        h.box(-side * 1.39, 0.51, 1.95, 0.56, 0.14, 2.05, P.sleeperWood);
+        for (const dz of [1.15, 2.75]) h.box(-side * 1.39, 0.19, dz, 0.34, 0.56, 0.15, P.steelDark);
       }
+      // Warm illuminated low civic plaza bollard lamp
+      batches.glow.push({
+        x: px - f.rx * side * 1.38,
+        y: 1.05,
+        z: pz - f.rz * side * 1.38,
+        yaw,
+        sx: 0.22,
+        sy: 0.28,
+        sz: 0.22,
+        color: cityAccent(P.amberGlow, RENDER.neonBrightness * 1.15, px, pz),
+      });
     }
   }
 }
@@ -307,8 +294,10 @@ export function emitYotsubaConcourseAndPlaza(
   low: boolean,
 ): void {
   addGlassConcourse(h, batches, low);
+  emitConcourseFrontage(h, batches, low);
   addArcadeGridStorefronts(h, batches, route, low);
   addPlazaChicaneDressing(h, batches, route, low);
+  emitTwilightStops(h, batches, route, low);
 }
 
 /** Crew display & street-parked cars around S5 Civic Plaza terraces, S4 Overpass apron & S6 Twilight Return (14+ cars). */
@@ -388,17 +377,17 @@ export function yotsubaSpectators(route: NetworkRoute, low: boolean): KuroganeFi
   const poses: KuroganeFigure['pose'][] = ['stand', 'cheer', 'film', 'lean', 'point'];
   const list: KuroganeFigure[] = [];
 
-  // 1. Cheering race fans lining both raised S0 Glass Concourse station platforms (y = 0.79 m)
+  // Keep the platform walk clear behind the gate queues and stand the crowd on the sloped approach.
   for (const side of [-1, 1] as const) {
-    const px = side * 15.1;
+    const px = side * 12.31;
     for (let i = 0; i < 16; i++) {
-      const pz = -156 + i * 8.2;
+      const pz = -156 + i * 8.2 + (side > 0 ? 3.7 : 0);
       if (Math.abs(pz + 86) < 12) continue;
       if (!isClearOfYotsubaRoads(route, px, 1.2, pz, 2.2, 5.5)) continue;
       if (!isClearOfParkedCars(px, pz, cars)) continue;
       list.push({
         x: px,
-        y: 0.79,
+        y: concourseApproachY(px),
         z: pz,
         yaw: -side * Math.PI * 0.5 + ((i % 3) - 1) * 0.15,
         pose: i === 7 && side === -1 ? 'cheer' : poses[(i + (side > 0 ? 2 : 0)) % poses.length],

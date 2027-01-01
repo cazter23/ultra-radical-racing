@@ -316,13 +316,13 @@ const GeoBuilder = FoliageGeoBuilder;
  * Long textured dark-reddish bark trunk anchored to `y = -2.2 m` (never floats on steep slopes!)
  * topped with overhanging multi-lobed organic bough clusters & a wispy ragged crown spire.
  */
-export function createCoastalCedarGeometry(): THREE.BufferGeometry {
+export function createCoastalCedarGeometry(
+  foliage: readonly [number, number, number] = [0x152e20, 0x244c33, 0x3d6d3f],
+): THREE.BufferGeometry {
   const g = new GeoBuilder();
   const barkBot = 0x3b271c;
   const barkTop = 0x523929;
-  const boughDark = 0x152e20;
-  const boughMid = 0x244c33;
-  const boughTip = 0x3d6d3f;
+  const [boughDark, boughMid, boughTip] = foliage;
 
   // Slightly curving tapered sugi trunk with flared root skirt
   g.tube([
@@ -370,13 +370,13 @@ export function createCoastalCedarGeometry(): THREE.BufferGeometry {
  * Gnarled wind-sculpted Japanese coastal black pine (`kuromatsu`, ~8.5 m tall unit).
  * Asymmetric leaning trunk with spreading limbs and layered cloud-pruned flat-bottom needle pads.
  */
-export function createWindsweptPineGeometry(): THREE.BufferGeometry {
+export function createWindsweptPineGeometry(
+  foliage: readonly [number, number, number] = [0x163125, 0x25503a, 0x42724d],
+): THREE.BufferGeometry {
   const g = new GeoBuilder();
   const barkBot = 0x3b312a;
   const barkTop = 0x57483d;
-  const padDark = 0x163125;
-  const padMid = 0x25503a;
-  const padTop = 0x42724d;
+  const [padDark, padMid, padTop] = foliage;
 
   // Leaning gnarled coastal trunk
   g.tube([

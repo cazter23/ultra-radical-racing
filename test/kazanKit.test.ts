@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { checkGeometryRoadClearance } from './circuitTestHelpers';
 import * as THREE from 'three';
 import { createCityBatches } from '../src/render/cityKit';
+import { edgeFrame } from '../src/render/cityPlanning';
+import { Harbour } from '../src/render/harbourArt';
 import { planNetworkCity } from '../src/render/cityPlan';
 import {
   KAZAN_FURNACE_HALL_Z,
@@ -12,6 +14,7 @@ import {
 } from '../src/render/districtPasses/kazanCommon';
 import { emitKazanKit, reserveKazan } from '../src/render/kazanKit';
 import { kazanSpectators, kazanYardCars } from '../src/render/districtPasses/kazanDistrict';
+import { emitFoundryServiceFront, emitQuarryShoulder } from '../src/render/districtPasses/kazanRoadside';
 import { createKazanMotionRig } from '../src/render/kazanMotion';
 import { LOOK_PRESET_IDS } from '../src/render/lookPresets';
 import { createNetworkDecor } from '../src/render/networkDecor';
@@ -37,6 +40,28 @@ describe('C8 Milestone 2: Kazan Steelworks & Quarry dusk art kit, clearances, mo
 
   afterEach(() => {
     while (disposables.length) disposables.pop()!.dispose();
+  });
+
+  it('keeps the foundry service front and the outside quarry berm on low detail', () => {
+    const route = new NetworkRoute(KAZAN_STEELWORKS_TRACK);
+    const h = new Harbour();
+    const batches = createCityBatches();
+    emitFoundryServiceFront(h, batches, true);
+    emitQuarryShoulder(h, route, true);
+    const { geometry } = h.finish();
+    disposables.push(geometry);
+    checkGeometryRoadClearance(route, geometry, 'foundry shoulder and quarry berm', { indexedEdgeSamples: true });
+    expect(batches.glow).toHaveLength(2);
+    const p = geometry.attributes.position;
+    const f = edgeFrame(route.edgeById('s4QuarryPlunge')!, 60, 0, 0);
+    let quarryVertices = 0;
+    for (let i = 0; i < p.count; i++) {
+      const dx = p.getX(i) - f.x, dz = p.getZ(i) - f.z;
+      if (Math.hypot(dx, dz) > 23) continue;
+      expect(dx * f.rx + dz * f.rz).toBeGreaterThan(f.rightOuter);
+      quarryVertices++;
+    }
+    expect(quarryVertices).toBeGreaterThan(12);
   });
 
   it('registers selectable kazan-steelworks decorator, kazanArea, poster, edition, panorama & 4-look kazanPrint', () => {

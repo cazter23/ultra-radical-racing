@@ -119,6 +119,11 @@ function addQuayGantryCranes(h: Harbour, batches: CityBatches, low: boolean): vo
     const H = cr.boomY;
     const tip = cr.boomLen;
     const apex = H + 17.5;
+    for (const rail of [-7.5, 7.5]) {
+      h.box(0, 0.16, rail, 20.2, 0.34, 1.28, P.concreteDark);
+      h.box(0, 0.35, rail, 20.0, 0.12, 0.20, P.galvanized);
+      for (const end of [-9.3, 9.3]) h.box(end, 0.56, rail, 0.52, 0.61, 1.0, P.safetyYellow);
+    }
     for (const side of [-1, 1]) {
       const lx = side * 6.4;
       for (const lz of [-7.5, 7.5]) {
@@ -188,15 +193,27 @@ function addBargeSlipAndJumpStructure(h: Harbour, route: NetworkRoute, low: bool
   h.box(0, 3.6, -1.0, 14.5, 2.8, 0.4, P.steelDark);
   h.panel(0, 3.6, -0.74, 14.0, 2.5, 'QUAY_05', 0xffffff, 0);
 
-  // Heavy timber fenders & yellow bollards lining West (`x = 30`) & East (`x = 73`) slip walls
+  // Twin rubber fenders and paired mooring bitts at each service landing.
   const step = low ? 18 : 11;
   for (let z = 320; z <= 398; z += step) {
-    // Skip right underneath the S5 deck footprint (`z = 360..386`)
     if (z >= 358 && z <= 388) continue;
     for (const [wx, side] of [[30.4, 1], [72.6, -1]] as const) {
-      h.at(wx, z, 0);
-      h.box(side * 0.3, -0.7, 0, 0.45, 2.4, 1.4, P.timberDark);
-      h.cylinder(-side * 1.4, 0.45, 0, 0.65, 0.9, P.safetyYellow);
+      h.at(wx, z);
+      for (const end of [-0.78, 0.78]) {
+        h.box(side * 0.51, -0.54, end, 0.65, 2.58, 0.62, 0x24282a);
+        h.box(side * 0.82, -0.46, end, 0.16, 1.96, 0.52, P.steelDark);
+      }
+      h.box(-side * 1.24, 0.16, 0, 1.18, 0.4, 3.1, P.concreteWet);
+      for (const end of [-0.8, 0.8]) {
+        h.cylinder(-side * 1.2, 0.52, end, 0.44, 0.69, P.steelDark);
+        h.cylinder(-side * 1.2, 0.83, end, 0.68, 0.16, P.safetyYellow);
+      }
+      const rope = [[-1.2, 0.66, -0.8], [-1.86, 0.41, -0.43], [-2.15, 0.31, 0.22],
+        [-1.95, 0.29, 0.85], [-1.58, 0.33, 1.04], [-1.2, 0.66, 0.8]];
+      for (let i = 1; i < rope.length; i++) {
+        const [ax, ay, az] = rope[i - 1], [bx, by, bz] = rope[i];
+        h.beam([side * ax, ay, az], [side * bx, by, bz], 0.145, 0x947953);
+      }
     }
   }
 

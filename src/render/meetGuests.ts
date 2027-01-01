@@ -1,21 +1,22 @@
 import { amber, ice, ink, red, silver, steel, warm, type Frame, type Kit, type Point } from './meetKit';
-import { tyre } from './meetWorkshop';
+import { cart, supper } from './meetSupper';
+import { crewStands } from './meetCrews';
 
-type Pose='shoot'|'phone'|'talk'|'lean'|'work'|'seat'|'eat'|'wipe'|'watch';
+type Pose='shoot'|'phone'|'talk'|'lean'|'work'|'seat'|'eat'|'wipe'|'watch'|'cook';
 type Guest=[number,number,number,Pose];
 const guests:Guest[]=[
   [-2.65,-3.04,.76,'shoot'],[-2.92,-4.84,.94,'phone'],[-4.72,-2.43,1.68,'talk'],
   [2.03,-3.9,-1.02,'watch'],[2.66,-5.26,-.62,'phone'],[4.52,-2.74,-1.55,'lean'],
   [-3.48,-7.12,2.84,'work'],[-2.32,-7.5,-2.54,'watch'],[-4.5,-7.31,2.44,'talk'],
   [.61,-6.49,2.5,'phone'],[1.88,-6.27,-2.82,'watch'],[2.85,-6.9,-1.4,'talk'],
-  [-7.54,-16.28,-1.64,'work'],[-1.46,-15.2,-1.86,'watch'],[7.72,-12.86,3.1,'phone'],
+  [-7.54,-16.28,-1.64,'work'],[-1.46,-15.2,-1.86,'watch'],[cart.x,cart.z-.72,0,'cook'],
   [-7.42,-6.74,1.2,'seat'],[-6.05,-6.96,-1.46,'eat'],[6.14,-8.25,1.14,'talk'],
   [-.56,-10.8,.05,'talk'],[-.36,-9.44,3.14,'phone'],
-  [-8.2,-7.74,.26,'talk'],[-7.37,-8.25,-.53,'watch'],[-10,-7.93,1.45,'phone'],
+  [-8.2,-7.74,.26,'talk'],[-7.37,-8.02,-.53,'watch'],[-10,-7.93,1.45,'phone'],
   [9.42,-12.96,3.06,'watch'],[10.25,-12.27,-2.35,'talk'],[7.3,-7.62,-1.85,'phone'],
   [5.41,-6.97,1.73,'seat'],[6.85,-7.18,-1.75,'eat'],[-12,-8.53,1.45,'talk'],
   [-11.25,-8.31,-1.9,'watch'],[-11.46,-4.39,.24,'wipe'],[9.07,-6.29,-.82,'shoot'],
-  [-1.61,-12.46,.72,'watch'],[.28,-11.42,-1.54,'talk'],[-5.84,-9.01,1.45,'watch'],
+  [-1.61,-12.46,.72,'watch'],[.28,-11.42,-1.54,'talk'],[7.72,-12.86,3.1,'phone'],
   [5.68,-8.97,-.39,'phone'],
 ];
 export const attendance=(low:boolean)=>guests.slice(0,low?20:36);
@@ -195,6 +196,7 @@ function arms(f:Frame,pose:Pose,style:Outfit,skin:number,fabric:number,trim:numb
       case 'shoot': palm=[s*.106,.093,.324]; break;
       case 'phone': palm=[s*.059,-.028,.366]; break;
       case 'wipe': palm=[s*.131,-.32,.392]; break;
+      case 'cook': palm=[s*.19,-.24,.39]; break;
       case 'work': palm=[s*.15,-.345,.377]; break;
       case 'eat': palm=s>0?[.203,-.082,.395]:[-.167,-.307,.354]; break;
       case 'seat': palm=[s*.176,-.35,.315]; break;
@@ -257,11 +259,11 @@ function accessories(kit:Kit,f:Frame,ground:Frame,pose:Pose,i:number){
 function guest(kit:Kit,[x,z,yaw,pose]:Guest,i:number){
   const ground=kit.frame(kit.root,x,0,z,yaw);
   const seated=pose==='seat'||pose==='eat', kneeling=pose==='work'||pose==='shoot';
-  const style=pose==='work'||pose==='wipe'?'crew':styles[i%4];
+  const style=pose==='cook'||pose==='work'||pose==='wipe'?'crew':styles[i%4];
   const hip=seated?.554:kneeling?.476:.881+(i*7%11)*.009;
   const shift=seated||kneeling?0:i%2?.036:-.034;
   const skin=[0xa36242,0xedbd92,0xc88964,0xe0a37c,0x754936][i%5];
-  const fabric=style==='crew'?0x294559:
+  const fabric=pose==='cook'?warm:style==='crew'?0x294559:
     [0xb42b38,0x567592,0x20564f,0x52456a,0xe39437,0x423953,0x943b41,0x273b53,0xe3d9c4][i%9];
   const pants=style==='crew'?0x213449:[0x28354c,0x181820,0x55535c,0x665743,0x283d3c][i%5];
   const trim=style==='crew'?amber:x<-2?ice:x>2?0xff6041:0xcb68ff;
@@ -277,6 +279,12 @@ function guest(kit:Kit,[x,z,yaw,pose]:Guest,i:number){
   const pitch=pose==='phone'?.37:pose==='watch'?.18:pose==='shoot'?-.1:0;
   head.node.rotation.x=pitch;
   portrait(head,i,skin,fabric,trim);
+  if(pose==='cook') {
+    head.tube(0,.235,0,.32,.062,.33,warm);
+    body.box(0,-.36,.168,.335,.57,.032,0x28334c);
+    body.box(0,-.37,.188,.36,.055,.018,0xd7d4bf);
+    body.rod([-.19,-.24,.39],[-.47,-.11,.87],.028,silver);
+  }
   if(live) kit.ticks.push(t=>{
     head.node.rotation.y=.17*Math.sin(i+t*.83);
     head.node.rotation.x=pitch+.048*Math.sin(t*1.5+i);
@@ -288,46 +296,8 @@ function guest(kit:Kit,[x,z,yaw,pose]:Guest,i:number){
   accessories(kit,body,ground,pose,i);
 }
 
-function stall(kit:Kit,x:number,z:number,name:string,accent:number) {
-  const f=kit.frame(kit.root,x,0,z);
-  const {box,rod,label,tube,pool}=f;
-  for(const s of [-1,1]) {
-    box(0,2.68,s*.68,3.32,.083,1.48,ink,0,s*.31);
-    for(const d of [-1,1]) {
-      rod([s*1.51,0,d*1.27],[s*1.51,2.47,d*1.27],.052,silver);
-      rod([s*1.51,2.19,d*1.27],[s*.87,2.55,d*1.27],.033,silver);
-    }
-  }
-  box(0,2.36,1.36,3.34,.31,.06,accent,.48);
-  label(name,0,2.38,1.402,2.29,.274,'#111426','#ffffff',0,0,'street');
-  box(0,2.31,.89,2.62,.035,.082,accent,1.6);
-  pool(0,.5,5,4,accent);
-  box(0,.83,0,2.02,.076,.72,steel);
-  for(const s of [-1,1]) for(const d of [-1,1]) rod([s*.84,0,d*.29],[s*.84,.82,-d*.29],.037,silver);
-  if(x<0) {
-    box(0,.89,0,.55,.04,.38,ink);
-    box(0,1.1,-.19,.55,.41,.032,ink,0,-.2);
-    box(0,1.11,-.168,.51,.36,.015,ice,1.4,-.2);
-    for(let i=0;i<6;i++) box(.4+i*.08,.914,0,.042,.086,.26,silver);
-  } else if(x>2) {
-    for(let i=0;i<3;i++) tyre(f,.71,.15+i*.284,1.07);
-    box(-.55,.31,.48,.72,.54,.62,red);
-    box(-.55,.6,.48,.78,.085,.67,silver);
-    rod([-.67,.88,.13],[.45,.88,.12],.074,silver);
-  } else {
-    for(let j=0;j<6;j++) box(j*.26-.8,.9,0,.23,.06,.31,[red,ice,amber][j%3]);
-    for(let j=0;j<3;j++) label(['NAMI','404','夜走会'][j],-.52+j*.5,.946,0,.37,.21,'#32184a','#ffeeff',0,-Math.PI/2,'street');
-  }
-  for(const dx of [-.94,.94]) tube(dx,.98,.2,.083,.21,.083,amber);
-  const flag=kit.frame(f.node,-1.49,2.17,1.25,0,true);
-  flag.box(0,-.67,0,.34,1.34,.023,accent);
-  for(let j=0;j<3;j++) flag.box(0,-.84-j*.13,.018,.31,.054,.01,ink,0,0,0,.34);
-  kit.ticks.push(t=>{flag.node.rotation.x=.07*Math.sin(t*2+x);});
-}
-
 export function gathering(kit:Kit) {
-  stall(kit,-10.6,-5.95,'APEX // 01',ice);
-  stall(kit,5.34,-10.53,'REDSHIFT',0xff4e27);
-  stall(kit,-1.08,-12.01,'PIXEL RIOT',0xe666ff);
+  crewStands(kit);
+  supper(kit);
   attendance(kit.low).forEach((g,i)=>guest(kit,g,i));
 }

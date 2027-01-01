@@ -1,3 +1,6 @@
+import {
+  emitFestivalLights, emitSakuragiCanalThreshold, emitSakuragiMarketThreshold, emitShopThreshold, paveSakuragiFrontage,
+} from './sakuragiRoadside';
 import { shop } from './sakuragiDistrict';
 import { CREWS } from '../../car/crews';
 import type { NetworkRoute } from '../../track/NetworkRoute';
@@ -58,6 +61,16 @@ function addTramAvenue(h: Harbour, batches: CityBatches, route: NetworkRoute, lo
       h.box(px, 0.45, 0, 0.78, 0.9, 0.78, P.graniteMid);
       h.box(px, wireY * 0.5 + 0.3, 0, 0.34, wireY + 0.6, 0.34, P.ironDark);
       h.box(px - side * 1.1, wireY - 0.1, 0, 2.4, 0.16, 0.16, P.trussTeal);
+      // Vermilion festival pennants hung on the street side of the tram masts.
+      const flagX = px - side * 0.76;
+      h.box(flagX, 6.07, 0, 1.22, 0.10, 0.12, P.darkTimber);
+      h.box(flagX, 4.84, 0, 0.94, 2.42, 0.07, P.lanternRed);
+      h.box(flagX, 3.83, 0, 0.96, 0.10, 0.085, P.awningCream);
+      // Five-petal plum crest, readable from either approach.
+      for (let k = 0; k < 5; k++) {
+        const a = k * Math.PI * 0.4;
+        h.box(flagX + 0.22 * Math.sin(a), 5.19 + 0.22 * Math.cos(a), 0, 0.19, 0.19, 0.09, P.lanternPaper);
+      }
     }
     // Tramway cantilever mast reaching over the West streetcar track (`x = -13.6 m`)
     h.box(-12.4, wireY - 0.35, 0, 3.6, 0.16, 0.16, P.ironDark);
@@ -101,6 +114,11 @@ function addTramAvenue(h: Harbour, batches: CityBatches, route: NetworkRoute, lo
   const walls = [P.creamPlaster, P.limestoneWarm, P.redBrick, P.creamPlaster] as const;
   const awnings = [P.awningCoral, P.awningTeal, P.terracotta, P.awningCream] as const;
   const step = low ? 26 : 17;
+  const avenue = route.edgeById('s0TramAve');
+  if (avenue) {
+    paveSakuragiFrontage(h, avenue, -1, 16, 193, 4.45);
+    paveSakuragiFrontage(h, avenue, 1, 9, 199, 4.8);
+  }
   let idx = 0;
   for (let z = -176; z <= -34; z += step) {
     if (!isClearOfSakuragiRoads(route, 16.5, 2.0, z, 5.2, 6.0)) continue;
@@ -110,8 +128,9 @@ function addTramAvenue(h: Harbour, batches: CityBatches, route: NetworkRoute, lo
     h.box(0, hBld * 0.5, 0, 7.2, hBld, w, walls[idx % walls.length]);
     h.box(0, hBld + 0.4, 0, 7.8, 0.8, w + 0.4, P.slateRoof);
     h.box(-3.65, 1.9, 0, 0.22, 2.4, w - 2.0, P.warmWindow);
-    h.box(-4.35, 3.85, 0, 1.6, 0.26, w - 0.6, awnings[idx % awnings.length]);
+    h.box(-4.65, 3.79, 0, 1.7, 0.20, w - 2.7, awnings[idx % awnings.length]);
     shop(h,-3.6,-1,w,hBld,idx,low);
+    emitShopThreshold(h, -3.6, -1, w, idx);
     // Low plaster garden wall, narrow stone alley path & rear garden hedge linking homes behind the East shops!
     if (isClearOfSakuragiRoads(route, 24.5, 1.0, z, 2.8, 5.0)) {
       h.box(5.6, 0.06, 0, 3.6, 0.12, w + 1.4, P.cobbleWarm);
@@ -131,6 +150,7 @@ function addOldTownAlley(h: Harbour, route: NetworkRoute, low: boolean): void {
   if (!s1) return;
   const walls = [P.creamPlaster, P.terracotta, P.limestoneWarm] as const;
   const step = low ? 22 : 14;
+  for (const side of [-1, 1] as const) paveSakuragiFrontage(h, s1, side, 10, s1.length - 9, 2.55);
   let idx = 0;
   for (let u = 18; u <= 74; u += step) {
     const f = edgeFrame(s1, u, 0.56, 0.56);
@@ -151,7 +171,9 @@ function addOldTownAlley(h: Harbour, route: NetworkRoute, low: boolean): void {
       h.box(lxSign * bodyLat, hBld + 0.35, 0, depth + 0.6, 0.7, w + 0.4, P.slateRoof);
       h.box(lxSign * (outer + 2.35), 1.85, 0, 0.2, 2.2, w - 1.8, P.warmWindow);
       h.box(lxSign * (outer + 1.65), 3.75, 0, 1.5, 0.24, w - 0.6, idx % 2 === 0 ? P.awningCoral : P.awningTeal);
-      shop(h,lxSign*(outer+2.4),side,w,hBld,idx+7,low);
+      const front = lxSign * (outer + 2.4);
+      shop(h, front, side, w, hBld, idx + 7, low);
+      emitShopThreshold(h, front, side, w, idx);
       idx++;
     }
   }
@@ -334,7 +356,7 @@ function addHeritageLampsAndBollards(
   const specs: readonly [string, number][] = [
     ['s5DrawbridgeJump', low ? 38 : 26],
     ['s6DepotHairpin', low ? 34 : 24],
-    ['s6CanalReturn', low ? 36 : 24],
+    ['s6CanalReturn', 47],
   ];
   for (const [edgeId, step] of specs) {
     const e = route.edgeById(edgeId);
@@ -403,13 +425,16 @@ export function emitSakuragiStreets(
   emitBlossomAvenueTrees(h, route, low, anchors);
   emitPagodaOnWoodedRise(h, batches, low);
   addOldTownAlley(h, route, low);
+  emitFestivalLights(h, batches, route, low);
   addMarketSplitDistrict(h, batches, route, low);
+  emitSakuragiMarketThreshold(h, batches, route);
   emitCanalEmbankmentPromenade(h, batches, route, low, anchors);
   emitKuraStorehouses(h, route, low, anchors);
   addBrickWarehouses(h, route, low);
   emitMainCanalFramingAndSignals(h, batches, route, low, anchors);
   addPlazaDressing(h, route, low);
   addHeritageLampsAndBollards(h, batches, route, low);
+  emitSakuragiCanalThreshold(h, batches, route);
 }
 
 /** Street-parked heritage/tuner cars tucked cleanly across S0 Tram Ave, S3 Warehouses & S6 Depot/Canal bays (12+ cars). */

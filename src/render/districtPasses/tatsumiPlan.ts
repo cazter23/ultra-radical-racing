@@ -54,6 +54,7 @@ export function applyTatsumiDistrictPass(ctx: Ctx): void {
     if (b.cx >= 16) continue;
     if (b.cx < -880 || b.cz < -560 || b.cz > 328) continue;
     if (b.cz > 270 && b.cx > -165) continue;
+    if (footprintTouchesRect(b, { id: 'bay-straight-utility-reservation', minX: -43, maxX: 16, minZ: -312, maxZ: 15 })) continue;
     if (area.suppressRects.some(r => footprintTouchesRect(b, r, 2))) continue;
     if (nearTube(b.cx, b.cz)) continue;
 

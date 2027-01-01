@@ -418,7 +418,7 @@ export function emitFestivalMarketCanopyAndStalls(
   const arcade = route.edgeById('marketArcade');
   if (!arcade) return;
 
-  const step = low ? 16 : 10;
+  const step = low ? 20 : 16;
   const awningCols = [P.awningCoral, P.awningCream, P.awningIndigo, P.awningTeal, P.vermilion] as const;
   const stallBoards = ['STALL_YAKITORI', 'STALL_DANGO', 'STALL_RAMEN', 'STALL_TAIYAKI'] as const;
   let idx = 0;

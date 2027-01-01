@@ -228,23 +228,43 @@ export function emitClimbRockAndCrusherPipes(
     let prevPos: [number, number, number] | null = null;
     for (let u = 8; u <= s2a.length - 6; u += step) {
       const f = edgeFrame(s2a, u, 0.56, 0.56);
-      const lat = f.leftOuter + 3.2; // outer side of right-hand hairpin!
+      const lat = f.leftOuter + 4.55; // outer side of the right-hand hairpin
       const px = f.x - f.rx * lat;
       const pz = f.z - f.rz * lat;
-      if (!isClearOfRouteEnvelope(route, px, f.y + 3.5, pz, 1.4, 7.5)) {
+      if (!isClearOfRouteEnvelope(route, px, f.y + 3.5, pz, 2.25, 7.5)) {
         prevPos = null;
         continue;
       }
       const py = f.y + 5.2;
       const yaw = headingOf(f.tx, f.tz);
       h.at(px, pz, yaw, f.y);
-      // Steel A-frame pipe support bent grounded down below bench edge
-      h.box(0, 2.2, 0, 0.52, 6.2, 0.52, P.steelDark);
-      h.box(0, 5.1, 0, 2.4, 0.34, 0.55, P.rustSteel);
+      // Wide braced conveyor trestles rise from concrete footings below the quarry bench.
+      const dust = 0x876242;
+      h.surface(dust, 0.96, 0.02);
+      h.box(0, -1.15, 0, 3.65, 2.8, 2.45, P.stainedConcrete);
+      h.box(0, 0.21, 0, 3.8, 0.16, 2.52, dust);
+      for (const side of [-1, 1]) {
+        h.box(side * 1.16, -4.8, 0, 0.62, 10.0, 0.75, P.steelDark);
+        h.beam([side * 1.28, 0.18, 0], [side * 0.7, 5.11, 0], 0.52, P.steelDark, 0.72);
+      }
+      h.beam([-1.16, 0.77, 0.44], [0.88, 4.85, 0.44], 0.29, P.rustSteel);
+      h.box(0, 4.93, 0, 2.95, 0.44, 0.75, P.rustDark);
+      // Guarded inspection stage projecting out of the trestle on the visible side.
+      if (u === 8 || Math.round((u - 8) / step) % 2 === 1) {
+        h.box(-0.88, 3.35, 0, 1.95, 0.25, 3.12, P.steelDark);
+        for (const z of [-1.45, 1.45]) {
+          h.box(-1.8, 3.94, z, 0.14, 1.22, 0.14, P.hazardYellow);
+          h.beam([-1.82, 3.27, z], [-0.65, 2.23, z], 0.18, P.steelMid);
+        }
+        h.box(-1.8, 4.48, 0, 0.13, 0.14, 3.05, P.hazardYellow);
+      }
       if (prevPos) {
-        h.at(0, 0, 0);
-        h.beam(prevPos, [px, py, pz], 0.92, P.rustSteel, 0.92);
-        h.beam([prevPos[0], prevPos[1] - 1.15, prevPos[2]], [px, py - 1.15, pz], 0.62, P.steelLight, 0.62);
+        const dx = px - prevPos[0], dz = pz - prevPos[2], dy = py - prevPos[1];
+        const length = Math.hypot(dx, dz);
+        h.at((px + prevPos[0]) / 2, (pz + prevPos[2]) / 2, headingOf(dx, dz), (py + prevPos[1]) / 2);
+        h.horizontalTank(0, 0.17, 0, 1.85, length + 0.45, P.steelDark, Math.PI / 2);
+        h.horizontalTank(0, 0.17, -length * 0.46, 2.04, 0.32, P.rustSteel, Math.PI / 2);
+        h.beam([0, -1.01 - dy / 2, -length / 2], [0, -1.01 + dy / 2, length / 2], 0.6, P.rustDark, 0.78);
       }
       prevPos = [px, py, pz];
     }

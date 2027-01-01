@@ -216,10 +216,46 @@ function addSplitPortalAndRailSiding(h: Harbour, batches: CityBatches, route: Ne
   }
 }
 
+/** A maintenance siding and raised service gates parallel to the live freight line. */
+function addRailTurnout(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+  const turnout = [[104, 5], [106, 17], [110, 28], [112, 44], [112, 67]] as const;
+  for (let i = 0; i + 1 < turnout.length; i++) {
+    const [x, z] = turnout[i], [nx, nz] = turnout[i + 1];
+    const len = Math.hypot(nx - x, nz - z);
+    h.at((x + nx) / 2, (z + nz) / 2, headingOf(nx - x, nz - z));
+    h.box(0, 0.06, 0, 3.05, 0.38, len + 0.6, P.railBallast);
+    for (const rail of [-0.92, 0.92]) h.box(rail, 0.35, 0, 0.13, 0.14, len + 0.16, P.steelLight);
+    for (let localZ = -len / 2 + 1.4; localZ < len / 2; localZ += low ? 4.2 : 2.6) {
+      h.box(0, 0.26, localZ, 2.7, 0.11, 0.28, P.timberDark);
+    }
+  }
+  for (const [x, z] of [[100, 30], [117, 39]] as const) {
+    if (!isClearOfRoadEnvelope(route, x, z, 0, 5.6, 2.5)) continue;
+    h.at(x, z);
+    h.box(0, 0.12, 0, 2.5, 0.28, 3.4, P.concreteMid);
+    h.box(-0.68, 0.9, -0.6, 0.84, 1.55, 1.45, P.cargoCream);
+    h.box(-0.68, 1.74, -0.6, 0.97, 0.18, 1.55, P.cargoCobalt);
+    h.panel(-1.12, 1.22, -0.6, 1.34, 0.58, 'RAIL_SWITCH_03', 0xffffff, -Math.PI * 0.5);
+    h.box(0.48, 1.34, 0, 0.27, 2.68, 0.28, P.steelDark);
+    for (let k = 0; k < 8; k++) {
+      const a = k / 8, b = (k + 1) / 8;
+      h.beam([0.48, 1.17 + 3.3 * a, 2.4 * a], [0.48, 1.17 + 3.3 * b, 2.4 * b],
+        0.16, k % 2 ? P.craneRed : P.shipWhite);
+    }
+    h.box(0.48, 2.73, 0, 0.59, 0.44, 0.28, P.steelDark);
+    for (const lamp of [-0.16, 0.16]) batches.glow.push({
+      x: x + 0.48 + lamp, y: 2.73, z: z - 0.16, yaw: 0, sx: 0.11, sy: 0.12, sz: 0.06,
+      color: glow(P.beaconRed, 1.25),
+    });
+  }
+}
+
 /** Emits sunlit container-stack yards across the Customs apron, East Berth, Mid-Yard, and S5 Container Canyon. */
 function addContainerYards(h: Harbour, route: NetworkRoute, low: boolean): void {
   // 1. East of S0 Customs Straight & North-West S2b interior staging stacks
-  emitContainerBlock(h, route, 34, -84, 0, 3, 3, 3, low, 11);
+  // The gap lines up with the customs gate and clears the view across the apron.
+  emitContainerBlock(h, route, 40, -54, 0, 3, 2, 3, low, 11);
+  emitContainerBlock(h, route, 44, -121, 0, 3, 2, 2, low, 13);
   emitContainerBlock(h, route, -62, -102, 0, 3, 3, 3, low, 17);
   emitContainerBlock(h, route, -95, -182, Math.PI * 0.5, 3, 3, 2, low, 23);
 
@@ -268,11 +304,28 @@ function addDrydockHullFrames(h: Harbour, batches: CityBatches, route: NetworkRo
     h.at(dockX, dockZ, Math.PI * 0.5); // ship aligned East-West along the graving basin
     const dockLen = 68;
     const dockW = 24;
-    // Stepped concrete graving dock walls & catwalk perimeter
-    h.box(0, 0.35, 0, dockW + 5.0, 1.0, dockLen + 6.0, P.concreteMid);
+    // Stepped basin walls with access stairs between the coping and the keel floor.
+    h.box(0, 0.35, 0, dockW + 12.0, 1.0, dockLen + 10.0, P.concreteMid);
     for (const side of [-1, 1]) {
-      h.box(side * (dockW * 0.5 + 1.5), 1.6, 0, 2.6, 2.8, dockLen + 4.0, P.concreteLight);
-      h.box(side * (dockW * 0.5 + 0.4), 3.1, 0, 0.3, 0.35, dockLen + 4.0, P.safetyYellow);
+      h.box(side * 15.4, 0.9, 0, 4.6, 1.85, dockLen + 6.0, P.concreteWet);
+      h.box(side * 14.2, 1.52, 0, 3.8, 1.62, dockLen + 4.0, P.concreteLight);
+      for (const [start, end] of [[-35.5, -24.1], [-21.9, 4.9], [7.1, 35.5]]) {
+        h.box(side * 13.2, 2.03, (start + end) / 2, 2.5, 1.94, end - start, P.concreteMid);
+      }
+      for (const landing of [-23, 6]) {
+        for (let step = 0; step < 8; step++) {
+          const height = (step + 1) * 0.27;
+          h.box(side * (10.2 + step * 0.46), 0.85 + height * 0.5, landing, 0.48, height, 2.1, P.concreteDark);
+        }
+        for (const end of [-1.07, 1.07]) {
+          h.beam([side * 10.0, 1.85, landing + end], [side * 13.6, 4.1, landing + end], 0.085, P.safetyYellow);
+          h.box(side * 13.6, 3.57, landing + end, 0.12, 1.1, 0.12, P.steelDark);
+        }
+      }
+      for (const [z, len] of [[-30, 10], [-8, 23], [21, 27]]) {
+        h.box(side * 13.2, 3.28, z, 0.13, 0.12, len, P.safetyYellow);
+        for (const end of [-1, 1]) h.box(side * 13.2, 3.13, z + end * len * 0.48, 0.14, 0.41, 0.13, P.steelDark);
+      }
     }
     // Concrete keel blocks along dock floor
     for (let kz = -26; kz <= 26; kz += 8) {
@@ -361,6 +414,7 @@ function addDrydockHullFrames(h: Harbour, batches: CityBatches, route: NetworkRo
  */
 export function emitMinatoFreight(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
   addSplitPortalAndRailSiding(h, batches, route, low);
+  addRailTurnout(h, batches, route, low);
   emitMinatoLogistics(h, route, low);
   addContainerYards(h, route, low);
   addDrydockHullFrames(h, batches, route, low);

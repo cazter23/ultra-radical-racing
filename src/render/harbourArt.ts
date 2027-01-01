@@ -46,6 +46,8 @@ export class Harbour {
   private rotation = new THREE.Matrix4();
   private colour = new THREE.Color();
   private point = new THREE.Vector3();
+  private faceNormal = new THREE.Vector3();
+  private faceEdge = new THREE.Vector3();
 
   /** Register a PBR finish for a paint colour used by this builder (e.g. a caller's glass or steel). */
   surface(hex:number,roughness:number,metalness:number) {
@@ -112,6 +114,25 @@ export class Harbour {
     const run = Math.hypot(u-x,t-z);
     this.add(this.cube,(x+u)/2,(y+v)/2,(z+t)/2,Math.hypot(run,v-y),width,depth,c,'',
       Math.atan2(v-y,run),Math.atan2(z-t,u-x));
+  }
+
+  /** A fitted face in the current frame, with the normal determined by its winding. */
+  quad(a: Point, b: Point, c: Point, d: Point, hex: number) {
+    const base = this.vertexCount;
+    const color = this.colour.setHex(hex);
+    const finish = this.finishes.get(hex) ?? MATTE;
+    const ab = this.faceNormal.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const ac = this.faceEdge.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+    ab.cross(ac).transformDirection(this.frame);
+    for (const p of [a, b, c, d]) {
+      this.point.set(...p).applyMatrix4(this.frame);
+      this.positions.push(this.point.x, this.point.y, this.point.z);
+      this.normals.push(ab.x, ab.y, ab.z);
+      this.colours.push(color.r, color.g, color.b);
+      this.pbr.push(...finish);
+      this.uv.push(0.125, 0.9375);
+    }
+    this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 
   parasol(x:number,c:number) {
@@ -604,7 +625,12 @@ function walk(h:Harbour,out:CityBatches,a:WaterfrontArea) {
       const u=12*i+2;
       h.cylinder(u,-1.5,2.7,0.6,3,steel);
       for(let k=0;k<4;k++) h.box(u-2+3*k,0.8,3.3,0.1,1.2,0.1,steel);
-      emitPalmTree(out,x+u*Math.cos(yaw),0.2,z-u*Math.sin(yaw),yaw,1.15+i%3*0.1);
+      // Shinkai's near-road promenade has larger fan shelters and planted seats.
+      // On the first boardwalk keep the marina sightline open between the two palms.
+      if (count <= 2 || i === 1 || i === 7) {
+        emitPalmTree(out,x+u*Math.cos(yaw),0.2,z-u*Math.sin(yaw),yaw,1.15+i%3*0.1);
+      }
+      if (count > 2 && i < 6) continue;
       h.box(u+3,0.72,1,2.6,0.15,0.65,0x995737);
       h.box(u+3,1.12,0.7,2.6,0.48,0.12,0x995737);
       for(const dx of [2,4]) h.box(u+dx,0.55,0.84,0.13,0.7,0.58,steel);

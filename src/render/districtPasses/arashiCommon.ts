@@ -15,10 +15,10 @@ export const ARASHI_PALETTE = {
   basaltCap: 0x6c7385,
   lichenRock: 0x45534a,
   // Weathered hydroelectric concrete & water-stained dam masonry
-  damConcrete: 0xaab0b8,
-  damConcreteMid: 0x868d96,
-  damConcreteDark: 0x5d646e,
-  damStain: 0x464d57,
+  damConcrete: 0xa3afb9,
+  damConcreteMid: 0x7b8d9e,
+  damConcreteDark: 0x536475,
+  damStain: 0x374c56,
   // Industrial spillway steel, suspension cables & relay mast lattice
   steelDark: 0x232c38,
   steelMid: 0x425060,

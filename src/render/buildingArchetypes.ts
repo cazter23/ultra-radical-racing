@@ -620,7 +620,9 @@ export function emitTwinBlade(ctx: BuildingEmitContext) {
   const { out, cx, y0, cz, yaw, tx, tz, nx, nz, w, d, h, tint, hB, hC, frameHex, style, state } = ctx;
   const baseH = h * 0.48;
   const coreH = h * 0.52;
-  out.chamfered.push({ x: cx, y: y0 + baseH / 2, z: cz, yaw, sx: d, sy: baseH, sz: w, color: tint, style });
+  // Slightly inset base width (0.94w -> ±0.47w) so the side wing blade (outer face at 0.50w)
+  // steps cleanly proud of the podium instead of z-fighting on a coplanar side plane.
+  out.chamfered.push({ x: cx, y: y0 + baseH / 2, z: cz, yaw, sx: d, sy: baseH, sz: w * 0.94, color: tint, style });
   out.dark.push({ x: cx, y: y0 + baseH + 0.3, z: cz, yaw, sx: d * 1.03, sy: 0.65, sz: w * 1.03 });
 
   const cw = w * 0.68;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubCanvas } from './canvasStub';
+import { disposeScene } from '../src/render/disposeScene';
 import { RENDER } from '../src/render/renderConfig';
 import { ELEVATION_TRACK } from '../src/track/elevationTrackDef';
 import { JUNCTION_TRACK } from '../src/track/junctionTrackDef';
@@ -216,6 +217,29 @@ describe('C1a-3: buildNetworkCityMesh and presentation dispatch', () => {
       for (const end of openEnds) {
         expect(Math.hypot(p.x - end.x, p.z - end.z)).toBeGreaterThanOrEqual(2.0 - 1e-3);
       }
+    }
+  });
+
+  it.each([
+    ['arashi-dam', 'dam'],
+    ['yotsuba-metro', 'metro'],
+  ] as const)('scopes the %s roadside railing to its circuit', (cityDecorator, barrierTheme) => {
+    const themed = new NetworkRoute({ ...ELEVATION_TRACK, cityDecorator, barrierTheme });
+    const generic = new NetworkRoute({ ...ELEVATION_TRACK, cityDecorator: undefined, barrierTheme });
+    const a = buildNetworkCityMesh(themed);
+    const b = buildNetworkCityMesh(generic);
+    const positions = (g: THREE.Group, name: string) =>
+      (g.getObjectByName(name) as THREE.Mesh).geometry.getAttribute('position').array;
+    try {
+      expect(themed.barriers).toEqual(generic.barriers);
+      expect(positions(a, 'network-kerbs')).toEqual(positions(b, 'network-kerbs'));
+      expect(positions(a, 'network-barriers')).not.toEqual(positions(b, 'network-barriers'));
+      expect(positions(a, 'network-barrier-trim')).not.toEqual(positions(b, 'network-barrier-trim'));
+      const barrierMeshes = (group: THREE.Group) => group.children.filter(m => m.name.startsWith('network-barrier')).map(m => m.name);
+      expect(barrierMeshes(a)).toEqual(barrierMeshes(b));
+    } finally {
+      disposeScene(a);
+      disposeScene(b);
     }
   });
 

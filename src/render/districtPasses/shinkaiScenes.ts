@@ -17,6 +17,7 @@ import {
 import { Harbour } from '../harbourArt';
 import { buildInstancedFoliageMesh, type FoliageInstance } from '../instancedFoliage';
 import { createGardenShrubClusterGeometry, createJapaneseMapleGeometry } from '../instancedTownFoliage';
+import { emitShinkaiRoadside } from './shinkaiRoadside';
 import { RENDER } from '../renderConfig';
 
 const PAL = {
@@ -472,7 +473,7 @@ function addShinkaiUrbanFoliage(
   }
 
   // Clipped urban planter shrubs lining waterfront promenade & downtown street pockets
-  for (const edgeId of ['waterfrontS', 'bayviewReturn', 'shinkaiBlvd'] as const) {
+  for (const edgeId of ['bayviewReturn', 'shinkaiBlvd'] as const) {
     const e = route.edgeById(edgeId);
     if (!e) continue;
     const step = low ? 26 : 16;
@@ -481,7 +482,7 @@ function addShinkaiUrbanFoliage(
       if (f.y > 0.6) continue;
       for (const side of [-1, 1] as const) {
         const outer = side < 0 ? f.leftOuter : f.rightOuter;
-        const lat = side * (outer + 3.8);
+        const lat = side * (outer + 5.3);
         const wx = f.x + f.rx * lat;
         const wz = f.z + f.rz * lat;
         if (inWater(wx, wz)) continue;
@@ -548,6 +549,7 @@ export function emitShinkaiGroundsAndScenes(
 ): void {
   const h = new Harbour();
   emitShinkaiSignatureStructures(h, batches, route, low);
+  emitShinkaiRoadside(h, batches, route, low);
   const structData = h.finish();
   const structMat = new THREE.MeshStandardMaterial({
     vertexColors: true,

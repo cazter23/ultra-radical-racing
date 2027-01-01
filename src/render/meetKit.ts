@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { paintMeetMark, type MeetMark } from './meetLettering';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const ink = 0x101722, steel = 0x556274, silver = 0xc3ccd2, red = 0xc62d30;
@@ -227,16 +228,14 @@ export function meetKit(root: T.Group, low: boolean, finishes?:Map<'machined'|'m
       pen.fillText(text, 0, 0);
       pen.restore();
     }
-    function label(text:string,x:number,y:number,z:number,w:number,h:number,bg='#122134',fg='#ffffff',ry=0,rx=0,style:SignStyle='default') {
-      const aspect = w / Math.max(0.01, h);
-      const aspectKey = Math.round(aspect * 2);
-      const key = `${text}|${bg}|${fg}|${style}|${aspectKey}`;
+    function signPlane(key:string, paint:(u:number,v:number)=>void,
+      x:number,y:number,z:number,w:number,h:number,rx:number,ry:number) {
       const index = slots.get(key) ?? slots.size;
       if (index >= maxSlots) throw new Error('Meet sign atlas full');
       const u = index%4 * 512, v = Math.floor(index/4)*64;
       if (!slots.has(key)) {
         slots.set(key,index);
-        const draw = () => drawSignCell(u, v, text, bg, fg, style, aspect);
+        const draw = () => paint(u,v);
         draw();
         signDraws.push(draw);
       }
@@ -245,12 +244,25 @@ export function meetKit(root: T.Group, low: boolean, finishes?:Map<'machined'|'m
       for(let i=0;i<4;i++) uv.setXY(i,(u+4+504*uv.getX(i))/2048,1-(v+60-56*uv.getY(i))/atlasH);
       labels.push(geo);
     }
+    function label(text:string,x:number,y:number,z:number,w:number,h:number,bg='#122134',fg='#ffffff',ry=0,rx=0,style:SignStyle='default') {
+      const aspect = w / Math.max(0.01, h);
+      const key = `${text}|${bg}|${fg}|${style}|${Math.round(aspect * 2)}`;
+      signPlane(key,(u,v)=>drawSignCell(u,v,text,bg,fg,style,aspect),x,y,z,w,h,rx,ry);
+    }
+    function wordmark(id:MeetMark,x:number,y:number,z:number,w:number,h:number) {
+      signPlane('mark:'+id,(u,v)=>{
+        pen.save();
+        pen.translate(u,v);
+        paintMeetMark(pen,id);
+        pen.restore();
+      },x,y,z,w,h,0,0);
+    }
     function pool(x:number,z:number,w:number,d:number,color=0,y=.014) {
       const g=transformPlane(x,y,z,w,d,-Math.PI/2,0);
       if (!washes.has(color)) washes.set(color,[]);
       washes.get(color)!.push(g);
     }
-    return { node,taper,sculptedHead:solid('head'),wedge:solid('wedge'),box:solid('box'),tube:solid('tube'),ball:solid('ball'),ring:solid('ring'),rod,label,pool };
+    return { node,taper,sculptedHead:solid('head'),wedge:solid('wedge'),box:solid('box'),tube:solid('tube'),ball:solid('ball'),ring:solid('ring'),rod,label,wordmark,pool };
   }
   function merge(parent:T.Group, list:T.BufferGeometry[], mat:T.Material) {
     if(!list.length) return;

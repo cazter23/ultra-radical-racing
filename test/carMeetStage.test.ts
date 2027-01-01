@@ -9,9 +9,28 @@ import { LOOK_PRESETS, type LookPresetId } from '../src/render/lookPresets';
 import { profile, silhouetteFor } from '../src/render/garageDisplays';
 import { attendance } from '../src/render/meetGuests';
 import { lineup } from '../src/render/meetLineup';
+import { CREWS } from '../src/car/crews';
+import { paintMeetMark } from '../src/render/meetLettering';
 import { ROSTER } from '../src/car/cars';
 
 afterEach(()=>vi.unstubAllGlobals());
+
+it('paints six distinct crew wordmarks without requiring downloaded fonts',()=>{
+  const artwork = CREWS.map(crew=>{
+    const strokes: unknown[][] = [];
+    const context = new Proxy({ measureText:()=>({width:230}) }, {
+      get:(target,key:string)=>key==='measureText'?target.measureText:(...args:unknown[])=>{
+        for(const n of args) if(typeof n==='number') expect(Number.isFinite(n)).toBe(true);
+        strokes.push([key,...args]);
+      },
+      set:()=>true,
+    }) as unknown as CanvasRenderingContext2D;
+    paintMeetMark(context,crew.id);
+    expect(strokes.some(([method])=>method==='fillRect')).toBe(true);
+    return JSON.stringify(strokes);
+  });
+  expect(new Set(artwork).size).toBe(CREWS.length);
+});
 
 it('draws finite Bay 07 silhouette profiles for every roster car', () => {
   for (const id of ROSTER) {

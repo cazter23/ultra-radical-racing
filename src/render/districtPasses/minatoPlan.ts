@@ -146,9 +146,8 @@ export function applyMinatoDistrictPass(ctx: Ctx): void {
  */
 export function pruneMinatoProps(ctx: Ctx): void {
   if (!ctx.route.definition.minatoArea) return;
-  ctx.plan.props = ctx.plan.props.filter(p => {
-    if (p.kind === 'chevron' || p.kind === 'signal') return true;
-    if (p.kind === 'shelter' || p.kind === 'palm' || p.kind === 'tree') return false;
-    return true;
-  });
+  // The port kit handles both deck and ground bends. A second set of street
+  // chevrons here faces the opposite way on the terminal hairpin.
+  ctx.plan.props = ctx.plan.props.filter(p =>
+    p.kind !== 'chevron' && p.kind !== 'shelter' && p.kind !== 'palm' && p.kind !== 'tree');
 }

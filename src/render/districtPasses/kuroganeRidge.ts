@@ -1,3 +1,4 @@
+import { emitGalleryRoadside, emitRidgeWindsocks } from './kuroganeRoadside';
 // K2-K4: Sculpted Basalt Mountain Landforms & Retaining Works (S1), Cliff Gallery Cut & Touge
 // Overlook PA (S2), Ridge Expressway Rooftops, Interchange Station, Split Core & J2 Portal (S3),
 // plus supporting ridge slopes behind S4.
@@ -204,17 +205,8 @@ function addGalleryAndOverlookPA(h: Harbour, batches: CityBatches, route: Networ
   const s2 = route.edgeById('s2CliffGallery');
   if (!s2) return;
 
-  // 1. Concrete `norimen` slope-stabilization crib bays along S2 exit cliff face (u = 118..190 m)
-  const cribStep = low ? 20 : 11;
-  for (let u = 120; u <= 188; u += cribStep) {
-    const f = edgeFrame(s2, u, 0.7, 0.7);
-    const yaw = headingOf(f.tx, f.tz);
-    const wx = f.x + f.rx * (f.rightOuter + 2.6);
-    const wz = f.z + f.rz * (f.rightOuter + 2.6);
-    if (isClearOfAllEdges(route, wx, wz, 2.2)) {
-      emitNorimenCribBay(h, wx, f.y, wz, yaw, cribStep + 0.4, 3.8, 1.8, low);
-    }
-  }
+  emitGalleryRoadside(h, s2, low);
+  emitRidgeWindsocks(h, route);
 
   // 4. Recessed S2 gallery ceiling exhaust fan housings at GALLERY_FAN_US (clear above y = f.y + 6.45 m)
   for (const u of GALLERY_FAN_US) {
@@ -667,7 +659,7 @@ function addTougeClimbDressing(h: Harbour, batches: CityBatches, route: NetworkR
   // 3. Scenic cedar/stone bay overlook perches along S2 open bay cliff edge (`u = 132..280`)
   const s2 = route.edgeById('s2CliffGallery');
   if (s2) {
-    for (let u = 132; u <= s2.length - 28; u += low ? 52 : 34) {
+    for (let u = 132; u <= s2.length - 28; u += 96) {
       const f = edgeFrame(s2, u, 0.56, 0.56);
       const yaw = headingOf(f.tx, f.tz);
       const px = f.x - f.rx * (f.leftOuter + 5.8);
@@ -732,13 +724,11 @@ function addTougeClimbDressing(h: Harbour, batches: CityBatches, route: NetworkR
             x: bx - f.rx * side * 0.16, y: f.y + 2.68, z: bz - f.rz * side * 0.16, yaw,
             sx: 0.18, sy: 0.18, sz: 0.18, color: glow(P.amber, RENDER.neonBrightness * 1.15),
           });
-        } else if (!low && Math.floor(u / cStep) % 2 === 0) {
-          // Slim heritage timber village lamp post (no blocky green cylinder!)
+        } else if (edgeId === 's4bChute' && side < 0 && Math.floor(u / cStep) % 2 === 0) {
           h.at(bx, bz, yaw, f.y);
-          h.box(0, 0.32, 0, 0.48, 0.64, 0.48, P.basaltMid);
-          h.cylinder(0, 2.6, 0, 0.16, 4.8, P.cedarDark);
-          h.box(-side * 0.42, 4.7, 0, 0.9, 0.12, 0.12, P.cedarDark);
-          h.box(-side * 0.78, 4.4, 0, 0.32, 0.46, 0.32, P.warmWindow);
+          h.box(0, 0.10, 0, 0.42, 0.25, 0.48, P.basaltMid);
+          h.box(0, 0.83, 0, 0.095, 1.45, 0.095, P.plasterLight);
+          h.box(0, 1.58, 0, 0.102, 0.34, 0.102, P.mirrorOrange);
         }
       }
     }

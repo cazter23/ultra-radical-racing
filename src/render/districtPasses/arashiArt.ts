@@ -127,6 +127,23 @@ function drawArashiTile(c: Pen, label: string): void {
     case 'FLOW_GAUGE':
       drawFlowGauge(c);
       return;
+    case 'RESERVOIR_DATUM':
+      drawTelemetryBoard(c, 'RESERVOIR', '20 M WATERLINE', '#b9dbeb', '#437894');
+      return;
+    case 'RESERVOIR_GAUGE':
+      c.fillStyle = '#254e72';
+      c.fillRect(0, 0, 512, 256);
+      c.fillStyle = '#e3eeea';
+      c.fillRect(29, 10, 21, 236);
+      c.textAlign = 'center';
+      c.font = 'bold 25px monospace';
+      for (let i = 0; i <= 8; i++) {
+        const y = 10 + 29.5 * i;
+        c.fillRect(49, y, i % 2 === 0 ? 128 : 71, 3);
+        if (i % 2 === 0) c.fillText(`${24 - i / 2} M`, 330, y + 6, 196);
+      }
+      c.textAlign = 'start';
+      return;
     case 'TAILRACE_DEPOT':
       paintCircuitPortal(c, { theme: 'hydroUtility', title: 'TAILRACE DEPOT', subtitle: 'ARASHI MAINTENANCE & TURBINE WORKS', accent: '#f2a830' });
       return;
@@ -159,6 +176,10 @@ function drawArashiTile(c: Pen, label: string): void {
       c.fillRect(0, 212, 512, 16);
       return;
     default:
+      if (label.startsWith('INTAKE_')) {
+        drawTelemetryBoard(c, `INTAKE ${label.slice(-2)}`, 'ARASHI HYDRO  •  取水塔', '#b9dbeb', '#437894');
+        return;
+      }
       // Fallback numbered hydro gate plaque (e.g. 'GATE 01'..'GATE 04')
       c.fillStyle = '#1a2330';
       c.fillRect(0, 0, 512, 256);

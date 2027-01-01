@@ -9,7 +9,7 @@ import type { KuroganeFigure } from './kuroganePaddock';
 import { glow } from '../glow';
 import { SceneryLots } from './sceneryLots';
 import { elevations, placePlots } from './districtBuildings';
-import { emitRoadsideStrip, isClearOfRouteEnvelope } from '../roadsideKit';
+import { isClearOfRouteEnvelope } from '../roadsideKit';
 import { headingOf, isClearOfAllEdges, KAZAN_SLAG_CONVEYOR_PATH } from './kazanCommon';
 import { emitHeroFaceShovelExcavator } from './kazanScenes';
 
@@ -562,7 +562,7 @@ function emitKazanRoadsideOverhaul(h: Harbour, b: CityBatches, route: NetworkRou
       b.glow.push(
         {
           x: cx + f.rx * (-side * (w * 0.14)), y: f.y + 2.6, z: cz + f.rz * (-side * (w * 0.14)),
-          yaw, sx: w * 0.34, sy: 1.15, sz: d * 0.68, color: glow(0xff6b14, 2.05),
+          yaw, sx: w * 0.34, sy: 0.66, sz: d * 0.68, color: glow(0xff6b14, 1.24),
         },
         {
           x: cx + f.rx * (-side * (w * 0.42)), y: f.y + height - 2.3, z: cz + f.rz * (-side * (w * 0.42)),
@@ -588,7 +588,7 @@ function emitKazanRoadsideOverhaul(h: Harbour, b: CityBatches, route: NetworkRou
       b.glow.push(
         {
           x: cx + f.rx * (side * w * 0.26) + f.tx * (d * 0.32), y: f.y + flareH + 1.1, z: cz + f.rz * (side * w * 0.26) + f.tz * (d * 0.32),
-          yaw, sx: 1.65, sy: 2.2, sz: 1.65, color: glow(0xff6210, 2.45),
+          yaw, sx: 1.25, sy: 1.55, sz: 1.25, color: glow(0xff6210, 1.65),
         },
         {
           x: cx + f.rx * (-side * (stoveR + 0.3)), y: f.y + stoveH * 0.62, z: cz + f.rz * (-side * (stoveR + 0.3)),
@@ -666,38 +666,14 @@ function emitKazanRoadsideOverhaul(h: Harbour, b: CityBatches, route: NetworkRou
     }
   };
 
-  // 0. S0 Foundry Straight (outside the z = -124..-206 Furnace Hall!), S1 Quarry Climb & S2a Crusher Hairpin
-  const s0 = route.edgeById('s0FoundryStraight');
-  if (s0) {
-    emitRoadsideStrip(h, b, { route, edge: s0, fromU: 14, toU: 112, side: -1, theme: 'industrial', low, spacing: low ? 28 : 20, seed: 71 });
-    emitRoadsideStrip(h, b, { route, edge: s0, fromU: 14, toU: 112, side: 1, theme: 'industrial', low, spacing: low ? 28 : 20, seed: 72 });
-    emitRoadsideStrip(h, b, { route, edge: s0, fromU: 214, toU: s0.length - 14, side: -1, theme: 'industrial', low, spacing: 22, seed: 71 });
-    emitRoadsideStrip(h, b, { route, edge: s0, fromU: 214, toU: s0.length - 14, side: 1, theme: 'industrial', low, spacing: 22, seed: 72 });
-  }
-  for (const [edgeId, seedBase] of [
-    ['s1QuarryClimb', 73],
-    ['s2aCrusherHairpin', 75],
-  ] as const) {
-    const e = route.edgeById(edgeId);
-    if (!e) continue;
-    emitRoadsideStrip(h, b, { route, edge: e, fromU: 14, toU: e.length - 14, side: -1, theme: 'industrial', low, spacing: low ? 28 : 20, seed: seedBase });
-    emitRoadsideStrip(h, b, { route, edge: e, fromU: 14, toU: e.length - 14, side: 1, theme: 'industrial', low, spacing: low ? 28 : 20, seed: seedBase + 1 });
-  }
+  // Mill housing gives way to exposed crusher workings on the climb.
   placeIndustrialLandmark('s1QuarryClimb', 58, 1, 2.6, 11.0, 16.0, 9.4, 'rollingMill', 'ROLLING_MILL_04', 0xff7b24);
   placeIndustrialLandmark('s2aCrusherHairpin', 44, 1, 2.6, 11.0, 16.0, 9.0, 'railOreYard', 'ORE CRUSHER', 0xffba38);
 
-  // 1. S5 Pit Hairpin: keep outer side focused on close fractured basalt crags & inner side on Sump Pump station!
-  const s5 = route.edgeById('s5PitHairpin');
-  if (s5) {
-    emitRoadsideStrip(h, b, { route, edge: s5, fromU: 8, toU: s5.length - 8, side: -1, theme: 'industrial', low, spacing: 22, seed: 81 });
-    placeIndustrialLandmark('s5PitHairpin', 34, -1, 2.5, 10.0, 14.0, 8.8, 'controlTower', 'SUMP_PUMP_STATION', 0xff9428);
-  }
+  placeIndustrialLandmark('s5PitHairpin', 34, -1, 2.5, 10.0, 14.0, 8.8, 'controlTower', 'SUMP_PUMP_STATION', 0xff9428);
 
-  // 2. S2b Viaduct Climb: overhead hot-blast pipe bridges + 4 distinct steelworks cathedral halls
-  const s2b = route.edgeById('s2bViaductClimb');
-  if (s2b) {
-    emitRoadsideStrip(h, b, { route, edge: s2b, fromU: 14, toU: s2b.length - 14, side: -1, theme: 'industrial', low, spacing: low ? 26 : 18, overheadPipes: true, seed: 83 });
-    emitRoadsideStrip(h, b, { route, edge: s2b, fromU: 14, toU: s2b.length - 14, side: 1, theme: 'industrial', low, spacing: low ? 26 : 18, seed: 84 });
+  // The transfer line and four distinct plant silhouettes frame the high viaduct.
+  if (route.edgeById('s2bViaductClimb')) {
     placeIndustrialLandmark('s2bViaductClimb', 72, -1, 2.6, 11.0, 18.0, 9.6, 'rollingMill', 'ROLLING_MILL_04', 0xff7b24);
     placeIndustrialLandmark('s2bViaductClimb', 178, 1, 2.6, 11.0, 18.0, 9.4, 'cowperStoves', 'SINTER_BAY', 0xffaa38);
     placeIndustrialLandmark('s2bViaductClimb', 284, -1, 2.6, 10.5, 16.0, 9.0, 'controlTower', 'FOUNDRY_GATE_S2', 0x38e4ff);
@@ -713,8 +689,6 @@ function emitKazanRoadsideOverhaul(h: Harbour, b: CityBatches, route: NetworkRou
   ] as const) {
     const e = route.edgeById(edgeId);
     if (!e) continue;
-    emitRoadsideStrip(h, b, { route, edge: e, fromU: 6, toU: e.length - 6, side: -1, theme: 'industrial', low, spacing: 16, seed: 85 });
-    emitRoadsideStrip(h, b, { route, edge: e, fromU: 6, toU: e.length - 6, side: 1, theme: 'industrial', low, spacing: 16, seed: 86 });
     placeIndustrialLandmark(edgeId, e.length * 0.5, 1, 2.5, 9.5, 12.5, 8.6, kindA, label, col);
     placeIndustrialLandmark(edgeId, e.length * 0.5, -1, 2.5, 9.5, 12.5, 8.6, kindB, label, col);
   }
@@ -726,14 +700,10 @@ function emitKazanRoadsideOverhaul(h: Harbour, b: CityBatches, route: NetworkRou
     const tunStart = tDef ? tDef.startU : 107;
     const tunEnd = tDef ? tDef.endU : 297;
     if (tunStart > 22) {
-      emitRoadsideStrip(h, b, { route, edge: slag, fromU: 8, toU: tunStart - 10, side: -1, theme: 'industrial', low, spacing: 16, seed: 91 });
-      emitRoadsideStrip(h, b, { route, edge: slag, fromU: 8, toU: tunStart - 10, side: 1, theme: 'industrial', low, spacing: 16, seed: 92 });
       placeIndustrialLandmark('slagTunnel', Math.round(tunStart * 0.52), 1, 2.6, 10.5, 16.0, 9.4, 'cowperStoves', 'SLAG TUNNEL', 0xff6b1c);
       placeIndustrialLandmark('slagTunnel', Math.round(tunStart * 0.62), -1, 2.6, 10.5, 16.0, 9.4, 'rollingMill', 'TAP_FLOOR_01', 0xff8a24);
     }
     if (slag.length - tunEnd > 22) {
-      emitRoadsideStrip(h, b, { route, edge: slag, fromU: tunEnd + 10, toU: slag.length - 8, side: -1, theme: 'industrial', low, spacing: 16, seed: 93 });
-      emitRoadsideStrip(h, b, { route, edge: slag, fromU: tunEnd + 10, toU: slag.length - 8, side: 1, theme: 'industrial', low, spacing: 16, seed: 94 });
       placeIndustrialLandmark('slagTunnel', Math.round((tunEnd + slag.length) * 0.5), 1, 2.6, 10.5, 16.0, 9.2, 'controlTower', 'SMELTER_CTRL', 0xff9a38);
       placeIndustrialLandmark('slagTunnel', Math.round((tunEnd + slag.length) * 0.5), -1, 2.6, 10.5, 16.0, 9.2, 'sphericalGasHolder', 'REFRACTORY_ZONE', 0x38e4ff);
     }
@@ -741,39 +711,29 @@ function emitKazanRoadsideOverhaul(h: Harbour, b: CityBatches, route: NetworkRou
 
   const cj = route.edgeById('conveyorJump');
   if (cj) {
-    emitRoadsideStrip(h, b, { route, edge: cj, fromU: 12, toU: cj.length - 10, side: -1, theme: 'industrial', low, spacing: low ? 24 : 16, overheadPipes: true, seed: 87 });
-    emitRoadsideStrip(h, b, { route, edge: cj, fromU: 12, toU: cj.length - 10, side: 1, theme: 'industrial', low, spacing: low ? 24 : 16, seed: 88 });
-    placeIndustrialLandmark('conveyorJump', 84, -1, 2.6, 10.5, 16.0, 9.2, 'rollingMill', 'MOLTEN_CAUTION', 0xff6a1a);
-    placeIndustrialLandmark('conveyorJump', 214, 1, 2.6, 10.5, 16.0, 9.0, 'cowperStoves', 'SLAG_CANAL_HEAT', 0xff8024);
+    placeIndustrialLandmark('conveyorJump', 240, 1, 4.5, 10.5, 16.0, 8.2, 'cowperStoves', 'SLAG_CANAL_HEAT', 0xc87336);
     placeIndustrialLandmark('conveyorJump', 318, -1, 2.6, 10.0, 16.0, 8.8, 'controlTower', 'CONVEYOR_07', 0x38e4ff);
     placeIndustrialLandmark('conveyorJump', 364, 1, 2.6, 10.0, 15.0, 8.8, 'railOreYard', 'CRANE_MAX_80T', 0xffba38);
   }
 
-  // 4. S4 Quarry Plunge (keep left pit-side wide open so the mill disappears behind the rim!) & S6 Pit Exit Return
-  const s4 = route.edgeById('s4QuarryPlunge');
-  if (s4) {
-    emitRoadsideStrip(h, b, { route, edge: s4, fromU: 14, toU: s4.length - 14, side: 1, theme: 'industrial', low, spacing: 26, seed: 90 });
-  }
-  const s6 = route.edgeById('s6PitExitReturn');
-  if (s6) {
-    emitRoadsideStrip(h, b, { route, edge: s6, fromU: 16, toU: s6.length - 16, side: -1, theme: 'industrial', low, spacing: low ? 28 : 20, overheadPipes: true, seed: 95 });
-    emitRoadsideStrip(h, b, { route, edge: s6, fromU: 16, toU: s6.length - 16, side: 1, theme: 'industrial', low, spacing: low ? 28 : 20, seed: 96 });
-    placeIndustrialLandmark('s6PitExitReturn', 110, 1, 2.8, 11.5, 18.0, 9.6, 'rollingMill', 'KAZAN STEEL', 0xff6b14);
+  // Keep the pit open as far as the upper return, where the mill machinery reappears.
+  if (route.edgeById('s6PitExitReturn')) {
     placeIndustrialLandmark('s6PitExitReturn', 225, -1, 2.8, 11.5, 18.0, 9.6, 'cowperStoves', 'SINTER_BAY', 0xff9428);
     placeIndustrialLandmark('s6PitExitReturn', 340, 1, 2.8, 11.0, 18.0, 9.4, 'sphericalGasHolder', 'FOUNDRY_GATE_S2', 0x38e4ff);
     placeIndustrialLandmark('s6PitExitReturn', 460, -1, 2.8, 12.0, 20.0, 9.4, 'railOreYard', 'STEEL_COIL_YARD', 0xff9a38);
   }
 
   // 5. High-mast warm sodium dusk stadium floodlight towers (skipped inside the z=-124..-206 Furnace Hall!)
-  const mastStep = low ? 48 : 30;
+  const mastStep = low ? 58 : 44;
   for (const edgeId of ['s0FoundryStraight', 's1QuarryClimb', 's2aCrusherHairpin', 's4QuarryPlunge', 's5PitHairpin', 's6PitExitReturn'] as const) {
     const e = route.edgeById(edgeId);
     if (!e) continue;
     for (let u = 18; u <= e.length - 14; u += mastStep) {
-      if (edgeId === 's0FoundryStraight' && u >= 116 && u <= 214) continue;
+      if (edgeId === 's0FoundryStraight' && u >= 58 && u <= 213) continue;
       const f = edgeFrame(e, u, 0.56, 0.56);
       const yaw = headingOf(f.tx, f.tz);
-      for (const side of [-1, 1] as const) {
+      const sides = edgeId === 's4QuarryPlunge' || edgeId === 's5PitHairpin' ? [1] : [-1, 1];
+      for (const side of sides) {
         const outer = side < 0 ? f.leftOuter : f.rightOuter;
         const mx = f.x + f.rx * side * (outer + 2.6);
         const mz = f.z + f.rz * side * (outer + 2.6);
@@ -805,7 +765,7 @@ export function kazanYardCars(route: NetworkRoute): DisplayCar[] {
   const extraAnchors: readonly [string, number, -1 | 1][] = [
     ['s0FoundryStraight', 80, 1],
     ['s0FoundryStraight', 98, 1],
-    ['s0FoundryStraight', 116, 1],
+    ['s0FoundryStraight', 44, 1],
     ['s1QuarryClimb', 68, 1],
     ['s1QuarryClimb', 86, 1],
     ['s6PitExitReturn', 440, -1],
@@ -864,6 +824,8 @@ export function kazanSpectators(route: NetworkRoute, low: boolean): KuroganeFigu
     if (!e) continue;
     for (let k = 0; k < count; k++) {
       const u = u0 + ((u1 - u0) * k) / Math.max(1, count - 1);
+      // Keep the viewing line off the hearth plinths, staging cars and pipe piers.
+      if (edgeId === 's0FoundryStraight' && [69, 80, 92, 98, 114].some(z => Math.abs(u - z) < 4)) continue;
       const f = edgeFrame(e, Math.min(e.length - 4, u), 0.56, 0.56);
       const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 2.2 + (k % 2) * 0.9);
       const x = f.x + f.rx * lat;

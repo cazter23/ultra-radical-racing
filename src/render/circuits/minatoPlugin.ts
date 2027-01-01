@@ -7,6 +7,9 @@ export const minatoArtPlugin: CircuitArtPlugin = {
   id: 'minato-interchange',
   skipGenericBroadcastSpire: true,
   reserve: reserveMinato,
+  filterDecor(decorPlan) {
+    decorPlan.props = decorPlan.props.filter(p => p.kind === 'floodlight' || (p.kind === 'utility' && p.y0 < 2));
+  },
   emitKit: emitMinatoKit,
   createMotionRig: createMinatoMotionRig,
   parkedCars: minatoCustomsCars,

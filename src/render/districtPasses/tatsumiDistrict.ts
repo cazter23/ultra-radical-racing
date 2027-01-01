@@ -5,14 +5,13 @@ import type { Harbour } from '../harbourArt';
 import type { CityBatches } from '../cityKit';
 import type { DisplayCar } from '../meetCars';
 import type { KuroganeFigure } from './kuroganePaddock';
-import { edgeFrame } from '../cityPlanning';
 import { glow } from '../glow';
-import { emitRoadsideStrip, isClearOfRouteEnvelope } from '../roadsideKit';
+import { emitRoadsideStrip } from '../roadsideKit';
 import { BrandAllocator } from './brandRoster';
 import { SceneryLots } from './sceneryLots';
 import { block, elevations, placePlots, plotSeed, visitor } from './districtBuildings';
 import { emitAuthoredBlock, type BuildingMassingArchetype } from './storefrontKit';
-import { headingOf, isClearOfTatsumiRoads, tatsumiPaDeckAnchor } from './tatsumiCommon';
+import { isClearOfTatsumiRoads, tatsumiPaDeckAnchor } from './tatsumiCommon';
 
 const steel=0x415365, rust=0xc84b2a, white=0xe1e4e0;
 
@@ -80,14 +79,6 @@ function serviceHall(h:Harbour,w:number,d:number,seed:number) {
 function parkingArea(h:Harbour,route:NetworkRoute,_low:boolean) {
   const pa=tatsumiPaDeckAnchor(route);
   h.at(pa.x,pa.z,pa.yaw);
-  for (let i=-15;i<=15;i+=3) h.box(0.75,2.25,i,0.22,4.5,0.18,steel);
-  for (const z of [-20,20]) {
-    for (const s of [-1,1]) {
-      h.box(0,1.25,z+s*0.75,1.1,2.3,1.35,s===1 ? rust : 0x24589b);
-      h.box(-0.57,1.68,z+s*0.75,0.07,0.9,1.18,0xc5f2f4);
-      h.box(-0.57,0.62,z+s*0.75,0.08,0.3,0.8,steel);
-    }
-  }
   // Fuel canopy at the end of the parking deck.
   h.box(-3.6,4.55,-23.5,7,0.55,5.8,white);
   h.box(-3.6,4.84,-23.5,7.1,0.3,5.9,rust);
@@ -96,7 +87,9 @@ function parkingArea(h:Harbour,route:NetworkRoute,_low:boolean) {
     h.box(x,1.05,-23.5,1.15,1.95,1.3,white);
     h.box(x,1.45,-23.5,1.2,0.54,1.32,steel);
   }
-  for (let z=-21;z<=21;z+=6) h.box(-4,0.12,z,5.6,0.03,0.14,white,Math.PI*0.14);
+  for (const x of [-8.8, -3.6]) {
+    for (let z = -20; z <= 16; z += 5.6) h.box(x, 0.12, z, 4.2, 0.03, 0.11, white, Math.PI * 0.1);
+  }
 }
 
 // Finger piers along the starting straight and return. The nearest live
@@ -388,6 +381,8 @@ export function emitTatsumiDistrict(
   placePlots(lots, [-960, -600, -1, 332], [[30, 24, 42, 35, 205], [16, 12, 23, 20, 100], [9, 8, 11, 11, 48]], (x, z, w, d, dist, seed, frontMask) => {
     // Keep the South-East bend of S6 open toward the Offshore Airport Island & descending aircraft
     if (z > 272 && x > -165) return false;
+    // The carriageway looks down a utility reservation before the city's first frontage.
+    if (x + w / 2 > -43 && z - d / 2 < 15 && z + d / 2 > -312) return false;
     const close = !low && dist < 74;
     if (z < 10 && x < -92 && x > -525 && z > -260 && seed % 4 !== 0) {
       h.at(x, z);
@@ -429,84 +424,28 @@ export function emitTatsumiDistrict(
   });
 }
 
-/** Iconic Tatsumi PA golden-hour JDM car meet + bayside promenade parked cars (16+ vehicles). */
+/** Two rows of parked cars inside the Tatsumi PA court. */
 export function tatsumiPaCars(route: NetworkRoute): DisplayCar[] {
   const pa = tatsumiPaDeckAnchor(route);
   const [apex, redshift, pixel] = CREWS;
-  const models = ['arcade-coupe', 'bay-muscle', 'kanjo-hatch', 'solstice-gt', 'sirocco-gt', 'helios-lt'] as const;
   const crews = [apex, redshift, pixel] as const;
+  const models = ['arcade-coupe', 'bay-muscle', 'kanjo-hatch', 'solstice-gt', 'sirocco-gt', 'helios-lt'] as const;
   const cars: DisplayCar[] = [];
-  const cs = Math.cos(pa.yaw);
-  const sn = Math.sin(pa.yaw);
-
-  // Double-row JDM meet parked across Tatsumi PA deck bays (up to 12 cars)
-  for (let i = 0; i < 8; i++) {
-    const lz = -21 + i * 5.8;
-    const lx = -4.2;
-    const wx = pa.x + lx * cs + lz * sn;
-    const wz = pa.z - lx * sn + lz * cs;
-    if (!isClearOfTatsumiRoads(route, wx, 0.2, wz, 2.2)) continue;
-    cars.push({
-      x: wx,
-      y: 0.14,
-      z: wz,
-      yaw: pa.yaw + Math.PI * 0.5 + 0.35,
-      crew: crews[i % crews.length],
-      modelId: models[i % models.length],
-      wing: i % 2 === 0 ? 'gt' : 'ducktail',
-      groupKey: 'tatsumi-pa',
-    });
+  for (const [row, x] of [-3.45, -8.48].entries()) {
+    for (let i = 0; i < 7; i++) {
+      const z = -17.7 + i * 5.45 - row * 0.85;
+      const wx = pa.x - pa.rx * x + pa.tx * z;
+      const wz = pa.z - pa.rz * x + pa.tz * z;
+      if (!isClearOfTatsumiRoads(route, wx, 0.2, wz, 2.2)) continue;
+      cars.push({
+        x: wx, y: 0.14, z: wz, yaw: pa.yaw + Math.PI * 0.5 + (row ? -0.24 : 0.28),
+        crew: crews[(i + row) % crews.length],
+        modelId: models[(i + row * 2) % models.length],
+        wing: i % 2 === 0 ? 'gt' : 'ducktail',
+        groupKey: row ? 'tatsumi-pa-outer' : 'tatsumi-pa',
+      });
+    }
   }
-  for (let i = 0; i < 4; i++) {
-    const lz = -14 + i * 8.5;
-    const lx = -10.8;
-    const wx = pa.x + lx * cs + lz * sn;
-    const wz = pa.z - lx * sn + lz * cs;
-    if (!isClearOfTatsumiRoads(route, wx, 0.2, wz, 2.2)) continue;
-    cars.push({
-      x: wx,
-      y: 0.14,
-      z: wz,
-      yaw: pa.yaw + Math.PI * 0.5 - 0.28,
-      crew: crews[(i + 1) % crews.length],
-      modelId: models[(i + 2) % models.length],
-      wing: 'gt',
-      groupKey: 'tatsumi-pa-outer',
-    });
-  }
-
-  // Waterfront street-meet cars lining S0 Bay Straight & S6 Wangan Return west promenade aprons
-  const promenadeAnchors: readonly [string, number, -1 | 1][] = [
-    ['s0BayStraight', 64, -1],
-    ['s0BayStraight', 82, -1],
-    ['s0BayStraight', 100, -1],
-    ['s0BayStraight', 118, -1],
-    ['s6WanganReturn', 110, -1],
-    ['s6WanganReturn', 128, -1],
-    ['s6WanganReturn', 260, -1],
-    ['s6WanganReturn', 278, -1],
-  ];
-  promenadeAnchors.forEach(([edgeId, u, side], i) => {
-    const e = route.edgeById(edgeId);
-    if (!e) return;
-    const f = edgeFrame(e, Math.min(e.length - 8, u), 0.56, 0.56);
-    if (f.y > 1.0) return;
-    const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 3.4);
-    const wx = f.x + f.rx * lat;
-    const wz = f.z + f.rz * lat;
-    if (!isClearOfRouteEnvelope(route, wx, 0.4, wz, 2.0, 5.0)) return;
-    cars.push({
-      x: wx,
-      y: 0.12,
-      z: wz,
-      yaw: headingOf(f.tx, f.tz) + 0.35,
-      crew: crews[(i + 2) % crews.length],
-      modelId: models[(i + 1) % models.length],
-      wing: i % 2 === 0 ? 'gt' : 'ducktail',
-      groupKey: `tatsumi-bay-${i % 2}`,
-    });
-  });
-
   return cars;
 }
 
@@ -527,54 +466,26 @@ function isClearOfParkedCars(x: number, z: number, cars: readonly DisplayCar[]):
   return true;
 }
 
-/** Spectators gathered along the Tatsumi PA car meet & S0/S6 bayside promenade (empty on gfx=low). */
+/** Spectators gather beneath the PA pavilion and at both ends of the parking rows. */
 export function tatsumiSpectators(route: NetworkRoute, low: boolean): KuroganeFigure[] {
   if (low) return [];
   const cars = tatsumiPaCars(route);
   const pa = tatsumiPaDeckAnchor(route);
   const poses: KuroganeFigure['pose'][] = ['stand', 'cheer', 'film', 'lean', 'point'];
   const list: KuroganeFigure[] = [];
-  const cs = Math.cos(pa.yaw);
-  const sn = Math.sin(pa.yaw);
-  for (let i = 0; i < 24; i++) {
-    const lz = -22 + i * 1.95;
-    const lx = -1.0 - (i % 3) * 0.55;
-    const wx = pa.x + lx * cs + lz * sn;
-    const wz = pa.z - lx * sn + lz * cs;
-    if (!isClearOfTatsumiRoads(route, wx, 0.2, wz, 1.8)) continue;
-    if (!isClearOfParkedCars(wx, wz, cars)) continue;
-    list.push({
-      x: wx,
-      y: 0.16,
-      z: wz,
-      yaw: pa.yaw - Math.PI * 0.5 + ((i % 3) - 1) * 0.22,
-      pose: poses[i % poses.length],
-    });
-  }
-  const bayClusters: readonly [string, number, number, -1 | 1, number][] = [
-    ['s0BayStraight', 48, 146, -1, 16],
-    ['s6WanganReturn', 92, 168, -1, 12],
-    ['s6WanganReturn', 240, 310, -1, 12],
-  ];
-  let idx = 0;
-  for (const [edgeId, u0, u1, side, count] of bayClusters) {
-    const e = route.edgeById(edgeId);
-    if (!e) continue;
-    for (let k = 0; k < count; k++) {
-      const u = u0 + ((u1 - u0) * k) / Math.max(1, count - 1);
-      const f = edgeFrame(e, Math.min(e.length - 4, u), 0.56, 0.56);
-      if (f.y > 1.0) continue;
-      const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 2.1 + (k % 2) * 0.55);
-      const wx = f.x + f.rx * lat;
-      const wz = f.z + f.rz * lat;
-      if (!isClearOfRouteEnvelope(route, wx, 0.4, wz, 1.4, 4.0)) continue;
-      if (!isClearOfParkedCars(wx, wz, cars)) continue;
+  const clusters = [
+    [0.08, -17.2, 0.81, 17], [0.44, -1.65, 0.90, 20], [-1.05, 20.5, 0.68, 8], [-1.46, -25.8, 0.66, 7],
+  ] as const;
+  for (const [x, start, step, count] of clusters) {
+    for (let i = 0; i < count; i++) {
+      const z = start + (x < -1 ? (i % 3) * step : i * step);
+      const lx = x - (x < -1 ? Math.floor(i / 3) * 0.72 : (i % 2) * 0.3);
+      const wx = pa.x - pa.rx * lx + pa.tx * z;
+      const wz = pa.z - pa.rz * lx + pa.tz * z;
+      if (!isClearOfTatsumiRoads(route, wx, 0.2, wz, 1.8) || !isClearOfParkedCars(wx, wz, cars)) continue;
       list.push({
-        x: wx,
-        y: 0.14,
-        z: wz,
-        yaw: headingOf(f.tx, f.tz) + (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5),
-        pose: poses[idx++ % poses.length],
+        x: wx, y: 0.16, z: wz, yaw: pa.yaw - Math.PI * 0.5 + ((i % 3) - 1) * 0.22,
+        pose: poses[i % poses.length],
       });
     }
   }

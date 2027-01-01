@@ -12,7 +12,8 @@ import type { Harbour } from '../harbourArt';
 import type { DisplayCar } from '../meetCars';
 import type { KuroganeFigure } from './kuroganePaddock';
 import { RENDER } from '../renderConfig';
-import { emitRoadsideStrip, isClearOfRouteEnvelope } from '../roadsideKit';
+import { isClearOfRouteEnvelope } from '../roadsideKit';
+import { minatoBayNumber } from './minatoRoadside';
 import {
   CARGO_COLORS,
   headingOf,
@@ -25,7 +26,7 @@ import {
 } from './minatoCommon';
 
 /** Emits S0 Customs Inspection Bays (West of S0) & Start/Finish Freight Portal ahead of startS = 10. */
-function addCustomsStraightAndPortal(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+function addCustomsStraightAndPortal(h: Harbour, batches: CityBatches, route: NetworkRoute): void {
   const s0 = route.edgeById('s0CustomsStraight');
   if (!s0) return;
 
@@ -89,10 +90,11 @@ function addCustomsStraightAndPortal(h: Harbour, batches: CityBatches, route: Ne
       h.box(6, 3.22, z, 2.83, 0.24, 2.94, P.cargoCobalt);
     }
     // Corrugated loading bay shutters & crisp CUSTOMS_BAY header signage facing East (+X toward S0)
-    const bayStep = low ? 18 : 12;
-    for (let bz = -15; bz <= 15; bz += bayStep) {
+    for (const [index, bz] of [-15, -5, 5, 15].entries()) {
       h.panel(3.56, 2.55, bz, 6.2, 4.7, 'SHUTTER_PORT', 0xffffff, Math.PI * 0.5);
       h.box(3.7, 5.1, bz, 0.5, 0.25, 6.6, P.steelDark);
+      minatoBayNumber(h, 4.03, 5.82, bz, index + 1, 1);
+      for (const offset of [-3.3, 3.3]) h.box(7.7, 0.302, bz + offset, 6.9, 0.03, 0.12, P.shipWhite);
     }
     h.box(3.7, 7.2, 0, 0.35, 2.35, 14.4, P.steelDark);
     h.panel(3.92, 7.2, 0, 13.8, 2.15, 'CUSTOMS_BAY', 0xffffff, Math.PI * 0.5);
@@ -289,7 +291,7 @@ function addInterchangeInfield(h: Harbour, batches: CityBatches, route: NetworkR
     [-58, -148, 0],
     [52, -162, 0],
     [-68, -22, 0],
-    [48, -112, 0],
+    [48, -88, 0],
     [-52, 54, Math.PI * 0.5],
     [-112, -24, 0],
   ];
@@ -297,6 +299,7 @@ function addInterchangeInfield(h: Harbour, batches: CityBatches, route: NetworkR
     const [yx, yz, yyaw] = rtgYards[yi];
     if (!clearPad(yx, yz, 13, 18, 12.2)) continue;
     h.at(yx, yz, yyaw);
+    const customs = yx === 48 && yz === -88;
     // Asphalt yard pad & safety-yellow bay stripes
     h.box(0, -0.02, 0, 22.0, 0.28, 32.0, P.concreteDark);
     for (const sx of [-9.6, 9.6]) h.box(sx, 0.14, 0, 0.32, 0.06, 30.0, P.safetyYellow);
@@ -304,6 +307,7 @@ function addInterchangeInfield(h: Harbour, batches: CityBatches, route: NetworkR
     // Two rows of 1–2 tier ISO containers (kept low <= 5.6 m so they stay well under elevated decks)
     for (let r = -1; r <= 1; r++) {
       for (const cz of [-7.2, 7.2]) {
+        if (customs && cz > 0) continue;
         const tiers = 1 + (minatoHash(yx + r * 9, yz + cz, yi) > 0.42 ? 1 : 0);
         for (let t = 0; t < tiers; t++) {
           const col = CARGO_COLORS[(yi * 3 + (r + 1) * 2 + t + (cz > 0 ? 1 : 0)) % CARGO_COLORS.length];
@@ -312,17 +316,18 @@ function addInterchangeInfield(h: Harbour, batches: CityBatches, route: NetworkR
       }
     }
     // Iconic rubber-tyred gantry (RTG) straddle crane spanning the container stacks
-    if (!low || yi % 2 === 0) {
+    if (!low || yi % 2 === 0 || customs) {
       const gz = yi % 2 === 0 ? -4.5 : 4.5;
       const rtgH = 10.6;
+      const cranePaint = customs ? P.craneRed : P.craneOrange;
       for (const side of [-1, 1]) {
         h.box(side * 7.8, 0.75, gz, 1.1, 1.4, 5.4, P.steelDark);
-        h.box(side * 7.6, rtgH * 0.5 + 0.5, gz - 1.8, 0.65, rtgH, 0.65, P.craneOrange);
-        h.box(side * 7.6, rtgH * 0.5 + 0.5, gz + 1.8, 0.65, rtgH, 0.65, P.craneOrange);
-        h.box(side * 7.6, rtgH + 0.5, gz, 0.78, 0.85, 4.6, P.craneOrange);
+        h.box(side * 7.6, rtgH * 0.5 + 0.5, gz - 1.8, 0.65, rtgH, 0.65, cranePaint);
+        h.box(side * 7.6, rtgH * 0.5 + 0.5, gz + 1.8, 0.65, rtgH, 0.65, cranePaint);
+        h.box(side * 7.6, rtgH + 0.5, gz, 0.78, 0.85, 4.6, cranePaint);
       }
-      h.box(0, rtgH + 0.5, gz - 1.5, 16.4, 0.95, 0.68, P.craneOrange);
-      h.box(0, rtgH + 0.5, gz + 1.5, 16.4, 0.95, 0.68, P.craneOrange);
+      h.box(0, rtgH + 0.5, gz - 1.5, 16.4, 0.95, 0.68, cranePaint);
+      h.box(0, rtgH + 0.5, gz + 1.5, 16.4, 0.95, 0.68, cranePaint);
       // Trolley cab + yellow spreader bar
       h.box(1.6, rtgH - 0.5, gz, 2.4, 1.6, 2.8, P.shipWhite);
       h.box(1.6, rtgH - 2.3, gz, 2.6, 0.42, 6.2, P.safetyYellow);
@@ -398,13 +403,8 @@ function addInterchangeInfield(h: Harbour, batches: CityBatches, route: NetworkR
   }
 }
 
-/**
- * Phase 3 C3 Overhaul: eliminates the 47–94% bare interchange/flyover/rail-yard stretches,
- * replaces the sterile concrete desert with elevated expressway acoustic barriers, port-authority
- * overhead gantries, multi-storey port logistics halls/offices, coastal windbreak pine planters,
- * and painted truck-marshalling aprons.
- */
-function addMinatoInterchangeOverhaul(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+/** Logistics buildings set back to leave views between the three levels of the interchange. */
+function addMinatoDispatchBuildings(h: Harbour, route: NetworkRoute, low: boolean): void {
   const placePortBuilding = (
     edgeId: string,
     u: number,
@@ -456,120 +456,16 @@ function addMinatoInterchangeOverhaul(h: Harbour, batches: CityBatches, route: N
     }
   };
 
-  // 1. Port Flyover (318 m, previously 94% bare!) & S2c Upper Collector (57% bare):
-  //    acoustic walls, expressway gantries & tall multi-storey port logistics halls reaching deck height
-  const pf = route.edgeById('portFlyover');
-  if (pf) {
-    // Keep harbour-facing East side (-1) open without solid acoustic walls so container yards & East Berth ship shine!
-    emitRoadsideStrip(h, batches, {
-      route, edge: pf, fromU: 12, toU: pf.length - 12, side: -1,
-      theme: 'expressway', low, acousticWall: false, overheadGantries: true, spacing: low ? 34 : 24, seed: 31,
-    });
-    emitRoadsideStrip(h, batches, {
-      route, edge: pf, fromU: 12, toU: pf.length - 12, side: 1,
-      theme: 'expressway', low, acousticWall: true, spacing: low ? 34 : 24, seed: 32,
-    });
-    placePortBuilding('portFlyover', 68, -1, 3.0, 14.0, 22.0, 9.5, 'PORT_HQ_OFFICE', 'INTERCHANGE_L3', P.cargoCobalt);
-    placePortBuilding('portFlyover', 156, 1, 3.0, 14.0, 24.0, 10.5, 'FREIGHT_DEPOT_WALL', 'COLD_CHAIN_02', P.cargoTeal);
-    placePortBuilding('portFlyover', 242, -1, 3.0, 13.0, 20.0, 9.5, 'PORT_HQ_OFFICE', 'CRANE_OPS_CTRL', P.craneRed);
-  }
-  const s2c = route.edgeById('s2cUpperCollector');
-  if (s2c) {
-    emitRoadsideStrip(h, batches, {
-      route, edge: s2c, fromU: 10, toU: s2c.length - 10, side: -1,
-      theme: 'expressway', low, acousticWall: true, spacing: 24, seed: 33,
-    });
-    emitRoadsideStrip(h, batches, {
-      route, edge: s2c, fromU: 10, toU: s2c.length - 10, side: 1,
-      theme: 'expressway', low, acousticWall: true, spacing: 24, seed: 34,
-    });
-    placePortBuilding('s2cUpperCollector', 68, -1, 3.0, 13.0, 20.0, 8.5, 'PORT_HQ_OFFICE', 'INTERCHANGE_L2', P.cargoCobalt);
-    placePortBuilding('s2cUpperCollector', 72, 1, 3.0, 13.0, 20.0, 8.5, 'FREIGHT_DEPOT_WALL', 'STEVEDORE_HALL', P.craneOrange);
-  }
+  // The upper deck overlooks the rail terminal through the gaps between dispatch buildings.
+  placePortBuilding('portFlyover', 156, 1, 5.0, 14.0, 24.0, 6.0, 'FREIGHT_DEPOT_WALL', 'COLD_CHAIN_02', P.cargoTeal);
+  placePortBuilding('s2cUpperCollector', 72, 1, 4.0, 13.0, 20.0, 6.5, 'FREIGHT_DEPOT_WALL', 'STEVEDORE_HALL', P.craneOrange);
+  placePortBuilding('portRailYard', 168, 1, 3.8, 12.0, 20.0, 7.2, 'FREIGHT_DEPOT_WALL', 'MARITIME_SUPPLY', P.cargoCobalt);
+  placePortBuilding('portRailYard', 256, -1, 5.8, 12.0, 20.0, 5.5, 'PORT_HQ_OFFICE', 'BERTH_DISPATCH', P.cargoTeal);
 
-  // 2. Port Rail Yard (328 m, 56% bare) & J1 Split approaches (100% bare):
-  //    dense intermodal rail corridor, overhead pipe/signal bridges & freight terminals
-  const pr = route.edgeById('portRailYard');
-  if (pr) {
-    emitRoadsideStrip(h, batches, {
-      route, edge: pr, fromU: 12, toU: pr.length - 12, side: -1,
-      theme: 'industrial', low, overheadPipes: true, spacing: low ? 28 : 20, seed: 35,
-    });
-    emitRoadsideStrip(h, batches, {
-      route, edge: pr, fromU: 12, toU: pr.length - 12, side: 1,
-      theme: 'industrial', low, spacing: low ? 28 : 20, seed: 36,
-    });
-    placePortBuilding('portRailYard', 72, -1, 2.8, 12.0, 22.0, 10.0, 'FREIGHT_DEPOT_WALL', 'RAIL_TRANSFER_03', P.craneRed);
-    placePortBuilding('portRailYard', 168, 1, 2.8, 12.0, 20.0, 9.2, 'FREIGHT_DEPOT_WALL', 'MARITIME_SUPPLY', P.cargoCobalt);
-    placePortBuilding('portRailYard', 256, -1, 2.8, 12.0, 20.0, 9.5, 'PORT_HQ_OFFICE', 'BERTH_DISPATCH', P.cargoTeal);
-  }
-  for (const [edgeId, signA, signB] of [
-    ['jSplitFlyover', 'TRUCK_MARSHALLING', 'STEVEDORE_HALL'],
-    ['jSplitRailYard', 'RAIL_TRANSFER_03', 'BERTH_DISPATCH'],
-  ] as const) {
-    const e = route.edgeById(edgeId);
-    if (!e) continue;
-    emitRoadsideStrip(h, batches, { route, edge: e, fromU: 6, toU: e.length - 6, side: -1, theme: 'industrial', low, spacing: 18, seed: 37 });
-    emitRoadsideStrip(h, batches, { route, edge: e, fromU: 6, toU: e.length - 6, side: 1, theme: 'expressway', low, acousticWall: true, spacing: 18, seed: 38 });
-    placePortBuilding(edgeId, e.length * 0.5, -1, 2.8, 10.5, 14.0, 8.5, 'FREIGHT_DEPOT_WALL', signA, P.craneOrange);
-    placePortBuilding(edgeId, e.length * 0.5, 1, 2.8, 10.5, 14.0, 8.5, 'PORT_HQ_OFFICE', signB, P.cargoCobalt);
-  }
-
-  // 3. S2b Helical Climb (382 m, 47% bare / 360 m R gap): expressway acoustic wall + commercial port buildings
-  const s2b = route.edgeById('s2bHelicalClimb');
-  if (s2b) {
-    emitRoadsideStrip(h, batches, {
-      route, edge: s2b, fromU: 16, toU: s2b.length - 16, side: 1,
-      theme: 'expressway', low, acousticWall: true, overheadGantries: true, spacing: low ? 34 : 24, seed: 39,
-    });
-    emitRoadsideStrip(h, batches, {
-      route, edge: s2b, fromU: 16, toU: s2b.length - 16, side: -1,
-      theme: 'expressway', low, acousticWall: true, spacing: low ? 34 : 24, seed: 40,
-    });
-    placePortBuilding('s2bHelicalClimb', 75, 1, 3.2, 13.0, 20.0, 9.0, 'PORT_HQ_OFFICE', 'PORT_CANTEEN', P.craneOrange);
-    placePortBuilding('s2bHelicalClimb', 175, -1, 3.2, 13.0, 22.0, 9.5, 'FREIGHT_DEPOT_WALL', 'HARBOR_DIESEL', P.safetyYellow);
-    placePortBuilding('s2bHelicalClimb', 275, 1, 3.2, 13.0, 20.0, 9.0, 'PORT_HQ_OFFICE', 'QUAYSIDE_COFFEE', P.cargoTeal);
-  }
-
-  // 4. Working-port kerbside hardware (safety bollards, transformer cabinets & chassis bumpers — no cone trees!)
-  const portKerbStrips: readonly [string, number, number, -1 | 1][] = [
-    ['s0CustomsStraight', 24, 176, 1],
-    ['s1EastBerthRamp', 20, 140, -1],
-    ['s6bCausewaySprint', 32, 440, -1],
-    ['s6bCausewaySprint', 48, 380, 1],
-  ];
-  const kerbStep = low ? 38 : 24;
-  for (const [edgeId, u0, u1, side] of portKerbStrips) {
-    const e = route.edgeById(edgeId);
-    if (!e) continue;
-    let idx = 0;
-    for (let u = u0; u <= Math.min(e.length - 10, u1); u += kerbStep) {
-      idx++;
-      const f = edgeFrame(e, u, 0.56, 0.56);
-      if (f.y > 1.2) continue;
-      const lat = side * ((side < 0 ? f.leftOuter : f.rightOuter) + 3.2);
-      const px = f.x + f.rx * lat;
-      const pz = f.z + f.rz * lat;
-      if (!isClearOfRouteEnvelope(route, px, 1.5, pz, 2.0, 6.0)) continue;
-      if (minatoWaterClearance(route, px, pz) < 4.5) continue;
-      h.at(px, pz, headingOf(f.tx, f.tz), 0);
-      if (idx % 2 === 0) {
-        // Concrete kerb island + twin yellow steel port bollards + electrical control box
-        h.box(0, 0.24, 0, 2.4, 0.48, 4.2, P.concreteMid);
-        h.box(0, 1.05, 0, 1.4, 1.25, 2.1, P.steelMid);
-        h.box(0, 1.72, 0, 1.5, 0.16, 2.25, P.safetyYellow);
-        h.cylinder(0, 0.88, -1.6, 0.24, 0.9, P.safetyYellow);
-        h.cylinder(0, 0.88, 1.6, 0.24, 0.9, P.safetyYellow);
-      } else {
-        // Steel port equipment frame & safety-striped wheel-stop bay
-        h.box(0, 0.22, 0, 2.6, 0.44, 5.2, P.concreteDark);
-        h.box(0, 0.65, -2.0, 2.2, 0.42, 0.35, P.safetyYellow);
-        h.box(0, 0.65, 2.0, 2.2, 0.42, 0.35, P.safetyYellow);
-        h.box(0, 1.35, 0, 1.8, 1.75, 2.8, P.galvanized);
-        h.box(0, 2.28, 0, 1.9, 0.18, 2.95, P.steelDark);
-      }
-    }
-  }
+  // The helix winds past service buildings with the multi-level spans visible between roofs.
+  placePortBuilding('s2bHelicalClimb', 75, 1, 3.2, 13.0, 20.0, 7.0, 'PORT_HQ_OFFICE', 'PORT_CANTEEN', P.craneOrange);
+  placePortBuilding('s2bHelicalClimb', 175, -1, 3.2, 13.0, 22.0, 6.5, 'FREIGHT_DEPOT_WALL', 'HARBOR_DIESEL', P.safetyYellow);
+  placePortBuilding('s2bHelicalClimb', 275, 1, 3.2, 13.0, 20.0, 6.0, 'PORT_HQ_OFFICE', 'QUAYSIDE_COFFEE', P.cargoTeal);
 }
 
 /**
@@ -577,10 +473,10 @@ function addMinatoInterchangeOverhaul(h: Harbour, batches: CityBatches, route: N
  * 3-tier Central Concrete Interchange T-piers & haunches, and interchange infield yards.
  */
 export function emitMinatoInterchange(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
-  addCustomsStraightAndPortal(h, batches, route, low);
+  addCustomsStraightAndPortal(h, batches, route);
   addThreeTierInterchange(h, batches, route, low);
   addInterchangeInfield(h, batches, route, low);
-  addMinatoInterchangeOverhaul(h, batches, route, low);
+  addMinatoDispatchBuildings(h, route, low);
 }
 
 /** Angled crew display cars & port service vehicles across S0 Customs, S4 Drydock & S6 Control Tower plaza. */
@@ -598,7 +494,7 @@ export function minatoCustomsCars(route: NetworkRoute): DisplayCar[] {
   const extraAnchors: readonly [string, number, -1 | 1][] = [
     ['s0CustomsStraight', 42, 1],
     ['s0CustomsStraight', 60, 1],
-    ['s0CustomsStraight', 78, 1],
+    ['s0CustomsStraight', 92, 1],
     ['s4bDrydockChicane', 42, -1],
     ['s4bDrydockChicane', 64, -1],
     ['s4bDrydockChicane', 86, -1],

@@ -131,9 +131,9 @@ const PRESET_PARAMS: Record<WaterPreset, PresetParams> = {
     foamStrength: 0.12,
   },
   alpine: {
-    trough: [0.022, 0.095, 0.155],
-    mid: [0.048, 0.185, 0.255],
-    crest: [0.095, 0.285, 0.345],
+    trough: [0.014, 0.112, 0.138],
+    mid: [0.034, 0.212, 0.245],
+    crest: [0.082, 0.324, 0.359],
     scatter: [0.06, 0.34, 0.38],
     roughness: 0.14,
     metalness: 0.14,
@@ -334,6 +334,7 @@ export function createWaterMaterial(
 
           // Subtle wave-crest whitecap wisps on open bays
           float crestFoam = smoothstep(W_FOAM_TH, 0.98, wChop) * W_FOAM_STR * wDistFade * (1.0 - wIsSlag);
+          if (WATER_PRESET == 2) crestFoam *= mix(0.24, 1.0, wIsTailrace);
           bodyCol = mix(bodyCol, mix(vec3(0.84, 0.92, 0.96), vec3(0.32, 0.44, 0.52), ng), crestFoam);
 
           // Kazan slag canal: dark cooling basalt plates floating over molten magma

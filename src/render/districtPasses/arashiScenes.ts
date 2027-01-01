@@ -1,9 +1,7 @@
 // Hero architectural scenes for Arashi Dam & Canyon (`c4-arashi-dam`) per docs/CIRCUIT_ART_DIRECTION.md:
 // 1. Waterfall Gallery (`s1EastClimb` u=192..276 m) + massive sloped steel Penstocks (`s2a`/`s2b` -> valley)
-// 2. Dam Crest depth craft (`s3DamCrest` descending ladders, balconies, mineral stains, hydro service truck)
-//    + Powerhouse hardstanding curbing (`s0Tailrace`)
-// 3. Tunnel differentiation (`damTunnelWest` machinery alcoves & pipes, `damTunnelEast` raw-rock recesses
-//    & seepage streaks) + `s5SpillwayJump` flanking spillway discharge chutes (strictly clear of sightline)
+// 2. Dam Crest service spur and Powerhouse hardstanding curbing.
+// 3. West bore machinery alcoves and the spillway jump's flanking discharge chutes.
 // Pure Node-safe geometry batched into shared `Harbour` + `CityBatches`. Zero colliders.
 import type { NetworkRoute } from '../../track/NetworkRoute';
 import { glow } from '../glow';
@@ -12,9 +10,9 @@ import { edgeFrame } from '../cityPlanning';
 import type { Harbour } from '../harbourArt';
 import { RENDER } from '../renderConfig';
 import { isClearOfRouteEnvelope } from '../roadsideKit';
+import { emitPenstock } from './arashiRoadside';
 import {
   ARASHI_PALETTE as P,
-  ARASHI_SPILLWAY_US,
   headingOf,
   isClearOfAllEdges,
 } from './arashiCommon';
@@ -148,7 +146,7 @@ function addWaterfallGalleryAndPenstocks(
           !isClearOfRouteEnvelope(route, bx, by, bz, 4.5, 9.0) ||
           !isClearOfRouteEnvelope(route, mx, my, mz, 4.5, 9.0)
         ) continue;
-        h.beam([ax, ay, az], [bx, by, bz], 2.15, P.spillwaySteel);
+        emitPenstock(h, [ax, ay, az], [bx, by, bz], 1.3, low);
         // Stepped concrete thrust-block saddle anchoring the steel penstock into the granite slope
         if (s > 0 && s < segs && isClearOfAllEdges(route, ax, az, 4.5)) {
           h.box(ax, (ay - 2.5) * 0.5, az, 3.6, ay + 2.8, 3.6, P.damConcreteDark);
@@ -159,40 +157,14 @@ function addWaterfallGalleryAndPenstocks(
   }
 }
 
-/** Hero Scene 2: Dam Crest depth details (ladders, balconies, mineral stains, service truck) & S0 yard curbing. */
-function addDamCrestDepthAndServiceDetails(
+/** Crest inspection spur with a hydro service truck, plus tailrace yard curbing. */
+function addCrestServiceSpurAndYard(
   h: Harbour,
   batches: CityBatches,
   route: NetworkRoute,
-  low: boolean,
 ): void {
   const s3 = route.edgeById('s3DamCrest');
   if (s3) {
-    // 1. Downstream vertical mineral water-stain streaks, descending steel inspection ladders,
-    //    and cantilevered inspection balconies on the Arch Dam face (visible from S0 & S3 crest!)
-    for (const u of ARASHI_SPILLWAY_US) {
-      const f = edgeFrame(s3, u, 0.56, 0.56);
-      const yaw = headingOf(f.tx, f.tz);
-      h.at(f.x, f.z, yaw);
-
-      // Dark mineral seepage streaks staining the concrete piers beneath the spillway deck
-      for (const dz of [-10.5, 10.5]) {
-        h.box(17.1, 14.5, dz, 0.22, 17.0, 2.2, P.damStain);
-      }
-      // Cantilevered upper inspection balcony & descending caged steel ladder on each spillway divide pier
-      if (!low) {
-        h.box(14.8, 22.8, -10.5, 2.8, 0.36, 4.4, P.steelDark);
-        h.box(16.1, 23.4, -10.5, 0.14, 1.05, 4.4, P.hazardYellow);
-        // Descending steel ladder from crest (y = 23 m) down to mid-dam inspection gallery (y = 13 m)
-        for (const ldz of [-10.85, -10.15]) {
-          h.box(16.25, 18.0, ldz, 0.10, 10.4, 0.10, P.mastSteel);
-        }
-        for (let ry = 13.4; ry <= 22.6; ry += 0.85) {
-          h.box(16.28, ry, -10.5, 0.10, 0.08, 0.72, P.mastSteel);
-        }
-      }
-    }
-
     // 2. Tiny yellow Arashi Hydro service pickup truck parked on an off-road concrete inspection spur
     //    on the reservoir side of `s3DamCrest` (u = 222 m, strictly outside the right barrier!)
     const fs = edgeFrame(s3, 222, 0.56, 0.56);
@@ -241,7 +213,7 @@ function addDamCrestDepthAndServiceDetails(
   h.box(24.0, 0.2, -130, 1.4, 2.4, 144, P.damConcreteDark);
 }
 
-/** Hero Scene 3: Tunnel interior differentiation & S5 flanking spillway chutes. */
+/** West bore pressure pipes and S5 flanking spillway chutes. */
 function addTunnelInteriorCraftAndSpillwayFlanks(
   h: Harbour,
   batches: CityBatches,
@@ -269,25 +241,7 @@ function addTunnelInteriorCraftAndSpillwayFlanks(
     }
   }
 
-  // 2. `damTunnelEast` damp raw-rock cut recesses & vertical water-seepage streaks between arch ribs
-  const east = route.edgeById('damTunnelEast');
-  if (east) {
-    const step = low ? 26 : 16;
-    for (let u = 26; u < east.length - 26; u += step) {
-      const f = edgeFrame(east, u, 0.56, 0.56);
-      const yaw = headingOf(f.tx, f.tz);
-      const rOff = f.rightOuter + 1.45;
-      h.at(f.x, f.z, yaw);
-      // Exposed dark damp volcanic rock outcrop bulging slightly into recessed lining bay (strictly outside barrier!)
-      h.box(-rOff - 0.18, f.y + 3.6, 0, 0.65, 5.4, 6.2, P.basaltShadow);
-      h.box(-rOff - 0.04, f.y + 3.2, 1.2, 0.24, 5.8, 1.1, P.damStain); // dark damp seepage streak
-      if (!low) {
-        h.box(-rOff + 0.02, f.y + 0.32, 0, 0.42, 0.24, 7.0, 0x2a4552); // wet rock-cut gutter channel
-      }
-    }
-  }
-
-  // 3. `s5SpillwayJump`: Heavy concrete operating spillway flank chutes & shadowed abutment piers
+  // `s5SpillwayJump`: Heavy concrete operating spillway flank chutes & shadowed abutment piers
   //    on the gorge side (left / -right, well outside barriers & completely clear of the jump sightline!)
   const s5 = route.edgeById('s5SpillwayJump');
   if (s5) {
@@ -302,13 +256,13 @@ function addTunnelInteriorCraftAndSpillwayFlanks(
       const lx = -chuteLat; // local +X = left (-right) gorge side
       // Shadowed concrete side-spillway sluice abutment descending down to the plunge pool below
       h.box(lx, f.y - 3.2, 0, 7.6, f.y + 6.4, 10.5, P.damConcreteDark);
-      h.box(lx + 1.2, f.y + 0.4, -4.6, 8.8, 2.2, 1.6, P.damConcrete);
-      h.box(lx + 1.2, f.y + 0.4, 4.6, 8.8, 2.2, 1.6, P.damConcrete);
+      h.box(lx + 1.2, f.y - 0.20, -4.6, 8.8, 1.50, 1.6, P.damConcrete);
+      h.box(lx + 1.2, f.y - 0.20, 4.6, 8.8, 1.50, 1.6, P.damConcrete);
       // Angled operating spillway chute apron dropping toward the gorge river (water sheet animated in arashiMotion!)
       h.beam([lx + 2.5, f.y - 0.8, 0], [lx + 16.5, -1.6, 0], 1.4, P.damStain, 7.6);
       batches.glow.push({
         x: cx,
-        y: f.y + 1.2,
+        y: f.y + 0.52,
         z: cz,
         yaw,
         sx: 0.45,
@@ -328,6 +282,6 @@ export function emitArashiScenes(
   low: boolean,
 ): void {
   addWaterfallGalleryAndPenstocks(h, batches, route, low);
-  addDamCrestDepthAndServiceDetails(h, batches, route, low);
+  addCrestServiceSpurAndYard(h, batches, route);
   addTunnelInteriorCraftAndSpillwayFlanks(h, batches, route, low);
 }

@@ -31,9 +31,12 @@ export const YOTSUBA_PALETTE = {
   // Glazed concourse & elevated sky-deck glass
   concourseGlass: 0x7ca2b8,
   skyDeckGlass: 0x5f92ad,
+  canopyGlazing: 0x7a9ca7,
+  concourseTile: 0x738793,
   // Clock brass, banner cloth & golden-hour foliage
   clockGold: 0xf0b844,
   brassTrim: 0xc9963b,
+  transitEnamel: 0xc99b38,
   bannerCream: 0xf4e4c1,
   foliageOlive: 0x869848,
   // Storefront & transit lighting accents
@@ -53,12 +56,15 @@ export function registerYotsubaSurfaces(h: Harbour): void {
   const P = YOTSUBA_PALETTE;
   h.surface(P.concourseGlass, 0.12, 0.45);
   h.surface(P.skyDeckGlass, 0.14, 0.42);
+  h.surface(P.canopyGlazing, 0.30, 0.22);
+  h.surface(P.concourseTile, 0.86, 0.03);
   h.surface(P.steelLight, 0.36, 0.72);
   h.surface(P.steelBrushed, 0.38, 0.70);
   h.surface(P.steelDark, 0.44, 0.62);
   h.surface(P.railSteel, 0.30, 0.80);
   h.surface(P.trainSteel, 0.32, 0.68);
   h.surface(P.brassTrim, 0.28, 0.78);
+  h.surface(P.transitEnamel, 0.46, 0.25);
   h.surface(P.clockGold, 0.24, 0.65);
   h.surface(P.limestoneWarm, 0.85, 0.03);
   h.surface(P.limestoneLight, 0.84, 0.03);

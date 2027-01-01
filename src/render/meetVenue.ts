@@ -18,6 +18,12 @@ function expressway(kit:Kit) {
     f.box(0,8.52,4.75,6.46,.095,.07,amber,1.22);
     f.box(0,8.78,4.75,.07,1.25,.06,ink);
     f.rod([-3.24,8,4.55],[3.24,8,4.55],.2,steel);
+    if(!kit.low) {
+      // Diagonal bracing in the outer girder and drainage scuppers at deck joints.
+      for(const s of [-1,1]) f.rod([0,7.52,4],[s*2.94,8.36,4],.115,silver,0,true);
+      f.box(0,8.29,4.6,.38,.28,.44,steel);
+      f.tube(0,8.02,4.6,.21,.44,.21,steel);
+    }
     if(x%18===0) {
       f.box(0,3.64,0,2.26,7.28,2.42,0x848482);
       f.box(0,7,0,2.5,.87,9,steel);
@@ -35,7 +41,15 @@ function expressway(kit:Kit) {
   for(const x of [-17,4]) tube(x,5.43,-23,.19,10.86,.19,steel);
   for(const y of [10.14,10.84]) rod([-17,y,-23],[4,y,-23],.14,steel);
   for(let j=0;j<21;j++) rod([-17+j,10.14,-23],[-16+j,10.84,-23],.072,steel);
+  box(-6.5,9.17,-22.66,21.24,.17,1.22,steel);
+  box(-6.5,9.22,-22.04,21.24,.058,.072,silver);
+  for(let x=-17;x<=4;x+=3) rod([x,9.14,-22.12],[x,10.19,-23],.089,silver,0,true);
   for(const [x,text,sub] of [[-12,'↖  黒潮ふ頭','Kuroshio Pier   2 km'],[-4.7,'↑  新海環状線','C1   Shinkai Loop']] as const) {
+    for(const dx of [-1.72,1.72]) {
+      rod([x+dx,11.62,-22.94],[x+dx,11.98,-22.21],.083,steel);
+      box(x+dx,11.96,-22.21,1.19,.16,.41,ink);
+      box(x+dx,11.87,-22.21,1.06,.062,.27,warm,1.65);
+    }
     box(x,10.51,-22.81,6.8,2.4,.22,silver);
     label(text,x,10.93,-22.68,6.62,1.4,'#006245','#ffffff',0,0,'highway');
     label(sub,x,9.78,-22.68,6.62,.9,'#006245','#ffffff',0,0,'highway');
@@ -56,14 +70,46 @@ function expressway(kit:Kit) {
   }
 }
 
+// A stepped waterfront hotel in the gap between the cranes and sign gantry.
+function hotel(kit:Kit,x:number,y:number,z:number) {
+  const {box,label}=kit.frame(kit.root,x,y,z);
+  const neon=0x57d4dd;
+  for(let i=0;i<3;i++) {
+    const w=9.1-i*1.9;
+    box(0,1+i*2,0,w,2,7,0x20324b);
+    box(0,1.91+i*2,0,w+.22,.13,7.19,neon,1.35);
+    for(let j=0;j<4-i;j++) for(const side of [-1,1])
+      box(side*(.96+j),.87+i*2,3.54,.55,.98,.09,warm,(j+i)%3?.72:.12);
+  }
+  box(0,3.46,3.79,1.4,7,.64,ink);
+  for(const s of [-1,1]) box(s*.71,3.46,4.11,.075,7,.09,neon,1.6);
+  for(let j=0;j<5;j++) label('HOTEL'[j],0,6.02-j*1.27,4.13,1.1,1.2,'#122134','#ffdb92',0,0,'serif');
+}
+
 function skyline(kit:Kit) {
   const {box,rod,tube}=kit.frame();
   const rnd=seeded(1407);
   for(let i=0;i<32;i++){
     const x=(i%16-8)*11+rnd()*4,z=-49-Math.floor(i/16)*35-rnd()*15;
     const h=9+Math.floor(rnd()*(i<16?19:38)),w=6+rnd()*5;
-    box(x,h/2,z,w,h,9,0x202e44);
-    box(x,h+.66,z,3,1.32,4,steel);
+    const facade=i%4;
+    box(x,h/2,z,w,h,9,[0x202e44,0x494144,0x152d3a,0x3a3837][facade]);
+    if(facade===1 && i!==9) {
+      // Stepped residential penthouses and projecting balcony slabs.
+      box(x-w*.13,h+1.5,z,w*.7,3,6,0x353445);
+      for(let j=2;j<h;j+=4) box(x,j,z+4.98,w+.26,.18,1.18,steel);
+    } else if(facade===2) {
+      for(const side of [-1,1]) {
+        box(x+side*w*.48,h*.5,z+4.56,.23,h,.19,steel);
+        box(x+side*w*.48,h*.84,z+4.67,.11,h*.32,.05,0x62adcf,1.15);
+      }
+      box(x,h+.25,z,w+.3,.55,9.1,ink);
+    } else if(facade===3) {
+      box(x+w*.27,h*.5+1,z+4.68,w*.22,h+2,.6,0x302e36);
+      for(let j=1;j<h;j+=4) box(x+w*.27,j,z+5,w*.16,.32,.08,amber,.58);
+    }
+    if(i===9) hotel(kit,x,h,z);
+    else box(x,h+.66,z,3,1.32,4,steel);
     for(let level=1;level<h/2;level++) {
       if(level%3===0) box(x,level*2,z+4.52,w,.18,.09,steel);
       for(let j=0;j<5;j++) if(rnd()<.48)

@@ -26,6 +26,7 @@ import {
   YOTSUBA_TRENCH_U_RANGE,
 } from './yotsubaCommon';
 import { emitYotsubaUrbanBackdrop } from './yotsubaHorizon';
+import { emitOverpassFrontage, emitStationStair } from './yotsubaRoadside';
 
 /**
  * Y2a: `J1_METRO_SPLIT` overhead brushed-steel fork portal along `s1ArcadeEsses` (`u = 446 m`,
@@ -150,7 +151,8 @@ function addSunkenMetroTrench(h: Harbour, batches: CityBatches, route: NetworkRo
     h.box(8.1, wallTopY + 0.55, 0, 0.14, 0.72, segLen, P.steelBrushed); // Top pedestrian railing
 
     // Divider jersey/rail curb (`lat = +7.7 m` -> local `x = -7.7`, inner face `+7.42 m`)
-    h.box(-7.7, f.y + 0.26, 0, 0.55, 0.92, segLen, P.trenchDark);
+    h.box(-7.7, f.y + 0.06, 0, 0.55, 0.53, segLen, P.trenchDark);
+    h.box(-7.7, f.y + 0.34, 0, 0.60, 0.12, segLen, P.railSteel);
 
     // East dual-track crushed-stone ballast bed (`lat = +7.9..+17.4` -> local `x = -12.65`, width `9.5 m`)
     h.box(-12.65, f.y - 0.25, 0, 9.5, 0.72, segLen, P.ballast);
@@ -169,8 +171,14 @@ function addSunkenMetroTrench(h: Harbour, batches: CityBatches, route: NetworkRo
 
     // Concrete vertical buttress pilasters & warm golden LED cutting strips in deep sunken bays
     if (f.y < -1.5) {
-      for (const y of [0.65, 1.16, 3.87]) h.box(7.79, f.y + y, 0, 0.24, 0.15, segLen, P.steelBrushed);
-      h.box(7.74, f.y + 2.45, -segLen * 0.21, 0.46, 1.82, 1.25, P.steelDark);
+      // Two exposed cable trays and boxed tap-offs replace the decorative wall stripes.
+      for (const y of [0.77, 1.21]) {
+        h.box(7.87, f.y + y, 0, 0.64, 0.22, segLen, P.steelDark);
+        h.box(7.56, f.y + y + 0.035, 0, 0.085, 0.065, segLen, P.steelBrushed);
+        h.box(7.54, f.y + y, -segLen * 0.38, 0.29, 0.29, 0.32, P.trenchDark);
+      }
+      h.box(7.60, f.y + 1.0, segLen * 0.16, 0.13, 0.7, 0.11, P.steelBrushed);
+      h.box(7.83, f.y + 2.45, -segLen * 0.21, 0.73, 1.82, 1.25, P.steelDark);
       h.box(7.47, f.y + 2.62, -segLen * 0.21, 0.12, 0.24, 1, P.clockGold);
       h.box(8.2, wallCy, -segLen * 0.40, 0.45, wallH, 0.65, P.trenchDark);
       h.box(-17.4, wallCy, -segLen * 0.40, 0.55, wallH, 0.75, P.trenchDark);
@@ -273,13 +281,22 @@ function addArcadeUpperSkyDeck(h: Harbour, batches: CityBatches, route: NetworkR
       const lxSign = -side;
       // Brushed-steel structural edge fascia outside barriers (extra 0.72 m clears R = 52 m chord sag)
       h.box(lxSign * (outer + 0.72), f.y - 0.15, 0, 0.44, 0.92, segLen, P.steelBrushed);
-      // Translucent-look acoustic glass screen panels + dark steel rib mullions
-      h.box(lxSign * (outer + 0.76), f.y + 1.45, 0, 0.12, 1.95, segLen - 0.2, P.skyDeckGlass);
-      if (!low) for (const k of [-0.24, 0, 0.24]) {
-        h.box(lxSign * (outer + 0.76), f.y + 1.45, segLen * k, 0.18, 2.1, 0.11, P.steelBrushed);
+      // A glazed plinth holds up each arcade flank. Clusters of closed shop bays
+      // alternate with open views between the ribs.
+      const x = lxSign * (outer + 0.92);
+      h.box(x, f.y + 0.38, 0, 0.21, 1.13, segLen - 0.12, P.skyDeckGlass);
+      h.box(x, f.y + 0.92, 0, 0.32, 0.16, segLen, P.steelBrushed);
+      for (const z of [-segLen * 0.44, segLen * 0.44]) {
+        h.box(x, f.y + 0.48, z, 0.27, 1.34, 0.16, P.steelDark);
       }
-      h.box(lxSign * (outer + 0.78), f.y + 1.45, -segLen * 0.46, 0.22, 2.25, 0.26, P.steelDark);
-      h.box(lxSign * (outer + 0.76), f.y + 2.48, 0, 0.20, 0.14, segLen, P.steelLight);
+      const bay = Math.floor((uMid - 12) / 14);
+      if (side === 1 && bay % 3 === 1) {
+        const frontage = Math.min(5.4, segLen - 0.6);
+        h.box(x - 0.21, f.y + 1.94, 0, 0.38, 2.22, frontage, P.slateDeep);
+        h.panel(x + 0.003, f.y + 1.82, 0, frontage - 0.29, 1.64, 'METRO_SHUTTER', 0xffffff, Math.PI / 2);
+        h.box(x, f.y + 2.94, 0, 0.49, 0.34, frontage + 0.07, P.transitEnamel);
+        h.panel(x + 0.26, f.y + 2.94, 0, frontage - 0.38, 0.29, 'STATION_ARCADE', 0xffffff, Math.PI / 2);
+      }
     }
 
     // Golden-hour under-deck edge glow & overhead light mullions on the upper sky-deck
@@ -330,17 +347,26 @@ function addCentralStationHairpin(h: Harbour, batches: CityBatches, route: Netwo
     h.box(0, 4.5, side * 17.3, 11.5, 0.47, 1.14, P.brassTrim);
     h.box(6, 7.56, side * 12, 0.38, 4.61, 7.9, P.concourseGlass);
   }
-  h.box(6.13, 1.96, 0, 0.48, 4, 32, P.slateDeep);
   for (let z = -15; z <= 15; z += 2.5) {
+    if (Math.abs(z) === 10) continue;
+    h.box(6.13, 1.96, z, 0.48, 4, 2.5, P.slateDeep);
     h.box(6.4, 1.86, z, 0.15, 3.48, 2.3, z % 5 ? P.warmWindow : P.skyDeckGlass);
     h.box(6.5, 2, z, 0.12, 3.88, 0.1, P.steelDark);
     if (Math.abs(z) > 8) h.box(6.28, 7.6, z, 0.31, 4.6, 0.24, P.steelDark);
+  }
+  for (const z of [-10, 10]) {
+    emitStationStair(h, z, low);
+    batches.glow.push({
+      x: sx - fMid.rx * 7.67 + fMid.tx * z, y: 2.937,
+      z: sz - fMid.rz * 7.67 + fMid.tz * z, yaw, sx: 1.47, sy: 0.095, sz: 2.93,
+      color: glow(P.warmWindow, RENDER.neonBrightness * 1.30),
+    });
   }
   h.box(6.72, 4.4, 0, 4.2, 0.38, 31.0, P.steelBrushed); // cantilevered passenger canopy facing track (+local X)
   h.box(8.76, 4.39, 0, 0.22, 0.56, 31.1, P.brassTrim);
   h.panel(6.15, 7.6, 0, 15.5, 2.6, 'STATION_CENTRAL', 0xffffff, Math.PI * 0.5);
   if (!low) {
-    for (const dz of [-11, 0, 11]) {
+    for (const dz of [-13, 0, 13]) {
       h.beam([8.2, 3, dz], [6.3, 4.28, dz], 0.17, P.steelDark);
       h.box(8.2, 2.2, dz, 0.45, 4.4, 0.45, P.steelDark);
     }
@@ -410,6 +436,8 @@ function addOverpassSkybridgeAndClockTower(h: Harbour, batches: CityBatches, rou
       h.box(0, f.y - 1.25, 0, 9.6, 0.65, 1.9, P.steelBrushed);
     }
   }
+
+  emitOverpassFrontage(h, route);
 
   // 3. Monumental 62 m Yotsuba Clock Tower dead ahead of S4 Golden Overpass jump landing
   const [tx, , tz] = YOTSUBA_CLOCK_TOWER_POS;

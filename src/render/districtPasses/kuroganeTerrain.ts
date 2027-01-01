@@ -1,3 +1,4 @@
+import { ridgeCutProfiles } from './kuroganeRoadside';
 // Continuous sculpted volcanic mountain terrain, coastal hillside landforms, outer horizon bowl,
 // and build-time spatial elevation sampler for Kurogane Ridge (`c2-kurogane-ridge`).
 // Pure Three.js BufferGeometry (Node-safe, zero DOM/canvas usage), flat-shaded faceted basalt rock
@@ -407,14 +408,6 @@ function buildGroundBuildingKeepouts(route: NetworkRoute, plan?: NetworkCityPlan
     const fPav = edgeFrame(s5, 406, 0.5, 0.5);
     pushOBB(fPav.x + fPav.rx * (fPav.rightOuter + 15.5), fPav.z + fPav.rz * (fPav.rightOuter + 15.5), fPav.tx, fPav.tz, 12.5, 9.5);
   }
-  const s5b = route.edgeById('s5bCoastalTurn');
-  if (s5b) {
-    for (const [u, extraLat] of [[8, 16.5], [38, 15.0], [72, 14.5]] as const) {
-      if (u >= s5b.length - 4) continue;
-      const f = edgeFrame(s5b, u, 0.5, 0.5);
-      pushOBB(f.x + f.rx * (f.rightOuter + extraLat), f.z + f.rz * (f.rightOuter + extraLat), f.tx, f.tz, 12.5, 9.5);
-    }
-  }
   // S6 Promenade Hotels & Cafés (`u = 32..s6.length-30`)
   const s6 = route.edgeById('s6Promenade');
   if (s6) {
@@ -699,6 +692,18 @@ export function emitKuroganeTerrain(
   buildWestRidgeSpine(pos, norm, col, route, low);
   buildOuterHorizonBowl(pos, norm, col, route, low);
   buildS4HillsideMounds(pos, norm, col, route, keepouts, low);
+  for (const cut of ridgeCutProfiles(route, low)) {
+    let stretch: ProfilePt[][] = [];
+    for (const row of [...cut, []]) {
+      if (row.length) {
+        stretch.push(row.map(([x, y, z]) => ({ x, y, z })));
+      } else {
+        emitTerrainRibbon(stretch, (a, b, c) => pushFlatTri(pos, norm, col, a, b, c),
+          { capBaseY: 'ring0' });
+        stretch = [];
+      }
+    }
+  }
   buildSplitInteriorRidge(pos, norm, col, route, low);
   buildCoastalRockShelves(pos, norm, col, route, keepouts, low);
 

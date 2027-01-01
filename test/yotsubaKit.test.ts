@@ -51,6 +51,22 @@ describe('C5 Milestone 2: Yotsuba Metro golden-hour art kit, stacked split clear
     }
   });
 
+  it.each([false, true])('opens the station roof ridge and keeps distinct entrances on either side (low=%s)', low => {
+    const route = new NetworkRoute(YOTSUBA_METRO_TRACK);
+    const h = new Harbour();
+    emitYotsubaConcourseAndPlaza(h, createCityBatches(), route, low);
+    const { geometry, tiles } = h.finish();
+    const material = new THREE.MeshBasicMaterial();
+    disposables.push(geometry, material);
+    const frontage = new THREE.Mesh(geometry, material);
+    const ray = new THREE.Raycaster(new THREE.Vector3(1, 11, -58), new THREE.Vector3(0, 1, 0));
+    expect(ray.intersectObject(frontage)).toHaveLength(0);
+    ray.ray.origin.x = 4.2;
+    expect(ray.intersectObject(frontage).length).toBeGreaterThan(0);
+    expect(tiles).toContain('STATION_TICKETS');
+    expect(tiles).toContain('STATION_EAST_EXIT');
+  });
+
   it('registers yotsuba-metro decorator, yotsubaArea, guessedGantries=false, and 1080p loading poster', () => {
     expect(YOTSUBA_METRO_TRACK.cityDecorator).toBe('yotsuba-metro');
     expect(YOTSUBA_METRO_TRACK.yotsubaArea).toBeDefined();

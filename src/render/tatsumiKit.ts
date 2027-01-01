@@ -1,3 +1,4 @@
+import { emitTatsumiRoadside } from './districtPasses/tatsumiRoadside';
 import { emitTatsumiDistrict } from './districtPasses/tatsumiDistrict';
 import {
   addTatsumiCoastalInstancedMeshes,
@@ -127,6 +128,8 @@ function finishTatsumiMesh(h: Harbour, name: string, low: boolean): THREE.Mesh {
             bool isSignTile = !(vTatUv.x < 0.25 && vTatUv.y > ${(1 - 1 / atlasRows).toFixed(6)});
             if (isSignTile) {
               totalEmissiveRadiance += diffuseColor.rgb * mix(0.68, 1.38, uNightGlow);
+            } else if (vPbr.x < 0.145 && vPbr.y < 0.14) {
+              totalEmissiveRadiance += diffuseColor.rgb * mix(0.64, 1.71, uNightGlow);
             } else if (vPbr.x < 0.24 && diffuseColor.r > 0.8 && diffuseColor.g > 0.65) {
               totalEmissiveRadiance += diffuseColor.rgb * mix(0.45, 1.25, uNightGlow);
             }
@@ -148,6 +151,7 @@ export function emitTatsumiKit(batches: CityBatches, route: NetworkRoute, low: b
 
   emitTatsumiLandmarks(h, batches, route, low);
   emitTatsumiHeroScenes(h, batches, route, low);
+  emitTatsumiRoadside(h, route, low);
   emitTatsumiDistrict(h, batches, route, low, plan, hDistrict);
 
   // Restrain additive street lamp pools so golden-hour tarmac stays crisp across all 4 looks

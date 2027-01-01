@@ -4,6 +4,7 @@ import { checkGeometryRoadClearance } from './circuitTestHelpers';
 import * as THREE from 'three';
 import { emitArashiKit, reserveArashi } from '../src/render/arashiKit';
 import { arashiSpectators, arashiYardCars } from '../src/render/districtPasses/arashiDamStructures';
+import { emitIntakeTower } from '../src/render/districtPasses/arashiRoadside';
 import { createArashiMotionRig } from '../src/render/arashiMotion';
 import { createCityBatches } from '../src/render/cityKit';
 import { planNetworkCity, polygonSignedDistance } from '../src/render/cityPlan';
@@ -13,6 +14,7 @@ import {
   arashiTunnelWestFrames,
 } from '../src/render/districtPasses/arashiCommon';
 import { createNetworkDecor } from '../src/render/networkDecor';
+import { Harbour } from '../src/render/harbourArt';
 import { sampleTunnelLight } from '../src/render/tunnelLighting';
 import { ARASHI_DAM_TRACK } from '../src/track/arashiDamDef';
 import { NetworkRoute } from '../src/track/NetworkRoute';
@@ -40,6 +42,25 @@ describe('C4 Milestone 2: Arashi Dam & Canyon dusk art kit, clearances, tunnel l
     expect(ARASHI_DAM_TRACK.arashiArea).toBeDefined();
     expect(ARASHI_DAM_TRACK.guessedGantries).toBe(false);
     expect(getTrackDef('c4-arashi-dam').poster?.image).toBe('circuits/arashi-dam.webp');
+  });
+
+  it.each([false, true])('joins the crest intake ladder to its service landing (low=%s)', low => {
+    const h = new Harbour();
+    emitIntakeTower(h, 0, 0, low);
+    const { geometry, tiles } = h.finish();
+    const material = new THREE.MeshBasicMaterial();
+    disposables.push(geometry, material);
+    const tower = new THREE.Mesh(geometry, material);
+    const ray = new THREE.Raycaster();
+    for (const x of [-0.42, 0.42]) {
+      for (const y of [25.17, 29.92]) {
+        ray.set(new THREE.Vector3(x, y, -4), new THREE.Vector3(0, 0, 1));
+        expect(ray.intersectObject(tower)[0].point.z).toBeCloseTo(-3.90, 2);
+      }
+      ray.set(new THREE.Vector3(x, 25, -4.0), new THREE.Vector3(0, -1, 0));
+      expect(ray.intersectObject(tower)[0].point.y).toBeCloseTo(24.29, 2);
+    }
+    expect(tiles).toContain('INTAKE_01');
   });
 
   it('keeps Upper Reservoir & Gorge River strictly clear of ground roads while S5 leaps over gorge water', () => {

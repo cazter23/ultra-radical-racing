@@ -18,6 +18,23 @@ function drawTatsumiTile(c: Pen, label: string): void {
     return;
   }
 
+  if (label.startsWith('BAY_KM_')) {
+    c.fillStyle = '#15513d';
+    c.fillRect(0, 0, 512, 256);
+    c.strokeStyle = '#edf2e3';
+    c.lineWidth = 10;
+    c.strokeRect(16, 16, 480, 224);
+    c.fillStyle = '#edf2e3';
+    c.font = 'bold 110px Arial';
+    c.fillText('B', 50, 162);
+    c.fillRect(140, 54, 7, 146);
+    c.font = 'bold 98px Arial';
+    c.fillText('0.' + label.slice(-1), 178, 165);
+    c.font = 'bold 44px Arial';
+    c.fillText('km', 350, 164);
+    return;
+  }
+
   if (label === 'TATSUMI_START') {
     paintCircuitPortal(c, { theme: 'shutoExpress', title: 'TATSUMI WANGAN', subtitle: '辰巳湾岸線  BAY EXPRESSWAY LOOP', badge: 'B', accent: '#0c5e40' });
     return;

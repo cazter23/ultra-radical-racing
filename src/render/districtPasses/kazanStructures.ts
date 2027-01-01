@@ -10,6 +10,7 @@ import { edgeFrame } from '../cityPlanning';
 import type { Harbour } from '../harbourArt';
 import { RENDER } from '../renderConfig';
 import { emitForkOverheadGantry } from '../streetscape';
+import { emitFoundryServiceFront, emitQuarryShoulder } from './kazanRoadside';
 import {
   headingOf,
   isClearOfAllEdges,
@@ -37,6 +38,7 @@ function addFoundryYardAndFurnaces(h: Harbour, batches: CityBatches, route: Netw
 
   // 1. Working Rolling Mill Furnace Hall enclosing `s0FoundryStraight` (`z = -124..-206`, strictly ahead of z = -105 start portal!)
   emitFurnaceHall(h, batches, low);
+  emitFoundryServiceFront(h, batches, low);
   const amber = glow(P.sodiumAmber, RENDER.neonBrightness * 1.45);
 
   // 2. Overhead industrial pipe-bridge & ore-conveyor truss spanning S0 at z = -114 (frames the Furnace Hall mouth; buckets ride at y = 14.4 m!)
@@ -216,31 +218,28 @@ function addFurnaceSplitStructures(h: Harbour, batches: CityBatches, route: Netw
       sx: entHalf * 1.75, sy: 0.22, sz: 0.28, color: cityAccent(P.cyanTelemetry, RENDER.neonBrightness * 1.45, fEnt.x, fEnt.z),
     });
 
-    // Warren side truss spans along the narrow 11.5 m takeoff & mid-air canal crossing (u = 42..166 m, open overhead!)
-    const bayStep = low ? 22 : 16;
-    for (let u = 42; u <= 166; u += bayStep) {
+    // The conveyor gantry tapers out before the launch so the canal and landing
+    // appear together. The main Warren diagonals read even at low detail.
+    const trussEnd = (jump.definition.jumps?.[0]?.startU ?? 130) - 13.0;
+    const bayCount = low ? 4 : 5;
+    const bayLength = (trussEnd - 42) / bayCount;
+    for (let i = 0; i < bayCount; i++) {
+      const u = 42 + i * bayLength;
       const f = edgeFrame(jump, u, 0.56, 0.56);
+      const end = edgeFrame(jump, u + bayLength, 0.56, 0.56);
       const yaw = headingOf(f.tx, f.tz);
-      const half = Math.max(f.leftOuter, f.rightOuter) + 1.35;
-      h.at(f.x, f.z, yaw);
+      const half = Math.max(f.leftOuter, f.rightOuter) + 1.5;
+      const h0 = i === bayCount - 1 ? 3.9 : 5.8;
+      const h1 = i === bayCount - 1 ? 1.32 : i === bayCount - 2 ? 3.9 : 5.8;
+      const delta = end.y - f.y;
+      h.at(f.x, f.z, yaw, f.y);
       for (const side of [-1, 1]) {
-        const sx = side * half;
-        h.box(sx, f.y + 2.6, 0, 0.72, 5.2, 0.72, P.steelMid);
-        h.box(sx, f.y + 5.2, bayStep * 0.5, 0.62, 0.55, bayStep, P.rustSteel);
-        if (!low) {
-          h.beam([sx, f.y + 0.6, 0], [sx, f.y + 5.1, bayStep * 0.5], 0.24, P.steelLight);
-          h.beam([sx, f.y + 5.1, bayStep * 0.5], [sx, f.y + 0.6, bayStep], 0.24, P.steelLight);
-        }
-      }
-      // Subtle cyan/amber takeoff edge markers leading up to the jump crest (u = 130 m)
-      if (u >= 90 && u <= 150) {
-        const col = glow(u >= 120 ? P.moltenOrange : P.cyanTelemetry, RENDER.neonBrightness * 1.35);
-        for (const side of [-1, 1]) {
-          batches.glow.push({
-            x: f.x + f.rx * side * (half - 0.1), y: f.y + 3.2, z: f.z + f.rz * side * (half - 0.1),
-            yaw, sx: 0.22, sy: 0.22, sz: 3.2, color: col,
-          });
-        }
+        const x = side * half;
+        h.box(x, h0 * 0.5, 0, 0.72, h0, 0.85, P.steelDark);
+        h.beam([x, h0, 0], [x, h1 + delta, bayLength], 0.64, P.rustDark, 0.74);
+        h.beam([x, 1.05, 0], [x, 1.05 + delta, bayLength], 0.36, P.steelDark, 0.49);
+        h.beam([x, 1.05, 0], [x, h1 + delta, bayLength], 0.42, P.steelDark, 0.52);
+        if (!low && i < bayCount - 1) h.beam([x, h0, 0], [x, 1.05 + delta, bayLength], 0.26, P.rustSteel, 0.34);
       }
     }
 
@@ -294,9 +293,17 @@ function addFurnaceSplitStructures(h: Harbour, batches: CityBatches, route: Netw
       // Heavy refractory steel-plate roof crown (bottom at f.y + clearH = f.y + 8.4 m!)
       h.box(0, f.y + clearH + 0.95, 0, halfSpan * 2 + 2.8, 1.9, segLen, P.steelDark);
       h.box(0, f.y + clearH + 0.1, -segLen * 0.44, halfSpan * 1.5, 0.55, 1.0, isCoolExit ? P.steelLight : P.rustSteel);
-      // Continuous riveted overhead furnace exhaust duct trunk
-      if (!low) {
-        h.box(0, f.y + clearH - 0.30, 0, 2.6, 0.46, segLen * 0.96, P.steelMid);
+      // Insulated side main above the walk. Flanged drops at the inspection bays.
+      const pipeX = halfSpan - 0.06;
+      const pipeY = f.y + 4.62;
+      h.horizontalTank(pipeX, pipeY, 0, 0.83, segLen, P.stainedConcrete, Math.PI / 2);
+      h.horizontalTank(pipeX, pipeY, -segLen * 0.43, 0.98, 0.26, P.rustSteel, Math.PI / 2);
+      if (isApertureBay || isCoolExit) {
+        const zTurn = segLen * 0.26;
+        h.cylinder(pipeX, pipeY - 0.63, zTurn, 0.84, 1.26, P.stainedConcrete);
+        h.horizontalTank(pipeX, pipeY, zTurn, 0.94, 0.95, P.stainedConcrete, Math.PI / 2);
+        h.cylinder(pipeX, pipeY - 1.18, zTurn, 0.98, 0.23, P.rustSteel);
+        h.box(pipeX + 0.3, pipeY - 1.29, zTurn, 0.88, 0.35, 0.48, P.steelDark);
       }
 
       // Protected furnace inspection aperture revealing hot metal behind vertical steel bars (right wall, local -X!)
@@ -304,35 +311,25 @@ function addFurnaceSplitStructures(h: Harbour, batches: CityBatches, route: Netw
         const ax = -(halfSpan + 0.06);
         h.box(ax, f.y + 3.6, 0, 0.46, 2.8, 5.4, P.steelDark);
         for (const bz of [-2.0, -1.0, 0, 1.0, 2.0]) {
-          h.box(ax + 0.22, f.y + 3.6, bz, 0.14, 2.4, 0.14, P.steelDark);
+          h.box(ax + 0.25, f.y + 3.6, bz, 0.14, 2.4, 0.14, P.steelDark);
         }
         // Contained white-hot -> molten-orange furnace hearth visible strictly inside the armored aperture!
         const wPosX = f.x + f.rx * (halfSpan + 0.04);
         const wPosZ = f.z + f.rz * (halfSpan + 0.04);
-        batches.glow.push(
-          { x: wPosX, y: f.y + 3.6, z: wPosZ, yaw, sx: 0.16, sy: 2.1, sz: 4.5, color: glow(P.moltenOrange, 2.0) },
-          { x: wPosX, y: f.y + 3.45, z: wPosZ, yaw, sx: 0.12, sy: 1.15, sz: 2.8, color: glow(P.moltenWhite, 2.35) },
-        );
+        batches.glow.push({
+          x: wPosX, y: f.y + 3.6, z: wPosZ, yaw, sx: 0.16, sy: 1.56, sz: 4.45,
+          color: glow(P.moltenOrange, 1.18),
+        });
       }
 
-      // Contained ceiling service lights: warm refractory glow inside -> cool ash-blue airlock transition at exit!
-      const ringCol = isCoolExit
-        ? cityAccent(0x9ed4e8, RENDER.neonBrightness * 1.05, f.x, f.z)
-        : glow(P.sodiumWarm, RENDER.neonBrightness * 1.08);
-      const ringZ = -segLen * 0.44;
-      const rxW = f.x + f.tx * ringZ;
-      const rzW = f.z + f.tz * ringZ;
+      // Caged fixtures pick out the rib and catwalk a bay at a time.
+      const lampX = halfSpan - 1.05, lampZ = -segLen * 0.38;
+      h.box(lampX, f.y + 5.9, lampZ, 0.44, 0.42, 1.18, P.steelDark);
       batches.glow.push({
-        x: rxW, y: f.y + clearH - 0.58, z: rzW, yaw, sx: halfSpan * 0.72, sy: 0.16, sz: 0.30, color: ringCol,
+        x: f.x - f.rx * lampX + f.tx * lampZ, z: f.z - f.rz * lampX + f.tz * lampZ,
+        y: f.y + 5.66, yaw, sx: 0.31, sy: 0.09, sz: 0.9,
+        color: glow(isCoolExit ? 0xc4d8de : P.sodiumWarm, 1.22),
       });
-      if (!isCoolExit) {
-        for (const side of [-1, 1]) {
-          batches.glow.push({
-            x: f.x + f.rx * (side * (halfSpan - 0.18)), y: f.y + 0.62, z: f.z + f.rz * (side * (halfSpan - 0.18)),
-            yaw, sx: 0.08, sy: 0.16, sz: segLen * 0.42, color: glow(P.moltenOrange, RENDER.neonBrightness * 1.1),
-          });
-        }
-      }
     }
 
     // Heavy industrial steel/concrete tunnel portals at uStart & uEnd with `'SLAG TUNNEL'` board
@@ -488,6 +485,7 @@ export function emitKazanStructures(h: Harbour, batches: CityBatches, route: Net
   addOreCrusherHouse(h, batches, route, low);
   addFurnaceSplitStructures(h, batches, route, low);
   addQuarrySumpAndHarbourPier(h, batches, route, low);
+  emitQuarryShoulder(h, route, low);
   emitPitHairpinCragsAndReturnPipes(h, batches, route, low);
 }
 

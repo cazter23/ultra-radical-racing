@@ -175,9 +175,6 @@ export function emitKuroganeHeadland(h: Harbour, batches: CityBatches, route: Ne
   // 1. Coastal resort pavilions lining the right/outer flank of s5BridgeJump landing & s5bCoastalTurn
   const pavilionAnchors: readonly { edge: typeof s5; u: number; extraLat: number }[] = [
     { edge: s5, u: 406, extraLat: 15.5 },
-    { edge: s5b, u: 8, extraLat: 16.5 },
-    { edge: s5b, u: 38, extraLat: 15.0 },
-    { edge: s5b, u: 72, extraLat: 14.5 },
   ];
   for (let i = 0; i < pavilionAnchors.length; i++) {
     const { edge, u, extraLat } = pavilionAnchors[i];
@@ -241,7 +238,6 @@ export function emitKuroganeHeadland(h: Harbour, batches: CityBatches, route: Ne
       }
     }
   };
-  emitCoastalRailLamps(s5b, 12, 84, low ? 34 : 22);
   emitCoastalRailLamps(s6, 22, 340, low ? 48 : 30);
 
   // 4. Three illuminated over-water pier gazebos jutting into East Kurogane Bay off s6Promenade

@@ -10,6 +10,7 @@ import {
   defaultRoadThemeFor,
   resolvedCityDecorator,
   type BarrierTheme,
+  type CityDecorator,
   type Lane,
 } from './route';
 import {
@@ -30,6 +31,7 @@ import {
 } from './networkMeshGeo';
 import {
   appendBarrierRunVisuals,
+  type CircuitRoadside,
   buildPlaceholderBarricadeBlocks,
   buildSoundwallGeometries,
   getBlockedBarricadePlacements,
@@ -139,6 +141,40 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
       return { edge: e, theme: e.definition.barrierTheme!, maxHalfW };
     });
 
+  const roadsideByCircuit: Partial<Record<CityDecorator, CircuitRoadside>> = {
+    'kurogane-ridge': 'ridge',
+    'sakuragi-canal': 'canal',
+    'shinkai-bay': 'shinkai',
+    'tatsumi-wangan': 'tatsumi',
+    'minato-interchange': 'minato',
+    'kazan-steelworks': 'kazan',
+    'arashi-dam': 'arashi',
+    'yotsuba-metro': 'yotsuba',
+  };
+  const roadside = decorator && roadsideByCircuit[decorator];
+  if (roadside === 'arashi') {
+    mats.wallBodyMat.color.multiply(new THREE.Color(0xacbbc7));
+    mats.barrierTrimMat.color.setHex(0xe3ecf2);
+    mats.barrierTrimMat.metalness = 0.34;
+  }
+  if (roadside === 'yotsuba') {
+    mats.wallBodyMat.color.multiply(new THREE.Color(0xc8c8be));
+    mats.barrierTrimMat.color.setHex(0xffffff);
+    mats.barrierTrimMat.metalness = 0.28;
+  }
+  if (roadside === 'shinkai') mats.wallBodyMat.color.setHex(0x94a3ae);
+  if (roadside === 'shinkai' || roadside === 'tatsumi') mats.barrierTrimMat.metalness = 0.39;
+  if (roadside === 'minato') {
+    mats.wallBodyMat.color.multiply(new THREE.Color(0xe0ddd1));
+    mats.barrierTrimMat.metalness = 0.30;
+  }
+  if (roadside === 'kazan') {
+    mats.wallBodyMat.color.multiply(new THREE.Color(0xb4a69d));
+    mats.wallBodyMat.roughness = 0.78;
+    mats.wallBodyMat.metalness = 0.18;
+    mats.barrierTrimMat.color.setHex(0x8a7466);
+    mats.barrierTrimMat.metalness = 0.32;
+  }
   for (const run of route.barriers) {
     const pieces = splitBarrierRunByTheme(run, overrideEdges, barrierTheme);
     for (const pc of pieces) {
@@ -154,6 +190,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
         pc.theme,
         pc.capStart,
         pc.capEnd,
+        roadside,
       );
     }
   }
@@ -277,6 +314,12 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
     const tb = trimBuilders.get(th);
     if (b.empty && (!tb || tb.empty)) continue;
     const extraMats = createBarrierThemeMaterials(th);
+    if (roadside === 'kazan' && th === 'touge') {
+      extraMats.wallBodyMat.color.multiply(new THREE.Color(0xc9ad8f));
+      extraMats.wallBodyMat.roughness = 0.96;
+      extraMats.wallBodyMat.metalness = 0.02;
+      extraMats.barrierTrimMat.metalness = 0.03;
+    }
     if (!b.empty) {
       const m = new THREE.Mesh(b.build(), extraMats.wallBodyMat);
       m.name = `network-barriers-${th}`;
@@ -323,8 +366,9 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
       const yaw = Math.atan2(-d.nz, d.nx);
       q.setFromAxisAngle(up, yaw);
       const y = d.y + (d.mountY ?? 0.74);
-      housings.setMatrixAt(i, m.compose(pos.set(d.x - d.nx * 0.026, y, d.z - d.nz * 0.026), q, scale));
-      reflectors.setMatrixAt(i, m.compose(pos.set(d.x - d.nx * 0.044, y, d.z - d.nz * 0.044), q, scale));
+      const out = d.mountOut ?? 0;
+      housings.setMatrixAt(i, m.compose(pos.set(d.x + d.nx * (out - 0.026), y, d.z + d.nz * (out - 0.026)), q, scale));
+      reflectors.setMatrixAt(i, m.compose(pos.set(d.x + d.nx * (out - 0.044), y, d.z + d.nz * (out - 0.044)), q, scale));
       reflectors.setColorAt(i, d.amber ? colLeft : colRight);
     }
     housings.count = delineators.length;
@@ -339,7 +383,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
   }
 
   // 6. Highway sound walls (translucent themed glass panels + steel H-posts) on edges with visualBarrierStyle: 'soundwall'
-  const soundwalls = buildSoundwallGeometries(route, H, lanesByEdge);
+  const soundwalls = roadside === 'tatsumi' ? null : buildSoundwallGeometries(route, H, lanesByEdge, roadside === 'shinkai');
   if (soundwalls) {
     const swSpec = bv.soundwall;
     const glassMat = new THREE.MeshStandardMaterial({
@@ -347,7 +391,7 @@ export function buildNetworkCityMesh(route: NetworkRoute, options?: NetworkCityM
       roughness: 0.14,
       metalness: 0.35,
       transparent: true,
-      opacity: swSpec.glassOpacity,
+      opacity: roadside === 'shinkai' ? 0.19 : swSpec.glassOpacity,
       depthWrite: false,
       side: THREE.DoubleSide,
     });

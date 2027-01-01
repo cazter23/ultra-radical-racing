@@ -10,6 +10,103 @@ import { tenants } from './yotsubaShops';
 
 type Pen = CanvasRenderingContext2D;
 
+const STATION_LABELS: Readonly<Record<string, string>> = {
+  STATION_CONCOURSE: 'M 01   四葉駅',
+  STATION_TICKETS: '改札    TICKETS & GATES',
+  STATION_EAST_EXIT: '東口    EAST EXIT',
+  STATION_STAIRS: '地下連絡口    STATION UNDERPASS',
+  STATION_ARCADE: '駅構内売店    PLATFORM KIOSK',
+};
+
+function drawStationDetail(c: Pen, label: string): boolean {
+  const stationLabel = STATION_LABELS[label];
+  if (stationLabel) {
+    c.fillStyle = label === 'STATION_EAST_EXIT' ? '#a4bdc7' : '#c99b38';
+    c.fillRect(0, 0, 512, 256);
+    c.fillStyle = '#26343e';
+    c.fillRect(0, 165, 512, 91);
+    c.font = 'bold 52px sans-serif';
+    c.fillText(stationLabel, 22, 115, 468);
+    c.fillStyle = '#f9edd3';
+    c.font = 'bold 32px sans-serif';
+    c.fillText('YOTSUBA METRO', 22, 221, 465);
+    return true;
+  }
+  if (label === 'FARE_LOBBY' || label === 'EAST_LOBBY') {
+    const fare = label === 'FARE_LOBBY';
+    c.fillStyle = '#26343e';
+    c.fillRect(0, 0, 512, 256);
+    for (const x of [13, 179, 345]) {
+      c.fillStyle = fare ? '#9d8a6c' : '#587a8b';
+      c.fillRect(x, 10, 154, 208);
+      c.fillStyle = fare ? '#d5c29c' : '#a4c5c9';
+      c.fillRect(x + 11, 19, 132, 14);
+      c.fillStyle = fare ? '#51594f' : '#355363';
+      c.fillRect(x + 13, 86, 128, 104);
+      c.fillStyle = fare ? '#6c6456' : '#4f6775';
+      c.fillRect(x + 19, 169, 118, 49);
+      c.fillStyle = fare ? '#cab788' : '#8aaab7';
+      c.fillRect(x + 29, 48, 98, 8);
+      c.fillRect(x + 39, 65, 78, 5);
+    }
+    c.fillStyle = fare ? '#b6a587' : '#6e8993';
+    c.fillRect(0, 218, 512, 12);
+    return true;
+  }
+  if (label === 'METRO_MAP') {
+    c.fillStyle = '#eee6d0';
+    c.fillRect(0, 0, 512, 256);
+    c.fillStyle = '#283844';
+    c.fillRect(0, 0, 512, 38);
+    c.fillStyle = '#f2cb6d';
+    c.font = 'bold 23px sans-serif';
+    c.fillText('四葉メトロ   YOTSUBA METRO', 24, 28, 462);
+    for (const [color, y] of [['#bb8c30', 96], ['#25867f', 146], ['#b75540', 197]] as const) {
+      c.fillStyle = color;
+      c.fillRect(41, y, 433, 7);
+      for (const x of [72, 160, 246, 329, 432]) c.fillRect(x, y - 6, 13, 19);
+    }
+    c.fillStyle = '#283844';
+    c.fillRect(246, 85, 13, 131);
+    c.font = 'bold 16px sans-serif';
+    c.fillText('M 01   CENTRAL', 271, 229);
+    return true;
+  }
+  if (label === 'VENDING_FRONT') {
+    c.fillStyle = '#c8d2d6';
+    c.fillRect(0, 0, 512, 256);
+    c.fillStyle = '#26343e';
+    c.fillRect(20, 26, 456, 166);
+    for (let y = 42; y < 150; y += 33) {
+      c.fillStyle = '#f2eee1';
+      c.fillRect(40, y, 365, 29);
+      for (let i = 0; i < 9; i++) {
+        c.fillStyle = ['#278c9a', '#b6573e', '#408464', '#b79537'][(i + y) % 4];
+        c.fillRect(48 + i * 39, y + 4, 22, 18);
+        c.fillRect(54 + i * 39, y + 1, 10, 5);
+      }
+    }
+    c.fillStyle = '#39a8ba';
+    c.fillRect(434, 84, 21, 27);
+    c.fillStyle = '#283844';
+    c.fillRect(125, 211, 243, 25);
+    return true;
+  }
+  if (label === 'METRO_SHUTTER') {
+    c.fillStyle = '#778692';
+    c.fillRect(0, 0, 512, 256);
+    c.fillStyle = '#3d4b57';
+    for (let y = 5; y < 256; y += 10) c.fillRect(0, y, 512, 2);
+    c.fillStyle = '#d2ba78';
+    c.fillRect(205, 84, 102, 58);
+    c.fillStyle = '#283844';
+    c.font = 'bold 16px sans-serif';
+    c.fillText('準備中', 228, 118, 57);
+    return true;
+  }
+  return false;
+}
+
 function drawClockDial(c: Pen): void {
   c.fillStyle = '#2e241b';
   c.fillRect(0, 0, 512, 256);
@@ -171,6 +268,7 @@ function drawYotsubaTile(c: Pen, label: string): void {
     return;
   }
 
+  if (drawStationDetail(c, label)) return;
   const blade = label.startsWith('BLADE_');
   const index = Number(label.slice(blade ? 'BLADE_'.length : 'MARKET_SHOP_'.length));
   paintShop(c, index, blade);

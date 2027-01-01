@@ -244,14 +244,11 @@ function addCliffGalleryColonnade(h: Harbour, batches: CityBatches, route: Netwo
     const wallX = -rOff - 2.0;
     h.box(wallX - 0.4, f.y + headroom * 0.5, 0, 2.2, headroom + 1.4, len + 0.4, CONCRETE_DARK);
     h.box(wallX + 0.7, f.y + headroom * 0.5, -len * 0.42, 1.35, headroom + 0.6, 1.35, CONCRETE);
-    h.box(wallX + 0.55, f.y + 1.5, 0, 1.0, 2.8, len + 0.4, CONCRETE_MID);
     // Overhanging rock-cut concrete roof canopy + clean inner concrete soffit
     h.box(-midRight - 0.6, roofTop + 0.75, 0, span + 2.0, 1.5, len + 0.4, CONCRETE_MID);
     // Heavy concrete portal rib + open-sea colonnade column on left (-right -> local +X)
     h.box(-midRight, roofTop - 0.25, -len * 0.42, span + 1.0, 1.0, 1.4, CONCRETE);
     h.box(lOff + 0.48, (roofTop + 0.4) * 0.5 - 0.6, -len * 0.42, 1.45, roofTop + 1.6, 1.45, CONCRETE);
-    // Concrete parapet coping beam along seaward open edge
-    h.box(lOff + 0.52, f.y + 0.45, 0, 1.15, 0.9, len + 0.4, CONCRETE_MID);
     // Diagonal structural knee brace between sea column and roof rib
     h.beam([lOff + 0.48, roofTop - 2.2, -len * 0.42], [lOff - 1.9, roofTop - 0.2, -len * 0.42], 0.68, STEEL_MID);
 

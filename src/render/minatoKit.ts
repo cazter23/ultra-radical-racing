@@ -23,6 +23,7 @@ import { emitMinatoFreight } from './districtPasses/minatoFreight';
 import { emitMinatoHarbour } from './districtPasses/minatoHarbour';
 import { emitMinatoInterchange } from './districtPasses/minatoInterchange';
 import { emitMinatoScenes } from './districtPasses/minatoScenes';
+import { emitDrydockAccess, emitMinatoLoadingCourts, reserveMinatoLoadingCourts } from './districtPasses/minatoRoadside';
 
 
 function markStrip(grid: Occupancy, x0: number, z0: number, x1: number, z1: number, halfW: number) {
@@ -73,6 +74,7 @@ export function reserveMinato(route: NetworkRoute, grid: Occupancy, _roads: Road
   rectPoints(-140, 348, 1, 0, 42, 20, (x, z) => grid.mark(x, z, TAKEN, true));
   rectPoints(-142, 264, 1, 0, 32, 14, (x, z) => grid.mark(x, z, TAKEN, true));
   rectPoints(-260, 352, 1, 0, 12, 12, (x, z) => grid.mark(x, z, TAKEN, true));
+  reserveMinatoLoadingCourts(route, grid);
   // (authoredLandmarks claims the Control Tower plot itself, and minatoArea.suppressRects keeps the headland open.)
 }
 
@@ -82,12 +84,13 @@ export function reserveMinato(route: NetworkRoute, grid: Occupancy, _roads: Road
  */
 function addBrakingBoardsAndChevrons(batches: CityBatches, route: NetworkRoute, low: boolean): void {
   const chevronSpecs: readonly { id: string; startU: number; endPad: number; double: boolean }[] = [
-    { id: 's1EastBerthRamp', startU: 155, endPad: 10, double: false },
+    { id: 's1EastBerthRamp', startU: 10, endPad: 10, double: false },
     { id: 's2bHelicalClimb', startU: 112, endPad: 106, double: true },
     { id: 's2cUpperCollector', startU: 14, endPad: 12, double: true },
     { id: 's4aDrydockDescent', startU: 8, endPad: 125, double: false },
     { id: 's4bDrydockChicane', startU: 8, endPad: 28, double: true },
     { id: 's6aTerminalHairpin', startU: 18, endPad: 14, double: true },
+    { id: 's6bCausewaySprint', startU: 10, endPad: 10, double: false },
   ];
   emitElevatedBrakingBoardsAndChevrons(batches, route, low, {
     clampBoardU: true,
@@ -145,6 +148,8 @@ export function emitMinatoKit(batches: CityBatches, route: NetworkRoute, low: bo
   emitMinatoHarbour(h, batches, route, low);
   emitMinatoTerminals(h, route, low, plan);
   emitMinatoScenes(h, batches, route, low);
+  emitMinatoLoadingCourts(h, batches, route, low);
+  emitDrydockAccess(h, route);
 
   // Restrain additive lamp pools so sunlit concrete never washes out and night tarmac stays crisp
   for (const pool of batches.pools) pool.color?.multiplyScalar(0.32);

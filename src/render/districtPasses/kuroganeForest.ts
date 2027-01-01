@@ -23,10 +23,11 @@ import type { KuroganeTerrainSurface } from './kuroganeTerrain';
 const SPIRE_X = -137.0;
 const SPIRE_Z = 427.5;
 
-// Rich per-instance multiplicative tints around white so bark stays reddish-brown while
-// canopies shift organically across deep cedar shadow, damp emerald, coastal blue-pine & warm tips.
-const CEDAR_TINTS = [0x8aa89a, 0x98bc9c, 0x829f98, 0xaec49e, 0x7e998b, 0xa2b695] as const;
-const PINE_TINTS = [0x8eb0a4, 0x9ec09e, 0x84a8aa, 0xb0c29a, 0x92b498] as const;
+// Bands of golden larch break up the evergreen slopes. Both use the same
+// conifer mesh, tinted by the instance so the forest stays in one batch.
+const CEDAR_TINTS = [0x365f63, 0x417863, 0x3b6869, 0x548560, 0x45665d] as const;
+const LARCH_TINTS = [0xff782d, 0xffaa39, 0xffc544, 0xffda6b] as const;
+const RIDGE_TINTS = [0xff634c, 0xfa9062, 0xffb44f, 0xffde72, 0xfff59a] as const;
 const HYDRANGEA_TINTS = [0xffffff, 0xeef4ff, 0xf6ecff, 0xe8f6f2, 0xfff8f0] as const;
 const BAMBOO_TINTS = [0xdce8c8, 0xeef2d4, 0xc8debe, 0xf2f4dc] as const;
 const PAMPAS_TINTS = [0xffffff, 0xf4efe0, 0xe8efe4, 0xfaf2d8] as const;
@@ -197,11 +198,13 @@ export function emitKuroganeForest(
     const radius = 5.9 * Math.max(sx, sz) + 0.06 * 16.5 * sy;
     const height = 16.8 * sy;
     if (!oracle.isClearOfRoads3D(x, y, z, radius, height)) return false;
+    const grove = Math.sin(x * 0.044 + z * 0.021) + Math.cos(z * 0.076 - x * 0.013);
+    const larch = grove + 0.6 * (h1 - 0.5) > 0.52;
     cedars.push({
       x, y, z,
       yaw: h1 * Math.PI * 2,
       sx, sy, sz,
-      color: pick(CEDAR_TINTS, kuroganeHash(x * 0.3, z * 0.3, seed + 23)),
+      color: pick(larch ? LARCH_TINTS : CEDAR_TINTS, kuroganeHash(x * 0.3, z * 0.3, seed + 23)),
       pitch: (h1 - 0.5) * 0.08,
       roll: (h2 - 0.5) * 0.08,
       priority: opts?.priority,
@@ -231,7 +234,7 @@ export function emitKuroganeForest(
       x, y, z,
       yaw: h1 * Math.PI * 2,
       sx, sy, sz,
-      color: pick(PINE_TINTS, kuroganeHash(x * 0.4, z * 0.4, seed + 31)),
+      color: pick(RIDGE_TINTS, kuroganeHash(Math.floor(x / 36), Math.floor(z / 36), 31) * 0.8 + h2 * 0.2),
       pitch: (h1 - 0.5) * 0.12,
       roll: (h2 - 0.5) * 0.12,
       priority: opts?.priority,
@@ -514,29 +517,15 @@ export function emitKuroganeForest(
   }
 
   // =========================================================================
-  // 4. S4 SWITCHBACKS: DENSE S4C BRIDGE-REVEAL CEDAR CURTAIN + VILLAGE GARDENS
-  // =========================================================================
-  const s4c = route.edgeById('s4cSwitchback2');
-  if (s4c) {
-    // Tight cedar & bamboo screen on first two-thirds of s4c masking the bridge until u > 95 m
-    for (let u = 16; u <= 92; u += 7.5) {
-      const f = edgeFrame(s4c, u, 0.56, 0.56);
-      const h = kuroganeHash(u, 31, 510);
-      const cx = f.x + f.rx * (f.rightOuter + 6.2 + h * 2.2);
-      const cz = f.z + f.rz * (f.rightOuter + 6.2 + h * 2.2);
-      tryCedar(cx, cz, 1.05 + h * 0.28, 515 + u, { priority: true, allowFloor: true, respectReveal: false });
-      tryHydrangea(f.x + f.rx * (f.rightOuter + 3.0), f.z + f.rz * (f.rightOuter + 3.0), 1.0, 521 + u, f.y - 0.1, true);
-    }
-  }
-
+  // 4. Switchback planting sits in pockets between exposed rock cuts.
+  // The coastal turn uses sparse low clumps to keep the sea in view.
   // Lush roadside hydrangeas, ferns, pampas & bamboo pockets along S3b, S4a, S4b, S4c, S6
   for (const [edgeId, step, salt] of [
     ['s3aRidgeClimb', 14, 540],
     ['s3bSplitExit', 12, 550],
-    ['s4aSwitchback1', 10, 560],
-    ['s4bChute', 11, 570],
-    ['s4cSwitchback2', 11, 580],
-    ['s5bCoastalTurn', 13, 590],
+    ['s4aSwitchback1', 22, 560],
+    ['s4bChute', 26, 570],
+    ['s4cSwitchback2', 24, 580],
     ['s6Promenade', 15, 600],
   ] as const) {
     const e = route.edgeById(edgeId);
@@ -563,6 +552,17 @@ export function emitKuroganeForest(
   // =========================================================================
   // 5. S5 BRIDGE SEA STACKS, COASTAL HEADLANDS & TIDE-POOL BASALT CRAGS
   // =========================================================================
+  const coast = route.edgeById('s5bCoastalTurn');
+  if (coast) {
+    for (const u of [14, 40, 79]) {
+      const f = edgeFrame(coast, u, 0.56, 0.56);
+      const lat = f.rightOuter + 3.0;
+      tryPampas(f.x + f.rx * lat, f.z + f.rz * lat, 0.73, 590 + u, -0.1);
+    }
+    const f = edgeFrame(coast, 32, 0.56, 0.56);
+    tryPine(f.x - f.rx * (f.leftOuter + 7.0), f.z - f.rz * (f.leftOuter + 7.0),
+      0.68, 631, { allowFloor: true });
+  }
   const s5 = route.edgeById('s5BridgeJump');
   if (s5) {
     // Perched windswept coastal pines crowning the S5 sea stacks (matches kuroganeCoast.ts stack coords)
@@ -701,7 +701,7 @@ export function emitKuroganeForest(
 
   pushMesh(buildInstancedFoliageMesh({
     name: 'kurogane-inst-cedars',
-    geometry: createCoastalCedarGeometry(),
+    geometry: createCoastalCedarGeometry([0x583f38, 0xb09966, 0xf3dd9a]),
     instances: cedars,
     low,
     lowKeepRatio: 0.42,
@@ -709,7 +709,7 @@ export function emitKuroganeForest(
   }));
   pushMesh(buildInstancedFoliageMesh({
     name: 'kurogane-inst-pines',
-    geometry: createWindsweptPineGeometry(),
+    geometry: createWindsweptPineGeometry([0x8a3024, 0xe98936, 0xffd66b]),
     instances: pines,
     low,
     lowKeepRatio: 0.45,

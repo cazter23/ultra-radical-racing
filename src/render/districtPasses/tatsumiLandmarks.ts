@@ -277,7 +277,7 @@ function emitImmersedTubeVentTowers(h: Harbour, batches: CityBatches, route: Net
  * T5: Late-Lap Split Portals (J1/J2), Illuminated ETC Toll Plaza Canopy (`tollExpress`),
  * and Tatsumi Parking Area (PA) Car-Meet Deck (`paBypass`).
  */
-function emitSplitPortalsAndPaDeck(h: Harbour, batches: CityBatches, route: NetworkRoute, low: boolean): void {
+function emitSplitPortalsAndPaDeck(h: Harbour, batches: CityBatches, route: NetworkRoute): void {
   // 1. J1 Wangan Split Portal spanning s4IslandSBends just ahead of J1_WANGAN_SPLIT
   const s4 = route.edgeById('s4IslandSBends');
   if (s4) {
@@ -308,11 +308,19 @@ function emitSplitPortalsAndPaDeck(h: Harbour, batches: CityBatches, route: Netw
     h.at(toll.x, toll.z, toll.yaw);
     for (const side of [-1, 1]) {
       const px = side * halfSpan;
-      // Outer ETC toll-booth island safely outside road barriers
-      h.box(px, 1.7, 0, 2.6, 3.4, 14.0, P.concreteLight);
-      h.box(px, 2.5, 0, 2.75, 1.3, 6.0, P.glassBlue);
-      h.box(px, 5.4, 0, 1.35, 6.2, 1.5, P.steelSlate);
-      h.box(px, 3.6, -5.8, 1.4, 0.6, 1.4, P.etcPurple);
+      // Taper the outer equipment islands into their approach noses.
+      h.box(px, 0.31, 0, 2.25, 0.72, 15.8, P.concreteLight);
+      for (const z of [-8.1, 8.1]) {
+        h.box(px, 0.24, z, 1.26, 0.55, 1.75, P.concreteMid);
+        h.box(px, 0.55, z, 0.82, 0.28, 1.55, P.steelSlate);
+      }
+      h.box(px, 1.56, 0, 1.77, 2.0, 4.7, P.concreteLight);
+      h.box(px - side * 0.96, 1.94, 0, 0.21, 0.94, 3.6, P.glassBlue);
+      h.box(px, 4.85, 0, 0.92, 7.45, 1.3, P.steelSlate);
+      h.box(px - side * 0.38, 1.33, -5.57, 0.88, 1.29, 1.36, P.steelDeep);
+      for (const dz of [-0.45, 0, 0.45]) {
+        h.box(px - side * 0.84, 1.35, -5.57 + dz, 0.10, 0.94, 0.13, P.concreteLight);
+      }
     }
     // Wide vaulted ETC toll canopy roof (underside at y = 8.4 m, well above 6 m clearance)
     h.box(0, 9.2, 0, halfSpan * 2 + 4.4, 1.6, 15.0, P.paCanopy);
@@ -330,7 +338,7 @@ function emitSplitPortalsAndPaDeck(h: Harbour, batches: CityBatches, route: Netw
   h.at(pa.x, pa.z, pa.yaw);
   // Concrete parking deck terrace & perimeter rail
   h.box(0, -0.35, 0, 17.5, 0.9, 54.0, P.paAsphalt);
-  h.box(-8.6, 0.35, 0, 0.6, 0.85, 54.0, P.concreteLight); // curb facing `paBypass`
+  h.box(8.6, 0.35, 0, 0.6, 0.85, 54.0, P.concreteLight);
   // Main PA service pavilion & warm sodium overhang canopy on outer side (+X = away from road)
   h.box(4.8, 2.8, 0, 7.6, 5.6, 36.0, P.paFascia);
   h.box(4.8, 5.8, 0, 9.8, 0.55, 40.0, P.paCanopy);
@@ -346,18 +354,6 @@ function emitSplitPortalsAndPaDeck(h: Harbour, batches: CityBatches, route: Netw
     { x: pa.x + pa.rx * 0.5, y: 5.4, z: pa.z + pa.rz * 0.5, yaw: pa.yaw, sx: 0.3, sy: 0.18, sz: 34.0, color: cityAccent(P.sodiumWarm, RENDER.neonBrightness * 1.15, pa.x, pa.z) },
     { x: pa.x + pa.rx * 0.2, y: 8.95, z: pa.z + pa.rz * 0.2, yaw: pa.yaw, sx: 0.25, sy: 0.18, sz: 16.4, color: cityAccent(P.amberGold, RENDER.neonBrightness * 1.25, pa.x, pa.z) },
   );
-
-  // Low-tri parked tuner car-meet display silhouettes lined up on Tatsumi PA apron (zero extra draw calls!)
-  const carColors = [P.carRed, P.carCyan, P.carGold, P.carPearl, P.carMidnight, P.carRed, P.carCyan] as const;
-  const carZs = low ? [-14, -4, 6, 16] : [-18, -12, -6, 0, 6, 12, 18];
-  for (let i = 0; i < carZs.length; i++) {
-    const cz = carZs[i];
-    const col = carColors[i % carColors.length];
-    const ang = -Math.PI * 0.36; // angled meet-parking bay
-    h.box(-3.8, 0.52, cz, 1.95, 0.62, 4.35, col, ang);
-    h.box(-3.6, 0.98, cz - 0.1, 1.55, 0.44, 2.15, P.glassBlue, ang);
-    h.box(-3.8, 0.22, cz, 2.02, 0.18, 4.1, P.steelDark, ang);
-  }
 
   // 4. J2 Wangan Rejoin Arch spanning start of `s6WanganReturn`
   const s6 = route.edgeById('s6WanganReturn');
@@ -544,7 +540,7 @@ export function emitTatsumiLandmarks(h: Harbour, batches: CityBatches, route: Ne
   emitViaductExpresswayDressing(h, batches, route, low);
   emitBayRefineryAndLngSpheres(h, batches, route, low);
   emitImmersedTubeVentTowers(h, batches, route, low);
-  emitSplitPortalsAndPaDeck(h, batches, route, low);
+  emitSplitPortalsAndPaDeck(h, batches, route);
 }
 
 /**

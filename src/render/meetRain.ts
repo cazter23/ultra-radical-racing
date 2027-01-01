@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { cart } from './meetSupper';
 import { seeded } from './city';
 import type { LookPresetId } from './lookPresets';
 import { canvasMap, type Kit } from './meetKit';
@@ -317,6 +318,17 @@ export function rain(kit:Kit,_scene:T.Group,camera:T.Camera) {
     const m=new T.Mesh(mist,new T.MeshBasicMaterial({color:0xd7ebff,map:vapor,transparent:true,depthWrite:false}));
     m.layers.set(1);
     kit.root.add(m);
+    // Reserve part of the existing vapor pool for steam, even in clear weather.
+    if (i >= (kit.low ? 3 : 12)) {
+      m.material.color.setHex(0xffdfbb);
+      kit.ticks.push(t=>{
+        const a=(i*.25+t*.58)%1;
+        m.position.set(cart.x+cart.potX+.18*a*Math.sin(t*1.7+i),cart.rim+a*.87,cart.z+cart.potZ);
+        m.scale.setScalar(.24+a*.62);
+        m.material.opacity=.32*Math.sin(a*Math.PI);
+      });
+      continue;
+    }
     kit.ticks.push(t=>{
       m.visible = mistScale > 0.01;
       if (!m.visible) return;
