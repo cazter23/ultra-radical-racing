@@ -5,6 +5,7 @@ import type { RaceMode } from './raceSetup';
 import type { StepRaceOptions } from './stepSystems';
 import type { System } from './system';
 import type { CarRaceState, RaceOptions, RaceState } from './systems/race';
+import { getTimeTrialState, timeTrialSystem } from './systems/timeTrial';
 import type { World } from './world';
 
 export type ModeStepOptions = StepRaceOptions;
@@ -30,6 +31,14 @@ export const MODE_SIM_PLUGINS: Readonly<Record<RaceMode, ModeSimPlugin>> = {
   race: {
     id: 'race',
     createStepSystems: () => [],
+  },
+  'time-trial': {
+    id: 'time-trial',
+    infiniteLaps: true,
+    skipCountdown: true,
+    disableRivalAssistance: true,
+    shouldFinishRace: (world) => Boolean(getTimeTrialState(world)?.sessionFinished),
+    createStepSystems: (world, bus, opts) => [timeTrialSystem(world, bus, opts)],
   },
 };
 

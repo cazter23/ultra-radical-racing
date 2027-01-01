@@ -253,13 +253,19 @@ describe('extensibility contracts — selectable circuits', () => {
 
 describe('extensibility contracts — runtime guards, modes, saves & protocol', () => {
   it('registers ModeSimPlugin and ModeUiPlugin for every catalog mode and defaults unspecified mode to race', () => {
-    const modeIds = MODES.map(m => m.id).sort();
-    expect(Object.keys(MODE_SIM_PLUGINS).sort()).toEqual(modeIds);
-    expect(Object.keys(MODE_UI_PLUGINS).sort()).toEqual(modeIds);
+    const simIds = Object.keys(MODE_SIM_PLUGINS).sort();
+    const uiIds = Object.keys(MODE_UI_PLUGINS).sort();
+    expect(uiIds).toEqual(simIds);
+    for (const id of simIds) {
+      expect(MODE_SIM_PLUGINS[id as keyof typeof MODE_SIM_PLUGINS].id).toBe(id);
+      expect(MODE_UI_PLUGINS[id as keyof typeof MODE_UI_PLUGINS].id).toBe(id);
+    }
     expect(MODE_SIM_PLUGINS.race.id).toBe('race');
     expect(resolveRaceMode({ mode: 'race' })).toBe('race');
     expect(resolveRaceMode({})).toBe('race');
     for (const m of MODES) {
+      expect(simIds, `mode ${m.id} missing from MODE_SIM_PLUGINS`).toContain(m.id);
+      expect(uiIds, `mode ${m.id} missing from MODE_UI_PLUGINS`).toContain(m.id);
       expect(getModeSimPlugin(m.id), `mode ${m.id} missing ModeSimPlugin`).toBeDefined();
       expect(getModeSimPlugin(m.id)?.id).toBe(m.id);
     }

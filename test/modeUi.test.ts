@@ -5,7 +5,7 @@ import type { CarRaceState, RaceResult } from '../src/game/systems/race';
 import type { CarEntity, World } from '../src/game/world';
 import { MODES, type Mode, type ModeOption } from '../src/meta/catalog';
 import type { RaceTelemetrySnapshot } from '../src/meta/economy';
-import { loadGarage } from '../src/meta/garage';
+import { GARAGE_STORAGE_KEYS, loadGarage } from '../src/meta/garage';
 import { getTrackDef } from '../src/tracks/registry';
 import {
   MODE_UI_PLUGINS,
@@ -141,7 +141,7 @@ describe('ModeUiPlugin dispatch', () => {
     expect(garage.racesFinished).toBe(1);
     expect(bankBalance).toBe(garage.cash);
     expect(isOnline).toBe(false);
-    expect(storage.getItem('urr.garage.v3')).toBeTruthy();
+    expect(storage.getItem(GARAGE_STORAGE_KEYS[0])).toBeTruthy();
 
     // Custom mode plugin bypasses standard race finish payout & mutation.
     const customScreen: Screen = { mount() {}, unmount() {}, onInput() {} };

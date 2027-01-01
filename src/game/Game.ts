@@ -419,6 +419,7 @@ export class Game {
           world.player.syncVisual(1, 0, 0);
           cam.chase.snap(world.player);
           this.sound?.resetCar();
+          this.bus.emit('carReset', { car: world.player });
         });
         this.snapCameras = () => {
           cam.chase.snap(world.player);
@@ -451,6 +452,7 @@ export class Game {
           pCar.syncVisual(1, 0, 0);
           cams[playerIndex]?.chase.snap(pCar);
           if (playerIndex === 0) this.sound?.resetCar();
+          this.bus.emit('carReset', { car: pCar });
         };
         const mpInput = (createdInput = this.input = new MultiPlayerInput(kb, world.players.length, resetPlayer, setup.localPads ?? [padIndex, 1, 2, 3]));
         if (hint) hint.innerHTML = 'P1: WASD + LShift + Space (R reset) · P2: Arrows + RShift + Enter (Bksp reset) · Esc pause';

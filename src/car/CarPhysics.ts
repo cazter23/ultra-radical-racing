@@ -236,6 +236,16 @@ export class CarPhysics {
     }
   }
 
+  /** Teleports the car onto the track with an initial forward speed (e.g. Time Trial rolling start). */
+  placeAtSpeed(s: number, lateral: number, speed: number, branchSplitId?: string): void {
+    this.placeAt(s, lateral, branchSplitId);
+    const clampedSpeed = Number.isFinite(speed) ? Math.max(0, speed) : 0;
+    this.vx = Math.sin(this.heading) * clampedSpeed;
+    this.vz = Math.cos(this.heading) * clampedSpeed;
+    this.fwdSpeed = clampedSpeed;
+    this.syncBody();
+  }
+
   /**
    * The handling half of a fixed step, in this order: steer/yaw → grip → nitro drain →
    * longitudinal. Writes the new heading and velocity to the body; the car moves in `stepCars`.

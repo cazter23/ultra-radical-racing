@@ -23,9 +23,9 @@ Status: ⬜ not started, 🟨 in progress, ✅ done, ❌ retired. Keep this file
 
 ## ⬜ Next / Backlog
 
-- **[Road surfaces](ROAD_SURFACE_OVERHAUL.md)** — All eight circuits have distinct surfaces, including Sakuragi stonework and Kazan freight rails. Next up is a cross-circuit review of repetition and readability at speed.
+- **[Road surfaces](ROAD_SURFACE_OVERHAUL.md)** — Live visual review across C1–C8, 4-look/gfx/splitscreen pilot checks, 3 screenshots and C6 `wheelPolish` 3-lane/2-lane fix are done (`npm run build` + 4 focused suites 19/19 passed); Phase 4 remains open for a conclusive `< 2%` GPU delta (RTX 3060 clock jitter inconclusive; no Intel UHD 770) and a capped `npm test -- --maxWorkers=2` run after the C6 fix.
 
 - **Competitive AI pace (Lane 3):** Three-tier braking, apex lines, corner-entry drifts and exit boost are in place. Human pace and fairness playtesting is next.
-- **New game modes:** Time Trial and Challenge modes built on `ModeSimPlugin` / `ModeUiPlugin` (`?mode=<id>`).
+- **New game modes:** 🟨 Time Trial Phases 1–2 (core rolling-start/3-sector sim, calibrated 24-board medals, `urr.garage.v4` persistence/rewards, 20 Hz ghost engine + `urr.ghosts.v1`) are done; Phase 3 hologram ghost & HUD is next (plus future Challenge modes on `ModeSimPlugin` / `ModeUiPlugin`).
 - **New content:** Circuit #9+, Car #16+, and optional Career / `v4` progression.
 - **Playtest & hardware QA:** Live desktop/iGPU frame-timing review across C1–C8, physical multi-gamepad splitscreen verification, and real-device audio mix balance.

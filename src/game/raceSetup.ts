@@ -16,7 +16,7 @@ import { getModeSimPlugin } from './modeRuntime';
 import { RACE } from './raceConfig';
 import { createWorld, type CarEntity, type CarRole, type World } from './world';
 
-export type RaceMode = 'race';
+export type RaceMode = 'race' | 'time-trial';
 
 export type EntrantDriver = 'player' | { ai: { skill: number; style?: DrivingStyleId; personality?: DriverPersonality } };
 
@@ -91,16 +91,19 @@ function buildSoloEntrants(aiCount: number): RaceEntrant[] {
 /** Builds today's default field: AI.count rivals + 1 player, skills from gridSlot, RACE.laps. */
 export function defaultRaceSetup(overrides: Partial<RaceSetup> = {}): RaceSetup {
   const trackId = overrides.trackId ?? DEFAULT_TRACK_ID;
+  const mode = overrides.mode ?? 'race';
+  const defaultAiCount = mode === 'time-trial' ? 0 : AI.count;
+  const defaultLaps = mode === 'time-trial' ? 0 : RACE.laps;
   const entrants: RaceEntrant[] = overrides.entrants
     ? overrides.entrants.map((e) => ({ ...e }))
-    : buildSoloEntrants(AI.count);
+    : buildSoloEntrants(defaultAiCount);
 
   return {
     trackId,
-    mode: overrides.mode ?? 'race',
+    mode,
     difficulty: overrides.difficulty ?? 'normal',
     ...(overrides.look ? { look: overrides.look } : {}),
-    laps: overrides.laps ?? RACE.laps,
+    laps: overrides.laps ?? defaultLaps,
     entrants,
     ...(overrides.seed !== undefined ? { seed: overrides.seed } : {}),
     ...(overrides.autopilot !== undefined ? { autopilot: overrides.autopilot } : {}),
@@ -124,7 +127,8 @@ export function raceSetupFromSearch(search: string): RaceSetup {
   );
   const lapsRaw = params.get('laps');
   const lapsParam = lapsRaw !== null && lapsRaw.trim() !== '' ? Number(lapsRaw) : NaN;
-  const laps = Number.isInteger(lapsParam) && lapsParam >= (allowsInfiniteLaps ? 0 : 1) ? lapsParam : RACE.laps;
+  const defaultLaps = mode === 'time-trial' ? 0 : RACE.laps;
+  const laps = Number.isInteger(lapsParam) && lapsParam >= (allowsInfiniteLaps ? 0 : 1) ? lapsParam : defaultLaps;
   const seedRaw = params.get('seed');
   const seedNum = seedRaw !== null && seedRaw.trim() !== '' ? Number(seedRaw) : NaN;
   const seed = Number.isInteger(seedNum) ? (seedNum >>> 0) : undefined;
@@ -139,7 +143,7 @@ export function raceSetupFromSearch(search: string): RaceSetup {
   const splitParam = params.get('split') === 'vertical' ? 'vertical' : 'horizontal';
 
   let setup: RaceSetup;
-  if (Number.isInteger(playersParam) && playersParam > 1) {
+  if (mode !== 'time-trial' && Number.isInteger(playersParam) && playersParam > 1) {
     const count = Math.min(4, Math.max(2, playersParam));
     const aiCount = hasExplicitRivals ? rivalsParam : Math.max(0, 4 - count);
     setup = buildMultiplayerSetup({
@@ -155,13 +159,18 @@ export function raceSetupFromSearch(search: string): RaceSetup {
     setup.mode = mode;
     if (params.has('autopilot')) setup.autopilot = true;
   } else {
+    const soloEntrants = mode === 'time-trial'
+      ? buildSoloEntrants(0)
+      : hasExplicitRivals
+        ? buildSoloEntrants(Math.min(7, rivalsParam))
+        : undefined;
     setup = defaultRaceSetup({
       trackId: trackDef.id,
       mode,
       difficulty,
       ...(look ? { look } : {}),
       laps,
-      ...(hasExplicitRivals ? { entrants: buildSoloEntrants(Math.min(7, rivalsParam)) } : {}),
+      ...(soloEntrants ? { entrants: soloEntrants } : {}),
       autopilot: params.has('autopilot'),
       seed,
     });

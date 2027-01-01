@@ -71,10 +71,18 @@ function standardRaceFinish({ config, game, order, telemetry, garage }: ModeFini
   return results(game.world, order, getTrackDef(config.trackId).name, payout, garage.cash, game.isOnline, progress);
 }
 
+function timeTrialStubFinish({ config, game, order, garage }: ModeFinishContext): Screen {
+  return results(game.world, order, getTrackDef(config.trackId).name, undefined, garage.cash, game.isOnline);
+}
+
 export const MODE_UI_PLUGINS: Readonly<Record<RaceMode, ModeUiPlugin>> = {
   race: {
     ...BUILTIN_MODE_UI_HOOKS.race,
     onRaceFinish: standardRaceFinish,
+  },
+  'time-trial': {
+    ...BUILTIN_MODE_UI_HOOKS['time-trial'],
+    onRaceFinish: timeTrialStubFinish,
   },
 };
 

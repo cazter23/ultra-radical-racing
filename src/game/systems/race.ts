@@ -108,6 +108,23 @@ interface CarTracker {
   latestMarker: number;
 }
 
+interface RaceSyncHandle {
+  syncTrackers(): void;
+  setLapStartTime(car: CarEntity, time: number): void;
+}
+
+const raceSyncByWorld = new WeakMap<World, RaceSyncHandle>();
+
+/** Re-syncs race trackers to current car positions (e.g. after Time Trial rolling-start placement). */
+export function syncRaceTrackers(world: World): void {
+  raceSyncByWorld.get(world)?.syncTrackers();
+}
+
+/** Updates a car's active lap start time in `raceSystem` (e.g. Time Trial flying start crossing). */
+export function setRaceLapStartTime(world: World, car: CarEntity, time: number): void {
+  raceSyncByWorld.get(world)?.setLapStartTime(car, time);
+}
+
 /** Signed shortest wrapped delta from `fromS` to `toS` on a closed loop of length `length`. */
 function wrappedDelta(fromS: number, toS: number, length: number): number {
   let d = toS - fromS;
@@ -341,6 +358,13 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
 
   initRace();
   world.resetHooks.push(initRace);
+  raceSyncByWorld.set(world, {
+    syncTrackers: initRace,
+    setLapStartTime(car, time) {
+      const tracker = trackerByCar.get(car);
+      if (tracker) tracker.lapStartTime = time;
+    },
+  });
 
   function updateStandings(exact: boolean) {
     if (compareStandings) {
@@ -552,6 +576,9 @@ export function raceSystem(world: World, bus: GameBus, opts: RaceOptions = {}): 
         race.results = results;
         bus.emit('raceFinish', { results });
       }
+    },
+    dispose() {
+      raceSyncByWorld.delete(world);
     },
   };
 }

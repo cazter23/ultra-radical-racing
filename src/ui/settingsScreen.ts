@@ -5,6 +5,7 @@ import {
 import { formatKeyCode } from '../input/Keyboard';
 import { setMenuInputPaused } from '../input/menu';
 import { PLAYER_ACCENTS, SPLIT_PLAYER_PRESETS } from '../input/splitBindings';
+import { clearAllGhosts } from '../meta/ghostStore';
 import { exportGarage, importGarage, replaceGarageState, resetGarageState } from '../meta/garage';
 import {
   cameraShakeLevels, defaultSettings, difficulties, distances, fovs, gamepadLayouts, hudLayouts,
@@ -583,6 +584,7 @@ export function settings(): Screen {
         resetProg.row.classList.toggle('danger', confirmResetProgress);
         if (confirmResetProgress) return describeResetProgress();
         resetGarageState(ctx.garage);
+        clearAllGhosts();
         ctx.reloadGarage?.();
         setDetail('Progress reset', 'Garage restored to fresh starter state.');
       }, describeResetProgress);

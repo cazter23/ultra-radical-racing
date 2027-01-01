@@ -1,4 +1,4 @@
-import { DEFAULT_CAR, getCar, ROSTER } from '../car/cars';
+import { CAR_CLASS_IDS, DEFAULT_CAR, getCar, ROSTER, type CarClassId } from '../car/cars';
 import { CUSTOM_SLOTS, defaultSlots, resolveLoadout, TUNE_SLOTS, type CarLoadout } from '../car/customization';
 import type { RaceResult } from '../game/systems/race';
 import {
@@ -19,17 +19,18 @@ import {
   carPrice,
   isTuneSlot,
 } from './economy';
+import { isTimeTrialMedal, TIME_TRIAL_MEDAL_ORDER, type TimeTrialMedal } from './timeTrialMedals';
 
-export const GARAGE_SCHEMA_VERSION = 3 as const;
+export const GARAGE_SCHEMA_VERSION = 4 as const;
 
-export const GARAGE_STORAGE_KEYS = ['urr.garage.v3', 'urr.garage.v2', 'urr.garage.v1'] as const;
+export const GARAGE_STORAGE_KEYS = ['urr.garage.v4', 'urr.garage.v3', 'urr.garage.v2', 'urr.garage.v1'] as const;
 export const GARAGE_BACKUP_KEY = 'urr.garage.backup';
 const KEY = GARAGE_STORAGE_KEYS[0];
 
 export type SlotId = keyof typeof CUSTOM_SLOTS;
 export type CarBuild = Record<string, string>;
 
-type StorageAdapter = Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'setItem'>>;
+export type StorageAdapter = Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'setItem' | 'removeItem'>>;
 
 type RawSave = Record<string, unknown>;
 
@@ -40,8 +41,8 @@ interface SaveMigration {
 }
 
 /**
- * Ordered schema migration steps (`v1 -> v2 -> v3`).
- * Adding `v4+` (Time Trial / Challenges) appends one entry here and bumps `GARAGE_SCHEMA_VERSION`.
+ * Ordered schema migration steps (`v1 -> v2 -> v3 -> v4`).
+ * Adding `v5+` appends one entry here and bumps `GARAGE_SCHEMA_VERSION`.
  */
 const SAVE_MIGRATIONS: readonly SaveMigration[] = [
   {
@@ -65,6 +66,19 @@ const SAVE_MIGRATIONS: readonly SaveMigration[] = [
       return {
         ...raw,
         version: 3,
+      };
+    },
+  },
+  {
+    from: 3,
+    to: 4,
+    migrate(raw) {
+      return {
+        ...raw,
+        version: 4,
+        timeTrial: raw.timeTrial && typeof raw.timeTrial === 'object' && !Array.isArray(raw.timeTrial)
+          ? raw.timeTrial
+          : { classRecords: {}, carBestLaps: {} },
       };
     },
   },
@@ -94,10 +108,25 @@ export interface PersonalBest {
   raceByLaps: Record<number, number>;
 }
 
+export interface TimeTrialClassRecord {
+  bestLap: number;
+  bestSectors?: [number, number, number];
+  carId: string;
+  buildLabel: string;
+  slots: CarBuild;
+  medals: TimeTrialMedal[];
+}
+
+export interface TimeTrialGarageData {
+  classRecords: Record<string, Partial<Record<CarClassId, TimeTrialClassRecord>>>;
+  carBestLaps: Record<string, Record<string, number>>;
+}
+
 export interface GarageState {
-  version: 3;
+  version: 4;
   unlockedIds: string[];
   bestTimes: Record<string, Record<string, PersonalBest>>;
+  timeTrial: TimeTrialGarageData;
   cash: number;
   totalEarned: number;
   racesFinished: number;
@@ -110,9 +139,13 @@ export interface GarageState {
 
 function defaultGarage(): GarageState {
   return {
-    version: 3,
+    version: 4,
     unlockedIds: [],
     bestTimes: Object.create(null),
+    timeTrial: {
+      classRecords: Object.create(null),
+      carBestLaps: Object.create(null),
+    },
     cash: STARTING_CASH,
     totalEarned: 0,
     racesFinished: 0,
@@ -210,6 +243,7 @@ function hydrateGarage(data: RawSave): GarageState | null {
     state.unlockedIds = [...unlocked];
   }
   loadBestTimes(state, data.bestTimes);
+  loadTimeTrial(state, data.timeTrial);
 
   if (typeof data.activeCarId === 'string' && ROSTER.includes(data.activeCarId) && isCarOwned(state, data.activeCarId)) {
     state.activeCarId = data.activeCarId;
@@ -279,6 +313,69 @@ function entries(value: unknown): [string, unknown][] {
 
 function validTime(time: unknown): time is number {
   return typeof time === 'number' && Number.isFinite(time) && time > 0;
+}
+
+const VALID_CLASS_IDS: ReadonlySet<string> = new Set<string>(CAR_CLASS_IDS);
+
+function sanitizeRecordSlots(raw: unknown): CarBuild {
+  const clean: CarBuild = {};
+  for (const [k, v] of entries(raw)) {
+    if (!Object.hasOwn(CUSTOM_SLOTS, k)) continue;
+    const slot = CUSTOM_SLOTS[k];
+    if (slot && typeof v === 'string' && slot.options.some(o => o.id === v)) {
+      clean[k] = v;
+    }
+  }
+  return clean;
+}
+
+function loadTimeTrial(state: GarageState, data: unknown) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+  const raw = data as Record<string, unknown>;
+
+  for (const [trackId, classes] of entries(raw.classRecords)) {
+    if (trackId.trim().length === 0) continue;
+    for (const [classId, saved] of entries(classes)) {
+      if (!VALID_CLASS_IDS.has(classId) || !saved || typeof saved !== 'object' || Array.isArray(saved)) continue;
+      const rec = saved as Record<string, unknown>;
+      if (!validTime(rec.bestLap)) continue;
+      if (typeof rec.carId !== 'string' || !ROSTER.includes(rec.carId)) continue;
+      if (getCar(rec.carId).class !== classId) continue;
+
+      let bestSectors: [number, number, number] | undefined;
+      if (Array.isArray(rec.bestSectors) && rec.bestSectors.length === 3 && rec.bestSectors.every(validTime)) {
+        bestSectors = [rec.bestSectors[0], rec.bestSectors[1], rec.bestSectors[2]];
+      }
+      const medalSet = new Set<TimeTrialMedal>();
+      if (Array.isArray(rec.medals)) {
+        for (const m of rec.medals) {
+          if (isTimeTrialMedal(m)) medalSet.add(m);
+        }
+      }
+      const medals = TIME_TRIAL_MEDAL_ORDER.filter(m => medalSet.has(m));
+      const buildLabel = typeof rec.buildLabel === 'string' && rec.buildLabel.trim().length > 0
+        ? rec.buildLabel.trim().slice(0, 64)
+        : 'Stock';
+
+      const target = state.timeTrial.classRecords[trackId] ??= Object.create(null);
+      target[classId as CarClassId] = {
+        bestLap: rec.bestLap,
+        ...(bestSectors ? { bestSectors } : {}),
+        carId: rec.carId,
+        buildLabel,
+        slots: sanitizeRecordSlots(rec.slots),
+        medals,
+      };
+    }
+  }
+
+  for (const [trackId, cars] of entries(raw.carBestLaps)) {
+    if (trackId.trim().length === 0) continue;
+    for (const [carId, time] of entries(cars)) {
+      if (!ROSTER.includes(carId) || !validTime(time)) continue;
+      (state.timeTrial.carBestLaps[trackId] ??= Object.create(null))[carId] = time;
+    }
+  }
 }
 
 function loadBestTimes(state: GarageState, data: unknown) {
@@ -418,8 +515,8 @@ export function exportGarage(state: GarageState): string {
 }
 
 const IMPORT_ARRAY_FIELDS = ['ownedCars', 'ownedParts', 'unlockedIds'] as const;
-const IMPORT_OBJECT_FIELDS = ['ownedTunes', 'builds', 'bestTimes'] as const;
-const IMPORT_DOMAIN_KEYS = ['version', 'ownedCars', 'ownedParts', 'builds', 'activeCarId', 'bestTimes'] as const;
+const IMPORT_OBJECT_FIELDS = ['ownedTunes', 'builds', 'bestTimes', 'timeTrial'] as const;
+const IMPORT_DOMAIN_KEYS = ['version', 'ownedCars', 'ownedParts', 'builds', 'activeCarId', 'bestTimes', 'timeTrial'] as const;
 
 function validateImportedRaw(parsed: unknown): boolean {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;

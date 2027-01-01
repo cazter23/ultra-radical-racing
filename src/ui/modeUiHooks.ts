@@ -9,6 +9,7 @@ type ModeUiHooks = Omit<ModeUiPlugin, 'onRaceFinish'>;
 
 export const BUILTIN_MODE_UI_HOOKS: Readonly<Record<RaceMode, ModeUiHooks>> = {
   race: { id: 'race' },
+  'time-trial': { id: 'time-trial' },
 };
 
 const EXTRA_MODE_UI_PLUGINS = new Map<string, ModeUiPlugin>();

@@ -13,6 +13,8 @@ import {
   STARTING_CASH,
 } from '../src/meta/economy';
 import {
+  GARAGE_SCHEMA_VERSION,
+  GARAGE_STORAGE_KEYS,
   buyCar,
   buyParts,
   isCarOwned,
@@ -265,7 +267,7 @@ it('persists garage cash, ownership and per-car builds under v3 and recovers cle
   saveGarage(g, store);
 
   const reloaded = loadGarage(store);
-  expect(JSON.parse(map.get('urr.garage.v3')!).version).toBe(3);
+  expect(JSON.parse(map.get(GARAGE_STORAGE_KEYS[0])!).version).toBe(GARAGE_SCHEMA_VERSION);
   expect(reloaded.cash).toBe(g.cash);
   expect(reloaded.activeCarId).toBe('breaker-gt');
   expect(isCarOwned(reloaded, 'breaker-gt')).toBe(true);
@@ -273,7 +275,7 @@ it('persists garage cash, ownership and per-car builds under v3 and recovers cle
   expect(loadoutFor(reloaded, 'shinkai-rs').slots.engine).toBe('engine:street');
   expect(loadoutFor(reloaded, 'breaker-gt').slots.paint).toBe('paint:bay-blue');
 
-  map.delete('urr.garage.v3');
+  map.delete(GARAGE_STORAGE_KEYS[0]);
   // Legacy saves without `cash` migrate cleanly to starter cash and starter items.
   map.set('urr.garage.v1', '{"activeCarId":"breaker-gt","builds":{"shinkai-rs":{"wing":"wing:gt"}}}');
   const migrated = loadGarage(store);
@@ -310,7 +312,7 @@ it('migrates v1 without losing cash, ownership, stats, or loadouts', () => {
   const store = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => map.set(k, v) };
   const profile = loadGarage(store);
   expect(profile).toMatchObject({
-    version: 3, cash: 832, totalEarned: 4032, racesFinished: 9, activeCarId: 'kanjo-r',
+    version: GARAGE_SCHEMA_VERSION, cash: 832, totalEarned: 4032, racesFinished: 9, activeCarId: 'kanjo-r',
     unlockedIds: [], bestTimes: {},
   });
   expect(isUnlocked('paint', 'paint:ice', profile)).toBe(true);
@@ -320,6 +322,7 @@ it('migrates v1 without losing cash, ownership, stats, or loadouts', () => {
   expect(loadGarage(store)).toEqual(profile);
 
   // Legacy v3 saves with removed turf/rivalRecords fields hydrate cleanly without losing garage data.
+  map.delete(GARAGE_STORAGE_KEYS[0]);
   map.set('urr.garage.v3', JSON.stringify({
     version: 3, cash: 4200, totalEarned: 9000, racesFinished: 5, activeCarId: 'kanjo-r',
     ownedCars: ['shinkai-rs', 'kanjo-r'], ownedParts: ['wing:gt'],

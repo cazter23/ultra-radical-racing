@@ -31,6 +31,24 @@ export interface GameEvents {
   carFinished: { car: CarEntity; position: number; time: number };
   /** The race is over (player finished and all cars finished or grace elapsed). */
   raceFinish: { results: RaceResult[] };
+  /** Player triggered a mid-drive car reset (`KeyR` / splitscreen reset). */
+  carReset: { car: CarEntity };
+  /** Time Trial sector boundary crossed (`sectorIndex` is 0-based). */
+  timeTrialSector: {
+    sectorIndex: number;
+    sectorTime: number;
+    delta: number | null;
+    isBest: boolean;
+    dirty: boolean;
+  };
+  /** Time Trial flying lap completed (`lap` is 1-based). */
+  timeTrialLap: {
+    lap: number;
+    lapTime: number;
+    sectors: readonly number[];
+    dirty: boolean;
+    isSessionBest: boolean;
+  };
 }
 
 type Listener<T> = (payload: T) => void;
