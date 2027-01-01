@@ -37,8 +37,8 @@ function expressway(kit:Kit) {
   for(let j=0;j<21;j++) rod([-17+j,10.14,-23],[-16+j,10.84,-23],.072,steel);
   for(const [x,text,sub] of [[-12,'↖  黒潮ふ頭','Kuroshio Pier   2 km'],[-4.7,'↑  新海環状線','C1   Shinkai Loop']] as const) {
     box(x,10.51,-22.81,6.8,2.4,.22,silver);
-    label(text,x,10.93,-22.68,6.62,1.4,'#006245');
-    label(sub,x,9.78,-22.68,6.62,.9,'#006245');
+    label(text,x,10.93,-22.68,6.62,1.4,'#006245','#ffffff',0,0,'highway');
+    label(sub,x,9.78,-22.68,6.62,.9,'#006245','#ffffff',0,0,'highway');
   }
   for(let i=0;i<(kit.low?2:6);i++){
     const dir=i%2?1:-1;
@@ -129,8 +129,8 @@ export function venue(kit:Kit) {
   }
   // ETC gate, parking sensors and shielded charging posts.
   box(-15.74,2.1,-16,6.1,4.2,2,ink);
-  label('ETC   /   新海 PA',-15.74,3.41,-14.94,5.91,1.25,'#33265a','#d8d2ea');
-  label('P    空   04 / 80',-15.74,2,-14.94,4.62,.92,'#101824','#ffb343');
+  label('ETC   /   新海 PA',-15.74,3.41,-14.94,5.91,1.25,'#33265a','#d8d2ea',0,0,'highway');
+  label('P    空   04 / 80',-15.74,2,-14.94,4.62,.92,'#101824','#ffb343',0,0,'led');
   box(-13.3,.78,-14,.58,1.56,.61,amber);
   box(-13.3,1.18,-13.66,.36,.27,.09,ice,2);
   for(let i=0;i<11;i++) box(-13.4-i*.39,1.02,-13.64,.39,.15,.08,i%2?red:silver);
@@ -138,7 +138,7 @@ export function venue(kit:Kit) {
     box(x,.95,-12.02,.48,1.9,.47,steel);
     box(x,1.52,-11.77,.38,.46,.04,ink);
     box(x,1.56,-11.74,.27,.09,.04,ice,3);
-    label('VOLTIDE',x,1.1,-11.77,.44,.1);
+    label('VOLTIDE',x,1.1,-11.77,.44,.1,'#122134','#90f3ff',0,0,'led');
     rod([x+.23,1.42,-12],[x+.51,.27,-12],.05,ink);
     rod([x+.51,.27,-12],[x+.21,.82,-12],.05,ink);
     box(x,1.94,-12,.47,.05,.45,0x80ffad,3);

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { LookPresetId } from './lookPresets';
 import { canvasMap, meetKit } from './meetKit';
 import { gathering } from './meetGuests';
 import { parkCars } from './meetLineup';
@@ -73,27 +74,59 @@ export function buildCarMeetStage(scene:T.Scene,low:boolean,camera:T.Camera) {
   kit.finish();
 
   // Three key workshop/bay point lights (foreground hero/apron is lit by showroom key/rim/fill + ground light pools).
+  const bayLights: { light: T.PointLight; base: number }[] = [];
   for(const [x,y,z,color,intensity,range] of [
     [-8,3,-16,0xffb567,35,13],[-1,3,-16,0xffddb0,38,14],[6,3,-14,0xb4f6ff,31,12],
   ]){
     const fill=new T.PointLight(color,intensity,range);
     fill.position.set(x,y,z); meet.add(fill);
+    bayLights.push({ light: fill, base: intensity });
   }
-  const panorama=meetEnvironment();
+  const panoramas = new Map<LookPresetId, T.CanvasTexture>();
+  const getPanorama = (look: LookPresetId) => {
+    let tex = panoramas.get(look);
+    if (!tex) {
+      tex = meetEnvironment(look);
+      panoramas.set(look, tex);
+    }
+    return tex;
+  };
+  const isMeetEnv = (tex: T.Texture | null) => {
+    if (!tex) return false;
+    for (const p of panoramas.values()) if (p === tex) return true;
+    return false;
+  };
   let base=scene.environment;
   let heroId='', heroPaint=0;
   function setHero(id:string,paint:number,car:HeroCar) {
     heroId=id;
     heroPaint=paint;
     fitShadow(car);
-    refreshCars(id,paint);
+    refreshCars(id,paint,Math.min(1,RENDER.nightGlow));
     rainCtrl.markDirty();
   }
+  const envIntensityByLook: Record<LookPresetId, number> = {
+    daylight: 0.90,
+    goldenHour: 0.92,
+    dusk: 0.84,
+    night: 0.68,
+  };
   function refreshLook(){
-    refreshCars(heroId,heroPaint);
-    if(scene.environment!==panorama) base=scene.environment;
-    scene.environment=meet.visible?panorama:base;
-    scene.environmentIntensity=meet.visible ? .96 : RENDER.envIntensity;
+    const nightK = T.MathUtils.clamp(RENDER.nightGlow, 0, 1);
+    const wetness = T.MathUtils.clamp(RENDER.roadWetness, 0, 1);
+    refreshCars(heroId, heroPaint, nightK);
+    kit.setNight(nightK);
+    rainCtrl.setWeather(wetness, nightK);
+    const bayGain = 0.14 + 0.86 * nightK;
+    for (const b of bayLights) b.light.intensity = b.base * bayGain;
+    if (!isMeetEnv(scene.environment)) base = scene.environment;
+    if (meet.visible) {
+      scene.environment = getPanorama(RENDER.lookPreset);
+      scene.environmentIntensity = envIntensityByLook[RENDER.lookPreset] ?? 0.68;
+    } else {
+      scene.environment = base;
+      scene.environmentIntensity = RENDER.envIntensity;
+    }
     rainCtrl.markDirty();
   }
   function setVisible(active:boolean) {
@@ -109,7 +142,8 @@ export function buildCarMeetStage(scene:T.Scene,low:boolean,camera:T.Camera) {
     setVisible(false);
     kit.ticks.length=0;
     rainCtrl.dispose();
-    panorama.dispose();
+    for (const tex of panoramas.values()) tex.dispose();
+    panoramas.clear();
     camera.layers.disable(1);
     stage.removeFromParent();
   }};

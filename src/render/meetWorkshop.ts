@@ -31,7 +31,7 @@ function bay(kit:Kit,x:number,i:number) {
   rod([-2.14,3.24,-1],[-2.14,1.45,-1],.034,ink);
   box(-2.14,1.43,-1,.084,.217,.072,red);
   box(-2.99,2.07,.309,.32,.5,.079,ink);
-  label('整備票',-2.99,2.22,.355,.274,.116,'#f7edcf','#2b302b');
+  label('整備票',-2.99,2.22,.355,.274,.116,'#f7edcf','#2b302b',0,0,'serif');
   for(let j=0;j<4;j++) box(-2.99,2.09-j*.053,.355,.235,.026,.02,silver);
   box(0,1,-6.84,6.4,2,.1,0x363d49);
   for(const dx of [-3.1,3.1]){
@@ -53,8 +53,8 @@ function bay(kit:Kit,x:number,i:number) {
   }
   // Half shutter on the last bay.
   for(let j=0;j<(i===2?15:3);j++) box(0,4.37-j*.143,-.05,5.86,.136,.11,0x78818a);
-  label(['01  /  LIFT','02  /  DYNO','03  /  PARTS'][i],-2.24,4.22,.27,1.35,.36,'#f3ae45','#171419');
-  label(['KORU','VOLTIDE','TREAD 7'][i],0,3.12,-6.84,3.4,.77,'#32171b','#ffdda0');
+  label(['01  /  LIFT','02  /  DYNO','03  /  PARTS'][i],-2.24,4.22,.27,1.35,.36,'#f3ae45','#171419',0,0,'stencil');
+  label(['KORU','VOLTIDE','TREAD 7'][i],0,3.12,-6.84,3.4,.77,'#32171b','#ffdda0',0,0,(['brand','led','street'] as const)[i]);
   bench(f,-2.04,-1.22);
   for(let j=0;j<4;j++) tyre(f,2.12,.17+.27*j,-1.28);
   box(2.2,1.82,-2.21,1.12,.76,.11,ink);
@@ -98,7 +98,7 @@ function vending(kit:Kit,x:number,color:number) {
   box(.32,.79,.43,.41,.28,.04,ink);
   box(.32,.79,.46,.28,.1,.03,ice,2);
   box(0,.32,.44,.93,.27,.06,ink);
-  label('NAMI   自動販売機',0,2.2,.427,1.21,.18);
+  label('NAMI   自動販売機',0,2.2,.427,1.21,.18,'#122134','#ffffff',0,0,'store');
   pool(0,1,3,4,ice);
 }
 
@@ -111,9 +111,9 @@ export function workshop(kit:Kit) {
   box(-2.6,4.66,-13.51,19.88,.051,.083,warm,1.38);
   box(-2.6,6.12,-14.58,19.82,.13,.99,steel);
   box(-2.6,5.35,-14.04,11.2,1.36,.24,ink);
-  label('MIDNIGHT  GARAGE',-2.6,5.39,-13.9,10.9,1.04,'#121829','#d6ccb8');
-  label('新海  自動車整備',-10.25,5.39,-14.12,3.8,.76,'#8a2316','#e6dccb');
-  label('BAY  07',5.1,5.39,-14.12,3.28,.76,'#c98a30','#201817');
+  label('MIDNIGHT  GARAGE',-2.6,5.39,-13.9,10.9,1.04,'#121829','#d6ccb8',0,0,'brand');
+  label('新海  自動車整備',-10.25,5.39,-14.12,3.8,.76,'#8a2316','#e6dccb',0,0,'serif');
+  label('BAY  07',5.1,5.39,-14.12,3.28,.76,'#c98a30','#201817',0,0,'stencil');
   for(let j=0;j<5;j++) {
     const x=-11+j*4.2;
     rod([x,6,-14.4],[x,6.46,-13.38],.052,steel);
@@ -136,12 +136,12 @@ export function workshop(kit:Kit) {
   for(const x of [-12.3,6.97]){
     tube(x,2.99,-14.73,.14,5.98,.14,steel);
     for(let j=0;j<6;j++) tube(x,.42+j*.94,-14.73,.176,.083,.176,silver);
-    for(let j=0;j<4;j++) label(['NAMI','T7','2045','KORU'][j],x,1.3+j*.19,-14.642,.157,.094,j%2?'#ca3533':'#243133');
+    for(let j=0;j<4;j++) label(['NAMI','T7','2045','KORU'][j],x,1.3+j*.19,-14.642,.157,.094,j%2?'#ca3533':'#243133','#ffffff',0,0,'street');
   }
   // Convenience counter and vending alcove.
   box(10.45,2.01,-17.7,6.9,4.02,6.1,0x293446);
   box(10.45,3.78,-14.38,7.29,.35,1.5,steel);
-  label('夜間売店    24 H    STORE',10.45,3.44,-14.59,6.75,.59,'#004a45','#d9e6e2');
+  label('夜間売店    24 H    STORE',10.45,3.44,-14.59,6.75,.59,'#004a45','#d9e6e2',0,0,'store');
   for(const x of [8,9,10,11,12,13]) box(x,1.87,-14.59,.91,2.23,.048,warm,1.15);
   for(let j=0;j<4;j++) box(10.4,1+j*.48,-14.54,6.2,.12,.06,steel);
   vending(kit,7.82,red); vending(kit,9.23,silver);
@@ -149,6 +149,6 @@ export function workshop(kit:Kit) {
     tube(x,.5,-14,.61,1,.61,steel); tube(x,1,-14,.63,.13,.63,ice);
     tube(x,1.07,-14,.27,.03,.27,ink);
   }
-  label('営 業 中    OPEN',6.88,2.88,-14.43,1.68,.52,'#b02524');
+  label('営 業 中    OPEN',6.88,2.88,-14.43,1.68,.52,'#b02524','#ffffff',0,0,'serif');
   pool(10,-13,8,5,warm);
 }

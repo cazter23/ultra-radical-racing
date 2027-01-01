@@ -48,97 +48,116 @@ function markings(c: Pen) {
     c.font = 'bold 34px sans-serif';
     c.fillText('検査床', 55, 13, 115);
     c.restore();
-    c.fillStyle = '#212831aa';
-    c.fillRect(-1.7, -.042, 3.4, .025);
+    c.fillStyle = '#222b3688';
+    c.fillRect(-1.7, -.042, 3.4, .016);
     const wear = seeded(724);
-    for (let j=0; j<190; j++) c.fillRect(wear()*3.4-1.7, wear()*.46-.24, .045, .02);
+    for (let j=0; j<48; j++) c.fillRect(wear()*3.4-1.7, wear()*.4-.2, .022+wear()*.02, .009);
     c.restore();
   }
 }
 
 // All three layers use metres, with +Z down the canvas after rotating the plane.
-// Replay the same seed so pores, trowel marks and rubber register across channels.
+// Replay the same seed so slab pours, expansion joints and wear register across channels.
 function floorLayer(low: boolean, layer: Layer) {
   const size = low ? 512 : 1024;
   const paint = layer==='paint', rough = layer==='roughness';
   const rand = seeded(707);
   const tex = canvasMap(size, size, c => {
-    const img = c.createImageData(size, size);
-    for (let i=0; i<img.data.length; i+=4) {
-      const grain = rand()-.5;
-      const n = paint ? 40+grain*13+(grain>.48 ? 21 : 0) : rough ? 157+grain*16 : 128+grain*10;
-      img.data[i] = n;
-      img.data[i+1] = n+(paint ? 5 : 0);
-      img.data[i+2] = n+(paint ? 12 : 0);
-      img.data[i+3] = 255;
-    }
-    c.putImageData(img, 0, 0);
+    // Completely smooth base across paint, roughness and height (zero per-pixel salt/sandpaper noise).
+    // Only real architectural slab seams, drains and broad trowel clouds introduce relief.
+    c.fillStyle = paint ? 'rgb(44,49,56)' : rough ? 'rgb(138,138,138)' : 'rgb(128,128,128)';
+    c.fillRect(0, 0, size, size);
     c.translate(size/2, size/2);
     c.scale(size/floorWidth, size/floorDepth);
-    c.fillStyle = paint ? '#101b2780' : rough ? '#606060ed' : '#77777744';
+
+    // Per-slab subtle concrete pour tonal variation between expansion joints.
+    const xs = [-10, -7.2, -2.4, 2.4, 7.2, 10];
+    const zs = [-10, -7.95, -3.95, 3.95, 7.95, 10];
+    for (let xi=0; xi<xs.length-1; xi++) {
+      for (let zi=0; zi<zs.length-1; zi++) {
+        const tone = (rand()-.5);
+        if (paint) {
+          c.fillStyle = tone > 0 ? `rgba(110,126,144,${(tone*.14).toFixed(3)})` : `rgba(8,12,18,${(-tone*.18).toFixed(3)})`;
+          c.fillRect(xs[xi], zs[zi], xs[xi+1]-xs[xi], zs[zi+1]-zs[zi]);
+        } else if (rough) {
+          c.fillStyle = tone > 0 ? `rgba(210,210,210,${(tone*.12).toFixed(3)})` : `rgba(70,70,70,${(-tone*.12).toFixed(3)})`;
+          c.fillRect(xs[xi], zs[zi], xs[xi+1]-xs[xi], zs[zi+1]-zs[zi]);
+        }
+      }
+    }
+
+    // Sealed dark-slate inspection pad (smooth semi-gloss epoxy centre).
+    c.fillStyle = paint ? '#141e2aa6' : rough ? '#585858e6' : '#7b7b7b30';
     c.fillRect(-padX, -padZ, 2*padX, 2*padZ);
-    for (let i=0; i<230; i++) {
+
+    // Broad soft power-trowel concrete & epoxy sheen clouds (no blocky scratches).
+    for (let i=0; i<120; i++) {
       c.save();
       c.translate(rand()*floorWidth-9.6, rand()*floorDepth-9.8);
       c.rotate(rand()*Math.PI);
-      c.scale(.4+rand()*1.5, .15+rand()*.7);
+      c.scale(.7+rand()*2.1, .35+rand()*1.1);
       const g = c.createRadialGradient(0,0,0,0,0,1);
-      g.addColorStop(0, i%2 ? '#ffffff0a' : '#00000014');
-      g.addColorStop(1, '#00000000');
+      if (paint) {
+        g.addColorStop(0, i%2 ? 'rgba(130,146,164,.055)' : 'rgba(8,12,18,.085)');
+      } else if (rough) {
+        g.addColorStop(0, i%2 ? 'rgba(220,220,220,.09)' : 'rgba(60,60,60,.09)');
+      } else {
+        g.addColorStop(0, i%2 ? 'rgba(136,136,136,.08)' : 'rgba(120,120,120,.08)');
+      }
+      g.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = g;
       c.fillRect(-1,-1,2,2);
       c.restore();
     }
-    for (let i=0; i<1100; i++) {
-      const x=rand()*19-9.5, z=rand()*19.6-9.8;
-      if (Math.abs(x)<padX+.6 && Math.abs(z)<padZ+.6) continue;
-      c.save();
-      c.translate(x,z);
-      c.rotate(rand()*Math.PI);
-      c.fillStyle = paint ? (i%5 ? '#09090855' : '#d8cdab29') : rough ? '#ebebeb88' : '#55555525';
-      if (i%18) c.fillRect(0,0,rand()*.55,.015);
-      else {
-        c.beginPath();
-        c.ellipse(0,0,.12+rand()*.33,rand()*.18,0,0,Math.PI*2);
-        c.fill();
-      }
-      c.restore();
+
+    // Subtle shop patina around workbench, lift bay & fluid rack (soft feathered gradients).
+    for (const [wx,wz,wr,alpha] of [
+      [-5.6,-4.5,2.4,.14], [-1.3,-8.2,1.6,.18], [-6.5,-4.4,1.9,.15], [5.8,-4.5,2.2,.12],
+    ] as const) {
+      const g = c.createRadialGradient(wx,wz,0,wx,wz,wr);
+      g.addColorStop(0, paint ? `rgba(8,11,16,${alpha})` : rough ? 'rgba(198,198,198,.24)' : 'rgba(116,116,116,.15)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g;
+      c.beginPath(); c.arc(wx,wz,wr,0,Math.PI*2); c.fill();
     }
-    // Joint sealant and narrow raised lips stop at the lift surround.
+
+    // Joint sealant and crisp bevelled slab edges (real architectural floor relief).
     for (const s of [-1,1]) {
       for (const p of [2.4, 7.2]) {
-        c.fillStyle = paint ? '#68727d88' : rough ? '#bdbdbd' : '#969696';
-        c.fillRect(s*p+.02,-10,.022,20);
-        c.fillStyle = paint ? '#0f141b' : rough ? '#ededed' : '#303030';
-        c.fillRect(s*p-.02,-10,.04,20);
+        c.fillStyle = paint ? '#68758470' : rough ? '#b4b4b4' : '#949494';
+        c.fillRect(s*p+.018,-10,.02,20);
+        c.fillStyle = paint ? '#111720' : rough ? '#e2e2e2' : '#3a3a3a';
+        c.fillRect(s*p-.018,-10,.036,20);
       }
       for (const p of [3.95, 7.95]) {
-        c.fillStyle = paint ? '#68727d88' : rough ? '#bdbdbd' : '#969696';
-        c.fillRect(-10,s*p+.02,20,.022);
-        c.fillStyle = paint ? '#0f141b' : rough ? '#ededed' : '#303030';
-        c.fillRect(-10,s*p-.02,20,.04);
+        c.fillStyle = paint ? '#68758470' : rough ? '#b4b4b4' : '#949494';
+        c.fillRect(-10,s*p+.018,20,.02);
+        c.fillStyle = paint ? '#111720' : rough ? '#e2e2e2' : '#3a3a3a';
+        c.fillRect(-10,s*p-.018,20,.036);
       }
-      c.fillStyle = paint ? '#0a0d1470' : rough ? '#eaeaea' : '#393939';
+      // Trench drain & service grate dark recesses.
+      c.fillStyle = paint ? '#0a0d1466' : rough ? '#dcdcdc' : '#424242';
       c.fillRect(s*5.6-.16,-8,.32,16);
       c.fillRect(s*3.89-.54,3.3,1.08,.74);
-      c.fillStyle = paint ? '#07090c61' : rough ? '#dddddd' : '#737373';
-      c.fillRect(s*.89-.15,3.4,.3,6.4);
-      for (let j=0; j<76; j++) {
-        c.fillStyle = paint ? '#07090c49' : rough ? '#ededed' : '#6a6a6a';
-        c.fillRect(s*.89-.14+rand()*.03,3.4+j*.084,.26,.04);
-      }
-      for (let j=-28; j<=28; j++) {
-        c.save();
-        c.translate(s*1.34,j*.105);
-        c.rotate(j%2 ? .65 : -.65);
-        c.fillStyle = paint ? '#71809244' : rough ? '#acacac' : '#bcbcbc';
-        c.fillRect(-.052,-.016,.104,.032);
-        c.restore();
-      }
+
+      // Smooth feathered rubber drive-in wheel tracks (replaces 76 stacked rectangles).
+      const trackG = c.createLinearGradient(s*.89-.26, 0, s*.89+.26, 0);
+      const midCol = paint ? 'rgba(9,12,17,.26)' : rough ? 'rgba(186,186,186,.32)' : 'rgba(122,122,122,.16)';
+      trackG.addColorStop(0, 'rgba(0,0,0,0)');
+      trackG.addColorStop(.28, midCol);
+      trackG.addColorStop(.72, midCol);
+      trackG.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = trackG;
+      c.fillRect(s*.89-.26, 3.35, .52, 6.45);
+
+      // Subtle anti-slip alignment guide strip flanking the wheel pads.
+      c.fillStyle = paint ? 'rgba(116,130,148,.16)' : rough ? 'rgba(170,170,170,.35)' : 'rgba(138,138,138,.25)';
+      c.fillRect(s*1.34-.055, -2.95, .11, 5.9);
     }
     if (paint) markings(c);
   });
   if (!paint) tex.colorSpace = T.NoColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -168,12 +187,14 @@ export function epoxyReflector(camera: T.Camera, surface: T.Texture) {
   mat.transparent = true;
   mat.depthWrite = false;
   mat.uniforms.surface = { value: surface };
+  mat.uniforms.uStrength = { value: 1 };
   mat.vertexShader = mat.vertexShader
     .replace('void main()', 'varying vec2 bayGround; varying vec3 toEye; void main()')
     .replace('vUv =', 'bayGround = position.xy; toEye = cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz; vUv =');
   mat.fragmentShader = `
     uniform sampler2D tDiffuse;
     uniform sampler2D surface;
+    uniform float uStrength;
     varying vec4 vUv;
     varying vec2 bayGround;
     varying vec3 toEye;
@@ -183,7 +204,7 @@ export function epoxyReflector(camera: T.Camera, surface: T.Texture) {
       float edge = 1.0 - smoothstep(3.8, 9.0, length(bayGround));
       vec2 floorUV = 0.5 + bayGround / vec2(${floorWidth}, ${floorDepth});
       float rough = texture2D(surface, floorUV).g;
-      float gloss = 1.0 - smoothstep(0.38, 0.92, rough);
+      float gloss = 1.0 - smoothstep(0.36, 0.88, rough);
       float distanceToEye = max(length(toEye), 0.001);
       float cosine = clamp(abs(toEye.y) / distanceToEye, 0.0, 1.0);
       float fresnel = 0.045 + 0.955 * pow(1.0 - cosine, 5.0);
@@ -194,7 +215,7 @@ export function epoxyReflector(camera: T.Camera, surface: T.Texture) {
       vec3 col = texture2D(tDiffuse, uv).rgb * 0.4
         + 0.15 * (texture2D(tDiffuse, uv+dx).rgb + texture2D(tDiffuse, uv-dx).rgb
                 + texture2D(tDiffuse, uv+dy).rgb + texture2D(tDiffuse, uv-dy).rgb);
-      gl_FragColor = vec4(min(col, vec3(1.5)), edge * gloss * (0.07 + 0.47 * fresnel));
+      gl_FragColor = vec4(min(col, vec3(1.3)), edge * gloss * uStrength * (0.06 + 0.42 * fresnel));
     }`;
   let dirty = true;
   const baseRender = mirror.onBeforeRender.bind(mirror);
@@ -203,7 +224,10 @@ export function epoxyReflector(camera: T.Camera, surface: T.Texture) {
     dirty = false;
     baseRender(renderer, scene, cam, geo, material, group);
   };
-  return Object.assign(mirror, { markDirty() { dirty = true; } });
+  return Object.assign(mirror, {
+    markDirty() { dirty = true; },
+    setStrength(s: number) { mat.uniforms.uStrength.value = s; },
+  });
 }
 
 export function studioEnvironment(day: boolean) {

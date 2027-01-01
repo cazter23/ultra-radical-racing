@@ -5,6 +5,7 @@ import { disposeScene } from '../src/render/disposeScene';
 import { buildCarMeetStage } from '../src/render/carMeetStage';
 import { buildGarageBay } from '../src/render/garageBay';
 import { RENDER } from '../src/render/renderConfig';
+import { LOOK_PRESETS, type LookPresetId } from '../src/render/lookPresets';
 import { profile, silhouetteFor } from '../src/render/garageDisplays';
 import { attendance } from '../src/render/meetGuests';
 import { lineup } from '../src/render/meetLineup';
@@ -214,6 +215,66 @@ it('builds, toggles day/night looks, and cleanly disposes Bay 07 interior',()=>{
     }
   } finally {
     RENDER.nightGlow=prevGlow;
+    base.dispose();
+  }
+});
+
+it('updates Car Meet environment, lighting, and wet puddles across all 4 looks and disposes every cached panorama', () => {
+  const paint = { addColorStop() {} };
+  const context = new Proxy({
+    createLinearGradient: () => paint, createRadialGradient: () => paint, measureText: () => ({ width: 240 }),
+    createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+  } as Record<string, unknown>, { get: (o, key: string) => o[key] ?? (() => {}) });
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) });
+  const prevRender = { ...RENDER };
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera();
+  const base = (scene.environment = new T.Texture());
+  try {
+    RENDER.lookPreset = 'night';
+    Object.assign(RENDER, LOOK_PRESETS.night);
+    const stage = buildCarMeetStage(scene, false, camera);
+    const mirror = scene.getObjectByProperty('isReflector', true) as T.Mesh;
+    const pointLights: T.PointLight[] = [];
+    stage.stage.traverse(o => { if (o instanceof T.PointLight) pointLights.push(o); });
+    expect(pointLights.length).toBe(3);
+
+    const seenEnvs = new Map<LookPresetId, T.Texture>();
+    const disposals: ReturnType<typeof vi.fn>[] = [];
+    const lightIntensities: Record<LookPresetId, number> = { daylight: 0, goldenHour: 0, dusk: 0, night: 0 };
+    const envIntensities: Record<LookPresetId, number> = { daylight: 0, goldenHour: 0, dusk: 0, night: 0 };
+    const drops = scene.getObjectByProperty('isInstancedMesh', true) as T.InstancedMesh;
+
+    for (const look of ['night', 'dusk', 'goldenHour', 'daylight'] as const) {
+      RENDER.lookPreset = look;
+      Object.assign(RENDER, LOOK_PRESETS[look]);
+      stage.refreshLook();
+      const env = scene.environment!;
+      expect(env).not.toBe(base);
+      if (!seenEnvs.has(look)) {
+        const spy = vi.fn();
+        env.addEventListener('dispose', spy);
+        disposals.push(spy);
+        seenEnvs.set(look, env);
+      }
+      lightIntensities[look] = pointLights[0].intensity;
+      envIntensities[look] = scene.environmentIntensity;
+      if (look === 'daylight') expect(mirror.visible).toBe(false);
+      if (look === 'night') expect(mirror.visible).toBe(true);
+      expect(drops.visible).toBe(look === 'night');
+    }
+
+    expect(new Set(seenEnvs.values()).size).toBe(4);
+    expect(lightIntensities.daylight).toBeLessThan(lightIntensities.goldenHour);
+    expect(lightIntensities.goldenHour).toBeLessThan(lightIntensities.dusk);
+    expect(lightIntensities.dusk).toBeLessThan(lightIntensities.night);
+    expect(envIntensities.dusk).toBeGreaterThan(envIntensities.night);
+
+    stage.dispose();
+    disposeScene(stage.stage);
+    for (const spy of disposals) expect(spy).toHaveBeenCalledOnce();
+    expect(scene.environment).toBe(base);
+  } finally {
+    Object.assign(RENDER, prevRender);
     base.dispose();
   }
 });

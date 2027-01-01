@@ -56,16 +56,40 @@ function jack(kit:Kit){
 }
 
 function cones(kit:Kit){
-  const {box,tube}=kit.frame(kit.root,-4.05,0,3.05,.3);
-  for(const [x,z] of [[0,0],[.62,.36],[.34,.12]] as const){
-    const stacked=x===.34;
-    box(x,.015,z,.38,.03,.38,ink);
-    for(let j=0;j<6;j++){
-      const w=.27-j*.038,y=.06+j*.085+(stacked?.019:0);
-      tube(x,y,z,w,.09,w,j===2||j===3?0xeeeeea:cone);
+  const {box,tube,taper,ring,pool}=kit.frame(kit.root,-4.05,0,3.05,.3);
+  const reflective=0xf0f2f4;
+  // Smooth continuous tapered safety cones with weighted rubber bases, dual reflective collars and hollow apex.
+  const drawCone=(x:number,z:number,lift=0)=>{
+    const y0=lift;
+    if(lift===0){
+      box(x,.013,z,.36,.026,.36,ink);
+      for(const sx of [-1,1]) for(const sz of [-1,1]){
+        box(x+sx*.145,.004,z+sz*.145,.058,.008,.058,0x191d26);
+      }
+      taper([x,.026,z],[x,.052,z],.156,.132,ink);
     }
-  }
-  tube(-.42,.04,.28,.42,.07,.42,ink,0,0,0,half);
+    const rAt=(y:number)=>0.132-(y-0.052)*0.175;
+    const bands:[number,number,number][]=[
+      [.052,.255,cone],
+      [.255,.345,reflective],
+      [.345,.405,cone],
+      [.405,.475,reflective],
+      [.475,.635,cone],
+    ];
+    for(const [a,b,col] of bands){
+      taper([x,y0+a,z],[x,y0+b,z],rAt(a),rAt(b),col);
+    }
+    const rTop=rAt(.635);
+    ring(x,y0+.635,z,rTop*1.75,rTop*1.75,.022,cone,0,half);
+    tube(x,y0+.636,z,rTop*1.45,.006,rTop*1.45,ink);
+  };
+  drawCone(0,0);
+  drawCone(.66,.38);
+  drawCone(.36,.12);
+  // Nested second cone stacked slightly higher on the middle one.
+  drawCone(.36,.12,.085);
+  pool(.32,.16,1.35,1.05);
+  tube(-.44,.04,.28,.42,.07,.42,ink,0,0,0,half);
 }
 
 function hose(kit:Kit){

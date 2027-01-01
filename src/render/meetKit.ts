@@ -5,6 +5,7 @@ export const ink = 0x101722, steel = 0x556274, silver = 0xc3ccd2, red = 0xc62d30
 export const ice = 0xbaf5ff, amber = 0xffb05a, warm = 0xffedca;
 export type Point = [number, number, number];
 export type Tick = (seconds: number) => void;
+export type SignStyle = 'default' | 'brand' | 'serif' | 'stencil' | 'highway' | 'led' | 'store' | 'street' | 'plate';
 
 export function canvasMap(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
@@ -28,12 +29,14 @@ export function meetKit(root: T.Group, low: boolean, finishes?:Map<'machined'|'m
   });
   const lit = new T.MeshStandardMaterial({ vertexColors: true, roughness: .63, metalness: .14 });
   const bright = new T.MeshBasicMaterial({ vertexColors: true });
+  const glowWashMats: T.MeshBasicMaterial[] = [];
+  const shadowWashMats: T.MeshBasicMaterial[] = [];
   const ticks: Tick[] = [];
   const shapes = {
     box: new T.BoxGeometry(),
     ball: new T.SphereGeometry(.5, 10, 7),
     tube: new T.CylinderGeometry(.5,.5,1,12),
-    taper: new T.CylinderGeometry(1,1,1,10),
+    taper: new T.CylinderGeometry(1,1,1,16),
     head: new T.LatheGeometry([
       [0,-.5],[.21,-.49],[.37,-.35],[.47,-.13],[.5,.14],[.44,.33],[.28,.46],[0,.5],
     ].map(([r,y])=>new T.Vector2(r,y)),12),
@@ -51,8 +54,12 @@ export function meetKit(root: T.Group, low: boolean, finishes?:Map<'machined'|'m
   const atlasH = atlasRows * 64;
   const maxSlots = atlasRows * 4;
   const atlas = canvasMap(2048, atlasH, ()=>{});
+  const labelMat = new T.MeshBasicMaterial({ map: atlas, color: new T.Color(1.03, 1.03, 1.03) });
   const pen = (atlas.image as HTMLCanvasElement).getContext('2d')!;
   const slots = new Map<string,number>();
+  const signDraws: (() => void)[] = [];
+  let atlasDisposed = false;
+  atlas.addEventListener('dispose', () => { atlasDisposed = true; });
   const place = new T.Object3D(), rgb = new T.Color();
   const up = new T.Vector3(0,1,0);
   const pools = canvasMap(64,64,c=>{
@@ -120,20 +127,118 @@ export function meetKit(root: T.Group, low: boolean, finishes?:Map<'machined'|'m
       place.scale.set(w,h,1); place.updateMatrix();
       return new T.PlaneGeometry().applyMatrix4(place.matrix.premultiply(node.matrixWorld));
     }
-    // Fixed-cell sign atlas with a four-pixel gutter.
-    function label(text:string,x:number,y:number,z:number,w:number,h:number,bg='#122134',fg='#ffffff',ry=0,rx=0) {
-      const key = text+bg+fg;
+    // Fixed-cell sign atlas with a four-pixel gutter, true aspect-compensated typography, and distinct sign styles.
+    function drawSignCell(u: number, v: number, text: string, bg: string, fg: string, style: SignStyle, planeAspect: number) {
+      pen.save();
+      pen.fillStyle = bg;
+      pen.fillRect(u, v, 512, 64);
+
+      if (style === 'brand') {
+        const sheen = pen.createLinearGradient(u, v, u, v + 64);
+        sheen.addColorStop(0, 'rgba(255,255,255,0.09)');
+        sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+        sheen.addColorStop(1, 'rgba(0,0,0,0.22)');
+        pen.fillStyle = sheen;
+        pen.fillRect(u, v, 512, 64);
+        pen.fillStyle = fg;
+        pen.globalAlpha = 0.45;
+        pen.fillRect(u + 10, v + 6, 492, 2);
+        pen.fillRect(u + 10, v + 56, 492, 2);
+        pen.globalAlpha = 1;
+      } else if (style === 'serif') {
+        pen.strokeStyle = fg;
+        pen.globalAlpha = 0.55;
+        pen.lineWidth = 2;
+        pen.strokeRect(u + 8, v + 6, 496, 52);
+        pen.globalAlpha = 1;
+      } else if (style === 'stencil') {
+        pen.fillStyle = fg;
+        pen.globalAlpha = 0.85;
+        pen.fillRect(u + 8, v + 8, 10, 48);
+        pen.fillRect(u + 494, v + 8, 10, 48);
+        pen.globalAlpha = 0.25;
+        pen.fillRect(u + 24, v + 7, 464, 2);
+        pen.fillRect(u + 24, v + 55, 464, 2);
+        pen.globalAlpha = 1;
+      } else if (style === 'highway') {
+        pen.strokeStyle = 'rgba(255,255,255,0.85)';
+        pen.lineWidth = 3;
+        pen.strokeRect(u + 7, v + 6, 498, 52);
+      } else if (style === 'led') {
+        pen.fillStyle = 'rgba(0,0,0,0.34)';
+        for (let y = v + 2; y < v + 64; y += 4) pen.fillRect(u, y, 512, 1.5);
+        pen.strokeStyle = 'rgba(255,255,255,0.16)';
+        pen.lineWidth = 2;
+        pen.strokeRect(u + 6, v + 5, 500, 54);
+      } else if (style === 'store') {
+        pen.fillStyle = '#ff6b3d';
+        pen.fillRect(u, v + 4, 512, 5);
+        pen.fillStyle = '#5ee8c5';
+        pen.fillRect(u, v + 55, 512, 5);
+      } else if (style === 'street') {
+        const stripe = pen.createLinearGradient(u, v, u + 512, v + 64);
+        stripe.addColorStop(0, 'rgba(255,255,255,0.12)');
+        stripe.addColorStop(0.5, 'rgba(255,255,255,0)');
+        stripe.addColorStop(1, 'rgba(0,0,0,0.2)');
+        pen.fillStyle = stripe;
+        pen.fillRect(u, v, 512, 64);
+      } else if (style === 'plate') {
+        pen.strokeStyle = fg;
+        pen.globalAlpha = 0.45;
+        pen.lineWidth = 2;
+        pen.strokeRect(u + 8, v + 6, 496, 52);
+        pen.fillStyle = fg;
+        pen.fillRect(u + 86, v + 10, 10, 6);
+        pen.fillRect(u + 416, v + 10, 10, 6);
+        pen.globalAlpha = 1;
+      }
+
+      const fontByStyle: Record<SignStyle, string> = {
+        default: '900 44px "Yu Gothic", "Arial Black", sans-serif',
+        brand: 'italic 800 44px "Barlow Condensed", "Impact", "Arial Narrow", sans-serif',
+        serif: '700 38px "Noto Serif JP", "Yu Mincho", "Georgia", serif',
+        stencil: '600 50px "Teko", "Impact", "Arial Narrow", sans-serif',
+        highway: '700 36px "Noto Sans JP", "Yu Gothic", "Helvetica Neue", sans-serif',
+        led: '700 40px "JetBrains Mono", "Consolas", ui-monospace, monospace',
+        store: '600 38px "Barlow Condensed", "Noto Sans JP", "Yu Gothic", sans-serif',
+        street: 'italic 900 44px "Impact", "Arial Black", sans-serif',
+        plate: '800 38px "Consolas", "Noto Sans JP", "Yu Gothic", monospace',
+      };
+      const maxW = style === 'stencil' ? 430 : style === 'highway' || style === 'serif' || style === 'plate' ? 452 : 464;
+      pen.font = fontByStyle[style];
+      pen.textAlign = 'center';
+      pen.textBaseline = 'middle';
+      const measured = Math.max(1, pen.measureText(text).width);
+      const naturalScaleX = (504 / 56) / Math.max(0.5, planeAspect);
+      const scaleX = Math.min(naturalScaleX, maxW / measured);
+
+      pen.translate(u + 256, v + (style === 'stencil' ? 35 : 33));
+      pen.scale(scaleX, 1);
+      if (style === 'led') {
+        pen.shadowColor = fg;
+        pen.shadowBlur = 10;
+      }
+      if (style === 'street') {
+        pen.lineWidth = 4;
+        pen.strokeStyle = 'rgba(8,10,16,0.75)';
+        pen.strokeText(text, 0, 0);
+      }
+      pen.fillStyle = fg;
+      pen.fillText(text, 0, 0);
+      pen.restore();
+    }
+    function label(text:string,x:number,y:number,z:number,w:number,h:number,bg='#122134',fg='#ffffff',ry=0,rx=0,style:SignStyle='default') {
+      const aspect = w / Math.max(0.01, h);
+      const aspectKey = Math.round(aspect * 2);
+      const key = `${text}|${bg}|${fg}|${style}|${aspectKey}`;
       const index = slots.get(key) ?? slots.size;
       if (index >= maxSlots) throw new Error('Meet sign atlas full');
       const u = index%4 * 512, v = Math.floor(index/4)*64;
       if (!slots.has(key)) {
         slots.set(key,index);
-        pen.fillStyle=bg; pen.fillRect(u,v,512,64);
-        pen.fillStyle=fg; pen.textAlign='center'; pen.textBaseline='middle';
-        pen.font='900 48px "Yu Gothic", "Arial Black", sans-serif';
-        pen.save(); pen.translate(u+256,v+34);
-        pen.scale(468/Math.max(1,pen.measureText(text).width),1);
-        pen.fillText(text,0,0); pen.restore();
+        const draw = () => drawSignCell(u, v, text, bg, fg, style, aspect);
+        draw();
+        signDraws.push(draw);
       }
       const geo=transformPlane(x,y,z,w,h,rx,ry);
       const uv=geo.attributes.uv;
@@ -166,12 +271,25 @@ export function meetKit(root: T.Group, low: boolean, finishes?:Map<'machined'|'m
       }));
       list.length=0;
     });
-    merge(root,labels,new T.MeshBasicMaterial({map:atlas,color:new T.Color(1.03,1.03,1.03)}));
+    merge(root,labels,labelMat);
     labels.length=0;
-    washes.forEach((list,color)=>merge(root,list,new T.MeshBasicMaterial({
-      map:pools,color,transparent:true,depthWrite:false,opacity:color ? .29 : .86,
-      blending:color?T.AdditiveBlending:T.NormalBlending,
-    })));
+    if (signDraws.length && typeof document !== 'undefined' && document.fonts?.ready) {
+      const redraws = [...signDraws];
+      void document.fonts.ready.then(() => {
+        if (atlasDisposed) return;
+        for (const draw of redraws) draw();
+        atlas.needsUpdate = true;
+      });
+    }
+    washes.forEach((list,color)=>{
+      const mat=new T.MeshBasicMaterial({
+        map:pools,color,transparent:true,depthWrite:false,opacity:color ? .29 : .86,
+        blending:color?T.AdditiveBlending:T.NormalBlending,
+      });
+      if(color) glowWashMats.push(mat);
+      else shadowWashMats.push(mat);
+      merge(root,list,mat);
+    });
     washes.clear();
     Object.values(shapes).forEach(g=>g.dispose());
     // Only animated frames need a scene node after baking.
@@ -179,7 +297,21 @@ export function meetKit(root: T.Group, low: boolean, finishes?:Map<'machined'|'m
     root.traverse(o=>{ if(o instanceof T.Group && o!==root) empty.push(o); });
     for(const g of empty.reverse()) if(!g.children.length) g.removeFromParent();
   }
-  return {frame,finish,ticks,root,low};
+  function setNight(nightK: number) {
+    const k = T.MathUtils.clamp(nightK, 0, 1);
+    bright.color.setScalar(0.3 + 0.7 * k);
+    labelMat.color.setScalar(0.84 + 0.19 * k);
+    const poolOpacity = 0.29 * k;
+    for (const mat of glowWashMats) {
+      mat.opacity = poolOpacity;
+      mat.visible = poolOpacity > 0.005;
+    }
+  }
+  function setShadowOpacity(opacity: number) {
+    const a = T.MathUtils.clamp(opacity, 0, 1);
+    for (const mat of shadowWashMats) mat.opacity = a;
+  }
+  return {frame,finish,setNight,setShadowOpacity,ticks,root,low};
 }
 export type Kit = ReturnType<typeof meetKit>;
 export type Frame = ReturnType<Kit['frame']>;

@@ -3,6 +3,7 @@ import { carMeetOrigin, carMeetYaw } from './carMeetStage';
 import { canvasMap, meetKit } from './meetKit';
 import { RENDER } from './renderConfig';
 import { epoxyFloorMaps, floorWidth, floorDepth, epoxyReflector, studioEnvironment } from './garageLighting';
+import { URR_SURFACE_GLSL_COMMON } from './surfaceShader';
 import { shell, streaks } from './garageShell';
 import { tread, bench } from './garageTools';
 import { lift, electronics } from './garageService';
@@ -22,9 +23,38 @@ export function buildGarageBay(scene: T.Scene, low: boolean, camera: T.Camera) {
   const floorMat = new T.MeshStandardMaterial({
     ...maps,
     roughness: 1,
-    bumpScale: .016,
-    metalness: 0.08,
+    bumpScale: .006,
+    metalness: 0.06,
   });
+  floorMat.customProgramCacheKey = () => `urr-bay-epoxy-v2-${low ? 'l' : 'h'}`;
+  floorMat.onBeforeCompile = shader => {
+    shader.vertexShader =
+      'varying vec3 vBayWorldPos;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvBayWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+      );
+    shader.fragmentShader =
+      'varying vec3 vBayWorldPos;\n' +
+      shader.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + URR_SURFACE_GLSL_COMMON)
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          float urrRoughDelta = 0.0;
+          {
+            vec3 wp = vBayWorldPos;
+            // Broad smooth power-trowel sheen variation only (zero high-frequency sand/sparkle).
+            float trowel = urrNoise3(vec3(wp.x * 0.42, 0.4, wp.z * 0.42));
+            diffuseColor.rgb *= (0.96 + 0.08 * trowel);
+            urrRoughDelta = (trowel - 0.5) * 0.08;
+          }`,
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + urrRoughDelta, 0.20, 0.90);',
+        );
+  };
   const floor = new T.Mesh(new T.PlaneGeometry(floorWidth, floorDepth), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
@@ -103,18 +133,20 @@ export function buildGarageBay(scene: T.Scene, low: boolean, camera: T.Camera) {
       shafts.color.setHex(isDay ? 0xbfe4ff : 0xfff6e6);
       shafts.opacity = isDay ? .064 : .047;
     }
-    overhead.intensity = isDay ? 2.25 : 1.32;
-    flankLight.intensity = isDay ? 17 : 10;
-    benchLight.intensity = isDay ? 9 : 18;
-    studioFill.intensity = isDay ? 8 : 12;
-    rearFill.intensity = isDay ? 15 : 8;
+    overhead.intensity = isDay ? 1.65 : 1.32;
+    flankLight.intensity = isDay ? 11 : 10;
+    benchLight.intensity = isDay ? 8 : 18;
+    studioFill.intensity = isDay ? 7 : 12;
+    rearFill.intensity = isDay ? 9 : 8;
     clerestoryMat.color.setHex(isDay ? 0xd8eeff : 0x425878);
+    kit.setShadowOpacity(isDay ? 0.42 : 0.78);
+    mirror?.setStrength(isDay ? 0.72 : 1.0);
     if (scene.environment !== nightEnv && scene.environment !== dayEnv) {
       baseEnv = scene.environment;
     }
     if (root.visible) {
       scene.environment = isDay ? dayEnv : nightEnv;
-      scene.environmentIntensity = isDay ? 1.1 : 0.82;
+      scene.environmentIntensity = isDay ? 0.86 : 0.82;
     } else {
       scene.environment = baseEnv;
       scene.environmentIntensity = RENDER.envIntensity;

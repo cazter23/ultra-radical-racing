@@ -93,13 +93,26 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   const fill = new THREE.PointLight(0xd8efff, 0, 14, 1.6);
   fill.position.set(origin.x - 1.5, origin.y + 4.4, origin.z + 2.5);
   scene.add(key, key.target, rim, rim.target, fill);
+  const SHOWROOM_LIGHTS: Record<LookPresetId, {
+    keyColor: number; key: number;
+    rimColor: number; rim: number;
+    fillColor: number; fill: number;
+  }> = {
+    daylight:   { keyColor: 0xfff0dc, key: 0,    rimColor: 0x5ce4ff, rim: 0,    fillColor: 0xd8efff, fill: 0 },
+    goldenHour: { keyColor: 0xfff0dc, key: 0.34, rimColor: 0x5ce4ff, rim: 0.39, fillColor: 0xd8efff, fill: 0.45 },
+    dusk:       { keyColor: 0xffa894, key: 0.56, rimColor: 0xc28cff, rim: 0.48, fillColor: 0x9aa8dc, fill: 0.58 },
+    night:      { keyColor: 0xffe2bc, key: 0.72, rimColor: 0x48d8ff, rim: 0.92, fillColor: 0x8cc8e8, fill: 0.72 },
+  };
   function syncLights() {
-    const n = Math.min(1, RENDER.nightGlow);
-    const gain = params || shot === 'title' || shot === 'home' ? n : 0;
+    const active = params || shot === 'title' || shot === 'home';
+    const rig = SHOWROOM_LIGHTS[RENDER.lookPreset] ?? SHOWROOM_LIGHTS.night;
     // Keep lights permanently visible so Three.js never recompiles shaders when switching time-of-day or shot.
-    key.intensity = 1.05 * gain;
-    rim.intensity = 1.21 * gain;
-    fill.intensity = 1.4 * gain;
+    key.color.setHex(rig.keyColor);
+    rim.color.setHex(rig.rimColor);
+    fill.color.setHex(rig.fillColor);
+    key.intensity = active ? rig.key : 0;
+    rim.intensity = active ? rig.rim : 0;
+    fill.intensity = active ? rig.fill : 0;
   }
   syncLights();
   if (params) {
@@ -524,8 +537,10 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     if (!params) {
       target.y = origin.y + current[4] + current[5] * (Math.max(1, 16 / 9 / camera.aspect) - 1);
       const boost = visual.underglowMat.userData.boost;
+      const meetGlow = 0.08 + 0.92 * Math.min(1, RENDER.nightGlow);
       visual.underglowMat.opacity = inGarage
-        ? Math.min(focus === 'underglow' ? .48 : .24, RENDER.carUnderglowOpacity * boost * (focus === 'underglow' ? .6 : .32)) : Math.min(.34, .14 * boost);
+        ? Math.min(focus === 'underglow' ? .48 : .24, RENDER.carUnderglowOpacity * boost * (focus === 'underglow' ? .6 : .32))
+        : Math.min(.34, .14 * boost) * meetGlow;
     }
     const sec = reduced.matches ? 0 : (now - start) / 1000;
     stageKit?.update(sec);
@@ -563,8 +578,11 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     if (RENDER.lookPreset === next) return;
     applyLookPreset(next, renderer, fx.bloom);
     syncLights();
-    stageKit?.refreshLook();
-    garageBay?.refreshLook();
+    if (shot === 'title' || shot === 'home') {
+      stageKit?.refreshLook();
+    } else {
+      garageBay?.refreshLook();
+    }
     shadowDirty = true;
   };
   const setPaused = (nextPaused: boolean) => {

@@ -123,7 +123,7 @@ function jacket(f:Frame,style:Outfit,fabric:number,trim:number,pants:number){
         box(s*.159,-.466,.073,.078,.126,.101,ink);
       }
       box(0,-.461,.145,.079,.048,.016,silver);
-      f.label('BAY 07',0,-.137,-.161,.242,.062,'#172535','#ffd780',Math.PI);
+      f.label('BAY 07',0,-.137,-.161,.242,.062,'#172535','#ffd780',Math.PI,0,'stencil');
     }
   }
 }
@@ -299,7 +299,7 @@ function stall(kit:Kit,x:number,z:number,name:string,accent:number) {
     }
   }
   box(0,2.36,1.36,3.34,.31,.06,accent,.48);
-  label(name,0,2.38,1.402,2.29,.274,'#111426');
+  label(name,0,2.38,1.402,2.29,.274,'#111426','#ffffff',0,0,'street');
   box(0,2.31,.89,2.62,.035,.082,accent,1.6);
   pool(0,.5,5,4,accent);
   box(0,.83,0,2.02,.076,.72,steel);
@@ -316,7 +316,7 @@ function stall(kit:Kit,x:number,z:number,name:string,accent:number) {
     rod([-.67,.88,.13],[.45,.88,.12],.074,silver);
   } else {
     for(let j=0;j<6;j++) box(j*.26-.8,.9,0,.23,.06,.31,[red,ice,amber][j%3]);
-    for(let j=0;j<3;j++) label(['NAMI','404','夜走会'][j],-.52+j*.5,.946,0,.37,.21,'#32184a','#ffeeff',0,-Math.PI/2);
+    for(let j=0;j<3;j++) label(['NAMI','404','夜走会'][j],-.52+j*.5,.946,0,.37,.21,'#32184a','#ffeeff',0,-Math.PI/2,'street');
   }
   for(const dx of [-.94,.94]) tube(dx,.98,.2,.083,.21,.083,amber);
   const flag=kit.frame(f.node,-1.49,2.17,1.25,0,true);

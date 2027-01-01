@@ -122,26 +122,27 @@ export function parkCars(kit:Kit) {
         f.pool(0,3.2,2.2,3,i===0?ice:amber);
         // Shielded registration strip and inspection sticker.
         f.box(0,.42,2.224,.55,.18,.2,ink);
-        f.label(i?'相模  86':'品川  01',0,.42,2.326,.52,.15,'#e4edde','#16362f');
+        f.label(i?'相模  86':'品川  01',0,.42,2.326,.52,.15,'#e4edde','#16362f',0,0,'plate');
         if(i===1) f.box(-.44,1.025,.963,.1,.074,.022,amber,1,-.78);
         for(const pivot of v.frontPivots) {
           const {x,y,z}=pivot.position;
           const side=Math.sign(x);
-          f.label('TREAD 7',x+side*.157,1.86*y,z,.191,.046,'#18191b','#e2dfcb',side*Math.PI/2);
+          f.label('TREAD 7',x+side*.157,1.86*y,z,.191,.046,'#18191b','#e2dfcb',side*Math.PI/2,0,'street');
         }
       }
     }
     if(i>=2 && i!==3) {
       f.box(0,.43,2.20,.57,.16,.23,ink);
-      f.label('新海  '+(21+i)+'-'+(42+i),0,.43,2.32,.54,.14,'#dfe7e6','#1c3534');
+      f.label('新海  '+(21+i)+'-'+(42+i),0,.43,2.32,.54,.14,'#dfe7e6','#1c3534',0,0,'plate');
     }
   });
   for(const car of meetCars(undefined,baked)) {
     car.layers.set(1);
     kit.root.add(car);
   }
-  return (heroId:string,heroPaint:number)=>{
-    for(const {material,boost} of glow) material.opacity=Math.min(.32,.11*boost);
+  return (heroId:string,heroPaint:number,nightK=1)=>{
+    const glowScale = 0.08 + 0.92 * T.MathUtils.clamp(nightK, 0, 1);
+    for(const {material,boost} of glow) material.opacity=Math.min(.32,.11*boost)*glowScale;
     for(const car of neighbors) {
       car.material.color.copy(car.normal);
       if (car.id===heroId && car.base===heroPaint) car.material.color.setHex(0x214367);
