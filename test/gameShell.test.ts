@@ -263,7 +263,7 @@ it('persists garage cash, ownership and per-car builds under v3 and recovers cle
   expect(isSlotOwned(g, 'breaker-gt', 'engine', 'engine:street')).toBe(false);
 
   const gt = loadoutFor(g, 'breaker-gt');
-  gt.slots.paint = 'paint:bay-blue';
+  gt.slots.paint = 'paint:pearl-white';
   saveGarage(g, store);
 
   const reloaded = loadGarage(store);
@@ -273,7 +273,7 @@ it('persists garage cash, ownership and per-car builds under v3 and recovers cle
   expect(isCarOwned(reloaded, 'breaker-gt')).toBe(true);
   expect(loadoutFor(reloaded, 'shinkai-rs').slots.stance).toBe('stance:lowered');
   expect(loadoutFor(reloaded, 'shinkai-rs').slots.engine).toBe('engine:street');
-  expect(loadoutFor(reloaded, 'breaker-gt').slots.paint).toBe('paint:bay-blue');
+  expect(loadoutFor(reloaded, 'breaker-gt').slots.paint).toBe('paint:pearl-white');
 
   map.delete(GARAGE_STORAGE_KEYS[0]);
   // Legacy saves without `cash` migrate cleanly to starter cash and starter items.
@@ -295,7 +295,7 @@ it('persists garage cash, ownership and per-car builds under v3 and recovers cle
     const recovered = loadGarage(store);
     expect(recovered.cash).toBe(STARTING_CASH);
     expect(recovered.activeCarId).toBe('shinkai-rs');
-    expect(loadoutFor(recovered, 'shinkai-rs').slots.paint).toBe('paint:sunset-orange');
+    expect(loadoutFor(recovered, 'shinkai-rs').slots.paint).toBe('paint:bay-blue');
   }
   const blocked = () => { throw Error(); };
   expect(loadGarage({ getItem: blocked, setItem: blocked }).cash).toBe(STARTING_CASH);

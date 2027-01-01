@@ -11,8 +11,8 @@ export interface PaintSpec {
 }
 export interface PaintOption { id: string; name: string; spec: PaintSpec }
 export const PAINTS: PaintOption[] = [
-  { id: 'paint:sunset-orange', name: 'Sunset Orange', spec: { base: 0xff6828, finish: 'gloss', accent: 0x202734 } },
   { id: 'paint:bay-blue', name: 'Bay Blue', spec: { base: 0x168bdf, finish: 'metallic', accent: 0xe8edf4 } },
+  { id: 'paint:sunset-orange', name: 'Sunset Orange', spec: { base: 0xff6828, finish: 'gloss', accent: 0x202734 } },
   { id: 'paint:pearl-white', name: 'Pearl White', spec: { base: 0xece7da, finish: 'pearl', accent: 0x162235 } },
   { id: 'paint:graphite', name: 'Graphite', spec: { base: 0x414856, finish: 'matte', accent: 0xf55a25 } },
   { id: 'paint:cherry', name: 'Cherry', spec: { base: 0xb81c3c, finish: 'metallic', accent: 0x171d29 } },
@@ -231,7 +231,7 @@ export interface CarLoadout { carId: string; slots: Record<string, string> }
 interface SlotOption { id: string }
 interface CustomSlot { options: readonly SlotOption[]; default: string }
 export const CUSTOM_SLOTS: Record<string, CustomSlot> = {
-  paint: { options: PAINTS, default: 'paint:sunset-orange' },
+  paint: { options: PAINTS, default: 'paint:bay-blue' },
   finish: { options: PAINT_FINISHES, default: 'finish:stock' },
   wheels: { options: WHEELS, default: 'wheel:stock' },
   rimFinish: { options: RIM_FINISHES, default: 'rim:stock' },
