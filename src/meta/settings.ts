@@ -21,6 +21,7 @@ export type MotionBlurLevel = 'off' | 'subtle' | 'full';
 export type SpeedFovLevel = 'off' | 'subtle' | 'full';
 export type CameraShakeLevel = 'off' | 'low' | 'normal' | 'high';
 export type DifficultySetting = 'easy' | 'normal' | 'hard';
+export type IdlePowerSetting = 'off' | '1m' | '3m' | '5m' | '10m';
 
 export const levels = Array.from({ length: 11 }, (_, i) => i * 10);
 export const distances = [6, 7.2, 8.5] as const;
@@ -34,6 +35,7 @@ export const steerCurves = [1.0, 1.3, 1.6, 1.9, 2.2] as const;
 export const speedUnits: readonly SpeedUnit[] = ['kmh', 'mph'];
 export const hudLayouts: readonly HudLayout[] = ['full', 'minimal', 'off'];
 export const difficulties: readonly DifficultySetting[] = ['easy', 'normal', 'hard'];
+export const idlePowerSettings: readonly IdlePowerSetting[] = ['off', '1m', '3m', '5m', '10m'];
 export const gamepadLayouts: readonly GamepadLayout[] = GAMEPAD_LAYOUTS;
 
 export interface Settings {
@@ -72,6 +74,7 @@ export interface Settings {
   keyBindings: KeyBindings;
   // Gameplay & Comfort
   reducedMotion: boolean;
+  idlePowerSaver: IdlePowerSetting;
   defaultDifficulty: DifficultySetting;
   // Multiplayer
   playerName: string;
@@ -110,6 +113,7 @@ export function defaultSettings(gfx: GfxPreset): Settings {
     gamepadLayout: 'standard',
     keyBindings: { ...DEFAULT_KEY_BINDINGS },
     reducedMotion: false,
+    idlePowerSaver: '3m',
     defaultDifficulty: 'normal',
     playerName: '',
     relayUrl: '',
@@ -135,6 +139,8 @@ export function loadSettings(gfx: GfxPreset, storage?: StorageAdapter): Settings
     ] as const) {
       if (typeof data?.[key] === 'boolean') settings[key] = data[key];
     }
+    if (includes(idlePowerSettings, data?.idlePowerSaver)) settings.idlePowerSaver = data.idlePowerSaver;
+    else if (typeof data?.idlePowerSaver === 'boolean') settings.idlePowerSaver = data.idlePowerSaver ? '3m' : 'off';
     if (includes(motionBlurLevels, data?.motionBlur)) settings.motionBlur = data.motionBlur;
     if (includes(speedFovLevels, data?.speedFov)) settings.speedFov = data.speedFov;
     if (includes(cameraShakeLevels, data?.cameraShake)) settings.cameraShake = data.cameraShake;

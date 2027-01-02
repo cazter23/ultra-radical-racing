@@ -10,11 +10,14 @@ export function menuSound() {
   let player: PlaylistPlayer | undefined;
   let shop: GarageSfx | undefined;
   let inside=false;
+  let suspended=false;
+  let suspendToken=0;
+  let suspendTimer: ReturnType<typeof setTimeout> | undefined;
   const cancel=new AbortController();
   function mix() {
     if(!ctx) return;
     const t=ctx.currentTime;
-    output.gain.setTargetAtTime(AUDIO.muted || document.hidden ? 0 : AUDIO.master,t,.03);
+    output.gain.setTargetAtTime(AUDIO.muted || document.hidden || suspended ? 0 : AUDIO.master,t,.03);
     bed.gain.setTargetAtTime(AUDIO.ambience*(inside ? .52:1),t,.3);
     room.frequency.setTargetAtTime(inside?580:3700,t,.25);
     musicGain.gain.setTargetAtTime(AUDIO.music * (inside ? 0.48 : 0.68), t, .3);
@@ -56,18 +59,44 @@ export function menuSound() {
       }).catch(()=>{});
     }
   }
-  const gesture=()=>{
-    if(document.hidden || AUDIO.muted) return;
+  const gesture=(fromInput=false)=>{
+    if(document.hidden || AUDIO.muted || suspended) return;
+    if(!ctx && !fromInput && navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
     if(!ctx) {
       try { ctx=new AudioContext(); build(ctx); } catch { return; }
     }
     if(ctx.state==='suspended') void ctx.resume().catch(()=>{});
   };
+  function setSuspended(next: boolean) {
+    suspended = next;
+    const token = ++suspendToken;
+    if(suspendTimer !== undefined) { clearTimeout(suspendTimer); suspendTimer = undefined; }
+    if(next) {
+      if(!ctx || ctx.state === 'suspended') return;
+      const t=ctx.currentTime;
+      output.gain.cancelScheduledValues(t);
+      output.gain.setValueAtTime(output.gain.value, t);
+      output.gain.linearRampToValueAtTime(0, t + 0.08);
+      suspendTimer = setTimeout(()=>{
+        suspendTimer = undefined;
+        if(token !== suspendToken) return;
+        if(ctx && ctx.state !== 'suspended') void ctx.suspend().catch(()=>{});
+      }, 95);
+      return;
+    }
+    if(ctx && !AUDIO.muted && !document.hidden) {
+      const t=ctx.currentTime;
+      output.gain.cancelScheduledValues(t);
+      output.gain.setValueAtTime(output.gain.value, t);
+      void ctx.resume().catch(()=>{});
+      mix();
+    }
+  }
   const pointer=()=>{
-    gesture();
+    gesture(true);
   };
   const key=(e:KeyboardEvent)=>{
-    gesture();
+    gesture(true);
     if(!e.repeat && e.code==='KeyN') player?.next();
   };
   window.addEventListener('pointerdown',pointer,{capture:true,signal:cancel.signal});
@@ -82,7 +111,10 @@ export function menuSound() {
       shop?.play(cue, carId);
     },
     workshop(value:boolean) { inside=value; mix(); },
+    setSuspended,
     dispose() {
+      suspendToken++;
+      if(suspendTimer !== undefined) { clearTimeout(suspendTimer); suspendTimer = undefined; }
       player?.dispose();
       cancel.abort();
       if(ctx) void ctx.close().catch(()=>{});

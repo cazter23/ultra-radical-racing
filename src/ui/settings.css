@@ -1,3 +1,4 @@
+@import "./settingsArt/animations.css";
 #shell.settings {
   --console-rule: var(--rule, rgba(255, 241, 213, 0.18));
   --settings-accent: var(--electric-blue, #2ce6ff);

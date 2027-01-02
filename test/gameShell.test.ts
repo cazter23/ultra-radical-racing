@@ -222,9 +222,15 @@ it('round trips settings under v1 and handles corrupt, invalid and blocked stora
   const map = new Map<string, string>();
   const store = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => map.set(k, v) };
   const defaults = loadSettings('low', store);
-  const changed = { ...defaults, master: 20, music: 0, sfx: 30, distance: 6 };
+  expect(defaults.idlePowerSaver).toBe('3m');
+  const changed = { ...defaults, master: 20, music: 0, sfx: 30, distance: 6, idlePowerSaver: '5m' as const };
   saveSettings(changed, store);
   expect(loadSettings('high', store)).toEqual(changed);
+  // Migrates legacy boolean idlePowerSaver values cleanly.
+  store.setItem('urr.settings.v1', JSON.stringify({ idlePowerSaver: false }));
+  expect(loadSettings('high', store).idlePowerSaver).toBe('off');
+  store.setItem('urr.settings.v1', JSON.stringify({ idlePowerSaver: true }));
+  expect(loadSettings('high', store).idlePowerSaver).toBe('3m');
   for (const raw of ['{', 'null', '{"gfx":"bad","master":-1,"distance":0}']) {
     map.set('urr.settings.v1', raw);
     expect(loadSettings('low', store)).toEqual(defaults);

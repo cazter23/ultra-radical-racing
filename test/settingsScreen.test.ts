@@ -142,6 +142,40 @@ describe('Controls schematics', () => {
 });
 
 describe('Settings instruments', () => {
+  it('gives each preview a distinct composition with resolved SVG references', () => {
+    const settings = defaultSettings('high');
+    const scenes = new Set<string>();
+    const keys = {
+      graphics: ['gfx', 'fullscreen', 'fpsCounter', 'shadows', 'bloom', 'vignette', 'motionBlur', 'drivingFx'],
+      audio: ['muted', 'master', 'music', 'engine', 'opponents', 'ambience', 'sfx'],
+      camera: ['distance', 'fov', 'speedFov', 'cameraShake', 'driftCamera', 'speedFx', 'speedUnit', 'hudLayout'],
+      gameplay: ['reducedMotion', 'idlePowerSaver', 'defaultDifficulty', 'playerName', 'exportSave', 'importSave', 'resetProg', 'relayUrl'],
+    };
+    for (const tab of Object.keys(keys) as (keyof typeof keys)[]) {
+      for (const focusedKey of keys[tab]) {
+        const { svg, cells } = renderTabInstrument(tab, { settings, focusedKey });
+        expect(cells).toHaveLength(4);
+        expect(svg).not.toMatch(/NaN|undefined|Infinity/);
+        const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map(m => m[1]);
+        expect(new Set(ids).size).toBe(ids.length);
+        for (const match of svg.matchAll(/url\(#([^)]+)\)/g)) expect(ids).toContain(match[1]);
+        scenes.add(svg.replace(/<text.*?<\/text>/g, ''));
+      }
+    }
+    expect(scenes.size).toBe(30);
+  });
+
+  it('freezes decorative movement and keeps the driver portrait tied to garage paint', () => {
+    const settings = defaultSettings('high');
+    settings.reducedMotion = true;
+    const profile = { activeCarName: 'Breaker GT', activeCarId: 'breaker-gt', paint: 0x00aa88,
+      cash: 42, ownedCars: 1, totalCars: 15 };
+    const { svg } = renderTabInstrument('gameplay', { settings, focusedKey: 'playerName', profile });
+    expect(svg).toContain('class="art-still"');
+    expect(svg).toContain('#00aa88');
+    expect(svg).toContain('Breaker GT');
+  });
+
   it('balances SVG elements, escapes profile text and always supplies four cells', () => {
     const s = defaultSettings('high');
     s.playerName = '<>&"';
@@ -305,7 +339,7 @@ describe('Settings screen', () => {
     ['Controls', [['Keyboard', 'Keyboard preset', 'Key bindings'], ['Gamepad', 'Gamepad layout', 'Gamepad rumble',
       'Rumble strength', 'Stick deadzone', 'Steering curve', 'Trigger deadzone']], ['Keyboard preset', 'Gamepad layout'],
       ['Rumble strength', 'Stick deadzone', 'Steering curve', 'Trigger deadzone']],
-    ['General', [['Comfort & Defaults', 'Reduced motion', 'Default difficulty'], ['Profile & Save Data', 'Driver name',
+    ['General', [['Comfort & Defaults', 'Reduced motion', 'Idle power saver', 'Default difficulty'], ['Profile & Save Data', 'Driver name',
       'Export save data', 'Import save data', 'Reset garage progress'], ['Network', 'Multiplayer relay']],
       ['Default difficulty'], []],
   ] as const)('groups %s and meters only scalar options', (tab, groups, categories, scalars) => {
@@ -450,6 +484,20 @@ describe('Settings screen', () => {
     toggle('Reduced motion');
     select('Graphics');
     expect(row('Motion blur').dataset.overridden).toBe('HIGH ONLY');
+  });
+
+  it('updates trigger calibration and rumble intensity on the focused pad', () => {
+    select('Controls');
+    const host = root.querySelector('.controls-svg')!;
+    row('Trigger deadzone').focus();
+    row('Trigger deadzone').click();
+    expect(host.innerHTML).toContain('LT / RT   ' + ctx.settings.triggerDeadzone + '%');
+    ctx.settings.rumble = true;
+    row('Rumble strength').focus();
+    row('Rumble strength').click();
+    expect(host.innerHTML).toContain('RUMBLE ' + ctx.settings.rumbleStrength + '%');
+    row('Gamepad rumble').click();
+    expect(host.innerHTML).toContain('RUMBLE OFF');
   });
 
   it('switches hardware on focus and pointer hover and updates the diagram in place', () => {

@@ -531,7 +531,7 @@ it('declares opaque 2D menu screens via screen.opaque and caches track length in
   expect(loading(def, { trackId: def.id, mode: 'race', laps: 3, entrants: [] }).opaque).toBe(true);
   expect(splitSetup().opaque).toBe(true);
   expect(onlineRoomScreen().opaque).toBe(true);
-  expect(mpLobbyScreen({ onJson: () => () => {} } as never).opaque).toBe(true);
+  expect(mpLobbyScreen({ onJson: () => () => {} } as never).opaque).toBe(false);
   expect(Boolean(title().opaque)).toBe(false);
   expect(Boolean(mainMenu().opaque)).toBe(false);
   expect(Boolean(pause().opaque)).toBe(false);

@@ -569,4 +569,28 @@ body:not(.using-pad) #shell .pad, body.using-pad #shell .key { display: none }
 #shell:where(:not(.picker)) .bars .filled.boosted { background: var(--yellow); opacity: 1 }
 #shell:where(:not(.picker)) .bars .roll { text-align: right; font-size: var(--value) }
 #shell:where(:not(.picker)) .bars .roll.boosted { color: var(--yellow) }
+#urr-eco-pill {
+  position: fixed;
+  right: 1.4vw;
+  bottom: 1.6vh;
+  z-index: 10001;
+  pointer-events: none;
+  user-select: none;
+  padding: .55vh .9vw .55vh .75vw;
+  font: 700 12px/1.2 var(--type, monospace);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: #2ce6ff;
+  background: #07101c;
+  border: 1px solid color-mix(in srgb, #2ce6ff 55%, transparent);
+  border-left: 4px solid #2ce6ff;
+  box-shadow: 0 0 18px color-mix(in srgb, #2ce6ff 18%, transparent);
+  opacity: .92;
+  transition: opacity .18s ease;
+}
+#urr-eco-pill[hidden] { display: none }
+.reduced-motion #urr-eco-pill { transition: none }
+@media (prefers-reduced-motion: reduce) {
+  #urr-eco-pill { transition: none }
+}
 

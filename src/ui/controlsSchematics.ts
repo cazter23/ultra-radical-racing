@@ -1,3 +1,5 @@
+import { applyStickSteer } from '../input/gamepad';
+import { box, disc, group, ink, ivory, label, line, metalGradient, motion, plot, repeat, steel, ticks } from './settingsArt/primitives';
 import { KEY_ACTIONS, type GamepadLayout, type KeyAction, type KeyBindings } from '../input/inputConfig';
 import { formatKeyCode } from '../input/Keyboard';
 import { PLAYER_ACCENTS, SPLIT_PLAYER_PRESETS } from '../input/splitBindings';
@@ -85,7 +87,9 @@ function svg(label: string, drawing: string) {
 }
 
 function keyboardFrame() {
-  return `<rect x="3" y="16" width="530" height="116" rx="6" fill="${DARK}" fill-opacity=".82" stroke="#3c4e66"/>
+  return box(1,12,534,124,'#24334e',steel,7) +
+    ticks(10,3,22) + label(524,10,'BAY 07   /   KEY MATRIX',MINT,9,'end') +
+    `<rect x="3" y="16" width="530" height="116" rx="6" fill="${DARK}" fill-opacity=".82" stroke="#3c4e66"/>
     <path d="M10 137h104m308 0h104M10 140v-6m516 6v-6" fill="none" stroke="#3c4e66"/>`;
 }
 
@@ -95,6 +99,8 @@ function keycap(
   const { x, y, w, h, label } = key;
   return `<g opacity="${opacity}">
     <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${fill}" stroke="${color}" ${attributes}/>
+    <path d="M${x+2} ${y+h-2}h${w-4}" stroke="#050919" stroke-width="2" pointer-events="none"/>
+    <path d="M${x+2} ${y+2}h${w-4}" stroke="${color}" opacity=".55" pointer-events="none"/>
     <text x="${x + w / 2}" y="${y + h / 2}" dominant-baseline="central" text-anchor="middle"
       font-size="10.5" fill="${ink}" pointer-events="none">${escapeText(label)}</text>
   </g>`;
@@ -169,9 +175,41 @@ export function renderSplitKeyboardSchematic(
 
 type PadControl = 'LT' | 'RT' | 'LB' | 'RB' | 'Left stick' | 'View' | 'Menu' | 'Y' | 'X' | 'B' | 'A';
 
-export function renderGamepadSchematic(layout: GamepadLayout, opts: {
+interface PadOptions {
   stickDeadzone: number; steerCurve: number; activeAction?: KeyAction | null;
-}): string {
+  focusedKey?: string; rumble?: boolean; strength?: number; trigger?: number;
+}
+
+function calibration(opts: PadOptions) {
+  if (opts.activeAction) return '';
+  const dz = opts.stickDeadzone;
+  const panel = (title: string, body: string) => box(2,40,144,124,ink,steel,5) +
+    label(74,56,title,MINT,11,'middle') + body;
+  switch (opts.focusedKey) {
+    case 'stickDeadzone':
+      return panel('STICK DZ  '+dz+'%',disc(74,110,43,ink,MINT,2)+disc(74,110,31,ink,steel)+
+        line('M29 110H119M74 65V155')+disc(74,110,43*dz/100,SIGNAL));
+    case 'steerCurve':
+      return panel('CURVE  '+opts.steerCurve.toFixed(1),line('M17 67V149H132M17 149L132 67')+
+        group('translate(17 149)',line(plot(116,i=>-82*applyStickSteer(i/115,0,dz/100,opts.steerCurve)),MINT,2)));
+    case 'triggerDeadzone':
+      return panel('LT / RT   '+opts.trigger+'%',line('M23 76H104L126 111H105L77 94H23Z',MINT,2,steel)+
+        disc(37,85,5,ink,ivory)+ticks(17,131,20)+box(17,117,115,9,MINT)+box(17,117,1.15*(opts.trigger??0),9,SIGNAL));
+    case 'rumble':
+    case 'rumbleStrength': {
+      const strength = opts.rumble ? opts.strength??0 : 0;
+      const motor = disc(0,0,12,ink,MINT)+disc(0,0,5,steel)+
+        motion('pulse',repeat(Math.ceil(strength/25),i=>disc(0,0,14+i*3,'none',SIGNAL)));
+      return group('translate(180 130)',motor)+group('translate(356 130)',motor)+
+        label(268,145,opts.rumble?'RUMBLE '+strength+'%':'RUMBLE OFF',ivory,12,'middle')+
+        box(211,151,114,5,steel)+box(211,151,1.14*strength,5,SIGNAL);
+    }
+    default: return '';
+  }
+}
+
+export function renderGamepadSchematic(layout: GamepadLayout, opts: PadOptions): string {
+  const hasPanel = !opts.activeAction && ['stickDeadzone', 'steerCurve', 'triggerDeadzone'].includes(opts.focusedKey ?? '');
   const labels = PAD_LABELS[layout];
   const actionOn = (control: PadControl) => KEY_ACTIONS.find(action => labels[action].split(' / ').includes(control));
   const color = (control: PadControl) => opts.activeAction && labels[opts.activeAction].split(' / ').includes(control)
@@ -179,6 +217,7 @@ export function renderGamepadSchematic(layout: GamepadLayout, opts: {
   const text = (x: number, y: number, label: string, ink = MINT, anchor = 'middle', size = 13) =>
     `<text x="${x}" y="${y}" text-anchor="${anchor}" fill="${ink}" font-size="${size}">${label}</text>`;
   const leader = (control: PadControl, fromX: number, fromY: number, row: number, side: 'left' | 'right') => {
+    if (hasPanel && side === 'left' && row > 40) return '';
     const action = actionOn(control);
     const label = control === 'Left stick' ? 'STEER LEFT/RIGHT' : control === 'Menu' ? 'PAUSE'
       : action ? ACTION_LABELS[action].toUpperCase() : '—';
@@ -200,12 +239,13 @@ export function renderGamepadSchematic(layout: GamepadLayout, opts: {
       ${text(x, y + 3.5, control, color(control), 'middle', 10)}</g>`;
   const deadzone = Math.max(0, Math.min(100, opts.stickDeadzone));
   return svg('Gamepad bindings and steering response', `
-    <path d="M175 38H361M175 35v6m186-6v6" stroke="#3c4e66"/>
+    ${metalGradient('pad-metal')}<path d="M175 38H361M175 35v6m186-6v6" stroke="#3c4e66"/>
     ${tab('LT', 189, 3, 44)}${tab('LB', 189, 21, 44)}${tab('RT', 303, 3, 44)}${tab('RB', 303, 21, 44)}
     ${leader('LT', 189, 11, 11, 'left')}${leader('LB', 189, 28, 29, 'left')}
     ${leader('RT', 347, 11, 11, 'right')}${leader('RB', 347, 28, 29, 'right')}
     <path d="M197 46C178 47 169 62 164 84l-10 43c-7 32 21 45 40 22l25-29h98l25 29
-      c19 23 47 10 40-22l-10-43c-5-22-14-37-33-38Z" fill="${DARK}" fill-opacity=".92" stroke="#5a7390"/>
+      c19 23 47 10 40-22l-10-43c-5-22-14-37-33-38Z" fill="url(#urr-art-pad-metal)" fill-opacity=".98" stroke="#5a7390"/>
+    ${repeat(9,i=>line(`M${161+i} ${134-i*5}l22 11M${375-i} ${134-i*5}l-22 11`,steel,2))}
     <path d="M182 58h172M221 120l7-9h80l7 9" fill="none" stroke="#2b3b52"/>
     <g data-pad-control="Left stick" stroke="${color('Left stick')}">
       <circle cx="205" cy="78" r="18" fill="#141e2e"/><path d="M192 78h26m-13-13v26" opacity=".45"/>
@@ -221,5 +261,5 @@ export function renderGamepadSchematic(layout: GamepadLayout, opts: {
     ${text(138, 88, `DZ ${deadzone}% · CURVE ${opts.steerCurve.toFixed(1)}`, SIGNAL, 'end', 12)}
     ${leader('View', 243, 79, 116, 'left')}${leader('Menu', 279, 79, 143, 'left')}
     ${leader('Y', 339, 61, 49, 'right')}${leader('B', 355, 79, 72, 'right')}
-    ${leader('A', 339, 96, 96, 'right')}${leader('X', 319, 86, 124, 'right')}`);
+    ${leader('A', 339, 96, 96, 'right')}${leader('X', 319, 86, 124, 'right')}${calibration(opts)}`);
 }

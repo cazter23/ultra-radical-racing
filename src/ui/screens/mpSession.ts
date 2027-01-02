@@ -128,3 +128,8 @@ export function launchOnlineRace(relay: RelayClient, ctx: Context, state: RoomSt
   ctx.start({ ...setup, localPlayerIndex: hostSession.localPlayerIndex }, hostSession);
   return true;
 }
+
+export function confirmRoomExit(relay = getActiveRelay()) {
+  return !relay?.isHost || (relay.roomState?.peers.length ?? 0) < 2 ||
+    window.confirm('Close this room and disconnect all drivers?');
+}

@@ -1,3 +1,4 @@
+import { confirmRoomExit } from './mpSession';
 import type { Context } from '../stack';
 import { button, el, list } from '../widgets';
 import { getActiveRelay, launchOnlineRace, mpLobbyScreen } from './mpLobby';
@@ -35,13 +36,14 @@ export function createOnlineResultsFooter(ctx: Context): OnlineResultsFooter {
     onlineBtns.push(rematchBtn, lobbyBtn);
   }
 
-  onlineBtns.push(button('Leave Room', () => {
+  onlineBtns.push(button(isHost ? 'Close Room' : 'Leave Room', () => {
+    if (!confirmRoomExit(relay)) return;
     ctx.leaveOnlineRoom?.();
     ctx.home();
   }));
 
   const nodes: HTMLElement[] = [
-    ...(isHost ? [] : [el('p', 'mp-note', 'Waiting for Host to start a rematch or return to lobby...')]),
+    ...(isHost ? [] : [el('p', 'mp-note', 'Waiting for host to choose the next race')]),
     list(...onlineBtns),
   ];
 

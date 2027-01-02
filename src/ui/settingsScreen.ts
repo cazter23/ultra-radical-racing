@@ -1,3 +1,4 @@
+import { resolveLoadout } from '../car/customization';
 import { getCar, ROSTER } from '../car/cars';
 import {
   ARROW_KEY_BINDINGS, DEFAULT_KEY_BINDINGS, KEY_ACTIONS, type GamepadLayout, type KeyAction, type KeyBindings,
@@ -9,7 +10,8 @@ import { clearAllGhosts } from '../meta/ghostStore';
 import { exportGarage, importGarage, replaceGarageState, resetGarageState } from '../meta/garage';
 import {
   cameraShakeLevels, defaultSettings, difficulties, distances, fovs, gamepadLayouts, hudLayouts,
-  levels, motionBlurLevels, speedFovLevels, speedUnits, steerCurves, stickDeadzones, triggerDeadzones, type Settings,
+  idlePowerSettings, levels, motionBlurLevels, speedFovLevels, speedUnits, steerCurves, stickDeadzones,
+  triggerDeadzones, type IdlePowerSetting, type Settings,
 } from '../meta/settings';
 import {
   ACTION_LABELS, PAD_LABELS, renderGamepadSchematic, renderKeyboardHighlight, renderKeyboardSchematic,
@@ -53,7 +55,7 @@ const TABS: readonly TabMeta[] = [
   {
     id: 'gameplay', label: 'General',
     summary: 'Comfort options, default Solo Race preferences, multiplayer server, and save data.',
-    keys: ['reducedMotion', 'defaultDifficulty', 'playerName', 'relayUrl'],
+    keys: ['reducedMotion', 'idlePowerSaver', 'defaultDifficulty', 'playerName', 'relayUrl'],
   },
 ];
 
@@ -82,6 +84,7 @@ const distanceLabel = (v: number) => (v <= 6 ? `Close · ${v} m` : v >= 8.5 ? `F
 const curveLabel = (v: number) => (v <= 1.05 ? `${v.toFixed(1)} · Linear` : v >= 2.1 ? `${v.toFixed(1)} · Smooth` : v.toFixed(1));
 const padLayoutLabel = (v: GamepadLayout) => (v === 'bumperNitro' ? 'Bumper Nitro' : titleCase(v));
 const unitLabel = (v: 'kmh' | 'mph') => (v === 'mph' ? 'MPH' : 'KM/H');
+const idleLabel = (v: IdlePowerSetting) => (v === 'off' ? 'Off' : `${v.slice(0, -1)} min`);
 
 function detectKeyPreset(b: KeyBindings): KeyPreset {
   if (KEY_ACTIONS.every(k => b[k] === DEFAULT_KEY_BINDINGS[k])) return 'wasd';
@@ -171,13 +174,19 @@ export function settings(): Screen {
     detail.append(preview, readout, telemetry, controlsWrap);
     let focusedKey = '';
     const renderInstrument = () => {
-      if (activeTab === 'controls') return;
+      if (activeTab === 'controls') {
+        if (hwMode === 'gamepad') refreshSchematic();
+        return;
+      }
       const g = ctx.garage;
       const result = renderTabInstrument(activeTab, {
         settings: s, focusedKey,
         profile: {
           cash: g?.cash ?? 0, ownedCars: g?.ownedCars?.length ?? 0, totalCars: ROSTER.length,
           activeCarName: g?.activeCarId ? getCar(g.activeCarId).name : '—',
+          activeCarId: g?.activeCarId, confirmReset: confirmResetProgress,
+          paint: focusedKey === 'playerName' && g?.activeCarId
+            ? resolveLoadout({ carId: g.activeCarId, slots: g.builds[g.activeCarId] ?? {} }).paint.base : undefined,
           fullscreen: Boolean(document.fullscreenElement),
         },
       });
@@ -356,7 +365,8 @@ export function settings(): Screen {
       flip.textContent = `↔ ${other}`;
       flip.setAttribute('aria-label', `Show ${other.toLowerCase()} schematic`);
       svgHost.innerHTML = keyboard ? renderKeyboardSchematic(s.keyBindings, activeAction)
-        : renderGamepadSchematic(s.gamepadLayout, { stickDeadzone: s.stickDeadzone, steerCurve: s.steerCurve, activeAction });
+        : renderGamepadSchematic(s.gamepadLayout, { stickDeadzone: s.stickDeadzone, steerCurve: s.steerCurve, activeAction,
+          focusedKey, rumble: s.rumble, strength: s.rumbleStrength, trigger: s.triggerDeadzone });
     };
     const showHardware = (mode: typeof hwMode, action: KeyAction | null = null) => {
       if (hwMode === mode && activeAction === action) return;
@@ -618,6 +628,8 @@ export function settings(): Screen {
         group('Comfort & Defaults',
           row('Reduced motion', BOOL_VALUES, 'reducedMotion',
             'Overrides motion blur, speed FOV, camera shake, drift roll, and menu transitions.'),
+          row('Idle power saver', idlePowerSettings, 'idlePowerSaver',
+            'Throttles unfocused menus, enters low-power standby after the chosen delay (or when hidden), and auto-pauses idle solo races.', idleLabel),
           withoutMeter(row('Default difficulty', difficulties, 'defaultDifficulty',
             'Default rival AI pace pre-selected in Solo Race options.', titleCase)),
         ),
@@ -681,6 +693,8 @@ export function settings(): Screen {
       }
       const showControls = meta.id === 'controls';
       preview.hidden = telemetry.hidden = showControls;
+      if (showControls) diagram.innerHTML = '';
+      else svgHost.innerHTML = '';
       syncFullscreen = undefined;
       syncKeyboardPreset = undefined;
       overrides.clear();

@@ -523,6 +523,11 @@ interface VisualHandles {
 }
 const visualHandles = new WeakMap<CarVisual, VisualHandles>();
 
+/** Scale the existing lamps briefly when a driver readies up in the meet. */
+export function setMeetHeadlights(visual: CarVisual, gain: number) {
+  visualHandles.get(visual)?.head.color.setHex(visual.headlightHex ?? 0xf2f8ff).multiplyScalar(1.65 * gain);
+}
+
 /**
  * Updates paint, finish, livery/accent, rim finish, caliper, stance, headlights, and underglow on an
  * existing `CarVisual` in-place when structural geometry and shader family are unchanged.

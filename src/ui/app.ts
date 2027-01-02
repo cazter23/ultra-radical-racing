@@ -8,7 +8,7 @@ import { Game, type OnlineSession } from '../game/Game';
 import { stopRumble } from '../game/systems/rumble';
 import { resolveRaceMode } from '../game/modeRuntime';
 import { raceSetupFromSearch, type RaceSetup } from '../game/raceSetup';
-import { menuInput } from '../input/menu';
+import { menuInput, type MenuInputHandle } from '../input/menu';
 import { findStandardGamepad, getRumbleActuator } from '../input/PlayerInput';
 import { NET, resolveRelayUrl } from '../net/netConfig';
 import { MODES } from '../meta/catalog';
@@ -35,6 +35,7 @@ import { mpMenu } from './screens/mpMenu';
 import { splitSetup } from './screens/splitSetup';
 import { picker, setup } from './setup';
 import { createAppConsoleBridge } from './appConsoleBridge';
+import { createIdlePowerController, type IdleContext, type PowerMode } from './idlePower';
 import { ScreenStack, type Context } from './stack';
 
 type Showroom = ReturnType<typeof createShowroom>;
@@ -68,6 +69,8 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   let shown = '';
   let pending: AbortController | undefined;
   let pageClosed = false;
+  let idlePower: ReturnType<typeof createIdlePowerController> | undefined;
+  let stopMenu: MenuInputHandle | undefined;
   const modeUiHooks = {
     createHud: createModeHud,
     createSplitHud: createModeSplitHud,
@@ -75,6 +78,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   };
   const nav: ScreenStack = new ScreenStack(() => ctx, (_style, screen) => {
     if (state?.kind === 'menu') state.showroom.setPaused(Boolean(screen?.opaque));
+    syncPowerContext();
   });
   const freeAll = params.has('dev') || params.has('unlockAll');
   const ctx: Context = {
@@ -82,6 +86,19 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     trackId: TRACKS.find(t => t.selectable)!.id,
     players: [{ index: 0, device: 'keyboard', loadout: loadoutFor(garage, garage.activeCarId) }],
     preview,
+    showMeet(players, project) {
+      // Results still own the race renderer. Keep the room socket and screen stack alive.
+      if (state?.kind === 'race') release();
+      preview(ctx.players[0].loadout, 'online');
+      if (state?.kind === 'menu') {
+        state.showroom.setLook('night');
+        state.showroom.online.sync(players, project);
+      }
+    },
+    hideMeet() {
+      if (state?.kind === 'menu') state.showroom.setShot('home');
+      syncPowerContext();
+    },
     setFocus(focus: GarageFocus) { if (state?.kind === 'menu') state.showroom.setFocus(focus); },
     setLook(look: LookPresetId) { if (state?.kind === 'menu') state.showroom.setLook(look); },
     playGarageSfx(cue, carId) { ambience?.garage(cue, carId); },
@@ -115,6 +132,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       uiSfx?.play('resume');
       nav.clear();
       state.game.start();
+      syncPowerContext();
     },
   };
   const addCash = (amount: number) => {
@@ -126,7 +144,31 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   let fpsRaf = 0;
   let fpsFrames = 0;
   let fpsStamp = 0;
-  function syncFpsCounter(enabled: boolean) {
+  let fpsRate = 0;
+  let fpsEnabled = false;
+  let fpsPowerMode: PowerMode = 'active';
+  let ecoPill: HTMLDivElement | null = null;
+  function isMenuThrottledFps() {
+    return fpsPowerMode === 'throttled' && state?.kind !== 'race';
+  }
+  function renderFpsLabel() {
+    if (!fpsEl) return;
+    if (!fpsEnabled) { fpsEl.hidden = true; return; }
+    fpsEl.hidden = false;
+    if (fpsPowerMode === 'sleep') {
+      fpsEl.textContent = 'IDLE';
+      return;
+    }
+    if (isMenuThrottledFps()) {
+      fpsEl.textContent = '12 FPS · ECO';
+      return;
+    }
+    const label = `${fpsRate > 0 ? fpsRate : '--'} FPS`;
+    fpsEl.textContent = fpsPowerMode === 'throttled' ? `${label} · ECO` : label;
+  }
+  function syncFpsCounter(enabled: boolean, mode?: PowerMode) {
+    fpsEnabled = enabled;
+    if (mode) fpsPowerMode = mode;
     if (!enabled) {
       if (fpsRaf) { cancelAnimationFrame(fpsRaf); fpsRaf = 0; }
       if (fpsEl) fpsEl.hidden = true;
@@ -139,22 +181,94 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       document.body.appendChild(fpsEl);
     }
     fpsEl.hidden = false;
+    if (fpsPowerMode === 'sleep' || isMenuThrottledFps()) {
+      if (fpsRaf) { cancelAnimationFrame(fpsRaf); fpsRaf = 0; }
+      fpsFrames = 0;
+      fpsRate = 0;
+      renderFpsLabel();
+      return;
+    }
+    renderFpsLabel();
     if (!fpsRaf) {
       fpsFrames = 0;
       fpsStamp = performance.now();
       const tick = (now: number) => {
+        if (!fpsEnabled || fpsPowerMode === 'sleep' || isMenuThrottledFps()) { fpsRaf = 0; return; }
         fpsFrames++;
         const elapsed = now - fpsStamp;
         if (elapsed >= 400) {
-          if (fpsEl) fpsEl.textContent = `${Math.round((fpsFrames * 1000) / elapsed)} FPS`;
+          fpsRate = Math.round((fpsFrames * 1000) / elapsed);
           fpsFrames = 0;
           fpsStamp = now;
+          renderFpsLabel();
         }
         fpsRaf = requestAnimationFrame(tick);
       };
       fpsRaf = requestAnimationFrame(tick);
     }
   }
+  function syncEcoPill(mode: PowerMode = fpsPowerMode) {
+    const show = mode === 'sleep' && !document.hidden;
+    if (!show) {
+      if (ecoPill) ecoPill.hidden = true;
+      return;
+    }
+    if (!ecoPill) {
+      ecoPill = document.createElement('div');
+      ecoPill.id = 'urr-eco-pill';
+      ecoPill.textContent = 'STANDBY · LOW POWER — MOVE OR PRESS ANY KEY';
+      ecoPill.setAttribute('role', 'status');
+      document.body.appendChild(ecoPill);
+    }
+    ecoPill.hidden = false;
+  }
+  function powerContext(): IdleContext {
+    if (pending) return 'loading';
+    if (state?.kind === 'race') {
+      if (state.game.isOnline) return 'race-online';
+      if (nav.top) return 'paused';
+      if (state.game.isAutopilot()) return 'race-autopilot';
+      return 'race-offline';
+    }
+    if (state?.kind === 'menu' && state.showroom.shot === 'online') return 'online-lobby';
+    return 'menu';
+  }
+  function syncPowerContext() {
+    idlePower?.setContext(powerContext());
+    if (fpsEnabled) syncFpsCounter(fpsEnabled, idlePower?.mode ?? fpsPowerMode);
+  }
+  function syncPowerMode(mode: PowerMode) {
+    if (state?.kind === 'menu') state.showroom.setPowerMode(mode);
+    stopMenu?.setPowerMode(mode);
+    ambience?.setSuspended(mode === 'sleep');
+    syncFpsCounter(settings.fpsCounter, mode);
+    syncEcoPill(mode);
+  }
+  idlePower = createIdlePowerController({
+    preset: settings.idlePowerSaver,
+    context: powerContext(),
+    hidden: document.hidden,
+    now: () => performance.now(),
+    getLastDriveInputAt: () => (state?.kind === 'race' ? state.game.lastDriveInputAt : performance.now()),
+    isAutopilot: () => state?.kind === 'race' && state.game.isAutopilot(),
+    onModeChange: syncPowerMode,
+    onRaceAfk: () => pauseRace(),
+  });
+  const onPowerKeyDown = () => {
+    idlePower?.activity();
+    if (state?.kind === 'menu') state.showroom.wake();
+  };
+  const onPowerWheel = () => {
+    idlePower?.activity();
+    if (state?.kind === 'menu') state.showroom.wake();
+  };
+  const onPowerBlur = () => { idlePower?.blur(); };
+  const onPowerFocus = () => { idlePower?.focus(); };
+  window.addEventListener('keydown', onPowerKeyDown, true);
+  window.addEventListener('wheel', onPowerWheel, { passive: true });
+  window.addEventListener('blur', onPowerBlur);
+  window.addEventListener('focus', onPowerFocus);
+  idlePower?.evaluate();
 
   function apply() {
     const gfxChanged = RENDER.gfxPreset !== settings.gfx;
@@ -166,6 +280,8 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     applySettingsConfig(settings, params.has('mute'));
     refreshPostFx();
     document.documentElement.classList.toggle('reduced-motion', settings.reducedMotion);
+    idlePower?.setPreset(settings.idlePowerSaver);
+    syncPowerContext();
     syncFpsCounter(settings.fpsCounter);
     NET.relayUrl = resolveRelayUrl(location.search, settings.relayUrl, location.hostname);
     // Redraw the paused race behind the menu when a visual setting changes.
@@ -178,6 +294,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     pending = undefined;
     nav.clear();
     release();
+    syncPowerContext();
   }
   /** Stops the race loop and any pad vibration still playing. */
   function suspend(game: Game) {
@@ -205,6 +322,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     state = undefined;
     debug.urr = { renderer, addCash };
     renderer.setSize(innerWidth, innerHeight);
+    syncPowerContext();
   }
   function preview(loadout: CarLoadout, shot?: Shot) {
     const key = JSON.stringify(loadout);
@@ -213,7 +331,11 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
         document.getElementById('shell')?.classList.toggle('idle', idle);
       });
       state = { kind: 'menu', showroom };
-      if (!params.has('mute')) ambience = menuSound();
+      showroom.setPowerMode(idlePower?.mode ?? 'active');
+      if (!params.has('mute')) {
+        ambience = menuSound();
+        ambience.setSuspended((idlePower?.mode ?? 'active') === 'sleep');
+      }
       debug.urr = { renderer, showroom, addCash };
     } else if (state.kind === 'menu' && shown !== key) state.showroom.setCar(loadout);
     if (shot && state.kind === 'menu') state.showroom.setShot(shot);
@@ -226,16 +348,17 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       }
     }
     shown = key;
+    syncPowerContext();
   }
-  function home(target: boolean | 'sp' | 'split' | 'garage' = false) {
+  function home(target: boolean | 'sp' | 'split' | 'garage' | 'online' = false) {
     closeActiveRelay();
     leave();
     preview(ctx.players[0].loadout);
     nav.push(mainMenu());
     if (target === true || target === 'sp') setup(ctx);
-    else if (target === 'split') {
+    else if (target === 'split' || target === 'online') {
       nav.push(mpMenu());
-      nav.push(splitSetup());
+      nav.push(target === 'online' ? onlineRoomScreen() : splitSetup());
     } else if (target === 'garage') {
       nav.push(picker(ctx.players[0], () => nav.pop()));
     }
@@ -265,6 +388,7 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
   function attach(config: RaceSetup, game: Game) {
     last = config;
     state = { kind: 'race', game };
+    syncPowerContext();
     const telemetry = createRaceTelemetry(game.bus, game.world);
     debug.urr.addCash = addCash;
     debug.urr.newRace = (overrides?: Partial<RaceSetup>) => direct({
@@ -294,12 +418,20 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     if (pending) return;
     const controller = new AbortController();
     pending = controller;
+    syncPowerContext();
     const { signal } = controller;
     const frame = async () => {
       await new Promise(resolve => requestAnimationFrame(resolve));
       signal.throwIfAborted();
     };
     try {
+      if (netSession && state?.kind === 'menu' && !settings.reducedMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const lobby = document.querySelector<HTMLElement>('#shell.mp-lobby article');
+        if (lobby) lobby.inert = true;
+        state.showroom.online.launch();
+        await new Promise(resolve => window.setTimeout(resolve, 260));
+        signal.throwIfAborted();
+      }
       const loader = loading(getTrackDef(config.trackId), config);
       nav.replace(loader);
       uiSfx?.play('loadStart');
@@ -354,23 +486,26 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
       }
     } finally {
       if (pending === controller) pending = undefined;
+      syncPowerContext();
     }
   }
 
-  const devConsole = createDevConsole(createAppConsoleBridge({
-    renderer,
-    ctx,
-    settings,
-    garage,
-    getGame: () => (state?.kind === 'race' ? state.game : undefined),
-    getLastSetup: () => last,
-    isInMenu: () => state?.kind === 'menu',
-    launchDirect,
-    home: () => home(),
-    apply,
-    syncFpsCounter,
-    mixMenuAudio: () => { ambience?.mix(); uiSfx?.mix(); },
-  }));
+  const devConsole = ctx.dev
+    ? createDevConsole(createAppConsoleBridge({
+      renderer,
+      ctx,
+      settings,
+      garage,
+      getGame: () => (state?.kind === 'race' ? state.game : undefined),
+      getLastSetup: () => last,
+      isInMenu: () => state?.kind === 'menu',
+      launchDirect,
+      home: () => home(),
+      apply,
+      syncFpsCounter,
+      mixMenuAudio: () => { ambience?.mix(); uiSfx?.mix(); },
+    }))
+    : undefined;
 
   const kbdNav = createKbdNavTracker();
   const wake = () => {
@@ -378,46 +513,75 @@ export function runApp(renderer: THREE.WebGLRenderer, params: URLSearchParams, o
     if (state?.kind === 'menu') { state.showroom.wake(); ambience?.wake(); }
   };
   const stop = menuInput(() => !!nav.top, (action, device) => {
+    idlePower?.activity();
     wake();
     ctx.device = device;
     document.body.classList.toggle('using-pad', device !== 'keyboard');
     document.body.classList.toggle('kbd-nav', kbdNav.onNavInput());
     if (nav.top) {
+      if (pending) return;
       if (action === 'start' && nav.top.onStart?.(ctx)) return;
       nav.top.onInput(action);
     } else pauseRace();
   }, (code, repeat) => {
     const handled = nav.top?.onSeatKey?.(code, repeat) ?? false;
     if (handled) {
+      idlePower?.activity();
       wake();
       document.body.classList.toggle('kbd-nav', kbdNav.onNavInput());
     }
     return handled;
-  });
+  }, () => { idlePower?.activity(); wake(); });
+  stopMenu = stop;
+  stop.setPowerMode(idlePower?.mode ?? 'active');
   // A hidden tab suspends rAF but not Web Audio or vibration: pause properly in offline mode.
-  const hidden = () => { if (document.hidden && !(state?.kind === 'race' && state.game.isOnline)) pauseRace(); };
+  const hidden = () => {
+    idlePower?.setHidden(document.hidden);
+    syncEcoPill();
+    if (document.hidden && !(state?.kind === 'race' && state.game.isOnline)) pauseRace();
+    syncPowerContext();
+    syncEcoPill();
+  };
   const contextLost = () => pauseRace();
   document.addEventListener('visibilitychange', hidden);
   renderer.domElement.addEventListener('webglcontextlost', contextLost);
-  const pointerMove = (e: PointerEvent) => { wake(); document.body.classList.toggle('kbd-nav', kbdNav.onPointerMove(e.clientX, e.clientY, e.movementX, e.movementY)); };
-  const pointer = (e: PointerEvent) => { wake(); ctx.device = 'keyboard'; document.body.classList.remove('using-pad'); document.body.classList.toggle('kbd-nav', kbdNav.onPointerDown(e.clientX, e.clientY)); };
+  const pointerMove = (e: PointerEvent) => {
+    const moved = idlePower ? idlePower.pointerPosition(e.clientX, e.clientY, e.movementX ?? 0, e.movementY ?? 0) : true;
+    if (moved) wake();
+    document.body.classList.toggle('kbd-nav', kbdNav.onPointerMove(e.clientX, e.clientY, e.movementX, e.movementY));
+  };
+  const pointer = (e: PointerEvent) => {
+    idlePower?.activity();
+    wake();
+    ctx.device = 'keyboard';
+    document.body.classList.remove('using-pad');
+    document.body.classList.toggle('kbd-nav', kbdNav.onPointerDown(e.clientX, e.clientY));
+  };
   window.addEventListener('pointermove', pointerMove, true);
   window.addEventListener('pointerdown', pointer, true);
   window.addEventListener('pagehide', e => {
     if (e.persisted) return;
     pageClosed = true;
-    devConsole.dispose();
+    devConsole?.dispose();
     pending?.abort();
     closeActiveRelay();
     stop();
+    stopMenu = undefined;
+    window.removeEventListener('keydown', onPowerKeyDown, true);
+    window.removeEventListener('wheel', onPowerWheel);
+    window.removeEventListener('blur', onPowerBlur);
+    window.removeEventListener('focus', onPowerFocus);
     window.removeEventListener('pointermove', pointerMove, true);
     document.body.classList.remove('kbd-nav');
     window.removeEventListener('pointerdown', pointer, true);
     document.removeEventListener('visibilitychange', hidden);
     renderer.domElement.removeEventListener('webglcontextlost', contextLost);
+    idlePower?.dispose();
     leave();
     syncFpsCounter(false);
     fpsEl?.remove();
+    ecoPill?.remove();
+    ecoPill = null;
     uiSfx?.dispose();
     nav.dispose();
   });

@@ -13,7 +13,7 @@ export const carMeetYaw = -.82;
 type HeroCar = { root:T.Object3D, spinners:T.Object3D[] };
 
 // Soft dark footprint under the hero so it sits on the wet floor instead of hovering over its reflection.
-function contactShadow(stage:T.Group) {
+export function contactShadow(stage:T.Group, yaw = carMeetYaw) {
   const map=canvasMap(128,128,c=>{
     const grad=c.createRadialGradient(64,64,0,64,64,64);
     grad.addColorStop(0,'rgba(255,255,255,.92)'); grad.addColorStop(.55,'rgba(255,255,255,.7)');
@@ -33,7 +33,7 @@ function contactShadow(stage:T.Group) {
   });
   const holder=new T.Group();
   holder.position.copy(carMeetOrigin).setY(carMeetOrigin.y+.016);
-  holder.rotation.y=carMeetYaw;
+  holder.rotation.y=yaw;
   holder.add(mesh,...tyres);
   stage.add(holder);
   const box=new T.Box3(), hub=new T.Vector3(), size=new T.Vector3();
@@ -66,7 +66,9 @@ export function buildCarMeetStage(scene:T.Scene,low:boolean,camera:T.Camera) {
   camera.layers.enable(1);
   const kit=meetKit(meet,low);
   const rainCtrl=rain(kit,stage,camera);
-  const fitShadow=contactShadow(stage);
+  const heroShadow = new T.Group();
+  stage.add(heroShadow);
+  const fitShadow=contactShadow(heroShadow);
   venue(kit);
   workshop(kit);
   const refreshCars=parkCars(kit);
@@ -138,7 +140,7 @@ export function buildCarMeetStage(scene:T.Scene,low:boolean,camera:T.Camera) {
   }
   refreshLook();
   update(0);
-  return {stage,low,setHero,update,setVisible,refreshLook,markReflectionDirty(){ rainCtrl.markDirty(); },dispose(){
+  return {stage,heroShadow,low,setHero,update,setVisible,refreshLook,markReflectionDirty(){ rainCtrl.markDirty(); },dispose(){
     setVisible(false);
     kit.ticks.length=0;
     rainCtrl.dispose();

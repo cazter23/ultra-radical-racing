@@ -204,8 +204,14 @@ export class Game {
   private readonly configSnapshot: RuntimeConfigSnapshot;
   private readonly snapCameras: () => void;
   private last = 0;
+  private lastDriveAt = performance.now();
   private rafId: number | null = null;
   private disposed = false;
+
+  /** Timestamp (performance clock) of the last non-zero driving input or racing action. */
+  get lastDriveInputAt(): number {
+    return this.lastDriveAt;
+  }
 
   /** Yield between road, city, grid and first draw. */
   static async prepare(
@@ -343,6 +349,7 @@ export class Game {
 
       // --- Input / tools ------------------------------------------------------
       const kb = (createdKb = this.kb = new Keyboard());
+      kb.onRawKeyDown(() => { this.lastDriveAt = performance.now(); });
       const hint = (hintEl = this.hint = document.getElementById('hint'));
       const baseHint = (savedHint = this.baseHint = hint?.innerHTML ?? '');
       const overlayCtl = this.installRouteOverlay(kb);
@@ -733,6 +740,11 @@ export class Game {
     return Boolean(this.world.player.driver);
   }
 
+  /** Read-only alias used by idle power rules: autopilot races never auto-pause. */
+  isAutopilot(): boolean {
+    return this.isAutopilotEnabled();
+  }
+
   setAutopilot(enabled?: boolean): boolean {
     const next = enabled ?? !this.world.player.driver;
     if (next && !this.world.player.driver) {
@@ -786,6 +798,7 @@ export class Game {
     }
     this.snapCameras();
     this.last = performance.now();
+    this.lastDriveAt = this.last;
     this.start();
   }
 
@@ -799,6 +812,7 @@ export class Game {
     if (this.disposed || this.rafId !== null) return;
     this.sound?.resume();
     this.last = performance.now();
+    this.lastDriveAt = this.last;
     this.rafId = requestAnimationFrame(this.frame);
   }
 
@@ -841,7 +855,8 @@ export class Game {
     this.last = now;
     const dt = rawDt * this.timeScale;
     this.acc += dt;
-    this.input.pollActions(); // pad restart/reset/FX between steps, like a key press
+    const actionFired = this.input.pollActions(); // pad restart/reset/FX between steps, like a key press
+    if (actionFired || this.sampleDriveInput()) this.lastDriveAt = performance.now();
 
     while (this.acc >= STEP) {
       stepWorld(this.world, this.stepSystems, STEP);
@@ -854,4 +869,16 @@ export class Game {
       this.rafId = requestAnimationFrame(this.frame);
     }
   };
+
+  private sampleDriveInput(): boolean {
+    const active = (d: { throttle: number; brake: number; steer: number; nitro: boolean; handbrake: boolean }) =>
+      d.throttle !== 0 || d.brake !== 0 || d.steer !== 0 || d.nitro || d.handbrake;
+    if (this.input instanceof MultiPlayerInput) {
+      for (let i = 0; i < this.world.players.length; i++) {
+        if (active(this.input.read(i))) return true;
+      }
+      return false;
+    }
+    return active(this.input.read());
+  }
 }

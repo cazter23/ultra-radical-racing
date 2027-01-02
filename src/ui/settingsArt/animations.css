@@ -1,0 +1,24 @@
+@keyframes art-enter { from { opacity: .68 } }
+@keyframes art-ride { to { transform: translateY(-2px) } }
+@keyframes art-spin { to { transform: rotate(360deg) } }
+@keyframes art-pulse { to { opacity: .56 } }
+@keyframes art-train { to { transform: translateX(130px) } }
+@keyframes art-lanes { to { stroke-dashoffset: -76 } }
+@keyframes art-piston { to { transform: translateY(20px) } }
+@keyframes art-needle { to { transform: rotate(1.5deg) } }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.reduced-motion) #shell.settings {
+    .art-scene { animation: art-enter 150ms ease-out }
+    .art-ride { animation: art-ride 1.25s ease-in-out infinite alternate }
+    .art-spin, .art-needle { transform-box: fill-box; transform-origin: center }
+    .art-spin { animation: art-spin var(--art-rate, 3s) linear infinite }
+    .art-pulse { animation: art-pulse 2s ease-in-out infinite alternate }
+    .art-train { animation: art-train 7s ease-in-out infinite alternate }
+    .art-lanes { animation: art-lanes 3s linear infinite }
+    .art-piston, .art-return { animation: art-piston var(--art-rate) ease-in-out infinite alternate }
+    .art-return { animation-direction: alternate-reverse }
+    .art-needle { transform-origin: center bottom; animation: art-needle .9s ease-in-out infinite alternate }
+    .art-still, .art-still * { animation: none }
+  }
+}

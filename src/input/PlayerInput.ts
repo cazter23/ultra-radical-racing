@@ -87,11 +87,17 @@ export class PlayerInput {
   /**
    * Dispatches pad action-button press edges (restart, reset, FX). Call once per rendered frame,
    * outside the fixed step, so actions land between steps exactly like a key press does.
+   * Returns true when at least one pad action fired this frame.
    */
-  pollActions(): void {
+  pollActions(): boolean {
     const pad = findStandardGamepad(this.index);
     this.setConnected(pad !== null);
-    this.actions.poll(pad, this.dispatchPress);
+    let fired = false;
+    this.actions.poll(pad, (code) => {
+      fired = true;
+      this.dispatchPress(code);
+    });
+    return fired;
   }
 
   /**
@@ -167,14 +173,17 @@ export class MultiPlayerInput {
     return getRumbleActuator(this.padFor(playerIndex));
   }
 
-  pollActions(): void {
+  pollActions(): boolean {
+    let fired = false;
     for (let i = 0; i < this.count; i++) {
       const pad = this.padFor(i);
       this.padTrackers[i].poll(pad, (code) => {
+        fired = true;
         if (code === 'KeyR') this.onResetPlayer(i);
         else if (i === 0) this.kb.triggerPress(code);
       });
     }
+    return fired;
   }
 
   read(playerIndex: number): DriveInput {

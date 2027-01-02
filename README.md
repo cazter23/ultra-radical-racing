@@ -11,8 +11,8 @@
 - **8 handcrafted 3D circuits** with bridges, elevation changes, tunnels, split routes, and big jumps—each playable in **Daylight**, **Golden Hour**, **Dusk**, or **Night**.
 - **15 distinct cars across 3 classes** (*Street*, *Tuner*, *Super*), each with its own body, handling character, and tuning potential.
 - **Bay 07 Garage & cash economy:** Earn cash from podium finishes and style bonuses (drifts, airtime, clean racing) to unlock new rides, visual mods, and 4 tiers of performance upgrades.
-- **Solo, Splitscreen & Online Multiplayer:** Race up to 5 AI rivals, share a screen with 2–4 players locally, or host a 2–4 player online room with a 4-letter code—no accounts required.
-- **Keyboard & Gamepad ready:** Full Xbox/PlayStation controller support, rebindable controls, and adaptive graphics presets that run smoothly on laptops and desktops alike.
+- **Solo, Splitscreen & Online Multiplayer:** Race up to 5 AI rivals, share a screen with 2–4 players in **Local Battle**, or host a 2–4 player **Online Battle** room with a 4-character invite code—no accounts required.
+- **Keyboard & Gamepad ready:** Full Xbox/PlayStation controller support, rebindable controls, built-in idle power-saver presets, and adaptive graphics presets that run smoothly on laptops and desktops alike.
 - **12-track soundtrack** with time-of-day playlists (`N` skips to the next track anytime).
 
 ---
@@ -93,7 +93,7 @@ Every circuit features alternate legal splits, elevation changes, and signature 
 
 ## 15 Cars & Bay 07 Garage
 
-Pick a machine to match your driving style—from nimble hot-hatches and drift fastbacks to electric hyper-GTs and longtail prototypes:
+Pick a machine to match your driving style—from nimble hot-hatches and drift fastbacks to futuristic hyper-GTs and longtail prototypes:
 
 | Class | Cars |
 |---|---|
@@ -102,7 +102,7 @@ Pick a machine to match your driving style—from nimble hot-hatches and drift f
 | **Super** | **Vector S** · **Solstice LM** · **Sirocco** · **Velune 45** · **Helios-9** |
 
 Make every car yours in **Bay 07 Garage**:
-- **Visual Customization:** 24 paints & 8 finishes (*Gloss, Metallic, Satin, Matte, Pearl, Color-Shift, Liquid Chrome*), 6 wheel styles & 12 rim finishes, tyre walls, brake calipers, ride stance, liveries & crew decals, 4 body kits (*Stock, Street Aero, Widebody, 2045 Cyber*), aero wings, headlight tints, and underglow.
+- **Visual Customization:** 24 paints & 7 custom finishes (*Gloss, Metallic Flake, Satin, Matte, Pearl, Color-Shift, Liquid Chrome*), 6 wheel styles & 12 rim finishes, tyre walls, brake calipers, ride stance, liveries & crew decals, 4 body kits (*Stock, Street Aero, Widebody, 2045 Cyber*), aero wings, headlight tints, and underglow.
 - **Performance Upgrades:** Upgrade **Engine**, **Turbo**, **Tyres**, and **Drift** across 4 tiers (*Stock → Street → Pro → Radical*). Your saved builds carry straight into races.
 
 ---
@@ -110,8 +110,8 @@ Make every car yours in **Bay 07 Garage**:
 ## Ways to Play
 
 - **Solo Race:** Pick any circuit, lap count (1–10), time of day, and up to 5 AI rivals on **Easy**, **Normal**, or **Hard**.
-- **Local Splitscreen (2–4 Players):** Go to **Multiplayer → Local Splitscreen** to race on one PC using shared keyboard presets and/or connected gamepads, with horizontal, vertical, or quad layouts and optional Fair Play / catch-up toggles.
-- **Online / Lab Room (2–4 Players):** Go to **Multiplayer → Online / Lab Room** to create a room and share the 4-character code with friends—no login needed.
+- **Local Battle (2–4 Players):** Go to **Multiplayer → Local Battle** to race on one PC using shared keyboard presets and/or connected gamepads, with horizontal, vertical, or quad layouts and optional Fair Play / catch-up toggles.
+- **Online Battle (2–4 Players):** Go to **Multiplayer → Online Battle** to assemble up to 4 cars in the live Car Meet lobby and share a 4-character room code or invite link—no login needed.
 
 ---
 
@@ -129,7 +129,6 @@ Controls can be rebound in **Settings**, and Xbox/PlayStation controllers work a
 | **Speed FX On/Off** | `F` | `Y` / `Triangle` |
 | **Next Music Track** | `N` | — |
 | **Mute Audio** | `M` | — |
-| **Cycle Engine Voice** | `E` | — |
 
 ### Driving Tips
 - **Tap `Shift` entering corners** to kick the tail out and hold a clean drift—drifting builds your nitro meter fast.
@@ -149,6 +148,7 @@ npm run dev        # Vite dev server (http://localhost:5173)
 npm run build      # TypeScript check + production build
 npm test           # Fast Vitest suite (~90 s)
 npm run test:full  # Full suite including seeded race simulations
+npm run test:mp    # Live multiplayer relay smoke test
 npm run deploy     # Build + deploy game & Cloudflare Workers relay
 ```
 

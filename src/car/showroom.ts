@@ -1,3 +1,4 @@
+import { createOnlineMeet } from '../render/onlineMeet';
 import * as THREE from 'three';
 import { getCar, ROSTER } from './cars';
 import { CREWS } from './crews';
@@ -16,6 +17,7 @@ import { buildGarageBay } from '../render/garageBay';
 import { disposeCityBuild } from '../render/city';
 import { createPostFx } from '../render/postfx';
 import { restoreRuntimeConfig, snapshotRuntimeConfig } from '../game/configGuard';
+import { createShowroomPauseLatch, type PowerMode } from '../ui/idlePower';
 
 // Horizontal orbit angle, distance, height above deck, horizontal framing, look-at height,
 // and extra look-at lift per unit of narrowness (meet shots pull back on narrow windows and would show mostly floor).
@@ -25,7 +27,8 @@ const shots = {
   picker: [0.76, 6.25, 1.26, .145, .82, 0],
   garage: [0.76, 6.25, 1.26, .145, .82, 0],
 };
-export type Shot = keyof typeof shots;
+export type Shot = keyof typeof shots | 'online';
+const isMeetShot = (shot: Shot) => shot === 'title' || shot === 'home' || shot === 'online';
 export type GarageFocus = 'overview' | 'paint' | 'wheels' | 'body' | 'headlights' | 'underglow' | 'tune';
 
 const garageShots: Record<GarageFocus, number[]> = {
@@ -42,6 +45,7 @@ const garageShots: Record<GarageFocus, number[]> = {
 export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | CarLoadout, onIdle?: (idle: boolean) => void) {
   const configSnapshot = snapshotRuntimeConfig();
   const prevShadowAutoUpdate = renderer.shadowMap.autoUpdate;
+  const pauseLatch = createShowroomPauseLatch();
   let createdScene: THREE.Scene | undefined;
   let createdStageKit: ReturnType<typeof buildCarMeetStage> | null = null;
   let createdFx: ReturnType<typeof createPostFx> | undefined;
@@ -67,6 +71,13 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   const origin = params ? new THREE.Vector3(0, .12, 0) : carMeetOrigin;
   const yaw = carMeetYaw;
   let stageKit = (createdStageKit = params ? null : buildCarMeetStage(scene, RENDER.gfxPreset === 'low', camera));
+  const markStageReflection = () => {
+    if (pauseLatch.powerMode !== 'throttled') stageKit?.markReflectionDirty();
+  };
+  const markGarageReflection = () => {
+    if (pauseLatch.powerMode !== 'throttled') garageBay?.markReflectionDirty();
+  };
+  const online = createOnlineMeet(scene, camera, markStageReflection);
   function releaseStage() {
     if (!stageKit) return;
     stageKit.dispose();
@@ -104,15 +115,15 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     night:      { keyColor: 0xffe2bc, key: 0.72, rimColor: 0x48d8ff, rim: 0.92, fillColor: 0x8cc8e8, fill: 0.72 },
   };
   function syncLights() {
-    const active = params || shot === 'title' || shot === 'home';
+    const active = params || isMeetShot(shot);
     const rig = SHOWROOM_LIGHTS[RENDER.lookPreset] ?? SHOWROOM_LIGHTS.night;
     // Keep lights permanently visible so Three.js never recompiles shaders when switching time-of-day or shot.
     key.color.setHex(rig.keyColor);
     rim.color.setHex(rig.rimColor);
     fill.color.setHex(rig.fillColor);
-    key.intensity = active ? rig.key : 0;
+    key.intensity = active ? rig.key * (shot === 'online' ? 2.5 : 1) : 0;
     rim.intensity = active ? rig.rim : 0;
-    fill.intensity = active ? rig.fill : 0;
+    fill.intensity = active ? rig.fill * (shot === 'online' ? 6 : 1) : 0;
   }
   syncLights();
   if (params) {
@@ -159,7 +170,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   let dragging = false, dragId = -1, lastX = 0, lastY = 0;
   let dragYaw = 0, targetDragYaw = 0, dragPitch = 0, targetDragPitch = 0, dragZoom = 0, targetDragZoom = 0;
   let prevFrame = performance.now();
-  const targetShot = (s: Shot, f: GarageFocus) => (s === 'picker' || s === 'garage') ? garageShots[f] : shots[s];
+  const targetShot = (s: keyof typeof shots, f: GarageFocus) => (s === 'picker' || s === 'garage') ? garageShots[f] : shots[s];
   // Build the two neighbouring models in spare frames so first-time selection
   // does not have to generate their body and wheel geometry on the input path.
   const structModsKeyOf = (mods: CarMods) => {
@@ -175,14 +186,14 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     while (deferredDisposals.length) disposeScene(deferredDisposals.pop()!);
   }
   let disposed = false;
-  let paused = false;
+  const isPaused = () => pauseLatch.paused;
   let currentPaint = resolved.paint;
   let currentModsKey = JSON.stringify(resolved.mods);
   let currentStructModsKey = structModsKeyOf(resolved.mods);
   let warmup = 0;
   let warmDelay = 0;
   function warmNeighbours(delay = 0) {
-    if (params || paused) return;
+    if (params || isPaused()) return;
     if (warmDelay) { window.clearTimeout(warmDelay); warmDelay = 0; }
     if (warmup) { window.cancelIdleCallback(warmup); warmup = 0; }
     const index = ROSTER.indexOf(carId);
@@ -234,7 +245,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   function compileInGarageContext(target: THREE.Object3D) {
     const bay = ensureGarageBay();
     if (!bay) return;
-    const wasMeeting = shot === 'title' || shot === 'home';
+    const wasMeeting = isMeetShot(shot);
     const prevShadow = renderer.shadowMap.enabled;
     if (wasMeeting) {
       stageKit?.setVisible(false);
@@ -254,8 +265,8 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     syncLights();
   }
   function runNextWarmStep(): boolean {
-    if (params || disposed || paused || garageWarmed) return false;
-    if (shot === 'title' || shot === 'home') return false;
+    if (params || disposed || isPaused() || garageWarmed) return false;
+    if (isMeetShot(shot)) return false;
     if (dragging) return true;
     if (!garageWarmQueue) {
       const extra = ensureWarmupGroup();
@@ -280,14 +291,14 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     return false;
   }
   function scheduleGarageWarmup(delay = 250) {
-    if (params || disposed || paused || garageWarmed) return;
+    if (params || disposed || isPaused() || garageWarmed) return;
     if (garageWarmDelay) { window.clearTimeout(garageWarmDelay); garageWarmDelay = 0; }
     if (garageWarmIdle) { window.cancelIdleCallback(garageWarmIdle); garageWarmIdle = 0; }
     const step = () => {
       garageWarmDelay = 0;
       const tick = () => {
         garageWarmIdle = 0;
-        if (runNextWarmStep() && !disposed && !paused) {
+        if (runNextWarmStep() && !disposed && !isPaused()) {
           garageWarmDelay = window.setTimeout(step, 90);
         }
       };
@@ -305,19 +316,22 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   const setShot = (next: Shot) => {
     wake();
     if (shot === next) return;
-    const meeting = next === 'title' || next === 'home';
+    if (shot === 'online') online.clear();
+    visual.root.visible = next !== 'online';
+    if (stageKit) stageKit.heroShadow.visible = next !== 'online';
+    const meeting = isMeetShot(next);
     if (meeting) {
       garageBay?.setVisible(false);
       stageKit?.setVisible(true);
       setEnvironmentSkyVisible(true);
-      stageKit?.markReflectionDirty();
+      markStageReflection();
     } else {
       stageKit?.setVisible(false);
       setEnvironmentSkyVisible(false);
       const bay = ensureGarageBay();
       bay?.setCar(preview);
       bay?.setVisible(true);
-      bay?.markReflectionDirty();
+      markGarageReflection();
       if (!garageWarmed) scheduleGarageWarmup(350);
     }
     shadowDirty = true;
@@ -372,7 +386,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
         currentPaint = paint;
         currentModsKey = modsKey;
         stageKit?.setHero(carId, paint.base, visual);
-        garageBay?.markReflectionDirty();
+        markGarageReflection();
         caption.textContent = `${getCarModel(car.model).name} · ${paint.finish}`;
       }
       preview = next;
@@ -408,10 +422,10 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     if (carChanged || structChanged) warmNeighbours(structChanged ? 150 : 0);
     preview = next;
     garageBay?.setCar(preview);
-    garageBay?.markReflectionDirty();
+    markGarageReflection();
     place();
     prepareSunMeshes(visual.root);
-    if (shot === 'title' || shot === 'home' || Boolean(params)) shadowDirty = true;
+    if (isMeetShot(shot) || Boolean(params)) shadowDirty = true;
     caption.textContent = `${getCarModel(car.model).name} · ${paint.finish}`;
     fit();
   };
@@ -442,7 +456,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     document.body.style.cursor = 'grabbing';
   };
   const onWheel = (e: WheelEvent) => {
-    if (params || paused || (shot !== 'garage' && shot !== 'picker')) return;
+    if (params || isPaused() || (shot !== 'garage' && shot !== 'picker')) return;
     const hit = e.target instanceof Element ? e.target : null;
     if (hit?.closest(uiOrbitBlock)) return;
     const step = e.deltaMode === 1 ? e.deltaY * 24 : e.deltaMode === 2 ? e.deltaY * 240 : e.deltaY;
@@ -465,7 +479,7 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     dragging = false;
     dragId = -1;
     document.body.style.cursor = '';
-    garageBay?.markReflectionDirty();
+    markGarageReflection();
   };
   window.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointermove', onPointerMove);
@@ -475,14 +489,45 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
   window.addEventListener('wheel', onWheel, { passive: false });
 
   let angle = 0.88, last = performance.now(), raf = 0, garageReflTick = 0;
+  let lastRenderMs = performance.now(), throttleTimer = 0;
+  const THROTTLE_FRAME_MS = 83;
+  function clearThrottleTimer() {
+    if (throttleTimer) { window.clearTimeout(throttleTimer); throttleTimer = 0; }
+  }
+  function scheduleThrottleKick(delay: number) {
+    clearThrottleTimer();
+    throttleTimer = window.setTimeout(() => {
+      throttleTimer = 0;
+      if (disposed || isPaused() || pauseLatch.powerMode !== 'throttled') return;
+      if (!raf) raf = requestAnimationFrame(frame);
+    }, delay);
+  }
+  function scheduleNextFrame(now: number) {
+    if (disposed || isPaused()) return;
+    if (pauseLatch.powerMode === 'throttled') {
+      const elapsed = Math.max(0, now - lastRenderMs);
+      scheduleThrottleKick(Math.max(16, THROTTLE_FRAME_MS - elapsed));
+      return;
+    }
+    if (!raf) raf = requestAnimationFrame(frame);
+  }
   const frame = (now: number) => {
-    if (disposed || paused) { raf = 0; return; }
+    raf = 0;
+    if (disposed || isPaused()) { clearThrottleTimer(); return; }
+    if (pauseLatch.powerMode === 'throttled') {
+      const elapsed = now - lastRenderMs;
+      if (elapsed < THROTTLE_FRAME_MS) {
+        scheduleThrottleKick(Math.max(16, THROTTLE_FRAME_MS - elapsed));
+        return;
+      }
+    }
     if (stageKit && stageKit.low !== (RENDER.gfxPreset === 'low')) {
       releaseStage();
       stageKit = buildCarMeetStage(scene, RENDER.gfxPreset === 'low', camera);
       prepareSunMeshes(stageKit.stage);
       stageKit.setHero(carId,currentPaint.base,visual);
-      stageKit.setVisible(shot === 'title' || shot === 'home');
+      stageKit.heroShadow.visible = shot !== 'online';
+      stageKit.setVisible(isMeetShot(shot));
       shadowDirty = true;
     }
     if (garageBay && garageBay.low !== (RENDER.gfxPreset === 'low')) {
@@ -502,12 +547,15 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
     dragYaw = THREE.MathUtils.lerp(dragYaw, targetDragYaw, damp);
     dragPitch = THREE.MathUtils.lerp(dragPitch, targetDragPitch, damp);
     dragZoom = THREE.MathUtils.lerp(dragZoom, targetDragZoom, damp);
+    const still = reduced.matches || (shot === 'online' && document.documentElement.classList.contains('reduced-motion'));
     const idle = !params && !reduced.matches && (shot === 'home' || shot === 'title') && now - idleSince >= 8000;
     setIdle(idle);
     if (params) {
       angle += Math.min(.05, (now - last) / 1000) * .12;
       last = now;
       camera.position.set(Math.sin(angle) * distance, target.y + distance * .32, Math.cos(angle) * distance);
+    } else if (shot === 'online') {
+      online.frame(now, still);
     } else {
       const meeting = shot === 'home' || shot === 'title';
       const dest = targetShot(shot, focus);
@@ -542,10 +590,10 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
         ? Math.min(focus === 'underglow' ? .48 : .24, RENDER.carUnderglowOpacity * boost * (focus === 'underglow' ? .6 : .32))
         : Math.min(.34, .14 * boost) * meetGlow;
     }
-    const sec = reduced.matches ? 0 : (now - start) / 1000;
+    const sec = still ? 0 : (now - start) / 1000;
     stageKit?.update(sec);
     garageBay?.update(sec);
-    camera.lookAt(target);
+    if (shot !== 'online') camera.lookAt(target);
     if (inGarage && garageBay) {
       const moved = !camTracked || prevCamPos.distanceToSquared(camera.position) > 1e-8 || Math.abs(target.y - prevTargetY) > 1e-5;
       if (moved) {
@@ -553,7 +601,9 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
         prevCamPos.copy(camera.position);
         prevTargetY = target.y;
         // Update subtle epoxy reflection at half rate while dragging so orbiting stays smooth.
-        if (!dragging || (garageReflTick++ & 1) === 0) garageBay.markReflectionDirty();
+        if (pauseLatch.powerMode !== 'throttled' && (!dragging || (garageReflTick++ & 1) === 0)) {
+          garageBay.markReflectionDirty();
+        }
       }
     }
     if (shadowDirty) {
@@ -572,50 +622,82 @@ export function createShowroom(renderer: THREE.WebGLRenderer, initial: string | 
       if (animate) glide?.remember();
       switchCar(pending);
     }
-    raf = requestAnimationFrame(frame);
+    lastRenderMs = now;
+    scheduleNextFrame(now);
   };
   const setLook = (next: LookPresetId) => {
     if (RENDER.lookPreset === next) return;
     applyLookPreset(next, renderer, fx.bloom);
     syncLights();
-    if (shot === 'title' || shot === 'home') {
+    if (isMeetShot(shot)) {
       stageKit?.refreshLook();
     } else {
       garageBay?.refreshLook();
     }
     shadowDirty = true;
   };
-  const setPaused = (nextPaused: boolean) => {
-    if (disposed || paused === nextPaused) return;
-    paused = nextPaused;
-    if (paused) {
+  function syncPause(wasPaused: boolean) {
+    const nowPaused = isPaused();
+    if (nowPaused && !wasPaused) {
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      clearThrottleTimer();
       if (warmDelay) { window.clearTimeout(warmDelay); warmDelay = 0; }
       if (warmup) { window.cancelIdleCallback(warmup); warmup = 0; }
       if (garageWarmDelay) { window.clearTimeout(garageWarmDelay); garageWarmDelay = 0; }
       if (garageWarmIdle) { window.cancelIdleCallback(garageWarmIdle); garageWarmIdle = 0; }
-    } else {
+    } else if (!nowPaused && wasPaused) {
+      prevFrame = performance.now();
+      last = prevFrame;
+      markStageReflection();
+      markGarageReflection();
+      if (!raf && !throttleTimer) raf = requestAnimationFrame(frame);
+      if (shot === 'picker' || shot === 'garage') {
+        if (!garageWarmed) scheduleGarageWarmup(250);
+      }
+    }
+  }
+  const setPaused = (nextPaused: boolean) => {
+    if (disposed) return;
+    const wasPaused = isPaused();
+    if (!pauseLatch.setOpaquePaused(nextPaused)) return;
+    clearThrottleTimer();
+    syncPause(wasPaused);
+  };
+  const setPowerMode = (mode: PowerMode) => {
+    if (disposed) return;
+    const wasPaused = isPaused();
+    if (!pauseLatch.setPowerMode(mode)) return;
+    clearThrottleTimer();
+    const nowPaused = isPaused();
+    if (wasPaused !== nowPaused) {
+      syncPause(wasPaused);
+      return;
+    }
+    if (nowPaused) return;
+    if (mode === 'active') {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
       prevFrame = performance.now();
       last = prevFrame;
       stageKit?.markReflectionDirty();
       garageBay?.markReflectionDirty();
       if (!raf) raf = requestAnimationFrame(frame);
-      if (shot === 'picker' || shot === 'garage') {
-        if (!garageWarmed) scheduleGarageWarmup(250);
-      }
+    } else if (!raf) {
+      scheduleNextFrame(performance.now());
     }
   };
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix(); fit(); fx.resize(innerWidth, innerHeight);
-    stageKit?.markReflectionDirty();
-    garageBay?.markReflectionDirty();
+    markStageReflection();
+    markGarageReflection();
   };
   window.addEventListener('resize', resize); raf = requestAnimationFrame(frame);
-  return { scene, get visual() { return visual; }, camera, setCar, setShot, setFocus, setLook, setPaused, wake, dispose() {
+  return { scene, online, get visual() { return visual; }, get shot() { return shot; }, camera, setCar, setShot, setFocus, setLook, setPaused, setPowerMode, wake, dispose() {
     if (disposed) return; disposed = true;
+    online.clear();
     setIdle(false);
     renderer.shadowMap.autoUpdate = true;
+    clearThrottleTimer();
     cancelAnimationFrame(raf); window.removeEventListener('resize', resize); caption.remove();
     window.removeEventListener('pointerdown', onPointerDown);
     window.removeEventListener('pointermove', onPointerMove);

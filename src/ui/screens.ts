@@ -1,3 +1,5 @@
+import { battleCar } from './battlePrint';
+import { confirmRoomExit, getActiveRelay } from './screens/mpSession';
 import { cut, edition, panorama } from './courseArt';
 import { MARQUES } from './circuit';
 import { getCircuitUiMeta } from './circuitMeta';
@@ -147,6 +149,7 @@ export function pause(isOnline = false, world?: World<Car>, mode?: RaceMode) {
     items.push(
       button('Settings', () => ctx.nav.push(settings())),
       button(isOnline ? 'Leave Room' : 'Quit to menu', () => {
+        if (isOnline && !confirmRoomExit()) return;
         if (isOnline) ctx.leaveOnlineRoom?.();
         ctx.home();
       }),
@@ -246,6 +249,7 @@ export function results(
     row.insertCell().textContent = String(r.position);
     const racer = row.insertCell();
     racer.append(swatch, identity.name);
+    if (isOnline) racer.append(el('small', 'meet-role', car === world.player ? 'You' : car.role === 'player' ? 'Driver' : 'AI'));
     const time = row.insertCell();
     time.className = 'rh-num';
     if (r.finishTime !== null) time.append(roll(formatTime(r.finishTime)));
@@ -263,7 +267,7 @@ export function results(
     lap.append(roll(isFinite(best) ? formatTime(best) : '—'));
   }
   let onlineFooter: OnlineResultsFooter | null = null;
-  const scr = screen('results' + (summary.isWin ? ' win' : ''), '', (body, ctx) => {
+  const scr = screen('results' + (isOnline ? ' meet-results' : '') + (summary.isWin ? ' win' : ''), '', (body, ctx) => {
     ctx.playUiSfx?.(resultsTier(summary.sfxPlace));
     const hasPayout = Boolean(payout && !payout.autopilot && payout.total > 0);
     const hasRecord = Boolean(progress && (progress.lapImproved || progress.raceImproved || progress.unlocked.length > 0));
@@ -336,7 +340,14 @@ export function results(
     const ticker = el('div', 'press-ticker');
     ticker.append(el('b', '', `Winner / ${identities.get(victor)?.name}`), el('span', '', victor.definition.name),
       el('b', '', winnerTime));
-    cover.append(scene, mast, place, stamp, ticker);
+    if (isOnline) {
+      const car = el('div', 'meet-winner');
+      car.style.setProperty('--paint', '#' + victor.hex.toString(16).padStart(6, '0'));
+      car.innerHTML = battleCar(victor.definition.id);
+      const name = el('strong', 'meet-champion', identities.get(victor)?.name);
+      mast.replaceChildren('Online Battle', el('small', '', 'Room ' + (getActiveRelay()?.roomState?.code ?? '')));
+      cover.append(scene, mast, el('span', 'meet-victory', 'Winner'), name, car, ticker);
+    } else cover.append(scene, mast, place, stamp, ticker);
     if (isMp && !isOnline) {
       const places = el('div', 'local-places');
       for (const result of order.slice(0, 3)) {
@@ -381,6 +392,7 @@ export function results(
       );
     }
   }, ctx => {
+    if (isOnline && !confirmRoomExit()) return;
     if (isOnline) ctx.leaveOnlineRoom?.();
     ctx.home();
   });

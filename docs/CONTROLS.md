@@ -14,11 +14,11 @@ Reference for playing and testing. `AGENTS.md` has the short version.
   - Unknown ids use `shinkai-rs`. Legacy ids `default`, `test-quick` and `test-fast` remain aliases.
 - **`?difficulty=easy|normal|hard`**: competitive AI planning pace; invalid or missing values use Normal.
 - **`?look=daylight|goldenHour|dusk|night`**: race lighting and city look.
-- **`?mode=<id>`**: game mode plugin id (`race` is default).
+- **`?mode=<id>`**: game mode plugin id (`race` is default; `time-trial` engine preview is registered).
 - **`?players=2..4`**, **`?split=horizontal|vertical`**, **`?rivals=0..5`**: launch local splitscreen directly and set AI rival count.
 - **`?room=CODE`** (or **`?join=CODE`**) and **`?relay=<wss://...>`**: open Online Battle prefilled with a 4-character invite code / custom relay URL.
 - **`?autopilot`**, **`?laps=N`**, **`?seed=N`**: AI-drive the player, set laps, or set a deterministic u32 seed.
-- **`?paint=<id>`**: set the player's catalogue paint, e.g. `paint:bay-blue`. Unknown ids use Sunset Orange. A saved Garage loadout normally controls the race car's appearance.
+- **`?paint=<id>`**: set the player's catalogue paint, e.g. `paint:bay-blue`. Unknown ids use Bay Blue (`paint:bay-blue`). A saved Garage loadout normally controls the race car's appearance.
 - **`?showroom`**: standalone daytime car preview, e.g. `?showroom&car=vector-s&mute`.
 - **`?menu`**: force the Title/menu shell even when race flags are present.
 - **`?dev`**: enable developer tools and free Garage access. **`?unlockAll`**: free Garage access without developer tools.
@@ -42,7 +42,7 @@ Race flags `track`, `car`, `paint`, `laps`, `seed`, `autopilot`, `difficulty`, `
 | Enter | Pause race; confirm in menus |
 | Escape | Pause race; back out of menus/screens |
 | H | Readout |
-| `` ` `` | Developer console (Override Deck; available everywhere, race stays live) |
+| `` ` `` | Developer console (Override Deck; requires `?dev`, race stays live) |
 | F2 | Tuning panel (`lil-gui`; also available via `gui` console command) |
 | O | Route authoring overlay (off by default; synced with Debug → Route overlay) |
 | M | Toggle mute when race audio is enabled (not available with `?mute`) |
@@ -66,7 +66,7 @@ Standard W3C layout (Xbox / PlayStation).
 
 ## Dev console
 
-- **In-game Override Deck (`` ` ``):** Drop-down command console available across Title, Menus, Garage, Solo Race, Time Trial, and Pause without pausing active races (`Escape` or `` ` `` closes; `Tab` completes; `↑`/`↓` navigates session history). Run `help` or `help <command>` for scene switching (`track`, `car`, `paint`, `look`, `mode`, `difficulty`, `rivals`, `laps`, `restart`, `menu`), spatial/driving shortcuts (`tp`, `speed`, `nitro`, `autopilot`, `lap`, `finish`, `timescale`), garage/trial tools (`cash`, `unlock all`, `ghost`, `reset save confirm`), and live config/visual toggles (`gfx`, `fps`, `overlay`, `fx`, `gui`, `mute`, `get`/`set`, `clear`).
+- **In-game Override Deck (`` ` ``, requires `?dev`):** Drop-down command console available across Title, Menus, Garage, Solo Race, Time Trial, and Pause without pausing active races (`Escape` or `` ` `` closes; `Tab` completes; `↑`/`↓` navigates session history). Run `help` or `help <command>` for scene switching (`track`, `car`, `paint`, `look`, `mode`, `difficulty`, `rivals`, `laps`, `restart`, `menu`), spatial/driving shortcuts (`tp`, `speed`, `nitro`, `autopilot`, `lap`, `finish`, `timescale`), garage/trial tools (`cash`, `unlock all`, `ghost`, `reset save confirm`), and live config/visual toggles (`gfx`, `fps`, `overlay`, `fx`, `gui`, `mute`, `get`/`set`, `clear`).
 - **During Title/Menu:** `window.urr` is `{ renderer, showroom, addCash }` while the showroom is active; after leaving it, `{ renderer, addCash }`.
 - **During a race:** `window.urr` exposes `{ setup, cars, track, player, scene, camera, physics, renderer, game }`; `newRace(setupOverrides?)` is also attached by the app shell and starts a new race on the shared renderer. `addCash(amount)` edits the garage balance.
 - **Stepping by hand:** `game.stepSystems` and `game.frameSystems` can be stepped by hand when the Browser pane is hidden. Call frame systems as `frame(dt, alpha, time)`; alpha is required.

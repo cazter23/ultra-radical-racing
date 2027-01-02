@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Ultra Radical Racing</title>
+  <defs>
+    <linearGradient id="u-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f233f"/>
+      <stop offset="100%" stop-color="#060e18"/>
+    </linearGradient>
+    <linearGradient id="u-electric" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8cf4ff"/>
+      <stop offset="52%" stop-color="#1ee2ff"/>
+      <stop offset="100%" stop-color="#00b0e8"/>
+    </linearGradient>
+    <path id="u" d="M0 0H19V41L22 44H30L33 41V0H52V46L38 60H14L0 46Z"/>
+  </defs>
+  <!-- Chamfered midnight-ink plate -->
+  <path d="M12 2.5H61.5V52L52 61.5H2.5V12Z" fill="url(#u-bg)" stroke="#2ce6ff" stroke-width="2.8" stroke-linejoin="miter"/>
+  <!-- Upper-left print speed ticks -->
+  <path d="M8 11H16.5L15 15H6.5Z" fill="#ff396b"/>
+  <path d="M6.5 18H14L12.5 22H5Z" fill="#2ce6ff"/>
+  <!-- Slanted U monogram with midnight-ink + coral-pink comic-print offset -->
+  <g transform="translate(20 7) skewX(-14) scale(0.67 0.67)" fill-rule="evenodd">
+    <use href="#u" fill="#03070d" transform="translate(7.5 6.5)"/>
+    <use href="#u" fill="#ff396b" transform="translate(4.5 3.5)"/>
+    <use href="#u" fill="url(#u-electric)" stroke="#07101c" stroke-width="3" stroke-linejoin="miter" paint-order="stroke fill"/>
+  </g>
+  <!-- Split coral-pink speed slash + ivory registration notch -->
+  <path d="M8.5 51.5H41.5L39.5 57H6.5Z" fill="#ff396b"/>
+  <path d="M44.5 51.5H54L52 57H42.5Z" fill="#fff1d5"/>
+</svg>

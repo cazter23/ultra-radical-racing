@@ -1,3 +1,4 @@
+import type { OnlineMeetPlayer, MeetProjection } from '../render/onlineMeet';
 import type { GarageCue } from '../audio/garageSfx';
 import type { UiCue } from '../audio/uiSfx';
 import type { CarLoadout } from '../car/customization';
@@ -27,12 +28,14 @@ export interface Context {
   reloadGarage?(): void;
   applySettings(): void;
   preview(loadout: CarLoadout, shot?: Shot): void;
+  showMeet?(players: OnlineMeetPlayer[], project: MeetProjection): void;
+  hideMeet?(): void;
   setFocus?(focus: GarageFocus): void;
   setLook?(look: LookPresetId): void;
   playGarageSfx?(cue: GarageCue, carId?: string): void;
   playUiSfx?(cue: UiCue, ratio?: number): void;
   start(setup: RaceSetup, netSession?: HostSession | ClientSession): void;
-  home(target?: boolean | 'sp' | 'split' | 'garage'): void;
+  home(target?: boolean | 'sp' | 'split' | 'garage' | 'online'): void;
   leaveOnlineRoom?(): void;
   resume(): void;
   retry(): void;

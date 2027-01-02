@@ -297,3 +297,107 @@ it('updates Car Meet environment, lighting, and wet puddles across all 4 looks a
     base.dispose();
   }
 });
+
+function expectAscendingSmoothsteps(glsl: string, label: string) {
+  const re = /smoothstep\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,/g;
+  let match: RegExpExecArray | null;
+  let count = 0;
+  while ((match = re.exec(glsl)) !== null) {
+    count++;
+    const edge0 = Number(match[1]), edge1 = Number(match[2]);
+    expect(edge0, `${label}: ${match[0]}`).toBeLessThan(edge1);
+  }
+  expect(count, `${label} smoothstep count`).toBeGreaterThan(0);
+}
+
+it('injects realistic tarmac/puddle shaders, keeps ripples off when dry, and disposes the aggregate DataTexture', () => {
+  const paint = { addColorStop() {} };
+  const context = new Proxy({
+    createLinearGradient: () => paint, createRadialGradient: () => paint, measureText: () => ({ width: 240 }),
+    createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+  } as Record<string, unknown>, { get: (o, key: string) => o[key] ?? (() => {}) });
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) });
+  const prevRender = { ...RENDER };
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera();
+  const base = (scene.environment = new T.Texture());
+  try {
+    for (const low of [false, true]) {
+      RENDER.lookPreset = 'night';
+      Object.assign(RENDER, LOOK_PRESETS.night);
+      const stage = buildCarMeetStage(scene, low, camera);
+      let groundMat: T.MeshStandardMaterial | undefined;
+      stage.stage.traverse(o => {
+        if (o instanceof T.Mesh && o.material instanceof T.MeshStandardMaterial && o.material.userData.aggregateMap) {
+          groundMat = o.material;
+        }
+      });
+      expect(groundMat).toBeDefined();
+      const agg = groundMat!.userData.aggregateMap as T.DataTexture;
+      expect(agg).toBeInstanceOf(T.DataTexture);
+      expect(agg.image.width).toBe(low ? 256 : 512);
+      expect(agg.image.height).toBe(low ? 256 : 512);
+      expect(agg.colorSpace).toBe(T.NoColorSpace);
+      expect(agg.wrapS).toBe(T.RepeatWrapping);
+      expect(agg.wrapT).toBe(T.RepeatWrapping);
+      expect(agg.generateMipmaps).toBe(true);
+      expect(agg.minFilter).toBe(T.LinearMipmapLinearFilter);
+      expect(agg.anisotropy).toBe(low ? 4 : 16);
+      const aggDisposed = vi.fn();
+      agg.addEventListener('dispose', aggDisposed);
+
+      const shader = {
+        uniforms: {} as Record<string, { value: unknown }>,
+        vertexShader: T.ShaderLib.physical.vertexShader,
+        fragmentShader: T.ShaderLib.physical.fragmentShader,
+      };
+      groundMat!.onBeforeCompile(shader as unknown as T.WebGLProgramParametersWithUniforms, {} as T.WebGLRenderer);
+      expect(shader.uniforms.uMeetWetness).toBeDefined();
+      expect(shader.uniforms.uTime).toBeDefined();
+      expect(shader.uniforms.uMeetAggregate?.value).toBe(agg);
+      expect(shader.vertexShader).toContain('vMeetWorldPos');
+      for (const token of ['meetHollow', 'meetDamp', 'meetWater', 'meetRainRipples', 'meetPatchAndSeam', 'meetStripe', 'uMeetAggregate', 'meetTargetRough', 'meetNormalSlope']) {
+        expect(shader.fragmentShader).toContain(token);
+      }
+      expect(shader.fragmentShader).not.toContain('0.039');
+      expectAscendingSmoothsteps(shader.fragmentShader, `tarmac(low=${low})`);
+
+      const mirror = scene.getObjectByProperty('isReflector', true) as T.Mesh | undefined;
+      if (!low) {
+        expect(mirror).toBeDefined();
+        const mirrorMat = mirror!.material as T.ShaderMaterial;
+        expect(mirrorMat.uniforms.uWetness).toBeDefined();
+        expect(mirrorMat.uniforms.uTime).toBe(shader.uniforms.uTime);
+        expect(mirrorMat.fragmentShader).toContain('meetWater');
+        expect(mirrorMat.fragmentShader).toContain('meetRainRipples');
+        expect(mirrorMat.fragmentShader).toContain('fresnel');
+        expect(mirrorMat.fragmentShader).toContain('discard');
+        expect(mirrorMat.fragmentShader).toContain('vec2(0.0007, 0.0014)');
+        expectAscendingSmoothsteps(mirrorMat.fragmentShader, 'puddles');
+      }
+
+      // Rain ripples tick in wet night, and reset/freeze at 0 in dry/damp looks (daylight, goldenHour, dusk).
+      stage.update(4.2);
+      expect(shader.uniforms.uMeetWetness.value as number).toBeGreaterThan(0.55);
+      expect(shader.uniforms.uTime.value).toBeCloseTo(4.2);
+      for (const dryLook of ['daylight', 'goldenHour', 'dusk'] as const) {
+        RENDER.lookPreset = dryLook;
+        Object.assign(RENDER, LOOK_PRESETS[dryLook]);
+        stage.refreshLook();
+        stage.update(9.5);
+        expect(shader.uniforms.uTime.value, dryLook).toBe(0);
+        if (dryLook === 'daylight') {
+          expect(shader.uniforms.uMeetWetness.value).toBe(0);
+          if (mirror) expect(mirror.visible).toBe(false);
+        }
+      }
+
+      stage.dispose();
+      disposeScene(stage.stage);
+      expect(aggDisposed).toHaveBeenCalledOnce();
+      expect(scene.children).toHaveLength(0);
+    }
+  } finally {
+    Object.assign(RENDER, prevRender);
+    base.dispose();
+  }
+});

@@ -1,6 +1,6 @@
 # Time Trial Mode Specification
 
-> **Status:** Planned (G5 in [EXTENSIBILITY.md](EXTENSIBILITY.md) and [ROADMAP.md](ROADMAP.md))  
+> **Status:** In progress — Phases 1–2 shipped; Phases 3–4 remaining (G5 in [EXTENSIBILITY.md](EXTENSIBILITY.md) and [ROADMAP.md](ROADMAP.md))  
 > **Mode ID:** `'time-trial'` (`?mode=time-trial`)  
 > **Design Goal:** An addictive, build-driven arcade Time Attack mode built cleanly on Phase 14's `ModeSimPlugin` / `ModeUiPlugin` architecture—zero forks of shared handling physics and zero regressions to `race` mode parity.
 
